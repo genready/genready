@@ -162,4 +162,16 @@ describe('classifyByHtml - collection and tool pages', () => {
     const html = `<html><head>${yoast}${ld([{ '@type': 'WebPage' }, { '@type': 'Article' }])}</head></html>`;
     expect(classifyByHtml(html, 'https://example.com/my-post', 'example.com')).toBe('blog_post');
   });
+
+  it('keeps the root a homepage whatever its schema says', () => {
+    const html = `<html><head>${ld([{ '@type': 'SoftwareApplication' }, { '@type': 'CollectionPage' }])}</head></html>`;
+    expect(classifyByHtml(html, 'https://saas.example/', 'saas.example')).toBe('homepage');
+  });
+
+  it('lets an article with an app block stay an article', () => {
+    const html = `<html><head>${ld([{ '@type': 'TechArticle' }, { '@type': 'SoftwareApplication' }])}</head></html>`;
+    expect(classifyByHtml(html, 'https://example.com/guide/setup', 'example.com')).toBe(
+      'blog_post',
+    );
+  });
 });

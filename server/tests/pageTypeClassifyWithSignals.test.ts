@@ -106,13 +106,38 @@ describe('classifyWithSignals', () => {
     }
   });
 
-  it('a blog directory does not make every sitemap in it a blog sitemap', () => {
-    const r = classifyWithSignals({
-      url: 'https://example.com/blog/x',
+  it('still reads a blog host or directory from the sitemap URL', () => {
+    for (const sitemapSource of [
+      'https://blog.example.com/sitemap.xml',
+      'https://example.com/news/sitemap.xml',
+    ]) {
+      const r = classifyWithSignals({
+        url: 'https://x.example/a/b',
+        hostname: 'x.example',
+        sitemapSource,
+      });
+      expect(r.pageType, sitemapSource).toBe('blog_post');
+    }
+  });
+
+  it('reads WordPress core taxonomy sitemaps as collections', () => {
+    for (const sitemapSource of [
+      'https://example.com/wp-sitemap-taxonomies-category-1.xml',
+      'https://example.com/wp-sitemap-taxonomies-post_tag-1.xml',
+    ]) {
+      const r = classifyWithSignals({
+        url: 'https://example.com/t/x',
+        hostname: 'example.com',
+        sitemapSource,
+      });
+      expect(r.pageType, sitemapSource).toBe('collection');
+    }
+    const posts = classifyWithSignals({
+      url: 'https://example.com/a-post',
       hostname: 'example.com',
-      sitemapSource: 'https://example.com/blog/page-sitemap.xml',
+      sitemapSource: 'https://example.com/wp-sitemap-posts-post-1.xml',
     });
-    expect(r.source).not.toBe('sitemap-name');
+    expect(posts.pageType).toBe('blog_post');
   });
 
   it('HTML signal used when no feed / sitemap signal', () => {

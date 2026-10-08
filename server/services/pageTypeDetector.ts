@@ -64,6 +64,9 @@ export function classifyByUrlPattern(url: string, _hostname: string): PageType {
 
 export function classifyByHtml(html: string, url: string, hostname: string): PageType {
   const urlFallback = classifyByUrlPattern(url, hostname);
+  // The root is the homepage whatever its schema says (a SaaS front page
+  // often declares SoftwareApplication, a posts index CollectionPage).
+  if (urlFallback === 'homepage') return 'homepage';
 
   const $ = cheerio.load(html);
 
@@ -121,21 +124,14 @@ export function classifyByHtml(html: string, url: string, hostname: string): Pag
  * og:type=article, which Yoast sets on archives and posts alike.
  */
 function classifyBySchemaTypes(types: string[]): PageType | null {
-  if (types.some((t) => /^(CollectionPage|SearchResultsPage)$/i.test(t))) return 'collection';
-  if (
-    types.some((t) =>
-      /^(Product(Page)?|SoftwareApplication|WebApplication|MobileApplication)$/i.test(t),
-    )
-  ) {
-    return 'product';
-  }
-  if (
-    types.some((t) =>
-      /^(Article|NewsArticle|BlogPosting|TechArticle|ScholarlyArticle|Report)$/i.test(t),
-    )
-  ) {
+  const has = (re: RegExp) => types.some((t) => re.test(t));
+  if (has(/^(CollectionPage|SearchResultsPage)$/i)) return 'collection';
+  if (has(/^Product(Page)?$/i)) return 'product';
+  if (has(/^(Article|NewsArticle|BlogPosting|TechArticle|ScholarlyArticle|Report)$/i)) {
     return 'blog_post';
   }
+  // An app block on a tutorial or a docs page does not make it a product page.
+  if (has(/^(SoftwareApplication|WebApplication|MobileApplication)$/i)) return 'product';
   return null;
 }
 
@@ -220,17 +216,16 @@ export function classifyWithSignals(s: ClassifySignals): ClassifyResult {
   return { pageType: pattern, confidence: 0.5, source: 'url-pattern' };
 }
 
+/** Taxonomy archives: Yoast category-sitemap.xml, WordPress core wp-sitemap-taxonomies-category-1.xml. */
+const TAXONOMY_SITEMAP =
+  /^(wp-sitemap-taxonomies-)?(category|categories|tag|tags|post_tag|product_cat|product_tag|collections?|topics?)([-_]?sitemap|-\d|\.xml)/;
+
 function classifyBySitemapName(sitemapUrl: string): PageType | null {
-  // The file name only: /blog/page-sitemap.xml is not a blog sitemap.
-  const name = sitemapUrl.toLowerCase().split(/[?#]/)[0].split('/').pop() ?? '';
-  // Taxonomy archives (WordPress / Yoast: category-, post_tag-, product_cat-sitemap.xml).
-  if (
-    /^(category|categories|tag|tags|post_tag|product_cat|product_tag|collections?|topics?)[-_]?sitemap/.test(
-      name,
-    )
-  ) {
-    return 'collection';
-  }
+  const name = sitemapUrl.toLowerCase();
+  // Judge taxonomy by file name, so /blog/category-sitemap.xml is not a blog sitemap.
+  const file = name.split(/[?#]/)[0].split('/').pop() ?? '';
+  if (TAXONOMY_SITEMAP.test(file)) return 'collection';
+  // The rest also read the host and directories (blog.example.com/sitemap.xml).
   if (/(^|[/_-])(post|blog|article|news|story|stories)/.test(name)) return 'blog_post';
   if (/(^|[/_-])(product|shop|store)/.test(name)) return 'product';
   if (/(^|[/_-])(doc|documentation|guide|reference)/.test(name)) return 'documentation';
