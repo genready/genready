@@ -92,14 +92,22 @@ export default function AuthPage() {
     !siteKey.includes('your-') &&
     !siteKey.includes('placeholder');
 
+  // OAuth clients (e.g. the WordPress plugin) pass the site owner's address as ?email=.
+  // Read lazily so server rendering, which has no window, still works.
+  const [prefillEmail] = useState(() =>
+    typeof window === 'undefined'
+      ? ''
+      : (new URLSearchParams(window.location.search).get('email') ?? ''),
+  );
+
   const [registerData, setRegisterData] = useState<RegisterData>({
     username: '',
     password: '',
-    email: '',
+    email: prefillEmail,
   });
 
   const [loginData, setLoginData] = useState<LoginData>({
-    username: '',
+    username: prefillEmail,
     password: '',
   });
 

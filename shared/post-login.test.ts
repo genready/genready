@@ -75,3 +75,15 @@ describe('googleAuthPath', () => {
     expect(googleAuthPath({ returnTo: '//evil.com', plan: 'pro' })).toBe('/auth/google');
   });
 });
+
+describe('OAuth return path', () => {
+  const back = '/oauth/authorize?client_id=https%3A%2F%2Fa.example%2Fc&state=x';
+  it('keeps the authorize URL after password sign-in', () => {
+    expect(postLoginPath({ returnTo: back })).toBe(back);
+  });
+  it('keeps the authorize URL through Google', () => {
+    expect(googleAuthPath({ returnTo: back })).toBe(
+      `/auth/google?returnTo=${encodeURIComponent(back)}`,
+    );
+  });
+});
