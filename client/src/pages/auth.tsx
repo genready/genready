@@ -12,7 +12,7 @@ import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 import { trackEvent } from '@/lib/analytics';
-import { googleAuthPath, postLoginPath } from '@shared/post-login';
+import { googleAuthPath, needsFullPageLoad, postLoginPath } from '@shared/post-login';
 
 interface RegisterData {
   username: string;
@@ -143,7 +143,8 @@ export default function AuthPage() {
 
       // Short delay so user sees the success message before redirect
       setTimeout(() => {
-        setLocation(redirectUrl);
+        if (needsFullPageLoad(redirectUrl)) window.location.assign(redirectUrl);
+        else setLocation(redirectUrl);
       }, 1500);
     },
     onError: (error: Error) => {
@@ -179,7 +180,8 @@ export default function AuthPage() {
 
       // Short delay so user sees the welcome back message
       setTimeout(() => {
-        setLocation(redirectUrl);
+        if (needsFullPageLoad(redirectUrl)) window.location.assign(redirectUrl);
+        else setLocation(redirectUrl);
       }, 1000);
     },
     onError: (error: Error) => {

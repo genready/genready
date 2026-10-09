@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { googleAuthPath, isSafeReturnPath, postLoginPath } from './post-login';
+import { googleAuthPath, isSafeReturnPath, needsFullPageLoad, postLoginPath } from './post-login';
 
 describe('isSafeReturnPath', () => {
   it('accepts same-origin paths', () => {
@@ -85,5 +85,15 @@ describe('OAuth return path', () => {
     expect(googleAuthPath({ returnTo: back })).toBe(
       `/auth/google?returnTo=${encodeURIComponent(back)}`,
     );
+  });
+});
+
+describe('needsFullPageLoad', () => {
+  it('is true for server-handled OAuth paths', () => {
+    expect(needsFullPageLoad('/oauth/authorize?client_id=x&state=y')).toBe(true);
+  });
+  it('is false for SPA routes', () => {
+    expect(needsFullPageLoad('/dashboard')).toBe(false);
+    expect(needsFullPageLoad('/pricing?plan=pro')).toBe(false);
   });
 });
