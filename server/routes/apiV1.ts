@@ -58,6 +58,8 @@ import apiV1DomainsRouter from './apiV1Domains';
 import { withFindingState } from '../services/findings/store';
 import apiV1FindingsRouter from './apiV1Findings';
 import apiV1ArtifactsRouter from './apiV1Artifacts';
+import { buildAiView } from '../utils/aiView';
+import { issuerUrl } from './oauth';
 import { ANALYZE_SYNC_WAIT_MS } from '../config/requestTimeouts';
 
 const router = Router();
@@ -531,7 +533,13 @@ router.get(
       const transformed = transformReportForApi(report, scope);
       const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       const gated = gateApiReport(report, transformed, effectivePlan);
-      return apiResponse(res, 200, await withFindingState(req.user!.id, gated));
+      const withState = await withFindingState(req.user!.id, gated);
+      // Free on every plan, so it is added after the plan gate.
+      return apiResponse(
+        res,
+        200,
+        scope === 'full' ? { ...withState, aiView: buildAiView(report, issuerUrl()) } : withState,
+      );
     } catch (error: any) {
       // RLS violations or permission errors should return NOT_FOUND (not INTERNAL_ERROR)
       if (

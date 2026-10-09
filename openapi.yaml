@@ -876,6 +876,50 @@ components:
             - recommendations
             - fixChecklist
             - contentDetail
+        aiView:
+          type: object
+          properties:
+            markdown:
+              type:
+                - string
+                - 'null'
+              description: The page as an AI crawler reads it, in markdown. Cut at 200,000
+                characters.
+            markdownTruncated:
+              type: boolean
+            screenshotUrl:
+              type:
+                - string
+                - 'null'
+              description: Absolute URL of the screenshot of the page, as a person sees it.
+            jsGap:
+              type:
+                - object
+                - 'null'
+              properties:
+                gapPercent:
+                  type:
+                    - number
+                    - 'null'
+                isJavascriptRendered:
+                  type: boolean
+                detectedFramework:
+                  type:
+                    - string
+                    - 'null'
+              required:
+                - gapPercent
+                - isJavascriptRendered
+                - detectedFramework
+              description: How much of the page needs JavaScript to appear.
+          required:
+            - markdown
+            - markdownTruncated
+            - screenshotUrl
+            - jsGap
+          description: 'How AI sees the page: the screenshot, the markdown, and the
+            JavaScript gap. Present on full-scope reports for every plan, Free
+            included.'
       required:
         - reportId
         - url

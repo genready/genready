@@ -273,6 +273,30 @@ const ReportSchema = z
           'Report section IDs withheld from this response because the API key\'s plan (or unlock grant) doesn\'t include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key would additionally return (typically `["recommendations", "fixChecklist", "contentDetail"]`). Pro and Agency keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.',
         example: ['recommendations', 'fixChecklist', 'contentDetail'],
       }),
+    aiView: z
+      .object({
+        markdown: z.string().nullable().openapi({
+          description:
+            'The page as an AI crawler reads it, in markdown. Cut at 200,000 characters.',
+        }),
+        markdownTruncated: z.boolean(),
+        screenshotUrl: z.string().nullable().openapi({
+          description: 'Absolute URL of the screenshot of the page, as a person sees it.',
+        }),
+        jsGap: z
+          .object({
+            gapPercent: z.number().nullable(),
+            isJavascriptRendered: z.boolean(),
+            detectedFramework: z.string().nullable(),
+          })
+          .nullable()
+          .openapi({ description: 'How much of the page needs JavaScript to appear.' }),
+      })
+      .optional()
+      .openapi({
+        description:
+          'How AI sees the page: the screenshot, the markdown, and the JavaScript gap. Present on full-scope reports for every plan, Free included.',
+      }),
   })
   .openapi('Report');
 
