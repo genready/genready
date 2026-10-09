@@ -105,7 +105,9 @@ router.get(
         if (!report || report.userId !== req.user!.id) {
           return apiError(res, 404, 'NOT_FOUND', 'Report not found');
         }
-        if (!bindingAllowsHost(binding, hostOf(report.url))) return boundNotFound(res);
+        if (!bindingAllowsHost(binding, hostOf(report.url))) {
+          return boundNotFound(res, 'Report not found');
+        }
 
         const origin = originOf(report.url);
         if (!origin) return apiError(res, 400, 'INVALID_URL', 'That report has no usable URL');
@@ -125,7 +127,9 @@ router.get(
           artifact = buildSinglePageLlmsArtifact(origin);
         }
       } else {
-        if (!bindingAllowsDomainId(binding, domainId!)) return boundNotFound(res);
+        if (!bindingAllowsDomainId(binding, domainId!)) {
+          return boundNotFound(res, 'Domain not found');
+        }
         const domain = await getDomain(domainId!);
         if (!domain || domain.userId !== req.user!.id) {
           return apiError(res, 404, 'NOT_FOUND', 'Domain not found');

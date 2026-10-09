@@ -72,6 +72,11 @@ export async function resolveBinding(req: ApiKeyAuthenticatedRequest): Promise<B
   return binding;
 }
 
-export function boundNotFound(res: Response) {
-  return apiError(res, 404, 'NOT_FOUND', 'Not found');
+/**
+ * The refusal for another site's resource. Pass the message the route's own
+ * not-found branch uses: the two must be byte-identical, or a bound credential
+ * could tell "another site of this account" from "missing" by the wording.
+ */
+export function boundNotFound(res: Response, message = 'Not found') {
+  return apiError(res, 404, 'NOT_FOUND', message);
 }

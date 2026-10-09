@@ -497,3 +497,71 @@ describe('one-site credentials', () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe('one-site refusals look like a missing id', () => {
+  const OTHER_DOMAIN_ID = '33333333-3333-3333-3333-333333333333';
+  const FINDING_ID = 'crawl.robots.ai_blocked~a1b2c3d4e5f60718';
+  const sameAnswer = (res: { status: number; body: any }) => ({
+    status: res.status,
+    body: { ...res.body, meta: undefined },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiUser.plan = 'pro';
+    mockCountVerifyChecksToday.mockResolvedValue(0);
+  });
+
+  it('POST /findings/verify for a report', async () => {
+    credential.domainId = null;
+    mockGetAnalysisReport.mockResolvedValue(undefined);
+    const gone = await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    credential.domainId = DOMAIN_ID;
+    mockGetDomain.mockResolvedValue({ id: DOMAIN_ID, hostname: 'example.com', archivedAt: null });
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'user-1',
+      url: 'https://other.com/',
+    });
+    const other = await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    expect(other.status).toBe(404);
+    expect(sameAnswer(other)).toEqual(sameAnswer(gone));
+  });
+
+  it('POST /findings/verify for a domain', async () => {
+    credential.domainId = null;
+    mockGetDomain.mockResolvedValue(null);
+    const gone = await request(makeApp())
+      .post('/findings/verify')
+      .send({ domainId: OTHER_DOMAIN_ID });
+
+    credential.domainId = DOMAIN_ID;
+    mockGetDomain.mockResolvedValue({ id: DOMAIN_ID, hostname: 'example.com', archivedAt: null });
+    const other = await request(makeApp())
+      .post('/findings/verify')
+      .send({ domainId: OTHER_DOMAIN_ID });
+
+    expect(other.status).toBe(404);
+    expect(sameAnswer(other)).toEqual(sameAnswer(gone));
+  });
+
+  it('PATCH /findings/:id', async () => {
+    credential.domainId = null;
+    mockSetFindingStatus.mockResolvedValue(null);
+    const gone = await request(makeApp()).patch(`/findings/${FINDING_ID}`).send({ status: 'open' });
+
+    credential.domainId = DOMAIN_ID;
+    mockGetDomain.mockResolvedValue({ id: DOMAIN_ID, hostname: 'example.com', archivedAt: null });
+    mockSetFindingStatus.mockImplementation(async (input: any) =>
+      input.allow({ ownerKey: 'origin:https://other.com' }) ? { status: 'open' } : null,
+    );
+    const other = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'open' });
+
+    expect(other.status).toBe(404);
+    expect(sameAnswer(other)).toEqual(sameAnswer(gone));
+  });
+});

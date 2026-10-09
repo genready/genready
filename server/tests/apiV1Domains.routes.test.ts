@@ -520,3 +520,70 @@ describe('one-site credentials', () => {
     expect(mockLoadFixPlanForRun).not.toHaveBeenCalled();
   });
 });
+
+describe('one-site refusals look like a missing id', () => {
+  const OTHER_ID = '33333333-3333-4333-8333-333333333333';
+  const sameAnswer = (res: { status: number; body: any }) => ({
+    status: res.status,
+    body: { ...res.body, meta: undefined },
+  });
+
+  beforeEach(() => {
+    currentScopes = ['domain:read', 'site:analyze'];
+    mockCanStartSiteAnalysis.mockResolvedValue({ allowed: true });
+    mockIsApiCreditOverLimit.mockResolvedValue({
+      overLimit: false,
+      usage: { used: 0, limit: 500 },
+    });
+    mockStartDiscovery.mockResolvedValue({ siteAnalysisId: RUN_ID });
+  });
+
+  /** An ordinary key against a missing id, then a bound key against a sibling. */
+  async function compare(
+    missing: () => void,
+    sibling: () => void,
+    send: (a: express.Express) => Promise<{ status: number; body: any }>,
+  ) {
+    boundDomainId = null;
+    missing();
+    const gone = await send(await app());
+    boundDomainId = DOMAIN_ID;
+    sibling();
+    const other = await send(await app());
+    expect(other.status).toBe(404);
+    expect(sameAnswer(other)).toEqual(sameAnswer(gone));
+  }
+
+  const siblingDomain = () =>
+    mockGetDomain.mockImplementation(async (id: string) =>
+      id === DOMAIN_ID ? domain() : domain({ id: OTHER_ID, hostname: 'other.com' }),
+    );
+
+  it('GET /domains/:id/fix-plan', async () => {
+    await compare(
+      () => mockGetDomain.mockResolvedValue(null),
+      siblingDomain,
+      (a) => request(a).get(`/api/v1/domains/${OTHER_ID}/fix-plan`),
+    );
+  });
+
+  it('POST /domains/:id/site-analyses', async () => {
+    await compare(
+      () => mockGetDomain.mockResolvedValue(null),
+      siblingDomain,
+      (a) => request(a).post(`/api/v1/domains/${OTHER_ID}/site-analyses`).send({}),
+    );
+  });
+
+  it('GET /site-analyses/:id/fix-plan', async () => {
+    const { db } = await import('../db');
+    await compare(
+      () => (db.select as any).mockReturnValueOnce(chain([])),
+      () => {
+        siblingDomain();
+        (db.select as any).mockReturnValueOnce(chain([run({ domainId: OTHER_ID })]));
+      },
+      (a) => request(a).get(`/api/v1/site-analyses/${RUN_ID}/fix-plan`),
+    );
+  });
+});

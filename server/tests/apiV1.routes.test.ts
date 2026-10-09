@@ -424,3 +424,91 @@ describe('webhooks', () => {
     expect(mockGetWebhookById).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * A bound credential must not be able to tell "another site of this account"
+ * from "no such id". The refusal has to equal the route's own not-found
+ * answer, status and body, apart from the per-request id.
+ */
+describe('refusals look like a missing id', () => {
+  const sameAnswer = (res: { status: number; body: any }) => ({
+    status: res.status,
+    body: { ...res.body, meta: undefined },
+  });
+
+  /** Run `send` as an ordinary key against a missing id, then as a bound key against another host. */
+  async function compare(
+    arrange: { missing: () => void; otherHost: () => void },
+    send: (a: express.Express) => Promise<{ status: number; body: any }>,
+  ) {
+    credential.domainId = null;
+    arrange.missing();
+    const missing = await send(await app());
+    credential.domainId = DOMAIN_ID;
+    arrange.otherHost();
+    const other = await send(await app());
+    expect(other.status).toBe(404);
+    expect(sameAnswer(other)).toEqual(sameAnswer(missing));
+  }
+
+  it('GET /reports/:id', async () => {
+    await compare(
+      {
+        missing: () => mockGetReport.mockResolvedValue(undefined),
+        otherHost: () => mockGetReport.mockResolvedValue(report('https://other.com/')),
+      },
+      (a) => request(a).get(`/api/v1/reports/${REPORT_ID}`),
+    );
+  });
+
+  it('GET /reports/:id/status', async () => {
+    await compare(
+      {
+        missing: () => mockGetReportStatus.mockResolvedValue(undefined),
+        otherHost: () => mockGetReportStatus.mockResolvedValue(report('https://other.com/')),
+      },
+      (a) => request(a).get(`/api/v1/reports/${REPORT_ID}/status`),
+    );
+  });
+
+  it.each([
+    ['POST', (a: express.Express) => request(a).post(`/api/v1/reports/${REPORT_ID}/cancel`)],
+    ['DELETE', (a: express.Express) => request(a).delete(`/api/v1/reports/${REPORT_ID}`)],
+  ])('%s cancel', async (_name, send) => {
+    await compare(
+      {
+        missing: () => mockCancelReport.mockResolvedValue({ kind: 'not_found' }),
+        otherHost: () => mockGetReportStatus.mockResolvedValue(report('https://other.com/')),
+      },
+      send,
+    );
+  });
+
+  describe('webhooks', () => {
+    const foreign = { id: WEBHOOK_ID, userId: 'user-1', apiKeyId: 'agency-key' };
+    const arrange = {
+      missing: () => {
+        mockUpdateWebhook.mockRejectedValue(new Error('Webhook not found'));
+        mockDeleteWebhook.mockResolvedValue(false);
+        mockGetDeliveries.mockRejectedValue(new Error('Webhook not found'));
+        mockSendTest.mockRejectedValue(new Error('Webhook not found'));
+      },
+      otherHost: () => mockGetWebhookById.mockResolvedValue(foreign),
+    };
+
+    it('PATCH', async () => {
+      await compare(arrange, (a) =>
+        request(a).patch(`/api/v1/webhooks/${WEBHOOK_ID}`).send({ active: false }),
+      );
+    });
+    it('DELETE', async () => {
+      await compare(arrange, (a) => request(a).delete(`/api/v1/webhooks/${WEBHOOK_ID}`));
+    });
+    it('GET deliveries', async () => {
+      await compare(arrange, (a) => request(a).get(`/api/v1/webhooks/${WEBHOOK_ID}/deliveries`));
+    });
+    it('POST test', async () => {
+      await compare(arrange, (a) => request(a).post(`/api/v1/webhooks/${WEBHOOK_ID}/test`));
+    });
+  });
+});

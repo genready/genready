@@ -138,7 +138,7 @@ router.post(
 
     try {
       const binding = await resolveBinding(req);
-      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res);
+      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
 
       const domain = await getDomain(id);
       if (!domain || domain.userId !== req.user!.id) {
@@ -207,7 +207,7 @@ router.get(
 
     try {
       const binding = await resolveBinding(req);
-      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res);
+      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
 
       const domain = await getDomain(id);
       // Ownership mismatch answers exactly like a missing id. A 403 would
@@ -262,7 +262,9 @@ router.get(
         return apiError(res, 404, 'NOT_FOUND', 'Site analysis not found');
       }
       const binding = await resolveBinding(req);
-      if (!bindingAllowsDomainId(binding, run.domainId)) return boundNotFound(res);
+      if (!bindingAllowsDomainId(binding, run.domainId)) {
+        return boundNotFound(res, 'Site analysis not found');
+      }
 
       const plan = await loadFixPlanForRun(run);
       const domain = await getDomain(run.domainId);

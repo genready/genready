@@ -395,7 +395,7 @@ router.get(
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');
       }
       if (!bindingAllowsHost(await resolveBinding(req), hostOf(report.url))) {
-        return boundNotFound(res);
+        return boundNotFound(res, 'Report not found');
       }
 
       // Ownership is enforced by RLS via userContext above.
@@ -496,7 +496,7 @@ router.get(
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');
       }
       if (!bindingAllowsHost(await resolveBinding(req), hostOf(report.url))) {
-        return boundNotFound(res);
+        return boundNotFound(res, 'Report not found');
       }
 
       const outcome = reportOutcome(report);
@@ -563,7 +563,9 @@ const cancelReportHandler = async (req: ApiKeyAuthenticatedRequest, res: Respons
         userId: req.user!.id,
         role: req.user!.role,
       });
-      if (!target || !bindingAllowsHost(binding, hostOf(target.url))) return boundNotFound(res);
+      if (!target || !bindingAllowsHost(binding, hostOf(target.url))) {
+        return boundNotFound(res, 'Report not found');
+      }
     }
 
     // Ownership and the conditional update live in cancelReport: reports are
@@ -926,7 +928,7 @@ router.patch(
         );
       }
 
-      if (await webhookOutOfReach(req, id)) return boundNotFound(res);
+      if (await webhookOutOfReach(req, id)) return boundNotFound(res, 'Webhook not found');
 
       const updated = await updateWebhook(id, req.user!.id, parsed.data);
 
@@ -971,7 +973,7 @@ router.delete(
         return apiError(res, 400, 'INVALID_ID', 'Invalid webhook ID format');
       }
 
-      if (await webhookOutOfReach(req, id)) return boundNotFound(res);
+      if (await webhookOutOfReach(req, id)) return boundNotFound(res, 'Webhook not found');
 
       const deleted = await deleteWebhook(id, req.user!.id);
       if (!deleted) {
@@ -996,7 +998,7 @@ router.get(
         return apiError(res, 400, 'INVALID_ID', 'Invalid webhook ID format');
       }
 
-      if (await webhookOutOfReach(req, id)) return boundNotFound(res);
+      if (await webhookOutOfReach(req, id)) return boundNotFound(res, 'Webhook not found');
 
       const page = Math.max(1, parseInt(req.query.page as string) || 1);
       const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
@@ -1039,7 +1041,7 @@ router.post(
         return apiError(res, 400, 'INVALID_ID', 'Invalid webhook ID format');
       }
 
-      if (await webhookOutOfReach(req, id)) return boundNotFound(res);
+      if (await webhookOutOfReach(req, id)) return boundNotFound(res, 'Webhook not found');
 
       const result = await sendTestWebhook(id, req.user!.id);
 
