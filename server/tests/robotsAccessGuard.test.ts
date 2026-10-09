@@ -1,5 +1,15 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import robotsParser from 'robots-parser';
 import {
+  METER,
+  METER_MEASURED_NS,
+  MAX_METERED_WORK,
+  evalCallCharge,
+  npmCallCharge,
+  npmGroupCheck,
+  nonAiAccessChangesWithLimits,
   MAX_AGENT_REPEATS_IN_GROUP,
   MAX_ENCODED_VALUE_CHARS,
   MAX_FILE_CHARS,
@@ -445,6 +455,196 @@ describe('robots access guard', () => {
       expect(order.indexOf('Googlebot /a robotsEval')).toBe(
         order.indexOf('Googlebot /a robots-parser') - 1,
       );
+    });
+
+    describe('fix round 5: in-run work meter', () => {
+      const ESTIMATE_OFF = { maxEstimate: Infinity, maxMetered: MAX_METERED_WORK };
+      /** `/` + k distinct CJK characters split into s + 1 parts by `*`. */
+      const cjkRule = (seed: number, k: number, s: number) => {
+        const chars = Array.from({ length: k }, (_, j) =>
+          String.fromCharCode(0x4e00 + ((seed * k + j) % 20000)),
+        );
+        const per = Math.ceil(k / (s + 1));
+        const parts = Array.from({ length: s + 1 }, (_, p) =>
+          chars.slice(p * per, (p + 1) * per).join(''),
+        );
+        return '/' + parts.join('*');
+      };
+      /** The C3 finding: long CJK rules in an AI group, short rules in `*`. */
+      const c3 = (ai: number, star: number, s: number, k: number, salt: number) =>
+        'User-agent: GPTBot\n' +
+        lines(ai, (i) => `Disallow: ${cjkRule(i + salt, k, s)}`) +
+        '\nUser-agent: *\n' +
+        lines(star, (i) => `Disallow: /s0x${i}`);
+      const meterRefuses = (before: string, after: string) => {
+        expect(() => nonAiAccessChanges(before, after, O)).toThrow(/metered work is over/);
+      };
+
+      it.each([
+        [300, 200, 8, 112],
+        [330, 170, 8, 112],
+        [300, 200, 2, 112],
+        [250, 250, 8, 100],
+        [250, 250, 8, 60],
+      ])(
+        'refuses the C3 input %i/%i/%i/%i by the meter (the estimate lets it through)',
+        (ai, star, s, k) => {
+          const before = c3(ai, star, s, k, 0);
+          const after = c3(ai, star, s, k, 1000);
+          expect(estimateWork(before, after)).toBeLessThan(MAX_GUARD_WORK);
+          meterRefuses(before, after);
+        },
+        30_000,
+      );
+
+      it('refuses the C3 input and the slow round-4 shapes by the meter alone (estimate off)', () => {
+        const inputs: [string, string][] = [
+          [c3(300, 200, 8, 112, 0), c3(300, 200, 8, 112, 1000)],
+          // Past the estimate edge of fix round 4: /*aaa... and 61 groups x 5 one-star rules.
+          ['User-agent: *\n' + lines(9, (i) => `Disallow: /*${'a'.repeat(496)}${tok(i)}`), ''],
+          [groups(61, (g) => lines(5, (i) => `Disallow: /${tok(g * 5 + i)}*/p`)), ''],
+        ].map(([b, a]) => [b, a || b]);
+        for (const [before, after] of inputs) {
+          expect(() => nonAiAccessChangesWithLimits(before, after, O, ESTIMATE_OFF)).toThrow(
+            /metered work is over/,
+          );
+          expect(() => nonAiAccessChangesWithLimits(before, after, O, ESTIMATE_OFF)).toThrow(
+            RobotsGuardTooLargeError,
+          );
+        }
+      }, 30_000);
+
+      it('keeps every meter weight at least 2x its measured cost', () => {
+        for (const key of Object.keys(METER_MEASURED_NS) as (keyof typeof METER)[]) {
+          expect(METER[key]).toBeGreaterThanOrEqual(2 * METER_MEASURED_NS[key]);
+        }
+      });
+
+      it('charges one parser call at least the floor per rule and path character', () => {
+        // C3 sizes: a 1,027-character %XX probe (342 escapes) against 400 short rules.
+        const short = { rules: 400, literal: 2000, starred: 0 };
+        const npm = npmCallCharge(1027, 342, 40, short);
+        expect(npm).toBeGreaterThanOrEqual(400 * 1028 * 2 * METER_MEASURED_NS.npmPairChar);
+        // The call alone (URL parse, %XX upper-casing) with no rules: ~22 us measured.
+        const none = { rules: 0, literal: 0, starred: 0 };
+        expect(npmCallCharge(1027, 342, 40, none)).toBeGreaterThanOrEqual(
+          2 *
+            (METER_MEASURED_NS.npmCall +
+              1067 * METER_MEASURED_NS.npmChar +
+              342 * METER_MEASURED_NS.npmEscape),
+        );
+        expect(npmCallCharge(1027, 342, 40, none)).toBeGreaterThanOrEqual(2 * 22_000);
+        // Starred rule characters cost one step per path position in both parsers.
+        const starred = { rules: 4, literal: 4, starred: 2000 };
+        expect(npmCallCharge(1000, 0, 0, starred)).toBeGreaterThanOrEqual(
+          2000 * 1001 * 2 * METER_MEASURED_NS.npmStar,
+        );
+        expect(evalCallCharge(1000, 9, starred)).toBeGreaterThanOrEqual(
+          2000 * 1001 * 2 * METER_MEASURED_NS.evalStar,
+        );
+        // Literal rule characters (before the first `*`) cost one step each.
+        const literal = { rules: 50, literal: 50_000, starred: 0 };
+        expect(evalCallCharge(1100, 9, literal)).toBeGreaterThanOrEqual(
+          50_000 * 2 * METER_MEASURED_NS.evalLiteral,
+        );
+      });
+
+      it('passes realistic files with the meter well under its limit', () => {
+        const wp =
+          'User-agent: *\n' +
+          wp11.join('\n') +
+          '\nDisallow: /*add-to-cart=*\n\nUser-agent: GPTBot\nDisallow: /private/\n\n' +
+          'User-agent: Googlebot\nAllow: /wp-content/uploads/\n\n' +
+          'Sitemap: https://example.com/sitemap_index.xml\n';
+        const small = nonAiAccessChangesWithLimits(wp, wp, O);
+        expect(small.changes).toEqual([]);
+        expect(small.metered).toBeLessThan(MAX_METERED_WORK / 100);
+        const star = 'User-agent: *\n' + wp11.join('\n') + '\n\n';
+        for (const distinct of [false, true]) {
+          const file = star + wpGroups(distinct);
+          const run = nonAiAccessChangesWithLimits(
+            file,
+            `${file}\nUser-agent: GPTBot\nDisallow: /\n`,
+            O,
+          );
+          expect(run.changes).toEqual([]);
+          expect(run.metered).toBeLessThan(MAX_METERED_WORK / 2);
+        }
+        const before = wpGroups(true);
+        const after = before.replace(
+          'User-agent: Bingbot\nDisallow: /g1-wp-admin/',
+          'User-agent: Bingbot\nAllow: /g1-wp-admin/',
+        );
+        const changed = nonAiAccessChangesWithLimits(before, after, O);
+        expect(new Set(changed.changes.map((c) => c.agent))).toEqual(new Set(['Bingbot']));
+        expect(changed.metered).toBeLessThan(MAX_METERED_WORK / 2);
+      });
+
+      it('runs against robots-parser 3.0.1 exactly, pinned in package.json', () => {
+        const require = createRequire(import.meta.url);
+        const installed = JSON.parse(
+          readFileSync(require.resolve('robots-parser/package.json'), 'utf8'),
+        ) as { version: string };
+        expect(installed.version).toBe('3.0.1');
+        const pkg = JSON.parse(
+          readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+        ) as { dependencies: Record<string, string> };
+        expect(pkg.dependencies['robots-parser']).toBe('3.0.1');
+      });
+
+      it("selects the same robots-parser group as the parser's own _getRule", () => {
+        const files = [
+          'User-agent: *\nDisallow: /a\nAllow: /a/b\n\nUser-agent: Googlebot\nDisallow: /g\n',
+          'User-agent: googlebot/2.1\nUser-agent: BINGBOT\nDisallow: /x\n\n' +
+            'User-agent: *\nDisallow: /y\nDisallow: /*z$\n',
+          'User-agent: msnbot\nDisallow:\n\nUser-agent: *\nDisallow: /\n',
+          'User-agent: Googlebot\nUser-agent: Googlebot\nDisallow: /twice\n\n' +
+            'User-agent: GPTBot\nDisallow: /\n',
+          'Disallow: /orphan\nUser-agent: *\nDisallow: /q\n',
+          wpGroups(true),
+        ];
+        const agents = [
+          ...NON_AI_AGENTS,
+          'msnbot',
+          'GOOGLEBOT',
+          'Googlebot/2.1',
+          'googlebot-image',
+          'bingbot',
+          'MJ12bot',
+        ];
+        for (const file of files) {
+          const parser = robotsParser(`${O}/robots.txt`, file);
+          const table = (parser as unknown as { _rules: Record<string, { pattern: string }[]> })
+            ._rules;
+          const all = Object.values(table).flat();
+          for (const agent of agents) {
+            for (const rule of all) {
+              const path = rule.pattern.replace(/\*/g, '').replace(/\$$/, '') || '/';
+              const { group, rule: chosen } = npmGroupCheck(parser, agent, `${O}${path}`);
+              if (chosen !== null) expect(group).toContain(chosen);
+              if (group.includes(rule)) expect(chosen).not.toBeNull();
+            }
+          }
+        }
+      });
+
+      it('refuses when robots-parser applies a rule outside the selected group', () => {
+        const proto = Object.getPrototypeOf(robotsParser(`${O}/robots.txt`, '')) as {
+          _getRule: (url: string, ua: string) => unknown;
+        };
+        const spy = vi
+          .spyOn(proto, '_getRule')
+          .mockReturnValue({ pattern: '/', allow: true, lineNumber: 1 });
+        try {
+          expect(() =>
+            nonAiAccessChanges('User-agent: *\nDisallow: /a\n', 'User-agent: *\nDisallow: /a\n', O),
+          ).toThrow(/outside the group/);
+        } finally {
+          spy.mockRestore();
+        }
+        const rules = 'User-agent: *\nDisallow: /a\n';
+        expect(nonAiAccessChanges(rules, rules, O)).toEqual([]);
+      });
     });
   });
 });
