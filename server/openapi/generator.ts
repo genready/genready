@@ -1697,6 +1697,67 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'post',
+  path: '/api/v1/domains/{id}/live-check',
+  operationId: 'liveCheckDomain',
+  tags: ['Domains'],
+  summary: 'Check that the site serves the file you applied',
+  description:
+    'Fetches `path` on the verified site and compares the response with `sha256`. The comparison is exact: it hashes the bytes the site sent, with no trimming or line-ending changes, so send the hash of the exact content you applied. Redirects are not followed. `cache` carries the `Age` and `cf-cache-status` headers, so a stale CDN copy can be told from a file that was never applied. A site that cannot be reached answers 200 with `status: null` and `match: false`. The site must be verified (409 otherwise). Limited to 30 checks per hour for each site. Requires the `domain:read` scope.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              path: z.string().max(2048).openapi({ example: '/llms.txt' }),
+              sha256: z.string().regex(/^[a-f0-9]{64}$/),
+            })
+            .openapi('LiveCheckRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'What the live site serves',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                status: z.number().int().nullable(),
+                match: z.boolean(),
+                cache: z.object({
+                  age: z.number().int().nullable(),
+                  cfCacheStatus: z.string().nullable(),
+                }),
+              })
+              .openapi('LiveCheckResult'),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: missingScope('domain:read'),
+    404: notFound('Domain not found'),
+    409: {
+      description: 'The site is not verified',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('NOT_VERIFIED', 'Verify this site first.'),
+        },
+      },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
   path: '/api/v1/domains/{id}/site-analyses',
   operationId: 'startSiteAnalysis',
   tags: ['Domains'],

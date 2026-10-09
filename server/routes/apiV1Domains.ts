@@ -47,12 +47,25 @@ import {
   resolveBinding,
 } from '../middleware/domainBinding';
 import { z } from 'zod';
+import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
+import { liveCheck, safeSitePath, NOT_LIVE } from '../services/liveCheck';
 import { db } from '../db';
 import { siteAnalyses } from '@shared/schemas/domains';
 
 const router = Router();
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Runs ahead of a rate limiter keyed on the id, so a malformed id neither
+ * spends budget nor creates a store entry.
+ */
+function requireUuidParam(req: ApiKeyAuthenticatedRequest, res: Response, next: () => void) {
+  if (!UUID_REGEX.test(req.params.id)) {
+    return apiError(res, 400, 'INVALID_ID', 'Invalid domain ID format');
+  }
+  next();
+}
 
 /**
  * `domain:read` is deliberately absent from DEFAULT_SCOPES: site-wide data is
@@ -209,6 +222,7 @@ const verifyLimiter = rateLimit({
 router.post(
   '/domains/:id/verify',
   requireScope(DOMAIN_WRITE),
+  requireUuidParam,
   verifyLimiter,
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     const { id } = req.params;
@@ -231,6 +245,86 @@ router.post(
     } catch (error: any) {
       console.error('API v1 verify domain error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Verification failed. Try again.');
+    }
+  },
+);
+
+// ── POST /domains/:id/live-check ──────────────────────────────────────────
+
+/**
+ * Each check fetches a page from the site. Keyed on user and domain, like the
+ * verify limiter, and shared across processes through the database. It runs
+ * after the id and body checks, so malformed requests do not count.
+ */
+const liveLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new PgRateLimitStore('live'),
+  keyGenerator: (req) =>
+    `live:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}:${req.params.id}`,
+  handler: (_req, res) =>
+    apiError(res, 429, 'RATE_LIMITED', 'Too many live checks. Try again in an hour.'),
+});
+
+const liveSchema = z.object({
+  path: z.string().max(2048),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+/** Validates the body and leaves the safe path on `res.locals`. */
+function validateLiveBody(req: ApiKeyAuthenticatedRequest, res: Response, next: () => void) {
+  const parsed = liveSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'path and sha256 are required');
+  }
+  const path = safeSitePath(parsed.data.path);
+  if (!path) return apiError(res, 400, 'VALIDATION_ERROR', 'path must stay on the site');
+  res.locals.livePath = path;
+  res.locals.liveSha256 = parsed.data.sha256;
+  next();
+}
+
+router.post(
+  '/domains/:id/live-check',
+  requireScope(DOMAIN_READ),
+  requireUuidParam,
+  validateLiveBody,
+  liveLimiter,
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const { id } = req.params;
+    try {
+      const binding = await resolveBinding(req);
+      // The route's own 404, word for word, so a bound credential cannot tell
+      // another site of the account from a missing one.
+      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
+
+      const domain = await getDomain(id);
+      if (!domain || domain.userId !== req.user!.id) {
+        return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
+      }
+      if (domain.verificationStatus !== 'verified') {
+        return apiError(res, 409, 'NOT_VERIFIED', 'Verify this site first.');
+      }
+      try {
+        return apiResponse(
+          res,
+          200,
+          await liveCheck(
+            originOfHostname(domain.hostname),
+            res.locals.livePath,
+            res.locals.liveSha256,
+          ),
+        );
+      } catch {
+        // Unreachable, refused by the SSRF guard, or timed out: "not live".
+        // The error text stays out of the answer.
+        return apiResponse(res, 200, NOT_LIVE);
+      }
+    } catch (error: any) {
+      console.error('API v1 live check error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Live check failed. Try again.');
     }
   },
 );

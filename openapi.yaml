@@ -1760,6 +1760,46 @@ components:
             - meta
       required:
         - method
+    LiveCheckResult:
+      type: object
+      properties:
+        status:
+          type:
+            - integer
+            - 'null'
+        match:
+          type: boolean
+        cache:
+          type: object
+          properties:
+            age:
+              type:
+                - integer
+                - 'null'
+            cfCacheStatus:
+              type:
+                - string
+                - 'null'
+          required:
+            - age
+            - cfCacheStatus
+      required:
+        - status
+        - match
+        - cache
+    LiveCheckRequest:
+      type: object
+      properties:
+        path:
+          type: string
+          maxLength: 2048
+          example: /llms.txt
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      required:
+        - path
+        - sha256
     StartSiteAnalysisRequest:
       type: object
       properties:
@@ -5024,6 +5064,168 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Domain not found
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/domains/{id}/live-check:
+    post:
+      operationId: liveCheckDomain
+      tags:
+        - Domains
+      summary: Check that the site serves the file you applied
+      description: 'Fetches `path` on the verified site and compares the response with
+        `sha256`. The comparison is exact: it hashes the bytes the site sent,
+        with no trimming or line-ending changes, so send the hash of the exact
+        content you applied. Redirects are not followed. `cache` carries the
+        `Age` and `cf-cache-status` headers, so a stale CDN copy can be told
+        from a file that was never applied. A site that cannot be reached
+        answers 200 with `status: null` and `match: false`. The site must be
+        verified (409 otherwise). Limited to 30 checks per hour for each site.
+        Requires the `domain:read` scope.'
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LiveCheckRequest'
+      responses:
+        '200':
+          description: What the live site serves
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    $ref: '#/components/schemas/LiveCheckResult'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The API key lacks the `domain:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: domain:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Domain not found
+        '409':
+          description: The site is not verified
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_VERIFIED
+                    message: Verify this site first.
         '429':
           description: Rate limit exceeded
           content:

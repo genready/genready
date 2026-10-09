@@ -23,6 +23,7 @@ const {
   mockIsApiCreditOverLimit,
   mockEnsure,
   mockRunVerification,
+  mockLiveCheck,
 } = vi.hoisted(() => ({
   mockFindLatestCompleteRun: vi.fn(),
   mockLoadFixPlanForRun: vi.fn(),
@@ -33,6 +34,7 @@ const {
   mockIsApiCreditOverLimit: vi.fn(),
   mockEnsure: vi.fn(),
   mockRunVerification: vi.fn(),
+  mockLiveCheck: vi.fn(),
 }));
 
 /** Mimics a drizzle query builder: chainable, and awaitable to `result`. */
@@ -76,6 +78,34 @@ vi.mock('../services/domainService', async () => {
     runVerification: mockRunVerification,
   };
 });
+
+vi.mock('../services/liveCheck', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/liveCheck')>();
+  return { ...actual, liveCheck: mockLiveCheck };
+});
+
+// The real store needs a database. This one counts in memory per key, so the
+// 429 case still exercises the limiter's key and its position in the chain.
+vi.mock('../middleware/pgRateLimitStore', () => ({
+  PgRateLimitStore: class {
+    hits = new Map<string, number>();
+    windowMs = 0;
+    init(o: { windowMs: number }) {
+      this.windowMs = o.windowMs;
+    }
+    async increment(key: string) {
+      const n = (this.hits.get(key) ?? 0) + 1;
+      this.hits.set(key, n);
+      return { totalHits: n, resetTime: new Date(Date.now() + this.windowMs) };
+    }
+    async decrement(key: string) {
+      this.hits.set(key, Math.max((this.hits.get(key) ?? 0) - 1, 0));
+    }
+    async resetKey(key: string) {
+      this.hits.delete(key);
+    }
+  },
+}));
 
 vi.mock('../services/siteAnalysisService', () => ({ startDiscovery: mockStartDiscovery }));
 
@@ -818,6 +848,156 @@ describe('POST /api/v1/domains/:id/verify', () => {
       expect(refused.status).toBe(missing.status);
       expect(sansMeta(refused.body)).toEqual(sansMeta(missing.body));
       expect(refused.status).toBe(404);
+    });
+  });
+});
+
+describe('verify limiter ordering', () => {
+  beforeEach(() => {
+    currentScopes = ['domain:write'];
+  });
+
+  it('does not count requests with a malformed id', async () => {
+    mockRunVerification.mockResolvedValue({ status: 'failed', detail: 'x' });
+    const server = await app();
+    for (let i = 0; i < 12; i++) {
+      const bad = await request(server)
+        .post('/api/v1/domains/nope/verify')
+        .send({ method: 'meta' });
+      expect(bad.status).toBe(400);
+    }
+    // Same malformed id, still 400 and never 429.
+    const again = await request(server)
+      .post('/api/v1/domains/nope/verify')
+      .send({ method: 'meta' });
+    expect(again.status).toBe(400);
+  });
+});
+
+describe('POST /api/v1/domains/:id/live-check', () => {
+  const HASH = 'a'.repeat(64);
+  const L1 = '66666666-6666-4666-8666-666666666661';
+  const L2 = '66666666-6666-4666-8666-666666666662';
+  const live = async (
+    server: any,
+    id = DOMAIN_ID,
+    body: any = { path: '/llms.txt', sha256: HASH },
+  ) => request(server).post(`/api/v1/domains/${id}/live-check`).send(body);
+
+  beforeEach(() => {
+    currentScopes = ['domain:read'];
+    mockLiveCheck.mockResolvedValue({
+      status: 200,
+      match: true,
+      cache: { age: 5, cfCacheStatus: 'HIT' },
+    });
+  });
+
+  it('answers with the live check result for the verified domain', async () => {
+    const res = await live(await app());
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      status: 200,
+      match: true,
+      cache: { age: 5, cfCacheStatus: 'HIT' },
+    });
+    expect(mockLiveCheck).toHaveBeenCalledWith('https://example.com', '/llms.txt', HASH);
+  });
+
+  it('refuses a path that leaves the site, without fetching', async () => {
+    for (const path of ['//evil.com/x', 'https://evil.com/', '/a\nb', '/' + 'a'.repeat(2048)]) {
+      const res = await live(await app(), DOMAIN_ID, { path, sha256: HASH });
+      expect(res.status).toBe(400);
+    }
+    expect(mockLiveCheck).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bad hash and a missing body', async () => {
+    expect((await live(await app(), DOMAIN_ID, { path: '/a', sha256: 'XYZ' })).status).toBe(400);
+    expect((await live(await app(), DOMAIN_ID, {})).status).toBe(400);
+    expect(mockLiveCheck).not.toHaveBeenCalled();
+  });
+
+  it('rejects an id that is not a UUID', async () => {
+    const res = await live(await app(), 'nope');
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_ID');
+  });
+
+  it('needs the domain:read scope', async () => {
+    currentScopes = ['analyze'];
+    expect((await live(await app())).status).toBe(403);
+    expect(mockLiveCheck).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for another user's domain", async () => {
+    mockGetDomain.mockResolvedValue(domain({ userId: 'someone-else' }));
+    const res = await live(await app());
+    expect(res.status).toBe(404);
+    expect(mockLiveCheck).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 NOT_VERIFIED for a domain that is not verified', async () => {
+    mockGetDomain.mockResolvedValue(domain({ verificationStatus: 'pending' }));
+    const res = await live(await app());
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('NOT_VERIFIED');
+    expect(res.body.error.message).toBe('Verify this site first.');
+    expect(mockLiveCheck).not.toHaveBeenCalled();
+  });
+
+  it('answers 200 "not live" when the fetch fails, without the error text', async () => {
+    mockLiveCheck.mockRejectedValue(new Error('Unsafe URL: resolves to 10.0.0.1'));
+    const res = await live(await app());
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({
+      status: null,
+      match: false,
+      cache: { age: null, cfCacheStatus: null },
+    });
+    expect(JSON.stringify(res.body)).not.toContain('10.0.0.1');
+  });
+
+  it('stops after 30 checks in an hour, and malformed requests do not count', async () => {
+    const server = await app();
+    for (let i = 0; i < 40; i++) await live(server, L1, { path: '//x', sha256: HASH });
+    for (let i = 0; i < 30; i++) expect((await live(server, L1)).status).toBe(200);
+    const res = await live(server, L1);
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('RATE_LIMITED');
+    // Another domain keeps its own budget.
+    expect((await live(server, L2)).status).toBe(200);
+  });
+
+  describe('with a one-site credential', () => {
+    beforeEach(() => {
+      boundDomainId = DOMAIN_ID;
+      mockGetDomain.mockImplementation(async (id: string) =>
+        id === DOMAIN_ID || id === OTHER_ID ? domain({ id, userId: 'user-1' }) : null,
+      );
+    });
+
+    it('checks its own domain', async () => {
+      expect((await live(await app())).status).toBe(200);
+    });
+
+    it("cannot check another domain, and the refusal equals the route's own 404", async () => {
+      const refused = await live(await app(), OTHER_ID);
+      expect(mockLiveCheck).not.toHaveBeenCalled();
+
+      boundDomainId = null;
+      mockGetDomain.mockResolvedValue(null);
+      const missing = await live(await app(), L2.replace('6666', '7777'));
+
+      expect(refused.status).toBe(404);
+      expect(sansMeta(refused.body)).toEqual(sansMeta(missing.body));
+    });
+
+    it('is refused when the bound domain belongs to another user', async () => {
+      mockGetDomain.mockResolvedValue(domain({ userId: 'someone-else' }));
+      const res = await live(await app());
+      expect(res.status).toBe(404);
+      expect(mockLiveCheck).not.toHaveBeenCalled();
     });
   });
 });
