@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  RobotsGuardTooLargeError,
   nonAiAccessChanges,
   NON_AI_AGENTS,
   probePaths,
@@ -55,5 +56,60 @@ describe('robots access guard', () => {
     const rules = 'User-agent: *\nDisallow: //evil.example/\nDisallow: /a b?c\n';
     expect(nonAiAccessChanges(rules, rules, O)).toEqual([]);
     expect(nonAiAccessChanges(rules, 'User-agent: *\nAllow: /\n', O).length).toBeGreaterThan(0);
+  });
+
+  describe('fix round 1', () => {
+    const both = (c: { parser: string }[]) => ({
+      eval: c.some((x) => x.parser === 'robotsEval'),
+      npm: c.some((x) => x.parser === 'robots-parser'),
+    });
+    it('C1: probes rule values that do not start with a slash', () => {
+      const c = nonAiAccessChanges(
+        'User-agent: Googlebot\nDisallow: *.pdf\n',
+        'User-agent: Googlebot\nAllow: /\n',
+        O,
+      );
+      expect(both(c)).toEqual({ eval: true, npm: true });
+    });
+    it('C2: watches a named non-AI crawler outside the fixed list', () => {
+      const c = nonAiAccessChanges(
+        'User-agent: GPTBot\nUser-agent: msnbot\nDisallow: /\n',
+        'User-agent: GPTBot\nAllow: /\n\nUser-agent: msnbot\nAllow: /\n',
+        O,
+      );
+      expect(c.some((x) => x.agent.toLowerCase() === 'msnbot')).toBe(true);
+      expect(both(c)).toEqual({ eval: true, npm: true });
+    });
+    it('C3: refuses a huge file fast with a typed error', () => {
+      const rules = Array.from(
+        { length: 2000 },
+        (_, i) => `Disallow: /section-${i}/*/page-${i}.html`,
+      );
+      const big = `User-agent: *\n${rules.join('\n')}\n`;
+      const t = Date.now();
+      expect(() => nonAiAccessChanges(big, big, O)).toThrow(RobotsGuardTooLargeError);
+      expect(Date.now() - t).toBeLessThan(2000);
+    });
+    it('I1: probes the encodeURI form that robots-parser stores for brackets', () => {
+      const c = nonAiAccessChanges(
+        'User-agent: Googlebot\nFoo: bar\nUser-agent: GPTBot\nDisallow: /a[1]\n',
+        'User-agent: Googlebot\nUser-agent: GPTBot\nDisallow: /a[1]\n',
+        O,
+      );
+      expect(c.some((x) => x.parser === 'robots-parser' && x.agent === 'Googlebot')).toBe(true);
+    });
+    it('I2: a literal x in a rule does not hide a wildcard change', () => {
+      const c = nonAiAccessChanges(
+        'User-agent: Googlebot\nDisallow: /\nDisallow: /x.html*\n',
+        'User-agent: Googlebot\nDisallow: /\nDisallow: /x.html*\nAllow: /*.html\n',
+        O,
+      );
+      expect(both(c)).toEqual({ eval: true, npm: true });
+    });
+    it('M1: rejects an origin that is not scheme + host', () => {
+      for (const bad of ['https://example.com/', 'example.com', 'https://example.com/blog']) {
+        expect(() => nonAiAccessChanges('', '', bad)).toThrow();
+      }
+    });
   });
 });
