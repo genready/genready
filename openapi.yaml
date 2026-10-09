@@ -1460,6 +1460,100 @@ components:
         - needsHumanInput
         - notes
         - summary
+    RobotsMergeResult:
+      type: object
+      properties:
+        content:
+          type: string
+        changed:
+          type: boolean
+        diff:
+          type: string
+          description: Unified diff from the base to the new file.
+        summary:
+          type: array
+          items:
+            type: string
+        notes:
+          type: array
+          items:
+            type: string
+        needsHumanInput:
+          type: boolean
+        baseSha256:
+          type: string
+        checks:
+          type: object
+          properties:
+            nonAiAccessUnchanged:
+              type: boolean
+              enum:
+                - true
+            parsers:
+              type: array
+              items:
+                type: string
+              example:
+                - robotsEval
+                - robots-parser
+          required:
+            - nonAiAccessUnchanged
+            - parsers
+        live:
+          type: object
+          properties:
+            sha256:
+              type:
+                - string
+                - 'null'
+              description: Hash of the file the site serves, or null when it could not be
+                read.
+            differsFromBase:
+              type: boolean
+          required:
+            - sha256
+            - differsFromBase
+      required:
+        - content
+        - changed
+        - diff
+        - summary
+        - notes
+        - needsHumanInput
+        - baseSha256
+        - checks
+        - live
+    RobotsMergeRequest:
+      type: object
+      properties:
+        domainId:
+          type: string
+          format: uuid
+        base:
+          type: object
+          properties:
+            mode:
+              type: string
+              enum:
+                - virtual
+                - file
+              description: '`virtual` when WordPress builds the file on the fly, `file` when
+                it is a real file on disk.'
+            content:
+              type: string
+              description: The file as served now. Up to 512,000 bytes.
+          required:
+            - mode
+            - content
+        options:
+          type: object
+          properties:
+            contentSignal:
+              type: boolean
+              description: Declare AI usage preferences (Content-Signal). Default true.
+      required:
+        - domainId
+        - base
     Domain:
       type: object
       properties:
@@ -3837,6 +3931,186 @@ paths:
                   error:
                     code: NOT_FOUND
                     message: Report not found
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/artifacts/robots_txt/merge:
+    post:
+      operationId: mergeRobotsTxt
+      tags:
+        - Artifacts
+      summary: Merge GenReady changes into the robots.txt a site serves now
+      description: >-
+        Send the `robots.txt` the site serves now. GenReady builds the fixed
+        file with the same generator as `getArtifact`, checks that access for
+        non-AI crawlers is unchanged in two parsers (`robotsEval`,
+        `robots-parser`), and returns the new file, a unified diff and the
+        checks. If a check fails, or the file is too large or complex to check,
+        nothing is returned and the answer is `422 UNSAFE_MERGE`.
+
+
+        Included with Pro and Agency (`report.fixArtifacts`). Does not use API
+        credits. Requires the `report:read` scope.
+      security:
+        - BearerApiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RobotsMergeRequest'
+      responses:
+        '200':
+          description: The merged file
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    $ref: '#/components/schemas/RobotsMergeResult'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '402':
+          description: Not included with this plan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: PLAN_REQUIRED
+                    message: GenReady Pro and Agency generate this file. See
+                      https://genready.ai/pricing.
+        '403':
+          description: The API key lacks the `report:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: report:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Domain not found
+        '422':
+          description: 'The change was not made: it would change access for a non-AI
+            crawler, or the file could not be checked safely'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: UNSAFE_MERGE
+                    message: GenReady stopped this change because it would change access for
+                      Googlebot.
         '429':
           description: Rate limit exceeded
           content:

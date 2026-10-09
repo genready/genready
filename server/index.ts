@@ -239,7 +239,9 @@ app.use(compression());
 // Skip JSON parsing for Polar webhook endpoint (needs raw body for signature verification)
 app.use((req, res, next) => {
   if (req.path === '/api/polar/webhooks') return next();
-  express.json()(req, res, next);
+  // The WordPress plugin sends the whole robots.txt (up to 500 KB) to be merged.
+  const limit = req.path === '/api/v1/artifacts/robots_txt/merge' ? '600kb' : undefined;
+  express.json(limit ? { limit } : undefined)(req, res, next);
 });
 app.use(express.urlencoded({ extended: false }));
 // Malformed or oversized bodies get a clean 400/413 here, in the API

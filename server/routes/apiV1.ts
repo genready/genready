@@ -58,6 +58,7 @@ import apiV1DomainsRouter from './apiV1Domains';
 import { withFindingState } from '../services/findings/store';
 import apiV1FindingsRouter from './apiV1Findings';
 import apiV1ArtifactsRouter from './apiV1Artifacts';
+import apiV1ArtifactMergeRouter from './apiV1ArtifactMerge';
 import { buildAiView } from '../utils/aiView';
 import { issuerUrl } from './oauth';
 import { ANALYZE_SYNC_WAIT_MS } from '../config/requestTimeouts';
@@ -166,6 +167,7 @@ router.use(apiV1DomainsRouter);
 // Fix verification and generated artifacts, mounted for the same reason.
 router.use(apiV1FindingsRouter);
 router.use(apiV1ArtifactsRouter);
+router.use(apiV1ArtifactMergeRouter);
 
 // ── UUID validation helper ────────────────────────────────────────────────
 

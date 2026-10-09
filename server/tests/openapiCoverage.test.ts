@@ -22,6 +22,7 @@ const V1_ROUTERS = [
   'server/routes/apiV1Domains.ts',
   'server/routes/apiV1Findings.ts',
   'server/routes/apiV1Artifacts.ts',
+  'server/routes/apiV1ArtifactMerge.ts',
 ];
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 

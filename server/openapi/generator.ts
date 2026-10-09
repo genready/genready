@@ -1300,6 +1300,113 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits
   },
 });
 
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/artifacts/robots_txt/merge',
+  operationId: 'mergeRobotsTxt',
+  tags: ['Artifacts'],
+  summary: 'Merge GenReady changes into the robots.txt a site serves now',
+  description: `Send the \`robots.txt\` the site serves now. GenReady builds the fixed file with the same generator as \`getArtifact\`, checks that access for non-AI crawlers is unchanged in two parsers (\`robotsEval\`, \`robots-parser\`), and returns the new file, a unified diff and the checks. If a check fails, or the file is too large or complex to check, nothing is returned and the answer is \`422 UNSAFE_MERGE\`.
+
+Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              domainId: z.string().uuid(),
+              base: z.object({
+                mode: z.enum(['virtual', 'file']).openapi({
+                  description:
+                    '`virtual` when WordPress builds the file on the fly, `file` when it is a real file on disk.',
+                }),
+                content: z
+                  .string()
+                  .openapi({ description: 'The file as served now. Up to 512,000 bytes.' }),
+              }),
+              options: z
+                .object({
+                  contentSignal: z.boolean().optional().openapi({
+                    description: 'Declare AI usage preferences (Content-Signal). Default true.',
+                  }),
+                })
+                .optional(),
+            })
+            .openapi('RobotsMergeRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The merged file',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                content: z.string(),
+                changed: z.boolean(),
+                diff: z
+                  .string()
+                  .openapi({ description: 'Unified diff from the base to the new file.' }),
+                summary: z.array(z.string()),
+                notes: z.array(z.string()),
+                needsHumanInput: z.boolean(),
+                baseSha256: z.string(),
+                checks: z.object({
+                  nonAiAccessUnchanged: z.literal(true),
+                  parsers: z
+                    .array(z.string())
+                    .openapi({ example: ['robotsEval', 'robots-parser'] }),
+                }),
+                live: z.object({
+                  sha256: z.string().nullable().openapi({
+                    description:
+                      'Hash of the file the site serves, or null when it could not be read.',
+                  }),
+                  differsFromBase: z.boolean(),
+                }),
+              })
+              .openapi('RobotsMergeResult'),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: {
+      description: 'Not included with this plan',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'PLAN_REQUIRED',
+            'GenReady Pro and Agency generate this file. See https://genready.ai/pricing.',
+          ),
+        },
+      },
+    },
+    403: missingScope('report:read'),
+    404: notFound('Domain not found'),
+    422: {
+      description:
+        'The change was not made: it would change access for a non-AI crawler, or the file could not be checked safely',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'UNSAFE_MERGE',
+            'GenReady stopped this change because it would change access for Googlebot.',
+          ),
+        },
+      },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
 const DomainSchema = z
   .object({
     id: z.string().uuid(),
