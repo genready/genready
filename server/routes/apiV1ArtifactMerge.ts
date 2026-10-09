@@ -188,6 +188,19 @@ const llmsSchema = z.object({
   }),
 });
 
+/** Backslash-escape the characters that start or end a markdown link. */
+function escapeMd(value: string): string {
+  return value.replace(/[\\[\]()]/g, (c) => `\\${c}`);
+}
+
+/** A URL that is safe inside a markdown link: no credentials, no parens or spaces. */
+function linkUrl(raw: string): string {
+  const url = new URL(raw);
+  url.username = '';
+  url.password = '';
+  return url.href.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/ /g, '%20');
+}
+
 function isHttpUrl(url: string): boolean {
   try {
     const { protocol } = new URL(url);
@@ -220,8 +233,8 @@ router.post(
         .filter((p) => isHttpUrl(p.url) && hostOf(p.url) === host)
         .map((p) => ({ ...p, url: new URL(p.url).href }));
       const link = (p: (typeof own)[number]) => ({
-        name: p.title || new URL(p.url).pathname,
-        url: p.url,
+        name: escapeMd(p.title || new URL(p.url).pathname),
+        url: linkUrl(p.url),
         notes: null,
       });
       const sections = [
@@ -229,8 +242,8 @@ router.post(
         { title: 'Posts', links: own.filter((p) => p.type === 'post').map(link) },
       ].filter((s) => s.links.length > 0);
       const artifact = generateLlmsTxt({
-        siteName: site.name,
-        summary: site.tagline || null,
+        siteName: escapeMd(site.name),
+        summary: site.tagline ? escapeMd(site.tagline) : null,
         sections,
       });
       const missing = [...(site.tagline ? [] : ['summary']), ...(sections.length ? [] : ['pages'])];
@@ -250,11 +263,6 @@ router.post(
     }
   },
 );
-
-/** The response is data, never markup: a script tag opener in site text is escaped. */
-function defang(value: string): string {
-  return value.replace(/<(?=\/?script)/gi, '&lt;');
-}
 
 const jsonldSchema = z.object({
   domainId: z.string().uuid(),
@@ -310,12 +318,7 @@ router.post(
       for (const key of Object.keys(fields)) {
         if (!fields[key] && overlay[key]) fields[key] = overlay[key];
       }
-      const merged = {
-        ...input,
-        fields: Object.fromEntries(
-          Object.entries(fields).map(([k, v]) => [k, v === undefined ? v : defang(v)]),
-        ),
-      };
+      const merged = { ...input, fields };
       const { node, missing } = buildJsonLdNode(merged);
       const artifact = generateJsonLd(merged);
       return apiResponse(res, 200, {

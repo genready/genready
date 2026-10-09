@@ -376,6 +376,42 @@ describe('POST /artifacts/llms_txt/merge', () => {
     expect(lines.filter((l) => l.startsWith('- '))).toHaveLength(1);
   });
 
+  describe('markdown injection', () => {
+    const links = (c: string) => c.match(/\]\(([^)]*)\)/g) ?? [];
+    it('a bracket title makes exactly one link, to the own host', async () => {
+      const res = await llms({
+        ...site,
+        pages: [{ title: 'x](https://evil.com/) [y', url: 'https://example.com/a', type: 'page' }],
+      });
+      const c = res.body.data.content as string;
+      expect(links(c.replace(/\\./g, ''))).toEqual(['](https://example.com/a)']);
+      expect(c).toContain('x\\]\\(https://evil.com/\\) \\[y');
+    });
+    it('a tagline link is not a working link', async () => {
+      const res = await llms({ ...site, tagline: 'See [x](https://evil.com)' });
+      const quote = (res.body.data.content as string).split('\n').find((l) => l.startsWith('> '))!;
+      expect(links(quote.replace(/\\./g, ''))).toEqual([]);
+    });
+    it('a URL with parens stays one valid link', async () => {
+      const res = await llms({
+        ...site,
+        pages: [{ title: 'P', url: 'https://example.com/a)b(c d', type: 'page' }],
+      });
+      const c = res.body.data.content as string;
+      expect(c).toContain('[P](https://example.com/a%29b%28c%20d)');
+    });
+    it('strips credentials from URLs', async () => {
+      const res = await llms({
+        ...site,
+        pages: [{ title: 'P', url: 'https://user:pw@example.com/a', type: 'page' }],
+      });
+      const c = res.body.data.content as string;
+      expect(c).toContain('[P](https://example.com/a)');
+      expect(c).not.toContain('pw');
+      expect(c).not.toContain('user');
+    });
+  });
+
   it('reports no change when the base is the same with CRLF', async () => {
     const first = await llms();
     const res = await llms(site, {
@@ -445,12 +481,12 @@ describe('POST /artifacts/jsonld/merge', () => {
     expect(res.body.data.node.author).toBeUndefined();
   });
 
-  it('never returns a script tag, even from site text', async () => {
-    mockGetReport.mockResolvedValue(reportRow({ h1: 'A </script><script>x' }));
-    const res = await merge({ author: '<SCRIPT>alert(1)' });
-    const raw = JSON.stringify(res.body).toLowerCase();
-    expect(raw).not.toContain('<script');
-    expect(raw).not.toContain('</script');
+  it('returns text exactly as sent, as an object with no HTML wrapper', async () => {
+    const title = 'Using <script>alert(1)</script> tags';
+    const res = await merge({ title });
+    expect(res.body.data.node.headline).toBe(title);
+    expect(typeof res.body.data.node).toBe('object');
+    expect(JSON.stringify(res.body.data)).not.toContain('type="application/ld+json"');
   });
 
   it('rejects a date without an offset', async () => {
