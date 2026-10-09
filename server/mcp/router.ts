@@ -62,6 +62,26 @@ function perKeyLimiter(extractKey: (req: Request) => string | null) {
   });
 }
 
+const BOUND_CREDENTIAL_MESSAGE =
+  'This credential is limited to one WordPress site and cannot use MCP.';
+
+/**
+ * Resolve a presented credential. `domainId` is set for a one-site WordPress
+ * credential: those are for the plugin's API calls only, because MCP tools can
+ * list and read every site in the account.
+ */
+async function resolveCredential(
+  credential: string,
+  ip: string,
+): Promise<{ valid: boolean; domainId: string | null }> {
+  if (credential.startsWith('gr_live_')) {
+    const key = await validateApiKey(credential, ip);
+    return { valid: Boolean(key), domainId: key?.domainId ?? null };
+  }
+  const checked = await validateAccessToken(credential, mcpResourceUri());
+  return { valid: checked.ok, domainId: checked.ok ? (checked.token.domainId ?? null) : null };
+}
+
 function createMcpServer(apiKey: string): McpServer {
   const server = new McpServer({ name: 'genready', version: MCP_SERVER_VERSION });
   registerGenReadyTools(server, createLoopbackApi(apiKey, LOOPBACK_API_URL));
@@ -118,13 +138,15 @@ mcpRouter.post('/', perKeyLimiter(bearerKey), async (req: Request, res: Response
   }
   // An API key carries our prefix. Anything else is either an OAuth access
   // token this account authorized, or not a credential at all.
-  const authorized = apiKey.startsWith('gr_live_')
-    ? Boolean(await validateApiKey(apiKey, getClientIp(req)))
-    : (await validateAccessToken(apiKey, mcpResourceUri())).ok;
+  const credential = await resolveCredential(apiKey, getClientIp(req));
 
-  if (!authorized) {
+  if (!credential.valid) {
     challenge(res);
     jsonRpcError(res, 401, -32001, 'That credential is not valid for this server.');
+    return;
+  }
+  if (credential.domainId) {
+    jsonRpcError(res, 403, -32001, BOUND_CREDENTIAL_MESSAGE);
     return;
   }
 
@@ -177,6 +199,10 @@ mcpRouter.get('/sse', async (req: Request, res: Response) => {
   const validated = await validateApiKey(apiKey, getClientIp(req));
   if (!validated) {
     res.status(401).json({ error: { message: 'Invalid or revoked API key.' } });
+    return;
+  }
+  if (validated.domainId) {
+    res.status(403).json({ error: { message: BOUND_CREDENTIAL_MESSAGE } });
     return;
   }
 

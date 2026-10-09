@@ -87,6 +87,8 @@ export interface ValidatedApiKey {
   userId: string;
   scopes: string[];
   name: string;
+  /** Set for a one-site key: the key may only touch this domain. */
+  domainId: string | null;
 }
 
 /**
@@ -97,6 +99,7 @@ export async function generateApiKey(
   userId: string,
   name: string,
   scopes?: string[],
+  domainId?: string | null,
 ): Promise<GenerateApiKeyResult> {
   // Enforce max active keys per user
   const activeKeys = await db
@@ -126,6 +129,7 @@ export async function generateApiKey(
       keyPrefix,
       name,
       scopes: effectiveScopes,
+      domainId: domainId ?? null,
     })
     .returning();
 
@@ -204,6 +208,7 @@ export async function validateApiKey(key: string, ip?: string): Promise<Validate
     userId: apiKey.userId,
     scopes: apiKey.scopes,
     name: apiKey.name,
+    domainId: apiKey.domainId ?? null,
   };
 
   // --- Store in cache ---
@@ -293,7 +298,7 @@ export async function rotateApiKey(
 
   // Create the new key with the same scopes and name + suffix
   const newName = oldKey.name.replace(/ \(rotated\)$/, '') + ' (rotated)';
-  const newKey = await generateApiKey(userId, newName, oldKey.scopes);
+  const newKey = await generateApiKey(userId, newName, oldKey.scopes, oldKey.domainId);
 
   // Set the old key to expire in 24 hours
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);

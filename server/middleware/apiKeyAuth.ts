@@ -163,7 +163,8 @@ async function authenticateOAuthToken(
       userId: checked.token.userId,
       scopes: checked.scopes,
       name: `OAuth: ${checked.token.clientId}`,
-    } as ValidatedApiKey,
+      domainId: checked.token.domainId ?? null,
+    },
   };
 }
 

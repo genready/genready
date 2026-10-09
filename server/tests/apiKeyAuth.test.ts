@@ -6,6 +6,12 @@ vi.mock('../services/apiKeyService', () => ({
   validateApiKey: vi.fn(),
 }));
 
+const { mockValidateAccessToken } = vi.hoisted(() => ({ mockValidateAccessToken: vi.fn() }));
+vi.mock('../services/oauth/tokens', () => ({
+  validateAccessToken: mockValidateAccessToken,
+  touchToken: vi.fn(),
+}));
+
 vi.mock('../storage', () => ({
   storage: {
     getUser: vi.fn(),
@@ -78,6 +84,8 @@ describe('apiKeyAuth middleware', () => {
   beforeEach(() => {
     next = vi.fn();
     vi.clearAllMocks();
+    mockValidateAccessToken.mockReset();
+    mockValidateAccessToken.mockResolvedValue({ ok: false, reason: 'unknown' });
   });
 
   it('should reject requests without Authorization header', async () => {
@@ -154,6 +162,56 @@ describe('apiKeyAuth middleware', () => {
     expect(next).toHaveBeenCalled();
     expect(req.user).toEqual(mockUser);
     expect(req.apiKey).toEqual(mockKey);
+  });
+
+  it('passes the bound domain of an OAuth token through to the request', async () => {
+    mockValidateAccessToken.mockResolvedValue({
+      ok: true,
+      scopes: ['report:read'],
+      token: {
+        id: 't1',
+        userId: 'u1',
+        clientId: 'https://wp.example/wp-json/genready/v1/client',
+        domainId: 'd1',
+      },
+    });
+    mockedGetUser.mockResolvedValue({ id: 'u1', plan: 'pro' } as any);
+    const req = createMockReq({ authorization: 'Bearer opaque-token' });
+
+    await apiKeyAuth(req, createMockRes(), next);
+
+    expect(req.apiKey?.domainId).toBe('d1');
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('gives an OAuth token with no bound domain a null domain', async () => {
+    mockValidateAccessToken.mockResolvedValue({
+      ok: true,
+      scopes: [],
+      token: { id: 't2', userId: 'u1', clientId: 'c', domainId: null },
+    });
+    mockedGetUser.mockResolvedValue({ id: 'u1' } as any);
+    const req = createMockReq({ authorization: 'Bearer opaque-token' });
+
+    await apiKeyAuth(req, createMockRes(), next);
+
+    expect(req.apiKey?.domainId).toBeNull();
+  });
+
+  it('gives an unbound API key a null domain', async () => {
+    mockedValidateApiKey.mockResolvedValue({
+      id: 'k1',
+      userId: 'u1',
+      scopes: [],
+      name: 'x',
+      domainId: null,
+    });
+    mockedGetUser.mockResolvedValue({ id: 'u1' } as any);
+    const req = createMockReq({ authorization: 'Bearer gr_live_abc' });
+
+    await apiKeyAuth(req, createMockRes(), next);
+
+    expect(req.apiKey?.domainId).toBeNull();
   });
 
   it('rejects gr_test_ prefix keys (test mode not implemented)', async () => {
