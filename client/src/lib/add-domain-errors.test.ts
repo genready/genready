@@ -52,4 +52,11 @@ describe('describeAddDomainError', () => {
   it('never shows a raw snake_case code', () => {
     expect(describeAddDomainError('some_new_code', 'pro').text).not.toMatch(/_/);
   });
+
+  it('tells the user another account has verified the site', () => {
+    expect(describeAddDomainError('verified_elsewhere', 'pro')).toEqual({
+      text: 'Another GenReady account has already verified this site. If it is yours, contact kris@genready.ai.',
+      upgrade: false,
+    });
+  });
 });
