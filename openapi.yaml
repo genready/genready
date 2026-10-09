@@ -1554,6 +1554,161 @@ components:
       required:
         - domainId
         - base
+    LlmsMergeResult:
+      type: object
+      properties:
+        content:
+          type: string
+        changed:
+          type: boolean
+        diff:
+          type: string
+        summary:
+          type: array
+          items:
+            type: string
+        notes:
+          type: array
+          items:
+            type: string
+        needsHumanInput:
+          type: boolean
+        missing:
+          type: array
+          items:
+            type: string
+            enum:
+              - summary
+              - pages
+      required:
+        - content
+        - changed
+        - diff
+        - summary
+        - notes
+        - needsHumanInput
+        - missing
+    LlmsMergeRequest:
+      type: object
+      properties:
+        domainId:
+          type: string
+          format: uuid
+        base:
+          type: object
+          properties:
+            mode:
+              type: string
+              enum:
+                - virtual
+                - file
+            content:
+              type:
+                - string
+                - 'null'
+              description: The file as served now, or null. Up to 512,000 bytes.
+          required:
+            - mode
+            - content
+        site:
+          type: object
+          properties:
+            name:
+              type: string
+              minLength: 1
+              maxLength: 200
+            tagline:
+              type: string
+              maxLength: 500
+              description: May be empty.
+            pages:
+              type: array
+              items:
+                type: object
+                properties:
+                  title:
+                    type: string
+                    maxLength: 300
+                  url:
+                    type: string
+                    maxLength: 2048
+                    format: uri
+                  type:
+                    type: string
+                    enum:
+                      - page
+                      - post
+                required:
+                  - title
+                  - url
+                  - type
+              maxItems: 200
+          required:
+            - name
+            - tagline
+            - pages
+      required:
+        - domainId
+        - base
+        - site
+    JsonLdMergeResult:
+      type: object
+      properties:
+        type:
+          type: string
+          example: BlogPosting
+        node:
+          type: object
+          additionalProperties: {}
+        missing:
+          type: array
+          items:
+            type: string
+        changed:
+          type: boolean
+        summary:
+          type: array
+          items:
+            type: string
+        notes:
+          type: array
+          items:
+            type: string
+      required:
+        - type
+        - node
+        - missing
+        - changed
+        - summary
+        - notes
+    JsonLdMergeRequest:
+      type: object
+      properties:
+        domainId:
+          type: string
+          format: uuid
+        reportId:
+          type: string
+          format: uuid
+        wp:
+          type: object
+          properties:
+            title:
+              type: string
+              maxLength: 300
+            author:
+              type: string
+              maxLength: 300
+            datePublished:
+              type: string
+              format: date-time
+            dateModified:
+              type: string
+              format: date-time
+      required:
+        - domainId
+        - reportId
+        - wp
     Domain:
       type: object
       properties:
@@ -4111,6 +4266,312 @@ paths:
                     code: UNSAFE_MERGE
                     message: GenReady stopped this change because it would change access for
                       Googlebot.
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/artifacts/llms_txt/merge:
+    post:
+      operationId: mergeLlmsTxt
+      tags:
+        - Artifacts
+      summary: Build llms.txt from the pages and posts of a WordPress site
+      description: >-
+        Send the site name, tagline and page list that WordPress knows. GenReady
+        builds `llms.txt` from them with the same generator as `getArtifact`. No
+        site analysis is needed. Pages on another host and non-http(s) URLs are
+        dropped. An empty tagline or an empty page list comes back as a TODO and
+        is named in `missing`.
+
+
+        Included with Pro and Agency (`report.fixArtifacts`). Does not use API
+        credits. Requires the `report:read` scope.
+      security:
+        - BearerApiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmsMergeRequest'
+      responses:
+        '200':
+          description: The new llms.txt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    $ref: '#/components/schemas/LlmsMergeResult'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '402':
+          description: Not included with this plan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: &a13
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: PLAN_REQUIRED
+                    message: GenReady Pro and Agency generate this file. See
+                      https://genready.ai/pricing.
+        '403':
+          description: The API key lacks the `report:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: report:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Domain not found
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/artifacts/jsonld/merge:
+    post:
+      operationId: mergeJsonLd
+      tags:
+        - Artifacts
+      summary: Build the JSON-LD node for one scanned page, filled with WordPress facts
+      description: >-
+        Returns the JSON-LD node as a JSON object, never as HTML. Values the
+        scan measured win. WordPress facts fill only fields the scan did not
+        measure and the schema type uses. Anything still unknown is a TODO named
+        in `missing`.
+
+
+        Included with Pro and Agency (`report.fixArtifacts`). Does not use API
+        credits. Requires the `report:read` scope.
+      security:
+        - BearerApiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonLdMergeRequest'
+      responses:
+        '200':
+          description: The JSON-LD node
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    $ref: '#/components/schemas/JsonLdMergeResult'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '402':
+          description: Not included with this plan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a13
+        '403':
+          description: The API key lacks the `report:read` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: report:read'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Report not found
         '429':
           description: Rate limit exceeded
           content:

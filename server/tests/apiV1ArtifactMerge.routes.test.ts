@@ -2,16 +2,25 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 
-const { mockGetDomain, mockFetchRobots, mockGenerate, mockGuard, real, apiUser, credential } =
-  vi.hoisted(() => ({
-    real: {} as { generate: (...a: any[]) => any; guard: (...a: any[]) => any },
-    mockGetDomain: vi.fn(),
-    mockFetchRobots: vi.fn(),
-    mockGenerate: vi.fn(),
-    mockGuard: vi.fn(),
-    apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
-    credential: { domainId: null as string | null },
-  }));
+const {
+  mockGetReport,
+  mockGetDomain,
+  mockFetchRobots,
+  mockGenerate,
+  mockGuard,
+  real,
+  apiUser,
+  credential,
+} = vi.hoisted(() => ({
+  real: {} as { generate: (...a: any[]) => any; guard: (...a: any[]) => any },
+  mockGetReport: vi.fn(),
+  mockGetDomain: vi.fn(),
+  mockFetchRobots: vi.fn(),
+  mockGenerate: vi.fn(),
+  mockGuard: vi.fn(),
+  apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
+  credential: { domainId: null as string | null },
+}));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../services/domainService', async () => {
@@ -21,7 +30,11 @@ vi.mock('../services/domainService', async () => {
   return { normalizeHostname: actual.normalizeHostname, getDomain: mockGetDomain };
 });
 vi.mock('../services/usageService', () => ({ resolveEffectivePlan: (plan: string) => plan }));
-vi.mock('../services/findings/reportArtifacts', () => ({ fetchRobots: mockFetchRobots }));
+vi.mock('../storage', () => ({ storage: { getAnalysisReport: mockGetReport } }));
+vi.mock('../services/findings/reportArtifacts', async (orig) => {
+  const actual = await orig<typeof import('../services/findings/reportArtifacts')>();
+  return { ...actual, fetchRobots: mockFetchRobots };
+});
 vi.mock('../services/findings/artifacts', async (orig) => {
   const actual = await orig<typeof import('../services/findings/artifacts')>();
   real.generate = actual.generateRobotsTxt;
@@ -202,6 +215,12 @@ describe('POST /artifacts/robots_txt/merge', () => {
     expect(res.body.error.details.changes.length).toBeLessThanOrEqual(5);
   });
 
+  it('treats a CRLF live file as equal to an LF base', async () => {
+    mockFetchRobots.mockResolvedValue({ kind: 'ok', body: BASE.replace(/\n/g, '\r\n') });
+    const res = await post(body());
+    expect(res.body.data.live.differsFromBase).toBe(false);
+  });
+
   describe('line endings and BOM', () => {
     const CRLF_DONE =
       'User-agent: *\r\nContent-Signal: search=yes, ai-input=yes, ai-train=no\r\nDisallow: /wp-admin/\r\n\r\nSitemap: https://example.com/sitemap.xml\r\n';
@@ -262,5 +281,210 @@ describe('POST /artifacts/robots_txt/merge', () => {
       const res = await post(body());
       expect(res.status).toBe(404);
     });
+  });
+});
+
+const R1 = '33333333-3333-3333-3333-333333333333';
+
+function reportRow(o: { url?: string; pageType?: string; h1?: string; userId?: string } = {}) {
+  return {
+    id: R1,
+    userId: o.userId ?? 'user-1',
+    url: o.url ?? 'https://example.com/fix-a-tap/',
+    deterministicData: {
+      enhanced_schema_analysis: { likelyPageType: o.pageType ?? 'BlogPosting' },
+      structural_signals: {
+        heading_details: o.h1 ? [{ level: 1, text: o.h1 }] : [],
+      },
+    },
+  };
+}
+
+describe('POST /artifacts/llms_txt/merge', () => {
+  const site = {
+    name: 'Example',
+    tagline: 'Plumbing guides for homeowners.',
+    pages: [
+      { title: 'About', url: 'https://example.com/about/', type: 'page' },
+      { title: 'Fix a tap', url: 'https://example.com/fix-a-tap/', type: 'post' },
+    ],
+  };
+  const llms = (s: object = site, base: object = { mode: 'virtual', content: null }) =>
+    request(app()).post('/artifacts/llms_txt/merge').send({ domainId: D1, base, site: s });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    apiUser.plan = 'pro';
+    credential.domainId = null;
+    mockGetDomain.mockImplementation(async (id: string) =>
+      id === D1 || id === D2
+        ? { id, userId: 'user-1', hostname: id === D1 ? 'example.com' : 'other.com' }
+        : undefined,
+    );
+  });
+
+  it('builds llms.txt from WordPress pages, no site analysis needed', async () => {
+    const res = await llms();
+    expect(res.status).toBe(200);
+    expect(res.body.data.content).toContain('# Example');
+    expect(res.body.data.content).toContain('> Plumbing guides for homeowners.');
+    expect(res.body.data.content).toContain('[Fix a tap](https://example.com/fix-a-tap/)');
+    expect(res.body.data.missing).toEqual([]);
+    expect(res.body.data.changed).toBe(true);
+  });
+
+  it('asks for a summary when the tagline is empty', async () => {
+    const res = await llms({ ...site, tagline: '' });
+    expect(res.body.data.needsHumanInput).toBe(true);
+    expect(res.body.data.missing).toEqual(['summary']);
+  });
+
+  it('reports pages as missing when none are usable', async () => {
+    const res = await llms({ ...site, pages: [] });
+    expect(res.body.data.missing).toEqual(['pages']);
+  });
+
+  it('drops pages from another host and non-http URLs', async () => {
+    const res = await llms({
+      ...site,
+      pages: [
+        ...site.pages,
+        { title: 'X', url: 'https://evil.com/x', type: 'page' },
+        { title: 'Sub', url: 'https://blog.example.com/x', type: 'page' },
+        { title: 'JS', url: 'javascript://example.com/%0Aalert(1)', type: 'page' },
+        { title: 'FTP', url: 'ftp://example.com/f', type: 'page' },
+      ],
+    });
+    const c = res.body.data.content as string;
+    expect(c).not.toContain('evil.com');
+    expect(c).not.toContain('blog.example.com');
+    expect(c).not.toContain('javascript');
+    expect(c).not.toContain('ftp:');
+    expect(c).toContain('/about/');
+  });
+
+  it('keeps a multi-line tagline, name and title on one line each', async () => {
+    const res = await llms({
+      name: 'Ex\n## Injected',
+      tagline: 'Line one\n\n## Evil\n- [x](https://evil.com)',
+      pages: [{ title: 'A\n## B', url: 'https://example.com/a', type: 'page' }],
+    });
+    const lines = (res.body.data.content as string).split('\n');
+    expect(lines.filter((l) => l.startsWith('## ')).sort()).toEqual(['## Pages']);
+    expect(lines.filter((l) => l.startsWith('# '))).toEqual(['# Ex ## Injected']);
+    expect(lines.filter((l) => l.startsWith('> '))).toHaveLength(1);
+    expect(lines.filter((l) => l.startsWith('- '))).toHaveLength(1);
+  });
+
+  it('reports no change when the base is the same with CRLF', async () => {
+    const first = await llms();
+    const res = await llms(site, {
+      mode: 'file',
+      content: (first.body.data.content as string).replace(/\n/g, '\r\n'),
+    });
+    expect(res.body.data.changed).toBe(false);
+    expect(res.body.data.diff).toBe('');
+  });
+
+  it('refuses Free before any work', async () => {
+    apiUser.plan = 'free';
+    expect((await llms()).status).toBe(402);
+  });
+
+  it('refuses a bound credential for another domain', async () => {
+    credential.domainId = D2;
+    const res = await llms();
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('Domain not found');
+  });
+});
+
+describe('POST /artifacts/jsonld/merge', () => {
+  const wpFull = {
+    title: 'Fix a tap',
+    author: 'Ana',
+    datePublished: '2026-09-01T10:00:00Z',
+    dateModified: '2026-10-01T10:00:00Z',
+  };
+  const merge = (wp: object = {}, extra: object = {}) =>
+    request(app())
+      .post('/artifacts/jsonld/merge')
+      .send({ domainId: D1, reportId: R1, wp, ...extra });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    apiUser.plan = 'pro';
+    credential.domainId = null;
+    mockGetDomain.mockImplementation(async (id: string) =>
+      id === D1 ? { id, userId: 'user-1', hostname: 'example.com' } : undefined,
+    );
+    mockGetReport.mockResolvedValue(reportRow());
+  });
+
+  it('fills fields from WordPress and returns JSON, not HTML', async () => {
+    const res = await merge(wpFull);
+    expect(res.status).toBe(200);
+    expect(typeof res.body.data.node).toBe('object');
+    expect(Array.isArray(res.body.data.node)).toBe(false);
+    expect(res.body.data.node.headline).toBe('Fix a tap');
+    expect(res.body.data.node.author).toBe('Ana');
+    expect(res.body.data.node.datePublished).toBe('2026-09-01T10:00:00Z');
+    expect(JSON.stringify(res.body)).not.toContain('<script');
+  });
+
+  it('keeps a measured value over the WordPress one', async () => {
+    mockGetReport.mockResolvedValue(reportRow({ h1: 'Measured title' }));
+    const res = await merge({ title: 'WP title' });
+    expect(res.body.data.node.headline).toBe('Measured title');
+  });
+
+  it('does not add fields the schema type does not use', async () => {
+    mockGetReport.mockResolvedValue(reportRow({ pageType: 'Organization' }));
+    const res = await merge(wpFull);
+    expect(res.body.data.node.headline).toBeUndefined();
+    expect(res.body.data.node.author).toBeUndefined();
+  });
+
+  it('never returns a script tag, even from site text', async () => {
+    mockGetReport.mockResolvedValue(reportRow({ h1: 'A </script><script>x' }));
+    const res = await merge({ author: '<SCRIPT>alert(1)' });
+    const raw = JSON.stringify(res.body).toLowerCase();
+    expect(raw).not.toContain('<script');
+    expect(raw).not.toContain('</script');
+  });
+
+  it('rejects a date without an offset', async () => {
+    expect((await merge({ datePublished: '2026-09-01T10:00:00' })).status).toBe(400);
+  });
+
+  it('answers the same 404 for a missing, foreign and other-host report', async () => {
+    mockGetReport.mockResolvedValue(null);
+    const missing = await merge();
+    mockGetReport.mockResolvedValue(reportRow({ userId: 'user-2' }));
+    const foreign = await merge();
+    mockGetReport.mockResolvedValue(reportRow({ url: 'https://other.com/' }));
+    const otherHost = await merge();
+    for (const r of [missing, foreign, otherHost]) {
+      expect(r.status).toBe(404);
+      expect(r.body.error.message).toBe('Report not found');
+    }
+    expect(strip(foreign.body)).toEqual(strip(missing.body));
+    expect(strip(otherHost.body)).toEqual(strip(missing.body));
+  });
+
+  it('works for a bound credential on its own domain, refuses another', async () => {
+    credential.domainId = D1;
+    expect((await merge()).status).toBe(200);
+    credential.domainId = D2;
+    const res = await merge();
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('Domain not found');
+    expect(mockGetReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses Free before loading the report', async () => {
+    apiUser.plan = 'free';
+    expect((await merge()).status).toBe(402);
+    expect(mockGetReport).not.toHaveBeenCalled();
   });
 });

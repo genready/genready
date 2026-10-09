@@ -1407,6 +1407,151 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits
   },
 });
 
+const planRequired402 = {
+  description: 'Not included with this plan',
+  content: {
+    'application/json': {
+      schema: errorEnvelope(
+        'PLAN_REQUIRED',
+        'GenReady Pro and Agency generate this file. See https://genready.ai/pricing.',
+      ),
+    },
+  },
+};
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/artifacts/llms_txt/merge',
+  operationId: 'mergeLlmsTxt',
+  tags: ['Artifacts'],
+  summary: 'Build llms.txt from the pages and posts of a WordPress site',
+  description: `Send the site name, tagline and page list that WordPress knows. GenReady builds \`llms.txt\` from them with the same generator as \`getArtifact\`. No site analysis is needed. Pages on another host and non-http(s) URLs are dropped. An empty tagline or an empty page list comes back as a TODO and is named in \`missing\`.
+
+Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              domainId: z.string().uuid(),
+              base: z.object({
+                mode: z.enum(['virtual', 'file']),
+                content: z.string().nullable().openapi({
+                  description: 'The file as served now, or null. Up to 512,000 bytes.',
+                }),
+              }),
+              site: z.object({
+                name: z.string().min(1).max(200),
+                tagline: z.string().max(500).openapi({ description: 'May be empty.' }),
+                pages: z
+                  .array(
+                    z.object({
+                      title: z.string().max(300),
+                      url: z.string().url().max(2048),
+                      type: z.enum(['page', 'post']),
+                    }),
+                  )
+                  .max(200),
+              }),
+            })
+            .openapi('LlmsMergeRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The new llms.txt',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                content: z.string(),
+                changed: z.boolean(),
+                diff: z.string(),
+                summary: z.array(z.string()),
+                notes: z.array(z.string()),
+                needsHumanInput: z.boolean(),
+                missing: z.array(z.enum(['summary', 'pages'])),
+              })
+              .openapi('LlmsMergeResult'),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: planRequired402,
+    403: missingScope('report:read'),
+    404: notFound('Domain not found'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/artifacts/jsonld/merge',
+  operationId: 'mergeJsonLd',
+  tags: ['Artifacts'],
+  summary: 'Build the JSON-LD node for one scanned page, filled with WordPress facts',
+  description: `Returns the JSON-LD node as a JSON object, never as HTML. Values the scan measured win. WordPress facts fill only fields the scan did not measure and the schema type uses. Anything still unknown is a TODO named in \`missing\`.
+
+Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              domainId: z.string().uuid(),
+              reportId: z.string().uuid(),
+              wp: z.object({
+                title: z.string().max(300).optional(),
+                author: z.string().max(300).optional(),
+                datePublished: z.string().datetime({ offset: true }).optional(),
+                dateModified: z.string().datetime({ offset: true }).optional(),
+              }),
+            })
+            .openapi('JsonLdMergeRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The JSON-LD node',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                type: z.string().openapi({ example: 'BlogPosting' }),
+                node: z.record(z.string(), z.unknown()),
+                missing: z.array(z.string()),
+                changed: z.boolean(),
+                summary: z.array(z.string()),
+                notes: z.array(z.string()),
+              })
+              .openapi('JsonLdMergeResult'),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: planRequired402,
+    403: missingScope('report:read'),
+    404: notFound('Report not found'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
 const DomainSchema = z
   .object({
     id: z.string().uuid(),

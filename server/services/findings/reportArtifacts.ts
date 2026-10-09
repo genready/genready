@@ -15,6 +15,7 @@ import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import {
   AI_CRAWLERS,
   generateJsonLd,
+  type JsonLdInput,
   generateLlmsTxt,
   generateRobotsTxt,
   nameBots,
@@ -330,7 +331,7 @@ const FIELDS_BY_TYPE: Record<string, string[]> = {
   ContactPage: PAGE_FIELDS,
 };
 
-export function buildJsonLdArtifact(report: any): GeneratedArtifact {
+export function jsonLdInputFor(report: any): JsonLdInput {
   const type = schemaTypeFor(report?.deterministicData?.enhanced_schema_analysis?.likelyPageType);
   const measured: Record<string, string | undefined> = {
     headline: firstH1(report),
@@ -340,13 +341,17 @@ export function buildJsonLdArtifact(report: any): GeneratedArtifact {
     dateModified: isoDate(report.contentLastUpdatedDate),
   };
   const allowed = FIELDS_BY_TYPE[type] ?? PAGE_FIELDS;
-  return generateJsonLd({
+  return {
     type,
     url: report.url,
     fields: Object.fromEntries(allowed.map((key) => [key, measured[key]])),
     requiredProps: REQUIRED_PROPS[type] ?? REQUIRED_PROPS.WebPage,
     existing: existingSchema(report),
-  });
+  };
+}
+
+export function buildJsonLdArtifact(report: any): GeneratedArtifact {
+  return generateJsonLd(jsonLdInputFor(report));
 }
 
 /** A readable name for a page we have no measured title for. */

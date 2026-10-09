@@ -4,18 +4,31 @@
  * /artifacts/:kind; the only difference is the starting file.
  *
  *   POST /api/v1/artifacts/robots_txt/merge
+ *   POST /api/v1/artifacts/llms_txt/merge
+ *   POST /api/v1/artifacts/jsonld/merge
  */
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
-import { bindingAllowsDomainId, boundNotFound, resolveBinding } from '../middleware/domainBinding';
+import {
+  bindingAllowsDomainId,
+  boundNotFound,
+  hostOf,
+  resolveBinding,
+} from '../middleware/domainBinding';
 import { apiResponse, apiError } from '../utils/apiResponse';
-import { getDomain } from '../services/domainService';
+import { storage } from '../storage';
+import { getDomain, normalizeHostname } from '../services/domainService';
 import { resolveEffectivePlan } from '../services/usageService';
 import { getEntitlements } from '@shared/plans';
 import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
-import { generateRobotsTxt } from '../services/findings/artifacts';
-import { fetchRobots } from '../services/findings/reportArtifacts';
+import {
+  buildJsonLdNode,
+  generateJsonLd,
+  generateLlmsTxt,
+  generateRobotsTxt,
+} from '../services/findings/artifacts';
+import { fetchRobots, jsonLdInputFor } from '../services/findings/reportArtifacts';
 import {
   nonAiAccessChanges,
   MAX_FILE_CHARS,
@@ -146,12 +159,176 @@ router.post(
         live: {
           sha256: liveBody === null ? null : sha256(liveBody),
           // WordPress ends robots.txt with a newline; ignore edge whitespace.
-          differsFromBase: liveBody !== null && liveBody.trim() !== base.trim(),
+          differsFromBase:
+            liveBody !== null && normalizeText(liveBody).trim() !== normalizeText(base).trim(),
         },
       });
     } catch (error: any) {
       console.error('API v1 robots merge error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to build robots.txt');
+    }
+  },
+);
+
+const llmsSchema = z.object({
+  domainId: z.string().uuid(),
+  base: z.object({ mode: z.enum(['virtual', 'file']), content: baseContent.nullable() }),
+  site: z.object({
+    name: z.string().trim().min(1).max(200),
+    tagline: z.string().trim().max(500),
+    pages: z
+      .array(
+        z.object({
+          title: z.string().trim().max(300),
+          url: z.string().url().max(2048),
+          type: z.enum(['page', 'post']),
+        }),
+      )
+      .max(200),
+  }),
+});
+
+function isHttpUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+router.post(
+  '/artifacts/llms_txt/merge',
+  requireScope('report:read'),
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const parsed = llmsSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return apiError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message || 'Invalid request body',
+      );
+    }
+    try {
+      const domain = await loadOwnedDomain(req, res, parsed.data.domainId);
+      if (!domain) return;
+      const host = normalizeHostname(domain.hostname);
+      const { site, base } = parsed.data;
+      // Only http(s) pages on the site's own host are listed.
+      const own = site.pages
+        .filter((p) => isHttpUrl(p.url) && hostOf(p.url) === host)
+        .map((p) => ({ ...p, url: new URL(p.url).href }));
+      const link = (p: (typeof own)[number]) => ({
+        name: p.title || new URL(p.url).pathname,
+        url: p.url,
+        notes: null,
+      });
+      const sections = [
+        { title: 'Pages', links: own.filter((p) => p.type === 'page').map(link) },
+        { title: 'Posts', links: own.filter((p) => p.type === 'post').map(link) },
+      ].filter((s) => s.links.length > 0);
+      const artifact = generateLlmsTxt({
+        siteName: site.name,
+        summary: site.tagline || null,
+        sections,
+      });
+      const missing = [...(site.tagline ? [] : ['summary']), ...(sections.length ? [] : ['pages'])];
+      const before = base.content ?? '';
+      return apiResponse(res, 200, {
+        content: artifact.content,
+        changed: normalizeText(artifact.content) !== normalizeText(before),
+        diff: unifiedDiff(before, artifact.content, 'llms.txt'),
+        summary: artifact.summary,
+        notes: artifact.notes,
+        needsHumanInput: artifact.needsHumanInput,
+        missing,
+      });
+    } catch (error: any) {
+      console.error('API v1 llms merge error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to build llms.txt');
+    }
+  },
+);
+
+/** The response is data, never markup: a script tag opener in site text is escaped. */
+function defang(value: string): string {
+  return value.replace(/<(?=\/?script)/gi, '&lt;');
+}
+
+const jsonldSchema = z.object({
+  domainId: z.string().uuid(),
+  reportId: z.string().uuid(),
+  wp: z.object({
+    title: z.string().trim().max(300).optional(),
+    author: z.string().trim().max(300).optional(),
+    datePublished: z.string().datetime({ offset: true }).optional(),
+    dateModified: z.string().datetime({ offset: true }).optional(),
+  }),
+});
+
+router.post(
+  '/artifacts/jsonld/merge',
+  requireScope('report:read'),
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const parsed = jsonldSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return apiError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message || 'Invalid request body',
+      );
+    }
+    try {
+      const domain = await loadOwnedDomain(req, res, parsed.data.domainId);
+      if (!domain) return;
+      const report = await storage.getAnalysisReport(parsed.data.reportId, {
+        userId: req.user!.id,
+        role: req.user!.role,
+      });
+      // One answer for missing, someone else's, and another host.
+      if (
+        !report ||
+        report.userId !== req.user!.id ||
+        hostOf(report.url) !== normalizeHostname(domain.hostname)
+      ) {
+        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+      }
+      const input = jsonLdInputFor(report);
+      const wp = parsed.data.wp;
+      const overlay: Record<string, string | undefined> = {
+        headline: wp.title,
+        name: wp.title,
+        author: wp.author,
+        datePublished: wp.datePublished,
+        dateModified: wp.dateModified,
+      };
+      // Measured values win. WordPress fills only fields this schema type uses
+      // and the scan did not measure.
+      const fields = { ...input.fields };
+      for (const key of Object.keys(fields)) {
+        if (!fields[key] && overlay[key]) fields[key] = overlay[key];
+      }
+      const merged = {
+        ...input,
+        fields: Object.fromEntries(
+          Object.entries(fields).map(([k, v]) => [k, v === undefined ? v : defang(v)]),
+        ),
+      };
+      const { node, missing } = buildJsonLdNode(merged);
+      const artifact = generateJsonLd(merged);
+      return apiResponse(res, 200, {
+        type: input.type,
+        node,
+        missing,
+        changed: artifact.changed,
+        summary: artifact.summary,
+        notes: artifact.notes,
+      });
+    } catch (error: any) {
+      console.error('API v1 JSON-LD merge error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to build JSON-LD');
     }
   },
 );
