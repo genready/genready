@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  MAX_FILE_CHARS,
+  MAX_LINES,
+  MAX_VALUE_CHARS,
   RobotsGuardTooLargeError,
   nonAiAccessChanges,
   NON_AI_AGENTS,
@@ -110,6 +113,73 @@ describe('robots access guard', () => {
       for (const bad of ['https://example.com/', 'example.com', 'https://example.com/blog']) {
         expect(() => nonAiAccessChanges('', '', bad)).toThrow();
       }
+    });
+  });
+
+  describe('fix round 2: hard caps', () => {
+    const refused = (a: string, b: string) => {
+      const t = Date.now();
+      expect(() => nonAiAccessChanges(a, b, O)).toThrow(RobotsGuardTooLargeError);
+      expect(Date.now() - t).toBeLessThan(1000);
+    };
+    const ok = 'User-agent: *\nDisallow: /p/\n';
+    it('refuses a file over the size cap', () => {
+      refused(ok, `User-agent: *\nDisallow: /${'a'.repeat(MAX_FILE_CHARS)}\n`);
+    });
+    it('refuses one very long starred rule (3,000 and 8,000 chars)', () => {
+      for (const n of [3000, 8000])
+        refused(ok, `User-agent: *\nDisallow: /${'a*'.repeat(n / 2)}\n`);
+    });
+    it('refuses a rule value over the value cap, plain or starred', () => {
+      refused(ok, `User-agent: *\nDisallow: /${'a'.repeat(MAX_VALUE_CHARS + 1)}\n`);
+      refused(`User-agent: *\nAllow: /${'a*'.repeat(400)}\n`, ok);
+    });
+    it('refuses 26,000 repeated user-agent lines', () => {
+      refused(ok, `${'User-agent: GPTBot\n'.repeat(26000)}Disallow: /\n`);
+    });
+    it('refuses 10,000 repeated Googlebot user-agent lines', () => {
+      refused(ok, `${'User-agent: Googlebot\n'.repeat(10000)}Disallow: /a\nDisallow: /b\n`);
+    });
+    it('refuses 30 long starred rules and 100 repeated user-agent lines with a long rule', () => {
+      const long = (i: number) => `Disallow: /${i}${'a*'.repeat(240)}`;
+      refused(ok, `User-agent: *\n${Array.from({ length: 30 }, (_, i) => long(i)).join('\n')}\n`);
+      refused(ok, `${'User-agent: Googlebot\n'.repeat(100)}Disallow: /${'a*'.repeat(250)}\n`);
+    });
+    it('refuses too many lines', () => {
+      refused(ok, `User-agent: *\n${'Disallow: /a\n'.repeat(MAX_LINES)}`);
+    });
+    it('refuses user-agent tokens that robots-parser cannot handle', () => {
+      for (const bad of ['__proto__', 'constructor', 'prototype', 'toString', 'valueOf']) {
+        refused(ok, `User-agent: ${bad}\nDisallow: /\n`);
+      }
+    });
+    it('still passes a realistic WordPress + Yoast robots.txt fast', () => {
+      const wp = [
+        'User-agent: *',
+        'Disallow: /wp-admin/',
+        'Allow: /wp-admin/admin-ajax.php',
+        'Disallow: /wp-login.php',
+        'Disallow: /?s=',
+        'Disallow: /search/',
+        'Disallow: /*?replytocom',
+        'Disallow: /*/trackback/',
+        'Disallow: /*.pdf$',
+        'Disallow: /cart/',
+        'Disallow: /checkout/',
+        'Disallow: /my-account/',
+        'Disallow: /*add-to-cart=*',
+        '',
+        'User-agent: GPTBot',
+        'Disallow: /private/',
+        '',
+        'User-agent: Googlebot',
+        'Allow: /wp-content/uploads/',
+        '',
+        'Sitemap: https://example.com/sitemap_index.xml',
+      ].join('\n');
+      const t = Date.now();
+      expect(nonAiAccessChanges(wp, `${wp}\n`, O)).toEqual([]);
+      expect(Date.now() - t).toBeLessThan(100);
     });
   });
 });

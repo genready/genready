@@ -49,13 +49,66 @@ const WILDCARD_FILLERS = ['', 'x', 'genready-probe'];
  * Work budget: agents x probes x rules. Above it the guard refuses instead of
  * blocking the single Node process. Measured at the edge: see the task report.
  */
-export const MAX_GUARD_WORK = 400_000;
+export const MAX_GUARD_WORK = 150_000_000;
 
-/** The file is too large to compare in bounded time. The caller must refuse the change (422). */
+/**
+ * The guard refuses instead of working: the file is too large, too long in a
+ * line, or holds a user-agent token that robots-parser cannot handle. The
+ * caller must refuse the change (422). One class covers all three cases.
+ */
 export class RobotsGuardTooLargeError extends Error {
-  constructor(work: number) {
-    super(`robots.txt is too large for the access guard (work ${work} > ${MAX_GUARD_WORK})`);
+  constructor(reason: string) {
+    super(`robots.txt refused by the access guard: ${reason}`);
     this.name = 'RobotsGuardTooLargeError';
+  }
+}
+
+/**
+ * Hard caps, checked on each file before any parsing. A WordPress robots.txt
+ * is tiny, so these are far above real use and keep the worst case near 1 s.
+ */
+export const MAX_FILE_CHARS = 64 * 1024;
+export const MAX_LINES = 1000;
+export const MAX_USER_AGENT_LINES = 100;
+export const MAX_VALUE_CHARS = 512;
+
+/** Names that clash with plain-object keys inside robots-parser's group table. */
+function isUnsafeAgentToken(token: string): boolean {
+  const lower = token.toLowerCase();
+  return token in Object.prototype || lower in Object.prototype || lower === 'prototype';
+}
+
+function assertWithinCaps(label: string, text: string): void {
+  if (text.length > MAX_FILE_CHARS) {
+    throw new RobotsGuardTooLargeError(`${label} file is over ${MAX_FILE_CHARS} characters`);
+  }
+  const lines = splitRobotsLines(text);
+  if (lines.length > MAX_LINES) {
+    throw new RobotsGuardTooLargeError(`${label} file has more than ${MAX_LINES} lines`);
+  }
+  let agentLines = 0;
+  for (const raw of lines) {
+    if (raw.length > MAX_VALUE_CHARS * 2 + 64) {
+      throw new RobotsGuardTooLargeError(`${label} file has a line that is too long`);
+    }
+    const { field, value } = parseRobotsLine(raw);
+    if (field === 'user-agent') {
+      if (++agentLines > MAX_USER_AGENT_LINES) {
+        throw new RobotsGuardTooLargeError(
+          `${label} file has more than ${MAX_USER_AGENT_LINES} user-agent lines`,
+        );
+      }
+      const token = value.trim();
+      if (isUnsafeAgentToken(token)) {
+        throw new RobotsGuardTooLargeError(
+          `${label} file has an unsupported user-agent "${token}"`,
+        );
+      }
+    } else if ((field === 'allow' || field === 'disallow') && value.length > MAX_VALUE_CHARS) {
+      throw new RobotsGuardTooLargeError(
+        `${label} file has a rule value over ${MAX_VALUE_CHARS} characters`,
+      );
+    }
   }
 }
 
@@ -152,15 +205,48 @@ function npmAllowed(
   return result;
 }
 
+/** The longest run of user-agent lines with no rule line between them. */
+function longestAgentRun(text: string): number {
+  let longest = 1;
+  let run = 0;
+  for (const raw of splitRobotsLines(text)) {
+    const { field } = parseRobotsLine(raw);
+    if (field === 'user-agent') longest = Math.max(longest, ++run);
+    else if (field === 'allow' || field === 'disallow') run = 0;
+  }
+  return longest;
+}
+
+/**
+ * Cost model: matching one rule against one path is about rule length x path
+ * length, so the total is agents x (sum of probe lengths) x (sum of rule
+ * lengths in the larger file) x (longest run of user-agent lines).
+ */
+export function estimateWork(
+  agents: readonly string[],
+  paths: readonly string[],
+  before: string,
+  after: string,
+): number {
+  const sum = (items: readonly string[]) => items.reduce((n, item) => n + item.length + 1, 0);
+  // A rule is stored once for each user-agent line in its run, so a run of
+  // repeated lines multiplies the rules the parsers must test.
+  const ruleChars = (text: string) => sum(ruleValues(text)) * longestAgentRun(text);
+  return agents.length * sum(paths) * Math.max(ruleChars(before), ruleChars(after), 1);
+}
+
 export function nonAiAccessChanges(before: string, after: string, origin: string): AccessChange[] {
+  assertWithinCaps('before', before);
+  assertWithinCaps('after', after);
   if (new URL(origin).origin !== origin) {
     throw new Error(`origin must be scheme and host only, got "${origin}"`);
   }
   const paths = probePaths(before, after);
   const agents = watchedAgents(before, after);
-  const rules = Math.max(ruleValues(before).length, ruleValues(after).length, 1);
-  const work = agents.length * paths.length * rules;
-  if (work > MAX_GUARD_WORK) throw new RobotsGuardTooLargeError(work);
+  const work = estimateWork(agents, paths, before, after);
+  if (work > MAX_GUARD_WORK) {
+    throw new RobotsGuardTooLargeError(`work ${work} is over ${MAX_GUARD_WORK}`);
+  }
 
   const changes: AccessChange[] = [];
   const evalBefore = parseRobots(before);
