@@ -34,6 +34,11 @@ export const apiKeys = pgTable(
       .default(sql`'{analyze,report:read,report:list,usage:read}'`),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     lastIp: varchar('last_ip', { length: 45 }),
+    /**
+     * Set for a one-site key. FK to domains.id lives in the SQL migration only:
+     * domains.ts imports apiKeys, so a .references() here would be a circular import.
+     */
+    domainId: uuid('domain_id'),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
