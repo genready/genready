@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { mockFetch } = vi.hoisted(() => ({ mockFetch: vi.fn() }));
-vi.mock('../utils/fetchWithTimeout', () => ({ fetchWithTimeout: mockFetch }));
+vi.mock('../utils/fetchWithTimeout', () => ({ fetchSingleHop: mockFetch }));
 
 import { liveCheck, safeSitePath } from '../services/liveCheck';
 import { sha256 } from '../services/findings/mergeDiff';
@@ -37,8 +37,6 @@ describe('liveCheck', () => {
     const r = await liveCheck('https://example.com', '/llms.txt', sha256('hello'));
     expect(r).toEqual({ status: 200, match: true, cache: { age: 120, cfCacheStatus: 'HIT' } });
     expect(mockFetch.mock.calls[0][0]).toBe('https://example.com/llms.txt');
-    // No redirects: one could end on another host.
-    expect(mockFetch.mock.calls[0][3]).toBe(0);
   });
 
   it('compares the exact bytes, with no normalisation', async () => {
@@ -80,5 +78,69 @@ describe('liveCheck', () => {
       liveCheck('https://example.com', '//evil.com/x', 'a'.repeat(64)),
     ).rejects.toThrow();
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  describe('redirects', () => {
+    const redirect = (to: string, status = 301) =>
+      new Response(null, { status, headers: { location: to } });
+
+    it('follows apex to www and reads the final hop', async () => {
+      mockFetch
+        .mockResolvedValueOnce(redirect('https://www.example.com/llms.txt'))
+        .mockResolvedValueOnce(
+          new Response('hi', { status: 200, headers: { age: '7', 'cf-cache-status': 'MISS' } }),
+        );
+      const r = await liveCheck('https://example.com', '/llms.txt', sha256('hi'));
+      expect(r).toEqual({ status: 200, match: true, cache: { age: 7, cfCacheStatus: 'MISS' } });
+      expect(mockFetch.mock.calls[1][0]).toBe('https://www.example.com/llms.txt');
+    });
+
+    it('follows www to apex, case-insensitively, and a path redirect', async () => {
+      mockFetch
+        .mockResolvedValueOnce(redirect('https://EXAMPLE.com/a', 302))
+        .mockResolvedValueOnce(redirect('/b', 308))
+        .mockResolvedValueOnce(new Response('hi', { status: 200 }));
+      const r = await liveCheck('https://www.example.com', '/a', sha256('hi'));
+      expect(r.match).toBe(true);
+      expect(mockFetch.mock.calls[2][0]).toBe('https://example.com/b');
+    });
+
+    it('reports the final 404 after a same-site redirect', async () => {
+      mockFetch
+        .mockResolvedValueOnce(redirect('https://www.example.com/a'))
+        .mockResolvedValueOnce(new Response('no', { status: 404 }));
+      const r = await liveCheck('https://example.com', '/a', sha256('hi'));
+      expect(r.status).toBe(404);
+      expect(r.match).toBe(false);
+    });
+
+    it.each([
+      'https://evil.com/a',
+      'https://sub.example.com/a',
+      'http://example.com/a',
+      'https://example.com:8443/a',
+      'https://user:pw@example.com/a',
+      'https://example.com.evil.com/a',
+    ])('refuses a redirect to %s', async (to) => {
+      mockFetch.mockResolvedValueOnce(redirect(to));
+      await expect(liveCheck('https://example.com', '/a', sha256('hi'))).rejects.toThrow();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a redirect loop and the 4th hop', async () => {
+      mockFetch.mockImplementation(async () => redirect('https://www.example.com/a'));
+      await expect(liveCheck('https://example.com', '/a', sha256('hi'))).rejects.toThrow();
+      // The first request plus 3 redirects.
+      expect(mockFetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('allows exactly 3 redirects', async () => {
+      mockFetch
+        .mockResolvedValueOnce(redirect('/1'))
+        .mockResolvedValueOnce(redirect('/2'))
+        .mockResolvedValueOnce(redirect('/3'))
+        .mockResolvedValueOnce(new Response('hi', { status: 200 }));
+      expect((await liveCheck('https://example.com', '/a', sha256('hi'))).match).toBe(true);
+    });
   });
 });

@@ -179,3 +179,34 @@ export async function fetchWithTimeout(
   const { response } = await fetchWithTiming(url, options, timeoutMs, maxRedirects);
   return response;
 }
+
+/**
+ * One SSRF-guarded hop: validates and pins the URL like `fetchWithTiming`, but
+ * never follows a redirect. A 3xx response is returned as it is, so the caller
+ * can decide whether the `Location` is acceptable before making the next hop.
+ */
+export async function fetchSingleHop(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs: number = 10000,
+  hop: 'initial' | 'redirect' = 'initial',
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const dispatcher = await pinTarget(url, hop);
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      redirect: 'manual',
+      ...({ dispatcher } as Record<string, unknown>),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error(`Request timeout after ${timeoutMs}ms`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}

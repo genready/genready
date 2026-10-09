@@ -7,10 +7,11 @@
  * content it applied, so any normalisation here would hide a real difference.
  */
 import { createHash } from 'node:crypto';
-import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { fetchSingleHop } from '../utils/fetchWithTimeout';
 
 const MAX_BYTES = 512_000;
 const TIMEOUT_MS = 10_000;
+const MAX_REDIRECTS = 3;
 export const MAX_PATH_LENGTH = 2048;
 
 export interface LiveCheckResult {
@@ -78,6 +79,19 @@ async function readBytes(
   return { bytes: Buffer.concat(chunks), truncated: false };
 }
 
+const stripWww = (host: string) => host.toLowerCase().replace(/^www\./, '');
+
+/** A redirect target we accept: https, default port, no credentials, same site or its www/apex twin. */
+function isSameSiteHop(next: URL, siteHost: string): boolean {
+  return (
+    next.protocol === 'https:' &&
+    (next.port === '' || next.port === '443') &&
+    next.username === '' &&
+    next.password === '' &&
+    stripWww(next.hostname) === stripWww(siteHost)
+  );
+}
+
 /**
  * Fetches `path` on `origin` and compares it with `expectedSha256`.
  * Throws if the request cannot be made; the caller decides what that means.
@@ -95,20 +109,38 @@ export async function liveCheck(
   if (target.origin !== site.origin) throw new Error('Path leaves the site');
 
   // No cache-busting query: a stale CDN copy is exactly what we look for.
-  // No redirects: following one could end on a host that is not the site's.
-  const response = await fetchWithTimeout(
-    target.toString(),
-    { headers: { Accept: '*/*' } },
-    TIMEOUT_MS,
-    0,
-  );
+  // One deadline covers every hop and the body read.
+  const deadline = Date.now() + TIMEOUT_MS;
+  let url = target;
+  let response: Response | null = null;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('Live check timeout');
+    response = await fetchSingleHop(
+      url.toString(),
+      { headers: { Accept: '*/*' } },
+      remaining,
+      hop === 0 ? 'initial' : 'redirect',
+    );
+    if (response.status < 300 || response.status >= 400) break;
+    const location = response.headers.get('location');
+    void response.body?.cancel().catch(() => undefined);
+    if (!location || hop === MAX_REDIRECTS) throw new Error('Redirect refused');
+    const next = new URL(location, url);
+    if (!isSameSiteHop(next, site.hostname)) throw new Error('Redirect leaves the site');
+    url = next;
+  }
+  if (!response) throw new Error('No response');
   const ageHeader = response.headers.get('age');
   const cache = {
     age: ageHeader !== null && /^\d+$/.test(ageHeader) ? Number(ageHeader) : null,
     cfCacheStatus: response.headers.get('cf-cache-status'),
   };
-  if (!response.ok) return { status: response.status, match: false, cache };
-  const { bytes, truncated } = await readBytes(response, MAX_BYTES, Date.now() + TIMEOUT_MS);
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
+    return { status: response.status, match: false, cache };
+  }
+  const { bytes, truncated } = await readBytes(response, MAX_BYTES, deadline);
   const digest = createHash('sha256').update(bytes).digest('hex');
   return { status: response.status, match: !truncated && digest === expectedSha256, cache };
 }

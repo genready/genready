@@ -1702,7 +1702,7 @@ registry.registerPath({
   tags: ['Domains'],
   summary: 'Check that the site serves the file you applied',
   description:
-    'Fetches `path` on the verified site and compares the response with `sha256`. The comparison is exact: it hashes the bytes the site sent, with no trimming or line-ending changes, so send the hash of the exact content you applied. Redirects are not followed. `cache` carries the `Age` and `cf-cache-status` headers, so a stale CDN copy can be told from a file that was never applied. A site that cannot be reached answers 200 with `status: null` and `match: false`. The site must be verified (409 otherwise). Limited to 30 checks per hour for each site. Requires the `domain:read` scope.',
+    'Fetches `path` on the verified site and compares the response with `sha256`. The comparison is exact: it hashes the bytes the site sent, with no trimming or line-ending changes, so send the hash of the exact content you applied. Up to 3 redirects are followed, only over HTTPS to the same site or its `www`/apex twin (any other redirect counts as not live); `status` and `cache` describe the final response. `cache` carries the `Age` and `cf-cache-status` headers, so a stale CDN copy can be told from a file that was never applied. A site that cannot be reached answers 200 with `status: null` and `match: false`. The site must be verified (409 otherwise). Limited to 30 checks per hour for each site. Requires the `domain:read` scope.',
   security: [{ [bearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
