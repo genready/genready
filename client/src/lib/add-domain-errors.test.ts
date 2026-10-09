@@ -10,9 +10,11 @@ describe('describeAddDomainError', () => {
     expect(view.upgrade).toBe(true);
   });
 
-  it('tells a Free user that site analysis needs a paid plan', () => {
+  it('tells a Free user that Free includes 1 site and offers an upgrade', () => {
     const view = describeAddDomainError('domain_limit_reached', 'free');
-    expect(view.text).toBe('Full-site analysis is part of the Pro and Agency plans.');
+    expect(view.text).toBe(
+      'Your Free plan includes 1 site. Delete it to add another, or upgrade for more.',
+    );
     expect(view.upgrade).toBe(true);
   });
 

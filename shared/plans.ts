@@ -99,7 +99,7 @@ export const PLANS = {
   free: {
     label: 'Free',
     description: 'For anyone checking whether AI can read their site.',
-    monitoredDomains: 0,
+    monitoredDomains: 1,
     seats: 1,
     apiCallsPerMonth: 25,
     scheduledScans: 0,

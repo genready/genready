@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
+import { getDomainLimits } from '@shared/plans';
 import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
@@ -15,7 +16,9 @@ export default function DomainsPage() {
   const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
 
-  const canAddDomain = (usage?.plan ?? 'free') !== 'free';
+  const siteCount = data?.domains?.length ?? 0;
+  const siteLimit = getDomainLimits(usage?.plan ?? 'free').monitoredDomains;
+  const canAddDomain = siteLimit === null || siteCount < siteLimit;
 
   function handleAddClick() {
     if (!canAddDomain) {
@@ -54,7 +57,7 @@ export default function DomainsPage() {
 
       {domains.length === 0 && (
         <div className="border border-dashed border-gray-300 rounded-xl p-8 text-center text-gray-500">
-          No sites yet. Add one to run a full site analysis.
+          No sites yet. Add one to verify it. Pro and Agency can also run a full site analysis.
         </div>
       )}
 

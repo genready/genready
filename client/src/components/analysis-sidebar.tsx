@@ -8,6 +8,8 @@ import { hostnameOf } from '@/lib/sidebar-domains';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 import { getScoreColor } from '@/lib/score-color';
 import { useUsage } from '@/hooks/use-usage';
+import { useDomainsList } from '@/hooks/use-domains';
+import { getDomainLimits } from '@shared/plans';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import {
@@ -238,13 +240,15 @@ export function AnalysisSidebar({
   const { toast } = useToast();
   const { isAuthenticated, user } = useAuth();
   const { data: usage } = useUsage();
+  const { data: domainsData } = useDomainsList(isAuthenticated);
   const [, navigate] = useLocation();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [addDomainOpen, setAddDomainOpen] = useState(false);
   const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const canAddDomain = (usage?.plan ?? 'free') !== 'free';
+  const siteLimit = getDomainLimits(usage?.plan ?? 'free').monitoredDomains;
+  const canAddDomain = siteLimit === null || (domainsData?.domains?.length ?? 0) < siteLimit;
 
   function handleAddDomainClick() {
     if (!canAddDomain) {

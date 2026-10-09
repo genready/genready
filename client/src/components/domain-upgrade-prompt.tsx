@@ -22,10 +22,10 @@ export function DomainUpgradePrompt({ open, onOpenChange }: Props) {
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50">
             <Globe className="h-6 w-6 text-blue-600" />
           </div>
-          <DialogTitle className="text-xl">Site-wide analysis is a paid feature</DialogTitle>
+          <DialogTitle className="text-xl">You have reached your site limit</DialogTitle>
           <DialogDescription className="text-base mt-2">
-            Registered domains unlock full site crawls, aggregate scores, issue tracking, and re-run
-            comparisons. Upgrade to Pro or above to add your first domain.
+            Free includes 1 site. Upgrade to Pro or above to add more sites and run full-site
+            analysis on each.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 mt-4">

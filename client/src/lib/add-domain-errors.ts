@@ -21,6 +21,12 @@ export function describeAddDomainError(
       if (!limit) {
         return { text: 'Full-site analysis is part of the Pro and Agency plans.', upgrade: true };
       }
+      if (plan === 'free') {
+        return {
+          text: `Your Free plan includes ${limit} site. Delete it to add another, or upgrade for more.`,
+          upgrade: true,
+        };
+      }
       // Agency is the top plan: there is nothing to upgrade to.
       if (plan === 'agency') {
         return {
