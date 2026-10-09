@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   MAX_FILE_CHARS,
   MAX_LINES,
+  MAX_RULE_LINES,
   MAX_VALUE_CHARS,
   RobotsGuardTooLargeError,
   nonAiAccessChanges,
@@ -144,6 +145,51 @@ describe('robots access guard', () => {
       const long = (i: number) => `Disallow: /${i}${'a*'.repeat(240)}`;
       refused(ok, `User-agent: *\n${Array.from({ length: 30 }, (_, i) => long(i)).join('\n')}\n`);
       refused(ok, `${'User-agent: Googlebot\n'.repeat(100)}Disallow: /${'a*'.repeat(250)}\n`);
+    });
+    it('refuses more than the rule-line cap, in every shape that ran slow', () => {
+      const tok = (i: number) => i.toString(36);
+      const n = MAX_RULE_LINES + 1;
+      const rules = (f: (i: number) => string, head = 'User-agent: *\n') =>
+        head + Array.from({ length: n }, (_, i) => f(i)).join('\n') + '\n';
+      refused(
+        ok,
+        rules((i) => `Disallow: /${tok(i)}`),
+      );
+      refused(
+        ok,
+        rules((i) => `Disallow: ${tok(i)}`),
+      );
+      refused(
+        ok,
+        rules((i) => `Allow: /x${tok(i)}`),
+      );
+      refused(
+        ok,
+        rules((i) => `Disallow: /${tok(i)}`, 'User-agent: *\n'.repeat(60)),
+      );
+      const longAgents = Array.from(
+        { length: 60 },
+        (_, i) => `User-agent: ${i}${'a'.repeat(990)}\nDisallow:\n`,
+      );
+      refused(
+        ok,
+        rules((i) => `Disallow: /${tok(i)}`, longAgents.join('')),
+      );
+    });
+    it('keeps a 200-rule file inside the work budget', () => {
+      const body = Array.from({ length: MAX_RULE_LINES }, (_, i) => `Disallow: /s${i}/page${i}`);
+      expect(() => nonAiAccessChanges(ok, `User-agent: *\n${body.join('\n')}\n`, O)).not.toThrow();
+    });
+    it('does not count the empty element after a final newline as a line', () => {
+      const text = `${'# c\n'.repeat(MAX_LINES - 1)}User-agent: *\n`;
+      expect(text.split('\n')).toHaveLength(MAX_LINES + 1);
+      expect(nonAiAccessChanges(text, text, O)).toEqual([]);
+      expect(() => nonAiAccessChanges(`${text}# one more\n`, text, O)).toThrow(
+        RobotsGuardTooLargeError,
+      );
+    });
+    it('gives a typed error for a lone surrogate in a rule', () => {
+      refused(ok, 'User-agent: *\nDisallow: /a\uD800\n');
     });
     it('refuses too many lines', () => {
       refused(ok, `User-agent: *\n${'Disallow: /a\n'.repeat(MAX_LINES)}`);

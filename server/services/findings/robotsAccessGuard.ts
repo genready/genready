@@ -49,11 +49,11 @@ const WILDCARD_FILLERS = ['', 'x', 'genready-probe'];
  * Work budget: agents x probes x rules. Above it the guard refuses instead of
  * blocking the single Node process. Measured at the edge: see the task report.
  */
-export const MAX_GUARD_WORK = 150_000_000;
+export const MAX_GUARD_WORK = 15_000_000_000;
 
 /**
  * The guard refuses instead of working: the file is too large, too long in a
- * line, or holds a user-agent token that robots-parser cannot handle. The
+ * line, or holds a user-agent token named like an Object.prototype key (robots-parser 3.0.1 uses Object.create(null), so this is a harmless, fail-closed refusal). The
  * caller must refuse the change (422). One class covers all three cases.
  */
 export class RobotsGuardTooLargeError extends Error {
@@ -71,22 +71,28 @@ export const MAX_FILE_CHARS = 64 * 1024;
 export const MAX_LINES = 1000;
 export const MAX_USER_AGENT_LINES = 100;
 export const MAX_VALUE_CHARS = 512;
+export const MAX_RULE_LINES = 200;
 
-/** Names that clash with plain-object keys inside robots-parser's group table. */
+/** Names that clash with plain-object keys. Refused to fail closed, whatever the parser does with them. */
 function isUnsafeAgentToken(token: string): boolean {
   const lower = token.toLowerCase();
   return token in Object.prototype || lower in Object.prototype || lower === 'prototype';
 }
+
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 function assertWithinCaps(label: string, text: string): void {
   if (text.length > MAX_FILE_CHARS) {
     throw new RobotsGuardTooLargeError(`${label} file is over ${MAX_FILE_CHARS} characters`);
   }
   const lines = splitRobotsLines(text);
-  if (lines.length > MAX_LINES) {
+  // A final newline leaves one empty trailing element; it is not a line.
+  const lineCount = lines.length - (lines[lines.length - 1] === '' ? 1 : 0);
+  if (lineCount > MAX_LINES) {
     throw new RobotsGuardTooLargeError(`${label} file has more than ${MAX_LINES} lines`);
   }
   let agentLines = 0;
+  let ruleLines = 0;
   for (const raw of lines) {
     if (raw.length > MAX_VALUE_CHARS * 2 + 64) {
       throw new RobotsGuardTooLargeError(`${label} file has a line that is too long`);
@@ -104,10 +110,20 @@ function assertWithinCaps(label: string, text: string): void {
           `${label} file has an unsupported user-agent "${token}"`,
         );
       }
-    } else if ((field === 'allow' || field === 'disallow') && value.length > MAX_VALUE_CHARS) {
-      throw new RobotsGuardTooLargeError(
-        `${label} file has a rule value over ${MAX_VALUE_CHARS} characters`,
-      );
+    } else if (field === 'allow' || field === 'disallow') {
+      if (++ruleLines > MAX_RULE_LINES) {
+        throw new RobotsGuardTooLargeError(
+          `${label} file has more than ${MAX_RULE_LINES} Allow or Disallow lines`,
+        );
+      }
+      if (value.length > MAX_VALUE_CHARS) {
+        throw new RobotsGuardTooLargeError(
+          `${label} file has a rule value over ${MAX_VALUE_CHARS} characters`,
+        );
+      }
+      if (LONE_SURROGATE.test(value)) {
+        throw new RobotsGuardTooLargeError(`${label} file has a rule with a lone surrogate`);
+      }
     }
   }
 }
@@ -128,7 +144,11 @@ function concretePaths(value: string): string[] {
  * is a valid same-origin URL path and encoding twice changes nothing.
  */
 function encodePath(path: string): string {
-  return path.replace(/[^\x21-\x7e]|["<>`{}|\\^]/gu, (c) => encodeURIComponent(c));
+  try {
+    return path.replace(/[^\x21-\x7e]|["<>`{}|\\^]/gu, (c) => encodeURIComponent(c));
+  } catch {
+    throw new RobotsGuardTooLargeError('a rule path cannot be encoded (lone surrogate)');
+  }
 }
 
 /** robots-parser's own normalisation of a rule path: encodeURI, keeping existing escapes. */
@@ -217,10 +237,14 @@ function longestAgentRun(text: string): number {
   return longest;
 }
 
+/** Fixed cost of one match, in characters, so many short items still count. */
+const MATCH_OVERHEAD = 8;
+
 /**
  * Cost model: matching one rule against one path is about rule length x path
- * length, so the total is agents x (sum of probe lengths) x (sum of rule
- * lengths in the larger file) x (longest run of user-agent lines).
+ * length plus a fixed cost, so the total is (agent sizes) x (probe sizes) x
+ * (rule sizes in the larger file) x (longest run of user-agent lines). Each
+ * size is its length plus MATCH_OVERHEAD.
  */
 export function estimateWork(
   agents: readonly string[],
@@ -228,11 +252,12 @@ export function estimateWork(
   before: string,
   after: string,
 ): number {
-  const sum = (items: readonly string[]) => items.reduce((n, item) => n + item.length + 1, 0);
+  const sum = (items: readonly string[]) =>
+    items.reduce((n, item) => n + item.length + MATCH_OVERHEAD, 0);
   // A rule is stored once for each user-agent line in its run, so a run of
   // repeated lines multiplies the rules the parsers must test.
-  const ruleChars = (text: string) => sum(ruleValues(text)) * longestAgentRun(text);
-  return agents.length * sum(paths) * Math.max(ruleChars(before), ruleChars(after), 1);
+  const ruleSize = (text: string) => sum(ruleValues(text)) * longestAgentRun(text);
+  return sum(agents) * sum(paths) * Math.max(ruleSize(before), ruleSize(after), 1);
 }
 
 export function nonAiAccessChanges(before: string, after: string, origin: string): AccessChange[] {
