@@ -295,6 +295,7 @@ describe('one-site refusals look like a missing id', () => {
       () => {
         mockGetDomain.mockResolvedValue({
           id: DOMAIN_ID,
+          userId: 'user-1',
           hostname: 'example.com',
           archivedAt: null,
         });

@@ -519,7 +519,12 @@ describe('one-site refusals look like a missing id', () => {
     const gone = await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
 
     credential.domainId = DOMAIN_ID;
-    mockGetDomain.mockResolvedValue({ id: DOMAIN_ID, hostname: 'example.com', archivedAt: null });
+    mockGetDomain.mockResolvedValue({
+      id: DOMAIN_ID,
+      userId: 'user-1',
+      hostname: 'example.com',
+      archivedAt: null,
+    });
     mockGetAnalysisReport.mockResolvedValue({
       id: REPORT_ID,
       userId: 'user-1',
@@ -539,7 +544,12 @@ describe('one-site refusals look like a missing id', () => {
       .send({ domainId: OTHER_DOMAIN_ID });
 
     credential.domainId = DOMAIN_ID;
-    mockGetDomain.mockResolvedValue({ id: DOMAIN_ID, hostname: 'example.com', archivedAt: null });
+    mockGetDomain.mockResolvedValue({
+      id: DOMAIN_ID,
+      userId: 'user-1',
+      hostname: 'example.com',
+      archivedAt: null,
+    });
     const other = await request(makeApp())
       .post('/findings/verify')
       .send({ domainId: OTHER_DOMAIN_ID });
@@ -554,7 +564,12 @@ describe('one-site refusals look like a missing id', () => {
     const gone = await request(makeApp()).patch(`/findings/${FINDING_ID}`).send({ status: 'open' });
 
     credential.domainId = DOMAIN_ID;
-    mockGetDomain.mockResolvedValue({ id: DOMAIN_ID, hostname: 'example.com', archivedAt: null });
+    mockGetDomain.mockResolvedValue({
+      id: DOMAIN_ID,
+      userId: 'user-1',
+      hostname: 'example.com',
+      archivedAt: null,
+    });
     mockSetFindingStatus.mockImplementation(async (input: any) =>
       input.allow({ ownerKey: 'origin:https://other.com' }) ? { status: 'open' } : null,
     );
