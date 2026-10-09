@@ -74,6 +74,53 @@ describe('ensureDomainForUser', () => {
     ]);
   });
 
+  it('renames an existing row when the plugin connects with a name', async () => {
+    h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com', displayName: 'Old' }]];
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      plan: 'free',
+      hostname: 'example.com',
+      displayName: 'Client A',
+      connectedVia: 'wordpress',
+      pluginVersion: '1.2.3',
+    });
+    expect(r).toMatchObject({ ok: true, created: false, domain: { displayName: 'Client A' } });
+    // One update carries both the WordPress label and the name.
+    expect(h.state.updates).toEqual([
+      expect.objectContaining({
+        connectedVia: 'wordpress',
+        pluginVersion: '1.2.3',
+        displayName: 'Client A',
+      }),
+    ]);
+  });
+
+  it('keeps the existing name when the plugin connects with an empty one', async () => {
+    h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com', displayName: 'Old' }]];
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      plan: 'free',
+      hostname: 'example.com',
+      displayName: '   ',
+      connectedVia: 'wordpress',
+    });
+    expect(r).toMatchObject({ ok: true, domain: { displayName: 'Old' } });
+    expect(h.state.updates).toHaveLength(1);
+    expect(h.state.updates[0]).not.toHaveProperty('displayName');
+  });
+
+  it('does not rename an existing row for a plain web add', async () => {
+    h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com', displayName: 'Old' }]];
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      plan: 'free',
+      hostname: 'example.com',
+      displayName: 'New',
+    });
+    expect(r).toMatchObject({ ok: true, created: false, domain: { displayName: 'Old' } });
+    expect(h.state.updates).toEqual([]);
+  });
+
   it('refuses a new site past the plan limit', async () => {
     h.state.selectQueue = [[{ id: 'd1', hostname: 'a.com' }]];
     const r = await ensureDomainForUser({ userId: 'u1', plan: 'free', hostname: 'b.com' });

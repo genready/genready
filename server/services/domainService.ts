@@ -400,10 +400,16 @@ async function markConnected(
   id: string,
   connectedVia: 'wordpress',
   pluginVersion: string | null | undefined,
+  displayName?: string,
 ): Promise<void> {
   await db
     .update(domains)
-    .set({ connectedVia, pluginVersion: pluginVersion ?? null, lastSeenAt: new Date() })
+    .set({
+      connectedVia,
+      pluginVersion: pluginVersion ?? null,
+      lastSeenAt: new Date(),
+      ...(displayName ? { displayName } : {}),
+    })
     .where(eq(domains.id, id));
 }
 
@@ -429,7 +435,16 @@ export async function ensureDomainForUser(input: {
   }
   if (same.match) {
     if (input.connectedVia) {
-      await markConnected(same.match.id, input.connectedVia, input.pluginVersion);
+      // A plugin connection names the site, so a name typed there replaces the
+      // old one. The web route passes no connectedVia and never renames; an
+      // empty name leaves the existing one alone.
+      const name = input.displayName?.trim() || undefined;
+      await markConnected(same.match.id, input.connectedVia, input.pluginVersion, name);
+      return {
+        ok: true,
+        domain: name ? { ...same.match, displayName: name } : same.match,
+        created: false,
+      };
     }
     return { ok: true, domain: same.match, created: false };
   }
