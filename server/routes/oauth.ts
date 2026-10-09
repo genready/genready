@@ -210,6 +210,7 @@ const authorizeSchema = z.object({
   scope: z.string().optional(),
   state: z.string().max(2048).optional(),
   resource: z.string().optional(),
+  login_hint: z.string().max(320).optional(),
 });
 
 function consentPage(params: {
@@ -330,9 +331,11 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
 
   const user = await currentUser(req);
   if (!user) {
-    // Come back here once they are signed in.
-    const next = encodeURIComponent(req.originalUrl);
-    return res.redirect(302, `/login?next=${next}`);
+    // /auth/login is the sign-in page; it reads `returnTo` and sends the user
+    // back here, and its Google button carries the same return path.
+    const login = new URLSearchParams({ returnTo: req.originalUrl });
+    if (q.login_hint) login.set('email', q.login_hint);
+    return res.redirect(302, `/auth/login?${login.toString()}`);
   }
 
   const consent = signConsent({

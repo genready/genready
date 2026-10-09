@@ -12,7 +12,7 @@ import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 import { trackEvent } from '@/lib/analytics';
-import { googleAuthPath, postLoginPath } from '@shared/post-login';
+import { googleAuthPath, needsFullPageLoad, postLoginPath } from '@shared/post-login';
 
 interface RegisterData {
   username: string;
@@ -92,14 +92,22 @@ export default function AuthPage() {
     !siteKey.includes('your-') &&
     !siteKey.includes('placeholder');
 
+  // OAuth clients (e.g. the WordPress plugin) pass the site owner's address as ?email=.
+  // Read lazily so server rendering, which has no window, still works.
+  const [prefillEmail] = useState(() =>
+    typeof window === 'undefined'
+      ? ''
+      : (new URLSearchParams(window.location.search).get('email') ?? ''),
+  );
+
   const [registerData, setRegisterData] = useState<RegisterData>({
     username: '',
     password: '',
-    email: '',
+    email: prefillEmail,
   });
 
   const [loginData, setLoginData] = useState<LoginData>({
-    username: '',
+    username: prefillEmail,
     password: '',
   });
 
@@ -135,7 +143,8 @@ export default function AuthPage() {
 
       // Short delay so user sees the success message before redirect
       setTimeout(() => {
-        setLocation(redirectUrl);
+        if (needsFullPageLoad(redirectUrl)) window.location.assign(redirectUrl);
+        else setLocation(redirectUrl);
       }, 1500);
     },
     onError: (error: Error) => {
@@ -171,7 +180,8 @@ export default function AuthPage() {
 
       // Short delay so user sees the welcome back message
       setTimeout(() => {
-        setLocation(redirectUrl);
+        if (needsFullPageLoad(redirectUrl)) window.location.assign(redirectUrl);
+        else setLocation(redirectUrl);
       }, 1000);
     },
     onError: (error: Error) => {

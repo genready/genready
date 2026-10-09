@@ -152,11 +152,25 @@ describe('GET /oauth/authorize', () => {
     expect(res.headers.location).toContain('error=invalid_target');
   });
 
-  it('sends an anonymous visitor to sign in first', async () => {
+  it('sends an anonymous visitor to the real sign-in page, with a way back', async () => {
     const res = await request(app()).get('/oauth/authorize').query(authorizeQuery());
 
     expect(res.status).toBe(302);
-    expect(res.headers.location).toContain('/login?next=');
+    const location = new URL(res.headers.location, 'https://genready.ai');
+    expect(location.pathname).toBe('/auth/login');
+    const back = location.searchParams.get('returnTo')!;
+    expect(back.startsWith('/oauth/authorize?')).toBe(true);
+    expect(new URLSearchParams(back.split('?')[1]).get('client_id')).toBe(CLIENT_ID);
+  });
+
+  it('encodes the login hint as a separate email parameter', async () => {
+    const hint = 'a&b<c>@example.com';
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .query(authorizeQuery({ login_hint: hint }));
+
+    const location = new URL(res.headers.location, 'https://genready.ai');
+    expect(location.searchParams.get('email')).toBe(hint);
   });
 });
 

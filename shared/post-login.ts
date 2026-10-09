@@ -26,6 +26,17 @@ export function isSafeReturnPath(path: unknown): path is string {
   }
 }
 
+/**
+ * True when `path` is answered by the server, not by a client-side route.
+ *
+ * wouter's setLocation only changes the URL with history.pushState. A path
+ * such as /oauth/authorize has no SPA route, so the app would render "Page not
+ * found". These paths need a full page load (window.location.assign).
+ */
+export function needsFullPageLoad(path: string): boolean {
+  return path.startsWith('/oauth/');
+}
+
 interface PostLoginInput {
   returnTo?: string | null;
   /** Plan the visitor picked on /pricing before signing in. */
