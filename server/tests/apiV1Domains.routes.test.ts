@@ -21,6 +21,8 @@ const {
   mockStartDiscovery,
   mockCanStartSiteAnalysis,
   mockIsApiCreditOverLimit,
+  mockEnsure,
+  mockRunVerification,
 } = vi.hoisted(() => ({
   mockFindLatestCompleteRun: vi.fn(),
   mockLoadFixPlanForRun: vi.fn(),
@@ -29,6 +31,8 @@ const {
   mockStartDiscovery: vi.fn(),
   mockCanStartSiteAnalysis: vi.fn(),
   mockIsApiCreditOverLimit: vi.fn(),
+  mockEnsure: vi.fn(),
+  mockRunVerification: vi.fn(),
 }));
 
 /** Mimics a drizzle query builder: chainable, and awaitable to `result`. */
@@ -68,6 +72,8 @@ vi.mock('../services/domainService', async () => {
     normalizeHostname: actual.normalizeHostname,
     getDomain: mockGetDomain,
     listDomainsForUser: mockListDomains,
+    ensureDomainForUser: mockEnsure,
+    runVerification: mockRunVerification,
   };
 });
 
@@ -585,5 +591,233 @@ describe('one-site refusals look like a missing id', () => {
       },
       (a) => request(a).get(`/api/v1/site-analyses/${RUN_ID}/fix-plan`),
     );
+  });
+});
+
+// ── POST /domains and POST /domains/:id/verify (WordPress plugin) ─────────
+
+const D3 = '44444444-4444-4444-8444-444444444444';
+
+/** The same body a request id and timestamp aside, so two answers can be compared. */
+const sansMeta = (body: any) => {
+  const { meta: _meta, ...rest } = body;
+  return rest;
+};
+
+describe('POST /api/v1/domains', () => {
+  beforeEach(() => {
+    currentScopes = ['domain:write'];
+  });
+
+  it('adds a site and returns its verification token', async () => {
+    mockEnsure.mockResolvedValue({
+      ok: true,
+      created: true,
+      domain: domain({ verificationToken: 'tok' }),
+    });
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'example.com' });
+    expect(res.status).toBe(201);
+    expect(res.body.data.domain.verificationToken).toBe('tok');
+    expect(res.body.data.domain.id).toBe(DOMAIN_ID);
+    expect(mockEnsure).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1', hostname: 'example.com' }),
+    );
+  });
+
+  it('returns 200 for a site already in the account', async () => {
+    mockEnsure.mockResolvedValue({ ok: true, created: false, domain: domain() });
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'example.com' });
+    expect(res.status).toBe(200);
+  });
+
+  it('says the plan is full', async () => {
+    mockEnsure.mockResolvedValue({ ok: false, reason: 'limit_reached', plan: 'free' });
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'b.com' });
+    expect(res.status).toBe(402);
+    expect(res.body.error.code).toBe('DOMAIN_LIMIT_REACHED');
+    expect(res.body.error.details).toEqual({ plan: 'free' });
+  });
+
+  it('says another account holds the site', async () => {
+    mockEnsure.mockResolvedValue({ ok: false, reason: 'verified_elsewhere' });
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'c.com' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('VERIFIED_ELSEWHERE');
+  });
+
+  it('rejects a body with no hostname', async () => {
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({});
+    expect(res.status).toBe(400);
+    expect(mockEnsure).not.toHaveBeenCalled();
+  });
+
+  it('rejects a hostname that does not parse', async () => {
+    mockEnsure.mockResolvedValue({ ok: false, reason: 'invalid_hostname' });
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'not a host' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('needs the domain:write scope', async () => {
+    currentScopes = ['report:read'];
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'example.com' });
+    expect(res.status).toBe(403);
+    expect(mockEnsure).not.toHaveBeenCalled();
+  });
+
+  describe('with a one-site credential', () => {
+    beforeEach(() => {
+      boundDomainId = DOMAIN_ID;
+      // The bound domain belongs to the credential's user, so the binding is live.
+      mockGetDomain.mockResolvedValue(domain({ userId: 'user-1', hostname: 'example.com' }));
+    });
+
+    it('may add its own hostname', async () => {
+      mockEnsure.mockResolvedValue({ ok: true, created: false, domain: domain() });
+      const res = await request(await app())
+        .post('/api/v1/domains')
+        .send({ hostname: 'www.Example.com' });
+      expect(res.status).toBe(200);
+      expect(mockEnsure).toHaveBeenCalled();
+    });
+
+    it('cannot add another hostname', async () => {
+      const res = await request(await app())
+        .post('/api/v1/domains')
+        .send({ hostname: 'other.com' });
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+      expect(mockEnsure).not.toHaveBeenCalled();
+    });
+
+    it('cannot add anything when its domain is gone', async () => {
+      mockGetDomain.mockResolvedValue(null);
+      const res = await request(await app())
+        .post('/api/v1/domains')
+        .send({ hostname: 'example.com' });
+      expect(res.status).toBe(404);
+      expect(mockEnsure).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('POST /api/v1/domains/:id/verify', () => {
+  beforeEach(() => {
+    currentScopes = ['domain:write'];
+  });
+
+  const verify = async (server: any, id = DOMAIN_ID, body: any = { method: 'meta' }) =>
+    request(server).post(`/api/v1/domains/${id}/verify`).send(body);
+
+  it('checks the meta tag and reports the result', async () => {
+    mockRunVerification.mockResolvedValue({ status: 'failed', detail: 'purge your page cache' });
+    const res = await verify(await app());
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ verified: false, detail: 'purge your page cache' });
+    expect(mockRunVerification).toHaveBeenCalledWith(
+      expect.objectContaining({ id: DOMAIN_ID }),
+      'meta',
+    );
+  });
+
+  it('reports a verified site', async () => {
+    mockRunVerification.mockResolvedValue({ status: 'verified', detail: 'Meta tag found.' });
+    const res = await verify(await app());
+    expect(res.body.data).toEqual({ verified: true, detail: 'Meta tag found.' });
+  });
+
+  it('only accepts the meta method', async () => {
+    const res = await verify(await app(), DOMAIN_ID, { method: 'dns' });
+    expect(res.status).toBe(400);
+    expect(mockRunVerification).not.toHaveBeenCalled();
+  });
+
+  it('rejects an id that is not a UUID', async () => {
+    const res = await verify(await app(), 'nope');
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_ID');
+  });
+
+  it("answers 404 for another user's domain", async () => {
+    mockGetDomain.mockResolvedValue(domain({ userId: 'someone-else' }));
+    const res = await verify(await app());
+    expect(res.status).toBe(404);
+    expect(mockRunVerification).not.toHaveBeenCalled();
+  });
+
+  it('needs the domain:write scope', async () => {
+    currentScopes = ['domain:read'];
+    const res = await verify(await app());
+    expect(res.status).toBe(403);
+    expect(mockRunVerification).not.toHaveBeenCalled();
+  });
+
+  it('stops after 10 checks in an hour', async () => {
+    mockRunVerification.mockResolvedValue({ status: 'failed', detail: 'x' });
+    const server = await app();
+    for (let i = 0; i < 10; i++) {
+      const ok = await verify(server, D3);
+      expect(ok.status).toBe(200);
+    }
+    const res = await verify(server, D3);
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('RATE_LIMITED');
+  });
+
+  describe('with a one-site credential', () => {
+    beforeEach(() => {
+      boundDomainId = DOMAIN_ID;
+      // userId matches the credential's user, so the binding is live and the
+      // refusals below come from the binding check, not from a vanished domain.
+      mockGetDomain.mockImplementation(async (id: string) =>
+        id === DOMAIN_ID ? domain({ userId: 'user-1' }) : null,
+      );
+    });
+
+    it('verifies its own domain', async () => {
+      mockRunVerification.mockResolvedValue({ status: 'verified', detail: 'ok' });
+      const res = await verify(await app());
+      expect(res.status).toBe(200);
+      expect(res.body.data.verified).toBe(true);
+    });
+
+    it("cannot verify another of the account's domains", async () => {
+      // OTHER_ID exists and belongs to the same user; only the binding stops it.
+      mockGetDomain.mockImplementation(async (id: string) =>
+        domain({ id, userId: 'user-1', hostname: id === DOMAIN_ID ? 'example.com' : 'other.com' }),
+      );
+      const res = await verify(await app(), OTHER_ID);
+      expect(res.status).toBe(404);
+      expect(mockRunVerification).not.toHaveBeenCalled();
+    });
+
+    it('answers another domain exactly like a missing one', async () => {
+      mockGetDomain.mockImplementation(async (id: string) =>
+        id === DOMAIN_ID || id === OTHER_ID ? domain({ id, userId: 'user-1' }) : null,
+      );
+      const refused = await verify(await app(), OTHER_ID);
+
+      boundDomainId = null;
+      mockGetDomain.mockResolvedValue(null);
+      const missing = await verify(await app(), D3.replace('4444', '5555'));
+
+      expect(refused.status).toBe(missing.status);
+      expect(sansMeta(refused.body)).toEqual(sansMeta(missing.body));
+      expect(refused.status).toBe(404);
+    });
   });
 });

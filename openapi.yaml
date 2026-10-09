@@ -1445,6 +1445,28 @@ components:
         - verificationStatus
         - createdAt
         - fixPlanUrl
+    AddDomainRequest:
+      type: object
+      properties:
+        hostname:
+          type: string
+          minLength: 1
+          maxLength: 253
+          example: example.com
+        displayName:
+          type: string
+          maxLength: 120
+      required:
+        - hostname
+    VerifyDomainRequest:
+      type: object
+      properties:
+        method:
+          type: string
+          enum:
+            - meta
+      required:
+        - method
     StartSiteAnalysisRequest:
       type: object
       properties:
@@ -3868,6 +3890,361 @@ paths:
                   error:
                     code: FORBIDDEN
                     message: 'API key does not have the required scope: domain:read'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+    post:
+      operationId: addDomain
+      tags:
+        - Domains
+      summary: Add a site
+      description: 'Adds a site to your account, or returns it if it is already there
+        (200). The response carries `verificationToken`: put it in a
+        `genready-site-verification` meta tag on the home page, then call `POST
+        /api/v1/domains/{id}/verify`. Your plan limits how many sites you can
+        add (402). Requires the `domain:write` scope, which keys do not carry
+        unless you enable it. A key limited to one site can only add that site.'
+      security:
+        - BearerApiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDomainRequest'
+      responses:
+        '200':
+          description: The site was already on your account
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    type: object
+                    properties:
+                      domain:
+                        allOf:
+                          - $ref: '#/components/schemas/Domain'
+                          - type: object
+                            properties:
+                              verificationToken:
+                                type: string
+                            required:
+                              - verificationToken
+                    required:
+                      - domain
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '201':
+          description: The site was added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    type: object
+                    properties:
+                      domain:
+                        allOf:
+                          - $ref: '#/components/schemas/Domain'
+                          - type: object
+                            properties:
+                              verificationToken:
+                                type: string
+                            required:
+                              - verificationToken
+                    required:
+                      - domain
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '402':
+          description: Your plan has no free site slot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: DOMAIN_LIMIT_REACHED
+                    message: Your free plan has no free site slot.
+        '403':
+          description: The API key lacks the `domain:write` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: domain:write'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Not found
+        '409':
+          description: The site is connected to another account
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: VERIFIED_ELSEWHERE
+                    message: This site is connected to another GenReady account.
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/domains/{id}/verify:
+    post:
+      operationId: verifyDomain
+      tags:
+        - Domains
+      summary: Check the verification meta tag
+      description: 'Fetches the home page and looks for the verification meta tag.
+        `verified: false` is a normal answer; `detail` says what to fix. Limited
+        to 10 checks per hour for each site. Requires the `domain:write` scope.'
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyDomainRequest'
+      responses:
+        '200':
+          description: The result of the check
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    type: object
+                    properties:
+                      verified:
+                        type: boolean
+                      detail:
+                        type: string
+                    required:
+                      - verified
+                      - detail
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The API key lacks the `domain:write` scope
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: FORBIDDEN
+                    message: 'API key does not have the required scope: domain:write'
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Domain not found
         '429':
           description: Rate limit exceeded
           content:

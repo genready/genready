@@ -245,6 +245,7 @@ export async function listApiKeys(userId: string) {
       keyPrefix: apiKeys.keyPrefix,
       name: apiKeys.name,
       scopes: apiKeys.scopes,
+      domainId: apiKeys.domainId,
       lastUsedAt: apiKeys.lastUsedAt,
       lastIp: apiKeys.lastIp,
       expiresAt: apiKeys.expiresAt,

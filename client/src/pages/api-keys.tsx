@@ -55,6 +55,8 @@ import { Link } from 'wouter';
 import { Switch } from '@/components/ui/switch';
 import { ApiKeyScopes } from '@/components/api-key-scopes';
 import { ApiKeyScopeList } from '@/components/api-key-scope-list';
+import { ApiKeySiteLimit } from '@/components/api-key-site-limit';
+import { useDomainsList } from '@/hooks/use-domains';
 import { getPlanLabel } from '@shared/plans';
 import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
 import { apiCreditMeter } from '@/lib/api-credit-meter';
@@ -66,6 +68,7 @@ interface ApiKeyItem {
   keyPrefix: string;
   name: string;
   scopes: string[];
+  domainId?: string | null;
   lastUsedAt: string | null;
   lastIp: string | null;
   expiresAt: string | null;
@@ -173,16 +176,29 @@ function ApiKeysContent() {
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [createdScopes, setCreatedScopes] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
+  // '' means no site limit.
+  const [siteId, setSiteId] = useState('');
+  const { data: domainsData } = useDomainsList();
+  const sites = domainsData?.domains ?? [];
 
   const { data, isLoading } = useQuery<ApiKeysResponse>({
     queryKey: ['/api/keys'],
   });
 
   const createMutation = useMutation({
-    mutationFn: async ({ name, scopes }: { name: string; scopes: string[] }) => {
+    mutationFn: async ({
+      name,
+      scopes,
+      domainId,
+    }: {
+      name: string;
+      scopes: string[];
+      domainId?: string;
+    }) => {
       // Send exactly what was ticked. Omitting scopes makes the server fall
       // back to its defaults, which would silently re-grant anything unticked.
-      const body = { name, scopes };
+      // With a site chosen the server fixes the scopes itself.
+      const body = domainId ? { name, domainId } : { name, scopes };
       const res = await apiRequest('/api/keys', 'POST', body);
       return (await res.json()) as CreateKeyResponse;
     },
@@ -191,6 +207,7 @@ function ApiKeysContent() {
       setCreatedScopes(data.scopes ?? []);
       setNewKeyName('');
       setScopeSelection([...DEFAULT_SCOPE_IDS]);
+      setSiteId('');
       queryClient.invalidateQueries({ queryKey: ['/api/keys'] });
       toast({ title: 'API key created', description: "Copy it now - it won't be shown again." });
     },
@@ -213,8 +230,12 @@ function ApiKeysContent() {
   });
 
   const handleCreate = () => {
-    if (!newKeyName.trim() || scopeSelection.length === 0) return;
-    createMutation.mutate({ name: newKeyName.trim(), scopes: scopeSelection });
+    if (!newKeyName.trim() || (!siteId && scopeSelection.length === 0)) return;
+    createMutation.mutate({
+      name: newKeyName.trim(),
+      scopes: scopeSelection,
+      domainId: siteId || undefined,
+    });
   };
 
   const handleCopy = async () => {
@@ -230,6 +251,7 @@ function ApiKeysContent() {
       setNewKeyName('');
       setCopied(false);
       setCreatedScopes([]);
+      setSiteId('');
     }
     setCreateDialogOpen(open);
   };
@@ -385,14 +407,16 @@ function ApiKeysContent() {
                             }}
                           />
                         </div>
-                        <ApiKeyScopes
-                          selected={scopeSelection}
-                          onToggle={(id, next) =>
-                            setScopeSelection((prev) =>
-                              next ? [...prev, id] : prev.filter((s) => s !== id),
-                            )
-                          }
-                        />
+                        <ApiKeySiteLimit sites={sites} siteId={siteId} onSiteChange={setSiteId}>
+                          <ApiKeyScopes
+                            selected={scopeSelection}
+                            onToggle={(id, next) =>
+                              setScopeSelection((prev) =>
+                                next ? [...prev, id] : prev.filter((s) => s !== id),
+                              )
+                            }
+                          />
+                        </ApiKeySiteLimit>
                       </div>
                       <DialogFooter>
                         <Button variant="outline" onClick={() => handleDialogClose(false)}>
@@ -402,7 +426,7 @@ function ApiKeysContent() {
                           onClick={handleCreate}
                           disabled={
                             !newKeyName.trim() ||
-                            scopeSelection.length === 0 ||
+                            (!siteId && scopeSelection.length === 0) ||
                             createMutation.isPending
                           }
                         >
@@ -592,6 +616,7 @@ function ApiKeysContent() {
                       <KeyRow
                         key={key.id}
                         apiKey={key}
+                        siteHostname={sites.find((d) => d.id === key.domainId)?.hostname}
                         onRevoke={revokeMutation.mutate}
                         onRotate={rotateMutation.mutate}
                         isRotating={rotateMutation.isPending}
@@ -611,6 +636,7 @@ function ApiKeysContent() {
                       <KeyRow
                         key={key.id}
                         apiKey={key}
+                        siteHostname={sites.find((d) => d.id === key.domainId)?.hostname}
                         onRevoke={revokeMutation.mutate}
                         onRotate={rotateMutation.mutate}
                         isRotating={false}
@@ -1089,11 +1115,14 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
 
 function KeyRow({
   apiKey,
+  siteHostname,
   onRevoke,
   onRotate,
   isRotating,
 }: {
   apiKey: ApiKeyItem;
+  /** Hostname of the site a one-site key is limited to. */
+  siteHostname?: string;
   onRevoke: (id: string) => void;
   onRotate: (id: string) => void;
   isRotating: boolean;
@@ -1132,6 +1161,9 @@ function KeyRow({
             <Clock className="h-3 w-3" />
             Created {new Date(apiKey.createdAt).toLocaleDateString()}
           </span>
+          {apiKey.domainId && (
+            <span className="font-medium text-slate-700">Only {siteHostname ?? 'one site'}</span>
+          )}
           {apiKey.lastUsedAt && (
             <span>Last used {new Date(apiKey.lastUsedAt).toLocaleDateString()}</span>
           )}

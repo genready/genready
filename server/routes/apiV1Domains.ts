@@ -18,10 +18,17 @@
  * these use `apiResponse` like their neighbours.
  */
 import { Router, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import { apiResponse, apiError } from '../utils/apiResponse';
-import { getDomain, listDomainsForUser } from '../services/domainService';
+import {
+  ensureDomainForUser,
+  getDomain,
+  listDomainsForUser,
+  normalizeHostname,
+  runVerification,
+} from '../services/domainService';
 import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
@@ -33,7 +40,12 @@ import {
 } from '../services/usageService';
 import { getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
-import { bindingAllowsDomainId, boundNotFound, resolveBinding } from '../middleware/domainBinding';
+import {
+  bindingAllowsDomainId,
+  bindingAllowsHost,
+  boundNotFound,
+  resolveBinding,
+} from '../middleware/domainBinding';
 import { z } from 'zod';
 import { db } from '../db';
 import { siteAnalyses } from '@shared/schemas/domains';
@@ -48,6 +60,12 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * silently. Owners opt in when they create the key.
  */
 const DOMAIN_READ = 'domain:read';
+
+/**
+ * Adding a site and proving it is yours change the account, so they are a
+ * separate grant from reading. Off by default; the WordPress plugin asks for it.
+ */
+const DOMAIN_WRITE = 'domain:write';
 
 /**
  * Starting a run spends credits, one per page, with nobody watching. That is a
@@ -94,6 +112,125 @@ router.get(
     } catch (error: any) {
       console.error('API v1 list domains error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to list domains');
+    }
+  },
+);
+
+// ── POST /domains ─────────────────────────────────────────────────────────
+
+const addDomainSchema = z.object({
+  hostname: z.string().min(1).max(253),
+  displayName: z.string().trim().max(120).optional(),
+});
+
+router.post(
+  '/domains',
+  requireScope(DOMAIN_WRITE),
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const parsed = addDomainSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return apiError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message || 'Invalid request body',
+      );
+    }
+    let host: string;
+    try {
+      host = normalizeHostname(parsed.data.hostname);
+    } catch {
+      return apiError(res, 400, 'VALIDATION_ERROR', 'That hostname is not valid.');
+    }
+    try {
+      // A one-site credential may only add its own hostname.
+      if (!bindingAllowsHost(await resolveBinding(req), host)) return boundNotFound(res);
+
+      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      const result = await ensureDomainForUser({
+        userId: req.user!.id,
+        plan,
+        hostname: host,
+        displayName: parsed.data.displayName ?? null,
+      });
+      if (!result.ok) {
+        if (result.reason === 'limit_reached') {
+          return apiError(
+            res,
+            402,
+            'DOMAIN_LIMIT_REACHED',
+            `Your ${result.plan} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
+            { plan: result.plan },
+          );
+        }
+        if (result.reason === 'verified_elsewhere') {
+          return apiError(
+            res,
+            409,
+            'VERIFIED_ELSEWHERE',
+            'This site is connected to another GenReady account.',
+          );
+        }
+        return apiError(res, 400, 'VALIDATION_ERROR', 'That hostname is not valid.');
+      }
+      // The token is the secret the owner puts on the site to prove control.
+      // Only the caller that just added the site gets it; listings never do.
+      return apiResponse(res, result.created ? 201 : 200, {
+        domain: {
+          ...publicDomain(result.domain),
+          verificationToken: result.domain.verificationToken,
+        },
+      });
+    } catch (error: any) {
+      console.error('API v1 add domain error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to add the site');
+    }
+  },
+);
+
+// ── POST /domains/:id/verify ──────────────────────────────────────────────
+
+/**
+ * Each check fetches the site's home page, so it is capped per user and
+ * domain. Keying on the id alone would let any key holder use up the budget of
+ * a domain id that is not theirs.
+ */
+const verifyLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) =>
+    `verify:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}:${req.params.id}`,
+  handler: (_req, res) =>
+    apiError(res, 429, 'RATE_LIMITED', 'Too many verification checks. Try again in an hour.'),
+});
+
+router.post(
+  '/domains/:id/verify',
+  requireScope(DOMAIN_WRITE),
+  verifyLimiter,
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const { id } = req.params;
+    if (!UUID_REGEX.test(id)) return apiError(res, 400, 'INVALID_ID', 'Invalid domain ID format');
+    const parsed = z.object({ method: z.literal('meta') }).safeParse(req.body ?? {});
+    if (!parsed.success) return apiError(res, 400, 'VALIDATION_ERROR', 'method must be "meta"');
+    try {
+      const binding = await resolveBinding(req);
+      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
+
+      const domain = await getDomain(id);
+      if (!domain || domain.userId !== req.user!.id) {
+        return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
+      }
+      const result = await runVerification(domain, 'meta');
+      return apiResponse(res, 200, {
+        verified: result.status === 'verified',
+        detail: result.detail,
+      });
+    } catch (error: any) {
+      console.error('API v1 verify domain error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Verification failed. Try again.');
     }
   },
 );

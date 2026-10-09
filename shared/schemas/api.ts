@@ -74,6 +74,9 @@ export const createApiKeyRequestSchema = z.object({
     .array(z.string().refine(isApiScope, 'Unknown scope'))
     .min(1, 'Pick at least one permission')
     .optional(),
+  // Limit the key to one of the owner's sites. The server then ignores `scopes`
+  // and grants the WordPress set; see routes/apiKeys.ts.
+  domainId: z.string().uuid('Invalid site').optional(),
 });
 
 export type InsertApiKey = z.infer<typeof insertApiKeySchema>;

@@ -1312,6 +1312,115 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'post',
+  path: '/api/v1/domains',
+  operationId: 'addDomain',
+  tags: ['Domains'],
+  summary: 'Add a site',
+  description:
+    'Adds a site to your account, or returns it if it is already there (200). The response carries `verificationToken`: put it in a `genready-site-verification` meta tag on the home page, then call `POST /api/v1/domains/{id}/verify`. Your plan limits how many sites you can add (402). Requires the `domain:write` scope, which keys do not carry unless you enable it. A key limited to one site can only add that site.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              hostname: z.string().min(1).max(253).openapi({ example: 'example.com' }),
+              displayName: z.string().max(120).optional(),
+            })
+            .openapi('AddDomainRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The site was already on your account',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z.object({ domain: DomainSchema.extend({ verificationToken: z.string() }) }),
+          ),
+        },
+      },
+    },
+    201: {
+      description: 'The site was added',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z.object({ domain: DomainSchema.extend({ verificationToken: z.string() }) }),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: {
+      description: 'Your plan has no free site slot',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('DOMAIN_LIMIT_REACHED', 'Your free plan has no free site slot.'),
+        },
+      },
+    },
+    403: missingScope('domain:write'),
+    404: notFound('Not found'),
+    409: {
+      description: 'The site is connected to another account',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'VERIFIED_ELSEWHERE',
+            'This site is connected to another GenReady account.',
+          ),
+        },
+      },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/domains/{id}/verify',
+  operationId: 'verifyDomain',
+  tags: ['Domains'],
+  summary: 'Check the verification meta tag',
+  description:
+    'Fetches the home page and looks for the verification meta tag. `verified: false` is a normal answer; `detail` says what to fix. Limited to 10 checks per hour for each site. Requires the `domain:write` scope.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({ method: z.literal('meta') }).openapi('VerifyDomainRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The result of the check',
+      content: {
+        'application/json': {
+          schema: envelope(z.object({ verified: z.boolean(), detail: z.string() })),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: missingScope('domain:write'),
+    404: notFound('Domain not found'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
   path: '/api/v1/domains/{id}/site-analyses',
   operationId: 'startSiteAnalysis',
   tags: ['Domains'],

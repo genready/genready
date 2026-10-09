@@ -7,6 +7,8 @@ import {
   deleteApiKey,
   rotateApiKey,
 } from '../services/apiKeyService';
+import { getDomain } from '../services/domainService';
+import { WORDPRESS_SCOPES } from '../services/oauth/wordpressClient';
 import { createApiKeyRequestSchema, apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
 import { z } from 'zod';
@@ -19,7 +21,9 @@ const router = Router();
 
 /**
  * POST /api/keys — Create a new API key
- * Body: { name: string, scopes?: string[] }
+ * Body: { name: string, scopes?: string[], domainId?: string }
+ * With `domainId` the key can only touch that site and gets the WordPress
+ * scopes whatever `scopes` says.
  * Returns the plaintext key ONCE.
  */
 router.post('/', authenticateToken as any, async (req: any, res: Response) => {
@@ -31,7 +35,17 @@ router.post('/', authenticateToken as any, async (req: any, res: Response) => {
 
     const body = createApiKeyRequestSchema.parse(req.body);
 
-    const result = await generateApiKey(authReq.user.id, body.name, body.scopes);
+    let scopes = body.scopes;
+    if (body.domainId) {
+      const site = await getDomain(body.domainId);
+      // Another user's site answers like a missing one.
+      if (!site || site.userId !== authReq.user.id || site.archivedAt) {
+        return res.status(404).json({ message: 'Site not found' });
+      }
+      scopes = [...WORDPRESS_SCOPES];
+    }
+
+    const result = await generateApiKey(authReq.user.id, body.name, scopes, body.domainId);
 
     res.status(201).json({
       id: result.id,
@@ -39,6 +53,7 @@ router.post('/', authenticateToken as any, async (req: any, res: Response) => {
       keyPrefix: result.keyPrefix,
       name: result.name,
       scopes: result.scopes,
+      domainId: body.domainId ?? null,
       createdAt: result.createdAt,
     });
   } catch (err) {
