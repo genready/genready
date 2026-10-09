@@ -9,6 +9,7 @@ const {
   mockLoadRunPages,
   mockFetcher,
   apiUser,
+  credential,
 } = vi.hoisted(() => ({
   mockGetAnalysisReport: vi.fn(),
   mockGetDomain: vi.fn(),
@@ -16,11 +17,18 @@ const {
   mockLoadRunPages: vi.fn(),
   mockFetcher: vi.fn(),
   apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
+  /** `domainId` set means a one-site credential. */
+  credential: { domainId: null as string | null },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({ storage: { getAnalysisReport: mockGetAnalysisReport } }));
-vi.mock('../services/domainService', () => ({ getDomain: mockGetDomain }));
+vi.mock('../services/domainService', async () => {
+  const actual = await vi.importActual<typeof import('../services/domainService')>(
+    '../services/domainService',
+  );
+  return { normalizeHostname: actual.normalizeHostname, getDomain: mockGetDomain };
+});
 vi.mock('../services/siteFixPlanLoader', () => ({
   findLatestCompleteRun: mockFindLatestCompleteRun,
   loadRunPages: mockLoadRunPages,
@@ -30,7 +38,12 @@ vi.mock('../services/usageService', () => ({ resolveEffectivePlan: (plan: string
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (req: any, _res: any, next: any) => {
     req.user = apiUser;
-    req.apiKey = { id: 'key-1', scopes: ['report:read', 'domain:read'] };
+    req.apiKey = {
+      id: 'key-1',
+      scopes: ['report:read', 'domain:read'],
+      userId: 'user-1',
+      domainId: credential.domainId,
+    };
     next();
   },
 }));
@@ -51,6 +64,7 @@ describe('GET /artifacts/:kind', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     apiUser.plan = 'pro';
+    credential.domainId = null;
     mockGetAnalysisReport.mockResolvedValue({
       id: REPORT_ID,
       userId: 'user-1',
@@ -190,5 +204,122 @@ describe('GET /artifacts/:kind', () => {
   it('needs a source to work from', async () => {
     const res = await request(makeApp()).get('/artifacts/robots_txt');
     expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /artifacts/:kind with a one-site credential', () => {
+  const OTHER_DOMAIN_ID = '33333333-3333-3333-3333-333333333333';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiUser.plan = 'pro';
+    credential.domainId = DOMAIN_ID;
+    mockGetDomain.mockImplementation(async (id: string) =>
+      id === DOMAIN_ID
+        ? { id, userId: 'user-1', hostname: 'example.com', archivedAt: null }
+        : { id, userId: 'user-1', hostname: 'other.com', archivedAt: null },
+    );
+    mockFindLatestCompleteRun.mockResolvedValue(null);
+    mockFetcher.mockResolvedValue({ status: 404, finalUrl: '', body: '' });
+  });
+
+  const report = (url: string) => ({ id: REPORT_ID, userId: 'user-1', url });
+
+  it('hides a report on another host', async () => {
+    mockGetAnalysisReport.mockResolvedValue(report('https://other.com/post'));
+
+    const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(404);
+    expect(mockFetcher).not.toHaveBeenCalled();
+  });
+
+  it('serves a report on the bound host, www or not', async () => {
+    mockGetAnalysisReport.mockResolvedValue(report('https://www.example.com/post'));
+
+    const res = await request(makeApp()).get(`/artifacts/llms_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+  });
+
+  it("hides a sibling domain's files", async () => {
+    const res = await request(makeApp()).get(`/artifacts/llms_txt?domainId=${OTHER_DOMAIN_ID}`);
+
+    expect(res.status).toBe(404);
+    expect(mockFindLatestCompleteRun).not.toHaveBeenCalled();
+  });
+
+  it('serves the bound domain its own files', async () => {
+    const res = await request(makeApp()).get(`/artifacts/llms_txt?domainId=${DOMAIN_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.content).toContain('# example.com');
+  });
+
+  it('serves nothing once the bound domain is archived', async () => {
+    mockGetDomain.mockResolvedValue(null);
+    mockGetAnalysisReport.mockResolvedValue(report('https://example.com/post'));
+
+    const res = await request(makeApp()).get(`/artifacts/llms_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('one-site refusals look like a missing id', () => {
+  const OTHER_DOMAIN_ID = '33333333-3333-3333-3333-333333333333';
+  const sameAnswer = (res: { status: number; body: any }) => ({
+    status: res.status,
+    body: { ...res.body, meta: undefined },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiUser.plan = 'pro';
+  });
+
+  async function compare(missing: () => void, sibling: () => void, path: string) {
+    credential.domainId = null;
+    missing();
+    const gone = await request(makeApp()).get(path);
+    credential.domainId = DOMAIN_ID;
+    sibling();
+    const other = await request(makeApp()).get(path);
+    expect(other.status).toBe(404);
+    expect(sameAnswer(other)).toEqual(sameAnswer(gone));
+  }
+
+  it('for a report', async () => {
+    await compare(
+      () => mockGetAnalysisReport.mockResolvedValue(undefined),
+      () => {
+        mockGetDomain.mockResolvedValue({
+          id: DOMAIN_ID,
+          userId: 'user-1',
+          hostname: 'example.com',
+          archivedAt: null,
+        });
+        mockGetAnalysisReport.mockResolvedValue({
+          id: REPORT_ID,
+          userId: 'user-1',
+          url: 'https://other.com/post',
+        });
+      },
+      `/artifacts/robots_txt?reportId=${REPORT_ID}`,
+    );
+  });
+
+  it('for a domain', async () => {
+    await compare(
+      () => mockGetDomain.mockResolvedValue(null),
+      () =>
+        mockGetDomain.mockImplementation(async (id: string) => ({
+          id,
+          userId: 'user-1',
+          hostname: id === DOMAIN_ID ? 'example.com' : 'other.com',
+          archivedAt: null,
+        })),
+      `/artifacts/llms_txt?domainId=${OTHER_DOMAIN_ID}`,
+    );
   });
 });

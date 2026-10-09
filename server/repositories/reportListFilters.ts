@@ -1,4 +1,4 @@
-import { eq, gte, ilike, type SQL } from 'drizzle-orm';
+import { eq, gte, ilike, sql, type SQL } from 'drizzle-orm';
 import { analysisReports } from '@shared/schemas/reports';
 
 export interface ReportListFilterParams {
@@ -7,6 +7,12 @@ export interface ReportListFilterParams {
   since?: Date;
   /** Part of the URL; LIKE wildcards in it match literally. */
   urlContains?: string;
+  /**
+   * Only reports of this site: a bare host, as normalizeHostname returns it.
+   * `www.`, a port, and any path or query are allowed; a subdomain is not.
+   * For one-site credentials, so paging counts stay right.
+   */
+  hostname?: string;
 }
 
 /**
@@ -26,6 +32,13 @@ export function reportListFilters(params: ReportListFilterParams): SQL[] {
   if (params.urlContains) {
     const escaped = params.urlContains.replace(/[%_\\]/g, '\\$&');
     conditions.push(ilike(analysisReports.url, `%${escaped}%`));
+  }
+  if (params.hostname) {
+    // A host is [a-z0-9.-]; escaping everything else keeps the pattern literal.
+    const host = params.hostname.toLowerCase().replace(/[^a-z0-9-]/g, '\\$&');
+    conditions.push(
+      sql`${analysisReports.url} ~* ${`^https?://(www\\.)?${host}(:[0-9]+)?([/?#]|$)`}`,
+    );
   }
   return conditions;
 }

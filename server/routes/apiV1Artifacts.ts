@@ -32,6 +32,13 @@ import {
 import { resolveEffectivePlan } from '../services/usageService';
 import { getEntitlements } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
+import {
+  bindingAllowsDomainId,
+  bindingAllowsHost,
+  boundNotFound,
+  hostOf,
+  resolveBinding,
+} from '../middleware/domainBinding';
 
 const router = Router();
 
@@ -87,6 +94,7 @@ router.get(
       }
 
       const { reportId, domainId } = parsed.data;
+      const binding = await resolveBinding(req);
       let artifact: GeneratedArtifact;
 
       if (reportId) {
@@ -96,6 +104,9 @@ router.get(
         });
         if (!report || report.userId !== req.user!.id) {
           return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+        }
+        if (!bindingAllowsHost(binding, hostOf(report.url))) {
+          return boundNotFound(res, 'Report not found');
         }
 
         const origin = originOf(report.url);
@@ -116,6 +127,9 @@ router.get(
           artifact = buildSinglePageLlmsArtifact(origin);
         }
       } else {
+        if (!bindingAllowsDomainId(binding, domainId!)) {
+          return boundNotFound(res, 'Domain not found');
+        }
         const domain = await getDomain(domainId!);
         if (!domain || domain.userId !== req.user!.id) {
           return apiError(res, 404, 'NOT_FOUND', 'Domain not found');

@@ -42,6 +42,10 @@ export const domains = pgTable(
       .notNull()
       .default(sql`NOW()`),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /** 'wordpress' when added through the plugin; null for the web app. */
+    connectedVia: varchar('connected_via', { length: 32 }),
+    pluginVersion: varchar('plugin_version', { length: 32 }),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   },
   (table) => [
     index('idx_domains_user_id').on(table.userId),

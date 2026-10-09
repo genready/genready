@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import {
-  createDomain,
+  ensureDomainForUser,
   listDomainsForUser,
   listLatestSiteRunsForUser,
   attachLatestScores,
@@ -11,7 +11,6 @@ import {
   runVerification,
   updateDomainClientName,
   getOwnedSiteAnalysis,
-  findSameSite,
 } from '../services/domainService';
 import { clientNameSchema } from '../utils/brandingValidation';
 import {
@@ -28,12 +27,7 @@ import {
 import { startRescan } from '../services/siteRescan';
 import { buildRescanView, loadOwnedRescan } from '../services/rescanView';
 import { rescanIssueSchema } from '@shared/rescan';
-import {
-  getDomainLimits,
-  getSiteAnalysisPageCap,
-  hasFeature,
-  RESCAN_PAGE_CAP,
-} from '@shared/plans';
+import { getSiteAnalysisPageCap, hasFeature, RESCAN_PAGE_CAP } from '@shared/plans';
 import { db } from '../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
@@ -89,32 +83,33 @@ router.post(
     }
 
     const plan = req.user!.plan ?? 'free';
-    const limits = getDomainLimits(plan);
-    const existing = await listDomainsForUser(req.user!.id);
-    // One row per site per account. A second row for the same hostname
-    // split its history, and verifying it hit the verified-hostname index.
-    let already: (typeof existing)[number] | undefined;
     try {
-      already = findSameSite(existing, parsed.data.hostname).match;
-    } catch {
-      return res.status(400).json({ error: 'invalid input' });
-    }
-    if (already) {
-      return res.status(409).json({ error: 'domain_already_added', domainId: already.id });
-    }
-    if (limits.monitoredDomains !== null && existing.length >= limits.monitoredDomains) {
-      return res.status(402).json({ error: 'domain_limit_reached', plan });
-    }
-
-    try {
-      const domain = await createDomain(
-        req.user!.id,
-        parsed.data.hostname,
-        parsed.data.displayName,
-      );
-      return res.status(201).json({ domain });
+      const result = await ensureDomainForUser({
+        userId: req.user!.id,
+        plan,
+        hostname: parsed.data.hostname,
+        displayName: parsed.data.displayName,
+      });
+      if (!result.ok) {
+        if (result.reason === 'invalid_hostname') {
+          return res.status(400).json({ error: 'invalid input' });
+        }
+        if (result.reason === 'limit_reached') {
+          return res.status(402).json({ error: 'domain_limit_reached', plan: result.plan });
+        }
+        return res.status(409).json({ error: 'verified_elsewhere' });
+      }
+      // One row per site per account. A second row for the same hostname
+      // split its history, and verifying it hit the verified-hostname index.
+      if (!result.created) {
+        return res.status(409).json({ error: 'domain_already_added', domainId: result.domain.id });
+      }
+      return res.status(201).json({ domain: result.domain });
     } catch (err) {
-      return res.status(400).json({ error: (err as Error).message });
+      // Hostname validation is answered above as invalid_hostname, so what
+      // reaches here is unexpected (a database failure). Log it; do not echo it.
+      console.error('Add domain error:', err);
+      return res.status(500).json({ error: 'internal_error' });
     }
   },
 );

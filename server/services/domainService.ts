@@ -4,6 +4,7 @@ import { resolveTxtAuthoritative } from './authoritativeTxt';
 import { db } from '../db';
 import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/schemas/domains';
 import { and, eq, isNull, sql } from 'drizzle-orm';
+import { getDomainLimits } from '@shared/plans';
 
 export type VerificationMethod = 'dns' | 'meta' | 'file';
 
@@ -294,7 +295,7 @@ export async function updateDomainClientName(
 }
 
 /** The user who holds the live, verified row for a hostname, if any. */
-async function verifiedHolderOf(hostname: string): Promise<string | null> {
+export async function verifiedHolderOf(hostname: string): Promise<string | null> {
   const [row] = await db
     .select({ userId: domains.userId })
     .from(domains)
@@ -387,4 +388,73 @@ export async function findVerifiedDomainForUrl(
       ),
     );
   return rows[0] ?? null;
+}
+
+export type EnsureDomainResult =
+  | { ok: true; domain: Domain; created: boolean }
+  | { ok: false; reason: 'limit_reached'; plan: string }
+  | { ok: false; reason: 'verified_elsewhere' }
+  | { ok: false; reason: 'invalid_hostname' };
+
+async function markConnected(
+  id: string,
+  connectedVia: 'wordpress',
+  pluginVersion: string | null | undefined,
+  displayName?: string,
+): Promise<void> {
+  await db
+    .update(domains)
+    .set({
+      connectedVia,
+      pluginVersion: pluginVersion ?? null,
+      lastSeenAt: new Date(),
+      ...(displayName ? { displayName } : {}),
+    })
+    .where(eq(domains.id, id));
+}
+
+/**
+ * Add a site to an account, or return the row it already has. Applies the
+ * plan limit and refuses a hostname that another account has verified. Shared
+ * by the web route and the WordPress consent screen.
+ */
+export async function ensureDomainForUser(input: {
+  userId: string;
+  plan: string;
+  hostname: string;
+  displayName?: string | null;
+  connectedVia?: 'wordpress' | null;
+  pluginVersion?: string | null;
+}): Promise<EnsureDomainResult> {
+  const existing = await listDomainsForUser(input.userId);
+  let same: { hostname: string; match: Domain | undefined };
+  try {
+    same = findSameSite(existing, input.hostname);
+  } catch {
+    return { ok: false, reason: 'invalid_hostname' };
+  }
+  if (same.match) {
+    if (input.connectedVia) {
+      // A plugin connection names the site, so a name typed there replaces the
+      // old one. The web route passes no connectedVia and never renames; an
+      // empty name leaves the existing one alone.
+      const name = input.displayName?.trim() || undefined;
+      await markConnected(same.match.id, input.connectedVia, input.pluginVersion, name);
+      return {
+        ok: true,
+        domain: name ? { ...same.match, displayName: name } : same.match,
+        created: false,
+      };
+    }
+    return { ok: true, domain: same.match, created: false };
+  }
+  const limits = getDomainLimits(input.plan);
+  if (limits.monitoredDomains !== null && existing.length >= limits.monitoredDomains) {
+    return { ok: false, reason: 'limit_reached', plan: input.plan };
+  }
+  const holder = await verifiedHolderOf(same.hostname);
+  if (holder && holder !== input.userId) return { ok: false, reason: 'verified_elsewhere' };
+  const domain = await createDomain(input.userId, same.hostname, input.displayName ?? undefined);
+  if (input.connectedVia) await markConnected(domain.id, input.connectedVia, input.pluginVersion);
+  return { ok: true, domain, created: true };
 }

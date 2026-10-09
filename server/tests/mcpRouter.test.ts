@@ -52,6 +52,7 @@ const MCP_HEADERS = {
 describe('POST /mcp (stateless Streamable HTTP)', () => {
   beforeEach(() => {
     mockValidateApiKey.mockReset();
+    mockValidateAccessToken.mockReset();
   });
 
   it('rejects a request with no API key', async () => {
@@ -101,6 +102,46 @@ describe('POST /mcp (stateless Streamable HTTP)', () => {
     expect(res.status).toBe(200);
     expect(res.body.result.serverInfo.name).toBe('genready');
     expect(res.headers['mcp-session-id']).toBeUndefined();
+  });
+
+  it('refuses an API key bound to one WordPress site', async () => {
+    mockValidateApiKey.mockResolvedValue({ id: 'k1', domainId: 'd1' });
+
+    const res = await request(makeApp())
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Authorization', `Bearer ${KEY}`)
+      .send(rpc('tools/list'));
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.message).toBe(
+      'This credential is limited to one WordPress site and cannot use MCP.',
+    );
+  });
+
+  it('refuses an OAuth token bound to one WordPress site', async () => {
+    mockValidateAccessToken.mockResolvedValue({
+      ok: true,
+      token: { id: 't1', userId: 'user-1', clientId: 'c', domainId: 'd1' },
+      scopes: ['report:read'],
+    });
+
+    const res = await request(makeApp())
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Authorization', 'Bearer opaque-token')
+      .send(rpc('tools/list'));
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.message).toMatch(/limited to one WordPress site/);
+  });
+
+  it('refuses a bound API key on the legacy SSE endpoint', async () => {
+    mockValidateApiKey.mockResolvedValue({ id: 'k1', domainId: 'd1' });
+
+    const res = await request(makeApp()).get('/mcp/sse').set('Authorization', `Bearer ${KEY}`);
+
+    expect(res.status).toBe(403);
   });
 
   it('lists the same tools the stdio package forwards', async () => {

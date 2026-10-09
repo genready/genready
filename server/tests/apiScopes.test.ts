@@ -28,7 +28,12 @@ describe('API scopes', () => {
 
   it('recognises only known scopes', () => {
     expect(isApiScope('domain:read')).toBe(true);
-    expect(isApiScope('domain:write')).toBe(false);
+    expect(isApiScope('domain:write')).toBe(true);
+    expect(isApiScope('domain:delete')).toBe(false);
+  });
+
+  it('does not grant domain:write by default', () => {
+    expect(DEFAULT_SCOPE_IDS).not.toContain('domain:write');
   });
 });
 

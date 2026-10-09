@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
+import { API_SCOPES, DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
 
 /**
  * The picker is the only route by which anyone can grant a key site-wide
@@ -36,6 +36,7 @@ describe('ApiKeyScopes', () => {
     expect(html).toContain('usage:read');
     expect(html).toContain('domain:read');
     expect(html).toContain('site:analyze');
+    expect(html).toContain('domain:write');
   });
 
   it('ticks exactly what it was given, and nothing else', async () => {
@@ -55,8 +56,10 @@ describe('ApiKeyScopes', () => {
 
   it('marks the opt-in scopes so they are not mistaken for the usual set', async () => {
     const html = await render([]);
-    // Exactly the two non-default scopes carry the badge.
-    expect(html.split('off by default').length - 1).toBe(2);
+    // Exactly the non-default scopes carry the badge, however many there are.
+    const optIn = API_SCOPES.filter((scope) => !scope.default).map((scope) => scope.id);
+    expect(optIn).toContain('domain:write');
+    expect(html.split('off by default').length - 1).toBe(optIn.length);
   });
 
   it('checks a scope that is already selected', async () => {

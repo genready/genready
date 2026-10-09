@@ -6,6 +6,7 @@
  *   GET  /oauth/authorize                        the consent screen
  *   POST /oauth/authorize                        the user approving it
  *   POST /oauth/token                            code or refresh -> tokens
+ *   POST /oauth/revoke                           end a grant (RFC 7009)
  *
  * Two rules shape the error handling, and both follow from a redirect_uri
  * being attacker-controlled until proven otherwise.
@@ -24,6 +25,8 @@ import { z } from 'zod';
 import jwt from 'jsonwebtoken';
 import { storage } from '../storage';
 import { csrfProtection } from '../middleware/csrf';
+import { ensureDomainForUser } from '../services/domainService';
+import { resolveEffectivePlan } from '../services/usageService';
 import { escapeHtml } from '../utils/sanitization';
 import {
   ADVERTISED_SCOPES,
@@ -37,6 +40,13 @@ import {
   type ClientMetadata,
 } from '../services/oauth/clientMetadata';
 import {
+  WORDPRESS_REFRESH_TTL_MS,
+  WORDPRESS_SCOPES,
+  isWordPressClient,
+  sameOrigin,
+  siteHostOf,
+} from '../services/oauth/wordpressClient';
+import {
   SUPPORTED_CODE_CHALLENGE_METHODS,
   isValidCodeChallenge,
   verifyCodeChallenge,
@@ -46,6 +56,7 @@ import {
   consumeAuthorizationCode,
   consumeRefreshToken,
   issueGrant,
+  revokeByToken,
   storeAuthorizationCode,
 } from '../services/oauth/tokens';
 
@@ -89,6 +100,9 @@ interface ConsentPayload {
   resource: string | null;
   scopes: string[];
   state: string | null;
+  /** True for the GenReady WordPress plugin: one site, bound at approval. */
+  wordpress: boolean;
+  softwareVersion: string | null;
   exp: number;
 }
 
@@ -133,6 +147,7 @@ router.get('/.well-known/oauth-authorization-server', (_req: Request, res: Respo
     issuer: issuerUrl(),
     authorization_endpoint: `${issuerUrl()}/oauth/authorize`,
     token_endpoint: `${issuerUrl()}/oauth/token`,
+    revocation_endpoint: `${issuerUrl()}/oauth/revoke`,
     scopes_supported: ALL_OAUTH_SCOPES,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
@@ -213,6 +228,11 @@ const authorizeSchema = z.object({
   login_hint: z.string().max(320).optional(),
 });
 
+const BUTTON_APPROVE =
+  'background:#1d4ed8;color:#fff;border:0;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer';
+const BUTTON_CANCEL =
+  'background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer';
+
 function consentPage(params: {
   client: ClientMetadata;
   scopes: string[];
@@ -247,9 +267,47 @@ function consentPage(params: {
     // This POST is cookie-authenticated, so it keeps the app's CSRF
     // protection rather than relying on the signed consent alone.
     `<input type="hidden" name="_csrf" value="${escapeHtml(params.csrfToken)}">` +
-    `<button type="submit" name="approve" value="yes" style="background:#1d4ed8;color:#fff;border:0;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer">Allow</button>` +
-    `<button type="submit" name="approve" value="no" style="background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer">Cancel</button>` +
+    `<button type="submit" name="approve" value="yes" style="${BUTTON_APPROVE}">Allow</button>` +
+    `<button type="submit" name="approve" value="no" style="${BUTTON_CANCEL}">Cancel</button>` +
     `</form></body></html>`
+  );
+}
+
+/**
+ * The consent screen for the WordPress plugin.
+ *
+ * The site shown comes from the client_id URL, which the plugin cannot make
+ * say anything else, and never from client_name, which is the plugin's own
+ * text. The only free text on the page is the box the user fills in.
+ */
+function wordpressConsentPage(params: {
+  clientId: string;
+  consent: string;
+  userEmail: string;
+  csrfToken: string;
+  originalUrl: string;
+}): string {
+  const site = escapeHtml(siteHostOf(params.clientId));
+  const switchAccount = `/auth/login?returnTo=${encodeURIComponent(params.originalUrl)}`;
+
+  return (
+    `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<title>Connect ${site} to GenReady</title></head>` +
+    `<body style="font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;color:#0f172a">` +
+    `<h1 style="font-size:1.35rem;margin-bottom:.25rem">Connect ${site} to GenReady</h1>` +
+    `<p style="color:#475569">Signed in as ${escapeHtml(params.userEmail)}. ` +
+    `<a href="${escapeHtml(switchAccount)}" style="color:#1d4ed8">Use another account</a></p>` +
+    `<p style="color:#475569;line-height:1.6">This lets the GenReady plugin on this site read its score and add the fixes you approve. It cannot see your other sites.</p>` +
+    `<form method="post" action="/oauth/authorize" style="margin-top:1.5rem">` +
+    `<label style="display:block;color:#475569;margin-bottom:1.5rem">Client name (optional)<br>` +
+    `<input name="clientName" maxlength="120" style="margin-top:.35rem;width:100%;box-sizing:border-box;padding:.5rem .6rem;border:1px solid #cbd5e1;border-radius:.4rem;font-size:.95rem"></label>` +
+    `<input type="hidden" name="consent" value="${escapeHtml(params.consent)}">` +
+    `<input type="hidden" name="_csrf" value="${escapeHtml(params.csrfToken)}">` +
+    `<div style="display:flex;gap:.75rem">` +
+    `<button type="submit" name="approve" value="yes" style="${BUTTON_APPROVE}">Approve</button>` +
+    `<button type="submit" name="approve" value="no" style="${BUTTON_CANCEL}">Cancel</button>` +
+    `</div></form></body></html>`
   );
 }
 
@@ -286,6 +344,18 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
     );
   }
 
+  // A WordPress site can only connect itself, so its redirect has to stay on
+  // the origin its client_id names.
+  const wordpress = isWordPressClient(client.metadata);
+  if (wordpress && !sameOrigin(client.metadata.clientId, q.redirect_uri)) {
+    return renderError(
+      res,
+      400,
+      'That plugin asked to be sent to a different site',
+      'A WordPress site can only connect itself. Start again from the GenReady page in that site.',
+    );
+  }
+
   // The redirect_uri is trusted from here on, so errors can go back to it.
   const state = q.state ?? null;
   if (q.response_type !== 'code') {
@@ -318,7 +388,7 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
     );
   }
 
-  const scopes = resolveRequestedScopes(q.scope);
+  const scopes = wordpress ? [...WORDPRESS_SCOPES] : resolveRequestedScopes(q.scope);
   if (scopes.length === 0) {
     return redirectError(
       res,
@@ -347,6 +417,8 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
     resource,
     scopes,
     state,
+    wordpress,
+    softwareVersion: wordpress ? (client.metadata.softwareVersion ?? null) : null,
     exp: Math.floor(Date.now() / 1000) + 600,
   });
 
@@ -355,13 +427,21 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
     .type('html')
     .set('Cache-Control', 'no-store')
     .send(
-      consentPage({
-        client: client.metadata,
-        scopes,
-        consent,
-        userEmail: user.email,
-        csrfToken: csrfProtection.generateCsrfToken(req, res),
-      }),
+      wordpress
+        ? wordpressConsentPage({
+            clientId: client.metadata.clientId,
+            consent,
+            userEmail: user.email,
+            csrfToken: csrfProtection.generateCsrfToken(req, res),
+            originalUrl: req.originalUrl,
+          })
+        : consentPage({
+            client: client.metadata,
+            scopes,
+            consent,
+            userEmail: user.email,
+            csrfToken: csrfProtection.generateCsrfToken(req, res),
+          }),
     );
 });
 
@@ -399,6 +479,48 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
     );
   }
 
+  let domainId: string | null = null;
+  if (payload.wordpress) {
+    const owner = await storage.getUser(payload.userId);
+    const plan = resolveEffectivePlan(owner?.plan, owner?.role);
+    const clientName =
+      typeof body.clientName === 'string' ? body.clientName.trim().slice(0, 120) : '';
+    const ensured = await ensureDomainForUser({
+      userId: payload.userId,
+      plan,
+      hostname: siteHostOf(payload.clientId),
+      displayName: clientName || null,
+      connectedVia: 'wordpress',
+      pluginVersion: payload.softwareVersion,
+    });
+    if (!ensured.ok) {
+      if (ensured.reason === 'verified_elsewhere') {
+        return renderError(
+          res,
+          409,
+          'This site is connected to another GenReady account',
+          'Sign in with that account, or ask its owner to remove the site.',
+        );
+      }
+      if (ensured.reason === 'limit_reached') {
+        const more = plan === 'agency' ? ' Contact us at kris@genready.ai for more sites.' : '';
+        return renderError(
+          res,
+          402,
+          'Your plan has no free site slot',
+          `Remove a site in GenReady, or upgrade at https://genready.ai/pricing.${more}`,
+        );
+      }
+      return renderError(
+        res,
+        400,
+        'That site address is not valid',
+        'Check the WordPress site address and try again.',
+      );
+    }
+    domainId = ensured.domain.id;
+  }
+
   const { code } = await storeAuthorizationCode({
     userId: payload.userId,
     clientId: payload.clientId,
@@ -407,6 +529,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
     codeChallenge: payload.codeChallenge,
     resource: payload.resource,
     scopes: payload.scopes,
+    domainId,
   });
 
   const url = new URL(payload.redirectUri);
@@ -423,6 +546,17 @@ function tokenError(res: Response, status: number, error: string, description: s
     .status(status)
     .set('Cache-Control', 'no-store')
     .json({ error, error_description: description });
+}
+
+/**
+ * A grant bound to one site keeps that binding on every token, and its refresh
+ * token lives a year, renewed each time it is used. Other grants get neither.
+ */
+function boundGrantFields(domainId: string | null | undefined): {
+  domainId: string | null;
+  refreshTtlMs?: number;
+} {
+  return domainId ? { domainId, refreshTtlMs: WORDPRESS_REFRESH_TTL_MS } : { domainId: null };
 }
 
 router.post('/oauth/token', async (req: Request, res: Response) => {
@@ -483,6 +617,7 @@ router.post('/oauth/token', async (req: Request, res: Response) => {
       clientName: row.clientName,
       scopes: (row.scopes as string[]) ?? [],
       audience: row.resource ?? mcpResourceUri(),
+      ...boundGrantFields(row.domainId),
     });
 
     return res
@@ -494,6 +629,7 @@ router.post('/oauth/token', async (req: Request, res: Response) => {
         expires_in: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
         refresh_token: grant.refreshToken,
         scope: grant.scopes.join(' '),
+        ...(row.domainId ? { domain_id: row.domainId } : {}),
       });
   }
 
@@ -524,6 +660,7 @@ router.post('/oauth/token', async (req: Request, res: Response) => {
       scopes: (consumed.row.scopes as string[]) ?? [],
       audience: consumed.row.audience,
       grantId: consumed.row.grantId,
+      ...boundGrantFields(consumed.row.domainId),
     });
 
     return res
@@ -535,10 +672,26 @@ router.post('/oauth/token', async (req: Request, res: Response) => {
         expires_in: ACCESS_TOKEN_EXPIRES_IN_SECONDS,
         refresh_token: grant.refreshToken,
         scope: grant.scopes.join(' '),
+        ...(consumed.row.domainId ? { domain_id: consumed.row.domainId } : {}),
       });
   }
 
   return tokenError(res, 400, 'unsupported_grant_type', 'Use authorization_code or refresh_token.');
+});
+
+// ── Revoke ────────────────────────────────────────────────────────────────
+
+router.post('/oauth/revoke', async (req: Request, res: Response) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const token = typeof body.token === 'string' ? body.token : '';
+  const clientId = typeof body.client_id === 'string' ? body.client_id : '';
+  if (!token || !clientId) {
+    return tokenError(res, 400, 'invalid_request', 'token and client_id are required.');
+  }
+  // RFC 7009: the same answer whether or not the token existed, so this
+  // endpoint cannot be used to test tokens.
+  await revokeByToken(token, clientId);
+  return res.status(200).set('Cache-Control', 'no-store').json({});
 });
 
 export default router;

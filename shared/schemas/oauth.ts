@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { pgTable, text, varchar, timestamp, uuid, index, jsonb } from 'drizzle-orm/pg-core';
 import { users } from './auth';
+import { domains } from './domains';
 
 /**
  * An authorization code, in flight between the consent screen and the token
@@ -39,6 +40,11 @@ export const oauthAuthorizationCodes = pgTable(
     /** RFC 8707: what the token will be valid for. */
     resource: text('resource'),
     scopes: jsonb('scopes').notNull(),
+    /**
+     * Set for a WordPress grant: the token works for this one site only, so a
+     * broken-into client site cannot read the agency's other sites.
+     */
+    domainId: uuid('domain_id').references(() => domains.id, { onDelete: 'cascade' }),
     /** Set when exchanged, so a replay is detectable rather than merely failing. */
     usedAt: timestamp('used_at', { withTimezone: true }),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
@@ -73,6 +79,11 @@ export const oauthTokens = pgTable(
     /** As shown on the consent screen. See the note on the codes table. */
     clientName: varchar('client_name', { length: 120 }),
     scopes: jsonb('scopes').notNull(),
+    /**
+     * Set for a WordPress grant: the token works for this one site only, so a
+     * broken-into client site cannot read the agency's other sites.
+     */
+    domainId: uuid('domain_id').references(() => domains.id, { onDelete: 'cascade' }),
     /**
      * Who this token is for. The MCP server must refuse a token minted for
      * somewhere else, which is the audience check RFC 8707 exists for.

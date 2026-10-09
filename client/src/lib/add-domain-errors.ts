@@ -45,6 +45,11 @@ export function describeAddDomainError(
         text: 'This site is already in your sites. Open it from the Sites list.',
         upgrade: false,
       };
+    case 'verified_elsewhere':
+      return {
+        text: 'Another GenReady account has already verified this site. If it is yours, contact kris@genready.ai.',
+        upgrade: false,
+      };
     case 'invalid input':
       return { text: 'Enter a domain such as example.com.', upgrade: false };
     default:

@@ -299,6 +299,11 @@ export interface SetStatusInput {
   reason?: string;
   ignoredUntil?: Date | null;
   apiKeyId?: string;
+  /**
+   * Veto a matched finding. A finding it refuses reads as one that does not
+   * exist, which is what a one-site credential must see for other sites.
+   */
+  allow?: (row: FindingRow) => boolean;
 }
 
 /**
@@ -334,6 +339,7 @@ export async function setFindingStatus(input: SetStatusInput): Promise<FindingRo
 
   if (matches.length !== 1) return null;
   const row = matches[0];
+  if (input.allow && !input.allow(row)) return null;
 
   const now = new Date();
   const [updated] = await db

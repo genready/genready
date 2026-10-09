@@ -62,4 +62,14 @@ describe('shouldSkipCsrf', () => {
     expect(shouldSkipCsrf('/api/polar/webhooksX')).toBe(false);
     expect(shouldSkipCsrf('/mcp-admin')).toBe(false);
   });
+
+  it('exempts the OAuth server-to-server endpoints, but only those', () => {
+    // /oauth/token and /oauth/revoke are called by the client with no cookie.
+    // POST /oauth/authorize is a cookie-authenticated form and stays protected.
+    expect(shouldSkipCsrf('/oauth/token')).toBe(true);
+    expect(shouldSkipCsrf('/oauth/revoke')).toBe(true);
+    expect(shouldSkipCsrf('/oauth/authorize')).toBe(false);
+    expect(shouldSkipCsrf('/oauth/revoked')).toBe(false);
+    expect(shouldSkipCsrf('/oauth')).toBe(false);
+  });
 });

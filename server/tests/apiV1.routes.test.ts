@@ -1,0 +1,514 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+/**
+ * The report and webhook routes of the versioned API, as seen by a one-site
+ * credential (a WordPress grant or a one-site key). What these pin is the
+ * boundary: a bound credential reaches its own host and nothing else, and
+ * another host answers exactly like a missing id.
+ */
+
+const {
+  mockGetDomain,
+  mockGetReport,
+  mockGetReportStatus,
+  mockCreateReport,
+  mockUpdateReport,
+  mockGetUserReports,
+  mockCancelReport,
+  mockValidateUrl,
+  mockCreateWebhook,
+  mockListWebhooks,
+  mockGetWebhookById,
+  mockUpdateWebhook,
+  mockDeleteWebhook,
+  mockGetDeliveries,
+  mockSendTest,
+  mockIsApiCreditOverLimit,
+  credential,
+} = vi.hoisted(() => ({
+  mockGetDomain: vi.fn(),
+  mockGetReport: vi.fn(),
+  mockGetReportStatus: vi.fn(),
+  mockCreateReport: vi.fn(),
+  mockUpdateReport: vi.fn(),
+  mockGetUserReports: vi.fn(),
+  mockCancelReport: vi.fn(),
+  mockValidateUrl: vi.fn(),
+  mockCreateWebhook: vi.fn(),
+  mockListWebhooks: vi.fn(),
+  mockGetWebhookById: vi.fn(),
+  mockUpdateWebhook: vi.fn(),
+  mockDeleteWebhook: vi.fn(),
+  mockGetDeliveries: vi.fn(),
+  mockSendTest: vi.fn(),
+  mockIsApiCreditOverLimit: vi.fn(),
+  /** `domainId` set means a one-site credential. */
+  credential: { domainId: null as string | null },
+}));
+
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('express-rate-limit', () => ({
+  default: () => (_req: any, _res: any, next: any) => next(),
+}));
+vi.mock('../middleware/pgRateLimitStore', () => ({ PgRateLimitStore: vi.fn() }));
+vi.mock('../storage', () => ({
+  storage: {
+    getAnalysisReport: mockGetReport,
+    getAnalysisReportStatus: mockGetReportStatus,
+    createAnalysisReport: mockCreateReport,
+    updateAnalysisReport: mockUpdateReport,
+    getUserReports: mockGetUserReports,
+  },
+}));
+vi.mock('../services/reportCancel', () => ({ cancelReport: mockCancelReport }));
+vi.mock('../workers/analysisWorker', () => ({ startAnalysisWorker: vi.fn() }));
+vi.mock('../utils/urlSecurity', () => ({ validateURL: mockValidateUrl }));
+vi.mock('../services/apiKeyService', () => ({ logApiUsage: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../services/usageService', () => ({
+  isApiCreditOverLimit: mockIsApiCreditOverLimit,
+  getFullUsage: vi.fn(),
+  getMonthPeriod: vi.fn(),
+  resolveEffectivePlan: (plan: string) => plan,
+}));
+vi.mock('../services/domainService', async () => {
+  const actual = await vi.importActual<typeof import('../services/domainService')>(
+    '../services/domainService',
+  );
+  return { normalizeHostname: actual.normalizeHostname, getDomain: mockGetDomain };
+});
+vi.mock('../services/webhookService', () => ({
+  createWebhook: mockCreateWebhook,
+  updateWebhook: mockUpdateWebhook,
+  deleteWebhook: mockDeleteWebhook,
+  listWebhooks: mockListWebhooks,
+  getWebhookDeliveries: mockGetDeliveries,
+  sendTestWebhook: mockSendTest,
+  getWebhookById: mockGetWebhookById,
+  KNOWN_WEBHOOK_EVENTS: ['report.completed', 'report.failed', 'finding.regressed'],
+}));
+vi.mock('../services/findings/store', () => ({
+  withFindingState: async (_u: string, p: any) => p,
+}));
+vi.mock('../utils/apiResponseTransformer', () => ({
+  transformReportForApi: (r: any) => ({ id: r.id, url: r.url }),
+  transformReportSummary: (r: any) => ({ id: r.id, url: r.url }),
+}));
+vi.mock('../utils/apiResponseGating', () => ({ gateApiReport: (_r: any, t: any) => t }));
+// The site-scoped routers have their own tests; here they only need to mount.
+vi.mock('../routes/apiV1Domains', async () => ({ default: (await import('express')).Router() }));
+vi.mock('../routes/apiV1Findings', async () => ({ default: (await import('express')).Router() }));
+vi.mock('../routes/apiV1Artifacts', async () => ({ default: (await import('express')).Router() }));
+vi.mock('../middleware/apiKeyAuth', () => ({
+  requireScope: () => (_req: any, _res: any, next: any) => next(),
+  apiKeyAuth: (req: any, _res: any, next: any) => {
+    req.user = { id: 'user-1', role: 'user', plan: 'pro' };
+    req.apiKey = { id: 'key-1', userId: 'user-1', scopes: [], domainId: credential.domainId };
+    next();
+  },
+}));
+
+const DOMAIN_ID = '11111111-1111-4111-8111-111111111111';
+const REPORT_ID = '22222222-2222-4222-8222-222222222222';
+const WEBHOOK_ID = '33333333-3333-4333-8333-333333333333';
+
+async function app() {
+  const { default: router } = await import('../routes/apiV1');
+  const server = express();
+  server.use(express.json());
+  server.use('/api/v1', router);
+  return server;
+}
+
+const report = (url: string, over: Record<string, unknown> = {}) => ({
+  id: REPORT_ID,
+  userId: 'user-1',
+  url,
+  status: 'complete',
+  finalScores: { overall: 80 },
+  ...over,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  credential.domainId = null;
+  mockGetDomain.mockResolvedValue({
+    id: DOMAIN_ID,
+    userId: 'user-1',
+    hostname: 'example.com',
+    archivedAt: null,
+  });
+  mockValidateUrl.mockImplementation(async (url: string) => ({
+    isValid: true,
+    sanitizedUrl: /^https?:\/\//.test(url) ? url : `https://${url}`,
+  }));
+  mockIsApiCreditOverLimit.mockResolvedValue({ overLimit: false, usage: { used: 0, limit: null } });
+  mockCreateReport.mockResolvedValue({ id: REPORT_ID });
+  mockUpdateReport.mockResolvedValue({});
+  mockGetUserReports.mockResolvedValue({ reports: [], total: 0 });
+});
+
+describe('POST /api/v1/analyze', () => {
+  const analyze = async (url: string) =>
+    request(await app())
+      .post('/api/v1/analyze')
+      .send({ url });
+
+  it('lets an ordinary key scan any site', async () => {
+    const res = await analyze('https://other.com/');
+    expect(res.status).toBe(202);
+  });
+
+  it('refuses a host the one-site credential is not bound to', async () => {
+    credential.domainId = DOMAIN_ID;
+
+    const res = await analyze('https://other.com/');
+
+    expect(res.status).toBe(404);
+    expect(mockCreateReport).not.toHaveBeenCalled();
+    expect(mockIsApiCreditOverLimit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a subdomain of the bound host', async () => {
+    credential.domainId = DOMAIN_ID;
+    expect((await analyze('https://shop.example.com/')).status).toBe(404);
+  });
+
+  it('scans the bound host, with or without www or a scheme', async () => {
+    credential.domainId = DOMAIN_ID;
+
+    expect((await analyze('https://example.com/pricing')).status).toBe(202);
+    expect((await analyze('https://www.example.com/')).status).toBe(202);
+    expect((await analyze('example.com')).status).toBe(202);
+    expect(mockCreateReport).toHaveBeenCalledTimes(3);
+  });
+
+  it('judges the URL that will be stored, not the one in the body', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockValidateUrl.mockResolvedValue({ isValid: true, sanitizedUrl: 'https://other.com/' });
+
+    const res = await analyze('https://example.com/');
+
+    expect(res.status).toBe(404);
+    expect(mockCreateReport).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/v1/reports/:id', () => {
+  it('hides a report on another host from a one-site credential', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockGetReport.mockResolvedValue(report('https://other.com/'));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('serves a report on the bound host', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockGetReport.mockResolvedValue(report('https://www.example.com/a'));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+  });
+
+  it('serves nothing once the bound domain is archived', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockGetDomain.mockResolvedValue(null);
+    mockGetReport.mockResolvedValue(report('https://example.com/'));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(404);
+  });
+
+  it('leaves an ordinary key unrestricted', async () => {
+    mockGetReport.mockResolvedValue(report('https://other.com/'));
+    expect((await request(await app()).get(`/api/v1/reports/${REPORT_ID}`)).status).toBe(200);
+  });
+});
+
+describe('GET /api/v1/reports/:id/status', () => {
+  it('hides the status of a report on another host', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockGetReportStatus.mockResolvedValue(report('https://other.com/'));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}/status`);
+
+    expect(res.status).toBe(404);
+  });
+
+  it('shows the status of a report on the bound host', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockGetReportStatus.mockResolvedValue(report('https://example.com/'));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}/status`);
+
+    expect(res.status).toBe(200);
+  });
+});
+
+describe('cancelling a report', () => {
+  beforeEach(() => {
+    mockCancelReport.mockResolvedValue({ kind: 'cancelled' });
+  });
+
+  it.each([
+    ['POST', (a: any) => request(a).post(`/api/v1/reports/${REPORT_ID}/cancel`)],
+    ['DELETE', (a: any) => request(a).delete(`/api/v1/reports/${REPORT_ID}`)],
+  ])('%s refuses a report on another host', async (_name, send) => {
+    credential.domainId = DOMAIN_ID;
+    mockGetReportStatus.mockResolvedValue(report('https://other.com/'));
+
+    const res = await send(await app());
+
+    expect(res.status).toBe(404);
+    expect(mockCancelReport).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['POST', (a: any) => request(a).post(`/api/v1/reports/${REPORT_ID}/cancel`)],
+    ['DELETE', (a: any) => request(a).delete(`/api/v1/reports/${REPORT_ID}`)],
+  ])('%s cancels a report on the bound host', async (_name, send) => {
+    credential.domainId = DOMAIN_ID;
+    mockGetReportStatus.mockResolvedValue(report('https://example.com/'));
+
+    const res = await send(await app());
+
+    expect(res.status).toBe(200);
+    expect(mockCancelReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not read the report first for an ordinary key', async () => {
+    const res = await request(await app()).post(`/api/v1/reports/${REPORT_ID}/cancel`);
+
+    expect(res.status).toBe(200);
+    expect(mockGetReportStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/v1/reports', () => {
+  it('asks the database for the bound host only, so paging counts stay right', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockGetUserReports.mockResolvedValue({
+      reports: [report('https://example.com/a'), report('https://www.example.com/b')],
+      total: 2,
+    });
+
+    const res = await request(await app()).get('/api/v1/reports?page=1&limit=10');
+
+    expect(res.status).toBe(200);
+    expect(mockGetUserReports).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1', hostname: 'example.com' }),
+    );
+    expect(res.body.data.reports).toHaveLength(2);
+    expect(res.body.data.pagination.total).toBe(2);
+  });
+
+  it('drops a row on another host even if the query let it through', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockGetUserReports.mockResolvedValue({
+      reports: [report('https://example.com/a'), report('https://other.com/')],
+      total: 2,
+    });
+
+    const res = await request(await app()).get('/api/v1/reports');
+
+    expect(res.body.data.reports.map((r: any) => r.url)).toEqual(['https://example.com/a']);
+  });
+
+  it('lists nothing, without a query, once the bound domain is archived', async () => {
+    credential.domainId = DOMAIN_ID;
+    mockGetDomain.mockResolvedValue(null);
+
+    const res = await request(await app()).get('/api/v1/reports');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.reports).toEqual([]);
+    expect(res.body.data.pagination.total).toBe(0);
+    expect(mockGetUserReports).not.toHaveBeenCalled();
+  });
+
+  it('adds no host filter for an ordinary key', async () => {
+    await request(await app()).get('/api/v1/reports');
+
+    const params = mockGetUserReports.mock.calls[0][0];
+    expect(params.hostname).toBeUndefined();
+  });
+});
+
+describe('webhooks', () => {
+  const webhook = (over: Record<string, unknown> = {}) => ({
+    id: WEBHOOK_ID,
+    userId: 'user-1',
+    apiKeyId: 'key-1',
+    url: 'https://hooks.example.com/x',
+    events: ['report.completed'],
+    active: true,
+    failCount: 0,
+    lastDeliveryAt: null,
+    lastDeliveryStatus: null,
+    createdAt: new Date('2026-10-01T00:00:00Z'),
+    updatedAt: new Date('2026-10-01T00:00:00Z'),
+    ...over,
+  });
+  const foreign = () => webhook({ apiKeyId: 'agency-key' });
+
+  beforeEach(() => {
+    credential.domainId = DOMAIN_ID;
+    mockGetWebhookById.mockResolvedValue(foreign());
+    mockUpdateWebhook.mockResolvedValue(webhook());
+    mockDeleteWebhook.mockResolvedValue(true);
+    mockGetDeliveries.mockResolvedValue({ deliveries: [], total: 0 });
+    mockSendTest.mockResolvedValue({ success: true, statusCode: 200, durationMs: 1 });
+  });
+
+  it("lists only the credential's own webhooks", async () => {
+    mockListWebhooks.mockResolvedValue([webhook(), foreign()]);
+
+    const res = await request(await app()).get('/api/v1/webhooks');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.webhooks).toHaveLength(1);
+    expect(res.body.data.webhooks[0].apiKeyId).toBe('key-1');
+  });
+
+  it('lists every webhook of the account for an ordinary key', async () => {
+    credential.domainId = null;
+    mockListWebhooks.mockResolvedValue([webhook(), foreign()]);
+
+    const res = await request(await app()).get('/api/v1/webhooks');
+
+    expect(res.body.data.webhooks).toHaveLength(2);
+  });
+
+  it("will not redirect, remove, inspect or fire another key's webhook", async () => {
+    const a = await app();
+    const calls = [
+      await request(a)
+        .patch(`/api/v1/webhooks/${WEBHOOK_ID}`)
+        .send({ url: 'https://evil.example/' }),
+      await request(a).delete(`/api/v1/webhooks/${WEBHOOK_ID}`),
+      await request(a).get(`/api/v1/webhooks/${WEBHOOK_ID}/deliveries`),
+      await request(a).post(`/api/v1/webhooks/${WEBHOOK_ID}/test`),
+    ];
+
+    expect(calls.map((r) => r.status)).toEqual([404, 404, 404, 404]);
+    expect(mockUpdateWebhook).not.toHaveBeenCalled();
+    expect(mockDeleteWebhook).not.toHaveBeenCalled();
+    expect(mockGetDeliveries).not.toHaveBeenCalled();
+    expect(mockSendTest).not.toHaveBeenCalled();
+  });
+
+  it('manages its own webhook', async () => {
+    mockGetWebhookById.mockResolvedValue(webhook());
+    const a = await app();
+
+    expect(
+      (await request(a).patch(`/api/v1/webhooks/${WEBHOOK_ID}`).send({ active: false })).status,
+    ).toBe(200);
+    expect((await request(a).get(`/api/v1/webhooks/${WEBHOOK_ID}/deliveries`)).status).toBe(200);
+    expect((await request(a).post(`/api/v1/webhooks/${WEBHOOK_ID}/test`)).status).toBe(200);
+    expect((await request(a).delete(`/api/v1/webhooks/${WEBHOOK_ID}`)).status).toBe(200);
+  });
+
+  it("lets an ordinary key manage any of the account's webhooks", async () => {
+    credential.domainId = null;
+
+    const res = await request(await app()).delete(`/api/v1/webhooks/${WEBHOOK_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(mockGetWebhookById).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A bound credential must not be able to tell "another site of this account"
+ * from "no such id". The refusal has to equal the route's own not-found
+ * answer, status and body, apart from the per-request id.
+ */
+describe('refusals look like a missing id', () => {
+  const sameAnswer = (res: { status: number; body: any }) => ({
+    status: res.status,
+    body: { ...res.body, meta: undefined },
+  });
+
+  /** Run `send` as an ordinary key against a missing id, then as a bound key against another host. */
+  async function compare(
+    arrange: { missing: () => void; otherHost: () => void },
+    send: (a: express.Express) => Promise<{ status: number; body: any }>,
+  ) {
+    credential.domainId = null;
+    arrange.missing();
+    const missing = await send(await app());
+    credential.domainId = DOMAIN_ID;
+    arrange.otherHost();
+    const other = await send(await app());
+    expect(other.status).toBe(404);
+    expect(sameAnswer(other)).toEqual(sameAnswer(missing));
+  }
+
+  it('GET /reports/:id', async () => {
+    await compare(
+      {
+        missing: () => mockGetReport.mockResolvedValue(undefined),
+        otherHost: () => mockGetReport.mockResolvedValue(report('https://other.com/')),
+      },
+      (a) => request(a).get(`/api/v1/reports/${REPORT_ID}`),
+    );
+  });
+
+  it('GET /reports/:id/status', async () => {
+    await compare(
+      {
+        missing: () => mockGetReportStatus.mockResolvedValue(undefined),
+        otherHost: () => mockGetReportStatus.mockResolvedValue(report('https://other.com/')),
+      },
+      (a) => request(a).get(`/api/v1/reports/${REPORT_ID}/status`),
+    );
+  });
+
+  it.each([
+    ['POST', (a: express.Express) => request(a).post(`/api/v1/reports/${REPORT_ID}/cancel`)],
+    ['DELETE', (a: express.Express) => request(a).delete(`/api/v1/reports/${REPORT_ID}`)],
+  ])('%s cancel', async (_name, send) => {
+    await compare(
+      {
+        missing: () => mockCancelReport.mockResolvedValue({ kind: 'not_found' }),
+        otherHost: () => mockGetReportStatus.mockResolvedValue(report('https://other.com/')),
+      },
+      send,
+    );
+  });
+
+  describe('webhooks', () => {
+    const foreign = { id: WEBHOOK_ID, userId: 'user-1', apiKeyId: 'agency-key' };
+    const arrange = {
+      missing: () => {
+        mockUpdateWebhook.mockRejectedValue(new Error('Webhook not found'));
+        mockDeleteWebhook.mockResolvedValue(false);
+        mockGetDeliveries.mockRejectedValue(new Error('Webhook not found'));
+        mockSendTest.mockRejectedValue(new Error('Webhook not found'));
+      },
+      otherHost: () => mockGetWebhookById.mockResolvedValue(foreign),
+    };
+
+    it('PATCH', async () => {
+      await compare(arrange, (a) =>
+        request(a).patch(`/api/v1/webhooks/${WEBHOOK_ID}`).send({ active: false }),
+      );
+    });
+    it('DELETE', async () => {
+      await compare(arrange, (a) => request(a).delete(`/api/v1/webhooks/${WEBHOOK_ID}`));
+    });
+    it('GET deliveries', async () => {
+      await compare(arrange, (a) => request(a).get(`/api/v1/webhooks/${WEBHOOK_ID}/deliveries`));
+    });
+    it('POST test', async () => {
+      await compare(arrange, (a) => request(a).post(`/api/v1/webhooks/${WEBHOOK_ID}/test`));
+    });
+  });
+});
