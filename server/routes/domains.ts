@@ -106,7 +106,10 @@ router.post(
       }
       return res.status(201).json({ domain: result.domain });
     } catch (err) {
-      return res.status(400).json({ error: (err as Error).message });
+      // Hostname validation is answered above as invalid_hostname, so what
+      // reaches here is unexpected (a database failure). Log it; do not echo it.
+      console.error('Add domain error:', err);
+      return res.status(500).json({ error: 'internal_error' });
     }
   },
 );
