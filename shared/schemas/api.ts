@@ -10,10 +10,12 @@ import {
   integer,
   bigserial,
   smallint,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { createInsertSchema } from 'drizzle-zod';
 import { z } from 'zod';
 import { users } from './auth';
+import { domains } from './domains';
 
 // API Keys table for public API access
 export const apiKeys = pgTable(
@@ -35,10 +37,10 @@ export const apiKeys = pgTable(
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
     lastIp: varchar('last_ip', { length: 45 }),
     /**
-     * Set for a one-site key. FK to domains.id lives in the SQL migration only:
-     * domains.ts imports apiKeys, so a .references() here would be a circular import.
+     * Set for a one-site key. The reference is lazy (AnyPgColumn) because
+     * domains.ts imports apiKeys; the callback runs only at introspection time.
      */
-    domainId: uuid('domain_id'),
+    domainId: uuid('domain_id').references((): AnyPgColumn => domains.id, { onDelete: 'cascade' }),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })

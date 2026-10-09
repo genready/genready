@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { getTableName, getTableColumns } from 'drizzle-orm';
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { oauthAuthorizationCodes, oauthTokens } from '@shared/schemas/oauth';
 import { apiKeys } from '@shared/schemas/api';
 import {
@@ -59,6 +60,17 @@ describe('WordPress plugin columns', () => {
       const col = getTableColumns(table).domainId;
       expect(col.name).toBe('domain_id');
       expect(col.notNull).toBe(false);
+    }
+  });
+
+  it('cascades a deleted domain to codes, tokens and keys', () => {
+    for (const table of [oauthAuthorizationCodes, oauthTokens, apiKeys]) {
+      const fk = getTableConfig(table).foreignKeys.find((f) =>
+        f.reference().columns.some((c) => c.name === 'domain_id'),
+      );
+      expect(fk, getTableName(table)).toBeDefined();
+      expect(getTableName(fk!.reference().foreignTable)).toBe('domains');
+      expect(fk!.onDelete).toBe('cascade');
     }
   });
 
