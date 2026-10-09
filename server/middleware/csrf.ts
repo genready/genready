@@ -82,6 +82,9 @@ const CSRF_SKIP_PATHS = [
   // deliberately NOT here: that one is a cookie-authenticated form submission
   // and needs the same protection as any other.
   '/oauth/token',
+  // Server-to-server like /oauth/token: no cookie, and it only ends a grant
+  // the caller holds a token for.
+  '/oauth/revoke',
   '/api/health', // Health checks
   '/api/status', // Status checks
   '/api/events', // Fire-and-forget analytics beacon: a forged event gains an

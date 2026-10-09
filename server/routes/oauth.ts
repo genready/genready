@@ -6,6 +6,7 @@
  *   GET  /oauth/authorize                        the consent screen
  *   POST /oauth/authorize                        the user approving it
  *   POST /oauth/token                            code or refresh -> tokens
+ *   POST /oauth/revoke                           end a grant (RFC 7009)
  *
  * Two rules shape the error handling, and both follow from a redirect_uri
  * being attacker-controlled until proven otherwise.
@@ -55,6 +56,7 @@ import {
   consumeAuthorizationCode,
   consumeRefreshToken,
   issueGrant,
+  revokeByToken,
   storeAuthorizationCode,
 } from '../services/oauth/tokens';
 
@@ -145,6 +147,7 @@ router.get('/.well-known/oauth-authorization-server', (_req: Request, res: Respo
     issuer: issuerUrl(),
     authorization_endpoint: `${issuerUrl()}/oauth/authorize`,
     token_endpoint: `${issuerUrl()}/oauth/token`,
+    revocation_endpoint: `${issuerUrl()}/oauth/revoke`,
     scopes_supported: ALL_OAUTH_SCOPES,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
@@ -674,6 +677,21 @@ router.post('/oauth/token', async (req: Request, res: Response) => {
   }
 
   return tokenError(res, 400, 'unsupported_grant_type', 'Use authorization_code or refresh_token.');
+});
+
+// ── Revoke ────────────────────────────────────────────────────────────────
+
+router.post('/oauth/revoke', async (req: Request, res: Response) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const token = typeof body.token === 'string' ? body.token : '';
+  const clientId = typeof body.client_id === 'string' ? body.client_id : '';
+  if (!token || !clientId) {
+    return tokenError(res, 400, 'invalid_request', 'token and client_id are required.');
+  }
+  // RFC 7009: the same answer whether or not the token existed, so this
+  // endpoint cannot be used to test tokens.
+  await revokeByToken(token, clientId);
+  return res.status(200).set('Cache-Control', 'no-store').json({});
 });
 
 export default router;

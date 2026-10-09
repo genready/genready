@@ -201,6 +201,21 @@ export async function revokeGrant(grantId: string): Promise<void> {
     .where(and(eq(oauthTokens.grantId, grantId), sql`${oauthTokens.revokedAt} IS NULL`));
 }
 
+/**
+ * End the grant a presented token belongs to (RFC 7009). Either kind of token
+ * works, since revoking one ends the whole grant. A token issued to a
+ * different client, or one that does not exist, is ignored without a signal.
+ */
+export async function revokeByToken(presented: string, clientId: string): Promise<void> {
+  const [row] = await db
+    .select({ grantId: oauthTokens.grantId, clientId: oauthTokens.clientId })
+    .from(oauthTokens)
+    .where(eq(oauthTokens.tokenHash, hash(presented)))
+    .limit(1);
+  if (!row || row.clientId !== clientId) return;
+  await revokeGrant(row.grantId);
+}
+
 export interface StoredCode {
   code: string;
   expiresAt: Date;

@@ -12,6 +12,7 @@ const {
   mockGetUser,
   mockGetSession,
   mockConsumeRefresh,
+  mockRevokeByToken,
   mockEnsureDomain,
 } = vi.hoisted(() => ({
   mockFetchClientMetadata: vi.fn(),
@@ -21,6 +22,7 @@ const {
   mockGetUser: vi.fn(),
   mockGetSession: vi.fn(),
   mockConsumeRefresh: vi.fn(),
+  mockRevokeByToken: vi.fn(),
   mockEnsureDomain: vi.fn(),
 }));
 
@@ -40,6 +42,7 @@ vi.mock('../services/oauth/tokens', () => ({
   storeAuthorizationCode: mockStoreCode,
   consumeAuthorizationCode: mockConsumeCode,
   consumeRefreshToken: mockConsumeRefresh,
+  revokeByToken: mockRevokeByToken,
   issueGrant: mockIssueGrant,
 }));
 vi.mock('../services/domainService', () => ({ ensureDomainForUser: mockEnsureDomain }));
@@ -528,5 +531,38 @@ describe('WordPress clients', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('invalid_grant');
+  });
+});
+
+describe('POST /oauth/revoke', () => {
+  it('revokes the whole grant and answers 200', async () => {
+    mockRevokeByToken.mockResolvedValue(undefined);
+    const res = await request(app())
+      .post('/oauth/revoke')
+      .type('form')
+      .send({ token: 'rt', client_id: CLIENT_ID });
+    expect(res.status).toBe(200);
+    expect(mockRevokeByToken).toHaveBeenCalledWith('rt', CLIENT_ID);
+  });
+
+  it('answers 200 for an unknown token too', async () => {
+    mockRevokeByToken.mockResolvedValue(undefined);
+    const res = await request(app())
+      .post('/oauth/revoke')
+      .type('form')
+      .send({ token: 'nope', client_id: CLIENT_ID });
+    expect(res.status).toBe(200);
+  });
+
+  it('needs a token and a client_id', async () => {
+    const res = await request(app()).post('/oauth/revoke').type('form').send({});
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('invalid_request');
+    expect(mockRevokeByToken).not.toHaveBeenCalled();
+  });
+
+  it('advertises the endpoint', async () => {
+    const res = await request(app()).get('/.well-known/oauth-authorization-server');
+    expect(res.body.revocation_endpoint).toBe('https://genready.ai/oauth/revoke');
   });
 });
