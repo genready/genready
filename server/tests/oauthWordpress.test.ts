@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   assertLoopbackFlagSafe,
+  enforceLoopbackFlagSafety,
   isWordPressClient,
   sameOrigin,
   siteHostOf,
@@ -48,6 +49,29 @@ describe('WordPress OAuth client', () => {
     expect(() =>
       assertLoopbackFlagSafe({ NODE_ENV: 'development', OAUTH_ALLOW_LOOPBACK_CLIENTS: '1' } as any),
     ).not.toThrow();
+  });
+  it('exits with code 1 and logs when the flag is set in production', () => {
+    const exit = vi.fn();
+    const log = vi.fn();
+    enforceLoopbackFlagSafety(
+      { NODE_ENV: 'production', OAUTH_ALLOW_LOOPBACK_CLIENTS: '1' } as any,
+      exit,
+      log,
+    );
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('OAUTH_ALLOW_LOOPBACK_CLIENTS'));
+  });
+  it('does nothing outside production or without the flag', () => {
+    const exit = vi.fn();
+    const log = vi.fn();
+    enforceLoopbackFlagSafety(
+      { NODE_ENV: 'development', OAUTH_ALLOW_LOOPBACK_CLIENTS: '1' } as any,
+      exit,
+      log,
+    );
+    enforceLoopbackFlagSafety({ NODE_ENV: 'production' } as any, exit, log);
+    expect(exit).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
   });
 });
 

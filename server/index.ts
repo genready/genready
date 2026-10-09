@@ -25,7 +25,7 @@ try {
 
 // Structured logger — imported after env check so NODE_ENV is set
 import { appLogger } from './utils/logger';
-import { assertLoopbackFlagSafe } from './services/oauth/wordpressClient';
+import { enforceLoopbackFlagSafety } from './services/oauth/wordpressClient';
 
 import express, { type Request, Response, NextFunction } from 'express';
 import path from 'path';
@@ -490,7 +490,7 @@ process.on('SIGINT', () => {
 });
 
 (async () => {
-  assertLoopbackFlagSafe();
+  enforceLoopbackFlagSafety();
   const port = parseInt(process.env.PORT || '5000', 10);
   const server = createServer(app);
   httpServer = server;

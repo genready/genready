@@ -44,3 +44,21 @@ export function assertLoopbackFlagSafe(env: NodeJS.ProcessEnv = process.env): vo
     throw new Error('OAUTH_ALLOW_LOOPBACK_CLIENTS must not be set in production');
   }
 }
+
+/**
+ * Startup guard: refuse to start when the loopback flag is unsafe. A throw in
+ * the async startup function only reaches the unhandledRejection logger, which
+ * leaves the process alive and not listening, so exit explicitly.
+ */
+export function enforceLoopbackFlagSafety(
+  env: NodeJS.ProcessEnv = process.env,
+  exit: (code: number) => void = (code) => process.exit(code),
+  log: (message: string) => void = (message) => console.error(message),
+): void {
+  try {
+    assertLoopbackFlagSafe(env);
+  } catch (error) {
+    log(`[startup] Refusing to start: ${error instanceof Error ? error.message : String(error)}`);
+    exit(1);
+  }
+}
