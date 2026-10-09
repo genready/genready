@@ -1,10 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
+  MAX_AGENT_REPEATS_IN_GROUP,
+  MAX_ENCODED_VALUE_CHARS,
   MAX_FILE_CHARS,
+  MAX_GUARD_WORK,
   MAX_LINES,
+  MAX_REPORTED_CHANGES,
+  MAX_RULE_ENTRIES,
   MAX_RULE_LINES,
   MAX_VALUE_CHARS,
+  MAX_WILDCARDS_PER_RULE,
   RobotsGuardTooLargeError,
+  estimateWork,
   nonAiAccessChanges,
   NON_AI_AGENTS,
   probePaths,
@@ -90,9 +97,7 @@ describe('robots access guard', () => {
         (_, i) => `Disallow: /section-${i}/*/page-${i}.html`,
       );
       const big = `User-agent: *\n${rules.join('\n')}\n`;
-      const t = Date.now();
       expect(() => nonAiAccessChanges(big, big, O)).toThrow(RobotsGuardTooLargeError);
-      expect(Date.now() - t).toBeLessThan(2000);
     });
     it('I1: probes the encodeURI form that robots-parser stores for brackets', () => {
       const c = nonAiAccessChanges(
@@ -119,9 +124,7 @@ describe('robots access guard', () => {
 
   describe('fix round 2: hard caps', () => {
     const refused = (a: string, b: string) => {
-      const t = Date.now();
       expect(() => nonAiAccessChanges(a, b, O)).toThrow(RobotsGuardTooLargeError);
-      expect(Date.now() - t).toBeLessThan(1000);
     };
     const ok = 'User-agent: *\nDisallow: /p/\n';
     it('refuses a file over the size cap', () => {
@@ -176,7 +179,7 @@ describe('robots access guard', () => {
         rules((i) => `Disallow: /${tok(i)}`, longAgents.join('')),
       );
     });
-    it('keeps a 200-rule file inside the work budget', () => {
+    it('keeps a file at the rule-line cap inside the work budget', () => {
       const body = Array.from({ length: MAX_RULE_LINES }, (_, i) => `Disallow: /s${i}/page${i}`);
       expect(() => nonAiAccessChanges(ok, `User-agent: *\n${body.join('\n')}\n`, O)).not.toThrow();
     });
@@ -199,7 +202,7 @@ describe('robots access guard', () => {
         refused(ok, `User-agent: ${bad}\nDisallow: /\n`);
       }
     });
-    it('still passes a realistic WordPress + Yoast robots.txt fast', () => {
+    it('passes a realistic WordPress + Yoast robots.txt far inside the budget', () => {
       const wp = [
         'User-agent: *',
         'Disallow: /wp-admin/',
@@ -223,9 +226,225 @@ describe('robots access guard', () => {
         '',
         'Sitemap: https://example.com/sitemap_index.xml',
       ].join('\n');
-      const t = Date.now();
       expect(nonAiAccessChanges(wp, `${wp}\n`, O)).toEqual([]);
-      expect(Date.now() - t).toBeLessThan(100);
+      expect(estimateWork(wp, `${wp}\n`)).toBeLessThan(MAX_GUARD_WORK / 100);
+    });
+  });
+
+  describe('fix round 4: shape caps and a deterministic budget', () => {
+    const tok = (i: number) => i.toString(36);
+    const ua = (names: string[]) => names.map((n) => `User-agent: ${n}\n`).join('');
+    const lines = (n: number, f: (i: number) => string) =>
+      Array.from({ length: n }, (_, i) => f(i)).join('\n') + '\n';
+    const cjk = (n: number) => '\u4e2d'.repeat(n);
+    const groups = (n: number, perGroup: (g: number) => string) =>
+      Array.from({ length: n }, (_, g) => `User-agent: bot${g}\n${perGroup(g)}`).join('');
+    const refusedBy = (before: string, after: string, reason: RegExp) => {
+      expect(() => estimateWork(before, after)).toThrow(reason);
+      expect(() => nonAiAccessChanges(before, after, O)).toThrow(RobotsGuardTooLargeError);
+    };
+    /** Over the budget (or a cap): estimateWork says so, and the guard refuses with the typed error. */
+    const overBudget = (before: string, after: string) => {
+      let work = Infinity;
+      try {
+        work = estimateWork(before, after);
+      } catch (e) {
+        expect(e).toBeInstanceOf(RobotsGuardTooLargeError);
+      }
+      expect(work).toBeGreaterThan(MAX_GUARD_WORK);
+      expect(() => nonAiAccessChanges(before, after, O)).toThrow(RobotsGuardTooLargeError);
+    };
+
+    const wp11 = [
+      'Disallow: /wp-admin/',
+      'Allow: /wp-admin/admin-ajax.php',
+      'Disallow: /wp-login.php',
+      'Disallow: /?s=',
+      'Disallow: /search/',
+      'Disallow: /*?replytocom',
+      'Disallow: /*/trackback/',
+      'Disallow: /*.pdf$',
+      'Disallow: /cart/',
+      'Disallow: /checkout/',
+      'Disallow: /my-account/',
+    ];
+    const bots = [
+      ...NON_AI_AGENTS.slice(0, 11),
+      'MJ12bot',
+      'DotBot',
+      'PetalBot',
+      'SeznamBot',
+      'Exabot',
+      'Sogou',
+      'Slurp',
+      'ia_archiver',
+      'Qwantify',
+    ];
+    const wpGroups = (distinct: boolean) =>
+      bots
+        .map(
+          (b, g) =>
+            `User-agent: ${b}\n${wp11.map((r) => (distinct ? r.replace(': /', `: /g${g}-`) : r)).join('\n')}\n`,
+        )
+        .join('\n');
+
+    it('refuses every input that ran over 1 s at 981dc20, by a shape cap', () => {
+      const star = (n: number) => 'User-agent: *\n'.repeat(n);
+      refusedBy(star(8) + `Disallow: /0${'\u4e2d*'.repeat(181)}\n`, '', /repeats user-agent/);
+      refusedBy(star(4) + `Disallow: /0${'\u4e2d*'.repeat(254)}\n`, '', /repeats user-agent/);
+      refusedBy(star(100) + `Disallow: /0${'\u4e2d*'.repeat(48)}\n`, '', /repeats user-agent/);
+      refusedBy(star(1) + `Disallow: /0${'\u4e2d*'.repeat(254)}\n`, '', /once encoded/);
+      for (const c of ['\u4e2d*', '\u00e9*']) {
+        refusedBy(
+          star(1) + lines(2, (i) => `Disallow: /${tok(i)}${c.repeat(254)}`),
+          '',
+          /once encoded/,
+        );
+      }
+      refusedBy(star(60) + lines(65, (i) => `Disallow: /${tok(i)}`), '', /repeats user-agent/);
+      refusedBy(
+        star(100) + lines(34, (i) => `Disallow: /a${tok(i)}`),
+        star(100) + lines(34, (i) => `Disallow: /b${tok(i)}`),
+        /repeats user-agent/,
+      );
+      refusedBy(
+        star(1) + lines(2, (i) => `Disallow: /${tok(i)}${'*'.repeat(500)}`),
+        '',
+        /wildcards/,
+      );
+    });
+
+    it('caps wildcards per rule', () => {
+      const rule = (n: number) => `User-agent: *\nDisallow: /a${'*b'.repeat(n)}\n`;
+      expect(estimateWork(rule(MAX_WILDCARDS_PER_RULE), '')).toBeLessThan(MAX_GUARD_WORK);
+      refusedBy(rule(MAX_WILDCARDS_PER_RULE + 1), '', /wildcards/);
+    });
+
+    it('caps the rule length in the encoded form robots-parser stores', () => {
+      // One CJK character is 9 characters once encoded: /%E4%B8%AD.
+      const n = Math.floor((MAX_ENCODED_VALUE_CHARS - 1) / 9);
+      const rule = (k: number) => `User-agent: *\nDisallow: /${cjk(k)}\n`;
+      expect(estimateWork(rule(n), '')).toBeLessThan(MAX_GUARD_WORK);
+      refusedBy(rule(n + 1), '', /once encoded/);
+      expect(n + 2).toBeLessThan(MAX_VALUE_CHARS);
+    });
+
+    it('caps a token repeated in one group, by the robots-parser key', () => {
+      const file = (names: string[]) => `${ua(names)}Disallow: /p\n`;
+      expect(MAX_AGENT_REPEATS_IN_GROUP).toBe(2);
+      expect(() => estimateWork(file(['*', '*']), '')).not.toThrow();
+      refusedBy(file(['*', '*', '*']), '', /repeats user-agent/);
+      refusedBy(file(['Googlebot', 'googlebot', 'Googlebot/2.1']), '', /repeats user-agent/);
+      // A rule line starts a new group, so the same token may come back.
+      const twice = `${file(['*', '*'])}${file(['*', '*'])}`;
+      expect(() => estimateWork(twice, '')).not.toThrow();
+    });
+
+    it('both parsers keep a repeated token, so its rules are stored again', () => {
+      const once = 'User-agent: Googlebot\nDisallow: /p\n';
+      const twice = 'User-agent: Googlebot\nUser-agent: Googlebot\nDisallow: /p\n';
+      expect(estimateWork(twice, twice)).toBeGreaterThan(estimateWork(once, once));
+    });
+
+    it('caps rules stored across the user-agents of their group', () => {
+      const names = Array.from({ length: 100 }, (_, i) => `bot${i}`);
+      const n = MAX_RULE_ENTRIES / names.length;
+      expect(() =>
+        estimateWork(ua(names) + lines(n, (i) => `Disallow: /${tok(i)}`), ''),
+      ).not.toThrow();
+      refusedBy(ua(names) + lines(n + 1, (i) => `Disallow: /${tok(i)}`), '', /stores more than/);
+    });
+
+    it('refuses every slow shape one step past its measured edge, by the budget', () => {
+      // n = (largest n under the budget, measured in fix round 4) + 1. At the
+      // edge each ran in 0.3-0.64 s on the 2-core host.
+      const cases: [string, string][] = [
+        // /*aaa... (500 chars) against its own probes: every step matches.
+        ['User-agent: *\n' + lines(9, (i) => `Disallow: /*${'a'.repeat(496)}${tok(i)}`), ''],
+        // 124 CJK rules that share a 110-character prefix (990 encoded).
+        ['User-agent: *\n' + lines(124, (i) => `Disallow: /${cjk(110)}${tok(i)}`), ''],
+        // 22 groups x 5 plain CJK rules (encoded ~1 kB each).
+        [groups(22, (g) => lines(5, (i) => `Disallow: /${tok(g * 5 + i)}/${cjk(108)}`)), ''],
+        // 61 groups x 5 one-star rules.
+        [groups(61, (g) => lines(5, (i) => `Disallow: /${tok(g * 5 + i)}*/p`)), ''],
+      ];
+      for (const [b] of cases) overBudget(b, b);
+      // 57 groups x 5 rules, every group different after the change.
+      overBudget(
+        groups(57, (g) => lines(5, (i) => `Disallow: /a${tok(g * 5 + i)}`)),
+        groups(57, (g) => lines(5, (i) => `Allow: /b${tok(g * 5 + i)}*`)),
+      );
+    });
+
+    it('sums the work of both files', () => {
+      const a = 'User-agent: *\n' + lines(4, (i) => `Disallow: /*${'a'.repeat(400)}${tok(i)}`);
+      const b = 'User-agent: *\n' + lines(4, (i) => `Disallow: /*${'b'.repeat(400)}${tok(i)}`);
+      expect(estimateWork(a, b)).toBeGreaterThan(estimateWork(a, ''));
+      expect(estimateWork(a, b)).toBeGreaterThan(estimateWork('', b));
+    });
+
+    it('passes 20 named-bot groups x 11 WordPress rules (220 rules), same or distinct paths', () => {
+      for (const distinct of [false, true]) {
+        const file = wpGroups(distinct);
+        expect(file.match(/^(Allow|Disallow):/gm)).toHaveLength(220);
+        expect(estimateWork(file, file)).toBeLessThan(MAX_GUARD_WORK / 3);
+        expect(nonAiAccessChanges(file, file, O)).toEqual([]);
+      }
+    });
+
+    it('still finds a change in the 220-rule file', () => {
+      const before = wpGroups(true);
+      const after = before.replace(
+        'User-agent: Bingbot\nDisallow: /g1-wp-admin/',
+        'User-agent: Bingbot\nAllow: /g1-wp-admin/',
+      );
+      const changes = nonAiAccessChanges(before, after, O);
+      expect(changes.length).toBeGreaterThan(0);
+      expect(new Set(changes.map((c) => c.agent))).toEqual(new Set(['Bingbot']));
+      expect(new Set(changes.map((c) => c.parser))).toEqual(
+        new Set(['robotsEval', 'robots-parser']),
+      );
+    });
+
+    it('reports a change for every agent of a shared group, and only for them', () => {
+      const names = Array.from({ length: 30 }, (_, i) => `crawler${i}`);
+      const before = `${ua(names)}Disallow: /private/\n`;
+      const moved = names.filter((n) => n !== 'crawler7');
+      const after = `${ua(moved)}Disallow: /private/\n\nUser-agent: crawler7\nAllow: /\n`;
+      const changes = nonAiAccessChanges(before, after, O);
+      expect(new Set(changes.map((c) => c.agent))).toEqual(new Set(['crawler7']));
+      const all = nonAiAccessChanges(before, 'User-agent: *\nAllow: /\n', O);
+      expect(new Set(all.map((c) => c.agent))).toEqual(new Set(names));
+      for (const name of names) {
+        const mine = all.filter((c) => c.agent === name);
+        expect(new Set(mine.map((c) => c.parser))).toEqual(
+          new Set(['robotsEval', 'robots-parser']),
+        );
+      }
+    });
+
+    it('cuts the change list at MAX_REPORTED_CHANGES (any change is a refusal)', () => {
+      const star = 'User-agent: *\n' + lines(100, (i) => `Disallow: /${tok(i)}*q`);
+      const own = Array.from({ length: 99 }, (_, g) => `User-agent: bot${g}\nDisallow:\n`).join('');
+      // Before: 99 bots have their own empty group. After: they fall back to `*`.
+      const changes = nonAiAccessChanges(own + star, star, O);
+      expect(changes).toHaveLength(MAX_REPORTED_CHANGES);
+      expect(changes.every((c) => c.before && !c.after)).toBe(true);
+    });
+
+    it('reports changes agent by agent, then path by path, robotsEval first', () => {
+      const changes = nonAiAccessChanges(
+        'User-agent: Googlebot\nUser-agent: Bingbot\nDisallow: /a\nDisallow: /b\n',
+        '',
+        O,
+      );
+      const order = changes.map((c) => `${c.agent} ${c.path} ${c.parser}`);
+      const agents = changes.map((c) => c.agent);
+      expect(agents.indexOf('Bingbot')).toBeGreaterThan(agents.lastIndexOf('Googlebot'));
+      expect(order).toContain('Googlebot /a robotsEval');
+      expect(order.indexOf('Googlebot /a robotsEval')).toBe(
+        order.indexOf('Googlebot /a robots-parser') - 1,
+      );
     });
   });
 });
