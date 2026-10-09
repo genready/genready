@@ -57,9 +57,10 @@ export async function resolveBinding(req: ApiKeyAuthenticatedRequest): Promise<B
   let binding: Binding = { domainId: null, hostname: null };
   if (domainId) {
     const domain = await getDomain(domainId);
-    // A bound credential whose domain is gone or archived sees nothing.
+    // A bound credential whose domain is gone, archived or owned by another
+    // user sees nothing (defense in depth against a bug in bound-key creation).
     let hostname: string | null = null;
-    if (domain && !domain.archivedAt) {
+    if (domain && !domain.archivedAt && domain.userId === req.apiKey?.userId) {
       try {
         hostname = normalizeHostname(domain.hostname);
       } catch {

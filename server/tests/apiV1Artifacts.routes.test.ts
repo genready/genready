@@ -41,6 +41,7 @@ vi.mock('../middleware/apiKeyAuth', () => ({
     req.apiKey = {
       id: 'key-1',
       scopes: ['report:read', 'domain:read'],
+      userId: 'user-1',
       domainId: credential.domainId,
     };
     next();

@@ -96,22 +96,45 @@ describe('resolveBinding', () => {
     expect(mockGetDomain).not.toHaveBeenCalled();
   });
   it('loads the bound domain once per request', async () => {
-    mockGetDomain.mockResolvedValue({ id: 'd1', hostname: 'www.Example.com', archivedAt: null });
-    const req: any = { apiKey: { id: 'k', domainId: 'd1' } };
+    mockGetDomain.mockResolvedValue({
+      id: 'd1',
+      userId: 'u1',
+      hostname: 'www.Example.com',
+      archivedAt: null,
+    });
+    const req: any = { apiKey: { id: 'k', userId: 'u1', domainId: 'd1' } };
     expect(await resolveBinding(req)).toEqual({ domainId: 'd1', hostname: 'example.com' });
     await resolveBinding(req);
     expect(mockGetDomain).toHaveBeenCalledTimes(1);
   });
   it('has no hostname when the domain is gone or archived', async () => {
     mockGetDomain.mockResolvedValue(null);
-    expect(await resolveBinding({ apiKey: { domainId: 'd1' } } as any)).toEqual({
+    expect(await resolveBinding({ apiKey: { userId: 'u1', domainId: 'd1' } } as any)).toEqual({
       domainId: 'd1',
       hostname: null,
     });
-    mockGetDomain.mockResolvedValue({ id: 'd1', hostname: 'example.com', archivedAt: new Date() });
-    expect(await resolveBinding({ apiKey: { domainId: 'd1' } } as any)).toEqual({
+    mockGetDomain.mockResolvedValue({
+      id: 'd1',
+      userId: 'u1',
+      hostname: 'example.com',
+      archivedAt: new Date(),
+    });
+    expect(await resolveBinding({ apiKey: { userId: 'u1', domainId: 'd1' } } as any)).toEqual({
       domainId: 'd1',
       hostname: null,
     });
+  });
+  it('has no hostname when the bound domain belongs to another user', async () => {
+    mockGetDomain.mockResolvedValue({
+      id: 'd1',
+      userId: 'other-user',
+      hostname: 'example.com',
+      archivedAt: null,
+    });
+    const binding = await resolveBinding({ apiKey: { userId: 'u1', domainId: 'd1' } } as any);
+    expect(binding).toEqual({ domainId: 'd1', hostname: null });
+    expect(bindingAllowsHost(binding, 'example.com')).toBe(false);
+    expect(bindingAllowsDomainId(binding, 'd1')).toBe(false);
+    expect(bindingAllowsOwnerKey(binding, 'domain:d1')).toBe(false);
   });
 });

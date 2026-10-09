@@ -482,7 +482,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
   let domainId: string | null = null;
   if (payload.wordpress) {
     const owner = await storage.getUser(payload.userId);
-    const plan = resolveEffectivePlan((owner as any)?.plan, (owner as any)?.role);
+    const plan = resolveEffectivePlan(owner?.plan, owner?.role);
     const clientName =
       typeof body.clientName === 'string' ? body.clientName.trim().slice(0, 120) : '';
     const ensured = await ensureDomainForUser({
