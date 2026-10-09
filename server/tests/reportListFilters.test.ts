@@ -30,6 +30,38 @@ describe('reportListFilters', () => {
     expect(q.params).toEqual(['%Robots\\_exclusion\\%%']);
   });
 
+  it('keeps a one-site credential to its own host, with or without www, port or path', () => {
+    const [q] = render(reportListFilters({ hostname: 'example.com' }));
+    expect(q.sql).toBe('"analysis_reports"."url" ~* $1');
+    const pattern = new RegExp(q.params[0] as string, 'i');
+    for (const url of [
+      'https://example.com',
+      'http://example.com/',
+      'https://www.example.com/a?b=1',
+      'https://example.com:8443/x',
+      'https://EXAMPLE.com#top',
+    ]) {
+      expect(pattern.test(url), url).toBe(true);
+    }
+  });
+
+  it('does not let a look-alike host through the host filter', () => {
+    const [q] = render(reportListFilters({ hostname: 'example.com' }));
+    const pattern = new RegExp(q.params[0] as string, 'i');
+    for (const url of [
+      'https://other.com/',
+      'https://shop.example.com/',
+      'https://example.com.evil.com/',
+      'https://notexample.com/',
+      'https://exampleXcom/',
+      'https://other.com/?u=https://example.com/',
+      'https://example.com@evil.com/',
+      'ftp://example.com/',
+    ]) {
+      expect(pattern.test(url), url).toBe(false);
+    }
+  });
+
   it('combines filters', () => {
     expect(
       reportListFilters({ status: 'failed', urlContains: 'x', since: new Date() }),

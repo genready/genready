@@ -12,7 +12,9 @@ const {
   mockCountVerifyChecksToday,
   mockApplyVerification,
   mockSetFindingStatus,
+  mockFindRunById,
   apiUser,
+  credential,
 } = vi.hoisted(() => ({
   mockGetAnalysisReport: vi.fn(),
   mockTransform: vi.fn(),
@@ -23,7 +25,10 @@ const {
   mockCountVerifyChecksToday: vi.fn(),
   mockApplyVerification: vi.fn(),
   mockSetFindingStatus: vi.fn(),
+  mockFindRunById: vi.fn(),
   apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
+  /** `domainId` set means a one-site credential. */
+  credential: { domainId: null as string | null },
 }));
 
 // The route pulls in services that open a database handle at import time.
@@ -31,14 +36,19 @@ vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({ storage: { getAnalysisReport: mockGetAnalysisReport } }));
 vi.mock('../utils/apiResponseTransformer', () => ({ transformReportForApi: mockTransform }));
 vi.mock('../services/findings/verifyService', () => ({ verifyFindings: mockVerifyFindings }));
-vi.mock('../services/domainService', () => ({ getDomain: mockGetDomain }));
+vi.mock('../services/domainService', async () => {
+  const actual = await vi.importActual<typeof import('../services/domainService')>(
+    '../services/domainService',
+  );
+  return { normalizeHostname: actual.normalizeHostname, getDomain: mockGetDomain };
+});
 vi.mock('../services/findings/store', () => ({
   applyVerification: mockApplyVerification,
   setFindingStatus: mockSetFindingStatus,
 }));
 vi.mock('../services/siteFixPlanLoader', () => ({
   findLatestCompleteRun: mockFindLatestCompleteRun,
-  findRunById: vi.fn(),
+  findRunById: mockFindRunById,
   loadFixPlanForRun: mockLoadFixPlanForRun,
 }));
 vi.mock('../services/usageService', () => ({
@@ -48,7 +58,11 @@ vi.mock('../services/usageService', () => ({
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (req: any, _res: any, next: any) => {
     req.user = apiUser;
-    req.apiKey = { id: 'key-1', scopes: ['report:read', 'domain:read'] };
+    req.apiKey = {
+      id: 'key-1',
+      scopes: ['report:read', 'domain:read'],
+      domainId: credential.domainId,
+    };
     next();
   },
 }));
@@ -84,6 +98,7 @@ describe('POST /findings/verify', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     apiUser.plan = 'pro';
+    credential.domainId = null;
     mockGetAnalysisReport.mockResolvedValue({
       id: REPORT_ID,
       userId: 'user-1',
@@ -242,6 +257,7 @@ describe('PATCH /findings/:id', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    credential.domainId = null;
     mockSetFindingStatus.mockResolvedValue({
       ruleId: 'crawl.robots.ai_blocked',
       fingerprint: 'fp1:a1b2c3d4e5f60718aaaa',
@@ -318,5 +334,166 @@ describe('PATCH /findings/:id', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.error.message).toContain('first time a scan sees it');
+  });
+});
+
+describe('one-site credentials', () => {
+  const OTHER_DOMAIN_ID = '33333333-3333-3333-3333-333333333333';
+  const RUN_ID = '44444444-4444-4444-4444-444444444444';
+  const FINDING_ID = 'crawl.robots.ai_blocked~a1b2c3d4e5f60718';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apiUser.plan = 'pro';
+    credential.domainId = DOMAIN_ID;
+    mockGetDomain.mockImplementation(async (id: string) => ({
+      id,
+      userId: 'user-1',
+      hostname: id === DOMAIN_ID ? 'example.com' : 'other.com',
+      archivedAt: null,
+    }));
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'user-1',
+      url: 'https://example.com/page',
+    });
+    mockTransform.mockReturnValue({ findings });
+    mockCountVerifyChecksToday.mockResolvedValue(0);
+    mockVerifyFindings.mockResolvedValue([]);
+    mockFindLatestCompleteRun.mockImplementation(async (domainId: string) => ({
+      id: RUN_ID,
+      domainId,
+      userId: 'user-1',
+    }));
+    mockFindRunById.mockImplementation(async (id: string) => ({
+      id,
+      domainId: id === RUN_ID ? DOMAIN_ID : OTHER_DOMAIN_ID,
+      userId: 'user-1',
+    }));
+    mockLoadFixPlanForRun.mockResolvedValue({ generatedAt: 'now', actions: [] });
+  });
+
+  it('hides a report on another host', async () => {
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'user-1',
+      url: 'https://other.com/page',
+    });
+
+    const res = await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    expect(res.status).toBe(404);
+    expect(mockVerifyFindings).not.toHaveBeenCalled();
+  });
+
+  it('verifies a report on the bound host', async () => {
+    const res = await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    expect(res.status).toBe(200);
+    expect(mockVerifyFindings).toHaveBeenCalled();
+  });
+
+  it("hides a sibling domain's findings", async () => {
+    const res = await request(makeApp())
+      .post('/findings/verify')
+      .send({ domainId: OTHER_DOMAIN_ID });
+
+    expect(res.status).toBe(404);
+    expect(mockVerifyFindings).not.toHaveBeenCalled();
+  });
+
+  it("hides a sibling domain's site analysis", async () => {
+    const res = await request(makeApp())
+      .post('/findings/verify')
+      .send({ siteAnalysisId: '55555555-5555-5555-5555-555555555555' });
+
+    expect(res.status).toBe(404);
+    expect(mockLoadFixPlanForRun).not.toHaveBeenCalled();
+    expect(mockVerifyFindings).not.toHaveBeenCalled();
+  });
+
+  it('verifies the bound domain and its site analysis', async () => {
+    const byDomain = await request(makeApp())
+      .post('/findings/verify')
+      .send({ domainId: DOMAIN_ID });
+    const byRun = await request(makeApp())
+      .post('/findings/verify')
+      .send({ siteAnalysisId: RUN_ID });
+
+    expect(byDomain.status).toBe(200);
+    expect(byRun.status).toBe(200);
+  });
+
+  it('verifies nothing once the bound domain is archived', async () => {
+    mockGetDomain.mockResolvedValue(null);
+
+    const res = await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    expect(res.status).toBe(404);
+    expect(mockVerifyFindings).not.toHaveBeenCalled();
+  });
+
+  /**
+   * setFindingStatus is mocked here, so this stands in for the real one: it
+   * applies the predicate the route passes against a stored finding.
+   */
+  function storedFinding(ownerKey: string) {
+    mockSetFindingStatus.mockImplementation(async (input: any) => {
+      if (input.allow && !input.allow({ ownerKey })) return null;
+      return {
+        ruleId: 'crawl.robots.ai_blocked',
+        fingerprint: 'fp1:a1b2c3d4e5f60718aaaa',
+        status: input.status,
+        reason: null,
+        ignoredUntil: null,
+        updatedAt: new Date('2026-09-23T10:00:00.000Z'),
+      };
+    });
+  }
+
+  it("will not change a sibling domain's finding", async () => {
+    storedFinding(`domain:${OTHER_DOMAIN_ID}`);
+
+    const res = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'fixed_pending' });
+
+    expect(res.status).toBe(404);
+  });
+
+  it("will not change another origin's finding", async () => {
+    storedFinding('origin:https://other.com');
+
+    const res = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'fixed_pending' });
+
+    expect(res.status).toBe(404);
+  });
+
+  it("changes the bound domain's finding", async () => {
+    storedFinding(`domain:${DOMAIN_ID}`);
+    const byDomain = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'fixed_pending' });
+
+    storedFinding('origin:https://example.com');
+    const byOrigin = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'fixed_pending' });
+
+    expect(byDomain.status).toBe(200);
+    expect(byOrigin.status).toBe(200);
+  });
+
+  it('leaves an ordinary key unrestricted', async () => {
+    credential.domainId = null;
+    storedFinding('origin:https://other.com');
+
+    const res = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'fixed_pending' });
+
+    expect(res.status).toBe(200);
   });
 });

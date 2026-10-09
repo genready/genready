@@ -6,6 +6,12 @@ import {
   requireScope,
   type ApiKeyAuthenticatedRequest,
 } from '../middleware/apiKeyAuth';
+import {
+  bindingAllowsHost,
+  boundNotFound,
+  hostOf,
+  resolveBinding,
+} from '../middleware/domainBinding';
 import { logApiUsage } from '../services/apiKeyService';
 import {
   apiResponse,
@@ -204,6 +210,13 @@ router.post(
         return apiError(res, 400, 'INVALID_URL', urlValidation.error || 'Invalid or unsafe URL');
       }
 
+      // One-site credentials scan their own host only. Judge the URL that will
+      // be stored, so the check and the scan cannot disagree about the host.
+      const targetUrl = urlValidation.sanitizedUrl || url;
+      if (!bindingAllowsHost(await resolveBinding(req), hostOf(targetUrl))) {
+        return boundNotFound(res);
+      }
+
       // Check API credit limits
       const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       const usageLimitCheck = await isApiCreditOverLimit(effectivePlan, req.user!.id);
@@ -240,7 +253,7 @@ router.post(
       // Create the analysis report, then store scope metadata
       const report = await storage.createAnalysisReport(
         {
-          url: urlValidation.sanitizedUrl || url,
+          url: targetUrl,
           userId: req.user!.id,
         },
         { userId: req.user!.id, role: req.user!.role },
@@ -381,6 +394,9 @@ router.get(
       if (!report) {
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');
       }
+      if (!bindingAllowsHost(await resolveBinding(req), hostOf(report.url))) {
+        return boundNotFound(res);
+      }
 
       // Ownership is enforced by RLS via userContext above.
       // If the report doesn't belong to this user, it won't be returned.
@@ -479,6 +495,9 @@ router.get(
       if (req.user!.role !== 'admin' && report.userId !== req.user!.id) {
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');
       }
+      if (!bindingAllowsHost(await resolveBinding(req), hostOf(report.url))) {
+        return boundNotFound(res);
+      }
 
       const outcome = reportOutcome(report);
       if (outcome.kind === 'ended') {
@@ -535,6 +554,16 @@ const cancelReportHandler = async (req: ApiKeyAuthenticatedRequest, res: Respons
     const { id } = req.params;
     if (!UUID_REGEX.test(id)) {
       return apiError(res, 400, 'INVALID_ID', 'Invalid report ID format');
+    }
+
+    // A one-site credential may only stop a scan of its own host.
+    const binding = await resolveBinding(req);
+    if (binding.domainId) {
+      const target = await storage.getAnalysisReportStatus(id, {
+        userId: req.user!.id,
+        role: req.user!.role,
+      });
+      if (!target || !bindingAllowsHost(binding, hostOf(target.url))) return boundNotFound(res);
     }
 
     // Ownership and the conditional update live in cancelReport: reports are
@@ -634,12 +663,22 @@ router.get(
         filterParams.urlContains = urlFilter;
       }
 
-      const { reports, total } = await storage.getUserReports({
-        userId: req.user!.id,
-        limit,
-        offset,
-        ...filterParams,
-      });
+      // A one-site credential lists its own host only. The host filter runs in
+      // SQL, so page counts and totals describe what it can see. Once the
+      // bound domain is gone it sees an empty list.
+      const binding = await resolveBinding(req);
+      const { reports: found, total } =
+        binding.domainId && binding.hostname === null
+          ? { reports: [], total: 0 }
+          : await storage.getUserReports({
+              userId: req.user!.id,
+              limit,
+              offset,
+              ...filterParams,
+              ...(binding.hostname ? { hostname: binding.hostname } : {}),
+            });
+      // Belt and braces: the SQL filter is the contract, this is the guard.
+      const reports = found.filter((r) => bindingAllowsHost(binding, hostOf(r.url)));
 
       const totalPages = Math.ceil(total / limit);
 
@@ -756,6 +795,23 @@ router.get(
 
 // ── Webhook Management Routes ─────────────────────────────────────────────
 
+/**
+ * A webhook receives the events of the key that owns it, which for an account
+ * key means every site's. A one-site credential therefore manages only the
+ * webhooks it created itself: otherwise it could repoint, silence or read the
+ * delivery log of an agency key's webhook and so reach other sites' events.
+ * Anyone else's webhook reads as missing.
+ */
+async function webhookOutOfReach(
+  req: ApiKeyAuthenticatedRequest,
+  webhookId: string,
+): Promise<boolean> {
+  const binding = await resolveBinding(req);
+  if (!binding.domainId) return false;
+  const webhook = await getWebhookById(webhookId);
+  return !webhook || webhook.userId !== req.user!.id || webhook.apiKeyId !== req.apiKey!.id;
+}
+
 const webhookEventEnum = z.enum(KNOWN_WEBHOOK_EVENTS);
 
 const webhookCreateSchema = z.object({
@@ -822,7 +878,10 @@ router.get(
   requireScope('analyze'),
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     try {
-      const webhooks = await listWebhooks(req.user!.id);
+      const binding = await resolveBinding(req);
+      const webhooks = (await listWebhooks(req.user!.id)).filter(
+        (w) => !binding.domainId || w.apiKeyId === req.apiKey!.id,
+      );
       return apiResponse(res, 200, {
         webhooks: webhooks.map((w) => ({
           id: w.id,
@@ -867,6 +926,8 @@ router.patch(
         );
       }
 
+      if (await webhookOutOfReach(req, id)) return boundNotFound(res);
+
       const updated = await updateWebhook(id, req.user!.id, parsed.data);
 
       return apiResponse(res, 200, {
@@ -910,6 +971,8 @@ router.delete(
         return apiError(res, 400, 'INVALID_ID', 'Invalid webhook ID format');
       }
 
+      if (await webhookOutOfReach(req, id)) return boundNotFound(res);
+
       const deleted = await deleteWebhook(id, req.user!.id);
       if (!deleted) {
         return apiError(res, 404, 'NOT_FOUND', 'Webhook not found');
@@ -932,6 +995,8 @@ router.get(
       if (!UUID_REGEX.test(id)) {
         return apiError(res, 400, 'INVALID_ID', 'Invalid webhook ID format');
       }
+
+      if (await webhookOutOfReach(req, id)) return boundNotFound(res);
 
       const page = Math.max(1, parseInt(req.query.page as string) || 1);
       const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
@@ -973,6 +1038,8 @@ router.post(
       if (!UUID_REGEX.test(id)) {
         return apiError(res, 400, 'INVALID_ID', 'Invalid webhook ID format');
       }
+
+      if (await webhookOutOfReach(req, id)) return boundNotFound(res);
 
       const result = await sendTestWebhook(id, req.user!.id);
 

@@ -33,6 +33,7 @@ import {
 } from '../services/usageService';
 import { getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
+import { bindingAllowsDomainId, boundNotFound, resolveBinding } from '../middleware/domainBinding';
 import { z } from 'zod';
 import { db } from '../db';
 import { siteAnalyses } from '@shared/schemas/domains';
@@ -85,7 +86,10 @@ router.get(
   requireScope(DOMAIN_READ),
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     try {
-      const domains = await listDomainsForUser(req.user!.id);
+      const binding = await resolveBinding(req);
+      const all = await listDomainsForUser(req.user!.id);
+      // A one-site credential sees its own site and none of the account's others.
+      const domains = all.filter((d) => bindingAllowsDomainId(binding, d.id));
       return apiResponse(res, 200, { domains: domains.map(publicDomain) });
     } catch (error: any) {
       console.error('API v1 list domains error:', error?.message || error);
@@ -133,6 +137,9 @@ router.post(
     }
 
     try {
+      const binding = await resolveBinding(req);
+      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res);
+
       const domain = await getDomain(id);
       if (!domain || domain.userId !== req.user!.id) {
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
@@ -199,6 +206,9 @@ router.get(
     }
 
     try {
+      const binding = await resolveBinding(req);
+      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res);
+
       const domain = await getDomain(id);
       // Ownership mismatch answers exactly like a missing id. A 403 would
       // tell an unauthorized caller that the domain exists.
@@ -251,6 +261,8 @@ router.get(
       if (!run || run.userId !== req.user!.id) {
         return apiError(res, 404, 'NOT_FOUND', 'Site analysis not found');
       }
+      const binding = await resolveBinding(req);
+      if (!bindingAllowsDomainId(binding, run.domainId)) return boundNotFound(res);
 
       const plan = await loadFixPlanForRun(run);
       const domain = await getDomain(run.domainId);

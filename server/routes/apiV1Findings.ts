@@ -31,6 +31,14 @@ import { countVerifyChecksToday, resolveEffectivePlan } from '../services/usageS
 import { getEntitlements } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
 import type { Finding } from '@shared/findings/contract';
+import {
+  bindingAllowsDomainId,
+  bindingAllowsHost,
+  bindingAllowsOwnerKey,
+  hostOf,
+  resolveBinding,
+  type Binding,
+} from '../middleware/domainBinding';
 
 const router = Router();
 
@@ -63,6 +71,7 @@ const verifyRequestSchema = z
 async function findingsForReport(
   req: ApiKeyAuthenticatedRequest,
   reportId: string,
+  binding: Binding,
 ): Promise<{ findings: Finding[]; baselineHash: string | null } | null> {
   const report = await storage.getAnalysisReport(reportId, {
     userId: req.user!.id,
@@ -71,6 +80,8 @@ async function findingsForReport(
   // Ownership mismatch answers exactly like a missing id, so an unauthorized
   // caller cannot learn that the report exists.
   if (!report || report.userId !== req.user!.id) return null;
+  // A one-site credential gets the same answer for another site's report.
+  if (!bindingAllowsHost(binding, hostOf(report.url))) return null;
 
   const scope = ((report.finalScores as any)?.apiScope ?? 'full') as
     'full' | 'content' | 'crawlability';
@@ -83,17 +94,19 @@ async function findingsForReport(
 async function findingsForSite(
   req: ApiKeyAuthenticatedRequest,
   target: { domainId?: string; siteAnalysisId?: string },
+  binding: Binding,
 ): Promise<Finding[] | null> {
   const run = target.siteAnalysisId
-    ? await loadRunById(req, target.siteAnalysisId)
-    : await loadLatestRun(req, target.domainId!);
+    ? await loadRunById(req, target.siteAnalysisId, binding)
+    : await loadLatestRun(req, target.domainId!, binding);
   if (!run) return null;
 
   const plan = await loadFixPlanForRun(run.run);
   return projectFixPlan(plan.actions, { origin: `https://${run.hostname}` });
 }
 
-async function loadLatestRun(req: ApiKeyAuthenticatedRequest, domainId: string) {
+async function loadLatestRun(req: ApiKeyAuthenticatedRequest, domainId: string, binding: Binding) {
+  if (!bindingAllowsDomainId(binding, domainId)) return null;
   const domain = await getDomain(domainId);
   if (!domain || domain.userId !== req.user!.id) return null;
 
@@ -101,9 +114,14 @@ async function loadLatestRun(req: ApiKeyAuthenticatedRequest, domainId: string) 
   return run ? { run, hostname: domain.hostname } : null;
 }
 
-async function loadRunById(req: ApiKeyAuthenticatedRequest, siteAnalysisId: string) {
+async function loadRunById(
+  req: ApiKeyAuthenticatedRequest,
+  siteAnalysisId: string,
+  binding: Binding,
+) {
   const run = await findRunById(siteAnalysisId);
   if (!run || run.userId !== req.user!.id) return null;
+  if (!bindingAllowsDomainId(binding, run.domainId)) return null;
 
   const domain = await getDomain(run.domainId);
   if (!domain || domain.userId !== req.user!.id) return null;
@@ -146,10 +164,11 @@ router.post(
       }
 
       const { reportId, domainId, siteAnalysisId, findingIds } = parsed.data;
-      const fromReport = reportId ? await findingsForReport(req, reportId) : null;
+      const binding = await resolveBinding(req);
+      const fromReport = reportId ? await findingsForReport(req, reportId, binding) : null;
       const all = reportId
         ? (fromReport?.findings ?? null)
-        : await findingsForSite(req, { domainId, siteAnalysisId });
+        : await findingsForSite(req, { domainId, siteAnalysisId }, binding);
 
       if (all === null) {
         return apiError(res, 404, 'NOT_FOUND', 'No such report or domain');
@@ -239,6 +258,7 @@ router.patch(
 
     try {
       const { status, reason, ignoredUntil } = parsed.data;
+      const binding = await resolveBinding(req);
       const updated = await setFindingStatus({
         userId: req.user!.id,
         findingId: req.params.id,
@@ -246,6 +266,9 @@ router.patch(
         reason,
         ignoredUntil: ignoredUntil ? new Date(ignoredUntil) : null,
         apiKeyId: req.apiKey?.id,
+        // A one-site credential can only touch findings about its own site; any
+        // other finding reads as one that does not exist.
+        allow: binding.domainId ? (row) => bindingAllowsOwnerKey(binding, row.ownerKey) : undefined,
       });
 
       if (!updated) {
