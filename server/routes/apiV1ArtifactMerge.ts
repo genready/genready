@@ -18,10 +18,11 @@ import { generateRobotsTxt } from '../services/findings/artifacts';
 import { fetchRobots } from '../services/findings/reportArtifacts';
 import {
   nonAiAccessChanges,
+  MAX_FILE_CHARS,
   RobotsGuardTooLargeError,
   type AccessChange,
 } from '../services/findings/robotsAccessGuard';
-import { sha256, unifiedDiff } from '../services/findings/mergeDiff';
+import { normalizeText, sha256, unifiedDiff } from '../services/findings/mergeDiff';
 
 const router = Router();
 export const MAX_BASE_BYTES = 512_000;
@@ -103,6 +104,9 @@ router.post(
       if (!domain) return;
       const origin = new URL(`https://${domain.hostname}`).origin;
       const base = parsed.data.base.content;
+      if (base.length > MAX_FILE_CHARS) {
+        return apiError(res, 422, 'UNSAFE_MERGE', TOO_LARGE_MESSAGE);
+      }
       const withSignal = parsed.data.options?.contentSignal !== false;
       const artifact = generateRobotsTxt({
         current: base.trim() === '' ? null : base,
@@ -132,7 +136,7 @@ router.post(
 
       return apiResponse(res, 200, {
         content: artifact.content,
-        changed: artifact.content !== base,
+        changed: normalizeText(artifact.content) !== normalizeText(base),
         diff: unifiedDiff(base, artifact.content, 'robots.txt'),
         summary: artifact.summary,
         notes: artifact.notes,

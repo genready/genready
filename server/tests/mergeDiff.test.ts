@@ -54,6 +54,12 @@ describe('unifiedDiff', () => {
       '@@ -1,2 +1,2 @@\n a\n-b\n+c\n',
     );
   });
+  it('ignores a leading BOM', () => {
+    expect(unifiedDiff('\uFEFFa\n', 'a\n', 'robots.txt')).toBe('');
+    expect(hunks(unifiedDiff('\uFEFFa\n', 'a\nb\n', 'robots.txt'))).toBe(
+      '@@ -1,1 +1,2 @@\n a\n+b\n',
+    );
+  });
   it('does not crash without a final newline', () => {
     expect(hunks(unifiedDiff('a\nb', 'a\nb\nc', 'robots.txt'))).toBe(
       '@@ -1,2 +1,3 @@\n a\n b\n+c\n',

@@ -47,6 +47,7 @@ vi.mock('../middleware/apiKeyAuth', () => ({
   },
 }));
 
+import { sha256 } from '../services/findings/mergeDiff';
 import router from '../routes/apiV1ArtifactMerge';
 import { RobotsGuardTooLargeError } from '../services/findings/robotsAccessGuard';
 
@@ -150,6 +151,7 @@ describe('POST /artifacts/robots_txt/merge', () => {
       'This robots.txt is too large or complex for an automatic change. Change it by hand.',
     );
     expect(res.body.data?.content).toBeUndefined();
+    expect(mockGenerate).not.toHaveBeenCalled();
   });
 
   it('fails closed on an unexpected guard error without leaking its message', async () => {
@@ -198,6 +200,38 @@ describe('POST /artifacts/robots_txt/merge', () => {
     expect(res.body.error.code).toBe('UNSAFE_MERGE');
     expect(res.body.error.details.changes.length).toBeGreaterThan(0);
     expect(res.body.error.details.changes.length).toBeLessThanOrEqual(5);
+  });
+
+  describe('line endings and BOM', () => {
+    const CRLF_DONE =
+      'User-agent: *\r\nContent-Signal: search=yes, ai-input=yes, ai-train=no\r\nDisallow: /wp-admin/\r\n\r\nSitemap: https://example.com/sitemap.xml\r\n';
+
+    it('reports no change for a CRLF base that is already right', async () => {
+      const res = await post(body(CRLF_DONE));
+      expect(res.status).toBe(200);
+      expect(res.body.data.changed).toBe(false);
+      expect(res.body.data.diff).toBe('');
+      expect(res.body.data.baseSha256).toBe(sha256(CRLF_DONE));
+    });
+
+    it('reports a change and a diff for a CRLF base that needs one', async () => {
+      const res = await post(body('User-agent: *\r\nDisallow: /wp-admin/\r\n'));
+      expect(res.body.data.changed).toBe(true);
+      expect(res.body.data.diff).toContain('+Content-Signal');
+    });
+
+    it('treats a BOM-only difference as no change', async () => {
+      const res = await post(body('\uFEFF' + CRLF_DONE.replace(/\r\n/g, '\n')));
+      expect(res.body.data.changed).toBe(false);
+      expect(res.body.data.diff).toBe('');
+    });
+
+    it('shows a real change in a BOM base without identical-looking lines', async () => {
+      const res = await post(body('\uFEFFUser-agent: *\nDisallow: /wp-admin/\n'));
+      expect(res.body.data.changed).toBe(true);
+      expect(res.body.data.diff).toContain('+Content-Signal');
+      expect(res.body.data.diff).not.toMatch(/^-User-agent/m);
+    });
   });
 
   describe('bound credential', () => {

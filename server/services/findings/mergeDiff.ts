@@ -10,6 +10,7 @@ export function sha256(text: string): string {
 
 /** Split like the robots guard does. A final line break does not add an empty line. */
 function toLines(text: string): string[] {
+  text = text.replace(/^\uFEFF/, '');
   if (text === '') return [];
   const lines = text.split(/\r\n|\r|\n/);
   if (lines[lines.length - 1] === '') lines.pop();
@@ -52,6 +53,11 @@ function diffOps(a: string[], b: string[]): Op[] {
   while (i < n) ops.push({ t: '-', s: a[i++] });
   while (j < m) ops.push({ t: '+', s: b[j++] });
   return ops;
+}
+
+/** Line endings and one leading BOM do not count as a difference. */
+export function normalizeText(text: string): string {
+  return text.replace(/^\uFEFF/, '').replace(/\r\n|\r/g, '\n');
 }
 
 /** A line-based unified diff with 3 lines of context. Empty string when nothing differs. */

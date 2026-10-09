@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { apiError } from '../utils/apiResponse';
 
 const INVALID_JSON = 'The request body is not valid JSON.';
@@ -28,4 +28,18 @@ export function bodyParseErrorHandler(
     return;
   }
   res.status(status).json({ message });
+}
+
+const MERGE_PATH = '/api/v1/artifacts/robots_txt/merge';
+const defaultJson = express.json();
+// The WordPress plugin sends the whole robots.txt (up to 500 KB) to be merged.
+const mergeJson = express.json({ limit: '600kb' });
+
+/**
+ * The app-wide JSON parser: the Polar webhook keeps its raw body, the robots
+ * merge route gets a 600 KB limit, everything else the 100 KB default.
+ */
+export function jsonBodyParser(req: Request, res: Response, next: NextFunction): void {
+  if (req.path === '/api/polar/webhooks') return next();
+  (req.path === MERGE_PATH ? mergeJson : defaultJson)(req, res, next);
 }
