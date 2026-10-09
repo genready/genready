@@ -20,6 +20,7 @@
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import { db } from '../../db';
+import { domains } from '@shared/schemas/domains';
 import {
   oauthAuthorizationCodes,
   oauthTokens,
@@ -58,6 +59,10 @@ export interface GrantInput {
   audience: string | null;
   /** Rotating a refresh token keeps the original grant id. */
   grantId?: string;
+  /** The one site this grant is bound to, for WordPress connections. */
+  domainId?: string | null;
+  /** Overrides the default refresh lifetime. Each rotation starts it afresh. */
+  refreshTtlMs?: number;
 }
 
 /** Mint an access and refresh token pair for one approved grant. */
@@ -77,6 +82,7 @@ export async function issueGrant(input: GrantInput): Promise<IssuedGrant> {
       scopes: input.scopes,
       audience: input.audience,
       grantId,
+      domainId: input.domainId ?? null,
       expiresAt: new Date(now + ACCESS_TOKEN_TTL_MS),
     },
     {
@@ -88,7 +94,8 @@ export async function issueGrant(input: GrantInput): Promise<IssuedGrant> {
       scopes: input.scopes,
       audience: input.audience,
       grantId,
-      expiresAt: new Date(now + REFRESH_TOKEN_TTL_MS),
+      domainId: input.domainId ?? null,
+      expiresAt: new Date(now + (input.refreshTtlMs ?? REFRESH_TOKEN_TTL_MS)),
     },
   ]);
 
@@ -133,9 +140,12 @@ export async function validateAccessToken(
 }
 
 /** Best-effort: knowing when a connection was last used is worth one write. */
-export async function touchToken(id: string): Promise<void> {
+export async function touchToken(id: string, domainId?: string | null): Promise<void> {
   try {
     await db.update(oauthTokens).set({ lastUsedAt: new Date() }).where(eq(oauthTokens.id, id));
+    if (domainId) {
+      await db.update(domains).set({ lastSeenAt: new Date() }).where(eq(domains.id, domainId));
+    }
   } catch {
     // Never fail a request because a timestamp did not update.
   }
@@ -204,6 +214,7 @@ export async function storeAuthorizationCode(input: {
   codeChallenge: string;
   resource: string | null;
   scopes: string[];
+  domainId?: string | null;
 }): Promise<StoredCode> {
   const code = newSecret();
   const expiresAt = new Date(Date.now() + AUTHORIZATION_CODE_TTL_MS);
@@ -217,6 +228,7 @@ export async function storeAuthorizationCode(input: {
     codeChallenge: input.codeChallenge,
     resource: input.resource,
     scopes: input.scopes,
+    domainId: input.domainId ?? null,
     expiresAt,
   });
 

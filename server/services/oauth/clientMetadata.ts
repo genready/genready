@@ -14,6 +14,7 @@
  * codes.
  */
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
+import { loopbackClientsAllowed } from './wordpressClient';
 
 export interface ClientMetadata {
   clientId: string;
@@ -21,6 +22,9 @@ export interface ClientMetadata {
   redirectUris: string[];
   clientUri?: string;
   logoUri?: string;
+  /** Which software this client is, e.g. the WordPress plugin. */
+  softwareId?: string;
+  softwareVersion?: string;
 }
 
 /** Documents are small. Anything larger is not one, and we stop reading. */
@@ -30,6 +34,15 @@ const DEFAULT_CACHE_MS = 15 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 500;
 
 const cache = new Map<string, { metadata: ClientMetadata; expiresAt: number }>();
+
+function isLoopbackHost(url: URL): boolean {
+  return url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+}
+
+/** Development only: a local WordPress runs on http://127.0.0.1. Never true in production. */
+function isAllowedLoopbackClient(url: URL): boolean {
+  return url.protocol === 'http:' && isLoopbackHost(url) && loopbackClientsAllowed();
+}
 
 /**
  * A client_id must be an https URL with a path, per the CIMD draft. The path
@@ -43,7 +56,7 @@ export function isValidClientIdUrl(clientId: unknown): clientId is string {
   } catch {
     return false;
   }
-  if (parsed.protocol !== 'https:') return false;
+  if (parsed.protocol !== 'https:' && !isAllowedLoopbackClient(parsed)) return false;
   if (parsed.hash !== '') return false;
   return parsed.pathname.length > 1;
 }
@@ -123,6 +136,9 @@ export function parseClientMetadata(
       redirectUris: uris.slice(0, 20),
       clientUri: typeof doc.client_uri === 'string' ? doc.client_uri.slice(0, 2048) : undefined,
       logoUri: typeof doc.logo_uri === 'string' ? doc.logo_uri.slice(0, 2048) : undefined,
+      softwareId: typeof doc.software_id === 'string' ? doc.software_id.slice(0, 64) : undefined,
+      softwareVersion:
+        typeof doc.software_version === 'string' ? doc.software_version.slice(0, 32) : undefined,
     },
   };
 }
@@ -152,12 +168,19 @@ export async function fetchClientMetadata(
 
   let response: Response;
   try {
-    response = await fetchWithTimeout(
-      clientId,
-      { headers: { Accept: 'application/json' } },
-      FETCH_TIMEOUT_MS,
-      2,
-    );
+    // The SSRF guard refuses loopback by design, so a local development
+    // client skips it. isAllowedLoopbackClient is false in production.
+    response = isAllowedLoopbackClient(new URL(clientId))
+      ? await fetch(clientId, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        })
+      : await fetchWithTimeout(
+          clientId,
+          { headers: { Accept: 'application/json' } },
+          FETCH_TIMEOUT_MS,
+          2,
+        );
   } catch {
     // Includes the SSRF guard refusing a private address.
     return { ok: false, reason: 'the client_id URL could not be fetched' };

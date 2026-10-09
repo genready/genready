@@ -47,6 +47,13 @@ export const API_SCOPES: ApiScope[] = [
     default: false,
   },
   {
+    id: 'domain:write',
+    label: 'Add and verify sites',
+    description:
+      'Add a site to this account and check its verification tag. Used by the WordPress plugin.',
+    default: false,
+  },
+  {
     id: 'site:analyze',
     label: 'Start site analyses',
     description:

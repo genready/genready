@@ -1,22 +1,35 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
+import cookieParser from 'cookie-parser';
 
-const { mockFetchClientMetadata, mockStoreCode, mockConsumeCode, mockIssueGrant, mockGetUser } =
-  vi.hoisted(() => ({
-    mockFetchClientMetadata: vi.fn(),
-    mockStoreCode: vi.fn(),
-    mockConsumeCode: vi.fn(),
-    mockIssueGrant: vi.fn(),
-    mockGetUser: vi.fn(),
-  }));
+const {
+  mockFetchClientMetadata,
+  mockStoreCode,
+  mockConsumeCode,
+  mockIssueGrant,
+  mockGetUser,
+  mockGetSession,
+  mockConsumeRefresh,
+  mockEnsureDomain,
+} = vi.hoisted(() => ({
+  mockFetchClientMetadata: vi.fn(),
+  mockStoreCode: vi.fn(),
+  mockConsumeCode: vi.fn(),
+  mockIssueGrant: vi.fn(),
+  mockGetUser: vi.fn(),
+  mockGetSession: vi.fn(),
+  mockConsumeRefresh: vi.fn(),
+  mockEnsureDomain: vi.fn(),
+}));
 
 vi.stubEnv('JWT_SECRET', 'test-secret-for-oauth-consent-signing');
 vi.stubEnv('PUBLIC_ORIGIN', 'https://genready.ai');
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({
-  storage: { getUser: mockGetUser, getSession: vi.fn().mockResolvedValue(null) },
+  storage: { getUser: mockGetUser, getSession: mockGetSession },
 }));
 vi.mock('../services/oauth/clientMetadata', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/oauth/clientMetadata')>()),
@@ -26,9 +39,10 @@ vi.mock('../services/oauth/tokens', () => ({
   ACCESS_TOKEN_EXPIRES_IN_SECONDS: 3600,
   storeAuthorizationCode: mockStoreCode,
   consumeAuthorizationCode: mockConsumeCode,
-  consumeRefreshToken: vi.fn(),
+  consumeRefreshToken: mockConsumeRefresh,
   issueGrant: mockIssueGrant,
 }));
+vi.mock('../services/domainService', () => ({ ensureDomainForUser: mockEnsureDomain }));
 vi.mock('../middleware/csrf', () => ({
   csrfProtection: { generateCsrfToken: () => 'csrf-test-token' },
 }));
@@ -43,6 +57,7 @@ function app() {
   const server = express();
   server.use(express.urlencoded({ extended: false }));
   server.use(express.json());
+  server.use(cookieParser());
   server.use(oauthRouter);
   return server;
 }
@@ -58,8 +73,16 @@ function authorizeQuery(over: Record<string, string> = {}) {
   };
 }
 
+const AUTH_COOKIE = `auth-token=${jwt.sign({ userId: 'u1' }, 'test-secret-for-oauth-consent-signing')}`;
+
+function signedIn() {
+  mockGetSession.mockResolvedValue({ expiresAt: new Date(Date.now() + 60000) });
+  mockGetUser.mockResolvedValue({ id: 'u1', email: 'owner@example.com', plan: 'pro' });
+}
+
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  mockGetSession.mockResolvedValue(null);
   mockFetchClientMetadata.mockResolvedValue({
     ok: true,
     metadata: { clientId: CLIENT_ID, clientName: 'Example MCP Client', redirectUris: [REDIRECT] },
@@ -285,5 +308,225 @@ describe('POST /oauth/token', () => {
   it('never caches a token response', async () => {
     const res = await request(app()).post('/oauth/token').send({ grant_type: 'password' });
     expect(res.headers['cache-control']).toContain('no-store');
+  });
+});
+
+const WP_CID = 'https://example.com/wp-json/genready/v1/client';
+const WP_REDIRECT = 'https://example.com/wp-admin/admin.php?page=genready&genready_cb=1';
+const wpMetadata = () => ({
+  clientId: WP_CID,
+  clientName: 'GenReady for WordPress',
+  softwareId: 'genready-wordpress',
+  softwareVersion: '1.0.0',
+  redirectUris: [WP_REDIRECT],
+});
+
+describe('WordPress clients', () => {
+  it('refuses a WordPress client whose redirect is on another origin', async () => {
+    mockFetchClientMetadata.mockResolvedValue({
+      ok: true,
+      metadata: { ...wpMetadata(), redirectUris: ['https://evil.com/cb'] },
+    });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: 'https://evil.com/cb' }));
+    expect(res.status).toBe(400);
+    expect(res.headers.location).toBeUndefined();
+  });
+
+  it('shows the site from client_id on the WordPress consent screen', async () => {
+    signedIn();
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Connect example.com to GenReady');
+    expect(res.text).toContain('name="clientName"');
+  });
+
+  it('never shows the client_name from the document on the WordPress screen', async () => {
+    signedIn();
+    mockFetchClientMetadata.mockResolvedValue({
+      ok: true,
+      metadata: { ...wpMetadata(), clientName: '<script>alert(1)</script>Evil Bank' },
+    });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain('Evil Bank');
+    expect(res.text).not.toContain('<script>');
+  });
+
+  it('keeps the normal consent screen for other clients', async () => {
+    signedIn();
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery());
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Connect Example MCP Client to GenReady?');
+    expect(res.text).not.toContain('name="clientName"');
+  });
+
+  it('says so when the site belongs to another account', async () => {
+    signedIn();
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    mockEnsureDomain.mockResolvedValue({ ok: false, reason: 'verified_elsewhere' });
+    const page = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    const consent = /name="consent" value="([^"]+)"/.exec(page.text)![1];
+    const res = await request(app())
+      .post('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .type('form')
+      .send({ consent, approve: 'yes', clientName: 'Client A' });
+    expect(res.status).toBe(409);
+    expect(res.text).toContain('connected to another GenReady account');
+  });
+
+  it('binds the approved code to the domain', async () => {
+    signedIn();
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    mockEnsureDomain.mockResolvedValue({ ok: true, created: true, domain: { id: 'd1' } });
+    mockStoreCode.mockResolvedValue({ code: 'the-code', expiresAt: new Date() });
+    const page = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    const consent = /name="consent" value="([^"]+)"/.exec(page.text)![1];
+    const res = await request(app())
+      .post('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .type('form')
+      .send({ consent, approve: 'yes', clientName: '  Shop  ' });
+    expect(res.status).toBe(302);
+    expect(mockEnsureDomain).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'u1',
+        plan: 'pro',
+        hostname: 'example.com',
+        displayName: 'Shop',
+        connectedVia: 'wordpress',
+        pluginVersion: '1.0.0',
+      }),
+    );
+    expect(mockStoreCode).toHaveBeenCalledWith(expect.objectContaining({ domainId: 'd1' }));
+  });
+
+  it('binds the code to the site and gives a year-long refresh token', async () => {
+    mockConsumeCode.mockResolvedValue({
+      ok: true,
+      row: {
+        userId: 'u1',
+        clientId: WP_CID,
+        clientName: 'GenReady for WordPress',
+        redirectUri: WP_REDIRECT,
+        codeChallenge: CHALLENGE,
+        resource: null,
+        scopes: ['report:read'],
+        domainId: 'd1',
+      },
+    });
+    mockIssueGrant.mockResolvedValue({
+      accessToken: 'a',
+      refreshToken: 'r',
+      expiresIn: 3600,
+      scopes: ['report:read'],
+    });
+    const res = await request(app()).post('/oauth/token').type('form').send({
+      grant_type: 'authorization_code',
+      code: 'c',
+      client_id: WP_CID,
+      code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+      redirect_uri: WP_REDIRECT,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.domain_id).toBe('d1');
+    expect(mockIssueGrant).toHaveBeenCalledWith(
+      expect.objectContaining({ domainId: 'd1', refreshTtlMs: 365 * 24 * 60 * 60 * 1000 }),
+    );
+  });
+
+  it('keeps the domain and the year-long TTL on every refresh', async () => {
+    mockConsumeRefresh.mockResolvedValue({
+      ok: true,
+      row: {
+        userId: 'u1',
+        clientId: WP_CID,
+        clientName: 'GenReady for WordPress',
+        scopes: ['report:read'],
+        audience: 'https://genready.ai/mcp',
+        grantId: 'g1',
+        domainId: 'd1',
+      },
+    });
+    mockIssueGrant.mockResolvedValue({
+      accessToken: 'a2',
+      refreshToken: 'r2',
+      expiresIn: 3600,
+      scopes: ['report:read'],
+    });
+    const res = await request(app()).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: 'r',
+      client_id: WP_CID,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.domain_id).toBe('d1');
+    expect(mockIssueGrant).toHaveBeenCalledWith(
+      expect.objectContaining({
+        domainId: 'd1',
+        grantId: 'g1',
+        refreshTtlMs: 365 * 24 * 60 * 60 * 1000,
+      }),
+    );
+  });
+
+  it('leaves other clients without a domain or a long TTL', async () => {
+    mockConsumeRefresh.mockResolvedValue({
+      ok: true,
+      row: {
+        userId: 'u1',
+        clientId: CLIENT_ID,
+        clientName: 'Example MCP Client',
+        scopes: ['analyze'],
+        audience: 'https://genready.ai/mcp',
+        grantId: 'g2',
+        domainId: null,
+      },
+    });
+    mockIssueGrant.mockResolvedValue({
+      accessToken: 'a',
+      refreshToken: 'r',
+      expiresIn: 3600,
+      scopes: ['analyze'],
+    });
+    const res = await request(app()).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: 'r',
+      client_id: CLIENT_ID,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.domain_id).toBeUndefined();
+    const arg = mockIssueGrant.mock.calls[0][0];
+    expect(arg.refreshTtlMs).toBeUndefined();
+    expect(arg.domainId).toBeNull();
+  });
+
+  it('keeps single-use refresh after the TTL change', async () => {
+    mockConsumeRefresh.mockResolvedValue({ ok: false, reason: 'revoked' });
+    const res = await request(app()).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: 'used-once',
+      client_id: WP_CID,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('invalid_grant');
   });
 });

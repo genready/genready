@@ -154,7 +154,7 @@ async function authenticateOAuthToken(
   if (!user) return null;
 
   // Recording use is useful and never worth failing a request over.
-  void touchToken(checked.token.id);
+  void touchToken(checked.token.id, checked.token.domainId);
 
   return {
     user,
