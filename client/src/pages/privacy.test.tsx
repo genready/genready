@@ -50,6 +50,7 @@ describe('Privacy policy: WordPress plugin', () => {
     expect(html).toContain('2.7 WordPress plugin');
     expect(section).toContain('only when a site administrator');
     expect(section).toContain('robots.txt');
+    expect(section).toContain('titles, addresses, and types of published pages and posts');
     expect(section).toContain('sets no cookies');
   });
 });

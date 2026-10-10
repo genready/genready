@@ -8,6 +8,7 @@ import { analyzeUrl } from '@/lib/api';
 import { UrlInputForm } from '@/components/url-input-form';
 import { AddDomainModal } from '@/components/add-domain-modal';
 import { DomainUpgradePrompt } from '@/components/domain-upgrade-prompt';
+import { WordPressBadge, WordPressSubtitle } from '@/components/wordpress-site-label';
 import { getDomainLimits, getPlanLabel } from '@shared/plans';
 
 interface RecentReport {
@@ -170,7 +171,10 @@ export function DashboardOverview() {
                 className="group border border-slate-200 bg-white rounded-2xl p-4 hover:border-blue-300 hover:shadow-md transition-all"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <div className="text-sm font-semibold text-slate-900 truncate">{d.hostname}</div>
+                  <div className="text-sm font-semibold text-slate-900 truncate">
+                    {d.hostname}
+                    <WordPressBadge connectedVia={d.connectedVia} />
+                  </div>
                   <span
                     className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
                       d.verificationStatus === 'verified'
@@ -181,6 +185,11 @@ export function DashboardOverview() {
                     {d.verificationStatus === 'verified' ? 'Verified' : 'Unverified'}
                   </span>
                 </div>
+                <WordPressSubtitle
+                  connectedVia={d.connectedVia}
+                  pluginVersion={d.pluginVersion}
+                  lastSeenAt={d.lastSeenAt}
+                />
                 <div className="text-xs text-slate-500 group-hover:text-blue-600 transition-colors">
                   Open dashboard →
                 </div>
