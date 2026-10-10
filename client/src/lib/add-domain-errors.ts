@@ -64,3 +64,14 @@ export function describeAddDomainError(
         : { text: message, upgrade: false };
   }
 }
+
+/**
+ * May this account try to add another site? An unknown plan (usage still
+ * loading) counts as allowed: the server enforces the limit, and a wrong
+ * Free default would block Pro and Agency users.
+ */
+export function canAddSite(plan: string | null | undefined, siteCount: number): boolean {
+  if (!plan) return true;
+  const limit = getDomainLimits(plan).monitoredDomains;
+  return limit === null || siteCount < limit;
+}

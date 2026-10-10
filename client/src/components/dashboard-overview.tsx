@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import { canAddSite } from '@/lib/add-domain-errors';
 import { useUsage } from '@/hooks/use-usage';
 import { useDomainsList } from '@/hooks/use-domains';
 import { analyzeUrl } from '@/lib/api';
@@ -9,7 +10,7 @@ import { UrlInputForm } from '@/components/url-input-form';
 import { AddDomainModal } from '@/components/add-domain-modal';
 import { DomainUpgradePrompt } from '@/components/domain-upgrade-prompt';
 import { WordPressBadge, WordPressSubtitle } from '@/components/wordpress-site-label';
-import { getDomainLimits, getPlanLabel } from '@shared/plans';
+import { getPlanLabel } from '@shared/plans';
 
 interface RecentReport {
   id: string;
@@ -58,8 +59,7 @@ export function DashboardOverview() {
 
   const domains = domainsData?.domains ?? [];
   const recent = recentData?.reports ?? [];
-  const siteLimit = getDomainLimits(usage?.plan ?? 'free').monitoredDomains;
-  const canAddDomain = siteLimit === null || (domainsData?.domains?.length ?? 0) < siteLimit;
+  const canAddDomain = canAddSite(usage?.plan, domainsData?.domains?.length ?? 0);
 
   function handleAddSiteClick() {
     if (!canAddDomain) {
@@ -258,7 +258,11 @@ export function DashboardOverview() {
         onClose={() => setAddOpen(false)}
         onAdded={handleDomainAdded}
       />
-      <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
+      <DomainUpgradePrompt
+        open={upgradePromptOpen}
+        onOpenChange={setUpgradePromptOpen}
+        plan={usage?.plan}
+      />
     </div>
   );
 }

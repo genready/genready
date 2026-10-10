@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { getDomainLimits } from '@shared/plans';
 import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainUpgradePrompt } from '../components/domain-upgrade-prompt';
+import { canAddSite } from '@/lib/add-domain-errors';
 import { useUsage } from '@/hooks/use-usage';
 import { WordPressBadge, WordPressSubtitle } from '../components/wordpress-site-label';
 import type { Domain } from '../lib/api-domains';
@@ -18,8 +18,7 @@ export default function DomainsPage() {
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
 
   const siteCount = data?.domains?.length ?? 0;
-  const siteLimit = getDomainLimits(usage?.plan ?? 'free').monitoredDomains;
-  const canAddDomain = siteLimit === null || siteCount < siteLimit;
+  const canAddDomain = canAddSite(usage?.plan, siteCount);
 
   function handleAddClick() {
     if (!canAddDomain) {
@@ -99,7 +98,11 @@ export default function DomainsPage() {
       </div>
 
       <AddDomainModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={handleAdded} />
-      <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
+      <DomainUpgradePrompt
+        open={upgradePromptOpen}
+        onOpenChange={setUpgradePromptOpen}
+        plan={usage?.plan}
+      />
       {verifyDomain && (
         <DomainVerificationModal
           domain={verifyDomain}

@@ -8,13 +8,17 @@ import {
 import { Button } from '@/components/ui/button';
 import { Link } from 'wouter';
 import { Globe } from 'lucide-react';
+import { describeAddDomainError } from '@/lib/add-domain-errors';
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The account plan. Unknown is worded like Free. */
+  plan?: string | null;
 }
 
-export function DomainUpgradePrompt({ open, onOpenChange }: Props) {
+export function DomainUpgradePrompt({ open, onOpenChange, plan }: Props) {
+  const view = describeAddDomainError('domain_limit_reached', plan ?? 'free');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -23,15 +27,14 @@ export function DomainUpgradePrompt({ open, onOpenChange }: Props) {
             <Globe className="h-6 w-6 text-blue-600" />
           </div>
           <DialogTitle className="text-xl">You have reached your site limit</DialogTitle>
-          <DialogDescription className="text-base mt-2">
-            Free includes 1 site. Upgrade to Pro or above to add more sites and run full-site
-            analysis on each.
-          </DialogDescription>
+          <DialogDescription className="text-base mt-2">{view.text}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 mt-4">
-          <Button asChild className="w-full" size="lg">
-            <Link href="~/pricing">See plans</Link>
-          </Button>
+          {view.upgrade && (
+            <Button asChild className="w-full" size="lg">
+              <Link href="~/pricing">See plans</Link>
+            </Button>
+          )}
           <Button variant="ghost" className="w-full" onClick={() => onOpenChange(false)}>
             Maybe later
           </Button>
