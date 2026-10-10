@@ -4,7 +4,9 @@ import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainUpgradePrompt } from '../components/domain-upgrade-prompt';
+import { canAddSite } from '@/lib/add-domain-errors';
 import { useUsage } from '@/hooks/use-usage';
+import { WordPressBadge, WordPressSubtitle } from '../components/wordpress-site-label';
 import type { Domain } from '../lib/api-domains';
 
 export default function DomainsPage() {
@@ -15,7 +17,8 @@ export default function DomainsPage() {
   const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
 
-  const canAddDomain = (usage?.plan ?? 'free') !== 'free';
+  const siteCount = data?.domains?.length ?? 0;
+  const canAddDomain = canAddSite(usage?.plan, siteCount);
 
   function handleAddClick() {
     if (!canAddDomain) {
@@ -54,7 +57,7 @@ export default function DomainsPage() {
 
       {domains.length === 0 && (
         <div className="border border-dashed border-gray-300 rounded-xl p-8 text-center text-gray-500">
-          No sites yet. Add one to run a full site analysis.
+          No sites yet. Add one to verify it. Pro and Agency can also run a full site analysis.
         </div>
       )}
 
@@ -68,6 +71,7 @@ export default function DomainsPage() {
               <Link href={`/domains/${d.id}`} className="font-medium text-blue-700 hover:underline">
                 {d.hostname}
               </Link>
+              <WordPressBadge connectedVia={d.connectedVia} />
               <div className="text-sm text-gray-500 mt-0.5">
                 {d.verificationStatus === 'verified'
                   ? 'Verified'
@@ -75,6 +79,11 @@ export default function DomainsPage() {
                     ? 'Verification failed'
                     : 'Not verified'}
               </div>
+              <WordPressSubtitle
+                connectedVia={d.connectedVia}
+                pluginVersion={d.pluginVersion}
+                lastSeenAt={d.lastSeenAt}
+              />
             </div>
             {d.verificationStatus !== 'verified' && (
               <button
@@ -89,7 +98,11 @@ export default function DomainsPage() {
       </div>
 
       <AddDomainModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={handleAdded} />
-      <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
+      <DomainUpgradePrompt
+        open={upgradePromptOpen}
+        onOpenChange={setUpgradePromptOpen}
+        plan={usage?.plan}
+      />
       {verifyDomain && (
         <DomainVerificationModal
           domain={verifyDomain}

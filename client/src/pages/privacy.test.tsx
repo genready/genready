@@ -40,3 +40,17 @@ describe('Privacy policy', () => {
     expect(html).not.toContain('no data is shared with third parties');
   });
 });
+
+describe('Privacy policy: WordPress plugin', () => {
+  it('describes what the plugin sends, rendered on the server', () => {
+    const section = html.slice(
+      html.indexOf('2.7 WordPress plugin'),
+      html.indexOf('3. How we use your data'),
+    );
+    expect(html).toContain('2.7 WordPress plugin');
+    expect(section).toContain('only when a site administrator');
+    expect(section).toContain('robots.txt');
+    expect(section).toContain('titles, addresses, and types of published pages and posts');
+    expect(section).toContain('sets no cookies');
+  });
+});

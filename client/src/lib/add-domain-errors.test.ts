@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeAddDomainError } from './add-domain-errors';
+import { canAddSite, describeAddDomainError } from './add-domain-errors';
 
 describe('describeAddDomainError', () => {
   it('turns the Pro site limit into an upgrade prompt that names the limit', () => {
@@ -10,9 +10,11 @@ describe('describeAddDomainError', () => {
     expect(view.upgrade).toBe(true);
   });
 
-  it('tells a Free user that site analysis needs a paid plan', () => {
+  it('tells a Free user that Free includes 1 site and offers an upgrade', () => {
     const view = describeAddDomainError('domain_limit_reached', 'free');
-    expect(view.text).toBe('Full-site analysis is part of the Pro and Agency plans.');
+    expect(view.text).toBe(
+      'Your Free plan includes 1 site. Delete it to add another, or upgrade for more.',
+    );
     expect(view.upgrade).toBe(true);
   });
 
@@ -58,5 +60,24 @@ describe('describeAddDomainError', () => {
       text: 'Another GenReady account has already verified this site. If it is yours, contact kris@genready.ai.',
       upgrade: false,
     });
+  });
+});
+
+describe('canAddSite', () => {
+  it('stops Free at 1 site', () => {
+    expect(canAddSite('free', 0)).toBe(true);
+    expect(canAddSite('free', 1)).toBe(false);
+  });
+  it('lets Pro add up to 3 sites', () => {
+    expect(canAddSite('pro', 1)).toBe(true);
+    expect(canAddSite('pro', 3)).toBe(false);
+  });
+  it('lets Agency add up to 10 sites', () => {
+    expect(canAddSite('agency', 3)).toBe(true);
+    expect(canAddSite('agency', 10)).toBe(false);
+  });
+  it('allows the click while usage is loading, so the server decides', () => {
+    expect(canAddSite(undefined, 3)).toBe(true);
+    expect(canAddSite(null, 10)).toBe(true);
   });
 });

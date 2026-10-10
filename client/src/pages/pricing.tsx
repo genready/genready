@@ -67,6 +67,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     `Single page scans with full scores, up to ${PLANS.free.scansPerDayPerUser} a day (fair use)`,
     'JavaScript rendering gap - what AI crawlers never receive, as a percentage',
     'Agent Readiness checks',
+    `${PLANS.free.monitoredDomains} site you can add and verify`,
     `${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
     `${PLANS.free.apiCallsPerMonth} API/MCP calls a month (scores only)`,
     `${PLANS.free.historyDays}-day score history`,
@@ -169,7 +170,11 @@ const comparisonData: FeatureGroup[] = [
         // - how many sites you can add at all, the prerequisite for everything
         // else in this group.
         label: 'Sites you can add',
-        values: ['None', String(PLANS.pro.monitoredDomains), String(PLANS.agency.monitoredDomains)],
+        values: [
+          String(PLANS.free.monitoredDomains),
+          String(PLANS.pro.monitoredDomains),
+          String(PLANS.agency.monitoredDomains),
+        ],
       },
       {
         label: 'Pages per site analysis run',

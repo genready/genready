@@ -7,7 +7,9 @@ import { SidebarDomainsSection } from './sidebar-domains-section';
 import { hostnameOf } from '@/lib/sidebar-domains';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 import { getScoreColor } from '@/lib/score-color';
+import { canAddSite } from '@/lib/add-domain-errors';
 import { useUsage } from '@/hooks/use-usage';
+import { useDomainsList } from '@/hooks/use-domains';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Button } from '@/components/ui/button';
 import {
@@ -238,13 +240,14 @@ export function AnalysisSidebar({
   const { toast } = useToast();
   const { isAuthenticated, user } = useAuth();
   const { data: usage } = useUsage();
+  const { data: domainsData } = useDomainsList(isAuthenticated);
   const [, navigate] = useLocation();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [addDomainOpen, setAddDomainOpen] = useState(false);
   const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const canAddDomain = (usage?.plan ?? 'free') !== 'free';
+  const canAddDomain = canAddSite(usage?.plan, domainsData?.domains?.length ?? 0);
 
   function handleAddDomainClick() {
     if (!canAddDomain) {
@@ -582,7 +585,11 @@ export function AnalysisSidebar({
           onClose={() => setAddDomainOpen(false)}
           onAdded={handleDomainAdded}
         />
-        <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
+        <DomainUpgradePrompt
+          open={upgradePromptOpen}
+          onOpenChange={setUpgradePromptOpen}
+          plan={usage?.plan}
+        />
       </>
     );
   }
@@ -947,7 +954,11 @@ export function AnalysisSidebar({
         onClose={() => setAddDomainOpen(false)}
         onAdded={handleDomainAdded}
       />
-      <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
+      <DomainUpgradePrompt
+        open={upgradePromptOpen}
+        onOpenChange={setUpgradePromptOpen}
+        plan={usage?.plan}
+      />
     </TooltipProvider>
   );
 }

@@ -1,0 +1,114 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+/**
+ * A one-site key stays one-site. If generateApiKey dropped the domain id, or
+ * rotateApiKey did not carry it to the replacement, the key would silently
+ * become an account-wide credential.
+ */
+
+const SITE = '11111111-1111-4111-8111-111111111111';
+
+let inserted: Record<string, unknown> | null = null;
+const selectResults: unknown[][] = [];
+
+/** Chainable, awaitable at any point; resolves to the next queued select result. */
+function selectChain() {
+  const result = selectResults.shift() ?? [];
+  const obj: any = {
+    from: () => obj,
+    where: () => obj,
+    orderBy: () => obj,
+    limit: () => obj,
+    then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) =>
+      Promise.resolve(result).then(ok, bad),
+  };
+  return obj;
+}
+
+vi.mock('../db', () => ({
+  db: {
+    select: vi.fn(() => selectChain()),
+    insert: vi.fn(() => ({
+      values: (v: Record<string, unknown>) => {
+        inserted = v;
+        return {
+          returning: async () => [
+            {
+              id: 'new-key',
+              keyPrefix: v.keyPrefix,
+              name: v.name,
+              scopes: v.scopes,
+              createdAt: new Date(),
+            },
+          ],
+        };
+      },
+    })),
+    update: vi.fn(() => ({
+      set: () => ({ where: () => ({ catch: () => undefined, returning: async () => [] }) }),
+    })),
+  },
+}));
+
+beforeEach(() => {
+  inserted = null;
+  selectResults.length = 0;
+});
+
+describe('generateApiKey', () => {
+  it('stores the domain id on a one-site key', async () => {
+    const { generateApiKey } = await import('../services/apiKeyService');
+    selectResults.push([{ count: 0 }]);
+    await generateApiKey('user-1', 'My site', ['analyze'], SITE);
+    expect(inserted?.domainId).toBe(SITE);
+  });
+
+  it('stores no domain id on an ordinary key', async () => {
+    const { generateApiKey } = await import('../services/apiKeyService');
+    selectResults.push([{ count: 0 }]);
+    await generateApiKey('user-1', 'CI', ['analyze']);
+    expect(inserted?.domainId).toBeNull();
+  });
+});
+
+describe('rotateApiKey', () => {
+  const oldKey = (over: Record<string, unknown> = {}) => ({
+    id: 'old-key',
+    userId: 'user-1',
+    name: 'My site',
+    scopes: ['analyze', 'domain:write'],
+    domainId: SITE,
+    expiresAt: null,
+    revokedAt: null,
+    ...over,
+  });
+
+  it('carries the domain id to the new key', async () => {
+    const { rotateApiKey } = await import('../services/apiKeyService');
+    selectResults.push([oldKey()], [{ count: 1 }]);
+    await rotateApiKey('old-key', 'user-1');
+    expect(inserted?.domainId).toBe(SITE);
+    expect(inserted?.scopes).toEqual(['analyze', 'domain:write']);
+  });
+
+  it('keeps an ordinary key ordinary', async () => {
+    const { rotateApiKey } = await import('../services/apiKeyService');
+    selectResults.push([oldKey({ domainId: null })], [{ count: 1 }]);
+    await rotateApiKey('old-key', 'user-1');
+    expect(inserted?.domainId).toBeNull();
+  });
+});
+
+describe('listApiKeys', () => {
+  it('selects the domain id so the key list can show the site', async () => {
+    const { db } = await import('../db');
+    const { listApiKeys } = await import('../services/apiKeyService');
+    const fields: string[] = [];
+    (db.select as any).mockImplementationOnce((f: Record<string, unknown>) => {
+      fields.push(...Object.keys(f));
+      return selectChain();
+    });
+    await listApiKeys('user-1');
+    expect(fields).toContain('domainId');
+  });
+});

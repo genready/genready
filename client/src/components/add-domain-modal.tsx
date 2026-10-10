@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useCreateDomain } from '../hooks/use-domains';
 import { domainsApi } from '../lib/api-domains';
+import { getDomainLimits } from '@shared/plans';
 import { describeAddDomainError } from '../lib/add-domain-errors';
 import { useAuth } from '@/hooks/use-auth';
 
@@ -29,6 +30,13 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
       {
         onSuccess: async (res) => {
           const domainId = res.domain.id;
+          // Free accounts keep the site but get no site analysis. Do not start
+          // one: the server would refuse it and the error would hide the new site.
+          if (getDomainLimits(user?.plan).siteAnalysesPerMonth === 0) {
+            onAdded(domainId, null);
+            setHostname('');
+            return;
+          }
           setStartingAnalysis(true);
           try {
             const runRes = await domainsApi.startSiteAnalysis(domainId);

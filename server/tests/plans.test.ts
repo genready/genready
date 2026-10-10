@@ -14,9 +14,9 @@ describe('plan structure after pivot', () => {
     expect([...PUBLIC_PLAN_NAMES].sort()).toEqual(['agency', 'free', 'pro']);
   });
 
-  it('free: 0 domains, 30 scans/day guardrail, 3 grants, 30-day history, 25 API calls', () => {
+  it('free: 1 domain, 30 scans/day guardrail, 3 grants, 30-day history, 25 API calls', () => {
     const l = getPlanLimits('free');
-    expect(l.monitoredDomains).toBe(0);
+    expect(l.monitoredDomains).toBe(1);
     expect(l.scansPerDayPerUser).toBe(30);
     expect(l.fullReportGrantsPerMonth).toBe(3);
     expect(l.historyDays).toBe(30);
@@ -56,15 +56,21 @@ describe('plan structure after pivot', () => {
   });
 
   it('unknown plans fall back to free', () => {
-    expect(getPlanLimits('starter').monitoredDomains).toBe(0); // starter no longer exists
-    expect(getPlanLimits('business').monitoredDomains).toBe(0); // business no longer exists
+    expect(getPlanLimits('starter').monitoredDomains).toBe(1); // starter no longer exists
+    expect(getPlanLimits('business').monitoredDomains).toBe(1); // business no longer exists
   });
 });
 
 describe('plan domain limits', () => {
-  it('free plan allows 0 monitored domains and no site analyses', () => {
+  it('lets a Free account add one site, without site analysis', () => {
+    expect(PLANS.free.monitoredDomains).toBe(1);
+    expect(PLANS.free.siteAnalysesPerMonth).toBe(0);
+    expect(PLANS.free.scheduledScans).toBe(0);
+  });
+
+  it('free plan allows 1 monitored domain and no site analyses', () => {
     const limits = getDomainLimits('free');
-    expect(limits.monitoredDomains).toBe(0);
+    expect(limits.monitoredDomains).toBe(1);
     expect(limits.siteAnalysesPerMonth).toBe(0);
   });
 
@@ -84,7 +90,7 @@ describe('plan domain limits', () => {
   });
 
   it('unknown plan falls back to free', () => {
-    expect(getDomainLimits('bogus').monitoredDomains).toBe(0);
+    expect(getDomainLimits('bogus').monitoredDomains).toBe(1);
   });
 });
 

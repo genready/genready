@@ -45,7 +45,7 @@ const {
   mockSendTest: vi.fn(),
   mockIsApiCreditOverLimit: vi.fn(),
   /** `domainId` set means a one-site credential. */
-  credential: { domainId: null as string | null },
+  credential: { domainId: null as string | null, plan: 'pro' },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -103,7 +103,7 @@ vi.mock('../routes/apiV1Artifacts', async () => ({ default: (await import('expre
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (_req: any, _res: any, next: any) => next(),
   apiKeyAuth: (req: any, _res: any, next: any) => {
-    req.user = { id: 'user-1', role: 'user', plan: 'pro' };
+    req.user = { id: 'user-1', role: 'user', plan: credential.plan };
     req.apiKey = { id: 'key-1', userId: 'user-1', scopes: [], domainId: credential.domainId };
     next();
   },
@@ -133,6 +133,7 @@ const report = (url: string, over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   credential.domainId = null;
+  credential.plan = 'pro';
   mockGetDomain.mockResolvedValue({
     id: DOMAIN_ID,
     userId: 'user-1',
@@ -223,6 +224,25 @@ describe('GET /api/v1/reports/:id', () => {
     const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
 
     expect(res.status).toBe(404);
+  });
+
+  it('gives a Free account the AI view of its full report', async () => {
+    credential.plan = 'free';
+    mockGetReport.mockResolvedValue(
+      report('https://example.com/', {
+        markdownContent: '# Home',
+        screenshotUrl: '/uploads/screenshots/a.png',
+      }),
+    );
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.aiView).toMatchObject({
+      markdown: '# Home',
+      markdownTruncated: false,
+      screenshotUrl: expect.stringMatching(/^https?:\/\/.+\/uploads\/screenshots\/a\.png$/),
+    });
   });
 
   it('leaves an ordinary key unrestricted', async () => {

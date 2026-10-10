@@ -81,6 +81,24 @@ function errorEnvelope(code: string, message: string) {
   });
 }
 
+/** A 429 that carries `Retry-After` and `details.retryAfterSeconds`. */
+function rateLimitedWithRetry(what: string) {
+  return {
+    description: `${what} Wait \`Retry-After\` seconds (also in \`error.details.retryAfterSeconds\`).`,
+    headers: {
+      'Retry-After': {
+        description: 'Seconds until the limit resets',
+        schema: { type: 'integer' as const, example: 1800 },
+      },
+    },
+    content: {
+      'application/json': {
+        schema: errorEnvelope('RATE_LIMITED', 'Too many requests. Try again later.'),
+      },
+    },
+  };
+}
+
 // -- Rate-limit headers (reusable) --
 const rateLimitHeaders = {
   'X-RateLimit-Limit': {
@@ -272,6 +290,30 @@ const ReportSchema = z
         description:
           'Report section IDs withheld from this response because the API key\'s plan (or unlock grant) doesn\'t include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key would additionally return (typically `["recommendations", "fixChecklist", "contentDetail"]`). Pro and Agency keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.',
         example: ['recommendations', 'fixChecklist', 'contentDetail'],
+      }),
+    aiView: z
+      .object({
+        markdown: z.string().nullable().openapi({
+          description:
+            'The page as an AI crawler reads it, in markdown. Cut at 200,000 characters.',
+        }),
+        markdownTruncated: z.boolean(),
+        screenshotUrl: z.string().nullable().openapi({
+          description: 'Absolute URL of the screenshot of the page, as a person sees it.',
+        }),
+        jsGap: z
+          .object({
+            gapPercent: z.number().nullable(),
+            isJavascriptRendered: z.boolean(),
+            detectedFramework: z.string().nullable(),
+          })
+          .nullable()
+          .openapi({ description: 'How much of the page needs JavaScript to appear.' }),
+      })
+      .optional()
+      .openapi({
+        description:
+          'How AI sees the page: the screenshot, the markdown, and the JavaScript gap. Present on full-scope reports for every plan, Free included.',
       }),
   })
   .openapi('Report');
@@ -1276,6 +1318,264 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits
   },
 });
 
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/artifacts/robots_txt/merge',
+  operationId: 'mergeRobotsTxt',
+  tags: ['Artifacts'],
+  summary: 'Merge GenReady changes into the robots.txt a site serves now',
+  description: `Send the \`robots.txt\` the site serves now. GenReady builds the fixed file with the same generator as \`getArtifact\`, checks that access for non-AI crawlers is unchanged in two parsers (\`robotsEval\`, \`robots-parser\`), and returns the new file, a unified diff and the checks. If a check fails, or the file is too large or complex to check, nothing is returned and the answer is \`422 UNSAFE_MERGE\`.
+
+Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              domainId: z.string().uuid(),
+              base: z.object({
+                mode: z.enum(['virtual', 'file']).openapi({
+                  description:
+                    '`virtual` when WordPress builds the file on the fly, `file` when it is a real file on disk.',
+                }),
+                content: z
+                  .string()
+                  .openapi({ description: 'The file as served now. Up to 512,000 bytes.' }),
+              }),
+              options: z
+                .object({
+                  contentSignal: z.boolean().optional().openapi({
+                    description: 'Declare AI usage preferences (Content-Signal). Default true.',
+                  }),
+                })
+                .optional(),
+            })
+            .openapi('RobotsMergeRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The merged file',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                content: z.string(),
+                changed: z.boolean(),
+                diff: z
+                  .string()
+                  .openapi({ description: 'Unified diff from the base to the new file.' }),
+                summary: z.array(z.string()),
+                notes: z.array(z.string()),
+                needsHumanInput: z.boolean(),
+                baseSha256: z.string(),
+                checks: z.object({
+                  nonAiAccessUnchanged: z.literal(true),
+                  parsers: z
+                    .array(z.string())
+                    .openapi({ example: ['robotsEval', 'robots-parser'] }),
+                }),
+                live: z.object({
+                  sha256: z.string().nullable().openapi({
+                    description:
+                      'Hash of the file the site serves, or null when it could not be read.',
+                  }),
+                  differsFromBase: z.boolean(),
+                }),
+              })
+              .openapi('RobotsMergeResult'),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: {
+      description: 'Not included with this plan',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'PLAN_REQUIRED',
+            'GenReady Pro and Agency generate this file. See https://genready.ai/pricing.',
+          ),
+        },
+      },
+    },
+    403: missingScope('report:read'),
+    404: notFound('Domain not found'),
+    422: {
+      description:
+        'The change was not made: it would change access for a non-AI crawler, or the file could not be checked safely',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'UNSAFE_MERGE',
+            'GenReady stopped this change because it would change access for Googlebot.',
+          ),
+        },
+      },
+    },
+    429: rateLimitedWithRetry(
+      'The user made 30 merge calls (all three kinds together) in the last hour.',
+    ),
+    500: commonErrorResponses[500],
+  },
+});
+
+const planRequired402 = {
+  description: 'Not included with this plan',
+  content: {
+    'application/json': {
+      schema: errorEnvelope(
+        'PLAN_REQUIRED',
+        'GenReady Pro and Agency generate this file. See https://genready.ai/pricing.',
+      ),
+    },
+  },
+};
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/artifacts/llms_txt/merge',
+  operationId: 'mergeLlmsTxt',
+  tags: ['Artifacts'],
+  summary: 'Build llms.txt from the pages and posts of a WordPress site',
+  description: `Send the site name, tagline and page list that WordPress knows. GenReady builds \`llms.txt\` from them with the same generator as \`getArtifact\`. No site analysis is needed. Pages on another host and non-http(s) URLs are dropped. An empty tagline or an empty page list comes back as a TODO and is named in \`missing\`.
+
+Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              domainId: z.string().uuid(),
+              base: z.object({
+                mode: z.enum(['virtual', 'file']),
+                content: z.string().nullable().openapi({
+                  description: 'The file as served now, or null. Up to 512,000 bytes.',
+                }),
+              }),
+              site: z.object({
+                name: z.string().min(1).max(200),
+                tagline: z.string().max(500).openapi({ description: 'May be empty.' }),
+                pages: z
+                  .array(
+                    z.object({
+                      title: z.string().max(300),
+                      url: z.string().url().max(2048),
+                      type: z.enum(['page', 'post']),
+                    }),
+                  )
+                  .max(200),
+              }),
+            })
+            .openapi('LlmsMergeRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The new llms.txt',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                content: z.string(),
+                changed: z.boolean(),
+                diff: z.string(),
+                summary: z.array(z.string()),
+                notes: z.array(z.string()),
+                needsHumanInput: z.boolean(),
+                missing: z.array(z.enum(['summary', 'pages'])),
+              })
+              .openapi('LlmsMergeResult'),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: planRequired402,
+    403: missingScope('report:read'),
+    404: notFound('Domain not found'),
+    429: rateLimitedWithRetry(
+      'The user made 30 merge calls (all three kinds together) in the last hour.',
+    ),
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/artifacts/jsonld/merge',
+  operationId: 'mergeJsonLd',
+  tags: ['Artifacts'],
+  summary: 'Build the JSON-LD node for one scanned page, filled with WordPress facts',
+  description: `Returns the JSON-LD node as a JSON object, never as HTML. Values the scan measured win. WordPress facts fill only fields the scan did not measure and the schema type uses. Anything still unknown is a TODO named in \`missing\`.
+
+Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              domainId: z.string().uuid(),
+              reportId: z.string().uuid(),
+              wp: z.object({
+                title: z.string().max(300).optional(),
+                author: z.string().max(300).optional(),
+                datePublished: z.string().datetime({ offset: true }).optional(),
+                dateModified: z.string().datetime({ offset: true }).optional(),
+              }),
+            })
+            .openapi('JsonLdMergeRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The JSON-LD node',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                type: z.string().openapi({ example: 'BlogPosting' }),
+                node: z.record(z.string(), z.unknown()),
+                missing: z.array(z.string()),
+                changed: z.boolean(),
+                summary: z.array(z.string()),
+                notes: z.array(z.string()),
+              })
+              .openapi('JsonLdMergeResult'),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: planRequired402,
+    403: missingScope('report:read'),
+    404: notFound('Report not found'),
+    429: rateLimitedWithRetry(
+      'The user made 30 merge calls (all three kinds together) in the last hour.',
+    ),
+    500: commonErrorResponses[500],
+  },
+});
+
 const DomainSchema = z
   .object({
     id: z.string().uuid(),
@@ -1306,6 +1606,176 @@ registry.registerPath({
     401: commonErrorResponses[401],
     403: missingScope('domain:read'),
     429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/domains',
+  operationId: 'addDomain',
+  tags: ['Domains'],
+  summary: 'Add a site',
+  description:
+    'Adds a site to your account, or returns it if it is already there (200). The response carries `verificationToken`: put it in a `genready-site-verification` meta tag on the home page, then call `POST /api/v1/domains/{id}/verify`. Your plan limits how many sites you can add (402). Requires the `domain:write` scope, which keys do not carry unless you enable it. A key limited to one site can only add that site.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              hostname: z.string().min(1).max(253).openapi({ example: 'example.com' }),
+              displayName: z.string().max(120).optional(),
+            })
+            .openapi('AddDomainRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The site was already on your account',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z.object({ domain: DomainSchema.extend({ verificationToken: z.string() }) }),
+          ),
+        },
+      },
+    },
+    201: {
+      description: 'The site was added',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z.object({ domain: DomainSchema.extend({ verificationToken: z.string() }) }),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    402: {
+      description: 'Your plan has no free site slot',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('DOMAIN_LIMIT_REACHED', 'Your free plan has no free site slot.'),
+        },
+      },
+    },
+    403: missingScope('domain:write'),
+    404: notFound('Not found'),
+    409: {
+      description: 'The site is connected to another account',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'VERIFIED_ELSEWHERE',
+            'This site is connected to another GenReady account.',
+          ),
+        },
+      },
+    },
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/domains/{id}/verify',
+  operationId: 'verifyDomain',
+  tags: ['Domains'],
+  summary: 'Check the verification meta tag',
+  description:
+    'Fetches the home page and looks for the verification meta tag. `verified: false` is a normal answer; `detail` says what to fix. If the site is already verified, the answer is `verified: true` with `detail` "<hostname> is already verified." and no fetch is made. Limited to 10 checks per hour for each site. Requires the `domain:write` scope.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({ method: z.literal('meta') }).openapi('VerifyDomainRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The result of the check',
+      content: {
+        'application/json': {
+          schema: envelope(z.object({ verified: z.boolean(), detail: z.string() })),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: missingScope('domain:write'),
+    404: notFound('Domain not found'),
+    429: rateLimitedWithRetry('This site had 10 verification checks in the last hour.'),
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/domains/{id}/live-check',
+  operationId: 'liveCheckDomain',
+  tags: ['Domains'],
+  summary: 'Check that the site serves the file you applied',
+  description:
+    'Fetches `path` on the verified site and compares the response with `sha256`. The comparison is exact: it hashes the bytes the site sent, with no trimming or line-ending changes, so send the hash of the exact content you applied. Up to 3 redirects are followed, only over HTTPS to the same site or its `www`/apex twin (any other redirect counts as not live); `status` and `cache` describe the final response. `cache` carries the `Age` and `cf-cache-status` headers, so a stale CDN copy can be told from a file that was never applied. A site that cannot be reached answers 200 with `status: null` and `match: false`. The site must be verified (409 otherwise). Limited to 30 checks per hour for each site. Requires the `domain:read` scope.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({
+              path: z.string().max(2048).openapi({ example: '/llms.txt' }),
+              sha256: z.string().regex(/^[a-f0-9]{64}$/),
+            })
+            .openapi('LiveCheckRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'What the live site serves',
+      content: {
+        'application/json': {
+          schema: envelope(
+            z
+              .object({
+                status: z.number().int().nullable(),
+                match: z.boolean(),
+                cache: z.object({
+                  age: z.number().int().nullable(),
+                  cfCacheStatus: z.string().nullable(),
+                }),
+              })
+              .openapi('LiveCheckResult'),
+          ),
+        },
+      },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: missingScope('domain:read'),
+    404: notFound('Domain not found'),
+    409: {
+      description: 'The site is not verified',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('NOT_VERIFIED', 'Verify this site first.'),
+        },
+      },
+    },
+    429: rateLimitedWithRetry('This site had 30 live checks in the last hour.'),
     500: commonErrorResponses[500],
   },
 });

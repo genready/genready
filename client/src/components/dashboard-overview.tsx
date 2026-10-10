@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import { canAddSite } from '@/lib/add-domain-errors';
 import { useUsage } from '@/hooks/use-usage';
 import { useDomainsList } from '@/hooks/use-domains';
 import { analyzeUrl } from '@/lib/api';
 import { UrlInputForm } from '@/components/url-input-form';
 import { AddDomainModal } from '@/components/add-domain-modal';
 import { DomainUpgradePrompt } from '@/components/domain-upgrade-prompt';
+import { WordPressBadge, WordPressSubtitle } from '@/components/wordpress-site-label';
 import { getPlanLabel } from '@shared/plans';
 
 interface RecentReport {
@@ -57,7 +59,7 @@ export function DashboardOverview() {
 
   const domains = domainsData?.domains ?? [];
   const recent = recentData?.reports ?? [];
-  const canAddDomain = (usage?.plan ?? 'free') !== 'free';
+  const canAddDomain = canAddSite(usage?.plan, domainsData?.domains?.length ?? 0);
 
   function handleAddSiteClick() {
     if (!canAddDomain) {
@@ -169,7 +171,10 @@ export function DashboardOverview() {
                 className="group border border-slate-200 bg-white rounded-2xl p-4 hover:border-blue-300 hover:shadow-md transition-all"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <div className="text-sm font-semibold text-slate-900 truncate">{d.hostname}</div>
+                  <div className="text-sm font-semibold text-slate-900 truncate">
+                    {d.hostname}
+                    <WordPressBadge connectedVia={d.connectedVia} />
+                  </div>
                   <span
                     className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
                       d.verificationStatus === 'verified'
@@ -180,6 +185,11 @@ export function DashboardOverview() {
                     {d.verificationStatus === 'verified' ? 'Verified' : 'Unverified'}
                   </span>
                 </div>
+                <WordPressSubtitle
+                  connectedVia={d.connectedVia}
+                  pluginVersion={d.pluginVersion}
+                  lastSeenAt={d.lastSeenAt}
+                />
                 <div className="text-xs text-slate-500 group-hover:text-blue-600 transition-colors">
                   Open dashboard →
                 </div>
@@ -190,8 +200,8 @@ export function DashboardOverview() {
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">No domains registered</div>
             <div className="text-sm text-slate-500">
-              Add a domain to run full site analysis and get an AI readiness score for your entire
-              site.
+              Add your site to verify it. Pro and Agency can also run a full site analysis and get
+              an AI readiness score for the entire site.
             </div>
           </div>
         )}
@@ -248,7 +258,11 @@ export function DashboardOverview() {
         onClose={() => setAddOpen(false)}
         onAdded={handleDomainAdded}
       />
-      <DomainUpgradePrompt open={upgradePromptOpen} onOpenChange={setUpgradePromptOpen} />
+      <DomainUpgradePrompt
+        open={upgradePromptOpen}
+        onOpenChange={setUpgradePromptOpen}
+        plan={usage?.plan}
+      />
     </div>
   );
 }

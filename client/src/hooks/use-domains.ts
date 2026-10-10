@@ -3,10 +3,11 @@ import type { RescanIssue } from '@shared/rescan';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { domainsApi, siteAnalysesApi } from '../lib/api-domains';
 
-export function useDomainsList() {
+export function useDomainsList(enabled = true) {
   return useQuery({
     queryKey: ['domains'],
     queryFn: () => domainsApi.list(),
+    enabled,
   });
 }
 

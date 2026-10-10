@@ -18,10 +18,17 @@
  * these use `apiResponse` like their neighbours.
  */
 import { Router, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
-import { apiResponse, apiError } from '../utils/apiResponse';
-import { getDomain, listDomainsForUser } from '../services/domainService';
+import { apiResponse, apiError, apiRateLimited } from '../utils/apiResponse';
+import {
+  ensureDomainForUser,
+  getDomain,
+  listDomainsForUser,
+  normalizeHostname,
+  runVerification,
+} from '../services/domainService';
 import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
@@ -33,8 +40,15 @@ import {
 } from '../services/usageService';
 import { getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
-import { bindingAllowsDomainId, boundNotFound, resolveBinding } from '../middleware/domainBinding';
+import {
+  bindingAllowsDomainId,
+  bindingAllowsHost,
+  boundNotFound,
+  resolveBinding,
+} from '../middleware/domainBinding';
 import { z } from 'zod';
+import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
+import { liveCheck, safeSitePath, NOT_LIVE } from '../services/liveCheck';
 import { db } from '../db';
 import { siteAnalyses } from '@shared/schemas/domains';
 
@@ -43,11 +57,28 @@ const router = Router();
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * Runs ahead of a rate limiter keyed on the id, so a malformed id neither
+ * spends budget nor creates a store entry.
+ */
+function requireUuidParam(req: ApiKeyAuthenticatedRequest, res: Response, next: () => void) {
+  if (!UUID_REGEX.test(req.params.id)) {
+    return apiError(res, 400, 'INVALID_ID', 'Invalid domain ID format');
+  }
+  next();
+}
+
+/**
  * `domain:read` is deliberately absent from DEFAULT_SCOPES: site-wide data is
  * a wider grant than a single report, and existing keys must not gain it
  * silently. Owners opt in when they create the key.
  */
 const DOMAIN_READ = 'domain:read';
+
+/**
+ * Adding a site and proving it is yours change the account, so they are a
+ * separate grant from reading. Off by default; the WordPress plugin asks for it.
+ */
+const DOMAIN_WRITE = 'domain:write';
 
 /**
  * Starting a run spends credits, one per page, with nobody watching. That is a
@@ -94,6 +125,213 @@ router.get(
     } catch (error: any) {
       console.error('API v1 list domains error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to list domains');
+    }
+  },
+);
+
+// ── POST /domains ─────────────────────────────────────────────────────────
+
+const addDomainSchema = z.object({
+  hostname: z.string().min(1).max(253),
+  displayName: z.string().trim().max(120).optional(),
+});
+
+router.post(
+  '/domains',
+  requireScope(DOMAIN_WRITE),
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const parsed = addDomainSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return apiError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message || 'Invalid request body',
+      );
+    }
+    let host: string;
+    try {
+      host = normalizeHostname(parsed.data.hostname);
+    } catch {
+      return apiError(res, 400, 'VALIDATION_ERROR', 'That hostname is not valid.');
+    }
+    try {
+      // A one-site credential may only add its own hostname.
+      if (!bindingAllowsHost(await resolveBinding(req), host)) return boundNotFound(res);
+
+      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      const result = await ensureDomainForUser({
+        userId: req.user!.id,
+        plan,
+        hostname: host,
+        displayName: parsed.data.displayName ?? null,
+      });
+      if (!result.ok) {
+        if (result.reason === 'limit_reached') {
+          return apiError(
+            res,
+            402,
+            'DOMAIN_LIMIT_REACHED',
+            `Your ${result.plan} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
+            { plan: result.plan },
+          );
+        }
+        if (result.reason === 'verified_elsewhere') {
+          return apiError(
+            res,
+            409,
+            'VERIFIED_ELSEWHERE',
+            'This site is connected to another GenReady account.',
+          );
+        }
+        return apiError(res, 400, 'VALIDATION_ERROR', 'That hostname is not valid.');
+      }
+      // The token is the secret the owner puts on the site to prove control.
+      // Only the caller that just added the site gets it; listings never do.
+      return apiResponse(res, result.created ? 201 : 200, {
+        domain: {
+          ...publicDomain(result.domain),
+          verificationToken: result.domain.verificationToken,
+        },
+      });
+    } catch (error: any) {
+      console.error('API v1 add domain error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to add the site');
+    }
+  },
+);
+
+// ── POST /domains/:id/verify ──────────────────────────────────────────────
+
+/**
+ * Each check fetches the site's home page, so it is capped per user and
+ * domain. Keying on the id alone would let any key holder use up the budget of
+ * a domain id that is not theirs.
+ */
+const verifyLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) =>
+    `verify:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}:${req.params.id}`,
+  handler: (req, res) =>
+    apiRateLimited(req, res, 'Too many verification checks. Try again in an hour.', 3600),
+});
+
+router.post(
+  '/domains/:id/verify',
+  requireScope(DOMAIN_WRITE),
+  requireUuidParam,
+  verifyLimiter,
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const { id } = req.params;
+    const parsed = z.object({ method: z.literal('meta') }).safeParse(req.body ?? {});
+    if (!parsed.success) return apiError(res, 400, 'VALIDATION_ERROR', 'method must be "meta"');
+    try {
+      const binding = await resolveBinding(req);
+      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
+
+      const domain = await getDomain(id);
+      if (!domain || domain.userId !== req.user!.id) {
+        return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
+      }
+      // A verified site stays verified: a failed meta check (cached home page)
+      // must not unverify it or switch its method from dns.
+      if (domain.verificationStatus === 'verified') {
+        return apiResponse(res, 200, {
+          verified: true,
+          detail: `${domain.hostname} is already verified.`,
+        });
+      }
+      const result = await runVerification(domain, 'meta');
+      return apiResponse(res, 200, {
+        verified: result.status === 'verified',
+        detail: result.detail,
+      });
+    } catch (error: any) {
+      console.error('API v1 verify domain error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Verification failed. Try again.');
+    }
+  },
+);
+
+// ── POST /domains/:id/live-check ──────────────────────────────────────────
+
+/**
+ * Each check fetches a page from the site. Keyed on user and domain, like the
+ * verify limiter, and shared across processes through the database. It runs
+ * after the id and body checks, so malformed requests do not count.
+ */
+const liveLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new PgRateLimitStore('live'),
+  keyGenerator: (req) =>
+    `live:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}:${req.params.id}`,
+  handler: (req, res) =>
+    apiRateLimited(req, res, 'Too many live checks. Try again in an hour.', 3600),
+});
+
+const liveSchema = z.object({
+  path: z.string().max(2048),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+/** Validates the body and leaves the safe path on `res.locals`. */
+function validateLiveBody(req: ApiKeyAuthenticatedRequest, res: Response, next: () => void) {
+  const parsed = liveSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    return apiError(res, 400, 'VALIDATION_ERROR', 'path and sha256 are required');
+  }
+  const path = safeSitePath(parsed.data.path);
+  if (!path) return apiError(res, 400, 'VALIDATION_ERROR', 'path must stay on the site');
+  res.locals.livePath = path;
+  res.locals.liveSha256 = parsed.data.sha256;
+  next();
+}
+
+router.post(
+  '/domains/:id/live-check',
+  requireScope(DOMAIN_READ),
+  requireUuidParam,
+  validateLiveBody,
+  liveLimiter,
+  async (req: ApiKeyAuthenticatedRequest, res: Response) => {
+    const { id } = req.params;
+    try {
+      const binding = await resolveBinding(req);
+      // The route's own 404, word for word, so a bound credential cannot tell
+      // another site of the account from a missing one.
+      if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
+
+      const domain = await getDomain(id);
+      if (!domain || domain.userId !== req.user!.id) {
+        return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
+      }
+      if (domain.verificationStatus !== 'verified') {
+        return apiError(res, 409, 'NOT_VERIFIED', 'Verify this site first.');
+      }
+      try {
+        return apiResponse(
+          res,
+          200,
+          await liveCheck(
+            originOfHostname(domain.hostname),
+            res.locals.livePath,
+            res.locals.liveSha256,
+          ),
+        );
+      } catch {
+        // Unreachable, refused by the SSRF guard, or timed out: "not live".
+        // The error text stays out of the answer.
+        return apiResponse(res, 200, NOT_LIVE);
+      }
+    } catch (error: any) {
+      console.error('API v1 live check error:', error?.message || error);
+      return apiError(res, 500, 'INTERNAL_ERROR', 'Live check failed. Try again.');
     }
   },
 );

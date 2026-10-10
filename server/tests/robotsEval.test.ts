@@ -75,3 +75,74 @@ describe('line endings', () => {
     expect(splitRobotsLines('a\rb\r\nc\nd')).toEqual(['a', 'b', 'c', 'd']);
   });
 });
+
+/**
+ * The matcher keeps a list of positions instead of a boolean array per
+ * character (fix round 4 of the robots guard). This is the old matcher; the
+ * new one must agree with it on every input, astral and lone surrogates too.
+ */
+function oldRuleMatches(rulePath: string, path: string): boolean {
+  const anchored = rulePath.endsWith('$');
+  const pattern = anchored ? rulePath.slice(0, -1) : rulePath;
+  let reachable: boolean[] = new Array(path.length + 1).fill(false);
+  reachable[0] = true;
+  for (const ch of pattern) {
+    const next: boolean[] = new Array(path.length + 1).fill(false);
+    let any = false;
+    if (ch === '*') {
+      const first = reachable.indexOf(true);
+      for (let p = first; p <= path.length; p++) next[p] = true;
+      any = first !== -1;
+    } else {
+      for (let p = 0; p < path.length; p++) {
+        if (reachable[p] && path[p] === ch) {
+          next[p + 1] = true;
+          any = true;
+        }
+      }
+    }
+    if (!any) return false;
+    reachable = next;
+  }
+  return anchored ? reachable[path.length] : true;
+}
+
+describe('rule matching', () => {
+  it('agrees with the old matcher on 20,000 seeded random rules and paths', () => {
+    let seed = 0x9e3779b9;
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const alphabet = ['/', 'a', 'b', '*', '$', '中', '😀', '\uD83D', '\uDE00', '%', '?'];
+    const word = (max: number, chars: string[]) =>
+      Array.from(
+        { length: Math.floor(rand() * max) },
+        () => chars[Math.floor(rand() * chars.length)],
+      ).join('');
+    let checked = 0;
+    for (let i = 0; i < 20000; i++) {
+      const pattern = `/${word(8, alphabet)}`;
+      const path = `/${word(
+        10,
+        alphabet.filter((c) => c !== '*' && c !== '$'),
+      )}`;
+      const rules = parseRobots(`User-agent: *\nDisallow: ${pattern}\n`);
+      expect([pattern, path, isAllowed(rules, 'x', path)]).toEqual([
+        pattern,
+        path,
+        !oldRuleMatches(pattern, path),
+      ]);
+      checked++;
+    }
+    expect(checked).toBe(20000);
+  });
+
+  it('never matches a character outside the BMP, as before', () => {
+    const rules = parseRobots('User-agent: *\nDisallow: /😀\n');
+    expect(isAllowed(rules, 'x', '/😀')).toBe(true);
+    expect(oldRuleMatches('/😀', '/😀')).toBe(false);
+  });
+});

@@ -575,7 +575,7 @@ export function generateLlmsTxt(input: LlmsTxtInput): GeneratedArtifact {
 
 // ── JSON-LD ────────────────────────────────────────────────────────────────
 
-interface JsonLdInput {
+export interface JsonLdInput {
   type: string;
   url: string;
   /** Only values actually measured on the page. Anything absent becomes TODO. */
@@ -596,8 +596,12 @@ function escapeForScript(json: string): string {
   return json.replace(/<\/(script)/gi, '<\\/$1');
 }
 
-export function generateJsonLd(input: JsonLdInput): GeneratedArtifact {
-  const notes: string[] = [];
+/** The schema node and what is still TODO, before any HTML wrapper. */
+export function buildJsonLdNode(input: JsonLdInput): {
+  node: Record<string, unknown>;
+  missing: string[];
+  containsSiteText: boolean;
+} {
   const missing: string[] = [];
 
   const node: Record<string, unknown> = {
@@ -618,6 +622,12 @@ export function generateJsonLd(input: JsonLdInput): GeneratedArtifact {
     node[prop] = `TODO: ${prop}`;
     missing.push(prop);
   }
+  return { node, missing, containsSiteText };
+}
+
+export function generateJsonLd(input: JsonLdInput): GeneratedArtifact {
+  const notes: string[] = [];
+  const { node, missing, containsSiteText } = buildJsonLdNode(input);
 
   if (missing.length > 0) {
     notes.push(

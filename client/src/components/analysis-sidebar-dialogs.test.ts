@@ -16,7 +16,8 @@ describe('analysis sidebar dialogs', () => {
     ['mobile', mobile],
     ['desktop', desktop],
   ])('the %s sidebar mounts the upgrade prompt and the add-site modal', (_name, part) => {
-    expect(part).toContain('<DomainUpgradePrompt open={upgradePromptOpen}');
+    expect(part).toMatch(/<DomainUpgradePrompt\s+open=\{upgradePromptOpen\}/);
+    expect(part).toMatch(/<DomainUpgradePrompt[\s\S]*?plan=\{usage\?\.plan\}/);
     expect(part).toMatch(/<AddDomainModal[\s\S]*?onAdded=\{handleDomainAdded\}/);
   });
 });

@@ -77,37 +77,50 @@ export function parseRobots(content: string): RobotsRules {
   return { groups };
 }
 
+const STAR = 42; // '*'
+const isHighSurrogate = (c: number) => c >= 0xd800 && c <= 0xdbff;
+const isLowSurrogate = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+
+/** Reused buffer of reachable positions; matching is synchronous, so one is enough. */
+let positions = new Int32Array(256);
+
 /**
  * Does a robots.txt rule path match the start of `path`? `*` matches any
  * run of characters and a trailing `$` anchors the end, as Google reads them.
- * It tracks the set of reachable positions in `path`, so it is linear in
- * pattern length times path length. A regex built from the rule backtracks
- * exponentially on patterns such as `/*a*a*a*a*b`.
+ * It keeps the sorted list of reachable positions in `path` (Google's
+ * algorithm), so it is linear in pattern length times path length and
+ * allocates nothing per character. A regex built from the rule backtracks
+ * exponentially on patterns such as `/*a*a*a*a*b`. A pattern character
+ * outside the BMP (a surrogate pair) never equals one code unit of `path`,
+ * so it never matches.
  */
 function ruleMatches(rulePath: string, path: string): boolean {
   const anchored = rulePath.endsWith('$');
-  const pattern = anchored ? rulePath.slice(0, -1) : rulePath;
-  let reachable: boolean[] = new Array(path.length + 1).fill(false);
-  reachable[0] = true;
-  for (const ch of pattern) {
-    const next: boolean[] = new Array(path.length + 1).fill(false);
-    let any = false;
-    if (ch === '*') {
-      const first = reachable.indexOf(true);
-      for (let p = first; p <= path.length; p++) next[p] = true;
-      any = first !== -1;
-    } else {
-      for (let p = 0; p < path.length; p++) {
-        if (reachable[p] && path[p] === ch) {
-          next[p + 1] = true;
-          any = true;
-        }
-      }
+  const end = anchored ? rulePath.length - 1 : rulePath.length;
+  if (positions.length < path.length + 1) positions = new Int32Array(path.length + 1);
+  const reach = positions;
+  reach[0] = 0;
+  let count = 1;
+  for (let i = 0; i < end; i++) {
+    const ch = rulePath.charCodeAt(i);
+    if (ch === STAR) {
+      const first = reach[0];
+      count = path.length - first + 1;
+      for (let k = 0; k < count; k++) reach[k] = first + k;
+      continue;
     }
-    if (!any) return false;
-    reachable = next;
+    if (isHighSurrogate(ch) && i + 1 < end && isLowSurrogate(rulePath.charCodeAt(i + 1))) {
+      return false;
+    }
+    let next = 0;
+    for (let k = 0; k < count; k++) {
+      const p = reach[k];
+      if (p < path.length && path.charCodeAt(p) === ch) reach[next++] = p + 1;
+    }
+    if (next === 0) return false;
+    count = next;
   }
-  return anchored ? reachable[path.length] : true;
+  return anchored ? reach[count - 1] === path.length : true;
 }
 
 export function isAllowed(rules: RobotsRules, bot: string, path: string): boolean {

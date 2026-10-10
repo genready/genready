@@ -21,6 +21,12 @@ export function describeAddDomainError(
       if (!limit) {
         return { text: 'Full-site analysis is part of the Pro and Agency plans.', upgrade: true };
       }
+      if (plan === 'free') {
+        return {
+          text: `Your Free plan includes ${limit} site. Delete it to add another, or upgrade for more.`,
+          upgrade: true,
+        };
+      }
       // Agency is the top plan: there is nothing to upgrade to.
       if (plan === 'agency') {
         return {
@@ -57,4 +63,15 @@ export function describeAddDomainError(
         ? { text: 'Something went wrong adding this site. Try again in a moment.', upgrade: false }
         : { text: message, upgrade: false };
   }
+}
+
+/**
+ * May this account try to add another site? An unknown plan (usage still
+ * loading) counts as allowed: the server enforces the limit, and a wrong
+ * Free default would block Pro and Agency users.
+ */
+export function canAddSite(plan: string | null | undefined, siteCount: number): boolean {
+  if (!plan) return true;
+  const limit = getDomainLimits(plan).monitoredDomains;
+  return limit === null || siteCount < limit;
 }

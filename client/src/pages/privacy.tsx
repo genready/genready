@@ -194,6 +194,17 @@ export default function Privacy() {
               purposes.
             </p>
 
+            <h3>2.7 WordPress plugin</h3>
+            <p>
+              The GenReady WordPress plugin sends data to GenReady only when a site administrator
+              uses it. It sends the site address and the plugin and WordPress versions. When the
+              administrator asks for a fix, it also sends the current robots.txt or llms.txt, the
+              titles, addresses, and types of published pages and posts, or the title, author name
+              and dates of one post. If the administrator agrees, it sends their email address to
+              fill in the sign-in form. The plugin sets no cookies and sends no data about site
+              visitors.
+            </p>
+
             <h2>3. How we use your data</h2>
             <p>We use your personal data to:</p>
             <ul>

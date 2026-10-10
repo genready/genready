@@ -8,7 +8,7 @@ import {
   useSiteAnalysisIssues,
 } from '../hooks/use-domains';
 import { useAuth } from '@/hooks/use-auth';
-import { getSiteAnalysisPageCap, hasFeature } from '@shared/plans';
+import { getDomainLimits, getSiteAnalysisPageCap, hasFeature } from '@shared/plans';
 import { RankedPagesTable } from '../components/ranked-pages-table';
 import { DomainIssuesSection } from '../components/domain-issues-section';
 import { DomainFixFilesCard } from '../components/domain-fix-files-card';
@@ -52,6 +52,7 @@ export default function DomainDashboardPage() {
   const { user, isAdmin } = useAuth();
   const { toast } = useToast();
   const planCap = getSiteAnalysisPageCap(user?.plan);
+  const siteAnalysisIncluded = isAdmin || getDomainLimits(user?.plan).siteAnalysesPerMonth !== 0;
   const canExportPdf = isAdmin || hasFeature(user?.plan ?? null, 'report.pdfExport');
 
   const cachedLatest = domainData?.latestSiteAnalysis ?? null;
@@ -221,7 +222,24 @@ export default function DomainDashboardPage() {
         )}
 
         {/* No analysis yet - show a single prominent CTA. */}
-        {!latest && (
+        {!latest && !siteAnalysisIncluded && (
+          <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+            <div className="text-slate-700 font-medium mb-1">
+              Site analysis is included with Pro and Agency
+            </div>
+            <div className="text-sm text-slate-500 mb-4">
+              Your site is added. Free accounts can verify it. Upgrade to crawl the whole site and
+              get a score for each section.
+            </div>
+            <Link
+              href="~/pricing"
+              className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            >
+              See plans
+            </Link>
+          </div>
+        )}
+        {!latest && siteAnalysisIncluded && (
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">Start your first site analysis</div>
             <div className="text-sm text-slate-500 mb-4">

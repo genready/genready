@@ -65,6 +65,25 @@ describe('upgrade links inside the /dashboard nest', () => {
     expect(hrefs).toEqual(['/pricing']);
   });
 
+  it('words the prompt for the plan and drops the pricing link for Agency', () => {
+    const text = (plan?: string) =>
+      renderToString(
+        <Router ssrPath="/dashboard">
+          <DomainUpgradePrompt open onOpenChange={() => {}} plan={plan} />
+        </Router>,
+      );
+    expect(text('free')).toContain('Your Free plan includes 1 site.');
+    expect(text(undefined)).toContain('Your Free plan includes 1 site.');
+    const pro = text('pro');
+    expect(pro).toContain('Your Pro plan includes 3 sites.');
+    expect(hrefsOf(pro)).toEqual(['/pricing']);
+    const agency = text('agency');
+    expect(agency).toContain('Your Agency plan includes 10 sites.');
+    expect(agency).toContain('kris@genready.ai');
+    expect(agency).not.toContain('upgrade for more');
+    expect(hrefsOf(agency)).toEqual([]);
+  });
+
   // The sidebar also mounts the prompt on the top-level /report/:jobId route,
   // outside any nest; the `~` escape must still land on /pricing there.
   it('keeps the domain upgrade prompt on /pricing outside the nest', () => {
