@@ -5,6 +5,15 @@
  */
 export const AI_VIEW_MARKDOWN_LIMIT = 200_000;
 
+/** Cut at the limit without splitting a surrogate pair (a lone one breaks PHP json_decode). */
+function cutMarkdown(md: string): string {
+  if (md.length <= AI_VIEW_MARKDOWN_LIMIT) return md;
+  const last = md.charCodeAt(AI_VIEW_MARKDOWN_LIMIT - 1);
+  const end =
+    last >= 0xd800 && last <= 0xdbff ? AI_VIEW_MARKDOWN_LIMIT - 1 : AI_VIEW_MARKDOWN_LIMIT;
+  return md.slice(0, end);
+}
+
 export interface AiView {
   markdown: string | null;
   markdownTruncated: boolean;
@@ -36,7 +45,7 @@ export function buildAiView(
     }
   }
   return {
-    markdown: md === null ? null : md.slice(0, AI_VIEW_MARKDOWN_LIMIT),
+    markdown: md === null ? null : cutMarkdown(md),
     markdownTruncated: md !== null && md.length > AI_VIEW_MARKDOWN_LIMIT,
     screenshotUrl,
     jsGap: gap

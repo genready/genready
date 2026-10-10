@@ -17,6 +17,13 @@ describe('buildAiView', () => {
     expect(v.markdown!.length).toBe(200_000);
     expect(v.markdownTruncated).toBe(true);
   });
+  it('does not split a surrogate pair at the cut', () => {
+    const md = 'x'.repeat(199_999) + '😀' + 'tail';
+    const v = buildAiView({ markdownContent: md }, ORIGIN);
+    expect(v.markdown!.length).toBe(199_999);
+    expect(JSON.parse(JSON.stringify(v.markdown))).toBe(v.markdown);
+    expect(v.markdownTruncated).toBe(true);
+  });
   it('reads the JS gap', () => {
     const v = buildAiView(
       {

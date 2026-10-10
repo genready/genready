@@ -30,16 +30,20 @@ export function bodyParseErrorHandler(
   res.status(status).json({ message });
 }
 
-const MERGE_PATH = '/api/v1/artifacts/robots_txt/merge';
+// llms.txt merge allows a 500 KiB base plus 200 page items; JSON-LD merge stays small.
+const MERGE_PATHS = new Set([
+  '/api/v1/artifacts/robots_txt/merge',
+  '/api/v1/artifacts/llms_txt/merge',
+]);
 const defaultJson = express.json();
 // The WordPress plugin sends the whole robots.txt (up to 500 KB) to be merged.
 const mergeJson = express.json({ limit: '600kb' });
 
 /**
  * The app-wide JSON parser: the Polar webhook keeps its raw body, the robots
- * merge route gets a 600 KB limit, everything else the 100 KB default.
+ * and llms merge routes get a 600 KB limit, everything else the 100 KB default.
  */
 export function jsonBodyParser(req: Request, res: Response, next: NextFunction): void {
   if (req.path === '/api/polar/webhooks') return next();
-  (req.path === MERGE_PATH ? mergeJson : defaultJson)(req, res, next);
+  (MERGE_PATHS.has(req.path) ? mergeJson : defaultJson)(req, res, next);
 }
