@@ -81,6 +81,24 @@ function errorEnvelope(code: string, message: string) {
   });
 }
 
+/** A 429 that carries `Retry-After` and `details.retryAfterSeconds`. */
+function rateLimitedWithRetry(what: string) {
+  return {
+    description: `${what} Wait \`Retry-After\` seconds (also in \`error.details.retryAfterSeconds\`).`,
+    headers: {
+      'Retry-After': {
+        description: 'Seconds until the limit resets',
+        schema: { type: 'integer' as const, example: 1800 },
+      },
+    },
+    content: {
+      'application/json': {
+        schema: errorEnvelope('RATE_LIMITED', 'Too many requests. Try again later.'),
+      },
+    },
+  };
+}
+
 // -- Rate-limit headers (reusable) --
 const rateLimitHeaders = {
   'X-RateLimit-Limit': {
@@ -1308,7 +1326,7 @@ registry.registerPath({
   summary: 'Merge GenReady changes into the robots.txt a site serves now',
   description: `Send the \`robots.txt\` the site serves now. GenReady builds the fixed file with the same generator as \`getArtifact\`, checks that access for non-AI crawlers is unchanged in two parsers (\`robotsEval\`, \`robots-parser\`), and returns the new file, a unified diff and the checks. If a check fails, or the file is too large or complex to check, nothing is returned and the answer is \`422 UNSAFE_MERGE\`.
 
-Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
+Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -1402,7 +1420,9 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits
         },
       },
     },
-    429: commonErrorResponses[429],
+    429: rateLimitedWithRetry(
+      'The user made 30 merge calls (all three kinds together) in the last hour.',
+    ),
     500: commonErrorResponses[500],
   },
 });
@@ -1427,7 +1447,7 @@ registry.registerPath({
   summary: 'Build llms.txt from the pages and posts of a WordPress site',
   description: `Send the site name, tagline and page list that WordPress knows. GenReady builds \`llms.txt\` from them with the same generator as \`getArtifact\`. No site analysis is needed. Pages on another host and non-http(s) URLs are dropped. An empty tagline or an empty page list comes back as a TODO and is named in \`missing\`.
 
-Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
+Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -1487,7 +1507,9 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits
     402: planRequired402,
     403: missingScope('report:read'),
     404: notFound('Domain not found'),
-    429: commonErrorResponses[429],
+    429: rateLimitedWithRetry(
+      'The user made 30 merge calls (all three kinds together) in the last hour.',
+    ),
     500: commonErrorResponses[500],
   },
 });
@@ -1500,7 +1522,7 @@ registry.registerPath({
   summary: 'Build the JSON-LD node for one scanned page, filled with WordPress facts',
   description: `Returns the JSON-LD node as a JSON object, never as HTML. Values the scan measured win. WordPress facts fill only fields the scan did not measure and the schema type uses. Anything still unknown is a TODO named in \`missing\`.
 
-Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
+Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -1547,7 +1569,9 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits
     402: planRequired402,
     403: missingScope('report:read'),
     404: notFound('Report not found'),
-    429: commonErrorResponses[429],
+    429: rateLimitedWithRetry(
+      'The user made 30 merge calls (all three kinds together) in the last hour.',
+    ),
     500: commonErrorResponses[500],
   },
 });
@@ -1665,7 +1689,7 @@ registry.registerPath({
   tags: ['Domains'],
   summary: 'Check the verification meta tag',
   description:
-    'Fetches the home page and looks for the verification meta tag. `verified: false` is a normal answer; `detail` says what to fix. Limited to 10 checks per hour for each site. Requires the `domain:write` scope.',
+    'Fetches the home page and looks for the verification meta tag. `verified: false` is a normal answer; `detail` says what to fix. If the site is already verified, the answer is `verified: true` with `detail` "<hostname> is already verified." and no fetch is made. Limited to 10 checks per hour for each site. Requires the `domain:write` scope.',
   security: [{ [bearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
@@ -1690,7 +1714,7 @@ registry.registerPath({
     401: commonErrorResponses[401],
     403: missingScope('domain:write'),
     404: notFound('Domain not found'),
-    429: commonErrorResponses[429],
+    429: rateLimitedWithRetry('This site had 10 verification checks in the last hour.'),
     500: commonErrorResponses[500],
   },
 });
@@ -1751,7 +1775,7 @@ registry.registerPath({
         },
       },
     },
-    429: commonErrorResponses[429],
+    429: rateLimitedWithRetry('This site had 30 live checks in the last hour.'),
     500: commonErrorResponses[500],
   },
 });

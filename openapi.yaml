@@ -4169,8 +4169,9 @@ paths:
         nothing is returned and the answer is `422 UNSAFE_MERGE`.
 
 
-        Included with Pro and Agency (`report.fixArtifacts`). Does not use API
-        credits. Requires the `report:read` scope.
+        Included with Pro and Agency (`report.fixArtifacts`). Limited to 30
+        merge calls per user per hour, shared across robots.txt, llms.txt and
+        JSON-LD. Does not use API credits. Requires the `report:read` scope.
       security:
         - BearerApiKey: []
       requestBody:
@@ -4307,7 +4308,15 @@ paths:
                     message: GenReady stopped this change because it would change access for
                       Googlebot.
         '429':
-          description: Rate limit exceeded
+          description: The user made 30 merge calls (all three kinds together) in the last
+            hour. Wait `Retry-After` seconds (also in
+            `error.details.retryAfterSeconds`).
+          headers:
+            Retry-After:
+              description: Seconds until the limit resets
+              schema:
+                type: integer
+                example: 1800
           content:
             application/json:
               schema:
@@ -4319,7 +4328,13 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: RATE_LIMITED
+                    message: Too many requests. Try again later.
         '500':
           description: Internal server error
           content:
@@ -4348,8 +4363,9 @@ paths:
         is named in `missing`.
 
 
-        Included with Pro and Agency (`report.fixArtifacts`). Does not use API
-        credits. Requires the `report:read` scope.
+        Included with Pro and Agency (`report.fixArtifacts`). Limited to 30
+        merge calls per user per hour, shared across robots.txt, llms.txt and
+        JSON-LD. Does not use API credits. Requires the `report:read` scope.
       security:
         - BearerApiKey: []
       requestBody:
@@ -4464,7 +4480,15 @@ paths:
                     code: NOT_FOUND
                     message: Domain not found
         '429':
-          description: Rate limit exceeded
+          description: The user made 30 merge calls (all three kinds together) in the last
+            hour. Wait `Retry-After` seconds (also in
+            `error.details.retryAfterSeconds`).
+          headers:
+            Retry-After:
+              description: Seconds until the limit resets
+              schema:
+                type: integer
+                example: 1800
           content:
             application/json:
               schema:
@@ -4476,7 +4500,13 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: RATE_LIMITED
+                    message: Too many requests. Try again later.
         '500':
           description: Internal server error
           content:
@@ -4504,8 +4534,9 @@ paths:
         in `missing`.
 
 
-        Included with Pro and Agency (`report.fixArtifacts`). Does not use API
-        credits. Requires the `report:read` scope.
+        Included with Pro and Agency (`report.fixArtifacts`). Limited to 30
+        merge calls per user per hour, shared across robots.txt, llms.txt and
+        JSON-LD. Does not use API credits. Requires the `report:read` scope.
       security:
         - BearerApiKey: []
       requestBody:
@@ -4613,7 +4644,15 @@ paths:
                     code: NOT_FOUND
                     message: Report not found
         '429':
-          description: Rate limit exceeded
+          description: The user made 30 merge calls (all three kinds together) in the last
+            hour. Wait `Retry-After` seconds (also in
+            `error.details.retryAfterSeconds`).
+          headers:
+            Retry-After:
+              description: Seconds until the limit resets
+              schema:
+                type: integer
+                example: 1800
           content:
             application/json:
               schema:
@@ -4625,7 +4664,13 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: RATE_LIMITED
+                    message: Too many requests. Try again later.
         '500':
           description: Internal server error
           content:
@@ -4955,8 +5000,10 @@ paths:
         - Domains
       summary: Check the verification meta tag
       description: 'Fetches the home page and looks for the verification meta tag.
-        `verified: false` is a normal answer; `detail` says what to fix. Limited
-        to 10 checks per hour for each site. Requires the `domain:write` scope.'
+        `verified: false` is a normal answer; `detail` says what to fix. If the
+        site is already verified, the answer is `verified: true` with `detail`
+        "<hostname> is already verified." and no fetch is made. Limited to 10
+        checks per hour for each site. Requires the `domain:write` scope.'
       security:
         - BearerApiKey: []
       parameters:
@@ -5065,7 +5112,14 @@ paths:
                     code: NOT_FOUND
                     message: Domain not found
         '429':
-          description: Rate limit exceeded
+          description: This site had 10 verification checks in the last hour. Wait
+            `Retry-After` seconds (also in `error.details.retryAfterSeconds`).
+          headers:
+            Retry-After:
+              description: Seconds until the limit resets
+              schema:
+                type: integer
+                example: 1800
           content:
             application/json:
               schema:
@@ -5077,7 +5131,13 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: RATE_LIMITED
+                    message: Too many requests. Try again later.
         '500':
           description: Internal server error
           content:
@@ -5229,7 +5289,14 @@ paths:
                     code: NOT_VERIFIED
                     message: Verify this site first.
         '429':
-          description: Rate limit exceeded
+          description: This site had 30 live checks in the last hour. Wait `Retry-After`
+            seconds (also in `error.details.retryAfterSeconds`).
+          headers:
+            Retry-After:
+              description: Seconds until the limit resets
+              schema:
+                type: integer
+                example: 1800
           content:
             application/json:
               schema:
@@ -5241,7 +5308,13 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: RATE_LIMITED
+                    message: Too many requests. Try again later.
         '500':
           description: Internal server error
           content:
