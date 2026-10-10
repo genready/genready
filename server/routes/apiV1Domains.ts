@@ -21,7 +21,7 @@ import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
-import { apiResponse, apiError } from '../utils/apiResponse';
+import { apiResponse, apiError, apiRateLimited } from '../utils/apiResponse';
 import {
   ensureDomainForUser,
   getDomain,
@@ -215,8 +215,8 @@ const verifyLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) =>
     `verify:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}:${req.params.id}`,
-  handler: (_req, res) =>
-    apiError(res, 429, 'RATE_LIMITED', 'Too many verification checks. Try again in an hour.'),
+  handler: (req, res) =>
+    apiRateLimited(req, res, 'Too many verification checks. Try again in an hour.', 3600),
 });
 
 router.post(
@@ -226,7 +226,6 @@ router.post(
   verifyLimiter,
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     const { id } = req.params;
-    if (!UUID_REGEX.test(id)) return apiError(res, 400, 'INVALID_ID', 'Invalid domain ID format');
     const parsed = z.object({ method: z.literal('meta') }).safeParse(req.body ?? {});
     if (!parsed.success) return apiError(res, 400, 'VALIDATION_ERROR', 'method must be "meta"');
     try {
@@ -236,6 +235,14 @@ router.post(
       const domain = await getDomain(id);
       if (!domain || domain.userId !== req.user!.id) {
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
+      }
+      // A verified site stays verified: a failed meta check (cached home page)
+      // must not unverify it or switch its method from dns.
+      if (domain.verificationStatus === 'verified') {
+        return apiResponse(res, 200, {
+          verified: true,
+          detail: `${domain.hostname} is already verified.`,
+        });
       }
       const result = await runVerification(domain, 'meta');
       return apiResponse(res, 200, {
@@ -264,8 +271,8 @@ const liveLimiter = rateLimit({
   store: new PgRateLimitStore('live'),
   keyGenerator: (req) =>
     `live:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}:${req.params.id}`,
-  handler: (_req, res) =>
-    apiError(res, 429, 'RATE_LIMITED', 'Too many live checks. Try again in an hour.'),
+  handler: (req, res) =>
+    apiRateLimited(req, res, 'Too many live checks. Try again in an hour.', 3600),
 });
 
 const liveSchema = z.object({

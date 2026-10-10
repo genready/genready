@@ -754,6 +754,7 @@ describe('POST /api/v1/domains/:id/verify', () => {
     request(server).post(`/api/v1/domains/${id}/verify`).send(body);
 
   it('checks the meta tag and reports the result', async () => {
+    mockGetDomain.mockResolvedValue(domain({ verificationStatus: 'pending' }));
     mockRunVerification.mockResolvedValue({ status: 'failed', detail: 'purge your page cache' });
     const res = await verify(await app());
     expect(res.status).toBe(200);
@@ -764,7 +765,16 @@ describe('POST /api/v1/domains/:id/verify', () => {
     );
   });
 
+  it('does not re-check a site that is already verified', async () => {
+    mockRunVerification.mockResolvedValue({ status: 'failed', detail: 'cached page' });
+    const res = await verify(await app());
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ verified: true, detail: 'example.com is already verified.' });
+    expect(mockRunVerification).not.toHaveBeenCalled();
+  });
+
   it('reports a verified site', async () => {
+    mockGetDomain.mockResolvedValue(domain({ verificationStatus: 'pending' }));
     mockRunVerification.mockResolvedValue({ status: 'verified', detail: 'Meta tag found.' });
     const res = await verify(await app());
     expect(res.body.data).toEqual({ verified: true, detail: 'Meta tag found.' });
@@ -797,6 +807,7 @@ describe('POST /api/v1/domains/:id/verify', () => {
   });
 
   it('stops after 10 checks in an hour', async () => {
+    mockGetDomain.mockResolvedValue(domain({ id: D3, verificationStatus: 'pending' }));
     mockRunVerification.mockResolvedValue({ status: 'failed', detail: 'x' });
     const server = await app();
     for (let i = 0; i < 10; i++) {
@@ -806,6 +817,8 @@ describe('POST /api/v1/domains/:id/verify', () => {
     const res = await verify(server, D3);
     expect(res.status).toBe(429);
     expect(res.body.error.code).toBe('RATE_LIMITED');
+    expect(res.headers['retry-after']).toBe(String(res.body.error.details.retryAfterSeconds));
+    expect(res.body.error.details.retryAfterSeconds).toBeGreaterThan(0);
   });
 
   describe('with a one-site credential', () => {
@@ -965,6 +978,8 @@ describe('POST /api/v1/domains/:id/live-check', () => {
     const res = await live(server, L1);
     expect(res.status).toBe(429);
     expect(res.body.error.code).toBe('RATE_LIMITED');
+    expect(res.headers['retry-after']).toBe(String(res.body.error.details.retryAfterSeconds));
+    expect(res.body.error.details.retryAfterSeconds).toBeGreaterThan(0);
     // Another domain keeps its own budget.
     expect((await live(server, L2)).status).toBe(200);
   });

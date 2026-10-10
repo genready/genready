@@ -97,6 +97,25 @@ export function apiError(
 }
 
 /**
+ * A 429 with `Retry-After` and `details.retryAfterSeconds`, read from the
+ * express-rate-limit window (`req.rateLimit.resetTime`). Falls back to
+ * `fallbackSeconds` when the request has no limit info.
+ */
+export function apiRateLimited(
+  req: object,
+  res: Response,
+  message: string,
+  fallbackSeconds: number,
+): void {
+  const reset = (req as { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime;
+  const seconds = reset
+    ? Math.max(1, Math.ceil((reset.getTime() - Date.now()) / 1000))
+    : fallbackSeconds;
+  res.setHeader('Retry-After', String(seconds));
+  apiError(res, 429, 'RATE_LIMITED', message, { retryAfterSeconds: seconds });
+}
+
+/**
  * Map a ZodError to the envelope `details` shape — ALL issues, not just
  * the first, so clients can fix a bad request in one round-trip.
  */

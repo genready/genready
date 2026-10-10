@@ -15,6 +15,7 @@
  */
 import type { Assertion, Finding } from '@shared/findings/contract';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
+import { VERIFIER_USER_AGENT } from '../../utils/verifierUserAgent';
 import { readBoundedBody } from '../../utils/boundedBody';
 import { computeContentHash } from '../../workers/analysis/contentHash';
 import {
@@ -70,7 +71,7 @@ export interface VerifyOptions {
 const DEFAULT_MAX_RESOURCES = 20;
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-const USER_AGENT = 'GenReady-Verifier/1.0 (+https://genready.ai/docs/api)';
+const USER_AGENT = VERIFIER_USER_AGENT;
 
 /** Fetches through the SSRF-guarded, IP-pinned helper the analyzer uses. */
 export const defaultFetcher: ResourceFetcher = async (url) => {

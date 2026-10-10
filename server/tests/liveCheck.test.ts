@@ -39,6 +39,12 @@ describe('liveCheck', () => {
     expect(mockFetch.mock.calls[0][0]).toBe('https://example.com/llms.txt');
   });
 
+  it('sends the verifier User-Agent so WAFs do not block the request', async () => {
+    mockFetch.mockResolvedValue(new Response('hello', { status: 200 }));
+    await liveCheck('https://example.com', '/llms.txt', sha256('hello'));
+    expect(mockFetch.mock.calls[0][1].headers['User-Agent']).toMatch(/^GenReady-Verifier\/1\.0/);
+  });
+
   it('compares the exact bytes, with no normalisation', async () => {
     mockFetch.mockResolvedValue(new Response('hello\r\n', { status: 200 }));
     expect((await liveCheck('https://example.com', '/a', sha256('hello\n'))).match).toBe(false);

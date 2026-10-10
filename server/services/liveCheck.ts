@@ -8,6 +8,7 @@
  */
 import { createHash } from 'node:crypto';
 import { fetchSingleHop } from '../utils/fetchWithTimeout';
+import { VERIFIER_USER_AGENT } from '../utils/verifierUserAgent';
 
 const MAX_BYTES = 512_000;
 const TIMEOUT_MS = 10_000;
@@ -118,7 +119,7 @@ export async function liveCheck(
     if (remaining <= 0) throw new Error('Live check timeout');
     response = await fetchSingleHop(
       url.toString(),
-      { headers: { Accept: '*/*' } },
+      { headers: { 'User-Agent': VERIFIER_USER_AGENT, Accept: '*/*' } },
       remaining,
       hop === 0 ? 'initial' : 'redirect',
     );
