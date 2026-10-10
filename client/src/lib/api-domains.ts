@@ -15,6 +15,10 @@ export interface Domain {
   verificationToken: string;
   verifiedAt: string | null;
   createdAt: string;
+  /** 'wordpress' when the site was connected through the WordPress plugin. */
+  connectedVia?: string | null;
+  pluginVersion?: string | null;
+  lastSeenAt?: string | null;
   // Only on GET /api/domains: the latest completed site analysis, if any.
   latestScore?: number | null;
   lastAnalyzedAt?: string | null;

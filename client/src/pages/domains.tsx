@@ -6,6 +6,7 @@ import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainUpgradePrompt } from '../components/domain-upgrade-prompt';
 import { useUsage } from '@/hooks/use-usage';
+import { WordPressBadge, WordPressSubtitle } from '../components/wordpress-site-label';
 import type { Domain } from '../lib/api-domains';
 
 export default function DomainsPage() {
@@ -71,6 +72,7 @@ export default function DomainsPage() {
               <Link href={`/domains/${d.id}`} className="font-medium text-blue-700 hover:underline">
                 {d.hostname}
               </Link>
+              <WordPressBadge connectedVia={d.connectedVia} />
               <div className="text-sm text-gray-500 mt-0.5">
                 {d.verificationStatus === 'verified'
                   ? 'Verified'
@@ -78,6 +80,11 @@ export default function DomainsPage() {
                     ? 'Verification failed'
                     : 'Not verified'}
               </div>
+              <WordPressSubtitle
+                connectedVia={d.connectedVia}
+                pluginVersion={d.pluginVersion}
+                lastSeenAt={d.lastSeenAt}
+              />
             </div>
             {d.verificationStatus !== 'verified' && (
               <button
