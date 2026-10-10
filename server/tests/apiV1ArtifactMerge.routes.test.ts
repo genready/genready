@@ -11,7 +11,9 @@ const {
   real,
   apiUser,
   credential,
+  stores,
 } = vi.hoisted(() => ({
+  stores: [] as Array<{ hits: Map<string, number> }>,
   real: {} as { generate: (...a: any[]) => any; guard: (...a: any[]) => any },
   mockGetReport: vi.fn(),
   mockGetDomain: vi.fn(),
@@ -23,6 +25,30 @@ const {
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
+// The real store needs a database; this one counts in memory per key.
+vi.mock('../middleware/pgRateLimitStore', () => ({
+  PgRateLimitStore: class {
+    hits = new Map<string, number>();
+    windowMs = 0;
+    constructor() {
+      stores.push(this);
+    }
+    init(o: { windowMs: number }) {
+      this.windowMs = o.windowMs;
+    }
+    async increment(key: string) {
+      const n = (this.hits.get(key) ?? 0) + 1;
+      this.hits.set(key, n);
+      return { totalHits: n, resetTime: new Date(Date.now() + this.windowMs) };
+    }
+    async decrement(key: string) {
+      this.hits.set(key, Math.max((this.hits.get(key) ?? 0) - 1, 0));
+    }
+    async resetKey(key: string) {
+      this.hits.delete(key);
+    }
+  },
+}));
 vi.mock('../services/domainService', async () => {
   const actual = await vi.importActual<typeof import('../services/domainService')>(
     '../services/domainService',
@@ -84,6 +110,7 @@ const body = (content = BASE, extra: object = {}) => ({
   base: { mode: 'virtual', content },
   ...extra,
 });
+beforeEach(() => stores.forEach((st) => st.hits.clear()));
 const strip = (b: any) => {
   const c = JSON.parse(JSON.stringify(b));
   delete c.meta;
@@ -344,6 +371,15 @@ describe('POST /artifacts/llms_txt/merge', () => {
     expect(res.body.data.missing).toEqual(['pages']);
   });
 
+  it('uses WordPress wording when there are no pages', async () => {
+    const res = await llms({ ...site, pages: [] });
+    const wording =
+      'No published pages or posts were found. Publish a page, or add the pages you want AI agents to read first.';
+    expect(res.body.data.notes).toEqual([wording]);
+    expect(res.body.data.summary).toEqual([wording]);
+    expect(JSON.stringify(res.body.data)).not.toContain('site analysis');
+  });
+
   it('drops pages from another host and non-http URLs', async () => {
     const res = await llms({
       ...site,
@@ -522,5 +558,52 @@ describe('POST /artifacts/jsonld/merge', () => {
     apiUser.plan = 'free';
     expect((await merge()).status).toBe(402);
     expect(mockGetReport).not.toHaveBeenCalled();
+  });
+});
+
+describe('merge rate limit', () => {
+  const llmsBody = {
+    domainId: D1,
+    base: { mode: 'virtual', content: null },
+    site: { name: 'Example', tagline: 'x', pages: [] },
+  };
+  const llmsPost = () => request(app()).post('/artifacts/llms_txt/merge').send(llmsBody);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    apiUser.plan = 'pro';
+    credential.domainId = null;
+    mockGetDomain.mockImplementation(async (id: string) =>
+      id === D1 ? { id, userId: 'user-1', hostname: 'example.com' } : undefined,
+    );
+    mockFetchRobots.mockResolvedValue({ kind: 'ok', body: BASE });
+    mockGenerate.mockImplementation(real.generate);
+    mockGuard.mockImplementation(real.guard);
+  });
+
+  it('answers 429 with Retry-After on the 31st call, shared across the three kinds', async () => {
+    for (let i = 0; i < 10; i++) expect((await post(body())).status).toBe(200);
+    for (let i = 0; i < 20; i++) expect((await llmsPost()).status).toBe(200);
+    const res = await post(body());
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect(res.body.error.details.retryAfterSeconds).toBe(Number(res.headers['retry-after']));
+    expect((await llmsPost()).status).toBe(429);
+    const jsonld = await request(app())
+      .post('/artifacts/jsonld/merge')
+      .send({ domainId: D1, reportId: D2, wp: {} });
+    expect(jsonld.status).toBe(429);
+  });
+
+  it('does not spend budget on a Free call or a malformed call', async () => {
+    apiUser.plan = 'free';
+    for (let i = 0; i < 40; i++) expect((await llmsPost()).status).toBe(402);
+    apiUser.plan = 'pro';
+    for (let i = 0; i < 40; i++) {
+      expect((await request(app()).post('/artifacts/llms_txt/merge').send({})).status).toBe(400);
+    }
+    for (let i = 0; i < 30; i++) expect((await llmsPost()).status).toBe(200);
+    expect((await llmsPost()).status).toBe(429);
   });
 });

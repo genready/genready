@@ -16,7 +16,9 @@ import {
   hostOf,
   resolveBinding,
 } from '../middleware/domainBinding';
-import { apiResponse, apiError } from '../utils/apiResponse';
+import rateLimit from 'express-rate-limit';
+import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
+import { apiResponse, apiError, apiRateLimited } from '../utils/apiResponse';
 import { storage } from '../storage';
 import { getDomain, normalizeHostname } from '../services/domainService';
 import { resolveEffectivePlan } from '../services/usageService';
@@ -74,6 +76,32 @@ export async function loadOwnedDomain(
   return domain;
 }
 
+/**
+ * The three merge routes share one budget per user: the robots guard alone can
+ * hold the single process for about half a second. Shared across processes
+ * through the database. It is spent only after validation, the plan check and
+ * the ownership check, so Free and malformed calls cost nothing.
+ */
+export const MERGE_LIMIT_PER_HOUR = 30;
+const mergeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: MERGE_LIMIT_PER_HOUR,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: new PgRateLimitStore('merge'),
+  keyGenerator: (req) => `merge:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}`,
+  handler: (req, res) =>
+    apiRateLimited(req, res, 'Too many file merges. Try again in an hour.', 3600),
+});
+
+/** Spend one unit of the user's merge budget; false means a 429 was sent. */
+function spendMergeBudget(req: ApiKeyAuthenticatedRequest, res: Response): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    mergeLimiter(req, res, (err?: unknown) => (err ? reject(err) : resolve(true)));
+    res.once('finish', () => resolve(false));
+  });
+}
+
 const robotsSchema = z.object({
   domainId: z.string().uuid(),
   base: z.object({ mode: z.enum(['virtual', 'file']), content: baseContent }),
@@ -115,6 +143,7 @@ router.post(
     try {
       const domain = await loadOwnedDomain(req, res, parsed.data.domainId);
       if (!domain) return;
+      if (!(await spendMergeBudget(req, res))) return;
       const origin = new URL(`https://${domain.hostname}`).origin;
       const base = parsed.data.base.content;
       if (base.length > MAX_FILE_CHARS) {
@@ -210,6 +239,9 @@ function isHttpUrl(url: string): boolean {
   }
 }
 
+const NO_PAGES_NOTE =
+  'No published pages or posts were found. Publish a page, or add the pages you want AI agents to read first.';
+
 router.post(
   '/artifacts/llms_txt/merge',
   requireScope('report:read'),
@@ -226,6 +258,7 @@ router.post(
     try {
       const domain = await loadOwnedDomain(req, res, parsed.data.domainId);
       if (!domain) return;
+      if (!(await spendMergeBudget(req, res))) return;
       const host = normalizeHostname(domain.hostname);
       const { site, base } = parsed.data;
       // Only http(s) pages on the site's own host are listed.
@@ -246,14 +279,17 @@ router.post(
         summary: site.tagline ? escapeMd(site.tagline) : null,
         sections,
       });
+      // The generic text points at a site analysis, which Free plugin users cannot run.
+      const notes = sections.length === 0 ? [NO_PAGES_NOTE] : artifact.notes;
+      const summaryLines = sections.length === 0 ? [NO_PAGES_NOTE] : artifact.summary;
       const missing = [...(site.tagline ? [] : ['summary']), ...(sections.length ? [] : ['pages'])];
       const before = base.content ?? '';
       return apiResponse(res, 200, {
         content: artifact.content,
         changed: normalizeText(artifact.content) !== normalizeText(before),
         diff: unifiedDiff(before, artifact.content, 'llms.txt'),
-        summary: artifact.summary,
-        notes: artifact.notes,
+        summary: summaryLines,
+        notes,
         needsHumanInput: artifact.needsHumanInput,
         missing,
       });
@@ -291,6 +327,7 @@ router.post(
     try {
       const domain = await loadOwnedDomain(req, res, parsed.data.domainId);
       if (!domain) return;
+      if (!(await spendMergeBudget(req, res))) return;
       const report = await storage.getAnalysisReport(parsed.data.reportId, {
         userId: req.user!.id,
         role: req.user!.role,
