@@ -313,13 +313,28 @@ describe('POST /artifacts/robots_txt/merge', () => {
 
 const R1 = '33333333-3333-3333-3333-333333333333';
 
-function reportRow(o: { url?: string; pageType?: string; h1?: string; userId?: string } = {}) {
+function reportRow(
+  o: {
+    url?: string;
+    pageType?: string;
+    h1?: string;
+    userId?: string;
+    schemaTypes?: string[];
+    missingProps?: string[];
+  } = {},
+) {
   return {
     id: R1,
     userId: o.userId ?? 'user-1',
     url: o.url ?? 'https://example.com/fix-a-tap/',
     deterministicData: {
-      enhanced_schema_analysis: { likelyPageType: o.pageType ?? 'BlogPosting' },
+      enhanced_schema_analysis: {
+        likelyPageType: o.pageType ?? 'BlogPosting',
+        ...(o.missingProps
+          ? { richResultEligibility: { missingForEligibility: o.missingProps } }
+          : {}),
+      },
+      ...(o.schemaTypes ? { schema_analysis: { schema_types_found: o.schemaTypes } } : {}),
       structural_signals: {
         heading_details: o.h1 ? [{ level: 1, text: o.h1 }] : [],
       },
@@ -523,6 +538,29 @@ describe('POST /artifacts/jsonld/merge', () => {
     expect(res.body.data.node.author).toBe('Ana');
     expect(res.body.data.node.datePublished).toBe('2026-09-01T10:00:00Z');
     expect(JSON.stringify(res.body)).not.toContain('<script');
+  });
+
+  it('says which markup the page already has', async () => {
+    mockGetReport.mockResolvedValue(
+      reportRow({
+        pageType: 'Article',
+        schemaTypes: ['Article', 'BreadcrumbList'],
+        missingProps: ['image'],
+      }),
+    );
+    const res = await merge(wpFull);
+    expect(res.status).toBe(200);
+    expect(res.body.data.existing.types).toContain('Article');
+    expect(res.body.data.existing).toEqual({
+      types: ['Article', 'BreadcrumbList'],
+      missingProps: ['image'],
+    });
+  });
+
+  it('answers existing null when the report has no structured-data measurement', async () => {
+    const res = await merge(wpFull);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveProperty('existing', null);
   });
 
   it('keeps a measured value over the WordPress one', async () => {

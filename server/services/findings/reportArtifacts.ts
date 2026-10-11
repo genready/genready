@@ -294,14 +294,22 @@ function isoDate(value: unknown): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
-function existingSchema(report: any): { types: string[]; missingProps: string[] } {
+/**
+ * The structured data the scan found on the page, or undefined when the
+ * report has no structured-data measurement. The schema analyzer stores the
+ * types as schema_analysis.schema_types_found; detected_types is an older
+ * shape some stored reports may still carry.
+ */
+function existingSchema(report: any): { types: string[]; missingProps: string[] } | undefined {
   const det = report?.deterministicData;
-  const rawTypes = det?.schema_analysis?.detected_types;
-  const types = Array.isArray(rawTypes)
-    ? rawTypes
-        .map((s: any) => (typeof s === 'string' ? s : s?.type))
-        .filter((t: unknown): t is string => typeof t === 'string')
-    : [];
+  const schema = det?.schema_analysis;
+  const rawTypes = Array.isArray(schema?.schema_types_found)
+    ? schema.schema_types_found
+    : schema?.detected_types;
+  if (!Array.isArray(rawTypes)) return undefined;
+  const types = rawTypes
+    .map((s: any) => (typeof s === 'string' ? s : s?.type))
+    .filter((t: unknown): t is string => typeof t === 'string');
   const rawMissing = det?.enhanced_schema_analysis?.richResultEligibility?.missingForEligibility;
   const missingProps = Array.isArray(rawMissing)
     ? rawMissing.filter((m: unknown): m is string => typeof m === 'string')

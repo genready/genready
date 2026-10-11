@@ -369,6 +369,10 @@ router.post(
         changed: artifact.changed,
         summary: artifact.summary,
         notes: artifact.notes,
+        // What the scan found on the page. The plugin prints no script of its
+        // own when the target type is already there, and refuses to apply
+        // when this is null (the report has no structured-data measurement).
+        existing: input.existing ?? null,
       });
     } catch (error: any) {
       console.error('API v1 JSON-LD merge error:', error?.message || error);

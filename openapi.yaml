@@ -1674,6 +1674,29 @@ components:
           type: array
           items:
             type: string
+        existing:
+          type:
+            - object
+            - 'null'
+          properties:
+            types:
+              type: array
+              items:
+                type: string
+              example:
+                - Article
+                - BreadcrumbList
+            missingProps:
+              type: array
+              items:
+                type: string
+              example:
+                - image
+          required:
+            - types
+            - missingProps
+          description: What the scan found on the page, or null when the report has no
+            structured-data measurement.
       required:
         - type
         - node
@@ -1681,6 +1704,7 @@ components:
         - changed
         - summary
         - notes
+        - existing
     JsonLdMergeRequest:
       type: object
       properties:
@@ -4532,6 +4556,14 @@ paths:
         scan measured win. WordPress facts fill only fields the scan did not
         measure and the schema type uses. Anything still unknown is a TODO named
         in `missing`.
+
+
+        `existing` says what structured data the scan found on the page: the
+        schema types present and the properties still missing for rich-result
+        eligibility. It is `null` when the report has no structured-data
+        measurement. A client should not add its own block when `type` is
+        already in `existing.types`, and should not apply the node when
+        `existing` is `null`.
 
 
         Included with Pro and Agency (`report.fixArtifacts`). Limited to 30

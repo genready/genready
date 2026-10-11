@@ -84,6 +84,16 @@ describe('OpenAPI document', () => {
     }
   });
 
+  it('documents the existing markup answer on the JSON-LD merge', () => {
+    const schemas = (doc as { components?: { schemas?: Record<string, any> } }).components?.schemas;
+    const existing = schemas?.JsonLdMergeResult?.properties?.existing;
+    expect(existing).toBeDefined();
+    expect(existing.type).toEqual(['object', 'null']);
+    expect(existing.properties.types.type).toBe('array');
+    expect(existing.properties.missingProps.type).toBe('array');
+    expect(schemas?.JsonLdMergeResult?.required).toContain('existing');
+  });
+
   it('matches the committed openapi.yaml', () => {
     const committed = YAML.parse(fs.readFileSync(path.join(ROOT, 'openapi.yaml'), 'utf8'));
     expect(committed).toEqual(JSON.parse(JSON.stringify(doc)));
