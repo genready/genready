@@ -51,6 +51,9 @@ vi.mock('../middleware/csrf', () => ({
 }));
 
 import oauthRouter from '../routes/oauth';
+import { WORDPRESS_SCOPES } from '../services/oauth/wordpressClient';
+import { SCOPE_CONSENT_TEXT } from '@shared/oauthScopes';
+import { escapeHtml } from '../utils/sanitization';
 
 const CLIENT_ID = 'https://app.example.com/client.json';
 const REDIRECT = 'https://app.example.com/callback';
@@ -347,6 +350,23 @@ describe('WordPress clients', () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('Connect example.com to GenReady');
     expect(res.text).toContain('name="clientName"');
+  });
+
+  it('lists every WordPress scope in plain text on the consent screen', async () => {
+    signedIn();
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    expect(res.status).toBe(200);
+    for (const scope of WORDPRESS_SCOPES) {
+      const text = SCOPE_CONSENT_TEXT[scope];
+      expect(text, scope).toBeTruthy();
+      expect(res.text).toContain(escapeHtml(text));
+    }
+    expect(SCOPE_CONSENT_TEXT.analyze).toMatch(/credit.*your plan/i);
+    expect(SCOPE_CONSENT_TEXT['domain:write']).toMatch(/adds? this site to your account/i);
   });
 
   it('never shows the client_name from the document on the WordPress screen', async () => {

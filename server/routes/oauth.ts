@@ -233,6 +233,17 @@ const BUTTON_APPROVE =
 const BUTTON_CANCEL =
   'background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer';
 
+/** One list item per scope: its id and the plain text a person reads. */
+function scopeRows(scopes: readonly string[]): string {
+  return scopes
+    .map(
+      (scope) =>
+        `<li style="margin:0 0 .75rem"><strong style="font-family:ui-monospace,monospace;font-size:.8rem">${escapeHtml(scope)}</strong><br>` +
+        `<span style="color:#475569">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}</span></li>`,
+    )
+    .join('');
+}
+
 function consentPage(params: {
   client: ClientMetadata;
   scopes: string[];
@@ -240,13 +251,7 @@ function consentPage(params: {
   userEmail: string;
   csrfToken: string;
 }): string {
-  const rows = params.scopes
-    .map(
-      (scope) =>
-        `<li style="margin:0 0 .75rem"><strong style="font-family:ui-monospace,monospace;font-size:.8rem">${escapeHtml(scope)}</strong><br>` +
-        `<span style="color:#475569">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}</span></li>`,
-    )
-    .join('');
+  const rows = scopeRows(params.scopes);
 
   // The client's name and id come from a document it hosts, so both are
   // escaped and neither is made clickable.
@@ -299,6 +304,8 @@ function wordpressConsentPage(params: {
     `<p style="color:#475569">Signed in as ${escapeHtml(params.userEmail)}. ` +
     `<a href="${escapeHtml(switchAccount)}" style="color:#1d4ed8">Use another account</a></p>` +
     `<p style="color:#475569;line-height:1.6">This lets the GenReady plugin on this site read its score and add the fixes you approve. It cannot see your other sites.</p>` +
+    `<p style="color:#475569;line-height:1.6">The plugin may:</p>` +
+    `<ul style="line-height:1.5;padding-left:1.1rem">${scopeRows(WORDPRESS_SCOPES)}</ul>` +
     `<form method="post" action="/oauth/authorize" style="margin-top:1.5rem">` +
     `<label style="display:block;color:#475569;margin-bottom:1.5rem">Client name (optional)<br>` +
     `<input name="clientName" maxlength="120" style="margin-top:.35rem;width:100%;box-sizing:border-box;padding:.5rem .6rem;border:1px solid #cbd5e1;border-radius:.4rem;font-size:.95rem"></label>` +

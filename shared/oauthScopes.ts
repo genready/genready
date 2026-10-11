@@ -40,7 +40,7 @@ export const ADVERTISED_SCOPES: string[] = [...DEFAULT_OAUTH_SCOPES];
 
 /** One line per scope, shown on the consent screen. Written for a person. */
 export const SCOPE_CONSENT_TEXT: Record<string, string> = {
-  analyze: 'Scan a page for AI readiness. Each scan uses one credit.',
+  analyze: 'Scan a page for AI readiness. Each scan uses one scan credit from your plan.',
   'report:read': 'Read reports it has generated, including the fix checklist.',
   'report:list': 'List the reports on your account.',
   'usage:read': 'See your plan and how many credits are left.',
