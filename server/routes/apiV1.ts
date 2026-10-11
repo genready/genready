@@ -395,15 +395,15 @@ router.get(
         role: req.user!.role,
       });
 
-      if (!report) {
+      // Reports are readable by link, so the RLS-scoped read above can return
+      // another user's report. Ownership is checked here, and someone else's
+      // report answers exactly like a missing one.
+      if (!report || (req.user!.role !== 'admin' && report.userId !== req.user!.id)) {
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');
       }
       if (!bindingAllowsHost(await resolveBinding(req), hostOf(report.url))) {
         return boundNotFound(res, 'Report not found');
       }
-
-      // Ownership is enforced by RLS via userContext above.
-      // If the report doesn't belong to this user, it won't be returned.
 
       const finalScores = report.finalScores as any;
       const scope = finalScores?.apiScope || 'full';

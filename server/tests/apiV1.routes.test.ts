@@ -45,7 +45,7 @@ const {
   mockSendTest: vi.fn(),
   mockIsApiCreditOverLimit: vi.fn(),
   /** `domainId` set means a one-site credential. */
-  credential: { domainId: null as string | null, plan: 'pro' },
+  credential: { domainId: null as string | null, plan: 'pro', role: 'user' },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -103,7 +103,7 @@ vi.mock('../routes/apiV1Artifacts', async () => ({ default: (await import('expre
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (_req: any, _res: any, next: any) => next(),
   apiKeyAuth: (req: any, _res: any, next: any) => {
-    req.user = { id: 'user-1', role: 'user', plan: credential.plan };
+    req.user = { id: 'user-1', role: credential.role, plan: credential.plan };
     req.apiKey = { id: 'key-1', userId: 'user-1', scopes: [], domainId: credential.domainId };
     next();
   },
@@ -134,6 +134,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   credential.domainId = null;
   credential.plan = 'pro';
+  credential.role = 'user';
   mockGetDomain.mockResolvedValue({
     id: DOMAIN_ID,
     userId: 'user-1',
@@ -268,6 +269,54 @@ describe('GET /api/v1/reports/:id/status', () => {
     const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}/status`);
 
     expect(res.status).toBe(200);
+  });
+
+  // Reports are readable by link, so the RLS-scoped read can return another
+  // user's report. The route must refuse it itself.
+  describe('ownership', () => {
+    const status = async () => request(await app()).get(`/api/v1/reports/${REPORT_ID}/status`);
+    const sameAnswer = (res: { status: number; body: any }) => ({
+      status: res.status,
+      body: { ...res.body, meta: undefined },
+    });
+
+    it("answers another user's report exactly like a missing one", async () => {
+      mockGetReportStatus.mockResolvedValue(undefined);
+      const missing = await status();
+      mockGetReportStatus.mockResolvedValue(
+        report('https://example.com/', { userId: 'someone-else' }),
+      );
+      const foreign = await status();
+
+      expect(foreign.status).toBe(404);
+      expect(foreign.body.error).toEqual({ code: 'NOT_FOUND', message: 'Report not found' });
+      expect(sameAnswer(foreign)).toEqual(sameAnswer(missing));
+      expect(JSON.stringify(foreign.body)).not.toContain('example.com');
+    });
+
+    it('shows the status of your own report', async () => {
+      mockGetReportStatus.mockResolvedValue(report('https://example.com/'));
+
+      const res = await status();
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.reportId).toBe(REPORT_ID);
+    });
+
+    it("lets an admin see another user's report", async () => {
+      credential.role = 'admin';
+      mockGetReportStatus.mockResolvedValue(
+        report('https://example.com/', { userId: 'someone-else' }),
+      );
+
+      expect((await status()).status).toBe(200);
+    });
+
+    it('refuses an unowned report (no userId) to a non-admin', async () => {
+      mockGetReportStatus.mockResolvedValue(report('https://example.com/', { userId: null }));
+
+      expect((await status()).status).toBe(404);
+    });
   });
 });
 
