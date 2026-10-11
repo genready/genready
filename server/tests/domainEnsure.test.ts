@@ -75,38 +75,60 @@ describe('ensureDomainForUser', () => {
     ]);
   });
 
-  it('renames an existing row when the plugin connects with a name', async () => {
-    h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com', displayName: 'Old' }]];
+  it('sets the white-label client name when the plugin connects with one', async () => {
+    h.state.selectQueue = [
+      [{ id: 'd1', hostname: 'example.com', displayName: 'Old', clientName: null }],
+    ];
     const r = await ensureDomainForUser({
       userId: 'u1',
       plan: 'free',
       hostname: 'example.com',
-      displayName: 'Client A',
+      clientName: '  Client A  ',
       connectedVia: 'wordpress',
       pluginVersion: '1.2.3',
     });
-    expect(r).toMatchObject({ ok: true, created: false, domain: { displayName: 'Client A' } });
-    // One update carries both the WordPress label and the name.
+    expect(r).toMatchObject({
+      ok: true,
+      created: false,
+      domain: { displayName: 'Old', clientName: 'Client A' },
+    });
+    // One update carries both the WordPress label and the client name.
     expect(h.state.updates).toEqual([
       expect.objectContaining({
         connectedVia: 'wordpress',
         pluginVersion: '1.2.3',
-        displayName: 'Client A',
+        clientName: 'Client A',
       }),
     ]);
+    expect(h.state.updates[0]).not.toHaveProperty('displayName');
   });
 
-  it('keeps the existing name when the plugin connects with an empty one', async () => {
-    h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com', displayName: 'Old' }]];
+  it('caps the client name at 120 characters', async () => {
+    h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com', clientName: null }]];
+    await ensureDomainForUser({
+      userId: 'u1',
+      plan: 'free',
+      hostname: 'example.com',
+      clientName: 'x'.repeat(200),
+      connectedVia: 'wordpress',
+    });
+    expect((h.state.updates[0] as { clientName: string }).clientName).toHaveLength(120);
+  });
+
+  it('never clears an existing client name with an empty field', async () => {
+    h.state.selectQueue = [
+      [{ id: 'd1', hostname: 'example.com', displayName: 'Old', clientName: 'Kept' }],
+    ];
     const r = await ensureDomainForUser({
       userId: 'u1',
       plan: 'free',
       hostname: 'example.com',
-      displayName: '   ',
+      clientName: '   ',
       connectedVia: 'wordpress',
     });
-    expect(r).toMatchObject({ ok: true, domain: { displayName: 'Old' } });
+    expect(r).toMatchObject({ ok: true, domain: { displayName: 'Old', clientName: 'Kept' } });
     expect(h.state.updates).toHaveLength(1);
+    expect(h.state.updates[0]).not.toHaveProperty('clientName');
     expect(h.state.updates[0]).not.toHaveProperty('displayName');
   });
 
@@ -149,13 +171,19 @@ describe('ensureDomainForUser', () => {
       userId: 'u1',
       plan: 'pro',
       hostname: 'c.com',
-      displayName: 'Client C',
+      clientName: 'Client C',
       connectedVia: 'wordpress',
       pluginVersion: '1.0.0',
     });
     expect(r).toMatchObject({ ok: true, created: true, domain: { id: 'd2' } });
+    // The client name is the white-label PDF name; the display name stays the hostname.
     expect(h.state.inserted).toEqual([
-      expect.objectContaining({ userId: 'u1', hostname: 'c.com', displayName: 'Client C' }),
+      expect.objectContaining({
+        userId: 'u1',
+        hostname: 'c.com',
+        displayName: 'c.com',
+        clientName: 'Client C',
+      }),
     ]);
     expect(h.state.updates).toEqual([
       expect.objectContaining({ connectedVia: 'wordpress', pluginVersion: '1.0.0' }),

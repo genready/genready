@@ -350,6 +350,7 @@ describe('WordPress clients', () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('Connect example.com to GenReady');
     expect(res.text).toContain('name="clientName"');
+    expect(res.text).toContain('Client name (optional, shown on white-label PDF reports)');
   });
 
   it('lists every WordPress scope in plain text on the consent screen', async () => {
@@ -434,12 +435,35 @@ describe('WordPress clients', () => {
         userId: 'u1',
         plan: 'pro',
         hostname: 'example.com',
-        displayName: 'Shop',
+        clientName: 'Shop',
         connectedVia: 'wordpress',
         pluginVersion: '1.0.0',
       }),
     );
+    expect(mockEnsureDomain.mock.calls[0][0]).not.toHaveProperty('displayName');
     expect(mockStoreCode).toHaveBeenCalledWith(expect.objectContaining({ domainId: 'd1' }));
+    // The code keeps the OAuth app's own name; the typed name is for the domain.
+    expect(mockStoreCode).toHaveBeenCalledWith(
+      expect.objectContaining({ clientName: 'GenReady for WordPress' }),
+    );
+  });
+
+  it('passes no client name when the field is left empty', async () => {
+    signedIn();
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    mockEnsureDomain.mockResolvedValue({ ok: true, created: false, domain: { id: 'd1' } });
+    mockStoreCode.mockResolvedValue({ code: 'the-code', expiresAt: new Date() });
+    const page = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    const consent = /name="consent" value="([^"]+)"/.exec(page.text)![1];
+    await request(app())
+      .post('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .type('form')
+      .send({ consent, approve: 'yes', clientName: '   ' });
+    expect(mockEnsureDomain).toHaveBeenCalledWith(expect.objectContaining({ clientName: null }));
   });
 
   it('binds the code to the site and gives a year-long refresh token', async () => {

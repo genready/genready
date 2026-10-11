@@ -368,7 +368,7 @@ function wordpressConsentPage(params: {
     `<p style="color:#475569;line-height:1.6">The plugin may:</p>` +
     `<ul style="line-height:1.5;padding-left:1.1rem">${scopeRows(WORDPRESS_SCOPES)}</ul>` +
     `<form method="post" action="/oauth/authorize" style="margin-top:1.5rem">` +
-    `<label style="display:block;color:#475569;margin-bottom:1.5rem">Client name (optional)<br>` +
+    `<label style="display:block;color:#475569;margin-bottom:1.5rem">Client name (optional, shown on white-label PDF reports)<br>` +
     `<input name="clientName" maxlength="120" style="margin-top:.35rem;width:100%;box-sizing:border-box;padding:.5rem .6rem;border:1px solid #cbd5e1;border-radius:.4rem;font-size:.95rem"></label>` +
     `<input type="hidden" name="consent" value="${escapeHtml(params.consent)}">` +
     `<input type="hidden" name="_csrf" value="${escapeHtml(params.csrfToken)}">` +
@@ -576,7 +576,9 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
       userId: payload.userId,
       plan,
       hostname: siteHostOf(payload.clientId),
-      displayName: clientName || null,
+      // The white-label PDF client name (domains.clientName). The code and
+      // token rows keep payload.clientName, the OAuth app's own name.
+      clientName: clientName || null,
       connectedVia: 'wordpress',
       pluginVersion: payload.softwareVersion,
     });

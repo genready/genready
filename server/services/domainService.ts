@@ -182,14 +182,16 @@ export async function insertDomainIfAbsent(
   userId: string,
   hostname: string,
   displayName?: string,
+  clientName?: string,
 ): Promise<Domain | null> {
   const normalized = normalizeHostname(hostname);
   const token = generateVerificationToken();
-  const values: InsertDomain = {
+  const values: InsertDomain & { clientName?: string } = {
     userId,
     hostname: normalized,
     displayName: displayName ?? normalized,
     verificationToken: token,
+    ...(clientName ? { clientName } : {}),
   };
   const [row] = await db
     .insert(domains)
@@ -425,7 +427,7 @@ async function markConnected(
   id: string,
   connectedVia: 'wordpress',
   pluginVersion: string | null | undefined,
-  displayName?: string,
+  clientName?: string,
 ): Promise<void> {
   await db
     .update(domains)
@@ -433,9 +435,14 @@ async function markConnected(
       connectedVia,
       pluginVersion: pluginVersion ?? null,
       lastSeenAt: new Date(),
-      ...(displayName ? { displayName } : {}),
+      ...(clientName ? { clientName } : {}),
     })
     .where(eq(domains.id, id));
+}
+
+/** The white-label client name to store, or undefined to leave it alone. */
+function typedClientName(value: string | null | undefined): string | undefined {
+  return value?.trim().slice(0, 120) || undefined;
 }
 
 interface EnsureDomainInput {
@@ -443,6 +450,11 @@ interface EnsureDomainInput {
   plan: string;
   hostname: string;
   displayName?: string | null;
+  /**
+   * The client named on white-label PDF reports (domains.clientName). Set by
+   * the WordPress consent screen; an empty value never clears a stored one.
+   */
+  clientName?: string | null;
   connectedVia?: 'wordpress' | null;
   pluginVersion?: string | null;
 }
@@ -453,14 +465,14 @@ async function useExistingDomain(
   input: EnsureDomainInput,
 ): Promise<EnsureDomainResult> {
   if (input.connectedVia) {
-    // A plugin connection names the site, so a name typed there replaces the
-    // old one. The web route passes no connectedVia and never renames; an
-    // empty name leaves the existing one alone.
-    const name = input.displayName?.trim() || undefined;
-    await markConnected(match.id, input.connectedVia, input.pluginVersion, name);
+    // A client name typed on the consent screen replaces the stored one; an
+    // empty field leaves it alone. The display name is never changed here,
+    // and the web route passes no connectedVia, so it never renames either.
+    const clientName = typedClientName(input.clientName);
+    await markConnected(match.id, input.connectedVia, input.pluginVersion, clientName);
     return {
       ok: true,
-      domain: name ? { ...match, displayName: name } : match,
+      domain: clientName ? { ...match, clientName } : match,
       created: false,
     };
   }
@@ -492,6 +504,7 @@ export async function ensureDomainForUser(input: EnsureDomainInput): Promise<Ens
     input.userId,
     same.hostname,
     input.displayName ?? undefined,
+    typedClientName(input.clientName),
   );
   if (!domain) {
     // Another request added this site between our read and our insert.
