@@ -100,7 +100,14 @@ export interface IStorage {
   ): Promise<
     | Pick<
         AnalysisReport,
-        'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'
+        | 'id'
+        | 'userId'
+        | 'status'
+        | 'errorMessage'
+        | 'finalScores'
+        | 'url'
+        | 'createdAt'
+        | 'updatedAt'
       >
     | undefined
   >;
@@ -355,14 +362,21 @@ export class DatabaseStorage implements IStorage {
   ): Promise<
     | Pick<
         AnalysisReport,
-        'id' | 'status' | 'errorMessage' | 'finalScores' | 'url' | 'createdAt' | 'updatedAt'
+        | 'id'
+        | 'userId'
+        | 'status'
+        | 'errorMessage'
+        | 'finalScores'
+        | 'url'
+        | 'createdAt'
+        | 'updatedAt'
       >
     | undefined
   > {
     if (userContext) {
       return this.withRlsContext(userContext, async (client) => {
         const result = await client.query(
-          'SELECT id, status, error_message, final_scores, url, current_stage, created_at, updated_at FROM analysis_reports WHERE id = $1',
+          'SELECT id, user_id, status, error_message, final_scores, url, current_stage, created_at, updated_at FROM analysis_reports WHERE id = $1',
           [id],
         );
         return result.rows[0] ? convertRowToCamelCase(result.rows[0]) : undefined;
@@ -372,6 +386,7 @@ export class DatabaseStorage implements IStorage {
     const [report] = await db
       .select({
         id: analysisReports.id,
+        userId: analysisReports.userId,
         status: analysisReports.status,
         errorMessage: analysisReports.errorMessage,
         finalScores: analysisReports.finalScores,
