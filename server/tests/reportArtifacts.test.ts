@@ -14,6 +14,7 @@ import {
   fetchRobots,
   fetchRobotsCached,
   flaggedBotsForReport,
+  jsonLdInputFor,
 } from '../services/findings/reportArtifacts';
 
 const ORIGIN = 'https://example.com';
@@ -452,6 +453,31 @@ describe('buildJsonLdArtifact', () => {
       },
     });
     expect(artifact.changed).toBe(false);
+  });
+
+  it('reads the types the schema analyzer stores (schema_types_found)', () => {
+    const input = jsonLdInputFor({
+      url: 'https://example.com/post',
+      deterministicData: {
+        enhanced_schema_analysis: {
+          likelyPageType: 'Article',
+          richResultEligibility: { missingForEligibility: ['image'] },
+        },
+        schema_analysis: { schema_types_found: ['Article', 'BreadcrumbList'] },
+      },
+    });
+    expect(input.existing).toEqual({
+      types: ['Article', 'BreadcrumbList'],
+      missingProps: ['image'],
+    });
+  });
+
+  it('has no existing markup answer when the report has no structured-data measurement', () => {
+    const input = jsonLdInputFor({
+      url: 'https://example.com/post',
+      deterministicData: { enhanced_schema_analysis: { likelyPageType: 'Article' } },
+    });
+    expect(input.existing).toBeUndefined();
   });
 });
 

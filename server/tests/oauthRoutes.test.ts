@@ -50,7 +50,10 @@ vi.mock('../middleware/csrf', () => ({
   csrfProtection: { generateCsrfToken: () => 'csrf-test-token' },
 }));
 
-import oauthRouter from '../routes/oauth';
+import oauthRouter, { signConsent } from '../routes/oauth';
+import { WORDPRESS_SCOPES } from '../services/oauth/wordpressClient';
+import { SCOPE_CONSENT_TEXT } from '@shared/oauthScopes';
+import { escapeHtml, unescapeHtml } from '../utils/sanitization';
 
 const CLIENT_ID = 'https://app.example.com/client.json';
 const REDIRECT = 'https://app.example.com/callback';
@@ -347,6 +350,24 @@ describe('WordPress clients', () => {
     expect(res.status).toBe(200);
     expect(res.text).toContain('Connect example.com to GenReady');
     expect(res.text).toContain('name="clientName"');
+    expect(res.text).toContain('Client name (optional, shown on white-label PDF reports)');
+  });
+
+  it('lists every WordPress scope in plain text on the consent screen', async () => {
+    signedIn();
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    expect(res.status).toBe(200);
+    for (const scope of WORDPRESS_SCOPES) {
+      const text = SCOPE_CONSENT_TEXT[scope];
+      expect(text, scope).toBeTruthy();
+      expect(res.text).toContain(escapeHtml(text));
+    }
+    expect(SCOPE_CONSENT_TEXT.analyze).toMatch(/credit.*your plan/i);
+    expect(SCOPE_CONSENT_TEXT['domain:write']).toMatch(/adds? this site to your account/i);
   });
 
   it('never shows the client_name from the document on the WordPress screen', async () => {
@@ -414,12 +435,35 @@ describe('WordPress clients', () => {
         userId: 'u1',
         plan: 'pro',
         hostname: 'example.com',
-        displayName: 'Shop',
+        clientName: 'Shop',
         connectedVia: 'wordpress',
         pluginVersion: '1.0.0',
       }),
     );
+    expect(mockEnsureDomain.mock.calls[0][0]).not.toHaveProperty('displayName');
     expect(mockStoreCode).toHaveBeenCalledWith(expect.objectContaining({ domainId: 'd1' }));
+    // The code keeps the OAuth app's own name; the typed name is for the domain.
+    expect(mockStoreCode).toHaveBeenCalledWith(
+      expect.objectContaining({ clientName: 'GenReady for WordPress' }),
+    );
+  });
+
+  it('passes no client name when the field is left empty', async () => {
+    signedIn();
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    mockEnsureDomain.mockResolvedValue({ ok: true, created: false, domain: { id: 'd1' } });
+    mockStoreCode.mockResolvedValue({ code: 'the-code', expiresAt: new Date() });
+    const page = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    const consent = /name="consent" value="([^"]+)"/.exec(page.text)![1];
+    await request(app())
+      .post('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .type('form')
+      .send({ consent, approve: 'yes', clientName: '   ' });
+    expect(mockEnsureDomain).toHaveBeenCalledWith(expect.objectContaining({ clientName: null }));
   });
 
   it('binds the code to the site and gives a year-long refresh token', async () => {
@@ -534,6 +578,170 @@ describe('WordPress clients', () => {
   });
 });
 
+describe('WordPress refusal pages', () => {
+  const BACK = 'https://example.com/wp-admin/admin.php?page=genready';
+  const HELP = 'https://genready.ai/help';
+  const DOMAIN_HELP = 'https://genready.ai/help/adding-and-verifying-your-domain';
+  const PRICING = 'https://genready.ai/pricing';
+
+  const hrefs = (html: string) =>
+    [...html.matchAll(/href="([^"]+)"/g)].map((m) => unescapeHtml(m[1]));
+
+  function wpConsent(over: Record<string, unknown> = {}) {
+    return signConsent({
+      userId: 'u1',
+      clientId: WP_CID,
+      clientName: 'GenReady for WordPress',
+      redirectUri: WP_REDIRECT,
+      codeChallenge: CHALLENGE,
+      resource: null,
+      scopes: ['analyze'],
+      state: null,
+      wordpress: true,
+      softwareVersion: '1.0.0',
+      exp: Math.floor(Date.now() / 1000) + 600,
+      ...over,
+    } as Parameters<typeof signConsent>[0]);
+  }
+
+  async function approve(reason: string) {
+    signedIn();
+    mockEnsureDomain.mockResolvedValue({ ok: false, reason });
+    return request(app())
+      .post('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .type('form')
+      .send({ consent: wpConsent(), approve: 'yes' });
+  }
+
+  it('links back to the site and to help when the request is incomplete', async () => {
+    const res = await request(app()).get('/oauth/authorize').query({ client_id: WP_CID });
+    expect(res.status).toBe(400);
+    expect(hrefs(res.text)).toEqual([BACK, HELP]);
+    expect(res.text).toContain('Back to your site');
+  });
+
+  it('links back to the site when the client document is bad or unreachable', async () => {
+    mockFetchClientMetadata.mockResolvedValue({ ok: false, reason: 'not reachable' });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+    expect(res.status).toBe(400);
+    expect(hrefs(res.text)).toEqual([BACK, HELP]);
+  });
+
+  it('adds no links for a client that is not the WordPress plugin', async () => {
+    mockFetchClientMetadata.mockResolvedValue({ ok: false, reason: 'not reachable' });
+    const res = await request(app()).get('/oauth/authorize').query(authorizeQuery());
+    expect(res.status).toBe(400);
+    expect(hrefs(res.text)).toEqual([]);
+  });
+
+  it('never links to a client_id that is not a valid https URL', async () => {
+    mockFetchClientMetadata.mockResolvedValue({ ok: false, reason: 'not https' });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .query(
+        authorizeQuery({
+          client_id: 'http://evil.example/wp-json/genready/v1/client',
+          redirect_uri: WP_REDIRECT,
+        }),
+      );
+    expect(res.status).toBe(400);
+    expect(res.text).not.toContain('evil.example/wp-admin');
+    expect(hrefs(res.text)).not.toContain('http://evil.example/wp-admin/admin.php?page=genready');
+  });
+
+  it('escapes the back link', async () => {
+    const odd = "https://example.com/it's/wp-json/genready/v1/client";
+    mockFetchClientMetadata.mockResolvedValue({ ok: false, reason: 'not reachable' });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .query(authorizeQuery({ client_id: odd, redirect_uri: WP_REDIRECT }));
+    expect(res.text).not.toContain("it's");
+    expect(hrefs(res.text)[0]).toBe("https://example.com/it's/wp-admin/admin.php?page=genready");
+  });
+
+  it('links back when the redirect is not registered', async () => {
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .query(
+        authorizeQuery({
+          client_id: WP_CID,
+          redirect_uri: 'https://example.com/wp-admin/elsewhere',
+        }),
+      );
+    expect(res.status).toBe(400);
+    expect(res.text).toContain('has not registered');
+    expect(hrefs(res.text)).toEqual([BACK, HELP]);
+  });
+
+  it('links back to the client_id site when the redirect is on another origin', async () => {
+    mockFetchClientMetadata.mockResolvedValue({
+      ok: true,
+      metadata: { ...wpMetadata(), redirectUris: ['https://evil.com/cb'] },
+    });
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: 'https://evil.com/cb' }));
+    expect(res.status).toBe(400);
+    expect(hrefs(res.text)).toEqual([BACK, HELP]);
+    expect(res.text).not.toContain('evil.com');
+  });
+
+  it('links back when the approval has expired', async () => {
+    signedIn();
+    const res = await request(app())
+      .post('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .type('form')
+      .send({ consent: wpConsent({ exp: Math.floor(Date.now() / 1000) - 60 }), approve: 'yes' });
+    expect(res.status).toBe(400);
+    expect(res.text).toContain('expired');
+    expect(hrefs(res.text)).toEqual([BACK, HELP]);
+  });
+
+  it('adds no back link for a forged approval', async () => {
+    const forged = wpConsent().split('.')[0] + '.bad-mac';
+    const res = await request(app())
+      .post('/oauth/authorize')
+      .type('form')
+      .send({ consent: forged, approve: 'yes' });
+    expect(res.status).toBe(400);
+    expect(hrefs(res.text)).toEqual([]);
+  });
+
+  it('links back when the approval belongs to another session', async () => {
+    signedIn();
+    const res = await request(app())
+      .post('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .type('form')
+      .send({ consent: wpConsent({ userId: 'u2' }), approve: 'yes' });
+    expect(res.status).toBe(401);
+    expect(hrefs(res.text)).toEqual([BACK, HELP]);
+  });
+
+  it('links to the domain help article when the site is verified elsewhere', async () => {
+    const res = await approve('verified_elsewhere');
+    expect(res.status).toBe(409);
+    expect(hrefs(res.text)).toEqual([BACK, DOMAIN_HELP]);
+  });
+
+  it('links to pricing when the plan has no free site slot', async () => {
+    const res = await approve('limit_reached');
+    expect(res.status).toBe(402);
+    expect(hrefs(res.text)).toEqual([BACK, DOMAIN_HELP, PRICING]);
+  });
+
+  it('links back when the site address is not valid', async () => {
+    const res = await approve('invalid_hostname');
+    expect(res.status).toBe(400);
+    expect(hrefs(res.text)).toEqual([BACK, DOMAIN_HELP]);
+  });
+});
+
 describe('POST /oauth/revoke', () => {
   it('revokes the whole grant and answers 200', async () => {
     mockRevokeByToken.mockResolvedValue(undefined);
@@ -552,6 +760,26 @@ describe('POST /oauth/revoke', () => {
       .type('form')
       .send({ token: 'nope', client_id: CLIENT_ID });
     expect(res.status).toBe(200);
+  });
+
+  it('answers 500 server_error when the revoke fails, without logging the token', async () => {
+    const secret = 'rt-secret-value-123';
+    mockRevokeByToken.mockRejectedValue(new Error(`db down while revoking ${secret}`));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request(app())
+      .post('/oauth/revoke')
+      .type('form')
+      .send({ token: secret, client_id: CLIENT_ID });
+    expect(res.status).toBe(500);
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(res.headers['cache-control']).toContain('no-store');
+    expect(res.body).toEqual({
+      error: 'server_error',
+      error_description: 'GenReady could not end this connection. Try again.',
+    });
+    expect(logged).toHaveBeenCalled();
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(secret);
+    logged.mockRestore();
   });
 
   it('needs a token and a client_id', async () => {

@@ -46,6 +46,7 @@ import {
   sameOrigin,
   siteHostOf,
 } from '../services/oauth/wordpressClient';
+import { looksLikeWordPressClientId, wordpressAdminUrl } from '../services/oauth/refusalLinks';
 import {
   SUPPORTED_CODE_CHALLENGE_METHODS,
   isValidCodeChallenge,
@@ -112,7 +113,11 @@ export function signConsent(payload: ConsentPayload, secret = consentSecret()): 
   return `${body}.${mac}`;
 }
 
-export function verifyConsent(token: string, secret = consentSecret()): ConsentPayload | null {
+/**
+ * A consent we signed, whether or not it has expired. Only for choosing the
+ * links on a refusal page: an expired consent still names a client we checked.
+ */
+function readSignedConsent(token: string, secret: string): ConsentPayload | null {
   const [body, mac] = token.split('.');
   if (!body || !mac) return null;
 
@@ -122,12 +127,16 @@ export function verifyConsent(token: string, secret = consentSecret()): ConsentP
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
 
   try {
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString()) as ConsentPayload;
-    if (typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now()) return null;
-    return payload;
+    return JSON.parse(Buffer.from(body, 'base64url').toString()) as ConsentPayload;
   } catch {
     return null;
   }
+}
+
+export function verifyConsent(token: string, secret = consentSecret()): ConsentPayload | null {
+  const payload = readSignedConsent(token, secret);
+  if (!payload || typeof payload.exp !== 'number' || payload.exp * 1000 < Date.now()) return null;
+  return payload;
 }
 
 // ── Discovery ─────────────────────────────────────────────────────────────
@@ -165,8 +174,59 @@ router.get('/.well-known/oauth-authorization-server', (_req: Request, res: Respo
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
+/**
+ * Where a refused WordPress user can go next. Every URL here is either ours or
+ * built by wordpressAdminUrl from a validated client_id.
+ */
+interface RefusalLinks {
+  backToSite: string | null;
+  help: string;
+  pricing: string | null;
+}
+
+type HelpTopic = 'connect' | 'domain';
+
+function wordpressRefusalLinks(
+  clientId: unknown,
+  topic: HelpTopic,
+  options: { pricing?: boolean } = {},
+): RefusalLinks {
+  return {
+    backToSite: wordpressAdminUrl(clientId),
+    help:
+      topic === 'domain'
+        ? `${issuerUrl()}/help/adding-and-verifying-your-domain`
+        : `${issuerUrl()}/help`,
+    pricing: options.pricing ? `${issuerUrl()}/pricing` : null,
+  };
+}
+
+function refusalLinksHtml(links: RefusalLinks | undefined): string {
+  if (!links) return '';
+  const items: Array<[string, string]> = [];
+  if (links.backToSite) items.push([links.backToSite, 'Back to your site']);
+  items.push([links.help, 'Get help']);
+  if (links.pricing) items.push([links.pricing, 'See plans and pricing']);
+  return (
+    `<p style="display:flex;flex-wrap:wrap;gap:1rem;margin-top:1.5rem">` +
+    items
+      .map(
+        ([href, label]) =>
+          `<a href="${escapeHtml(href)}" style="color:#1d4ed8">${escapeHtml(label)}</a>`,
+      )
+      .join('') +
+    `</p>`
+  );
+}
+
 /** An error we cannot safely redirect, so the user sees it on our page. */
-function renderError(res: Response, status: number, title: string, detail: string): void {
+function renderError(
+  res: Response,
+  status: number,
+  title: string,
+  detail: string,
+  links?: RefusalLinks,
+): void {
   res
     .status(status)
     .type('html')
@@ -178,6 +238,7 @@ function renderError(res: Response, status: number, title: string, detail: strin
         `<h1 style="font-size:1.25rem">${escapeHtml(title)}</h1>` +
         `<p style="color:#475569;line-height:1.6">${escapeHtml(detail)}</p>` +
         `<p style="color:#475569;line-height:1.6">Nothing has been shared, and no application was connected.</p>` +
+        refusalLinksHtml(links) +
         `</body></html>`,
     );
 }
@@ -233,6 +294,17 @@ const BUTTON_APPROVE =
 const BUTTON_CANCEL =
   'background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer';
 
+/** One list item per scope: its id and the plain text a person reads. */
+function scopeRows(scopes: readonly string[]): string {
+  return scopes
+    .map(
+      (scope) =>
+        `<li style="margin:0 0 .75rem"><strong style="font-family:ui-monospace,monospace;font-size:.8rem">${escapeHtml(scope)}</strong><br>` +
+        `<span style="color:#475569">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}</span></li>`,
+    )
+    .join('');
+}
+
 function consentPage(params: {
   client: ClientMetadata;
   scopes: string[];
@@ -240,13 +312,7 @@ function consentPage(params: {
   userEmail: string;
   csrfToken: string;
 }): string {
-  const rows = params.scopes
-    .map(
-      (scope) =>
-        `<li style="margin:0 0 .75rem"><strong style="font-family:ui-monospace,monospace;font-size:.8rem">${escapeHtml(scope)}</strong><br>` +
-        `<span style="color:#475569">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}</span></li>`,
-    )
-    .join('');
+  const rows = scopeRows(params.scopes);
 
   // The client's name and id come from a document it hosts, so both are
   // escaped and neither is made clickable.
@@ -299,8 +365,10 @@ function wordpressConsentPage(params: {
     `<p style="color:#475569">Signed in as ${escapeHtml(params.userEmail)}. ` +
     `<a href="${escapeHtml(switchAccount)}" style="color:#1d4ed8">Use another account</a></p>` +
     `<p style="color:#475569;line-height:1.6">This lets the GenReady plugin on this site read its score and add the fixes you approve. It cannot see your other sites.</p>` +
+    `<p style="color:#475569;line-height:1.6">The plugin may:</p>` +
+    `<ul style="line-height:1.5;padding-left:1.1rem">${scopeRows(WORDPRESS_SCOPES)}</ul>` +
     `<form method="post" action="/oauth/authorize" style="margin-top:1.5rem">` +
-    `<label style="display:block;color:#475569;margin-bottom:1.5rem">Client name (optional)<br>` +
+    `<label style="display:block;color:#475569;margin-bottom:1.5rem">Client name (optional, shown on white-label PDF reports)<br>` +
     `<input name="clientName" maxlength="120" style="margin-top:.35rem;width:100%;box-sizing:border-box;padding:.5rem .6rem;border:1px solid #cbd5e1;border-radius:.4rem;font-size:.95rem"></label>` +
     `<input type="hidden" name="consent" value="${escapeHtml(params.consent)}">` +
     `<input type="hidden" name="_csrf" value="${escapeHtml(params.csrfToken)}">` +
@@ -316,11 +384,15 @@ function wordpressConsentPage(params: {
 router.get('/oauth/authorize', async (req: Request, res: Response) => {
   const parsed = authorizeSchema.safeParse(req.query);
   if (!parsed.success) {
+    const rawClientId = req.query.client_id;
     return renderError(
       res,
       400,
       'That request was incomplete',
       'Some required details were missing, so nothing was connected.',
+      looksLikeWordPressClientId(rawClientId)
+        ? wordpressRefusalLinks(rawClientId, 'connect')
+        : undefined,
     );
   }
   const q = parsed.data;
@@ -333,26 +405,35 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
       400,
       'That application could not be identified',
       `Its client_id did not check out: ${client.reason}.`,
+      looksLikeWordPressClientId(q.client_id)
+        ? wordpressRefusalLinks(q.client_id, 'connect')
+        : undefined,
     );
   }
+
+  const wordpress = isWordPressClient(client.metadata);
+  const wordpressLinks = wordpress
+    ? wordpressRefusalLinks(client.metadata.clientId, 'connect')
+    : undefined;
   if (!redirectUriAllowed(q.redirect_uri, client.metadata.redirectUris)) {
     return renderError(
       res,
       400,
       'That application asked to be sent somewhere it has not registered',
       'The redirect address is not listed in the application own metadata, so the request was refused.',
+      wordpressLinks,
     );
   }
 
   // A WordPress site can only connect itself, so its redirect has to stay on
   // the origin its client_id names.
-  const wordpress = isWordPressClient(client.metadata);
   if (wordpress && !sameOrigin(client.metadata.clientId, q.redirect_uri)) {
     return renderError(
       res,
       400,
       'That plugin asked to be sent to a different site',
       'A WordPress site can only connect itself. Start again from the GenReady page in that site.',
+      wordpressLinks,
     );
   }
 
@@ -449,11 +530,16 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const payload = typeof body.consent === 'string' ? verifyConsent(body.consent) : null;
   if (!payload) {
+    // An expired consent we signed still names a client we checked, so it may
+    // offer the way back. A forged one gets no links.
+    const stale =
+      typeof body.consent === 'string' ? readSignedConsent(body.consent, consentSecret()) : null;
     return renderError(
       res,
       400,
       'That approval has expired',
       'Start the connection again from the application.',
+      stale?.wordpress ? wordpressRefusalLinks(stale.clientId, 'connect') : undefined,
     );
   }
 
@@ -466,6 +552,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
       401,
       'Please sign in again',
       'This approval belongs to a different session.',
+      payload.wordpress ? wordpressRefusalLinks(payload.clientId, 'connect') : undefined,
     );
   }
 
@@ -489,7 +576,9 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
       userId: payload.userId,
       plan,
       hostname: siteHostOf(payload.clientId),
-      displayName: clientName || null,
+      // The white-label PDF client name (domains.clientName). The code and
+      // token rows keep payload.clientName, the OAuth app's own name.
+      clientName: clientName || null,
       connectedVia: 'wordpress',
       pluginVersion: payload.softwareVersion,
     });
@@ -500,6 +589,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
           409,
           'This site is connected to another GenReady account',
           'Sign in with that account, or ask its owner to remove the site.',
+          wordpressRefusalLinks(payload.clientId, 'domain'),
         );
       }
       if (ensured.reason === 'limit_reached') {
@@ -509,6 +599,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
           402,
           'Your plan has no free site slot',
           `Remove a site in GenReady, or upgrade at https://genready.ai/pricing.${more}`,
+          wordpressRefusalLinks(payload.clientId, 'domain', { pricing: true }),
         );
       }
       return renderError(
@@ -516,6 +607,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
         400,
         'That site address is not valid',
         'Check the WordPress site address and try again.',
+        wordpressRefusalLinks(payload.clientId, 'domain'),
       );
     }
     domainId = ensured.domain.id;
@@ -690,7 +782,21 @@ router.post('/oauth/revoke', async (req: Request, res: Response) => {
   }
   // RFC 7009: the same answer whether or not the token existed, so this
   // endpoint cannot be used to test tokens.
-  await revokeByToken(token, clientId);
+  try {
+    await revokeByToken(token, clientId);
+  } catch (error) {
+    // The message of a failed query can carry its parameters, so only the
+    // error's kind is logged, never the token or anything derived from it.
+    const kind = error instanceof Error ? error.name : typeof error;
+    const code = (error as { code?: unknown } | null)?.code;
+    console.error('OAuth revoke failed:', kind, typeof code === 'string' ? code : '');
+    return tokenError(
+      res,
+      500,
+      'server_error',
+      'GenReady could not end this connection. Try again.',
+    );
+  }
   return res.status(200).set('Cache-Control', 'no-store').json({});
 });
 

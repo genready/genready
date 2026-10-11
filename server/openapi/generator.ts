@@ -1522,6 +1522,8 @@ registry.registerPath({
   summary: 'Build the JSON-LD node for one scanned page, filled with WordPress facts',
   description: `Returns the JSON-LD node as a JSON object, never as HTML. Values the scan measured win. WordPress facts fill only fields the scan did not measure and the schema type uses. Anything still unknown is a TODO named in \`missing\`.
 
+\`existing\` says what structured data the scan found on the page: the schema types present and the properties still missing for rich-result eligibility. It is \`null\` when the report has no structured-data measurement. A client should not add its own block when \`type\` is already in \`existing.types\`, and should not apply the node when \`existing\` is \`null\`.
+
 Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
@@ -1558,6 +1560,16 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge call
                 changed: z.boolean(),
                 summary: z.array(z.string()),
                 notes: z.array(z.string()),
+                existing: z
+                  .object({
+                    types: z.array(z.string()).openapi({ example: ['Article', 'BreadcrumbList'] }),
+                    missingProps: z.array(z.string()).openapi({ example: ['image'] }),
+                  })
+                  .nullable()
+                  .openapi({
+                    description:
+                      'What the scan found on the page, or null when the report has no structured-data measurement.',
+                  }),
               })
               .openapi('JsonLdMergeResult'),
           ),

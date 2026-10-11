@@ -217,9 +217,13 @@ const llmsSchema = z.object({
   }),
 });
 
-/** Backslash-escape the characters that start or end a markdown link. */
+/**
+ * Backslash-escape the characters that open or close markdown link text.
+ * Without an unescaped `]` no text can end a link early, so parentheses stay
+ * as typed: "Foo (Beta)" reads as "Foo (Beta)", not "Foo \(Beta\)".
+ */
 function escapeMd(value: string): string {
-  return value.replace(/[\\[\]()]/g, (c) => `\\${c}`);
+  return value.replace(/[\\[\]]/g, (c) => `\\${c}`);
 }
 
 /** A URL that is safe inside a markdown link: no credentials, no parens or spaces. */
@@ -365,6 +369,10 @@ router.post(
         changed: artifact.changed,
         summary: artifact.summary,
         notes: artifact.notes,
+        // What the scan found on the page. The plugin prints no script of its
+        // own when the target type is already there, and refuses to apply
+        // when this is null (the report has no structured-data measurement).
+        existing: input.existing ?? null,
       });
     } catch (error: any) {
       console.error('API v1 JSON-LD merge error:', error?.message || error);

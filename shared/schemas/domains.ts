@@ -53,6 +53,10 @@ export const domains = pgTable(
     uniqueIndex('uq_domains_verified_hostname')
       .on(table.hostname)
       .where(sql`verification_status = 'verified' AND archived_at IS NULL`),
+    // One live row per account and hostname. Archived rows may repeat.
+    uniqueIndex('uq_domains_user_hostname')
+      .on(table.userId, table.hostname)
+      .where(sql`archived_at IS NULL`),
   ],
 );
 
