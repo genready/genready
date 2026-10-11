@@ -25,6 +25,7 @@ import { z } from 'zod';
 import jwt from 'jsonwebtoken';
 import { storage } from '../storage';
 import { csrfProtection } from '../middleware/csrf';
+import { allowFormActionTo } from '../middleware/csp';
 import { ensureDomainForUser } from '../services/domainService';
 import { resolveEffectivePlan } from '../services/usageService';
 import { escapeHtml } from '../utils/sanitization';
@@ -503,6 +504,9 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
     exp: Math.floor(Date.now() / 1000) + 600,
   });
 
+  // Both buttons post to /oauth/authorize, which redirects to the client.
+  // The browser checks that redirect against this page's form-action.
+  allowFormActionTo(res, q.redirect_uri);
   res
     .status(200)
     .type('html')

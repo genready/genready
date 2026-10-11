@@ -31,6 +31,7 @@ import express, { type Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { registerRoutes } from './routes';
 import helmet from 'helmet';
+import { CSP_DIRECTIVES } from './middleware/csp';
 import rateLimit from 'express-rate-limit';
 import mongoSanitize from 'express-mongo-sanitize';
 import cookieParser from 'cookie-parser';
@@ -78,26 +79,7 @@ app.use(
     contentSecurityPolicy:
       process.env.NODE_ENV === 'production'
         ? {
-            directives: {
-              defaultSrc: ["'self'"],
-              scriptSrc: [
-                "'self'",
-                ((_req: any, res: any) => `'nonce-${res.locals.cspNonce}'`) as any,
-                'https://challenges.cloudflare.com',
-                'https://analytics.hdrobots.com',
-              ],
-              styleSrc: ["'self'", "'unsafe-inline'"], // styles need unsafe-inline for Tailwind/inline styles
-              imgSrc: ["'self'", 'data:', 'https:'],
-              connectSrc: [
-                "'self'",
-                'https://challenges.cloudflare.com',
-                'https://analytics.hdrobots.com',
-              ],
-              fontSrc: ["'self'", 'https:', 'data:'],
-              objectSrc: ["'none'"],
-              mediaSrc: ["'self'"],
-              frameSrc: ['https://challenges.cloudflare.com', 'https://polar.sh'],
-            },
+            directives: CSP_DIRECTIVES,
           }
         : false,
     crossOriginEmbedderPolicy: false,
