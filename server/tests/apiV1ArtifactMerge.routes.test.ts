@@ -421,7 +421,28 @@ describe('POST /artifacts/llms_txt/merge', () => {
       });
       const c = res.body.data.content as string;
       expect(links(c.replace(/\\./g, ''))).toEqual(['](https://example.com/a)']);
-      expect(c).toContain('x\\]\\(https://evil.com/\\) \\[y');
+      expect(c).toContain('x\\](https://evil.com/) \\[y');
+    });
+    it('keeps parentheses in titles, the site name and the tagline as typed', async () => {
+      const res = await llms({
+        name: 'Shop (EU)',
+        tagline: 'Tools (and more)',
+        pages: [{ title: 'Foo (Beta)', url: 'https://example.com/a', type: 'page' }],
+      });
+      const c = res.body.data.content as string;
+      expect(c).toContain('[Foo (Beta)](https://example.com/a)');
+      expect(c).toContain('# Shop (EU)');
+      expect(c).toContain('> Tools (and more)');
+      expect(c).not.toContain('\\(');
+    });
+    it('a title with a javascript link cannot form a link', async () => {
+      const res = await llms({
+        ...site,
+        pages: [{ title: '](javascript:x)', url: 'https://example.com/a', type: 'page' }],
+      });
+      const c = res.body.data.content as string;
+      expect(links(c.replace(/\\./g, ''))).toEqual(['](https://example.com/a)']);
+      expect(c).toContain('[\\](javascript:x)](https://example.com/a)');
     });
     it('a tagline link is not a working link', async () => {
       const res = await llms({ ...site, tagline: 'See [x](https://evil.com)' });
