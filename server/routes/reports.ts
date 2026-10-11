@@ -270,7 +270,9 @@ router.get('/api/report/:jobId/status', optionalAuthenticateToken as any, async 
       return res.status(404).json({ message: 'Analysis report not found' });
     }
 
-    res.json(report);
+    // Anyone with the link may poll; the owner's id is for server checks only.
+    const { userId: _owner, ...status } = report;
+    res.json(status);
   } catch (error) {
     console.error('Error fetching report status:', error);
     res.status(500).json({ message: 'Failed to fetch report status' });
