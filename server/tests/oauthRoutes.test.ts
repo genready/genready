@@ -55,6 +55,8 @@ import { WORDPRESS_SCOPES } from '../services/oauth/wordpressClient';
 import { SCOPE_CONSENT_TEXT } from '@shared/oauthScopes';
 import { escapeHtml, unescapeHtml } from '../utils/sanitization';
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const CLIENT_ID = 'https://app.example.com/client.json';
 const REDIRECT = 'https://app.example.com/callback';
 const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
@@ -348,12 +350,15 @@ describe('WordPress clients', () => {
       .set('Cookie', AUTH_COOKIE)
       .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
     expect(res.status).toBe(200);
-    expect(res.text).toContain('Connect example.com to GenReady');
-    expect(res.text).toContain('name="clientName"');
-    expect(res.text).toContain('Client name (optional, shown on white-label PDF reports)');
+    expect(res.text).toContain('Connect example.com to GenReady?');
+    expect(res.text).toContain('Signed in as owner@example.com.');
+    expect(res.text).toContain('>Approve</button>');
+    expect(res.text).toContain('>Cancel</button>');
+    // The white-label client name is set in the PDF download dialog instead.
+    expect(res.text).not.toContain('name="clientName"');
   });
 
-  it('lists every WordPress scope in plain text on the consent screen', async () => {
+  it('describes the WordPress grant in two plain lines, with no scope names', async () => {
     signedIn();
     mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
     const res = await request(app())
@@ -361,13 +366,16 @@ describe('WordPress clients', () => {
       .set('Cookie', AUTH_COOKIE)
       .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
     expect(res.status).toBe(200);
+    expect(res.text).toContain(
+      'Scan example.com and show its AI readiness score. Each scan uses one scan credit from your plan.',
+    );
+    expect(res.text).toContain(
+      'Add example.com to your GenReady account and apply the fixes you approve.',
+    );
     for (const scope of WORDPRESS_SCOPES) {
-      const text = SCOPE_CONSENT_TEXT[scope];
-      expect(text, scope).toBeTruthy();
-      expect(res.text).toContain(escapeHtml(text));
+      expect(res.text, scope).not.toContain(scope);
+      expect(res.text, scope).not.toContain(escapeHtml(SCOPE_CONSENT_TEXT[scope]));
     }
-    expect(SCOPE_CONSENT_TEXT.analyze).toMatch(/credit.*your plan/i);
-    expect(SCOPE_CONSENT_TEXT['domain:write']).toMatch(/adds? this site to your account/i);
   });
 
   it('never shows the client_name from the document on the WordPress screen', async () => {
@@ -396,6 +404,22 @@ describe('WordPress clients', () => {
     expect(res.text).not.toContain('name="clientName"');
   });
 
+  it('labels each MCP scope with its plain text, the scope name only small below it', async () => {
+    signedIn();
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ scope: 'analyze report:read' }));
+    expect(res.status).toBe(200);
+    for (const scope of ['analyze', 'report:read']) {
+      const item = new RegExp(
+        `<li[^>]*>${escapeRegExp(escapeHtml(SCOPE_CONSENT_TEXT[scope]))}<br><span[^>]*font-size:\\.75rem[^>]*>${escapeRegExp(scope)}</span></li>`,
+      );
+      expect(res.text, scope).toMatch(item);
+    }
+    expect(res.text).not.toContain('<strong');
+  });
+
   it('says so when the site belongs to another account', async () => {
     signedIn();
     mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
@@ -409,7 +433,7 @@ describe('WordPress clients', () => {
       .post('/oauth/authorize')
       .set('Cookie', AUTH_COOKIE)
       .type('form')
-      .send({ consent, approve: 'yes', clientName: 'Client A' });
+      .send({ consent, approve: 'yes' });
     expect(res.status).toBe(409);
     expect(res.text).toContain('connected to another GenReady account');
   });
@@ -428,42 +452,25 @@ describe('WordPress clients', () => {
       .post('/oauth/authorize')
       .set('Cookie', AUTH_COOKIE)
       .type('form')
-      .send({ consent, approve: 'yes', clientName: '  Shop  ' });
+      .send({ consent, approve: 'yes', clientName: 'Ignored' });
     expect(res.status).toBe(302);
     expect(mockEnsureDomain).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'u1',
         plan: 'pro',
         hostname: 'example.com',
-        clientName: 'Shop',
         connectedVia: 'wordpress',
         pluginVersion: '1.0.0',
       }),
     );
     expect(mockEnsureDomain.mock.calls[0][0]).not.toHaveProperty('displayName');
+    // The consent POST no longer carries a white-label client name.
+    expect(mockEnsureDomain.mock.calls[0][0]).not.toHaveProperty('clientName');
     expect(mockStoreCode).toHaveBeenCalledWith(expect.objectContaining({ domainId: 'd1' }));
-    // The code keeps the OAuth app's own name; the typed name is for the domain.
+    // The code keeps the OAuth app's own name.
     expect(mockStoreCode).toHaveBeenCalledWith(
       expect.objectContaining({ clientName: 'GenReady for WordPress' }),
     );
-  });
-
-  it('passes no client name when the field is left empty', async () => {
-    signedIn();
-    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
-    mockEnsureDomain.mockResolvedValue({ ok: true, created: false, domain: { id: 'd1' } });
-    mockStoreCode.mockResolvedValue({ code: 'the-code', expiresAt: new Date() });
-    const page = await request(app())
-      .get('/oauth/authorize')
-      .set('Cookie', AUTH_COOKIE)
-      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
-    const consent = /name="consent" value="([^"]+)"/.exec(page.text)![1];
-    await request(app())
-      .post('/oauth/authorize')
-      .set('Cookie', AUTH_COOKIE)
-      .type('form')
-      .send({ consent, approve: 'yes', clientName: '   ' });
-    expect(mockEnsureDomain).toHaveBeenCalledWith(expect.objectContaining({ clientName: null }));
   });
 
   it('binds the code to the site and gives a year-long refresh token', async () => {
