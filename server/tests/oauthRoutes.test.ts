@@ -554,6 +554,26 @@ describe('POST /oauth/revoke', () => {
     expect(res.status).toBe(200);
   });
 
+  it('answers 500 server_error when the revoke fails, without logging the token', async () => {
+    const secret = 'rt-secret-value-123';
+    mockRevokeByToken.mockRejectedValue(new Error(`db down while revoking ${secret}`));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request(app())
+      .post('/oauth/revoke')
+      .type('form')
+      .send({ token: secret, client_id: CLIENT_ID });
+    expect(res.status).toBe(500);
+    expect(res.headers['content-type']).toContain('application/json');
+    expect(res.headers['cache-control']).toContain('no-store');
+    expect(res.body).toEqual({
+      error: 'server_error',
+      error_description: 'GenReady could not end this connection. Try again.',
+    });
+    expect(logged).toHaveBeenCalled();
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(secret);
+    logged.mockRestore();
+  });
+
   it('needs a token and a client_id', async () => {
     const res = await request(app()).post('/oauth/revoke').type('form').send({});
     expect(res.status).toBe(400);

@@ -690,7 +690,21 @@ router.post('/oauth/revoke', async (req: Request, res: Response) => {
   }
   // RFC 7009: the same answer whether or not the token existed, so this
   // endpoint cannot be used to test tokens.
-  await revokeByToken(token, clientId);
+  try {
+    await revokeByToken(token, clientId);
+  } catch (error) {
+    // The message of a failed query can carry its parameters, so only the
+    // error's kind is logged, never the token or anything derived from it.
+    const kind = error instanceof Error ? error.name : typeof error;
+    const code = (error as { code?: unknown } | null)?.code;
+    console.error('OAuth revoke failed:', kind, typeof code === 'string' ? code : '');
+    return tokenError(
+      res,
+      500,
+      'server_error',
+      'GenReady could not end this connection. Try again.',
+    );
+  }
   return res.status(200).set('Cache-Control', 'no-store').json({});
 });
 
