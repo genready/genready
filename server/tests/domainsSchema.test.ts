@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { getTableName, getTableColumns } from 'drizzle-orm';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { oauthAuthorizationCodes, oauthTokens } from '@shared/schemas/oauth';
@@ -79,5 +81,49 @@ describe('WordPress plugin columns', () => {
     expect(cols.connectedVia.name).toBe('connected_via');
     expect(cols.pluginVersion.name).toBe('plugin_version');
     expect(cols.lastSeenAt.name).toBe('last_seen_at');
+  });
+});
+
+describe('one live row per account and hostname', () => {
+  it('declares a partial unique index on (user_id, hostname) for live rows', () => {
+    const index = getTableConfig(domains).indexes.find(
+      (i) => i.config.name === 'uq_domains_user_hostname',
+    );
+    expect(index).toBeDefined();
+    expect(index!.config.unique).toBe(true);
+    expect(index!.config.columns.map((c) => (c as { name: string }).name)).toEqual([
+      'user_id',
+      'hostname',
+    ]);
+    expect(index!.config.where).toBeDefined();
+  });
+
+  it('ships an idempotent partial index migration', () => {
+    const file = readFileSync(
+      resolve(__dirname, '../../migrations/0022_domains_user_hostname_unique.sql'),
+      'utf8',
+    );
+    expect(file).toMatch(
+      /CREATE UNIQUE INDEX IF NOT EXISTS uq_domains_user_hostname\s+ON domains \(user_id, hostname\)\s+WHERE archived_at IS NULL;/,
+    );
+  });
+});
+
+describe('the race-safe insert targets that index', () => {
+  it('renders ON CONFLICT (user_id, hostname) WHERE archived_at IS NULL DO NOTHING', async () => {
+    const { drizzle } = await import('drizzle-orm/neon-serverless');
+    const { sql } = await import('drizzle-orm');
+    const db = drizzle.mock();
+    const query = db
+      .insert(domains)
+      .values({ userId: 'u', hostname: 'h.example', verificationToken: 't' })
+      .onConflictDoNothing({
+        target: [domains.userId, domains.hostname],
+        where: sql`archived_at IS NULL`,
+      })
+      .toSQL();
+    expect(query.sql).toContain(
+      'on conflict ("user_id","hostname") where archived_at IS NULL do nothing',
+    );
   });
 });

@@ -21,7 +21,8 @@ const h = vi.hoisted(() => {
     insert: vi.fn(() => ({
       values: (v: unknown) => {
         state.inserted.push(v);
-        return { returning: () => Promise.resolve(state.insertReturn) };
+        const returning = () => Promise.resolve(state.insertReturn);
+        return { returning, onConflictDoNothing: () => ({ returning }) };
       },
     })),
     update: vi.fn(() => ({

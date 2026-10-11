@@ -172,11 +172,17 @@ export function findSameSite<T extends { hostname: string }>(
   return { hostname, match: existing.find((d) => d.hostname === hostname) };
 }
 
-export async function createDomain(
+/**
+ * Insert a live row for this account and hostname, or nothing when one
+ * already exists. uq_domains_user_hostname makes the check and the insert one
+ * statement, so two requests racing for the same site cannot both add it.
+ * Returns null when the row was already there.
+ */
+export async function insertDomainIfAbsent(
   userId: string,
   hostname: string,
   displayName?: string,
-): Promise<Domain> {
+): Promise<Domain | null> {
   const normalized = normalizeHostname(hostname);
   const token = generateVerificationToken();
   const values: InsertDomain = {
@@ -185,7 +191,26 @@ export async function createDomain(
     displayName: displayName ?? normalized,
     verificationToken: token,
   };
-  const [row] = await db.insert(domains).values(values).returning();
+  const [row] = await db
+    .insert(domains)
+    .values(values)
+    .onConflictDoNothing({
+      target: [domains.userId, domains.hostname],
+      where: sql`archived_at IS NULL`,
+    })
+    .returning();
+  return row ?? null;
+}
+
+/** The live row this account has for a normalized hostname, if any. */
+async function liveDomainFor(userId: string, hostname: string): Promise<Domain | undefined> {
+  const [row] = await db
+    .select()
+    .from(domains)
+    .where(
+      and(eq(domains.userId, userId), eq(domains.hostname, hostname), isNull(domains.archivedAt)),
+    )
+    .limit(1);
   return row;
 }
 
@@ -413,19 +438,42 @@ async function markConnected(
     .where(eq(domains.id, id));
 }
 
-/**
- * Add a site to an account, or return the row it already has. Applies the
- * plan limit and refuses a hostname that another account has verified. Shared
- * by the web route and the WordPress consent screen.
- */
-export async function ensureDomainForUser(input: {
+interface EnsureDomainInput {
   userId: string;
   plan: string;
   hostname: string;
   displayName?: string | null;
   connectedVia?: 'wordpress' | null;
   pluginVersion?: string | null;
-}): Promise<EnsureDomainResult> {
+}
+
+/** The answer for a site the account already has. */
+async function useExistingDomain(
+  match: Domain,
+  input: EnsureDomainInput,
+): Promise<EnsureDomainResult> {
+  if (input.connectedVia) {
+    // A plugin connection names the site, so a name typed there replaces the
+    // old one. The web route passes no connectedVia and never renames; an
+    // empty name leaves the existing one alone.
+    const name = input.displayName?.trim() || undefined;
+    await markConnected(match.id, input.connectedVia, input.pluginVersion, name);
+    return {
+      ok: true,
+      domain: name ? { ...match, displayName: name } : match,
+      created: false,
+    };
+  }
+  return { ok: true, domain: match, created: false };
+}
+
+/**
+ * Add a site to an account, or return the row it already has. Applies the
+ * plan limit and refuses a hostname that another account has verified. Shared
+ * by the web route and the WordPress consent screen. Safe when two requests
+ * add the same site at once: exactly one of them gets created: true.
+ */
+export async function ensureDomainForUser(input: EnsureDomainInput): Promise<EnsureDomainResult> {
   const existing = await listDomainsForUser(input.userId);
   let same: { hostname: string; match: Domain | undefined };
   try {
@@ -433,28 +481,24 @@ export async function ensureDomainForUser(input: {
   } catch {
     return { ok: false, reason: 'invalid_hostname' };
   }
-  if (same.match) {
-    if (input.connectedVia) {
-      // A plugin connection names the site, so a name typed there replaces the
-      // old one. The web route passes no connectedVia and never renames; an
-      // empty name leaves the existing one alone.
-      const name = input.displayName?.trim() || undefined;
-      await markConnected(same.match.id, input.connectedVia, input.pluginVersion, name);
-      return {
-        ok: true,
-        domain: name ? { ...same.match, displayName: name } : same.match,
-        created: false,
-      };
-    }
-    return { ok: true, domain: same.match, created: false };
-  }
+  if (same.match) return useExistingDomain(same.match, input);
   const limits = getDomainLimits(input.plan);
   if (limits.monitoredDomains !== null && existing.length >= limits.monitoredDomains) {
     return { ok: false, reason: 'limit_reached', plan: input.plan };
   }
   const holder = await verifiedHolderOf(same.hostname);
   if (holder && holder !== input.userId) return { ok: false, reason: 'verified_elsewhere' };
-  const domain = await createDomain(input.userId, same.hostname, input.displayName ?? undefined);
+  const domain = await insertDomainIfAbsent(
+    input.userId,
+    same.hostname,
+    input.displayName ?? undefined,
+  );
+  if (!domain) {
+    // Another request added this site between our read and our insert.
+    const raced = await liveDomainFor(input.userId, same.hostname);
+    if (!raced) throw new Error('Domain insert conflicted but no live row was found');
+    return useExistingDomain(raced, input);
+  }
   if (input.connectedVia) await markConnected(domain.id, input.connectedVia, input.pluginVersion);
   return { ok: true, domain, created: true };
 }
