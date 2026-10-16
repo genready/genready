@@ -75,47 +75,8 @@ describe('ensureDomainForUser', () => {
     ]);
   });
 
-  it('sets the white-label client name when the plugin connects with one', async () => {
-    h.state.selectQueue = [
-      [{ id: 'd1', hostname: 'example.com', displayName: 'Old', clientName: null }],
-    ];
-    const r = await ensureDomainForUser({
-      userId: 'u1',
-      plan: 'free',
-      hostname: 'example.com',
-      clientName: '  Client A  ',
-      connectedVia: 'wordpress',
-      pluginVersion: '1.2.3',
-    });
-    expect(r).toMatchObject({
-      ok: true,
-      created: false,
-      domain: { displayName: 'Old', clientName: 'Client A' },
-    });
-    // One update carries both the WordPress label and the client name.
-    expect(h.state.updates).toEqual([
-      expect.objectContaining({
-        connectedVia: 'wordpress',
-        pluginVersion: '1.2.3',
-        clientName: 'Client A',
-      }),
-    ]);
-    expect(h.state.updates[0]).not.toHaveProperty('displayName');
-  });
-
-  it('caps the client name at 120 characters', async () => {
-    h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com', clientName: null }]];
-    await ensureDomainForUser({
-      userId: 'u1',
-      plan: 'free',
-      hostname: 'example.com',
-      clientName: 'x'.repeat(200),
-      connectedVia: 'wordpress',
-    });
-    expect((h.state.updates[0] as { clientName: string }).clientName).toHaveLength(120);
-  });
-
-  it('never clears an existing client name with an empty field', async () => {
+  it('leaves the display and white-label names alone when the plugin connects', async () => {
+    // The white-label client name is set in the PDF download dialog, not here.
     h.state.selectQueue = [
       [{ id: 'd1', hostname: 'example.com', displayName: 'Old', clientName: 'Kept' }],
     ];
@@ -123,8 +84,8 @@ describe('ensureDomainForUser', () => {
       userId: 'u1',
       plan: 'free',
       hostname: 'example.com',
-      clientName: '   ',
       connectedVia: 'wordpress',
+      pluginVersion: '1.2.3',
     });
     expect(r).toMatchObject({ ok: true, domain: { displayName: 'Old', clientName: 'Kept' } });
     expect(h.state.updates).toHaveLength(1);
@@ -171,20 +132,15 @@ describe('ensureDomainForUser', () => {
       userId: 'u1',
       plan: 'pro',
       hostname: 'c.com',
-      clientName: 'Client C',
       connectedVia: 'wordpress',
       pluginVersion: '1.0.0',
     });
     expect(r).toMatchObject({ ok: true, created: true, domain: { id: 'd2' } });
-    // The client name is the white-label PDF name; the display name stays the hostname.
+    // The display name stays the hostname, and no white-label name is set.
     expect(h.state.inserted).toEqual([
-      expect.objectContaining({
-        userId: 'u1',
-        hostname: 'c.com',
-        displayName: 'c.com',
-        clientName: 'Client C',
-      }),
+      expect.objectContaining({ userId: 'u1', hostname: 'c.com', displayName: 'c.com' }),
     ]);
+    expect(h.state.inserted[0]).not.toHaveProperty('clientName');
     expect(h.state.updates).toEqual([
       expect.objectContaining({ connectedVia: 'wordpress', pluginVersion: '1.0.0' }),
     ]);

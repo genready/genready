@@ -25,6 +25,7 @@ import { z } from 'zod';
 import jwt from 'jsonwebtoken';
 import { storage } from '../storage';
 import { csrfProtection } from '../middleware/csrf';
+import { allowFormActionTo } from '../middleware/csp';
 import { ensureDomainForUser } from '../services/domainService';
 import { resolveEffectivePlan } from '../services/usageService';
 import { escapeHtml } from '../utils/sanitization';
@@ -294,13 +295,16 @@ const BUTTON_APPROVE =
 const BUTTON_CANCEL =
   'background:#fff;color:#0f172a;border:1px solid #cbd5e1;border-radius:.5rem;padding:.6rem 1.1rem;font-size:.95rem;cursor:pointer';
 
-/** One list item per scope: its id and the plain text a person reads. */
+/**
+ * One list item per scope: the plain text a person reads, with the scope id
+ * small underneath for the developer who chose it.
+ */
 function scopeRows(scopes: readonly string[]): string {
   return scopes
     .map(
       (scope) =>
-        `<li style="margin:0 0 .75rem"><strong style="font-family:ui-monospace,monospace;font-size:.8rem">${escapeHtml(scope)}</strong><br>` +
-        `<span style="color:#475569">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}</span></li>`,
+        `<li style="margin:0 0 .75rem">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}<br>` +
+        `<span style="color:#64748b;font-family:ui-monospace,monospace;font-size:.75rem">${escapeHtml(scope)}</span></li>`,
     )
     .join('');
 }
@@ -344,7 +348,8 @@ function consentPage(params: {
  *
  * The site shown comes from the client_id URL, which the plugin cannot make
  * say anything else, and never from client_name, which is the plugin's own
- * text. The only free text on the page is the box the user fills in.
+ * text. The scopes are fixed for this client, so the page describes them in
+ * two plain lines and never names them.
  */
 function wordpressConsentPage(params: {
   clientId: string;
@@ -361,21 +366,21 @@ function wordpressConsentPage(params: {
     `<meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>Connect ${site} to GenReady</title></head>` +
     `<body style="font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;color:#0f172a">` +
-    `<h1 style="font-size:1.35rem;margin-bottom:.25rem">Connect ${site} to GenReady</h1>` +
+    `<h1 style="font-size:1.35rem;margin-bottom:.25rem">Connect ${site} to GenReady?</h1>` +
     `<p style="color:#475569">Signed in as ${escapeHtml(params.userEmail)}. ` +
     `<a href="${escapeHtml(switchAccount)}" style="color:#1d4ed8">Use another account</a></p>` +
-    `<p style="color:#475569;line-height:1.6">This lets the GenReady plugin on this site read its score and add the fixes you approve. It cannot see your other sites.</p>` +
-    `<p style="color:#475569;line-height:1.6">The plugin may:</p>` +
-    `<ul style="line-height:1.5;padding-left:1.1rem">${scopeRows(WORDPRESS_SCOPES)}</ul>` +
-    `<form method="post" action="/oauth/authorize" style="margin-top:1.5rem">` +
-    `<label style="display:block;color:#475569;margin-bottom:1.5rem">Client name (optional, shown on white-label PDF reports)<br>` +
-    `<input name="clientName" maxlength="120" style="margin-top:.35rem;width:100%;box-sizing:border-box;padding:.5rem .6rem;border:1px solid #cbd5e1;border-radius:.4rem;font-size:.95rem"></label>` +
+    `<p style="color:#475569;line-height:1.6">The GenReady plugin on this site can:</p>` +
+    `<ul style="line-height:1.5;padding-left:1.1rem">` +
+    `<li style="margin:0 0 .75rem">Scan ${site} and show its AI readiness score. Each scan uses one scan credit from your plan.</li>` +
+    `<li style="margin:0 0 .75rem">Add ${site} to your GenReady account and apply the fixes you approve.</li>` +
+    `</ul>` +
+    `<p style="color:#475569;line-height:1.6">It cannot see the other sites in your account.</p>` +
+    `<form method="post" action="/oauth/authorize" style="display:flex;gap:.75rem;margin-top:1.5rem">` +
     `<input type="hidden" name="consent" value="${escapeHtml(params.consent)}">` +
     `<input type="hidden" name="_csrf" value="${escapeHtml(params.csrfToken)}">` +
-    `<div style="display:flex;gap:.75rem">` +
     `<button type="submit" name="approve" value="yes" style="${BUTTON_APPROVE}">Approve</button>` +
     `<button type="submit" name="approve" value="no" style="${BUTTON_CANCEL}">Cancel</button>` +
-    `</div></form></body></html>`
+    `</form></body></html>`
   );
 }
 
@@ -503,6 +508,9 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
     exp: Math.floor(Date.now() / 1000) + 600,
   });
 
+  // Both buttons post to /oauth/authorize, which redirects to the client.
+  // The browser checks that redirect against this page's form-action.
+  allowFormActionTo(res, q.redirect_uri);
   res
     .status(200)
     .type('html')
@@ -570,15 +578,10 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
   if (payload.wordpress) {
     const owner = await storage.getUser(payload.userId);
     const plan = resolveEffectivePlan(owner?.plan, owner?.role);
-    const clientName =
-      typeof body.clientName === 'string' ? body.clientName.trim().slice(0, 120) : '';
     const ensured = await ensureDomainForUser({
       userId: payload.userId,
       plan,
       hostname: siteHostOf(payload.clientId),
-      // The white-label PDF client name (domains.clientName). The code and
-      // token rows keep payload.clientName, the OAuth app's own name.
-      clientName: clientName || null,
       connectedVia: 'wordpress',
       pluginVersion: payload.softwareVersion,
     });
