@@ -1,6 +1,6 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db';
-import { users } from '@shared/schemas/auth';
+import { users, type User } from '@shared/schemas/auth';
 
 /**
  * claimed_at after a password is set: now, only the first time, and only for
@@ -19,4 +19,28 @@ export async function setPasswordAndClaim(userId: string, passwordHash: string):
     .where(eq(users.id, userId))
     .returning({ id: users.id });
   return rows.length === 1;
+}
+
+/**
+ * The Google claim in one update (spec 8.3, R12): link the Google ID, set
+ * claimed_at and avatar only when empty. Only a row with no Google ID
+ * changes. Null when no row changed, for example because the cleanup job
+ * deleted the account.
+ */
+export async function claimWithGoogle(
+  userId: string,
+  googleId: string,
+  avatar: string | null,
+): Promise<User | null> {
+  const [user] = await db
+    .update(users)
+    .set({
+      googleId,
+      claimedAt: sql`COALESCE(${users.claimedAt}, now())`,
+      avatar: sql`COALESCE(${users.avatar}, ${avatar})`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(users.id, userId), isNull(users.googleId)))
+    .returning();
+  return user ?? null;
 }

@@ -1,0 +1,167 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import { postLoginPath } from '@shared/post-login';
+
+const h = vi.hoisted(() => ({
+  profile: null as any,
+  storage: {
+    getUserByGoogleId: vi.fn(),
+    getUserByEmail: vi.fn(),
+    updateUser: vi.fn(),
+    createUser: vi.fn(),
+    createSession: vi.fn(),
+  },
+  claimWithGoogle: vi.fn(),
+}));
+
+vi.mock('../index', () => ({ authLimiter: (_q: Request, _s: Response, n: NextFunction) => n() }));
+vi.mock('../storage', () => ({ storage: h.storage }));
+vi.mock('../turnstile', () => ({ verifyTurnstileToken: vi.fn() }));
+vi.mock('../repositories/userClaims', () => ({
+  claimWithGoogle: h.claimWithGoogle,
+  setPasswordAndClaim: vi.fn(),
+}));
+// Google is not called: this strategy hands the test's profile to the real
+// verify callback, the way passport-oauth2 does after the token exchange.
+vi.mock('passport-google-oauth20', async () => {
+  const passport = (await import('passport')).default;
+  class Strategy extends passport.Strategy {
+    name = 'google';
+    private readonly verify: (...args: any[]) => void;
+    constructor(_options: unknown, verify: (...args: any[]) => void) {
+      super();
+      this.verify = verify;
+    }
+    authenticate(): void {
+      const self = this as any;
+      if (h.profile === 'denied') return self.fail({ message: 'access_denied' });
+      this.verify('access', 'refresh', h.profile, (err: unknown, user: unknown, info: unknown) => {
+        if (err) return self.error(err);
+        if (!user) return self.fail(info);
+        return self.success(user, info);
+      });
+    }
+  }
+  return { Strategy };
+});
+
+const unclaimed = {
+  id: 'u-wp',
+  email: 'owner@example.com',
+  name: 'owner',
+  role: 'user',
+  createdVia: 'wordpress',
+  claimedAt: null,
+  password: null,
+  googleId: null,
+  avatar: null,
+};
+const profile = (json?: Record<string, unknown>) => ({
+  id: 'g-123',
+  displayName: 'Owner',
+  emails: [{ value: 'owner@example.com' }],
+  photos: [{ value: 'https://lh3.googleusercontent.com/a.png' }],
+  _json: json,
+});
+
+const fetchSpy = vi.fn(async () => new Response('{}', { status: 200 }));
+
+async function makeApp() {
+  const { setupAuth } = await import('../auth');
+  const app = express();
+  app.use(cookieParser());
+  app.use(express.json());
+  setupAuth(app);
+  return app;
+}
+const callback = async () => request(await makeApp()).get('/auth/google/callback?code=x');
+const authCookie = (res: request.Response) =>
+  ([] as string[]).concat(res.headers['set-cookie'] ?? []).some((c) => c.startsWith('auth-token='));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv('GOOGLE_CLIENT_ID', 'test-client');
+  vi.stubEnv('GOOGLE_CLIENT_SECRET', 'test-secret');
+  vi.stubEnv('RESEND_API_KEY', 're_test');
+  vi.stubEnv('MAIL_FROM', 'hello@genready.ai');
+  vi.stubGlobal('fetch', fetchSpy);
+  h.storage.getUserByGoogleId.mockResolvedValue(undefined);
+  h.storage.getUserByEmail.mockResolvedValue(unclaimed);
+  h.storage.createSession.mockResolvedValue(undefined);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('Google sign-in for an account the plugin made', () => {
+  it('claims it when Google says the email is verified, signs in, and sends no welcome email', async () => {
+    h.profile = profile({ email_verified: true });
+    h.claimWithGoogle.mockResolvedValue({ ...unclaimed, googleId: 'g-123', claimedAt: new Date() });
+    const res = await callback();
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe(postLoginPath({ role: 'user' }));
+    expect(authCookie(res)).toBe(true);
+    expect(h.claimWithGoogle).toHaveBeenCalledWith(
+      'u-wp',
+      'g-123',
+      'https://lh3.googleusercontent.com/a.png',
+    );
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['false', { email_verified: false }],
+    ['missing', {}],
+    ['a string', { email_verified: 'true' }],
+    ['no _json', undefined],
+  ])('sends the person to set a password when email_verified is %s', async (_name, json) => {
+    h.profile = profile(json as Record<string, unknown> | undefined);
+    const res = await callback();
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/auth/login?error=set_password');
+    expect(authCookie(res)).toBe(false);
+    expect(h.claimWithGoogle).not.toHaveBeenCalled();
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
+    expect(h.storage.createSession).not.toHaveBeenCalled();
+  });
+
+  it('goes to the error page when the claim finds no row', async () => {
+    h.profile = profile({ email_verified: true });
+    h.claimWithGoogle.mockResolvedValue(null);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await callback();
+    expect(res.headers.location).toBe('/?error=auth_failed');
+    expect(authCookie(res)).toBe(false);
+    error.mockRestore();
+  });
+});
+
+describe('Google sign-in, unchanged paths', () => {
+  it('links an ordinary account by email, as before', async () => {
+    h.profile = profile({ email_verified: true });
+    h.storage.getUserByEmail.mockResolvedValue({ ...unclaimed, createdVia: null });
+    h.storage.updateUser.mockResolvedValue({ ...unclaimed, createdVia: null, googleId: 'g-123' });
+    const res = await callback();
+    expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', { googleId: 'g-123' });
+    expect(authCookie(res)).toBe(true);
+  });
+
+  it('sends a welcome email to a new Google user', async () => {
+    h.profile = profile({ email_verified: true });
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.storage.createUser.mockResolvedValue({ ...unclaimed, id: 'u-new', createdVia: null });
+    await callback();
+    expect(fetchSpy).toHaveBeenCalledWith('https://api.resend.com/emails', expect.anything());
+  });
+
+  it('goes back to the sign-in page after a cancelled consent', async () => {
+    h.profile = 'denied';
+    const res = await callback();
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/auth/login');
+  });
+});

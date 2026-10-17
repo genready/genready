@@ -27,6 +27,7 @@ import { getAppBaseUrl } from './utils/appBaseUrl';
 import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
 import { isUnclaimed } from './services/wpOnboarding/unclaimed';
 import { setPasswordAndClaim } from './repositories/userClaims';
+import { resolveGoogleSignIn } from './services/googleSignIn';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -189,6 +190,27 @@ if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
   );
 }
 
+async function finishGoogleSignIn(req: Request, res: Response, user: User): Promise<void> {
+  try {
+    const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
+      expiresIn: '7d',
+    });
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+    await storage.createSession({ userId: user.id, token, expiresAt });
+    res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
+
+    // A safe returnTo wins; otherwise admins go to /admin and everyone
+    // else to the dashboard (see shared/post-login.ts).
+    const returnTo = req.cookies?.['auth-return-to'];
+    res.clearCookie('auth-return-to');
+    res.redirect(postLoginPath({ returnTo, role: user.role }));
+  } catch (error) {
+    console.error('Authentication error:', error);
+    res.redirect('/?error=auth_failed');
+  }
+}
+
 export function setupAuth(app: Express) {
   // Initialize Passport
   app.use(passport.initialize());
@@ -202,52 +224,22 @@ export function setupAuth(app: Express) {
           clientSecret: process.env.GOOGLE_CLIENT_SECRET,
           callbackURL: '/auth/google/callback',
         },
-        async (accessToken, refreshToken, profile, done) => {
+        async (_accessToken, _refreshToken, profile, done) => {
           try {
-            const googleId = profile.id;
-            const email = profile.emails?.[0]?.value;
-            const name = profile.displayName;
-            const avatar = profile.photos?.[0]?.value;
-
-            if (!email) {
-              return done(new Error('No email found in Google profile'));
+            const result = await resolveGoogleSignIn(profile);
+            if (result.kind === 'set_password') {
+              // An unclaimed plugin account whose Google email is not
+              // verified: no link and no session (spec 8.3).
+              return done(null, false, { reason: 'set_password' });
             }
-
-            // Check if user already exists
-            let user = await storage.getUserByGoogleId(googleId);
-
-            let isNewGoogleUser = false;
-
-            if (!user) {
-              // Check if user exists with same email (migration case)
-              user = await storage.getUserByEmail(email);
-
-              if (user) {
-                // Update existing user with Google ID
-                user = await storage.updateUser(user.id, { googleId });
-              } else {
-                // Create new user with default 'user' role
-                // Admin roles should be assigned manually or through a proper admin interface
-                user = await storage.createUser({
-                  googleId,
-                  email,
-                  name,
-                  avatar,
-                  role: 'user',
-                });
-                isNewGoogleUser = true;
-              }
-            }
-
-            if (isNewGoogleUser) {
+            if (result.isNew) {
               try {
-                await sendWelcomeEmail(user.email, user.name || undefined);
+                await sendWelcomeEmail(result.user.email, result.user.name || undefined);
               } catch (emailError) {
                 console.error('Failed to send welcome email (Google signup):', emailError);
               }
             }
-
-            return done(null, user);
+            return done(null, result.user);
           } catch (error) {
             return done(error);
           }
@@ -269,44 +261,25 @@ export function setupAuth(app: Express) {
     passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
   });
 
-  app.get(
-    '/auth/google/callback',
-    passport.authenticate('google', { session: false }),
-    async (req: Request, res: Response) => {
-      try {
-        const user = req.user as User;
-
-        // Create JWT token
-        const token = jwt.sign(
-          { userId: user.id, email: user.email, role: user.role },
-          JWT_SECRET,
-          { expiresIn: '7d' },
-        );
-
-        // Create session in database
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 7); // 7 days
-
-        await storage.createSession({
-          userId: user.id,
-          token,
-          expiresAt,
-        });
-
-        res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
-
-        // A safe returnTo wins; otherwise admins go to /admin and everyone
-        // else to the dashboard (see shared/post-login.ts).
-        const returnTo = req.cookies?.['auth-return-to'];
-        res.clearCookie('auth-return-to');
-        const redirectUrl = postLoginPath({ returnTo, role: user.role });
-        res.redirect(redirectUrl);
-      } catch (error) {
-        console.error('Authentication error:', error);
-        res.redirect('/?error=auth_failed');
-      }
-    },
-  );
+  // A custom callback, so a refusal redirects instead of a bare 401 page.
+  app.get('/auth/google/callback', (req: Request, res: Response, next: NextFunction) => {
+    passport.authenticate(
+      'google',
+      { session: false },
+      (err: unknown, user: User | false | undefined, info?: { reason?: string }) => {
+        if (err) {
+          console.error('Google sign-in error:', err);
+          return res.redirect('/?error=auth_failed');
+        }
+        if (!user) {
+          return res.redirect(
+            info?.reason === 'set_password' ? '/auth/login?error=set_password' : '/auth/login',
+          );
+        }
+        void finishGoogleSignIn(req, res, user);
+      },
+    )(req, res, next);
+  });
 
   // Logout route
   app.post('/auth/logout', async (req: Request, res: Response) => {

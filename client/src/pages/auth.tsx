@@ -12,6 +12,7 @@ import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 import { trackEvent } from '@/lib/analytics';
+import { authQueryMessage } from '@/lib/auth-query-message';
 import { googleAuthPath, needsFullPageLoad, postLoginPath } from '@shared/post-login';
 
 interface RegisterData {
@@ -98,6 +99,12 @@ export default function AuthPage() {
     typeof window === 'undefined'
       ? ''
       : (new URLSearchParams(window.location.search).get('email') ?? ''),
+  );
+
+  // Google sign-in sends an unclaimed plugin account here with
+  // ?error=set_password. Read lazily: server rendering has no window.
+  const [queryMessage] = useState(() =>
+    typeof window === 'undefined' ? null : authQueryMessage(window.location.search),
   );
 
   const [registerData, setRegisterData] = useState<RegisterData>({
@@ -295,6 +302,7 @@ export default function AuthPage() {
             {showLogin ? (
               // Login Form
               <div className="space-y-4">
+                {queryMessage && <InlineMessage variant="info" message={queryMessage} />}
                 {loginSuccess && (
                   <InlineMessage
                     variant="success"

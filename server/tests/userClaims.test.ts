@@ -14,7 +14,11 @@ vi.mock('../db', () => ({
   pool: {},
 }));
 
-import { claimedAtOnPasswordSet, setPasswordAndClaim } from '../repositories/userClaims';
+import {
+  claimedAtOnPasswordSet,
+  claimWithGoogle,
+  setPasswordAndClaim,
+} from '../repositories/userClaims';
 import { isUnclaimed } from '../services/wpOnboarding/unclaimed';
 
 const render = (value: any) => new PgDialect().sqlToQuery(value).sql;
@@ -51,5 +55,23 @@ describe('setPasswordAndClaim', () => {
   it('says false when no row changed', async () => {
     h.rows = [];
     expect(await setPasswordAndClaim('gone', 'hash')).toBe(false);
+  });
+});
+
+describe('claimWithGoogle', () => {
+  it('links the Google ID and sets claimed_at and avatar only when empty', async () => {
+    h.rows = [{ id: 'u1', googleId: 'g-1' }];
+    expect(await claimWithGoogle('u1', 'g-1', 'https://lh3.googleusercontent.com/a.png')).toEqual({
+      id: 'u1',
+      googleId: 'g-1',
+    });
+    expect(h.set.googleId).toBe('g-1');
+    expect(render(h.set.claimedAt)).toMatch(/COALESCE\("(users"\.")?claimed_at", now\(\)\)/);
+    expect(render(h.set.avatar)).toMatch(/COALESCE\("(users"\.")?avatar", \$1\)/);
+  });
+
+  it('says null when no row changed', async () => {
+    h.rows = [];
+    expect(await claimWithGoogle('gone', 'g-1', null)).toBeNull();
   });
 });
