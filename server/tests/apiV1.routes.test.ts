@@ -100,6 +100,19 @@ vi.mock('../utils/apiResponseGating', () => ({ gateApiReport: (_r: any, t: any) 
 vi.mock('../routes/apiV1Domains', async () => ({ default: (await import('express')).Router() }));
 vi.mock('../routes/apiV1Findings', async () => ({ default: (await import('express')).Router() }));
 vi.mock('../routes/apiV1Artifacts', async () => ({ default: (await import('express')).Router() }));
+// Records what reached it, so the test below can prove where it is mounted.
+vi.mock('../routes/apiV1Wp', async () => {
+  const { Router } = await import('express');
+  const probe = Router();
+  probe.get('/wp/probe', (req: any, res: any) =>
+    res.json({
+      sawUser: Boolean(req.user),
+      sawKey: Boolean(req.apiKey),
+      requestId: res.getHeader('X-Request-Id') ?? null,
+    }),
+  );
+  return { default: probe };
+});
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (_req: any, _res: any, next: any) => next(),
   apiKeyAuth: (req: any, _res: any, next: any) => {
@@ -578,6 +591,18 @@ describe('refusals look like a missing id', () => {
     });
     it('POST test', async () => {
       await compare(arrange, (a) => request(a).post(`/api/v1/webhooks/${WEBHOOK_ID}/test`));
+    });
+  });
+});
+
+describe('WordPress onboarding routes', () => {
+  it('mount before the credential check, with a request ID', async () => {
+    const res = await request(await app()).get('/api/v1/wp/probe');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      sawUser: false,
+      sawKey: false,
+      requestId: expect.stringMatching(/^req_/),
     });
   });
 });
