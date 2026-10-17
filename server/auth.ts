@@ -23,26 +23,12 @@ import {
 import { randomBytes } from 'crypto';
 import { z } from 'zod';
 import { postLoginPath } from '@shared/post-login';
+import { getAppBaseUrl } from './utils/appBaseUrl';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
 const PASSWORD_RESET_SUCCESS_MESSAGE =
   'If an account with that email exists, a password reset link has been sent.';
-
-function getAppBaseUrl(req?: Request): string {
-  const configuredBaseUrl = process.env.APP_BASE_URL?.trim();
-  if (configuredBaseUrl) {
-    return configuredBaseUrl.replace(/\/$/, '');
-  }
-
-  const host = req?.get('host');
-  const protocol = req?.protocol || 'http';
-  if (host) {
-    return `${protocol}://${host}`;
-  }
-
-  return 'http://localhost:5000';
-}
 
 export async function sendTransactionalEmail(payload: {
   to: string;

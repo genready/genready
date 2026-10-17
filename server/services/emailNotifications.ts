@@ -4,6 +4,14 @@ function publicAppUrl(): string {
   return process.env.PUBLIC_APP_URL ?? 'https://genready.ai';
 }
 
+/** Escape a value for an HTML email body. */
+function safe(s: string): string {
+  return s.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
+  );
+}
+
 function formatScore(score: number | undefined): string {
   if (typeof score !== 'number' || !Number.isFinite(score)) return '—';
   return String(Math.round(score));
@@ -168,11 +176,6 @@ export async function sendVerificationLostEmail(payload: VerificationLostPayload
   const { to, hostname, detail } = payload;
   const siteUrl = `${publicAppUrl()}/dashboard/domains/${payload.domainId}`;
   const subject = `We could not confirm you own ${hostname}`;
-  const safe = (s: string) =>
-    s.replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-    );
 
   const html = `
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
@@ -203,4 +206,48 @@ export async function sendVerificationLostEmail(payload: VerificationLostPayload
   } catch (err) {
     console.warn('[email] sendVerificationLostEmail failed', (err as Error)?.message);
   }
+}
+
+export interface SetPasswordPayload {
+  to: string;
+  /** The site host, shown as plain text (spec R14). */
+  host: string;
+  link: string;
+}
+
+/**
+ * The only email a plugin-made account gets (spec 8.2). Throws on a send
+ * failure, so the route can log it; the account stays either way.
+ */
+export async function sendSetPasswordEmail(payload: SetPasswordPayload): Promise<void> {
+  const { to, host, link } = payload;
+  const subject = 'Set your GenReady password';
+  const text = [
+    'Hi,',
+    '',
+    `The GenReady plugin on the WordPress site ${host} made a GenReady account for this email address. The site is connected to the account.`,
+    '',
+    'Set your password to sign in on genready.ai:',
+    link,
+    '',
+    'You can also sign in with Google, if this address is your Google account.',
+    '',
+    'This link works for 7 days. After that, use "Forgot password?" on the sign-in page.',
+    '',
+    'If this was not you, ignore this email. We delete the account after 30 days.',
+    '',
+    'GenReady',
+  ].join('\n');
+  const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+      <p>Hi,</p>
+      <p>The GenReady plugin on the WordPress site ${safe(host)} made a GenReady account for this email address. The site is connected to the account.</p>
+      <p>Set your password to sign in on genready.ai:<br><a href="${safe(link)}">${safe(link)}</a></p>
+      <p>You can also sign in with Google, if this address is your Google account.</p>
+      <p>This link works for 7 days. After that, use "Forgot password?" on the sign-in page.</p>
+      <p>If this was not you, ignore this email. We delete the account after 30 days.</p>
+      <p>GenReady</p>
+    </div>
+  `;
+  await sendTransactionalEmail({ to, subject, html, text });
 }
