@@ -24,6 +24,9 @@ import { randomBytes } from 'crypto';
 import { z } from 'zod';
 import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
+import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
+import { isUnclaimed } from './services/wpOnboarding/unclaimed';
+import { setPasswordAndClaim } from './repositories/userClaims';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -484,6 +487,13 @@ export function setupAuth(app: Express) {
         return rejectFailedLogin(res, key);
       }
 
+      // An account the WordPress plugin made has no password until its owner
+      // sets one from the email link or signs in with Google. Not a failed
+      // attempt, so it records no lockout failure (spec 8.3).
+      if (isUnclaimed(user)) {
+        return res.status(401).json({ message: SET_PASSWORD_FIRST_MESSAGE });
+      }
+
       // Google-only accounts have no password to check. Saying so reveals the
       // account exists, which /api/auth/register already does for any email.
       if (!user.password) {
@@ -581,8 +591,10 @@ export function setupAuth(app: Express) {
         return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
       }
 
-      // Only send reset email for users with passwords (not OAuth-only users)
-      if (!user.password) {
+      // Only users with a password get a reset email (not OAuth-only users),
+      // and unclaimed plugin accounts, so a lost set-password link is not a
+      // dead end.
+      if (!user.password && !isUnclaimed(user)) {
         return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
       }
 
@@ -652,8 +664,11 @@ export function setupAuth(app: Express) {
       // Hash new password
       const hashedPassword = await bcrypt.hash(resetData.password, 10);
 
-      // Update user password
-      await storage.updateUser(resetToken.userId, { password: hashedPassword });
+      // The password and, for a plugin account, the claim in one update.
+      const updated = await setPasswordAndClaim(resetToken.userId, hashedPassword);
+      if (!updated) {
+        return res.status(400).json({ message: 'Invalid or expired reset token' });
+      }
 
       // Mark this token as used and invalidate all other outstanding reset tokens
       await storage.markPasswordResetTokenAsUsed(resetData.token);
