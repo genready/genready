@@ -48,9 +48,22 @@ describe('Privacy policy: WordPress plugin', () => {
       html.indexOf('3. How we use your data'),
     );
     expect(html).toContain('2.7 WordPress plugin');
-    expect(section).toContain('only when a site administrator');
-    expect(section).toContain('robots.txt');
-    expect(section).toContain('titles, addresses, and types of published pages and posts');
+    expect(section).toContain('only when a site administrator uses it');
+    expect(section).toContain(
+      'To check a page without an account, it sends the site address, the page address',
+    );
+    expect(section).toContain('The plugin can show the result for 30 days.');
+    expect(section).toContain(
+      'If nobody sets the password within 30 days, we delete the account and its data.',
+    );
+    expect(section).toContain('the titles, addresses and types of published pages and posts');
     expect(section).toContain('sets no cookies');
+  });
+
+  it('promises the 30-day deletion in Data retention', () => {
+    const retention = html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights'));
+    expect(retention).toContain(
+      'If nobody sets the password of an account that the WordPress plugin created within 30 days, we delete the account and all its data.',
+    );
   });
 });

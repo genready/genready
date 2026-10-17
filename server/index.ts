@@ -487,6 +487,11 @@ process.on('SIGINT', () => {
   const { startVerificationRecheckSchedule } = await import('./jobs/verificationRecheck');
   startVerificationRecheckSchedule();
 
+  // Delete plugin-made accounts that nobody claimed in 30 days. Runs whether
+  // or not the WordPress onboarding routes are on: the email promises it.
+  const { startUnclaimedAccountCleanupSchedule } = await import('./jobs/unclaimedAccountCleanup');
+  startUnclaimedAccountCleanupSchedule();
+
   // Start scheduled page scan polling job
   const { startScheduledScansJob } = await import('./jobs/scheduledScans');
   startScheduledScansJob();
