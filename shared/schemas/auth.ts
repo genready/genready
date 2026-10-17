@@ -13,36 +13,49 @@ import { createInsertSchema } from 'drizzle-zod';
 import { z } from 'zod';
 
 // User schema supporting both username/password and Google OAuth authentication
-export const users = pgTable('users', {
-  id: uuid('id')
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  username: varchar('username', { length: 30 }).unique(), // For username/password auth
-  password: text('password'), // Hashed password for username/password auth
-  googleId: varchar('google_id', { length: 30 }).unique(), // For Google OAuth
-  email: varchar('email', { length: 255 }).notNull().unique(),
-  name: varchar('name', { length: 255 }).notNull(),
-  avatar: text('avatar'),
-  role: varchar('role', { length: 20 }).notNull().default('user'), // user, admin
-  plan: varchar('plan', { length: 20 }).notNull().default('free'), // free, pro, agency, internal
-  // White-label PDF branding (Agency plan). brandName defaults to the
-  // account name at render time when unset; brandLogo is an uploaded image URL.
-  brandName: varchar('brand_name', { length: 120 }),
-  brandLogo: text('brand_logo'),
-  // Accent colour for the cover rule and score ring on white-label PDFs.
-  // Always a six-digit hex ("#1d4ed8") or unset; validated in
-  // server/routes/profile.ts before it ever reaches this column.
-  brandColor: varchar('brand_color', { length: 9 }),
-  monthlyScanLimit: integer('monthly_scan_limit').default(10),
-  trialApiCredits: integer('trial_api_credits').notNull().default(10),
-  lastShareRewardAt: timestamp('last_share_reward_at', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .default(sql`NOW()`),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .default(sql`NOW()`),
-});
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    username: varchar('username', { length: 30 }).unique(), // For username/password auth
+    password: text('password'), // Hashed password for username/password auth
+    googleId: varchar('google_id', { length: 30 }).unique(), // For Google OAuth
+    email: varchar('email', { length: 255 }).notNull().unique(),
+    name: varchar('name', { length: 255 }).notNull(),
+    avatar: text('avatar'),
+    role: varchar('role', { length: 20 }).notNull().default('user'), // user, admin
+    plan: varchar('plan', { length: 20 }).notNull().default('free'), // free, pro, agency, internal
+    // White-label PDF branding (Agency plan). brandName defaults to the
+    // account name at render time when unset; brandLogo is an uploaded image URL.
+    brandName: varchar('brand_name', { length: 120 }),
+    brandLogo: text('brand_logo'),
+    // Accent colour for the cover rule and score ring on white-label PDFs.
+    // Always a six-digit hex ("#1d4ed8") or unset; validated in
+    // server/routes/profile.ts before it ever reaches this column.
+    brandColor: varchar('brand_color', { length: 9 }),
+    monthlyScanLimit: integer('monthly_scan_limit').default(10),
+    trialApiCredits: integer('trial_api_credits').notNull().default(10),
+    lastShareRewardAt: timestamp('last_share_reward_at', { withTimezone: true }),
+    /** 'wordpress' when the WordPress plugin created the account, else null. */
+    createdVia: varchar('created_via', { length: 32 }),
+    /** When the owner of a plugin-made account set a password or signed in with Google. */
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`NOW()`),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`NOW()`),
+  },
+  (table) => [
+    // The 30-day cleanup job reads only unclaimed plugin accounts.
+    index('idx_users_unclaimed_wordpress')
+      .on(table.createdAt)
+      .where(sql`created_via = 'wordpress' AND claimed_at IS NULL`),
+  ],
+);
 
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
