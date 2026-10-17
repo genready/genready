@@ -1,13 +1,16 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import { randomBytes } from 'crypto';
+import { bodyParseErrorHandler, jsonBodyParser } from '../../middleware/bodyParseError';
 import { csrfMiddleware } from '../../middleware/csrf';
 
 /**
  * The middleware that server/index.ts runs in front of /api/v1, in the same
- * order: cookies, the JSON body, the sessionId cookie, then global CSRF. Then
- * the WordPress router at /api/v1. Trust proxy is 'loopback', as in
- * production, so a test sets the caller's address with X-Forwarded-For.
+ * order: the JSON body parser and its error handler, cookies, the sessionId
+ * cookie, then global CSRF. Then the WordPress router at /api/v1. It leaves
+ * out the global limiter, mongoSanitize, compression and the urlencoded
+ * parser. Trust proxy is 1, as in production (TRUST_PROXY=1), so a test sets
+ * the caller's address with X-Forwarded-For.
  *
  * Importing server/index.ts would boot the app on a port, so this file copies
  * the order instead (see server/tests/csrf.routes.test.ts).
@@ -15,9 +18,10 @@ import { csrfMiddleware } from '../../middleware/csrf';
 export async function wpTestApp(): Promise<express.Express> {
   const { default: wpRouter } = await import('../../routes/apiV1Wp');
   const app = express();
-  app.set('trust proxy', 'loopback');
+  app.set('trust proxy', 1);
+  app.use(jsonBodyParser);
+  app.use(bodyParseErrorHandler);
   app.use(cookieParser());
-  app.use(express.json());
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (!req.cookies.sessionId) {
       const sessionId = randomBytes(32).toString('hex');

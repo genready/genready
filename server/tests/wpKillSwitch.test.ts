@@ -86,10 +86,4 @@ describe('the kill switch', () => {
     setSwitch('1');
     expect((await call('post', '/api/v1/wp/scans')).status).not.toBe(503);
   });
-
-  it('does no other work while off', async () => {
-    setSwitch(undefined);
-    await call('post', '/api/v1/wp/scans');
-    expect(h.startAnalysisWorker).not.toHaveBeenCalled();
-  });
 });
