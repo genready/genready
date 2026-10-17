@@ -216,6 +216,7 @@ app.use((req, res, next) => {
 // Gzip/deflate compression for all responses
 import compression from 'compression';
 import { bodyParseErrorHandler, jsonBodyParser } from './middleware/bodyParseError';
+import { redactSensitive } from './utils/redactSensitive';
 app.use(compression());
 
 // Skips the Polar webhook (needs the raw body); the robots merge path has a larger limit.
@@ -266,37 +267,8 @@ app.get('/api/csrf-token', (req: Request, res: Response) => {
 // carry a CSRF token (webhooks, the external API, MCP, health checks).
 app.use(csrfMiddleware);
 
-// Response bodies get logged (truncated to 80 chars) below for quick request
-// tracing. Redact known-sensitive keys before stringifying so a future
-// change to that truncation limit (or a token landing early in the JSON)
-// can't leak it into logs by accident.
-const SENSITIVE_RESPONSE_KEYS = new Set([
-  'token',
-  'csrftoken',
-  'password',
-  'secret',
-  'apikey',
-  'authtoken',
-  'refreshtoken',
-  'accesstoken',
-  'sessionid',
-  'resettoken',
-]);
-
-function redactSensitive(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(redactSensitive);
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = SENSITIVE_RESPONSE_KEYS.has(key.toLowerCase())
-        ? '[redacted]'
-        : redactSensitive(val);
-    }
-    return out;
-  }
-  return value;
-}
-
+// Logs each /api request with its JSON body, cut to 80 chars. redactSensitive
+// hides tokens and keys in the body first.
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;

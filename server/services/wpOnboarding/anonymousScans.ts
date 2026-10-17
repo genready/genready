@@ -1,5 +1,10 @@
 import type { AnalysisReport } from '@shared/schemas/reports';
-import { findAnonymousScanRow, insertAnonymousScan, scanTokenCutoff } from './anonymousScanStore';
+import {
+  findAnonymousScanTokenHash,
+  insertAnonymousScan,
+  loadAnonymousScanReport,
+  scanTokenCutoff,
+} from './anonymousScanStore';
 import { SCAN_TOKEN_RE, hashScanToken, newScanToken, tokenMatchesHash } from './scanTokens';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,7 +30,8 @@ export async function readAnonymousScan(
   now: Date = new Date(),
 ): Promise<AnalysisReport | null> {
   if (!UUID_RE.test(scanId) || !token || !SCAN_TOKEN_RE.test(token)) return null;
-  const row = await findAnonymousScanRow(scanId, scanTokenCutoff(now));
-  if (!row || !tokenMatchesHash(token, row.tokenHash)) return null;
-  return row.report;
+  const cutoff = scanTokenCutoff(now);
+  const tokenHash = await findAnonymousScanTokenHash(scanId, cutoff);
+  if (!tokenHash || !tokenMatchesHash(token, tokenHash)) return null;
+  return loadAnonymousScanReport(scanId, cutoff);
 }

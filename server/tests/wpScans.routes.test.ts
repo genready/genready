@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   validateURL: vi.fn(),
   startAnalysisWorker: vi.fn(),
   insertAnonymousScan: vi.fn(),
+  loadAnonymousScanReport: vi.fn(),
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -60,13 +61,17 @@ vi.mock('../services/wpOnboarding/anonymousScanStore', async () => {
     ANON_SCAN_TTL_MS: actual.ANON_SCAN_TTL_MS,
     scanTokenCutoff: actual.scanTokenCutoff,
     insertAnonymousScan: h.insertAnonymousScan,
-    findAnonymousScanRow: async (scanId: string, cutoff: Date) => {
-      const row = h.rows.get(scanId);
-      if (!row || row.createdAt <= cutoff || row.report.userId !== null) return null;
-      return { report: row.report, tokenHash: row.tokenHash };
-    },
+    findAnonymousScanTokenHash: async (scanId: string, cutoff: Date) =>
+      liveRow(scanId, cutoff)?.tokenHash ?? null,
+    loadAnonymousScanReport: h.loadAnonymousScanReport,
   };
 });
+
+function liveRow(scanId: string, cutoff: Date) {
+  const row = h.rows.get(scanId);
+  if (!row || row.createdAt <= cutoff || row.report.userId !== null) return null;
+  return row;
+}
 
 function insertInMemory(scan: Record<string, unknown>): Promise<string> {
   const id = `00000000-0000-4000-8000-${String(h.inserted.length + 1).padStart(12, '0')}`;
@@ -121,6 +126,9 @@ beforeEach(() => {
   h.inserted.length = 0;
   vi.clearAllMocks();
   h.insertAnonymousScan.mockImplementation(insertInMemory);
+  h.loadAnonymousScanReport.mockImplementation(
+    async (scanId: string, cutoff: Date) => liveRow(scanId, cutoff)?.report ?? null,
+  );
   h.validateURL.mockImplementation(async (url: string) =>
     /\/\/10\./.test(url)
       ? { isValid: false, error: 'Private IP addresses are not allowed' }
@@ -167,6 +175,19 @@ describe('POST /api/v1/wp/scans', () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_URL');
     expect(h.inserted).toHaveLength(0);
+  });
+
+  it('refuses a siteUrl with no valid host', async () => {
+    const res = await post({
+      siteUrl: 'http://localhost/',
+      pageUrl: 'http://localhost/',
+      pluginVersion: '1.0.0',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'siteUrl must name a valid host',
+    });
   });
 
   it('refuses ftp:// with VALIDATION_ERROR', async () => {
@@ -333,9 +354,16 @@ describe('GET /api/v1/wp/scans/:scanId', () => {
       await read(adopted.id, `Bearer ${adopted.token}`),
     ];
     for (const a of answers) expect(a.status).toBe(404);
+    // A failed look-up never loads a report: the token check comes first.
+    expect(h.loadAnonymousScanReport).not.toHaveBeenCalled();
     expect(answers[0].body.error).toEqual({ code: 'NOT_FOUND', message: 'Scan not found' });
     const withoutMeta = answers.map((a) => JSON.stringify({ ...a.body, meta: null }));
     expect(new Set(withoutMeta).size).toBe(1);
+  });
+
+  it('accepts the Bearer scheme in any letter case', async () => {
+    const { id, token } = await startScan('case.example');
+    expect((await read(id, `bearer ${token}`)).status).toBe(202);
   });
 
   it('never reads the token from the address', async () => {

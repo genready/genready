@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 
 const h = vi.hoisted(() => ({
   inserts: [] as Array<{ table: string; values: Record<string, unknown> }>,
-  findRow: vi.fn(),
 }));
 
 vi.mock('../db', async () => {
@@ -34,7 +33,8 @@ import {
 } from '../services/wpOnboarding/pluginVersion';
 import {
   adoptionCandidatesQuery,
-  anonymousScanRowQuery,
+  anonymousScanReportQuery,
+  anonymousScanTokenQuery,
   expiredScanTokensQuery,
   insertAnonymousScan,
   scanTokenCutoff,
@@ -68,6 +68,8 @@ describe('scan tokens', () => {
   it('reads the token only from a Bearer header', () => {
     const t = newScanToken();
     expect(bearerScanToken(`Bearer ${t}`)).toBe(t);
+    expect(bearerScanToken(`bearer ${t}`)).toBe(t);
+    expect(bearerScanToken(`BEARER ${t}`)).toBe(t);
     expect(bearerScanToken(`Basic ${t}`)).toBeNull();
     expect(bearerScanToken('Bearer short')).toBeNull();
     expect(bearerScanToken(undefined)).toBeNull();
@@ -118,15 +120,27 @@ describe('queries', () => {
   const cutoff = new Date('2026-09-16T00:00:00Z');
 
   it('reads a scan only within 30 days and only while nobody owns its report', async () => {
-    const q = anonymousScanRowQuery(
+    const executor = await mockDb();
+    const id = '33333333-3333-4333-8333-333333333333';
+    for (const query of [
+      anonymousScanTokenQuery(executor, id, cutoff),
+      anonymousScanReportQuery(executor, id, cutoff),
+    ]) {
+      const q = query.toSQL();
+      expect(q.sql).toContain('"analysis_reports"."user_id" is null');
+      expect(q.sql).toContain('"wp_anonymous_scans"."created_at" >');
+      expect(q.sql).toContain('"wp_anonymous_scans"."report_id" =');
+      expect(q.params).toContain(id);
+    }
+  });
+
+  it('reads only the token hash before the token check', async () => {
+    const q = anonymousScanTokenQuery(
       await mockDb(),
       '33333333-3333-4333-8333-333333333333',
       cutoff,
     ).toSQL();
-    expect(q.sql).toContain('"analysis_reports"."user_id" is null');
-    expect(q.sql).toContain('"wp_anonymous_scans"."created_at" >');
-    expect(q.sql).toContain('"wp_anonymous_scans"."report_id" =');
-    expect(q.params).toContain('33333333-3333-4333-8333-333333333333');
+    expect(q.sql).toMatch(/^select "wp_anonymous_scans"."token_hash" from "wp_anonymous_scans"/);
   });
 
   it('locks the adoption candidates of one host', async () => {

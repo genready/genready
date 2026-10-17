@@ -40,27 +40,52 @@ export async function insertAnonymousScan(scan: NewAnonymousScan): Promise<strin
   });
 }
 
-export function anonymousScanRowQuery(executor: DbExecutor, scanId: string, cutoff: Date) {
+/** A readable scan: its token row is younger than the cutoff and nobody owns its report. */
+function readableScan(scanId: string, cutoff: Date) {
+  return and(
+    eq(wpAnonymousScans.reportId, scanId),
+    gt(wpAnonymousScans.createdAt, cutoff),
+    isNull(analysisReports.userId),
+  );
+}
+
+/** Only the token hash, so a wrong token never loads the report row. */
+export function anonymousScanTokenQuery(executor: DbExecutor, scanId: string, cutoff: Date) {
   return executor
-    .select({ report: analysisReports, tokenHash: wpAnonymousScans.tokenHash })
+    .select({ tokenHash: wpAnonymousScans.tokenHash })
     .from(wpAnonymousScans)
     .innerJoin(analysisReports, eq(analysisReports.id, wpAnonymousScans.reportId))
-    .where(
-      and(
-        eq(wpAnonymousScans.reportId, scanId),
-        gt(wpAnonymousScans.createdAt, cutoff),
-        isNull(analysisReports.userId),
-      ),
-    )
+    .where(readableScan(scanId, cutoff))
     .limit(1);
 }
 
-export async function findAnonymousScanRow(
+export async function findAnonymousScanTokenHash(
   scanId: string,
   cutoff: Date,
-): Promise<{ report: AnalysisReport; tokenHash: string } | null> {
-  const [row] = await anonymousScanRowQuery(db, scanId, cutoff);
-  return row ?? null;
+): Promise<string | null> {
+  const [row] = await anonymousScanTokenQuery(db, scanId, cutoff);
+  return row?.tokenHash ?? null;
+}
+
+/**
+ * The report, after the token check. The same conditions again: a scan that
+ * was adopted between the two reads gives null, not another account's report.
+ */
+export function anonymousScanReportQuery(executor: DbExecutor, scanId: string, cutoff: Date) {
+  return executor
+    .select({ report: analysisReports })
+    .from(wpAnonymousScans)
+    .innerJoin(analysisReports, eq(analysisReports.id, wpAnonymousScans.reportId))
+    .where(readableScan(scanId, cutoff))
+    .limit(1);
+}
+
+export async function loadAnonymousScanReport(
+  scanId: string,
+  cutoff: Date,
+): Promise<AnalysisReport | null> {
+  const [row] = await anonymousScanReportQuery(db, scanId, cutoff);
+  return row?.report ?? null;
 }
 
 export function adoptionCandidatesQuery(

@@ -19,8 +19,11 @@ export function tokenMatchesHash(token: string, storedHash: string): boolean {
   return timingSafeEqual(presented, stored);
 }
 
-/** The scan token from "Authorization: Bearer <token>", or null. */
+/**
+ * The scan token from "Authorization: Bearer <token>", or null. The scheme
+ * is case-insensitive (RFC 9110 11.1).
+ */
 export function bearerScanToken(header: string | undefined): string | null {
-  const match = /^Bearer ([A-Za-z0-9_-]{43})$/.exec((header ?? '').trim());
+  const match = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec((header ?? '').trim());
   return match ? match[1] : null;
 }

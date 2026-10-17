@@ -85,7 +85,7 @@ function validateScanBody(req: Request, res: Response, next: NextFunction): void
   const parsed = scanBody.safeParse(req.body ?? {});
   if (!parsed.success) return badBody(res, parsed.error);
   const host = hostKeyOf(parsed.data.siteUrl);
-  if (!host) return apiError(res, 400, 'VALIDATION_ERROR', 'siteUrl must name a public host');
+  if (!host) return apiError(res, 400, 'VALIDATION_ERROR', 'siteUrl must name a valid host');
   if (hostKeyOf(parsed.data.pageUrl) !== host) {
     return apiError(res, 400, 'INVALID_URL', SAME_SITE_MESSAGE);
   }
