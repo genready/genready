@@ -57,6 +57,18 @@ describe('DomainVerificationModal', () => {
     expect(html).not.toContain('Verify now');
   });
 
+  it('says a plugin-verified site was verified by the WordPress plugin', () => {
+    verify.data = undefined;
+    const html = render(
+      domain({ verificationStatus: 'verified', verificationMethod: 'wordpress' }),
+    );
+    expect(html).toContain('Verified with the GenReady WordPress plugin.');
+    expect(html).toContain(
+      'Keep the GenReady plugin active. It adds the meta tag to your homepage.',
+    );
+    expect(html).not.toContain('undefined');
+  });
+
   it('shows what a failed check found', () => {
     verify.data = { status: 'failed', detail: 'No TXT records found on example.com.' };
     expect(render()).toContain('No TXT records found on example.com.');

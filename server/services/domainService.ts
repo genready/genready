@@ -6,7 +6,7 @@ import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/s
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getDomainLimits } from '@shared/plans';
 
-export type VerificationMethod = 'dns' | 'meta' | 'file';
+export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress';
 
 export type Fetcher = (url: string) => Promise<string>;
 
@@ -100,6 +100,32 @@ export async function checkMeta(
     ok: false,
     detail: `Loaded ${page}, but its HTML has no genready-site-verification meta tag. If you just added it, purge your site's page cache and try again.`,
   };
+}
+
+/**
+ * Method 'wordpress' (spec R4, 8.4): the plugin keeps the meta tag on the
+ * homepage, so the re-check reads it like 'meta'. The proof that verified
+ * the site may have asked www.<hostname>, and normalizeHostname dropped the
+ * www., so a homepage that cannot load on the bare host is read once on www.
+ */
+export async function checkPluginMeta(
+  hostname: string,
+  token: string,
+  fetcher: Fetcher = defaultTextFetcher,
+): Promise<VerificationCheck> {
+  let bareLoaded = true;
+  const watching: Fetcher = async (url) => {
+    try {
+      return await fetcher(url);
+    } catch (err) {
+      bareLoaded = false;
+      throw err;
+    }
+  };
+  const bare = await checkMeta(hostname, token, watching);
+  if (bare.ok || bareLoaded) return bare;
+  const www = await checkMeta(`www.${hostname}`, token, fetcher);
+  return www.ok ? www : bare;
 }
 
 export async function checkFile(
@@ -350,7 +376,9 @@ export async function runVerification(
       ? await checkDns(domain.hostname, domain.verificationToken)
       : method === 'meta'
         ? await checkMeta(domain.hostname, domain.verificationToken)
-        : await checkFile(domain.hostname, domain.verificationToken);
+        : method === 'wordpress'
+          ? await checkPluginMeta(domain.hostname, domain.verificationToken)
+          : await checkFile(domain.hostname, domain.verificationToken);
 
   const now = new Date();
   if (check.ok) {
