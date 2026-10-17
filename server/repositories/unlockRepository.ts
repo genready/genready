@@ -1,9 +1,7 @@
 import { db } from '../db';
 import { reportUnlocks } from '@shared/schemas/unlocks';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
-
-/** `db` or a transaction handle from `db.transaction(async (tx) => ...)`. */
-export type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+import type { DbExecutor } from '../dbExecutor';
 
 export async function findUnlock(userId: string, domain: string, dbOrTx: DbExecutor = db) {
   const rows = await dbOrTx
