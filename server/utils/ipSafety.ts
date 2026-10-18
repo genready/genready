@@ -43,6 +43,49 @@ export interface HostnameSafetyResult {
   ips?: ResolvedIp[];
 }
 
+const UNSAFE_IPV4_RANGES = new Set([
+  'private',
+  'loopback',
+  'linkLocal',
+  'reserved',
+  'broadcast',
+  'multicast',
+  'unspecified',
+  'carrierGradeNat', // 100.64.0.0/10
+]);
+
+// rfc6052 (64:ff9b::/96 NAT64), 6to4 (2002::/16) and teredo (2001::/32) embed
+// an IPv4 address that a gateway can route to; discard is 100::/64.
+const UNSAFE_IPV6_RANGES = new Set([
+  'loopback',
+  'linkLocal',
+  'uniqueLocal',
+  'multicast',
+  'reserved',
+  'unspecified',
+  'rfc6052',
+  '6to4',
+  'teredo',
+  'discard',
+]);
+
+function isUnsafeIPv4(v4: ipaddr.IPv4): boolean {
+  if (UNSAFE_IPV4_RANGES.has(v4.range())) {
+    return true;
+  }
+
+  // Belt-and-suspenders explicit ranges in case ipaddr.js classification changes.
+  return (
+    v4.match(ipaddr.IPv4.parse('10.0.0.0'), 8) ||
+    v4.match(ipaddr.IPv4.parse('172.16.0.0'), 12) ||
+    v4.match(ipaddr.IPv4.parse('192.168.0.0'), 16) ||
+    v4.match(ipaddr.IPv4.parse('127.0.0.0'), 8) ||
+    v4.match(ipaddr.IPv4.parse('169.254.0.0'), 16) ||
+    v4.match(ipaddr.IPv4.parse('0.0.0.0'), 8) ||
+    v4.match(ipaddr.IPv4.parse('100.64.0.0'), 10)
+  );
+}
+
 /** Check if an IP is in a private/reserved/loopback/link-local range (IPv4 or IPv6). */
 export function isPrivateIP(ip: string): boolean {
   try {
@@ -61,42 +104,16 @@ export function isPrivateIP(ip: string): boolean {
     }
 
     if (addr.kind() === 'ipv4') {
-      const v4 = addr as ipaddr.IPv4;
-      const range = v4.range();
-
-      if (
-        range === 'private' ||
-        range === 'loopback' ||
-        range === 'linkLocal' ||
-        range === 'reserved' ||
-        range === 'broadcast' ||
-        range === 'multicast' ||
-        range === 'unspecified'
-      ) {
-        return true;
-      }
-
-      // Belt-and-suspenders explicit ranges in case ipaddr.js classification changes.
-      return (
-        v4.match(ipaddr.IPv4.parse('10.0.0.0'), 8) ||
-        v4.match(ipaddr.IPv4.parse('172.16.0.0'), 12) ||
-        v4.match(ipaddr.IPv4.parse('192.168.0.0'), 16) ||
-        v4.match(ipaddr.IPv4.parse('127.0.0.0'), 8) ||
-        v4.match(ipaddr.IPv4.parse('169.254.0.0'), 16) ||
-        v4.match(ipaddr.IPv4.parse('0.0.0.0'), 8)
-      );
+      return isUnsafeIPv4(addr as ipaddr.IPv4);
     }
 
     if (addr.kind() === 'ipv6') {
-      const range = (addr as ipaddr.IPv6).range();
-      return (
-        range === 'loopback' ||
-        range === 'linkLocal' ||
-        range === 'uniqueLocal' ||
-        range === 'multicast' ||
-        range === 'reserved' ||
-        range === 'unspecified'
-      );
+      const v6 = addr as ipaddr.IPv6;
+      // ::ffff:a.b.c.d reaches the IPv4 address a.b.c.d, so it gets the IPv4 check.
+      if (v6.isIPv4MappedAddress()) {
+        return isUnsafeIPv4(v6.toIPv4Address());
+      }
+      return UNSAFE_IPV6_RANGES.has(v6.range());
     }
 
     return false;
