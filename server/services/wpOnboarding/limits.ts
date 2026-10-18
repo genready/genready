@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express';
 import rateLimit, { ipKeyGenerator, type Options } from 'express-rate-limit';
+import { sql } from 'drizzle-orm';
+import { db } from '../../db';
 import { PgRateLimitStore } from '../../middleware/pgRateLimitStore';
 import { apiRateLimited } from '../../utils/apiResponse';
 import { logWpAccountOutcome } from './audit';
@@ -96,15 +98,25 @@ export async function hitAccountHostLimit(
   return { allowed: false, resetTime: resetTime ?? new Date(Date.now() + DAY_MS) };
 }
 
-const proofStore = new PgRateLimitStore('wpproof');
-proofStore.init({ windowMs: PROOF_REUSE_WINDOW_MS } as Options);
+const PROOF_KEY_PREFIX = 'wpproof';
 
 /**
  * True the first time a proof ID is presented in 10 minutes. The plugin
  * answers a proof once, but a CDN rule that caches everything can serve the
- * secret again; this refuses the replay on the server too.
+ * secret again; this refuses the replay on the server too. Its own query,
+ * not PgRateLimitStore: the store fails open on a database error, and a
+ * single-use check must fail closed, so this throws instead. The row has the
+ * key wpproof:<proofId>; an expired row counts as unused.
  */
 export async function firstUseOfProof(proofId: string): Promise<boolean> {
-  const { totalHits } = await proofStore.increment(proofId);
-  return totalHits === 1;
+  const key = `${PROOF_KEY_PREFIX}:${proofId}`;
+  const secs = PROOF_REUSE_WINDOW_MS / 1000;
+  const result = await db.execute(sql`
+    INSERT INTO api_rate_limits (key, hits, reset_at)
+    VALUES (${key}, 1, NOW() + make_interval(secs => ${secs}))
+    ON CONFLICT (key) DO UPDATE SET hits = 1, reset_at = NOW() + make_interval(secs => ${secs})
+      WHERE api_rate_limits.reset_at < NOW()
+    RETURNING key
+  `);
+  return result.rows.length === 1;
 }

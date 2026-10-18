@@ -5,9 +5,30 @@ import request from 'supertest';
 const h = vi.hoisted(() => ({
   stores: [] as Array<{ prefix: string; windowMs: number; hits: Map<string, number> }>,
   log: vi.fn(),
+  proofKeys: new Set<string>(),
+  proofQueries: [] as Array<{ sql: string; params: unknown[] }>,
+  proofError: null as Error | null,
 }));
 
-vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../db', async () => {
+  // firstUseOfProof runs its own INSERT; this fake keeps the used keys.
+  const { PgDialect } = await import('drizzle-orm/pg-core');
+  const dialect = new PgDialect();
+  return {
+    db: {
+      execute: async (query: any) => {
+        if (h.proofError) throw h.proofError;
+        const q = dialect.sqlToQuery(query);
+        h.proofQueries.push(q);
+        const key = q.params[0] as string;
+        if (h.proofKeys.has(key)) return { rows: [] };
+        h.proofKeys.add(key);
+        return { rows: [{ key }] };
+      },
+    },
+    pool: {},
+  };
+});
 vi.mock('../middleware/pgRateLimitStore', () => ({
   PgRateLimitStore: class {
     prefix: string;
@@ -45,6 +66,9 @@ import { logWpAccountOutcome } from '../services/wpOnboarding/audit';
 
 beforeEach(() => {
   h.stores.forEach((s) => s.hits.clear());
+  h.proofKeys.clear();
+  h.proofQueries.length = 0;
+  h.proofError = null;
   vi.clearAllMocks();
 });
 
@@ -175,7 +199,22 @@ describe('proof single use', () => {
     expect(await firstUseOfProof(id)).toBe(true);
     expect(await firstUseOfProof(id)).toBe(false);
     expect(await firstUseOfProof('fedcba9876543210fedcba9876543210')).toBe(true);
-    expect(h.stores.find((s) => s.prefix === 'wpproof')!.windowMs).toBe(600_000);
+  });
+
+  it('keeps the key wpproof:<proofId> for 10 minutes in its own query', async () => {
+    await firstUseOfProof('0123456789abcdef0123456789abcdef');
+    const [q] = h.proofQueries;
+    expect(q.params).toEqual(['wpproof:0123456789abcdef0123456789abcdef', 600, 600]);
+    expect(q.sql).toMatch(/INSERT INTO api_rate_limits/);
+    expect(q.sql).toMatch(/WHERE api_rate_limits\.reset_at < NOW\(\)/);
+    expect(q.sql).toMatch(/RETURNING key/);
+  });
+
+  it('fails closed: a database error throws, it never says first use', async () => {
+    h.proofError = new Error('connection lost');
+    await expect(firstUseOfProof('0123456789abcdef0123456789abcdef')).rejects.toThrow(
+      'connection lost',
+    );
   });
 });
 

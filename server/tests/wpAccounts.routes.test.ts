@@ -14,9 +14,30 @@ const h = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   log: vi.fn(),
   createAccount: vi.fn(),
+  proofKeys: new Set<string>(),
+  proofQueries: [] as Array<{ sql: string; params: unknown[] }>,
+  proofError: null as Error | null,
 }));
 
-vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../db', async () => {
+  // firstUseOfProof runs its own INSERT; this fake keeps the used keys.
+  const { PgDialect } = await import('drizzle-orm/pg-core');
+  const dialect = new PgDialect();
+  return {
+    db: {
+      execute: async (query: any) => {
+        if (h.proofError) throw h.proofError;
+        const q = dialect.sqlToQuery(query);
+        h.proofQueries.push(q);
+        const key = q.params[0] as string;
+        if (h.proofKeys.has(key)) return { rows: [] };
+        h.proofKeys.add(key);
+        return { rows: [{ key }] };
+      },
+    },
+    pool: {},
+  };
+});
 vi.mock('../middleware/pgRateLimitStore', () => ({
   PgRateLimitStore: class {
     hits = new Map<string, number>();
@@ -89,6 +110,9 @@ beforeEach(() => {
   process.env.WP_ANON_ONBOARDING = '1';
   process.env.APP_BASE_URL = 'https://genready.ai';
   h.stores.forEach((s) => s.hits.clear());
+  h.proofKeys.clear();
+  h.proofQueries.length = 0;
+  h.proofError = null;
   h.emails.clear();
   h.hosts.clear();
   h.created.length = 0;
@@ -243,6 +267,25 @@ describe('POST /api/v1/wp/accounts, refusals', () => {
     expect(again.status).toBe(409);
     expect(again.body.error.details).toEqual({ reason: 'not_found' });
     expect(h.checkProof).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses the proof without a fetch when the single-use check fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      h.proofError = new Error('connection lost');
+      const res = await post(body());
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('PROOF_FAILED');
+      expect(res.body.error.details).toEqual({ reason: 'not_found' });
+      expect(h.checkProof).not.toHaveBeenCalled();
+      expect(h.createAccount).not.toHaveBeenCalled();
+      const outcomes = h.log.mock.calls.map(
+        (c) => (c[0] as { metadata: { outcome: string } }).metadata.outcome,
+      );
+      expect(outcomes).toEqual(['PROOF_FAILED']);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('refuses 11 scan tokens, a bad proof ID and a bad email with 400', async () => {

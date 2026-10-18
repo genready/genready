@@ -236,9 +236,20 @@ function refuseAccount(req: Request, res: Response, host: string, code: AccountR
   apiError(res, 409, code, REFUSAL_MESSAGES[code]);
 }
 
-/** A proof ID works once; a replay fails like a used proof, with no fetch. */
+/**
+ * A proof ID works once; a replay fails like a used proof, with no fetch. When
+ * the single-use check cannot run, the proof fails the same way (fail closed),
+ * so no account is made.
+ */
 async function proveSite(input: WpAccountInput): Promise<ProofResult> {
-  if (!(await firstUseOfProof(input.proofId))) return { ok: false, reason: 'not_found' };
+  let firstUse: boolean;
+  try {
+    firstUse = await firstUseOfProof(input.proofId);
+  } catch (error) {
+    console.error('[wp] proof single-use check failed, proof refused:', errorKind(error));
+    firstUse = false;
+  }
+  if (!firstUse) return { ok: false, reason: 'not_found' };
   return checkProof({ siteUrl: input.siteUrl, proofId: input.proofId, proofHash: input.proofHash });
 }
 
