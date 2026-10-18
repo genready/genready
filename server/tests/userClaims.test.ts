@@ -35,6 +35,7 @@ import {
   claimedAtOnPasswordSet,
   claimWithGoogle,
   findUnclaimedByEmail,
+  findUserByEmailAnyCase,
   setPasswordAndClaim,
 } from '../repositories/userClaims';
 import { isUnclaimed } from '../services/wpOnboarding/unclaimed';
@@ -125,5 +126,15 @@ describe('findUnclaimedByEmail', () => {
   it('says undefined when no account matches', async () => {
     h.rows = [];
     expect(await findUnclaimedByEmail('nobody@example.com')).toBeUndefined();
+  });
+});
+
+describe('findUserByEmailAnyCase', () => {
+  it('matches the email in lower case, for any account', async () => {
+    h.rows = [{ id: 'u1' }];
+    expect(await findUserByEmailAnyCase('Owner@Example.com')).toEqual({ id: 'u1' });
+    const where = renderQuery(h.where);
+    expect(where.sql).toMatch(/^lower\("(users"\.")?email"\) = \$1$/);
+    expect(where.params).toEqual(['owner@example.com']);
   });
 });

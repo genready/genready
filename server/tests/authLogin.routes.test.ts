@@ -13,23 +13,25 @@ import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
 // CSRF is mounted globally in server/index.ts, not by setupAuth, so this
 // app skips it (server/tests/csrf.routes.test.ts covers that).
 
-const { storageMock, mockVerifyTurnstile, mockSetPasswordAndClaim } = vi.hoisted(() => ({
-  storageMock: {
-    getUserByUsername: vi.fn(),
-    getUserByEmail: vi.fn(),
-    createUserWithPassword: vi.fn(),
-    createSession: vi.fn(),
-    transferSessionReportsToUser: vi.fn(),
-    getPasswordResetToken: vi.fn(),
-    updateUser: vi.fn(),
-    markPasswordResetTokenAsUsed: vi.fn(),
-    invalidatePasswordResetTokensForUser: vi.fn(),
-    deleteSessionsByUserId: vi.fn(),
-    createPasswordResetToken: vi.fn(),
-  },
-  mockVerifyTurnstile: vi.fn(),
-  mockSetPasswordAndClaim: vi.fn(),
-}));
+const { storageMock, mockVerifyTurnstile, mockSetPasswordAndClaim, mockFindUserByEmailAnyCase } =
+  vi.hoisted(() => ({
+    storageMock: {
+      getUserByUsername: vi.fn(),
+      getUserByEmail: vi.fn(),
+      createUserWithPassword: vi.fn(),
+      createSession: vi.fn(),
+      transferSessionReportsToUser: vi.fn(),
+      getPasswordResetToken: vi.fn(),
+      updateUser: vi.fn(),
+      markPasswordResetTokenAsUsed: vi.fn(),
+      invalidatePasswordResetTokensForUser: vi.fn(),
+      deleteSessionsByUserId: vi.fn(),
+      createPasswordResetToken: vi.fn(),
+    },
+    mockVerifyTurnstile: vi.fn(),
+    mockSetPasswordAndClaim: vi.fn(),
+    mockFindUserByEmailAnyCase: vi.fn(),
+  }));
 
 // Importing the real '../index' would boot the app (see csrf.routes.test.ts).
 vi.mock('../index', () => ({
@@ -40,6 +42,8 @@ vi.mock('../turnstile', () => ({ verifyTurnstileToken: mockVerifyTurnstile }));
 vi.mock('../repositories/userClaims', () => ({
   setPasswordAndClaim: mockSetPasswordAndClaim,
   claimWithGoogle: vi.fn(),
+  findUnclaimedByEmail: vi.fn(),
+  findUserByEmailAnyCase: mockFindUserByEmailAnyCase,
 }));
 
 const PASSWORD = 'Correct-Horse-9';
@@ -80,6 +84,7 @@ beforeEach(async () => {
   );
   mockVerifyTurnstile.mockImplementation(async (token: string) => token === 'valid-token');
   mockSetPasswordAndClaim.mockResolvedValue(true);
+  mockFindUserByEmailAnyCase.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -478,6 +483,27 @@ describe('accounts that the WordPress plugin made', () => {
     expect(storageMock.createPasswordResetToken).toHaveBeenCalledWith(
       expect.objectContaining({ userId: '00000000-0000-0000-0000-000000000001' }),
     );
+  });
+
+  it('finds the account when the email differs only in letter case', async () => {
+    mockFindUserByEmailAnyCase.mockImplementation(async (email: string) =>
+      email.toLowerCase() === 'owner@example.com'
+        ? unclaimed({ email: 'owner@example.com' })
+        : undefined,
+    );
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const res = await request(await makeApp())
+        .post('/api/auth/request-reset')
+        .send({ email: 'Owner@Example.com', turnstileToken: 'valid-token' });
+      expect(res.status).toBe(200);
+      expect(mockFindUserByEmailAnyCase).toHaveBeenCalledWith('Owner@Example.com');
+      expect(storageMock.createPasswordResetToken).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: '00000000-0000-0000-0000-000000000001' }),
+      );
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('still sends nothing to a Google-only account', async () => {

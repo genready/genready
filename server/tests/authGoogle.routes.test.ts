@@ -23,6 +23,7 @@ vi.mock('../turnstile', () => ({ verifyTurnstileToken: vi.fn() }));
 vi.mock('../repositories/userClaims', () => ({
   claimWithGoogle: h.claimWithGoogle,
   findUnclaimedByEmail: h.findUnclaimedByEmail,
+  findUserByEmailAnyCase: vi.fn(),
   setPasswordAndClaim: vi.fn(),
 }));
 // Google is not called: this strategy hands the test's profile to the real

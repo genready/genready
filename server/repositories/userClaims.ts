@@ -45,6 +45,21 @@ export async function claimWithGoogle(
   return user ?? null;
 }
 
+/** The email of the row equals this email in any letter case. */
+function emailMatches(email: string) {
+  return sql`lower(${users.email}) = ${email.toLowerCase()}`;
+}
+
+/**
+ * An account by email in any letter case. users.email is unique only as
+ * written, and Google sign-in stores the email as Google sends it, so the
+ * callers try the exact storage.getUserByEmail first.
+ */
+export async function findUserByEmailAnyCase(email: string): Promise<User | undefined> {
+  const [user] = await db.select().from(users).where(emailMatches(email)).limit(1);
+  return user;
+}
+
 /**
  * An unclaimed plugin account by email in any letter case (spec 8.3). Google
  * sign-in uses it only after the exact look-up misses, so the wider match
@@ -54,13 +69,7 @@ export async function findUnclaimedByEmail(email: string): Promise<User | undefi
   const [user] = await db
     .select()
     .from(users)
-    .where(
-      and(
-        sql`lower(${users.email}) = ${email.toLowerCase()}`,
-        eq(users.createdVia, 'wordpress'),
-        isNull(users.claimedAt),
-      ),
-    )
+    .where(and(emailMatches(email), eq(users.createdVia, 'wordpress'), isNull(users.claimedAt)))
     .limit(1);
   return user;
 }

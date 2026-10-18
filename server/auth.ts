@@ -26,7 +26,7 @@ import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
 import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
 import { isUnclaimed } from './services/wpOnboarding/unclaimed';
-import { setPasswordAndClaim } from './repositories/userClaims';
+import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/userClaims';
 import { resolveGoogleSignIn } from './services/googleSignIn';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
@@ -557,8 +557,10 @@ export function setupAuth(app: Express) {
         return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
       }
 
-      // Find user by email
-      const user = await storage.getUserByEmail(resetData.email);
+      // Find user by email, in any letter case after the exact look-up misses
+      const user =
+        (await storage.getUserByEmail(resetData.email)) ??
+        (await findUserByEmailAnyCase(resetData.email));
 
       // Always return success to prevent email enumeration
       if (!user) {
