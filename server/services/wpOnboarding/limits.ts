@@ -11,8 +11,9 @@ export const PROOF_REUSE_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * The caller's address for the WordPress limits. req.ip, not getClientIp:
- * production runs behind Caddy with trust proxy set to one hop, so req.ip is
- * the address Caddy writes, while getClientIp first reads headers such as
+ * production trusts the loopback hop (Caddy); req.ip is the client address
+ * Caddy writes. The tests use the number 1, which gives the same req.ip over
+ * supertest's loopback connection. getClientIp first reads headers such as
  * cf-connecting-ip that any caller can set. IPv6 counts by its /64 prefix,
  * and an IPv4-mapped address counts as the IPv4 address.
  */

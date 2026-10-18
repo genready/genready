@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: October 16, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: October 18, 2026</p>
         </div>
       </div>
 

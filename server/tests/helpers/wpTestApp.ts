@@ -10,9 +10,10 @@ import { csrfMiddleware } from '../../middleware/csrf';
  * cookie, then global CSRF. Then the WordPress router at /api/v1. It leaves
  * out, among others, the CSP nonce, helmet, CORS, the global limiter,
  * mongoSanitize, compression, the urlencoded parser and the request logger.
- * Trust proxy is the number 1, as production after it parses a numeric
- * TRUST_PROXY to a number (separate fix), so a test sets the caller's address
- * with X-Forwarded-For.
+ * Production trusts the loopback hop (Caddy); req.ip is the client address
+ * Caddy writes. The tests use the number 1, which gives the same req.ip over
+ * supertest's loopback connection, so a test sets the caller's address with
+ * X-Forwarded-For.
  *
  * Importing server/index.ts would boot the app on a port, so this file copies
  * the order instead (see server/tests/csrf.routes.test.ts).
