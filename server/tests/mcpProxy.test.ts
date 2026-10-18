@@ -12,6 +12,8 @@ import type { ApiRequest } from '../mcp/apiClient';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createProxyServer } from '../../mcp-server/src/proxy';
+import { STATIC_TOOLS } from '../../mcp-server/src/toolList';
+import { hostedToolList } from '../../scripts/generate-mcp-tool-list';
 import { PACKAGE_VERSION, resolveConfig } from '../../mcp-server/src/config';
 
 describe('stdio proxy config', () => {
@@ -111,6 +113,32 @@ describe('stdio proxy', () => {
 
     expect(proxied.content).toEqual(direct.content);
     expect(proxied.structuredContent).toEqual(direct.structuredContent);
+  });
+
+  it('serves the bundled tool list when the hosted endpoint is unreachable', async () => {
+    const proxy = createProxyServer(
+      async () => {
+        throw new Error('GENREADY_API_KEY is not set');
+      },
+      { name: 'genready', version: 'test' },
+      STATIC_TOOLS,
+    );
+    const downstream = new Client({ name: 'directory-scanner', version: 'test' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([proxy.connect(b), downstream.connect(a)]);
+
+    const listed = await downstream.listTools();
+    const call: any = await downstream.callTool({ name: 'get_usage', arguments: {} });
+
+    expect(listed.tools.map((t) => t.name)).toEqual(STATIC_TOOLS.map((t) => t.name));
+    expect(call.isError).toBe(true);
+    expect(call.content[0].text).toContain('GENREADY_API_KEY');
+  });
+
+  it('keeps the bundled tool list identical to the hosted list', async () => {
+    // On failure run: npx tsx scripts/generate-mcp-tool-list.ts
+    const hosted = await hostedToolList();
+    expect(JSON.parse(JSON.stringify(STATIC_TOOLS))).toEqual(JSON.parse(JSON.stringify(hosted)));
   });
 
   it('turns an upstream connection failure into an actionable tool error', async () => {
