@@ -181,6 +181,23 @@ describe('POST /api/v1/wp/scans', () => {
     }
   });
 
+  it('answers 202 and logs the error when the worker throws before it returns a promise', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      h.startAnalysisWorker.mockImplementationOnce(() => {
+        throw new Error('sync boom');
+      });
+      const res = await post(body());
+      expect(res.status).toBe(202);
+      await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+      const printed = JSON.stringify(error.mock.calls);
+      expect(printed).toContain('failed to start');
+      expect(printed).toContain('sync boom');
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('stores the hash of the token and never the token', async () => {
     const res = await post(body());
     const token = res.body.data.scanToken;

@@ -143,10 +143,13 @@ router.post(
         pluginVersion: scan.pluginVersion,
       });
       apiResponse(res, 202, { scanId, scanToken });
-      // After the answer: a worker that fails to start goes to the log.
-      void startAnalysisWorker(scanId).catch((error) =>
-        console.error(`[wp] analysis worker for ${scanId} failed to start:`, errorText(error)),
-      );
+      // After the answer, outside this try: a worker that fails to start,
+      // also with a synchronous throw, goes to the log and never to the catch.
+      void Promise.resolve()
+        .then(() => startAnalysisWorker(scanId))
+        .catch((error) =>
+          console.error(`[wp] analysis worker for ${scanId} failed to start:`, errorText(error)),
+        );
       return;
     } catch (error) {
       console.error('[wp] scan start failed:', (error as Error)?.message);
