@@ -119,9 +119,17 @@ describe('checkProof', () => {
     expect(hop).toHaveBeenCalledTimes(2);
   });
 
-  it('gives the second form reason when both forms fail', async () => {
+  it('gives the second form reason after a first-form 404', async () => {
     hop.mockResolvedValueOnce(status(404)).mockResolvedValueOnce(status(500));
     expect(await run()).toEqual({ ok: false, reason: 'bad_answer' });
+  });
+
+  it('gives the second form reason when both forms fail', async () => {
+    hop
+      .mockResolvedValueOnce(status(302, { location: 'https://evil.example/x' }))
+      .mockResolvedValueOnce(status(500));
+    expect(await run()).toEqual({ ok: false, reason: 'bad_answer' });
+    expect(hop).toHaveBeenCalledTimes(2);
   });
 
   it('never asks the second form after a wrong secret from the first form', async () => {
@@ -191,6 +199,7 @@ describe('checkProof', () => {
       .mockResolvedValueOnce(status(302, { location: 'https://evil.example/x' }))
       .mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'redirect' });
+    expect(hop.mock.calls[1][0]).toBe(PLAIN);
 
     hop.mockReset();
     hop
@@ -199,6 +208,7 @@ describe('checkProof', () => {
       )
       .mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'redirect' });
+    expect(hop.mock.calls[1][0]).toBe(PLAIN);
   });
 
   it.each([
@@ -224,6 +234,7 @@ describe('checkProof', () => {
   it('fails with unreachable when the SSRF guard refuses a private address', async () => {
     hop.mockRejectedValueOnce(new UnsafeRedirectError('Unsafe URL: private address'));
     expect(await run()).toEqual({ ok: false, reason: 'unreachable' });
+    expect(hop).toHaveBeenCalledTimes(1);
   });
 
   it('logs the error name and message once, with no secret, when a fetch throws', async () => {
