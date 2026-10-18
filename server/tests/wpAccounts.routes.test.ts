@@ -107,8 +107,8 @@ async function post(payload: object, ip = '203.0.113.20') {
 }
 
 beforeEach(() => {
-  process.env.WP_ANON_ONBOARDING = '1';
-  process.env.APP_BASE_URL = 'https://genready.ai';
+  vi.stubEnv('WP_ANON_ONBOARDING', '1');
+  vi.stubEnv('APP_BASE_URL', 'https://genready.ai');
   h.stores.forEach((s) => s.hits.clear());
   h.proofKeys.clear();
   h.proofQueries.length = 0;
@@ -139,8 +139,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  delete process.env.WP_ANON_ONBOARDING;
-  delete process.env.APP_BASE_URL;
+  vi.unstubAllEnvs();
 });
 
 describe('POST /api/v1/wp/accounts, success', () => {
@@ -344,10 +343,17 @@ describe('POST /api/v1/wp/accounts, races and limits', () => {
     const fourth = await post(body({ email: 'fourth@example.com' }), '198.51.100.73');
     expect(fourth.status).toBe(429);
     expect(fourth.body.error.details.retryAfterSeconds).toBeGreaterThan(0);
+    // The host-limit 429 writes its own audit entry, with the host.
+    expect(h.log).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        ipAddress: '198.51.100.73',
+        metadata: { outcome: 'RATE_LIMITED', host: 'example.com' },
+      }),
+    );
   });
 
   it('answers 503 when the switch is off, before the proof', async () => {
-    delete process.env.WP_ANON_ONBOARDING;
+    vi.stubEnv('WP_ANON_ONBOARDING', undefined);
     expect((await post(body())).status).toBe(503);
     expect(h.checkProof).not.toHaveBeenCalled();
   });
@@ -426,7 +432,6 @@ describe('POST /api/v1/wp/accounts, audit and logs', () => {
   it('logs the set-password link outside production only, and never the email or the key', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const previous = process.env.NODE_ENV;
     try {
       h.sendEmail.mockRejectedValue(new Error('Resend API error (500)'));
       await post(body());
@@ -435,7 +440,7 @@ describe('POST /api/v1/wp/accounts, audit and logs', () => {
 
       log.mockClear();
       error.mockClear();
-      process.env.NODE_ENV = 'production';
+      vi.stubEnv('NODE_ENV', 'production');
       await post(body({ email: 'prod@example.org', siteUrl: 'https://example.org/' }));
       await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
       expect(log).not.toHaveBeenCalled();
@@ -444,7 +449,7 @@ describe('POST /api/v1/wp/accounts, audit and logs', () => {
       expect(printed).not.toContain('k'.repeat(40));
       expect(printed).not.toContain('r'.repeat(64));
     } finally {
-      process.env.NODE_ENV = previous;
+      vi.unstubAllEnvs();
       log.mockRestore();
       error.mockRestore();
     }

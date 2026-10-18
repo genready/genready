@@ -133,7 +133,7 @@ async function read(id: string, auth?: string, ip = '198.51.100.7') {
 }
 
 beforeEach(() => {
-  process.env.WP_ANON_ONBOARDING = '1';
+  vi.stubEnv('WP_ANON_ONBOARDING', '1');
   h.stores.forEach((s) => s.hits.clear());
   h.answered = false;
   h.rows.clear();
@@ -150,7 +150,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  delete process.env.WP_ANON_ONBOARDING;
+  vi.unstubAllEnvs();
 });
 
 describe('POST /api/v1/wp/scans', () => {
@@ -298,7 +298,7 @@ describe('POST /api/v1/wp/scans', () => {
   });
 
   it('answers 503 to a valid request when the switch is off, and does no work', async () => {
-    delete process.env.WP_ANON_ONBOARDING;
+    vi.stubEnv('WP_ANON_ONBOARDING', undefined);
     const res = await post(body());
     expect(res.status).toBe(503);
     expect(res.body.error).toEqual({
@@ -310,7 +310,7 @@ describe('POST /api/v1/wp/scans', () => {
     expect(h.insertAnonymousScan).not.toHaveBeenCalled();
     expect(h.startAnalysisWorker).not.toHaveBeenCalled();
     // The switch answered before the limits: a scan right after it still passes.
-    process.env.WP_ANON_ONBOARDING = '1';
+    vi.stubEnv('WP_ANON_ONBOARDING', '1');
     for (let i = 0; i < 3; i++)
       expect((await post(body('example.com', `/${i}/`))).status).toBe(202);
   });

@@ -24,6 +24,7 @@ import {
   defaultCleanupDeps,
   runUnclaimedAccountCleanup,
   runUnclaimedCleanupGuarded,
+  startUnclaimedAccountCleanupSchedule,
   unclaimedCandidatesQuery,
   unclaimedDeleteQuery,
   type UnclaimedCleanupDeps,
@@ -240,13 +241,23 @@ describe('runUnclaimedAccountCleanup', () => {
     expect(d.logs.join('\n')).not.toContain('@');
   });
 
-  it('runs while the kill switch is off', async () => {
-    const before = process.env.WP_ANON_ONBOARDING;
-    process.env.WP_ANON_ONBOARDING = '0';
-    const report = await runUnclaimedAccountCleanup(NOW, deps());
-    expect(report.deleted).toEqual(['u1']);
-    if (before === undefined) delete process.env.WP_ANON_ONBOARDING;
-    else process.env.WP_ANON_ONBOARDING = before;
+  it('runs on schedule while the kill switch is off', async () => {
+    vi.stubEnv('WP_ANON_ONBOARDING', '0');
+    const find = vi.spyOn(defaultCleanupDeps, 'findCandidates').mockResolvedValue([]);
+    const purge = vi.spyOn(defaultCleanupDeps, 'purgeScanTokens').mockResolvedValue(0);
+    const log = vi.spyOn(defaultCleanupDeps, 'log').mockImplementation(() => {});
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      timer = startUnclaimedAccountCleanupSchedule();
+      await vi.waitFor(() => expect(purge).toHaveBeenCalledTimes(1));
+      expect(find).toHaveBeenCalledTimes(1);
+    } finally {
+      clearInterval(timer);
+      find.mockRestore();
+      purge.mockRestore();
+      log.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('skips a run while the previous run is still going', async () => {
