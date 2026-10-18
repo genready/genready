@@ -34,7 +34,7 @@ export const domains = pgTable(
     verificationStatus: varchar('verification_status', { length: 16 })
       .notNull()
       .default('unverified'),
-    verificationMethod: varchar('verification_method', { length: 8 }),
+    verificationMethod: varchar('verification_method', { length: 16 }),
     verificationToken: varchar('verification_token', { length: 64 }).notNull(),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     lastVerificationCheck: timestamp('last_verification_check', { withTimezone: true }),

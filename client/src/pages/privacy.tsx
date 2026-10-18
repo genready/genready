@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: October 8, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: October 18, 2026</p>
         </div>
       </div>
 
@@ -197,12 +197,18 @@ export default function Privacy() {
             <h3>2.7 WordPress plugin</h3>
             <p>
               The GenReady WordPress plugin sends data to GenReady only when a site administrator
-              uses it. It sends the site address and the plugin and WordPress versions. When the
-              administrator asks for a fix, it also sends the current robots.txt or llms.txt, the
-              titles, addresses, and types of published pages and posts, or the title, author name
-              and dates of one post. If the administrator agrees, it sends their email address to
-              fill in the sign-in form. The plugin sets no cookies and sends no data about site
-              visitors.
+              uses it. To check a page without an account, it sends the site address, the page
+              address, and the plugin and WordPress versions. We scan that public page and keep the
+              result like any scan made without an account. The plugin can show the result for 30
+              days. When the administrator creates an account in the plugin, it also sends the email
+              address they enter. We create a free account for that address, add the site, move the
+              earlier results into the account and email a link to set a password. If nobody sets
+              the password within 30 days, we delete the account and its data. When the
+              administrator asks for a fix, the plugin also sends the current robots.txt or
+              llms.txt, the titles, addresses and types of published pages and posts, or the title,
+              author name and dates of one post. If the administrator agrees, it sends their email
+              address to fill in the sign-in form. The plugin sets no cookies and sends no data
+              about site visitors.
             </p>
 
             <h2>3. How we use your data</h2>
@@ -356,6 +362,10 @@ export default function Privacy() {
               <strong>indefinitely for as long as your account is active</strong>. When you delete
               your account, we delete all associated personal data, including scan reports and
               analysis history.
+            </p>
+            <p>
+              If nobody sets the password of an account that the WordPress plugin created within 30
+              days, we delete the account and all its data.
             </p>
             <p>
               Product analytics (section 2.5) are kept for 12 months and then deleted automatically.

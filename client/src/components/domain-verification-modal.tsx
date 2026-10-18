@@ -20,16 +20,21 @@ interface Props {
 
 type Method = 'dns' | 'meta' | 'file';
 
-const METHOD_LABEL: Record<Method, string> = {
+/** How a site can be verified: the 3 tabs, or the WordPress plugin. */
+type VerifiedMethod = Method | 'wordpress';
+
+const METHOD_LABEL: Record<VerifiedMethod, string> = {
   meta: 'an HTML meta tag',
   dns: 'a DNS TXT record',
   file: 'a file in /.well-known',
+  wordpress: 'the GenReady WordPress plugin',
 };
 
-const KEEP_IT: Record<Method, string> = {
+const KEEP_IT: Record<VerifiedMethod, string> = {
   meta: 'Keep the meta tag on the page.',
   dns: 'Keep the TXT record in your DNS.',
   file: 'Keep the file on your server.',
+  wordpress: 'Keep the GenReady plugin active. It adds the meta tag to your homepage.',
 };
 
 export function DomainVerificationModal({ domain, open, onClose }: Props) {
@@ -40,7 +45,7 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
   // offers Done only. It used to keep the tabs and an active "Verify now",
   // which invited a second, pointless check.
   const verifiedNow = data?.status === 'verified';
-  const verifiedWith: Method | null = verifiedNow
+  const verifiedWith: VerifiedMethod | null = verifiedNow
     ? method
     : domain.verificationStatus === 'verified'
       ? (domain.verificationMethod ?? null)

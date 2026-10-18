@@ -7,6 +7,7 @@ import {
   timestamp,
   uuid,
   index,
+  uniqueIndex,
   boolean,
 } from 'drizzle-orm/pg-core';
 import { createInsertSchema } from 'drizzle-zod';
@@ -67,6 +68,32 @@ export const insertAnalysisReportSchema = createInsertSchema(analysisReports).pi
 
 export type InsertAnalysisReport = z.infer<typeof insertAnalysisReportSchema>;
 export type AnalysisReport = typeof analysisReports.$inferSelect;
+
+/**
+ * A scan the WordPress plugin started without an account. Only the hash of
+ * the scan token is stored: the token itself goes to the plugin once, in the
+ * 202 answer. The row goes when the account adopts the scan, or after 30 days
+ * (server/jobs/unclaimedAccountCleanup.ts). The report row stays, like every
+ * other anonymous report. No RLS, like domains: every query filters by report
+ * ID or token hash.
+ */
+export const wpAnonymousScans = pgTable(
+  'wp_anonymous_scans',
+  {
+    reportId: uuid('report_id')
+      .primaryKey()
+      .references(() => analysisReports.id, { onDelete: 'cascade' }),
+    host: varchar('host', { length: 253 }).notNull(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('uq_wp_anonymous_scans_token_hash').on(table.tokenHash),
+    index('idx_wp_anonymous_scans_created_at').on(table.createdAt),
+  ],
+);
+
+export type WpAnonymousScan = typeof wpAnonymousScans.$inferSelect;
 
 /**
  * A fresh scan its owner deleted on the day it was made. The daily fair-use

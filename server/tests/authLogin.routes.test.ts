@@ -3,6 +3,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import bcrypt from 'bcrypt';
+import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
 
 // Login and registration hardening:
 // 1. CAPTCHA runs before any credential check, so the response to a
@@ -12,21 +13,25 @@ import bcrypt from 'bcrypt';
 // CSRF is mounted globally in server/index.ts, not by setupAuth, so this
 // app skips it (server/tests/csrf.routes.test.ts covers that).
 
-const { storageMock, mockVerifyTurnstile } = vi.hoisted(() => ({
-  storageMock: {
-    getUserByUsername: vi.fn(),
-    getUserByEmail: vi.fn(),
-    createUserWithPassword: vi.fn(),
-    createSession: vi.fn(),
-    transferSessionReportsToUser: vi.fn(),
-    getPasswordResetToken: vi.fn(),
-    updateUser: vi.fn(),
-    markPasswordResetTokenAsUsed: vi.fn(),
-    invalidatePasswordResetTokensForUser: vi.fn(),
-    deleteSessionsByUserId: vi.fn(),
-  },
-  mockVerifyTurnstile: vi.fn(),
-}));
+const { storageMock, mockVerifyTurnstile, mockSetPasswordAndClaim, mockFindUserByEmailAnyCase } =
+  vi.hoisted(() => ({
+    storageMock: {
+      getUserByUsername: vi.fn(),
+      getUserByEmail: vi.fn(),
+      createUserWithPassword: vi.fn(),
+      createSession: vi.fn(),
+      transferSessionReportsToUser: vi.fn(),
+      getPasswordResetToken: vi.fn(),
+      updateUser: vi.fn(),
+      markPasswordResetTokenAsUsed: vi.fn(),
+      invalidatePasswordResetTokensForUser: vi.fn(),
+      deleteSessionsByUserId: vi.fn(),
+      createPasswordResetToken: vi.fn(),
+    },
+    mockVerifyTurnstile: vi.fn(),
+    mockSetPasswordAndClaim: vi.fn(),
+    mockFindUserByEmailAnyCase: vi.fn(),
+  }));
 
 // Importing the real '../index' would boot the app (see csrf.routes.test.ts).
 vi.mock('../index', () => ({
@@ -34,6 +39,12 @@ vi.mock('../index', () => ({
 }));
 vi.mock('../storage', () => ({ storage: storageMock }));
 vi.mock('../turnstile', () => ({ verifyTurnstileToken: mockVerifyTurnstile }));
+vi.mock('../repositories/userClaims', () => ({
+  setPasswordAndClaim: mockSetPasswordAndClaim,
+  claimWithGoogle: vi.fn(),
+  findUnclaimedByEmail: vi.fn(),
+  findUserByEmailAnyCase: mockFindUserByEmailAnyCase,
+}));
 
 const PASSWORD = 'Correct-Horse-9';
 let passwordHash: string;
@@ -72,6 +83,8 @@ beforeEach(async () => {
     storedUser({ ...data, id: '00000000-0000-0000-0000-000000000002' }),
   );
   mockVerifyTurnstile.mockImplementation(async (token: string) => token === 'valid-token');
+  mockSetPasswordAndClaim.mockResolvedValue(true);
+  mockFindUserByEmailAnyCase.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -417,5 +430,123 @@ describe('after a lockout expires', () => {
     expect(fifth.status).toBe(429);
     expect(fifth.headers['retry-after']).toBe('1800');
     expect(fifth.body.message).toMatch(/^Too many failed login attempts\. Try again in 30 minutes/);
+  });
+});
+
+const unclaimed = (over: Record<string, unknown> = {}) =>
+  storedUser({ password: null, googleId: null, createdVia: 'wordpress', claimedAt: null, ...over });
+
+describe('accounts that the WordPress plugin made', () => {
+  it('asks an unclaimed account to set its password first', async () => {
+    storageMock.getUserByEmail.mockResolvedValue(unclaimed());
+    const res = await request(await makeApp())
+      .post('/api/auth/login')
+      .send({
+        username: 'kris@example.com',
+        password: 'Anything-1',
+        turnstileToken: 'valid-token',
+      });
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe(SET_PASSWORD_FIRST_MESSAGE);
+  });
+
+  it('records no lockout failure for an unclaimed account', async () => {
+    storageMock.getUserByEmail.mockResolvedValue(unclaimed());
+    const app = await makeApp();
+    for (let i = 0; i < 12; i++) {
+      const res = await request(app).post('/api/auth/login').send({
+        username: 'kris@example.com',
+        password: 'Wrong-Password-1',
+        turnstileToken: 'valid-token',
+      });
+      expect(res.status).toBe(401);
+      expect(res.body.message).toBe(SET_PASSWORD_FIRST_MESSAGE);
+    }
+  });
+
+  it('lets a claimed account sign in with its password', async () => {
+    storageMock.getUserByEmail.mockResolvedValue(
+      storedUser({ createdVia: 'wordpress', claimedAt: new Date(), password: passwordHash }),
+    );
+    const res = await request(await makeApp())
+      .post('/api/auth/login')
+      .send({ username: 'kris@example.com', password: PASSWORD, turnstileToken: 'valid-token' });
+    expect(res.status).toBe(200);
+  });
+
+  it('sends the normal reset email to an unclaimed account', async () => {
+    storageMock.getUserByEmail.mockResolvedValue(unclaimed());
+    const res = await request(await makeApp())
+      .post('/api/auth/request-reset')
+      .send({ email: 'kris@example.com', turnstileToken: 'valid-token' });
+    expect(res.status).toBe(200);
+    expect(storageMock.createPasswordResetToken).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: '00000000-0000-0000-0000-000000000001' }),
+    );
+  });
+
+  it('finds the account when the email differs only in letter case', async () => {
+    mockFindUserByEmailAnyCase.mockImplementation(async (email: string) =>
+      email.toLowerCase() === 'owner@example.com'
+        ? unclaimed({ email: 'owner@example.com' })
+        : undefined,
+    );
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const res = await request(await makeApp())
+        .post('/api/auth/request-reset')
+        .send({ email: 'Owner@Example.com', turnstileToken: 'valid-token' });
+      expect(res.status).toBe(200);
+      expect(mockFindUserByEmailAnyCase).toHaveBeenCalledWith('Owner@Example.com');
+      expect(storageMock.createPasswordResetToken).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: '00000000-0000-0000-0000-000000000001' }),
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('still sends nothing to a Google-only account', async () => {
+    storageMock.getUserByEmail.mockResolvedValue(
+      storedUser({ password: null, googleId: 'g-1', createdVia: null }),
+    );
+    await request(await makeApp())
+      .post('/api/auth/request-reset')
+      .send({ email: 'kris@example.com', turnstileToken: 'valid-token' });
+    expect(storageMock.createPasswordResetToken).not.toHaveBeenCalled();
+  });
+
+  it('sets the password and the claim in one update', async () => {
+    storageMock.getPasswordResetToken.mockResolvedValue({
+      userId: 'u-wp',
+      token: 't',
+      expiresAt: new Date(Date.now() + 60_000),
+      used: false,
+    });
+    const res = await request(await makeApp())
+      .post('/api/auth/reset-password')
+      .send({ token: 't', password: 'New-Password-9', turnstileToken: 'valid-token' });
+    expect(res.status).toBe(200);
+    expect(mockSetPasswordAndClaim).toHaveBeenCalledWith(
+      'u-wp',
+      expect.stringMatching(/^\$2[aby]\$/),
+    );
+    expect(storageMock.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('refuses a reset when the account is gone', async () => {
+    storageMock.getPasswordResetToken.mockResolvedValue({
+      userId: 'u-gone',
+      token: 't',
+      expiresAt: new Date(Date.now() + 60_000),
+      used: false,
+    });
+    mockSetPasswordAndClaim.mockResolvedValueOnce(false);
+    const res = await request(await makeApp())
+      .post('/api/auth/reset-password')
+      .send({ token: 't', password: 'New-Password-9', turnstileToken: 'valid-token' });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Invalid or expired reset token');
+    expect(storageMock.markPasswordResetTokenAsUsed).not.toHaveBeenCalled();
   });
 });

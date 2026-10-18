@@ -25,6 +25,10 @@ vi.mock('../index', () => ({
   authLimiter: (_req: Request, _res: Response, next: NextFunction) => next(),
 }));
 vi.mock('../storage', () => ({ storage: storageMock }));
+vi.mock('../repositories/userClaims', () => ({
+  setPasswordAndClaim: vi.fn(),
+  claimWithGoogle: vi.fn(),
+}));
 
 const USER = {
   id: '00000000-0000-0000-0000-000000000001',

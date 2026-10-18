@@ -24,6 +24,9 @@ const V1_ROUTERS = [
   'server/routes/apiV1Artifacts.ts',
   'server/routes/apiV1ArtifactMerge.ts',
 ];
+// server/routes/apiV1Wp.ts is left out on purpose: the /api/v1/wp/* routes
+// serve only the WordPress plugin and change with it, so they are not part
+// of the public API reference (spec 2026-10-16 R16).
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 
 /** "GET /api/v1/reports/{}" for both `/reports/:id` and `/api/v1/reports/{id}`. */
@@ -92,6 +95,10 @@ describe('OpenAPI document', () => {
     expect(existing.properties.types.type).toBe('array');
     expect(existing.properties.missingProps.type).toBe('array');
     expect(schemas?.JsonLdMergeResult?.required).toContain('existing');
+  });
+
+  it('keeps the WordPress plugin routes out of the reference', () => {
+    expect(Object.keys(doc.paths ?? {}).filter((p) => p.startsWith('/api/v1/wp/'))).toEqual([]);
   });
 
   it('matches the committed openapi.yaml', () => {

@@ -18,6 +18,8 @@ declare namespace Express {
     monthlyScanLimit: number | null;
     trialApiCredits: number;
     lastShareRewardAt: Date | null;
+    createdVia: string | null;
+    claimedAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
   }

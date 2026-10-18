@@ -69,6 +69,30 @@ describe('generateApiKey', () => {
     await generateApiKey('user-1', 'CI', ['analyze']);
     expect(inserted?.domainId).toBeNull();
   });
+
+  it('writes through a transaction handle when it gets one', async () => {
+    const { db } = await import('../db');
+    vi.mocked(db.insert).mockClear();
+    const txInsert = vi.fn(() => ({
+      values: (v: Record<string, unknown>) => ({
+        returning: async () => [
+          {
+            id: 'tx-key',
+            keyPrefix: v.keyPrefix,
+            name: v.name,
+            scopes: v.scopes,
+            createdAt: new Date(),
+          },
+        ],
+      }),
+    }));
+    const tx = { select: vi.fn(() => selectChain()), insert: txInsert } as any;
+    const { generateApiKey } = await import('../services/apiKeyService');
+    const key = await generateApiKey('u1', 'WordPress: example.com', ['analyze'], SITE, tx);
+    expect(key.id).toBe('tx-key');
+    expect(txInsert).toHaveBeenCalledTimes(1);
+    expect(db.insert).not.toHaveBeenCalled();
+  });
 });
 
 describe('rotateApiKey', () => {

@@ -13,6 +13,9 @@ import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 export default function ResetPasswordPage() {
   const [, setLocation] = useLocation();
   const searchParams = useSearch();
+  // The link in the email for an account the WordPress plugin made carries
+  // set=1: that person never had a password, so "Reset" would confuse.
+  const isFirstPassword = new URLSearchParams(searchParams).get('set') === '1';
   const [password, setPassword] = useState('');
   const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAB8wzCT2axbaBqkA';
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -86,7 +89,7 @@ export default function ResetPasswordPage() {
           <CardHeader>
             <CardTitle className="text-center flex items-center justify-center space-x-2">
               <KeyRound className="w-5 h-5" />
-              <span>Reset Password</span>
+              <span>{isFirstPassword ? 'Set your password' : 'Reset Password'}</span>
             </CardTitle>
             <CardDescription className="text-center">
               Enter your new password below.
@@ -173,7 +176,13 @@ export default function ResetPasswordPage() {
                   disabled={resetPasswordMutation.isPending}
                   data-testid="button-submit"
                 >
-                  {resetPasswordMutation.isPending ? 'Resetting...' : 'Reset Password'}
+                  {resetPasswordMutation.isPending
+                    ? isFirstPassword
+                      ? 'Setting...'
+                      : 'Resetting...'
+                    : isFirstPassword
+                      ? 'Set password'
+                      : 'Reset Password'}
                 </Button>
               </form>
             )}

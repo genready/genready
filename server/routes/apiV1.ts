@@ -59,6 +59,7 @@ import { withFindingState } from '../services/findings/store';
 import apiV1FindingsRouter from './apiV1Findings';
 import apiV1ArtifactsRouter from './apiV1Artifacts';
 import apiV1ArtifactMergeRouter from './apiV1ArtifactMerge';
+import apiV1WpRouter from './apiV1Wp';
 import { buildAiView } from '../utils/aiView';
 import { issuerUrl } from './oauth';
 import { ANALYZE_SYNC_WAIT_MS } from '../config/requestTimeouts';
@@ -155,6 +156,11 @@ router.get('/ping', pingRateLimiter, (_req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// WordPress plugin onboarding without an account. Mounted before the
+// credential check on purpose: these routes take no API key or OAuth token.
+// They keep the request ID and the v1 envelope from apiUsageLogger above.
+router.use(apiV1WpRouter);
 
 // ── Apply auth + rate limiting to everything below ────────────────────────
 

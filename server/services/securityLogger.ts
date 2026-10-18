@@ -23,7 +23,8 @@ export type SecurityEventType =
   | 'ldap_injection'
   | 'directory_listing'
   | 'forbidden_access'
-  | 'malformed_request';
+  | 'malformed_request'
+  | 'wp_account_request';
 
 export type SeverityLevel = 'info' | 'warning' | 'error' | 'critical';
 
@@ -69,6 +70,7 @@ const EVENT_SEVERITY_MAP: Record<SecurityEventType, SeverityLevel> = {
   directory_listing: 'warning',
   forbidden_access: 'error',
   malformed_request: 'warning',
+  wp_account_request: 'info',
 };
 
 export class SecurityLogger {

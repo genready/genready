@@ -37,6 +37,10 @@ vi.mock('../index', () => ({
 vi.mock('../storage', () => ({
   storage: { getUserByUsername: mockGetUserByUsername },
 }));
+vi.mock('../repositories/userClaims', () => ({
+  setPasswordAndClaim: vi.fn(),
+  claimWithGoogle: vi.fn(),
+}));
 
 /**
  * Mirrors the two pieces of server/index.ts's real middleware chain that

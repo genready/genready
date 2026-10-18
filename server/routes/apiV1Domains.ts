@@ -244,7 +244,10 @@ router.post(
           detail: `${domain.hostname} is already verified.`,
         });
       }
-      const result = await runVerification(domain, 'meta');
+      // A plugin site keeps the method wordpress: it reads the same meta tag,
+      // also on www. when the bare host does not load (spec 8.4).
+      const method = domain.verificationMethod === 'wordpress' ? 'wordpress' : 'meta';
+      const result = await runVerification(domain, method);
       return apiResponse(res, 200, {
         verified: result.status === 'verified',
         detail: result.detail,

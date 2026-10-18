@@ -1,5 +1,6 @@
 import { randomBytes, createHash, timingSafeEqual } from 'crypto';
 import { db } from '../db';
+import type { DbExecutor } from '../dbExecutor';
 import { apiKeys, apiUsageLog } from '@shared/schemas/api';
 import { eq, and, isNull, sql } from 'drizzle-orm';
 import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
@@ -94,15 +95,17 @@ export interface ValidatedApiKey {
 /**
  * Generate a new API key for a user.
  * Returns the plaintext key ONCE — it is never stored.
+ * Pass a transaction as `executor` to create the key inside it.
  */
 export async function generateApiKey(
   userId: string,
   name: string,
   scopes?: string[],
   domainId?: string | null,
+  executor: DbExecutor = db,
 ): Promise<GenerateApiKeyResult> {
   // Enforce max active keys per user
-  const activeKeys = await db
+  const activeKeys = await executor
     .select({ count: sql<number>`count(*)::int` })
     .from(apiKeys)
     .where(and(eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt)));
@@ -121,7 +124,7 @@ export async function generateApiKey(
   const keyPrefix = `${KEY_PREFIX}${randomPart.slice(0, 4)}`;
   const effectiveScopes = scopes && scopes.length > 0 ? scopes : DEFAULT_SCOPES;
 
-  const [inserted] = await db
+  const [inserted] = await executor
     .insert(apiKeys)
     .values({
       userId,
