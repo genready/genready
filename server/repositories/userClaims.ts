@@ -44,3 +44,23 @@ export async function claimWithGoogle(
     .returning();
   return user ?? null;
 }
+
+/**
+ * An unclaimed plugin account by email in any letter case (spec 8.3). Google
+ * sign-in uses it only after the exact look-up misses, so the wider match
+ * never applies to ordinary accounts.
+ */
+export async function findUnclaimedByEmail(email: string): Promise<User | undefined> {
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(
+      and(
+        sql`lower(${users.email}) = ${email.toLowerCase()}`,
+        eq(users.createdVia, 'wordpress'),
+        isNull(users.claimedAt),
+      ),
+    )
+    .limit(1);
+  return user;
+}

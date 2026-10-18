@@ -227,10 +227,11 @@ export function setupAuth(app: Express) {
         async (_accessToken, _refreshToken, profile, done) => {
           try {
             const result = await resolveGoogleSignIn(profile);
-            if (result.kind === 'set_password') {
-              // An unclaimed plugin account whose Google email is not
-              // verified: no link and no session (spec 8.3).
-              return done(null, false, { reason: 'set_password' });
+            if (result.kind !== 'user') {
+              // The Google email is not verified and an account has it: no
+              // link and no session. set_password: an unclaimed plugin
+              // account (spec 8.3). unverified_email: any other account.
+              return done(null, false, { reason: result.kind });
             }
             if (result.isNew) {
               try {

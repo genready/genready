@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
     createSession: vi.fn(),
   },
   claimWithGoogle: vi.fn(),
+  findUnclaimedByEmail: vi.fn(),
 }));
 
 vi.mock('../index', () => ({ authLimiter: (_q: Request, _s: Response, n: NextFunction) => n() }));
@@ -21,6 +22,7 @@ vi.mock('../storage', () => ({ storage: h.storage }));
 vi.mock('../turnstile', () => ({ verifyTurnstileToken: vi.fn() }));
 vi.mock('../repositories/userClaims', () => ({
   claimWithGoogle: h.claimWithGoogle,
+  findUnclaimedByEmail: h.findUnclaimedByEmail,
   setPasswordAndClaim: vi.fn(),
 }));
 // Google is not called: this strategy hands the test's profile to the real
@@ -90,6 +92,7 @@ beforeEach(() => {
   h.storage.getUserByGoogleId.mockResolvedValue(undefined);
   h.storage.getUserByEmail.mockResolvedValue(unclaimed);
   h.storage.createSession.mockResolvedValue(undefined);
+  h.findUnclaimedByEmail.mockResolvedValue(undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -129,6 +132,33 @@ describe('Google sign-in for an account the plugin made', () => {
     expect(h.storage.createSession).not.toHaveBeenCalled();
   });
 
+  it('claims it when the Google email differs only in letter case', async () => {
+    h.profile = { ...profile({ email_verified: true }), emails: [{ value: 'Owner@Example.com' }] };
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.findUnclaimedByEmail.mockResolvedValue(unclaimed);
+    h.claimWithGoogle.mockResolvedValue({ ...unclaimed, googleId: 'g-123', claimedAt: new Date() });
+    const res = await callback();
+    expect(h.findUnclaimedByEmail).toHaveBeenCalledWith('Owner@Example.com');
+    expect(h.claimWithGoogle).toHaveBeenCalledWith(
+      'u-wp',
+      'g-123',
+      'https://lh3.googleusercontent.com/a.png',
+    );
+    expect(h.storage.createUser).not.toHaveBeenCalled();
+    expect(authCookie(res)).toBe(true);
+  });
+
+  it('sends the person to set a password when the letter case differs and the email is not verified', async () => {
+    h.profile = { ...profile({ email_verified: false }), emails: [{ value: 'Owner@Example.com' }] };
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.findUnclaimedByEmail.mockResolvedValue(unclaimed);
+    const res = await callback();
+    expect(res.headers.location).toBe('/auth/login?error=set_password');
+    expect(h.claimWithGoogle).not.toHaveBeenCalled();
+    expect(h.storage.createUser).not.toHaveBeenCalled();
+    expect(authCookie(res)).toBe(false);
+  });
+
   it('goes to the error page when the claim finds no row', async () => {
     h.profile = profile({ email_verified: true });
     h.claimWithGoogle.mockResolvedValue(null);
@@ -147,6 +177,49 @@ describe('Google sign-in, unchanged paths', () => {
     h.storage.updateUser.mockResolvedValue({ ...unclaimed, createdVia: null, googleId: 'g-123' });
     const res = await callback();
     expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', { googleId: 'g-123' });
+    expect(authCookie(res)).toBe(true);
+  });
+
+  it.each([
+    ['false', { email_verified: false }],
+    ['missing', {}],
+    ['no _json', undefined],
+  ])('does not link an existing admin account when email_verified is %s', async (_name, json) => {
+    h.profile = profile(json as Record<string, unknown> | undefined);
+    h.storage.getUserByEmail.mockResolvedValue({
+      ...unclaimed,
+      role: 'admin',
+      createdVia: null,
+      password: 'hash',
+    });
+    const res = await callback();
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/auth/login');
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
+    expect(h.storage.createSession).not.toHaveBeenCalled();
+    expect(authCookie(res)).toBe(false);
+  });
+
+  it('links an existing admin account when Google says the email is verified', async () => {
+    h.profile = profile({ email_verified: true });
+    const admin = { ...unclaimed, role: 'admin', createdVia: null, password: 'hash' };
+    h.storage.getUserByEmail.mockResolvedValue(admin);
+    h.storage.updateUser.mockResolvedValue({ ...admin, googleId: 'g-123' });
+    const res = await callback();
+    expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', { googleId: 'g-123' });
+    expect(authCookie(res)).toBe(true);
+  });
+
+  it('signs in an account already linked by Google ID, whatever email_verified says', async () => {
+    h.profile = profile({ email_verified: false });
+    h.storage.getUserByGoogleId.mockResolvedValue({
+      ...unclaimed,
+      createdVia: null,
+      googleId: 'g-123',
+    });
+    const res = await callback();
+    expect(h.storage.getUserByEmail).not.toHaveBeenCalled();
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
     expect(authCookie(res)).toBe(true);
   });
 

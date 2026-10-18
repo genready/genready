@@ -1,14 +1,31 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 
-const h = vi.hoisted(() => ({ set: null as any, rows: [{ id: 'u1' }] as unknown[] }));
+const h = vi.hoisted(() => ({
+  set: null as any,
+  where: null as any,
+  rows: [{ id: 'u1' }] as unknown[],
+}));
 vi.mock('../db', () => ({
   db: {
     update: () => ({
       set: (values: unknown) => {
         h.set = values;
-        return { where: () => ({ returning: async () => h.rows }) };
+        return {
+          where: (condition: unknown) => {
+            h.where = condition;
+            return { returning: async () => h.rows };
+          },
+        };
       },
+    }),
+    select: () => ({
+      from: () => ({
+        where: (condition: unknown) => {
+          h.where = condition;
+          return { limit: async () => h.rows };
+        },
+      }),
     }),
   },
   pool: {},
@@ -17,14 +34,17 @@ vi.mock('../db', () => ({
 import {
   claimedAtOnPasswordSet,
   claimWithGoogle,
+  findUnclaimedByEmail,
   setPasswordAndClaim,
 } from '../repositories/userClaims';
 import { isUnclaimed } from '../services/wpOnboarding/unclaimed';
 
 const render = (value: any) => new PgDialect().sqlToQuery(value).sql;
+const renderQuery = (value: any) => new PgDialect().sqlToQuery(value);
 
 beforeEach(() => {
   h.set = null;
+  h.where = null;
   h.rows = [{ id: 'u1' }];
 });
 
@@ -52,6 +72,13 @@ describe('setPasswordAndClaim', () => {
     expect(h.set.updatedAt).toBeInstanceOf(Date);
   });
 
+  it('updates only the row of that user', async () => {
+    await setPasswordAndClaim('u1', 'hash');
+    const where = renderQuery(h.where);
+    expect(where.sql).toMatch(/^"(users"\.")?id" = \$1$/);
+    expect(where.params).toEqual(['u1']);
+  });
+
   it('says false when no row changed', async () => {
     h.rows = [];
     expect(await setPasswordAndClaim('gone', 'hash')).toBe(false);
@@ -70,8 +97,33 @@ describe('claimWithGoogle', () => {
     expect(render(h.set.avatar)).toMatch(/COALESCE\("(users"\.")?avatar", \$1\)/);
   });
 
+  it('updates only the row of that user, and only when it has no Google ID', async () => {
+    await claimWithGoogle('u1', 'g-1', null);
+    const where = renderQuery(h.where);
+    expect(where.sql).toMatch(/"(users"\.")?id" = \$1/);
+    expect(where.sql).toMatch(/"(users"\.")?google_id" is null/);
+    expect(where.params).toEqual(['u1']);
+  });
+
   it('says null when no row changed', async () => {
     h.rows = [];
     expect(await claimWithGoogle('gone', 'g-1', null)).toBeNull();
+  });
+});
+
+describe('findUnclaimedByEmail', () => {
+  it('matches the email in any letter case, and only unclaimed plugin accounts', async () => {
+    h.rows = [{ id: 'u-wp' }];
+    expect(await findUnclaimedByEmail('Owner@Example.com')).toEqual({ id: 'u-wp' });
+    const where = renderQuery(h.where);
+    expect(where.sql).toMatch(/lower\("(users"\.")?email"\) = \$1/);
+    expect(where.sql).toMatch(/"(users"\.")?created_via" = \$2/);
+    expect(where.sql).toMatch(/"(users"\.")?claimed_at" is null/);
+    expect(where.params).toEqual(['owner@example.com', 'wordpress']);
+  });
+
+  it('says undefined when no account matches', async () => {
+    h.rows = [];
+    expect(await findUnclaimedByEmail('nobody@example.com')).toBeUndefined();
   });
 });
