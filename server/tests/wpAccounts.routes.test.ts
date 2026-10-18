@@ -340,6 +340,46 @@ describe('POST /api/v1/wp/accounts, audit and logs', () => {
     error.mockRestore();
   });
 
+  it('keeps the email and the reset token out of the log when the transaction throws', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const cause = Object.assign(new Error('duplicate key'), { code: '40001' });
+      h.createAccount.mockRejectedValueOnce(
+        Object.assign(
+          new Error(
+            `Failed query: insert into "users" ... params: owner@example.com,owner,${'r'.repeat(64)}`,
+          ),
+          { name: 'DrizzleQueryError', cause },
+        ),
+      );
+      const res = await post(body());
+      expect(res.status).toBe(500);
+      const printed = JSON.stringify(error.mock.calls);
+      expect(printed).toContain('DrizzleQueryError');
+      expect(printed).toContain('40001');
+      expect(printed).not.toContain('owner@example.com');
+      expect(printed).not.toContain('r'.repeat(64));
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('keeps the email out of the log when the set-password email fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      h.sendEmail.mockRejectedValueOnce(
+        new Error('Resend API error (422): {"message":"Invalid `to` field: owner@example.com"}'),
+      );
+      await post(body());
+      await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+      const printed = JSON.stringify(error.mock.calls);
+      expect(printed).toContain('422');
+      expect(printed).not.toContain('owner@example.com');
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('logs the set-password link outside production only, and never the email or the key', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

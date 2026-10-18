@@ -24,6 +24,7 @@ import {
   purgeExpiredScanTokens,
   scanTokenCutoff,
 } from '../services/wpOnboarding/anonymousScanStore';
+import { errorText } from '../utils/logSafeError';
 
 export const UNCLAIMED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const MAX_DELETIONS_PER_RUN = 100;
@@ -117,12 +118,6 @@ export interface CleanupReport {
   kept: string[];
   skipped: string[];
   scanTokensRemoved: number;
-}
-
-/** The error text for the log, with any email address taken out. */
-function errorText(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.replace(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+/g, '[email]');
 }
 
 async function cleanOne(

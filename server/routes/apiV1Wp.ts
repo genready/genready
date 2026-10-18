@@ -12,6 +12,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { apiError, apiRateLimited, apiResponse, zodIssueDetails } from '../utils/apiResponse';
 import { getAppBaseUrl } from '../utils/appBaseUrl';
+import { errorKind, errorText } from '../utils/logSafeError';
 import { reportOutcome } from '../utils/reportOutcome';
 import { transformReportForApi } from '../utils/apiResponseTransformer';
 import { gateApiReport } from '../utils/apiResponseGating';
@@ -312,10 +313,7 @@ function sendSetPasswordAfterAnswer(req: Request, input: WpAccountInput, created
     console.log(`[wp] Set-password URL for new account ${created.userId}: ${link}`);
   }
   sendSetPasswordEmail({ to: input.email, host: input.host, link }).catch((error) =>
-    console.error(
-      `[wp] set-password email for ${created.userId} failed:`,
-      (error as Error)?.message,
-    ),
+    console.error(`[wp] set-password email for ${created.userId} failed:`, errorText(error)),
   );
 }
 
@@ -334,7 +332,8 @@ router.post(
     try {
       created = await createOrRefuse(req, res, input);
     } catch (error) {
-      console.error('[wp] account creation failed:', (error as Error)?.message);
+      // Only name and code: a query error lists the email and the tokens.
+      console.error('[wp] account creation failed:', errorKind(error));
       logWpAccountOutcome(req, input.host, 'INTERNAL_ERROR');
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to create the account');
     }
