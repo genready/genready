@@ -22,7 +22,18 @@
 // Prettier runs last because eslint-config-prettier disables the ESLint rules
 // that would fight it, making prettier the final formatting authority.
 
+// The stdio package bundles a copy of the MCP tool list (mcp-server/src/toolList.ts)
+// so directories can read the tools without an API key. Changing the tool
+// definitions regenerates that copy and stages it with the same commit. The
+// vitest drift check in server/tests/mcpProxy.test.ts stays as the CI backstop.
+const regenerateToolList = () => [
+  'tsx scripts/generate-mcp-tool-list.ts',
+  'prettier --write mcp-server/src/toolList.ts',
+  'git add mcp-server/src/toolList.ts',
+];
+
 export default {
+  'server/mcp/tools.ts': regenerateToolList,
   '*.{ts,tsx,js,jsx,cjs,mjs}': ['eslint --fix --quiet', 'prettier --write'],
   '*.{json,md,yml,yaml,css}': ['prettier --write'],
 };
