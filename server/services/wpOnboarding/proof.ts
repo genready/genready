@@ -196,7 +196,11 @@ export async function checkProof(input: ProofInput, deps: ProofDeps = {}): Promi
     }
     return fail('not_found');
   } catch (error) {
+    const name = error instanceof Error ? error.name : typeof error;
     const message = error instanceof Error ? error.message : '';
+    // The fetch errors name the URL and the network cause, never the secret
+    // or the proof hash.
+    console.warn(`[wp] proof fetch failed: ${name}: ${message.slice(0, 200)}`);
     return fail(/timeout/i.test(message) || now() >= deadline ? 'timeout' : 'unreachable');
   }
 }

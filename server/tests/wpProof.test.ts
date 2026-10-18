@@ -26,11 +26,16 @@ const run = (
     { fetchHop: hop, plainFetch: plain as unknown as typeof fetch, env },
   );
 
+let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   hop.mockReset();
   plain.mockReset();
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  warn.mockRestore();
+});
 
 describe('proofTarget', () => {
   it('keeps the exact host and drops the path', () => {
@@ -147,6 +152,16 @@ describe('checkProof', () => {
     expect(await run()).toEqual({ ok: false, reason: 'redirect' });
   });
 
+  it.each([
+    ['another port on the same host', `https://example.com:8443/wp-json/genready/v1/proof/${ID}`],
+    ['credentials', `https://user:pw@example.com/wp-json/genready/v1/proof/${ID}`],
+    ['a Location that does not parse', 'https://[bad'],
+  ])('fails with redirect on %s', async (_name, location) => {
+    hop.mockResolvedValueOnce(status(302, { location }));
+    expect(await run()).toEqual({ ok: false, reason: 'redirect' });
+    expect(hop).toHaveBeenCalledTimes(1);
+  });
+
   it('follows at most 2 redirects', async () => {
     hop.mockResolvedValue(
       status(302, { location: `https://example.com/wp-json/genready/v1/proof/${ID}` }),
@@ -158,6 +173,17 @@ describe('checkProof', () => {
   it('fails with unreachable when the SSRF guard refuses a private address', async () => {
     hop.mockRejectedValueOnce(new UnsafeRedirectError('Unsafe URL: private address'));
     expect(await run()).toEqual({ ok: false, reason: 'unreachable' });
+  });
+
+  it('logs the error name and message once, with no secret, when a fetch throws', async () => {
+    hop.mockRejectedValueOnce(new TypeError('fetch failed: connect ECONNREFUSED'));
+    expect(await run()).toEqual({ ok: false, reason: 'unreachable' });
+    expect(warn).toHaveBeenCalledTimes(1);
+    const printed = JSON.stringify(warn.mock.calls);
+    expect(printed).toContain('TypeError');
+    expect(printed).toContain('ECONNREFUSED');
+    expect(printed).not.toContain(SECRET);
+    expect(printed).not.toContain(HASH);
   });
 
   it('fails an http site with not_https and makes no fetch', async () => {
