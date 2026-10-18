@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   startAnalysisWorker: vi.fn(),
   insertAnonymousScan: vi.fn(),
   loadAnonymousScanReport: vi.fn(),
+  answered: false,
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -38,6 +39,18 @@ vi.mock('../middleware/pgRateLimitStore', () => ({
 }));
 vi.mock('../services/securityLogger', () => ({ securityLogger: { log: vi.fn() } }));
 vi.mock('../workers/analysisWorker', () => ({ startAnalysisWorker: h.startAnalysisWorker }));
+// Records that the route answered, so a test can see what runs after the answer.
+vi.mock('../utils/apiResponse', async () => {
+  const actual =
+    await vi.importActual<typeof import('../utils/apiResponse')>('../utils/apiResponse');
+  return {
+    ...actual,
+    apiResponse: (...args: Parameters<typeof actual.apiResponse>) => {
+      h.answered = true;
+      return actual.apiResponse(...args);
+    },
+  };
+});
 vi.mock('../utils/urlSecurity', () => ({ validateURL: h.validateURL }));
 vi.mock('../services/emailNotifications', () => ({ sendSetPasswordEmail: vi.fn() }));
 vi.mock('../routes/oauth', () => ({ issuerUrl: () => 'https://genready.ai' }));
@@ -122,6 +135,7 @@ async function read(id: string, auth?: string, ip = '198.51.100.7') {
 beforeEach(() => {
   process.env.WP_ANON_ONBOARDING = '1';
   h.stores.forEach((s) => s.hits.clear());
+  h.answered = false;
   h.rows.clear();
   h.inserted.length = 0;
   vi.clearAllMocks();
@@ -147,6 +161,24 @@ describe('POST /api/v1/wp/scans', () => {
     expect(res.body.data.scanToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(res.body.meta.requestId).toMatch(/^req_/);
     expect(h.startAnalysisWorker).toHaveBeenCalledWith(res.body.data.scanId);
+  });
+
+  it('answers 202 and logs the error when the worker fails to start', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      let answeredFirst = false;
+      h.startAnalysisWorker.mockImplementationOnce(async () => {
+        answeredFirst = h.answered;
+        throw new Error('queue down');
+      });
+      const res = await post(body());
+      expect(res.status).toBe(202);
+      await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+      expect(JSON.stringify(error.mock.calls)).toContain('queue down');
+      expect(answeredFirst).toBe(true);
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('stores the hash of the token and never the token', async () => {

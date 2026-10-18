@@ -142,8 +142,12 @@ router.post(
         host: scan.host,
         pluginVersion: scan.pluginVersion,
       });
-      startAnalysisWorker(scanId);
-      return apiResponse(res, 202, { scanId, scanToken });
+      apiResponse(res, 202, { scanId, scanToken });
+      // After the answer: a worker that fails to start goes to the log.
+      void startAnalysisWorker(scanId).catch((error) =>
+        console.error(`[wp] analysis worker for ${scanId} failed to start:`, errorText(error)),
+      );
+      return;
     } catch (error) {
       console.error('[wp] scan start failed:', (error as Error)?.message);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to start the scan');
@@ -345,6 +349,8 @@ router.post(
     } catch (error) {
       // Only name and code: a query error lists the email and the tokens.
       console.error('[wp] account creation failed:', errorKind(error));
+      // A step that already answered (with its audit entry) is not answered twice.
+      if (res.headersSent) return;
       logWpAccountOutcome(req, input.host, 'INTERNAL_ERROR');
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to create the account');
     }
