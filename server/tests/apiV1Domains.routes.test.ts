@@ -765,6 +765,19 @@ describe('POST /api/v1/domains/:id/verify', () => {
     );
   });
 
+  it('keeps the method wordpress for a plugin site that lost its verification', async () => {
+    mockGetDomain.mockResolvedValue(
+      domain({ verificationStatus: 'failed', verificationMethod: 'wordpress' }),
+    );
+    mockRunVerification.mockResolvedValue({ status: 'verified', detail: 'Meta tag found.' });
+    const res = await verify(await app());
+    expect(res.body.data).toEqual({ verified: true, detail: 'Meta tag found.' });
+    expect(mockRunVerification).toHaveBeenCalledWith(
+      expect.objectContaining({ id: DOMAIN_ID }),
+      'wordpress',
+    );
+  });
+
   it('does not re-check a site that is already verified', async () => {
     mockRunVerification.mockResolvedValue({ status: 'failed', detail: 'cached page' });
     const res = await verify(await app());
