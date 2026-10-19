@@ -164,6 +164,7 @@ async function authenticateOAuthToken(
       scopes: checked.scopes,
       name: `OAuth: ${checked.token.clientId}`,
       domainId: checked.token.domainId ?? null,
+      kind: 'oauth' as const,
     },
   };
 }

@@ -14,6 +14,7 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
+import { storedApiKeyId } from '../services/apiKeyService';
 import { apiResponse, apiError } from '../utils/apiResponse';
 import { storage } from '../storage';
 import { transformReportForApi } from '../utils/apiResponseTransformer';
@@ -265,7 +266,7 @@ router.patch(
         status,
         reason,
         ignoredUntil: ignoredUntil ? new Date(ignoredUntil) : null,
-        apiKeyId: req.apiKey?.id,
+        apiKeyId: storedApiKeyId(req.apiKey),
         // A one-site credential can only touch findings about its own site; any
         // other finding reads as one that does not exist.
         allow: binding.domainId ? (row) => bindingAllowsOwnerKey(binding, row.ownerKey) : undefined,

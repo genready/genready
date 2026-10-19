@@ -90,6 +90,19 @@ export interface ValidatedApiKey {
   name: string;
   /** Set for a one-site key: the key may only touch this domain. */
   domainId: string | null;
+  /**
+   * 'oauth' when this is an OAuth access token presented as a key. Its `id` is
+   * the token's id, not a row in api_keys, so it must never be written to a
+   * column that references api_keys.
+   */
+  kind?: 'api_key' | 'oauth';
+}
+
+/** The api_keys row id behind a credential, or undefined for an OAuth token. */
+export function storedApiKeyId(
+  key?: Pick<ValidatedApiKey, 'id' | 'kind'> | null,
+): string | undefined {
+  return key && key.kind !== 'oauth' ? key.id : undefined;
 }
 
 /**

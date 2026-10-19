@@ -12,7 +12,7 @@ import {
   hostOf,
   resolveBinding,
 } from '../middleware/domainBinding';
-import { logApiUsage } from '../services/apiKeyService';
+import { logApiUsage, storedApiKeyId } from '../services/apiKeyService';
 import {
   apiResponse,
   apiError,
@@ -77,10 +77,12 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
 
   // Hook into response finish to log usage
   res.on('finish', () => {
-    if (req.apiKey && req.user) {
+    // The usage log references api_keys, which an OAuth token is not.
+    const apiKeyId = storedApiKeyId(req.apiKey);
+    if (apiKeyId && req.user) {
       const responseTimeMs = Date.now() - startTime;
       logApiUsage({
-        apiKeyId: req.apiKey.id,
+        apiKeyId,
         userId: req.user.id,
         endpoint: req.path,
         method: req.method,
@@ -273,7 +275,13 @@ router.post(
       await storage
         .updateAnalysisReport(
           report.id,
-          { finalScores: { apiScope: scope, source: 'api', apiKeyId: req.apiKey!.id } as any },
+          {
+            finalScores: {
+              apiScope: scope,
+              source: 'api',
+              apiKeyId: storedApiKeyId(req.apiKey),
+            } as any,
+          },
           { userId: req.user!.id, role: req.user!.role },
         )
         .catch((err) => {

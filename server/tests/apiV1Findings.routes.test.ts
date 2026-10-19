@@ -28,7 +28,10 @@ const {
   mockFindRunById: vi.fn(),
   apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
   /** `domainId` set means a one-site credential. */
-  credential: { domainId: null as string | null },
+  credential: {
+    domainId: null as string | null,
+    kind: undefined as 'api_key' | 'oauth' | undefined,
+  },
 }));
 
 // The route pulls in services that open a database handle at import time.
@@ -63,6 +66,7 @@ vi.mock('../middleware/apiKeyAuth', () => ({
       scopes: ['report:read', 'domain:read'],
       userId: 'user-1',
       domainId: credential.domainId,
+      kind: credential.kind,
     };
     next();
   },
@@ -259,6 +263,7 @@ describe('PATCH /findings/:id', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     credential.domainId = null;
+    credential.kind = undefined;
     mockSetFindingStatus.mockResolvedValue({
       ruleId: 'crawl.robots.ai_blocked',
       fingerprint: 'fp1:a1b2c3d4e5f60718aaaa',
@@ -278,6 +283,24 @@ describe('PATCH /findings/:id', () => {
     expect(res.body.data).toMatchObject({ status: 'fixed_pending' });
     expect(mockSetFindingStatus).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'user-1', findingId: FINDING_ID, status: 'fixed_pending' }),
+    );
+  });
+
+  it('stores the key id for an API key but none for an OAuth token', async () => {
+    await request(makeApp()).patch(`/findings/${FINDING_ID}`).send({ status: 'fixed_pending' });
+    expect(mockSetFindingStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ apiKeyId: 'key-1' }),
+    );
+
+    // An OAuth token's id is not a row in api_keys; storing it breaks the foreign key.
+    credential.kind = 'oauth';
+    const res = await request(makeApp())
+      .patch(`/findings/${FINDING_ID}`)
+      .send({ status: 'fixed_pending' });
+
+    expect(res.status).toBe(200);
+    expect(mockSetFindingStatus).toHaveBeenLastCalledWith(
+      expect.objectContaining({ apiKeyId: undefined }),
     );
   });
 

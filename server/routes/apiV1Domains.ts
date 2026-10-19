@@ -21,6 +21,7 @@ import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
+import { storedApiKeyId } from '../services/apiKeyService';
 import { apiResponse, apiError, apiRateLimited } from '../utils/apiResponse';
 import {
   ensureDomainForUser,
@@ -413,7 +414,7 @@ router.post(
 
       const { siteAnalysisId } = await startDiscovery(req.user!.id, domain.id, {
         seedUrls: parsed.data.seedUrls,
-        apiKeyId: req.apiKey?.id,
+        apiKeyId: storedApiKeyId(req.apiKey),
         // Default to auto: a caller who reached this endpoint has no dashboard
         // session to finish the job in.
         autoCuration: parsed.data.curation ?? { mode: 'auto' },

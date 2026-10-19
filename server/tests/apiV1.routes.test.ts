@@ -65,7 +65,11 @@ vi.mock('../storage', () => ({
 vi.mock('../services/reportCancel', () => ({ cancelReport: mockCancelReport }));
 vi.mock('../workers/analysisWorker', () => ({ startAnalysisWorker: vi.fn() }));
 vi.mock('../utils/urlSecurity', () => ({ validateURL: mockValidateUrl }));
-vi.mock('../services/apiKeyService', () => ({ logApiUsage: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../services/apiKeyService', () => ({
+  logApiUsage: vi.fn().mockResolvedValue(undefined),
+  storedApiKeyId: (key?: { id: string; kind?: string }) =>
+    key && key.kind !== 'oauth' ? key.id : undefined,
+}));
 vi.mock('../services/usageService', () => ({
   isApiCreditOverLimit: mockIsApiCreditOverLimit,
   getFullUsage: vi.fn(),
