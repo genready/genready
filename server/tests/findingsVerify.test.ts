@@ -320,3 +320,36 @@ describe('defaultFetcher', () => {
     expect(state.cancelled).toBe(true);
   });
 });
+
+describe('verifyFindings fetch pacing', () => {
+  const pages = Array.from({ length: 10 }, (_, i) => `https://example.com/p${i}`);
+  const findingsForPages = () =>
+    pages.flatMap((url) => projectChecklist([headingsItem], { url, scope: 'full' }));
+
+  it('fetches several resources at once, but not all of them', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const fetchResource: ResourceFetcher = async (url) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      inFlight -= 1;
+      return { status: 200, finalUrl: url, body: '<html><body><h1>One</h1></body></html>' };
+    };
+
+    const results = await verifyFindings(findingsForPages(), { fetchResource });
+
+    expect(results).toHaveLength(10);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(6);
+  });
+
+  it('stops starting fetches once the budget is spent, and says what it could not prove', async () => {
+    const fetchResource = fetcher({});
+
+    const results = await verifyFindings(findingsForPages(), { fetchResource, budgetMs: 0 });
+
+    expect(fetchResource).not.toHaveBeenCalled();
+    expect(results.every((r) => r.status === 'unverifiable')).toBe(true);
+  });
+});

@@ -255,3 +255,33 @@ describe('review fixes', () => {
     expect(out.needsHumanInput).toBe(true);
   });
 });
+
+describe('applyContentSignal and crawlers outside the core AI list', () => {
+  // A crawler with its own group ignores the `*` group, so each of these groups
+  // needs its own Content-Signal line. This is the shape genready.ai itself had.
+  const NAMES = ['Claude-User', 'Perplexity-User', 'Applebot-Extended', 'Bytespider'];
+  const file = [
+    'User-agent: *',
+    'Allow: /',
+    '',
+    ...NAMES.flatMap((name) => [`User-agent: ${name}`, 'Allow: /', '']),
+  ].join('\n');
+
+  it('adds the signal to a group named for one of them', () => {
+    const result = run(file);
+    const lines = result.text.split('\n');
+
+    for (const name of NAMES) {
+      const start = lines.indexOf(`User-agent: ${name}`);
+      const group = lines.slice(
+        start,
+        lines.indexOf('', start) === -1 ? undefined : lines.indexOf('', start),
+      );
+      expect(
+        group.some((l) => l.startsWith('Content-Signal:')),
+        `${name} has no signal`,
+      ).toBe(true);
+    }
+    expect(result.added).toBe(NAMES.length + 1);
+  });
+});

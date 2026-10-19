@@ -22,6 +22,7 @@ import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import { storedApiKeyId } from '../services/apiKeyService';
+import { OAUTH_DEFAULT_SITE_PAGES } from '@shared/oauthScopes';
 import { apiResponse, apiError, apiRateLimited } from '../utils/apiResponse';
 import {
   ensureDomainForUser,
@@ -416,8 +417,15 @@ router.post(
         seedUrls: parsed.data.seedUrls,
         apiKeyId: storedApiKeyId(req.apiKey),
         // Default to auto: a caller who reached this endpoint has no dashboard
-        // session to finish the job in.
-        autoCuration: parsed.data.curation ?? { mode: 'auto' },
+        // session to finish the job in. An OAuth-connected app got this scope
+        // in the same click as "connect", so its runs start small unless the
+        // caller asks for more.
+        autoCuration: {
+          ...(parsed.data.curation ?? { mode: 'auto' as const }),
+          ...(req.apiKey?.kind === 'oauth' && parsed.data.curation?.maxPages === undefined
+            ? { maxPages: OAUTH_DEFAULT_SITE_PAGES }
+            : {}),
+        },
       });
 
       // 202, because discovery has only just started. The run curates itself

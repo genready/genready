@@ -50,6 +50,8 @@ export interface VerifyOptions {
   /** Hard ceiling on fetches per call, so one request cannot crawl a site. */
   maxResources?: number;
   timeoutMs?: number;
+  /** How long to keep starting fetches, in ms. Defaults to 15s. */
+  budgetMs?: number;
   /**
    * The content hash of the scan these findings came from.
    *
@@ -69,6 +71,13 @@ export interface VerifyOptions {
 }
 
 const DEFAULT_MAX_RESOURCES = 20;
+/** Fetches in flight at once. */
+const FETCH_CONCURRENCY = 6;
+/**
+ * Stop starting fetches after this long. A fetch already running can take up
+ * to DEFAULT_TIMEOUT_MS more, so the call ends inside the 30s request limit.
+ */
+const DEFAULT_BUDGET_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const USER_AGENT = VERIFIER_USER_AGENT;
@@ -222,24 +231,36 @@ export async function verifyFindings(
   }
 
   const resources: VerifyResources = { pages: {}, sitemaps: {} };
-  for (const request of wanted.slice(0, maxResources)) {
-    try {
-      const fetched = await fetchResource(request.url);
-      const text = { status: fetched.status, text: fetched.body };
-      if (request.kind === 'robots') resources.robotsTxt = text;
-      else if (request.kind === 'llms') resources.llmsTxt = text;
-      else if (request.kind === 'sitemap') resources.sitemaps![request.url] = text;
-      else {
-        resources.pages[request.url] = {
-          status: fetched.status,
-          finalUrl: fetched.finalUrl,
-          html: fetched.body,
-        };
+  // Fetch a few at a time, and stop starting new ones when the budget is spent.
+  // One at a time, 20 slow pages would run for minutes, past the 30s request
+  // limit, and the caller would get a timeout instead of an answer. What was
+  // not fetched in time is left missing, so its checks say "unproven".
+  const queue = wanted.slice(0, maxResources);
+  const budgetEnds = Date.now() + (options.budgetMs ?? DEFAULT_BUDGET_MS);
+  const fetchNext = async (): Promise<void> => {
+    for (let request = queue.shift(); request; request = queue.shift()) {
+      if (Date.now() >= budgetEnds) return;
+      try {
+        const fetched = await fetchResource(request.url);
+        const text = { status: fetched.status, text: fetched.body };
+        if (request.kind === 'robots') resources.robotsTxt = text;
+        else if (request.kind === 'llms') resources.llmsTxt = text;
+        else if (request.kind === 'sitemap') resources.sitemaps![request.url] = text;
+        else {
+          resources.pages[request.url] = {
+            status: fetched.status,
+            finalUrl: fetched.finalUrl,
+            html: fetched.body,
+          };
+        }
+      } catch {
+        // Leave it missing: assertions report it as unproven rather than failed.
       }
-    } catch {
-      // Leave it missing: assertions report it as unproven rather than failed.
     }
-  }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(FETCH_CONCURRENCY, queue.length) }, () => fetchNext()),
+  );
 
   const verifiedAt = new Date().toISOString();
 

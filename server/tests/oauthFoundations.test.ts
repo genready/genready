@@ -184,10 +184,11 @@ describe('OAuth scopes', () => {
     expect(unknownScopes()).toEqual([]);
   });
 
-  it('starts a connection without the scope that can spend a plan cap', () => {
-    // A page scan works on connect; a whole-site run is asked for separately.
+  it('starts a connection with the whole-site scope, because clients never step up', () => {
+    // Claude and other directory clients do not ask for more scopes later, so
+    // the scope has to be there on connect. The spend is bounded by a page cap.
     expect(DEFAULT_OAUTH_SCOPES).toContain('analyze');
-    expect(DEFAULT_OAUTH_SCOPES).not.toContain('site:analyze');
+    expect(DEFAULT_OAUTH_SCOPES).toContain('site:analyze');
     expect(ALL_OAUTH_SCOPES).toContain('site:analyze');
   });
 

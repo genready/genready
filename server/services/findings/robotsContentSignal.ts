@@ -192,9 +192,29 @@ function ownerSignal(prefs: AiUsagePreferences): string | null {
   return declared.size === 1 ? [...declared][0] : null;
 }
 
+/**
+ * AI crawlers that often get a group of their own. A crawler with its own group
+ * ignores the `*` group, so a group named for one of these needs its own signal
+ * line. This list is wider than AI_BOTS on purpose: AI_BOTS drives the access
+ * checks and scoring, and changing it would change scores.
+ */
+const OTHER_AI_CRAWLERS = [
+  'Claude-User',
+  'Claude-SearchBot',
+  'Perplexity-User',
+  'Applebot-Extended',
+  'Bytespider',
+  'Meta-ExternalAgent',
+  'Amazonbot',
+  'cohere-ai',
+  'Diffbot',
+  'DuckAssistBot',
+  'MistralAI-User',
+] as const;
+
 function addMissing(text: string, bots: readonly string[], signal: string): Step {
   const prefs = analyzeAiUsagePreferences(text);
-  const botSet = new Set([...bots, ...AI_BOTS].map((b) => b.toLowerCase()));
+  const botSet = new Set([...bots, ...AI_BOTS, ...OTHER_AI_CRAWLERS].map((b) => b.toLowerCase()));
   const targets = prefs.groups.filter(
     (g) =>
       (g.agents.includes('*') || g.agents.some((a) => botSet.has(a))) &&

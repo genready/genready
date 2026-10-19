@@ -107,8 +107,8 @@ describe('protected resource metadata', () => {
       authorization_servers: ['https://genready.ai'],
       bearer_methods_supported: ['header'],
     });
-    // The advertised set is the minimum for basic use, not everything.
-    expect(res.body.scopes_supported).not.toContain('site:analyze');
+    // Every client that connects needs this one: none of them steps up later.
+    expect(res.body.scopes_supported).toContain('site:analyze');
   });
 });
 

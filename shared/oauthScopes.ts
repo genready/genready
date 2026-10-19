@@ -5,12 +5,14 @@
  * (shared/apiScopes.ts), so one authorization check serves both. What differs
  * is which scopes a connection starts with.
  *
- * Connecting gets you everything except starting a whole-site scan. A page
- * scan costs one credit and is a bounded, familiar amount to spend. A site run
- * costs one credit per page and can reach the plan's cap in a single call,
- * which is not something to hand over in the same click as "connect this app".
- * That one is asked for separately, when the agent first needs it.
+ * A new connection gets every scope, including starting a whole-site scan.
+ * That scan costs one credit per page, so an OAuth-started run defaults to
+ * OAUTH_DEFAULT_SITE_PAGES pages (see apiV1Domains.ts) and the caller raises it
+ * with max_pages. We used to hold the scope back for a step-up request, but
+ * directory clients such as Claude never make one, which left the tool
+ * permanently unusable for them. The cap bounds the spend instead.
  */
+export const OAUTH_DEFAULT_SITE_PAGES = 25;
 import { API_SCOPE_IDS } from './apiScopes';
 
 /** Granted when a client first connects, without asking for anything more. */
@@ -20,13 +22,14 @@ export const DEFAULT_OAUTH_SCOPES = [
   'report:list',
   'usage:read',
   'domain:read',
+  'site:analyze',
 ] as const;
 
 /**
- * Never in the default grant. The client has to come back and ask, which is
- * the step-up flow in the MCP authorization spec.
+ * Scopes held back from the default grant. The client has to come back and
+ * ask, which is the step-up flow in the MCP authorization spec. None today.
  */
-export const STEP_UP_OAUTH_SCOPES = ['site:analyze'] as const;
+export const STEP_UP_OAUTH_SCOPES: readonly string[] = [];
 
 /** Everything a token may carry. */
 export const ALL_OAUTH_SCOPES: string[] = [...DEFAULT_OAUTH_SCOPES, ...STEP_UP_OAUTH_SCOPES];

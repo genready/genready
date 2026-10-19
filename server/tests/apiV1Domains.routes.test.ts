@@ -120,6 +120,8 @@ vi.mock('../services/usageService', () => ({
 let currentScopes: string[] = ['domain:read'];
 /** The domain a one-site credential is bound to; null for an ordinary key. */
 let boundDomainId: string | null = null;
+/** 'oauth' makes the stubbed credential look like a connected app's token. */
+let credentialKind: 'api_key' | 'oauth' | undefined;
 vi.mock('../middleware/apiKeyAuth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../middleware/apiKeyAuth')>();
   return {
@@ -131,6 +133,7 @@ vi.mock('../middleware/apiKeyAuth', async (importOriginal) => {
         userId: 'user-1',
         scopes: currentScopes,
         domainId: boundDomainId,
+        kind: credentialKind,
       };
       next();
     },
@@ -332,6 +335,7 @@ describe('GET /api/v1/domains', () => {
 
 describe('POST /api/v1/domains/:id/site-analyses', () => {
   beforeEach(() => {
+    credentialKind = undefined;
     currentScopes = ['domain:read', 'site:analyze'];
     mockCanStartSiteAnalysis.mockResolvedValue({ allowed: true });
     mockIsApiCreditOverLimit.mockResolvedValue({
@@ -357,6 +361,31 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
     expect(res.body.error.code).toBe('CREDITS_EXHAUSTED');
     expect(res.body.error.message).toMatch(/one credit per page/);
     expect(mockStartDiscovery).not.toHaveBeenCalled();
+  });
+
+  it('starts an OAuth-connected app with a 25 page cap unless it asks for more', async () => {
+    credentialKind = 'oauth';
+
+    await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+    expect(mockStartDiscovery).toHaveBeenLastCalledWith(
+      'user-1',
+      DOMAIN_ID,
+      expect.objectContaining({
+        apiKeyId: undefined,
+        autoCuration: { mode: 'auto', maxPages: 25 },
+      }),
+    );
+
+    await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({ curation: { mode: 'auto', maxPages: 200 } });
+    expect(mockStartDiscovery).toHaveBeenLastCalledWith(
+      'user-1',
+      DOMAIN_ID,
+      expect.objectContaining({ autoCuration: { mode: 'auto', maxPages: 200 } }),
+    );
   });
 
   it('starts a run an agent can leave unattended', async () => {

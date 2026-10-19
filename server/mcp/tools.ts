@@ -42,6 +42,9 @@ export const GENREADY_TOOL_NAMES = [
   'get_fix_plan',
 ] as const;
 
+/** verify_findings: the server stops fetching at 15s and cuts requests at 30s. */
+const VERIFY_TIMEOUT_MS = 28_000;
+
 /**
  * How long analyze_website waits for a scan before handing back the report ID.
  *
@@ -397,12 +400,19 @@ export function registerGenReadyTools(
         return errorResult('Pass exactly one of report_id, domain_id or site_analysis_id.');
       }
       try {
-        const data = await api('POST', '/findings/verify', {
-          ...(report_id ? { reportId: report_id } : {}),
-          ...(domain_id ? { domainId: domain_id } : {}),
-          ...(site_analysis_id ? { siteAnalysisId: site_analysis_id } : {}),
-          ...(finding_ids?.length ? { findingIds: finding_ids } : {}),
-        });
+        const data = await api(
+          'POST',
+          '/findings/verify',
+          {
+            ...(report_id ? { reportId: report_id } : {}),
+            ...(domain_id ? { domainId: domain_id } : {}),
+            ...(site_analysis_id ? { siteAnalysisId: site_analysis_id } : {}),
+            ...(finding_ids?.length ? { findingIds: finding_ids } : {}),
+          },
+          // The server stops fetching at 15s and cuts requests at 30s. The 10s
+          // default would abort a check that is working as designed.
+          VERIFY_TIMEOUT_MS,
+        );
         return {
           content: text(formatVerification(data)),
           structuredContent: { ...verificationStructuredContent(data) },
@@ -507,7 +517,7 @@ export function registerGenReadyTools(
     {
       title: 'Scan a whole site',
       description:
-        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Spends one credit per page scanned, so it can cost a lot at once; the plan cap and the credits left both apply and the smaller wins. Returns immediately. Requires an API key with Start site analyses (site:analyze) enabled.',
+        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Spends one credit per page scanned, so it can cost a lot at once; the plan cap and the credits left both apply and the smaller wins. When connected through OAuth (for example from Claude), a run scans at most 25 pages unless you pass max_pages. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
       inputSchema: {
         domain_id: z.string().uuid().describe('Domain ID from list_domains'),
         max_pages: z

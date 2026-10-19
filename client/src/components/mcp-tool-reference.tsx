@@ -175,7 +175,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
   {
     name: 'start_site_analysis',
     description:
-      'Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. Uses one credit per page scanned, so one run can spend a lot at once. Requires an API key with Start site analyses (site:analyze) enabled.',
+      'Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. Uses one credit per page scanned, so one run can spend a lot at once. When connected through OAuth (for example from Claude), a run scans at most 25 pages unless you pass max_pages. Over an API key it requires the Start site analyses (site:analyze) scope.',
     params: [
       {
         name: 'domain_id',
