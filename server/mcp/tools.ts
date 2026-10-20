@@ -320,9 +320,14 @@ export function registerGenReadyTools(
     {
       title: 'Read a page report',
       description:
-        'Read a previously generated report by ID, including its fix checklist. Free: does not use a credit.',
+        "Read a stored page report by report ID: the scores and the prioritized fix checklist, with a note on any fixes locked on the account's plan. Use it when you already have a report ID (from analyze_website, check_status or list_reports). It reads saved data and never rescans, so it shows the page as it was when scanned; call analyze_website to see changes. Returns an error if the ID is unknown or belongs to another account. Free: does not use a credit.",
       inputSchema: {
-        report_id: z.string().uuid().describe('Report ID from analyze_website or list_reports'),
+        report_id: z
+          .string()
+          .uuid()
+          .describe(
+            'Report ID (UUID) from analyze_website, check_status or list_reports, for example 3f2b8c1e-9a4d-4b7e-8c21-5d6e7f8a9b0c',
+          ),
       },
       outputSchema: reportOutputShape,
       annotations: READ_ONLY,
@@ -345,10 +350,20 @@ export function registerGenReadyTools(
     {
       title: 'List findings for a page or site',
       description:
-        "Findings are the fix list keyed by rule: each carries a stable id that survives re-scans, a policy saying whether an agent may apply the fix unattended ('apply') or should only propose it, and whether a fix can be confirmed by one cheap fetch. Pass exactly one of report_id or domain_id. Free: does not use a credit.",
+        "Findings are the fix list keyed by rule: each carries a stable id that survives re-scans, a policy saying whether an agent may apply the fix unattended ('apply') or should only propose it, and whether a fix can be confirmed by one cheap fetch. Pass exactly one of report_id (the findings of one page) or domain_id (the findings of the latest site analysis), otherwise it returns an error. Use get_report instead if you only need scores. Pass the ids it returns to verify_findings, update_finding and get_artifact. Read-only. Free: does not use a credit.",
       inputSchema: {
-        report_id: z.string().uuid().optional().describe('Report ID, for one page'),
-        domain_id: z.string().uuid().optional().describe('Domain ID, for the latest site analysis'),
+        report_id: z
+          .string()
+          .uuid()
+          .optional()
+          .describe('Report ID (UUID), for the findings of one page. Omit if you pass domain_id.'),
+        domain_id: z
+          .string()
+          .uuid()
+          .optional()
+          .describe(
+            'Domain ID (UUID) from list_domains, for the latest site analysis. Omit if you pass report_id.',
+          ),
       },
       outputSchema: findingsOutputShape,
       annotations: READ_ONLY,
@@ -582,8 +597,14 @@ export function registerGenReadyTools(
     'check_status',
     {
       title: 'Check scan progress',
-      description: 'Check the progress of a running scan started with wait=false.',
-      inputSchema: { report_id: z.string().uuid().describe('Report ID to check') },
+      description:
+        'Check the progress of one page scan by report ID. Returns its status (queued, processing, complete or failed), a progress percentage when known, and which tool to call next. Use it when analyze_website returned a report ID before the scan finished, or after you started a scan with wait=false. Poll every few seconds, not in a tight loop. For a whole-site run started with start_site_analysis, call get_fix_plan instead. Returns an error if the report ID is unknown. Read-only. Free: does not use a credit.',
+      inputSchema: {
+        report_id: z
+          .string()
+          .uuid()
+          .describe('Report ID (UUID) returned by analyze_website, for the scan to check'),
+      },
       annotations: READ_ONLY,
     },
     async ({ report_id }) => {
@@ -601,15 +622,28 @@ export function registerGenReadyTools(
     {
       title: 'List reports',
       description:
-        'List reports this account has generated, newest first, with IDs, URLs, scores and status.',
+        "List the page reports this account has generated, newest first. Each entry has the report ID, URL, overall score, status and creation time. Use it to find a report ID for get_report or get_findings, or to see which pages were already scanned before spending a credit on analyze_website. Filter by URL or status; results come in pages of up to 100, so check the page count at the top of the output and request the next page for more. Read-only. Free: does not use a credit. Returns 'No reports found.' when nothing matches.",
       inputSchema: {
-        page: z.number().int().min(1).default(1).describe('Page number'),
-        limit: z.number().int().min(1).max(100).default(20).describe('Results per page'),
+        page: z.number().int().min(1).default(1).describe('Page number, starting at 1'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .default(20)
+          .describe('Results per page, 1 to 100 (default 20)'),
         status: z
           .string()
           .optional()
-          .describe('Filter by status: complete, processing, queued, failed'),
-        url: z.string().optional().describe('Filter by URL (partial match)'),
+          .describe(
+            "Only reports with this status: 'complete', 'processing', 'queued' or 'failed'. Omit for all.",
+          ),
+        url: z
+          .string()
+          .optional()
+          .describe(
+            "Only reports whose URL contains this text, for example 'example.com/pricing'. Omit for all.",
+          ),
       },
       annotations: READ_ONLY,
     },
