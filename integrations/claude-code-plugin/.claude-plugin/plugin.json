@@ -1,7 +1,8 @@
 {
   "name": "genready",
-  "version": "1.0.0",
-  "description": "Make a website readable and citable by AI search engines and usable by AI agents. Scans the live site with GenReady, fixes robots.txt, llms.txt, structured data and more, then verifies each fix against the live site.",
+  "displayName": "GenReady",
+  "version": "2.0.0",
+  "description": "Scan a website for AI search and agent readiness, fix what the scan finds in your repo, and check on the live site that the fixes worked.",
   "author": {
     "name": "GenReady",
     "url": "https://genready.ai"

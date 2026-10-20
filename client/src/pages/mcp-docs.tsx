@@ -201,26 +201,7 @@ export default function McpDocs() {
                     {/* Claude Code plugin: the MCP server plus the fix-loop skill */}
                     <TabsContent value="plugin">
                       <div className="space-y-6">
-                        <Step number={1} title="Get your API key">
-                          <p className="text-sm text-slate-600 mb-3">
-                            Create an API key at{' '}
-                            <Link
-                              href="/api-keys"
-                              className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
-                            >
-                              genready.ai/api-keys
-                            </Link>
-                            . To read site-wide fix plans, enable <strong>Read site data</strong>.
-                            Then make it available to Claude Code, for example in your shell
-                            profile:
-                          </p>
-                          <CodeBlock
-                            language="bash"
-                            code={`export GENREADY_API_KEY=gr_live_your_key_here`}
-                          />
-                        </Step>
-
-                        <Step number={2} title="Install the plugin">
+                        <Step number={1} title="Install the plugin">
                           <p className="text-sm text-slate-600 mb-3">In Claude Code, run:</p>
                           <CodeBlock
                             language="bash"
@@ -228,11 +209,9 @@ export default function McpDocs() {
 /plugin install genready@genready`}
                           />
                           <p className="text-sm text-slate-600 mt-3">
-                            Restart Claude Code, then run <code>/mcp</code> to check that{' '}
-                            <code>genready</code> is connected. The plugin adds the GenReady MCP
-                            server and the <code>genready-fix-loop</code> skill, which tells the
-                            agent how to scan, fix, and verify each fix against your live site.
-                            Source:{' '}
+                            The plugin adds the GenReady MCP server and three skills. The{' '}
+                            <code>genready-fix-loop</code> skill tells the agent how to scan, fix,
+                            and verify each fix against your live site. Source:{' '}
                             <a
                               href="https://github.com/odb366/genready-claude-plugin"
                               className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
@@ -240,6 +219,14 @@ export default function McpDocs() {
                               github.com/odb366/genready-claude-plugin
                             </a>
                             .
+                          </p>
+                        </Step>
+
+                        <Step number={2} title="Sign in">
+                          <p className="text-sm text-slate-600">
+                            Run <code>/mcp</code>, choose <code>genready</code>, and select
+                            Authenticate. A browser window opens. Sign in to GenReady and approve
+                            the access. You do not need an API key.
                           </p>
                         </Step>
 
