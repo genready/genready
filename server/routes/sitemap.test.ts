@@ -35,6 +35,19 @@ describe('robots.txt', () => {
     expect(disallowDashboardCount).toBeGreaterThan(1);
   });
 
+  it('declares AI usage preferences in every group', async () => {
+    const res = await request(app).get('/robots.txt');
+    const groups = res.text.split('\n\n').filter((g) => g.startsWith('User-agent:'));
+
+    expect(groups.length).toBeGreaterThan(10);
+    // A crawler with its own group ignores the `*` group, so each group needs the line.
+    for (const group of groups) {
+      expect(group, group.split('\n')[0]).toContain(
+        'Content-Signal: search=yes, ai-input=yes, ai-train=no',
+      );
+    }
+  });
+
   it('points at the sitemap', async () => {
     const res = await request(app).get('/robots.txt');
     expect(res.text).toContain('Sitemap: https://genready.ai/sitemap.xml');

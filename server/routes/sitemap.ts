@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { storage } from '../storage';
+import { DEFAULT_CONTENT_SIGNAL_LINE } from '@shared/aiUsagePreferences';
 
 const BASE_URL = 'https://genready.ai';
 
@@ -138,9 +139,16 @@ const DISALLOWED = [
 sitemapRouter.get('/robots.txt', (_req, res) => {
   // AI crawlers are named explicitly rather than relying on the wildcard, so
   // the intent is legible and a later wildcard edit cannot silently revoke it.
+  // A crawler with its own group ignores the `*` group, so every group carries
+  // the Content-Signal line, the same one GenReady tells other sites to add.
   const groups = ['*', ...AI_CRAWLERS]
     .map((agent) =>
-      [`User-agent: ${agent}`, 'Allow: /', ...DISALLOWED.map((p) => `Disallow: ${p}`)].join('\n'),
+      [
+        `User-agent: ${agent}`,
+        'Allow: /',
+        ...DISALLOWED.map((p) => `Disallow: ${p}`),
+        DEFAULT_CONTENT_SIGNAL_LINE,
+      ].join('\n'),
     )
     .join('\n\n');
 
