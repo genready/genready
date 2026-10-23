@@ -4,6 +4,7 @@ import { and, eq, isNull, isNotNull, lt, or } from 'drizzle-orm';
 import { runVerification, type VerificationMethod } from '../services/domainService';
 import { storage } from '../storage';
 import { sendVerificationLostEmail } from '../services/emailNotifications';
+import { isUnclaimed } from '../services/wpOnboarding/unclaimed';
 
 export async function recheckVerifications(): Promise<void> {
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000);
@@ -31,7 +32,13 @@ export async function recheckVerifications(): Promise<void> {
         // Tell the owner. The domain is now unverified, which they would
         // otherwise only discover by opening it.
         const owner = await storage.getUser(d.userId);
-        if (owner?.email) {
+        // The WordPress plugin made this account and its owner has not
+        // claimed it yet: the email would reach someone who never signed up.
+        if (owner && isUnclaimed(owner)) {
+          console.warn(
+            `[verification-recheck] ${d.hostname} lost verification; owner account unclaimed, no email`,
+          );
+        } else if (owner?.email) {
           await sendVerificationLostEmail({
             to: owner.email,
             hostname: d.hostname,
