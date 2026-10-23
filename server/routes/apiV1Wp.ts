@@ -344,8 +344,8 @@ function sendSetPasswordAfterAnswer(req: Request, input: WpAccountInput, created
 /**
  * Spec 5.5. The order of the steps is part of the design: the kill switch
  * (router.use above), the body, the per-IP limits (/64, then /48 for IPv6),
- * the proof, the per-host
- * limit, the email, the verified host, then one transaction.
+ * the proof, the per-host limit, the email, the verified host, then one
+ * transaction.
  */
 router.post(
   '/wp/accounts',

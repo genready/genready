@@ -310,12 +310,21 @@ describe('POST /api/v1/wp/scans', () => {
     expect((await post(body('v6-61.example'), '2001:db8:6::1')).status).toBe(202);
   });
 
-  it('keeps IPv4 at 30 a day with no /48 count', async () => {
+  it('writes no /48 key for IPv4', async () => {
     expect((await post(body('v4.example'), '203.0.113.98')).status).toBe(202);
     const keys = h.stores
       .filter((s) => s.prefix === 'wpscan-net')
       .flatMap((s) => [...s.hits.keys()]);
     expect(keys).toEqual([]);
+  });
+
+  it('shows the host limit in the RateLimit headers of a 202, not the global count', async () => {
+    for (const ip of ['203.0.113.96', '2001:db8:2::1']) {
+      const res = await post(body(`headers-${ip.length}.example`), ip);
+      expect(res.status).toBe(202);
+      expect(res.headers['ratelimit-limit']).toBe('3');
+      expect(res.headers['ratelimit-remaining']).toBe('2');
+    }
   });
 
   it('counts in the global cap only the scans that passed the other limits', async () => {

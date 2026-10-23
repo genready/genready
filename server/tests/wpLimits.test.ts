@@ -219,6 +219,30 @@ describe('IPv6 /48 limits', () => {
     expect(hitsOf('wpscan-net')).toEqual(['2001:db8:7::/48', '2001:db8:8::/48']);
   });
 
+  it('logs one line a window when a /48 reaches the scan limit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = appWith(wpScanNetLimiter);
+    for (let i = 0; i < 62; i++) await send(app, `2001:db8:b:${i.toString(16)}::1`);
+    const lines = warn.mock.calls.filter((c) => c[0] === '[wp] /48 scan limit reached');
+    expect(lines).toEqual([['[wp] /48 scan limit reached', '2001:db8:b::/48']]);
+    warn.mockRestore();
+  });
+
+  it('logs one line a window when a /48 reaches the account limit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = appWith(wpAccountNetLimiter);
+    for (let i = 0; i < 12; i++) await send(app, `2001:db8:c:${i}::1`);
+    const lines = warn.mock.calls.filter((c) => c[0] === '[wp] /48 account limit reached');
+    expect(lines).toEqual([['[wp] /48 account limit reached', '2001:db8:c::/48']]);
+    warn.mockRestore();
+  });
+
+  it('sends no RateLimit headers from the global cap', async () => {
+    const res = await send(appWith(wpScanGlobalLimiter), '203.0.113.32');
+    expect(res.status).toBe(200);
+    expect(res.headers['ratelimit-limit']).toBeUndefined();
+  });
+
   it('skips IPv4 and IPv4-mapped callers, so IPv4 keeps the /32 limit only', async () => {
     const app = appWith(wpScanNetLimiter);
     for (let i = 0; i < 70; i++) expect((await send(app, '203.0.113.30')).status).toBe(200);

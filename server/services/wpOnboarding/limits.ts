@@ -39,6 +39,8 @@ function isIpv6Caller(req: Request): boolean {
 interface DailyLimiterExtras {
   onLimit?: (req: Request, res: Response) => void;
   skip?: (req: Request) => boolean;
+  /** RateLimit-* headers. The last limiter that sends them wins. */
+  standardHeaders?: boolean;
 }
 
 function dailyLimiter(
@@ -46,12 +48,12 @@ function dailyLimiter(
   limit: number,
   key: (req: Request, res: Response) => string,
   message: string,
-  { onLimit, skip }: DailyLimiterExtras = {},
+  { onLimit, skip, standardHeaders = true }: DailyLimiterExtras = {},
 ) {
   return rateLimit({
     windowMs: DAY_MS,
     limit,
-    standardHeaders: true,
+    standardHeaders,
     legacyHeaders: false,
     store: new PgRateLimitStore(prefix),
     keyGenerator: (req, res) => key(req, res),
@@ -66,6 +68,19 @@ function dailyLimiter(
 const SCAN_IP_MESSAGE =
   'Too many scans from this network today. Try again tomorrow, or create a free account.';
 const ACCOUNT_IP_MESSAGE = 'Too many account requests today. Try again tomorrow.';
+
+/**
+ * A console.warn line once a window: on the first refusal, when the count is
+ * one over the limit. Later refusals in the window stay quiet.
+ */
+function warnOnFirstRefusal(limit: number, line: string, withKey: boolean) {
+  return (req: Request): void => {
+    const info = (req as Request & { rateLimit?: RateLimitInfo }).rateLimit;
+    if (info?.used !== limit + 1) return;
+    if (withKey) console.warn(line, info.key);
+    else console.warn(line);
+  };
+}
 
 function logAccountRateLimited(req: Request, res: Response): void {
   logWpAccountOutcome(
@@ -85,14 +100,18 @@ export const wpScanIpLimiter = dailyLimiter(
 
 /**
  * 60 scans a day from one IPv6 /48. One /48 holds 65,536 /64 keys, so the /64
- * limit alone does not stop one network. IPv4 callers skip it.
+ * limit alone does not stop one network. IPv4 callers skip it. The log line
+ * names the /48, which is not a secret.
  */
 export const wpScanNetLimiter = dailyLimiter(
   'wpscan-net',
   60,
   (req) => clientNetKey(req),
   SCAN_IP_MESSAGE,
-  { skip: (req) => !isIpv6Caller(req) },
+  {
+    skip: (req) => !isIpv6Caller(req),
+    onLimit: warnOnFirstRefusal(60, '[wp] /48 scan limit reached', true),
+  },
 );
 
 /** 3 scans a day for each site host, every page and every failed scan (D2, D5). */
@@ -112,13 +131,21 @@ export const wpAccountIpLimiter = dailyLimiter(
   { onLimit: logAccountRateLimited },
 );
 
+const warnAccountNetLimit = warnOnFirstRefusal(10, '[wp] /48 account limit reached', true);
+
 /** 10 account requests a day from one IPv6 /48. IPv4 callers skip it. */
 export const wpAccountNetLimiter = dailyLimiter(
   'wpacct-net',
   10,
   (req) => clientNetKey(req),
   ACCOUNT_IP_MESSAGE,
-  { onLimit: logAccountRateLimited, skip: (req) => !isIpv6Caller(req) },
+  {
+    onLimit: (req, res) => {
+      warnAccountNetLimit(req);
+      logAccountRateLimited(req, res);
+    },
+    skip: (req) => !isIpv6Caller(req),
+  },
 );
 
 /** Anonymous scans a day from all callers together. */
@@ -126,8 +153,9 @@ export const WP_SCAN_GLOBAL_DAILY_LIMIT = 1000;
 
 /**
  * The last limit on POST /wp/scans, so it counts only scans that passed the
- * host, /64 and /48 limits. One key for every caller. The log line comes
- * once a window: on the first refusal, when the count is one over the cap.
+ * host, /64 and /48 limits. One key for every caller. No RateLimit-* headers:
+ * they would show every caller the global count, and they would hide the
+ * headers of the host limit. A refusal still has Retry-After.
  */
 export const wpScanGlobalLimiter = dailyLimiter(
   'wpscan-all',
@@ -135,12 +163,8 @@ export const wpScanGlobalLimiter = dailyLimiter(
   () => 'all',
   'Too many free scans today. Try again tomorrow, or create a free account.',
   {
-    onLimit: (req) => {
-      const info = (req as Request & { rateLimit?: RateLimitInfo }).rateLimit;
-      if (info?.used === WP_SCAN_GLOBAL_DAILY_LIMIT + 1) {
-        console.warn('[wp] global scan cap reached');
-      }
-    },
+    standardHeaders: false,
+    onLimit: warnOnFirstRefusal(WP_SCAN_GLOBAL_DAILY_LIMIT, '[wp] global scan cap reached', false),
   },
 );
 
