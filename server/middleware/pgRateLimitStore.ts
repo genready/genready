@@ -11,10 +11,18 @@ import { db } from '../db';
  */
 export class PgRateLimitStore implements Store {
   private windowMs = 60_000;
-  private readonly keyPrefix: string;
+  /**
+   * The text before every key in api_rate_limits, `<prefix>:`. Public under
+   * this name because express-rate-limit reads `store.prefix` in its
+   * ERR_ERL_DOUBLE_COUNT check. Without it the check groups every
+   * PgRateLimitStore by class name, so two limiters that key one request by
+   * the same value (an IP limiter and a host limiter for 127.0.0.1) look
+   * like one key counted twice, although their rows are separate.
+   */
+  readonly prefix: string;
 
   constructor(prefix: string) {
-    this.keyPrefix = prefix;
+    this.prefix = `${prefix}:`;
   }
 
   init(options: Options): void {
@@ -22,7 +30,7 @@ export class PgRateLimitStore implements Store {
   }
 
   async increment(key: string): Promise<ClientRateLimitInfo> {
-    const namespacedKey = `${this.keyPrefix}:${key}`;
+    const namespacedKey = `${this.prefix}${key}`;
     const windowSecs = this.windowMs / 1000;
 
     try {
@@ -53,7 +61,7 @@ export class PgRateLimitStore implements Store {
   }
 
   async decrement(key: string): Promise<void> {
-    const namespacedKey = `${this.keyPrefix}:${key}`;
+    const namespacedKey = `${this.prefix}${key}`;
     await db
       .execute(
         sql`UPDATE api_rate_limits SET hits = GREATEST(hits - 1, 0) WHERE key = ${namespacedKey}`,
@@ -62,7 +70,7 @@ export class PgRateLimitStore implements Store {
   }
 
   async resetKey(key: string): Promise<void> {
-    const namespacedKey = `${this.keyPrefix}:${key}`;
+    const namespacedKey = `${this.prefix}${key}`;
     await db.execute(sql`DELETE FROM api_rate_limits WHERE key = ${namespacedKey}`).catch(() => {});
   }
 }
