@@ -328,6 +328,17 @@ describe('POST /api/v1/wp/accounts, races and limits', () => {
     expect(Number(sixth.headers['retry-after'])).toBeGreaterThan(0);
   });
 
+  it('allows 10 requests a day from one IPv6 /48 over many /64s', async () => {
+    h.checkProof.mockResolvedValue({ ok: false, reason: 'not_found' });
+    for (let i = 0; i < 10; i++)
+      expect((await post(body(), `2001:db8:4:${i % 3}::1`)).status).toBe(409);
+    const over = await post(body(), '2001:db8:4:9::1');
+    expect(over.status).toBe(429);
+    expect(over.body.error.code).toBe('RATE_LIMITED');
+    expect(h.checkProof).toHaveBeenCalledTimes(10);
+    expect((await post(body(), '2001:db8:3::1')).status).toBe(409);
+  });
+
   it('counts only passed proofs toward the 3 a day of a host', async () => {
     h.checkProof.mockResolvedValue({ ok: false, reason: 'mismatch' });
     for (let i = 0; i < 4; i++)

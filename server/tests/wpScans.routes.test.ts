@@ -298,6 +298,61 @@ describe('POST /api/v1/wp/scans', () => {
     expect((await post(body('site-31.example'), '203.0.113.99')).status).toBe(429);
   });
 
+  it('allows 60 scans a day from one IPv6 /48 over many /64s', async () => {
+    // 3 /64s, 20 scans each: under the 30 of one /64, over the 60 of the /48.
+    for (let i = 0; i < 60; i++) {
+      const ip = `2001:db8:5:${i % 3}::1`;
+      expect((await post(body(`v6-${i}.example`), ip)).status).toBe(202);
+    }
+    const over = await post(body('v6-60.example'), '2001:db8:5:9::1');
+    expect(over.status).toBe(429);
+    expect(over.body.error.code).toBe('RATE_LIMITED');
+    expect((await post(body('v6-61.example'), '2001:db8:6::1')).status).toBe(202);
+  });
+
+  it('writes no /48 key for IPv4', async () => {
+    expect((await post(body('v4.example'), '203.0.113.98')).status).toBe(202);
+    const keys = h.stores
+      .filter((s) => s.prefix === 'wpscan-net')
+      .flatMap((s) => [...s.hits.keys()]);
+    expect(keys).toEqual([]);
+  });
+
+  it('shows the host limit in the RateLimit headers of a 202, not the global count', async () => {
+    for (const ip of ['203.0.113.96', '2001:db8:2::1']) {
+      const res = await post(body(`headers-${ip.length}.example`), ip);
+      expect(res.status).toBe(202);
+      expect(res.headers['ratelimit-limit']).toBe('3');
+      expect(res.headers['ratelimit-remaining']).toBe('2');
+    }
+  });
+
+  it('counts in the global cap only the scans that passed the other limits', async () => {
+    for (let i = 0; i < 4; i++) await post(body('cap.example', `/${i}/`));
+    for (let i = 0; i < 31; i++) await post(body(`cap-${i}.example`), '203.0.113.97');
+    const all = h.stores.find((s) => s.prefix === 'wpscan-all')!;
+    // 3 for cap.example, then 30 from 203.0.113.97: the refused ones are not counted.
+    expect([...all.hits.values()]).toEqual([33]);
+  });
+
+  it('answers 429 when the global cap is full, and starts no scan', async () => {
+    const all = h.stores.find((s) => s.prefix === 'wpscan-all')!;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await post(body('first.example'))).status).toBe(202);
+    const [key] = [...all.hits.keys()];
+    all.hits.set(key, 1000);
+    h.insertAnonymousScan.mockClear();
+    const res = await post(body('full.example'));
+    expect(res.status).toBe(429);
+    expect(res.body.error.message).toBe(
+      'Too many free scans today. Try again tomorrow, or create a free account.',
+    );
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect(h.validateURL).toHaveBeenCalledTimes(1);
+    expect(h.insertAnonymousScan).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it('counts a scan that the SSRF guard refuses', async () => {
     const priv = {
       siteUrl: 'http://10.0.0.6/',

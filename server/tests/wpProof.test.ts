@@ -92,6 +92,54 @@ describe('checkProof', () => {
     expect(hop.mock.calls[1][0]).toBe(PLAIN);
   });
 
+  it('tries the plain-permalink form when /wp-json/ redirects to the home page (plain permalinks)', async () => {
+    hop
+      .mockResolvedValueOnce(
+        status(301, { location: `https://example.com/wp-json/genready/v1/proof/${ID}/` }),
+      )
+      .mockResolvedValueOnce(new Response('<html>home</html>', { status: 200 }))
+      .mockResolvedValueOnce(json({ secret: SECRET }));
+    expect(await run()).toEqual({ ok: true });
+    expect(hop).toHaveBeenCalledTimes(3);
+    expect(hop.mock.calls[2][0]).toBe(PLAIN);
+    expect(hop.mock.calls[2][3]).toBe('initial');
+  });
+
+  it('tries the plain-permalink form after a bad_answer of the first form', async () => {
+    hop.mockResolvedValueOnce(status(500)).mockResolvedValueOnce(json({ secret: SECRET }));
+    expect(await run()).toEqual({ ok: true });
+    expect(hop.mock.calls[1][0]).toBe(PLAIN);
+  });
+
+  it('keeps the first form reason when it fails and the second form answers 404', async () => {
+    hop
+      .mockResolvedValueOnce(status(302, { location: 'https://evil.example/x' }))
+      .mockResolvedValueOnce(status(404));
+    expect(await run()).toEqual({ ok: false, reason: 'redirect' });
+    expect(hop).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the second form reason after a first-form 404', async () => {
+    hop.mockResolvedValueOnce(status(404)).mockResolvedValueOnce(status(500));
+    expect(await run()).toEqual({ ok: false, reason: 'bad_answer' });
+  });
+
+  it('gives the second form reason when both forms fail', async () => {
+    hop
+      .mockResolvedValueOnce(status(302, { location: 'https://evil.example/x' }))
+      .mockResolvedValueOnce(status(500));
+    expect(await run()).toEqual({ ok: false, reason: 'bad_answer' });
+    expect(hop).toHaveBeenCalledTimes(2);
+  });
+
+  it('never asks the second form after a wrong secret from the first form', async () => {
+    hop
+      .mockResolvedValueOnce(json({ secret: 'f'.repeat(64) }))
+      .mockResolvedValueOnce(json({ secret: SECRET }));
+    expect(await run()).toEqual({ ok: false, reason: 'mismatch' });
+    expect(hop).toHaveBeenCalledTimes(1);
+  });
+
   it('fails with not_found when both forms answer 404', async () => {
     hop.mockResolvedValue(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'not_found' });
@@ -104,13 +152,18 @@ describe('checkProof', () => {
   });
 
   it('fails with bad_answer on a body over 4 KB, bad JSON, a bad secret or another status', async () => {
-    hop.mockResolvedValueOnce(new Response(`{"secret":"${'a'.repeat(5000)}"}`, { status: 200 }));
+    // Each time the plain-permalink form answers 404, so the first form's reason stays.
+    hop
+      .mockResolvedValueOnce(new Response(`{"secret":"${'a'.repeat(5000)}"}`, { status: 200 }))
+      .mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'bad_answer' });
-    hop.mockResolvedValueOnce(new Response('<html>', { status: 200 }));
+    hop
+      .mockResolvedValueOnce(new Response('<html>', { status: 200 }))
+      .mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'bad_answer' });
-    hop.mockResolvedValueOnce(json({ secret: 'ABC' }));
+    hop.mockResolvedValueOnce(json({ secret: 'ABC' })).mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'bad_answer' });
-    hop.mockResolvedValueOnce(status(500));
+    hop.mockResolvedValueOnce(status(500)).mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'bad_answer' });
   });
 
@@ -142,14 +195,20 @@ describe('checkProof', () => {
     expect(hop.mock.calls[1][3]).toBe('redirect');
 
     hop.mockReset();
-    hop.mockResolvedValueOnce(status(302, { location: 'https://evil.example/x' }));
+    hop
+      .mockResolvedValueOnce(status(302, { location: 'https://evil.example/x' }))
+      .mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'redirect' });
+    expect(hop.mock.calls[1][0]).toBe(PLAIN);
 
     hop.mockReset();
-    hop.mockResolvedValueOnce(
-      status(302, { location: `http://example.com/wp-json/genready/v1/proof/${ID}` }),
-    );
+    hop
+      .mockResolvedValueOnce(
+        status(302, { location: `http://example.com/wp-json/genready/v1/proof/${ID}` }),
+      )
+      .mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'redirect' });
+    expect(hop.mock.calls[1][0]).toBe(PLAIN);
   });
 
   it.each([
@@ -157,22 +216,25 @@ describe('checkProof', () => {
     ['credentials', `https://user:pw@example.com/wp-json/genready/v1/proof/${ID}`],
     ['a Location that does not parse', 'https://[bad'],
   ])('fails with redirect on %s', async (_name, location) => {
-    hop.mockResolvedValueOnce(status(302, { location }));
+    hop.mockResolvedValueOnce(status(302, { location })).mockResolvedValueOnce(status(404));
     expect(await run()).toEqual({ ok: false, reason: 'redirect' });
-    expect(hop).toHaveBeenCalledTimes(1);
+    expect(hop).toHaveBeenCalledTimes(2);
+    expect(hop.mock.calls[1][0]).toBe(PLAIN);
   });
 
-  it('follows at most 2 redirects', async () => {
+  it('follows at most 2 redirects for each form', async () => {
     hop.mockResolvedValue(
       status(302, { location: `https://example.com/wp-json/genready/v1/proof/${ID}` }),
     );
     expect(await run()).toEqual({ ok: false, reason: 'redirect' });
-    expect(hop).toHaveBeenCalledTimes(3);
+    expect(hop).toHaveBeenCalledTimes(6);
+    expect(hop.mock.calls[3][0]).toBe(PLAIN);
   });
 
   it('fails with unreachable when the SSRF guard refuses a private address', async () => {
     hop.mockRejectedValueOnce(new UnsafeRedirectError('Unsafe URL: private address'));
     expect(await run()).toEqual({ ok: false, reason: 'unreachable' });
+    expect(hop).toHaveBeenCalledTimes(1);
   });
 
   it('logs the error name and message once, with no secret, when a fetch throws', async () => {

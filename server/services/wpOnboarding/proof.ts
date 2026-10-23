@@ -69,7 +69,12 @@ export function proofTarget(
   return { origin: `https://${url.hostname}`, loopback: false };
 }
 
-/** The REST route, then the form for plain permalinks (R3). */
+/**
+ * The REST route, then the form for plain permalinks (R3). checkProof asks the
+ * second form after any outcome of the first form that is not a secret: a 404,
+ * and also a failure, because with plain permalinks /wp-json/ redirects to the
+ * home page.
+ */
 export function proofUrls(origin: string, proofId: string): [string, string] {
   return [
     `${origin}/wp-json/genready/v1/proof/${proofId}`,
@@ -177,6 +182,13 @@ async function fetchAnswer(
   }
 }
 
+/**
+ * Asks the URL forms of proofUrls() in order under one deadline. A secret
+ * decides the result (ok or mismatch) and ends the check. Any other answer
+ * moves to the next form. When no form gives a secret, the reason is the last
+ * form's reason, but a 404 of the last form keeps an earlier form's failure
+ * reason (it is more informative). A thrown fetch error ends the check.
+ */
 export async function checkProof(input: ProofInput, deps: ProofDeps = {}): Promise<ProofResult> {
   const target = proofTarget(input.siteUrl, deps.env ?? process.env);
   if (!target) return fail('not_https');
@@ -188,13 +200,17 @@ export async function checkProof(input: ProofInput, deps: ProofDeps = {}): Promi
   };
   const deadline = now() + PROOF_TIMEOUT_MS;
   try {
+    let reason: ProofFailureReason = 'not_found';
     for (const url of proofUrls(target.origin, input.proofId)) {
       const answer = await fetchAnswer(url, target.loopback, deadline, resolved);
       if (answer.kind === 'not_found') continue;
-      if (answer.kind === 'fail') return fail(answer.reason);
+      if (answer.kind === 'fail') {
+        reason = answer.reason;
+        continue;
+      }
       return hashMatches(answer.secret, input.proofHash) ? { ok: true } : fail('mismatch');
     }
-    return fail('not_found');
+    return fail(reason);
   } catch (error) {
     const name = error instanceof Error ? error.name : typeof error;
     const message = error instanceof Error ? error.message : '';
