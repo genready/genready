@@ -1,5 +1,6 @@
+import { isIPv4, isIPv6 } from 'node:net';
 import type { Request, Response } from 'express';
-import rateLimit, { ipKeyGenerator, type Options } from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator, type Options, type RateLimitInfo } from 'express-rate-limit';
 import { sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { PgRateLimitStore } from '../../middleware/pgRateLimitStore';
@@ -21,12 +22,31 @@ export function clientIpKey(req: Request): string {
   return ipKeyGenerator(req.ip ?? 'unknown', 64);
 }
 
+/** The caller's /48, for the limits that only IPv6 callers get. */
+function clientNetKey(req: Request): string {
+  return ipKeyGenerator(req.ip ?? 'unknown', 48);
+}
+
+/**
+ * True for a real IPv6 caller. An IPv4-mapped address (::ffff:203.0.113.7)
+ * counts as IPv4: ipKeyGenerator gives the IPv4 address for it.
+ */
+function isIpv6Caller(req: Request): boolean {
+  const ip = req.ip ?? '';
+  return isIPv6(ip) && !isIPv4(ipKeyGenerator(ip, 64));
+}
+
+interface DailyLimiterExtras {
+  onLimit?: (req: Request, res: Response) => void;
+  skip?: (req: Request) => boolean;
+}
+
 function dailyLimiter(
   prefix: string,
   limit: number,
   key: (req: Request, res: Response) => string,
   message: string,
-  onLimit?: (req: Request, res: Response) => void,
+  { onLimit, skip }: DailyLimiterExtras = {},
 ) {
   return rateLimit({
     windowMs: DAY_MS,
@@ -35,6 +55,7 @@ function dailyLimiter(
     legacyHeaders: false,
     store: new PgRateLimitStore(prefix),
     keyGenerator: (req, res) => key(req, res),
+    ...(skip ? { skip: (req: Request) => skip(req) } : {}),
     handler: (req, res) => {
       onLimit?.(req, res);
       apiRateLimited(req, res, message, DAY_MS / 1000);
@@ -42,12 +63,36 @@ function dailyLimiter(
   });
 }
 
+const SCAN_IP_MESSAGE =
+  'Too many scans from this network today. Try again tomorrow, or create a free account.';
+const ACCOUNT_IP_MESSAGE = 'Too many account requests today. Try again tomorrow.';
+
+function logAccountRateLimited(req: Request, res: Response): void {
+  logWpAccountOutcome(
+    req,
+    (res.locals.wpAccount as { host?: string } | undefined)?.host ?? null,
+    'RATE_LIMITED',
+  );
+}
+
 /** 30 scans a day from one address (spec D4). Runs after the body check. */
 export const wpScanIpLimiter = dailyLimiter(
   'wpscan-ip',
   30,
   (req) => clientIpKey(req),
-  'Too many scans from this network today. Try again tomorrow, or create a free account.',
+  SCAN_IP_MESSAGE,
+);
+
+/**
+ * 60 scans a day from one IPv6 /48. One /48 holds 65,536 /64 keys, so the /64
+ * limit alone does not stop one network. IPv4 callers skip it.
+ */
+export const wpScanNetLimiter = dailyLimiter(
+  'wpscan-net',
+  60,
+  (req) => clientNetKey(req),
+  SCAN_IP_MESSAGE,
+  { skip: (req) => !isIpv6Caller(req) },
 );
 
 /** 3 scans a day for each site host, every page and every failed scan (D2, D5). */
@@ -63,13 +108,40 @@ export const wpAccountIpLimiter = dailyLimiter(
   'wpacct-ip',
   5,
   (req) => clientIpKey(req),
-  'Too many account requests today. Try again tomorrow.',
-  (req, res) =>
-    logWpAccountOutcome(
-      req,
-      (res.locals.wpAccount as { host?: string } | undefined)?.host ?? null,
-      'RATE_LIMITED',
-    ),
+  ACCOUNT_IP_MESSAGE,
+  { onLimit: logAccountRateLimited },
+);
+
+/** 10 account requests a day from one IPv6 /48. IPv4 callers skip it. */
+export const wpAccountNetLimiter = dailyLimiter(
+  'wpacct-net',
+  10,
+  (req) => clientNetKey(req),
+  ACCOUNT_IP_MESSAGE,
+  { onLimit: logAccountRateLimited, skip: (req) => !isIpv6Caller(req) },
+);
+
+/** Anonymous scans a day from all callers together. */
+export const WP_SCAN_GLOBAL_DAILY_LIMIT = 1000;
+
+/**
+ * The last limit on POST /wp/scans, so it counts only scans that passed the
+ * host, /64 and /48 limits. One key for every caller. The log line comes
+ * once a window: on the first refusal, when the count is one over the cap.
+ */
+export const wpScanGlobalLimiter = dailyLimiter(
+  'wpscan-all',
+  WP_SCAN_GLOBAL_DAILY_LIMIT,
+  () => 'all',
+  'Too many free scans today. Try again tomorrow, or create a free account.',
+  {
+    onLimit: (req) => {
+      const info = (req as Request & { rateLimit?: RateLimitInfo }).rateLimit;
+      if (info?.used === WP_SCAN_GLOBAL_DAILY_LIMIT + 1) {
+        console.warn('[wp] global scan cap reached');
+      }
+    },
+  },
 );
 
 /** Each poll reads the database; the plugin polls 12 times a minute (R8). */

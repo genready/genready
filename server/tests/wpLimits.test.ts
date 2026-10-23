@@ -55,12 +55,16 @@ vi.mock('../middleware/pgRateLimitStore', () => ({
 vi.mock('../services/securityLogger', () => ({ securityLogger: { log: h.log } }));
 
 import {
+  WP_SCAN_GLOBAL_DAILY_LIMIT,
   firstUseOfProof,
   hitAccountHostLimit,
   wpAccountIpLimiter,
+  wpAccountNetLimiter,
   wpReadLimiter,
+  wpScanGlobalLimiter,
   wpScanHostLimiter,
   wpScanIpLimiter,
+  wpScanNetLimiter,
 } from '../services/wpOnboarding/limits';
 import { logWpAccountOutcome } from '../services/wpOnboarding/audit';
 
@@ -103,6 +107,9 @@ describe('windows', () => {
     expect(windowOf('wpscan-ip')).toBe(86_400_000);
     expect(windowOf('wpacct-ip')).toBe(86_400_000);
     expect(windowOf('wpacct-host')).toBe(86_400_000);
+    expect(windowOf('wpscan-net')).toBe(86_400_000);
+    expect(windowOf('wpacct-net')).toBe(86_400_000);
+    expect(windowOf('wpscan-all')).toBe(86_400_000);
     expect(windowOf('wpscan-read')).toBe(60_000);
   });
 });
@@ -190,6 +197,81 @@ describe('limits', () => {
     expect(fourth.allowed).toBe(false);
     expect((fourth as { resetTime: Date }).resetTime.getTime()).toBeGreaterThan(Date.now());
     expect(await hitAccountHostLimit('other.example')).toEqual({ allowed: true });
+  });
+});
+
+describe('IPv6 /48 limits', () => {
+  const hitsOf = (prefix: string) => [...h.stores.find((s) => s.prefix === prefix)!.hits.keys()];
+
+  it('allows 60 scans a day from one IPv6 /48, over many /64s, then 429', async () => {
+    const app = appWith(wpScanNetLimiter);
+    for (let i = 0; i < 60; i++) {
+      expect((await send(app, `2001:db8:7:${i.toString(16)}::1`)).status).toBe(200);
+    }
+    const over = await send(app, '2001:db8:7:ffff::1');
+    expect(over.status).toBe(429);
+    expect(over.body.error.code).toBe('RATE_LIMITED');
+    expect(over.body.error.message).toBe(
+      'Too many scans from this network today. Try again tomorrow, or create a free account.',
+    );
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+    expect((await send(app, '2001:db8:8::1')).status).toBe(200);
+    expect(hitsOf('wpscan-net')).toEqual(['2001:db8:7::/48', '2001:db8:8::/48']);
+  });
+
+  it('skips IPv4 and IPv4-mapped callers, so IPv4 keeps the /32 limit only', async () => {
+    const app = appWith(wpScanNetLimiter);
+    for (let i = 0; i < 70; i++) expect((await send(app, '203.0.113.30')).status).toBe(200);
+    expect((await send(app, '::ffff:203.0.113.30')).status).toBe(200);
+    expect(hitsOf('wpscan-net')).toEqual([]);
+  });
+
+  it('allows 10 account requests a day from one IPv6 /48, then 429 with the audit entry', async () => {
+    const app = appWith(wpAccountNetLimiter);
+    for (let i = 0; i < 10; i++) {
+      expect((await send(app, `2001:db8:9:${i}::1`, { host: 'net.example' })).status).toBe(200);
+    }
+    const over = await send(app, '2001:db8:9:99::1', { host: 'net.example' });
+    expect(over.status).toBe(429);
+    expect(over.body.error.message).toBe('Too many account requests today. Try again tomorrow.');
+    expect(h.log).toHaveBeenCalledTimes(1);
+    expect(h.log.mock.calls[0][0]).toMatchObject({
+      eventType: 'wp_account_request',
+      metadata: { outcome: 'RATE_LIMITED', host: 'net.example' },
+    });
+    expect(hitsOf('wpacct-net')).toEqual(['2001:db8:9::/48']);
+  });
+
+  it('skips IPv4 callers for the account /48 limit', async () => {
+    const app = appWith(wpAccountNetLimiter);
+    for (let i = 0; i < 12; i++) expect((await send(app, '203.0.113.31')).status).toBe(200);
+    expect(hitsOf('wpacct-net')).toEqual([]);
+  });
+});
+
+describe('global scan cap', () => {
+  it('allows 1000 anonymous scans a day in total, then 429 with Retry-After', async () => {
+    expect(WP_SCAN_GLOBAL_DAILY_LIMIT).toBe(1000);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = appWith(wpScanGlobalLimiter);
+    for (let i = 0; i < 1000; i++) {
+      const ip = `10.${(i >> 8) & 255}.${i & 255}.1`;
+      expect((await send(app, ip)).status).toBe(200);
+    }
+    const over = await send(app, '198.51.100.200');
+    expect(over.status).toBe(429);
+    expect(over.body.error.code).toBe('RATE_LIMITED');
+    expect(over.body.error.message).toBe(
+      'Too many free scans today. Try again tomorrow, or create a free account.',
+    );
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+    expect(over.body.error.details.retryAfterSeconds).toBeLessThanOrEqual(86_400);
+    expect((await send(app, '2001:db8:a::1')).status).toBe(429);
+    // One fixed key for every caller, and one log line for the window.
+    expect([...h.stores.find((s) => s.prefix === 'wpscan-all')!.hits.keys()]).toHaveLength(1);
+    const capLines = warn.mock.calls.filter((c) => c[0] === '[wp] global scan cap reached');
+    expect(capLines).toHaveLength(1);
+    warn.mockRestore();
   });
 });
 

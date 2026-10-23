@@ -27,9 +27,12 @@ import {
   firstUseOfProof,
   hitAccountHostLimit,
   wpAccountIpLimiter,
+  wpAccountNetLimiter,
   wpReadLimiter,
+  wpScanGlobalLimiter,
   wpScanHostLimiter,
   wpScanIpLimiter,
+  wpScanNetLimiter,
 } from '../services/wpOnboarding/limits';
 import { logWpAccountOutcome } from '../services/wpOnboarding/audit';
 import {
@@ -124,7 +127,10 @@ router.post(
   '/wp/scans',
   validateScanBody,
   wpScanIpLimiter,
+  wpScanNetLimiter,
   wpScanHostLimiter,
+  // Last, so the daily total counts only scans that passed the other limits.
+  wpScanGlobalLimiter,
   async (_req: Request, res: Response) => {
     const scan = res.locals.wpScan as WpScanInput;
     try {
@@ -337,13 +343,15 @@ function sendSetPasswordAfterAnswer(req: Request, input: WpAccountInput, created
 
 /**
  * Spec 5.5. The order of the steps is part of the design: the kill switch
- * (router.use above), the body, the per-IP limit, the proof, the per-host
+ * (router.use above), the body, the per-IP limits (/64, then /48 for IPv6),
+ * the proof, the per-host
  * limit, the email, the verified host, then one transaction.
  */
 router.post(
   '/wp/accounts',
   validateAccountBody,
   wpAccountIpLimiter,
+  wpAccountNetLimiter,
   async (req: Request, res: Response) => {
     const input = res.locals.wpAccount as WpAccountInput;
     let created: CreatedAccount | null;
