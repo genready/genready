@@ -242,7 +242,7 @@ export default function WordPressPlugin() {
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
                 See how AI search engines and agents read your pages. Get a free score inside
-                WordPress, with no account needed.
+                WordPress. No account needed.
               </p>
             </m.div>
 
@@ -258,16 +258,15 @@ export default function WordPressPlugin() {
             <p className="mt-4 text-sm text-slate-600">{INSTALL.status}</p>
 
             <m.dl
-              className="mt-12 grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4"
+              className="mt-12 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-3"
               initial={false}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.6, delay: 0.3 }}
             >
               {[
                 { v: '3', l: 'free scans a day for each site' },
-                { v: '0', l: 'GenReady requests on your public pages' },
-                { v: '3', l: 'fixes: robots.txt, llms.txt, JSON-LD' },
-                { v: '2', l: 'robots.txt parsers check every change' },
+                { v: '0', l: 'scripts or cookies added to your public pages' },
+                { v: '2', l: 'robots.txt parsers check each change' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-violet-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
@@ -288,7 +287,7 @@ export default function WordPressPlugin() {
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeading id="free">What you get without an account</SectionHeading>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
-              Install the plugin, go to Settings, GenReady and click &quot;Check this page&quot;.
+              Install the plugin, open Settings → GenReady and click &quot;Check this page&quot;.
               You see the score inside WordPress.
             </p>
             <div className="grid gap-4 md:grid-cols-2">

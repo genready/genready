@@ -35,10 +35,10 @@ const CHECK_A_PAGE: InstallLink = { label: 'Check a page now', href: '/', extern
 
 /** Steps from the plugin readme, Installation section. */
 const INSTALL_STEPS: readonly string[] = [
-  'In WordPress, go to Plugins, Add New.',
+  'In WordPress, open Plugins → Add New.',
   'Search for "GenReady".',
   'Click Install, then Activate.',
-  'Go to Settings, GenReady and click "Check this page".',
+  'Open Settings → GenReady and click "Check this page".',
 ];
 
 export function wordpressInstallState({
