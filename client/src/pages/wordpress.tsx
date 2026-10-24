@@ -1,0 +1,568 @@
+import { useEffect, type ReactNode } from 'react';
+import { Link } from 'wouter';
+import { Header } from '@/components/header';
+import { Footer } from '@/components/footer';
+import { UrlInputForm } from '@/components/url-input-form';
+import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
+import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
+import { useScanLauncher } from '@/hooks/use-scan-launcher';
+import { setPageSEO } from '@/lib/seo';
+import { trackEvent } from '@/lib/analytics';
+import { wordpressInstallState, type InstallLink } from '@/lib/wordpress-install';
+import { m } from 'framer-motion';
+
+/* ─── Install state ─── */
+
+/**
+ * Flip to true when the plugin is live in the WordPress.org directory. The
+ * hero and the install section then link to WP_ORG_URL and show the steps.
+ */
+const WP_ORG_LIVE = false;
+const WP_ORG_URL = 'https://wordpress.org/plugins/genready/';
+const SOURCE_URL = 'https://github.com/odb366/genready-wordpress-plugin';
+
+const INSTALL = wordpressInstallState({
+  live: WP_ORG_LIVE,
+  wpOrgUrl: WP_ORG_URL,
+  sourceUrl: SOURCE_URL,
+});
+
+/* ─── Data ─── */
+/* Source of every claim: genready-wordpress-plugin/readme.txt (version 1.0.0). */
+
+const FREE_FEATURES = [
+  {
+    title: 'A score for any public page',
+    body: 'Pick a page on your site and get its AI readiness score, with the Content, Crawlability and Agents scores.',
+  },
+  {
+    title: 'How AI sees this page',
+    body: 'A screenshot of the page next to the text that AI crawlers read.',
+  },
+  {
+    title: 'Findings',
+    body: 'A list of findings that tells you what to fix.',
+  },
+  {
+    title: '3 scans a day for each site',
+    body: 'Without an account, the plugin can show a result for 30 days.',
+  },
+] as const;
+
+const ACCOUNT_STEPS = [
+  'You enter an email address and click "Create my free account".',
+  'GenReady proves that the site is yours. It asks your site for a one-time code, and the plugin answers it once.',
+  'GenReady creates a free account, adds your site and moves your earlier results into the account.',
+  'The plugin adds a GenReady verification tag to your home page.',
+  'GenReady emails you a link to set your password.',
+] as const;
+
+const FIXES = [
+  {
+    name: 'robots.txt',
+    body: 'Rules for AI crawlers and a Content-Signal line. GenReady checks each change with two robots.txt parsers. It refuses a change that alters access for a crawler that is not an AI crawler.',
+  },
+  {
+    name: 'llms.txt',
+    body: 'A summary of your site and your best pages for AI agents, built from your WordPress pages and posts.',
+  },
+  {
+    name: 'JSON-LD',
+    body: 'Structured data for one post, one page or your home page. GenReady adds only the missing properties. It never overwrites a value from your theme or SEO plugin.',
+  },
+] as const;
+
+/** The readme "External services" section, per button. */
+const DATA_SENT = [
+  {
+    when: '"Check this page" and "Scan again", without an account',
+    what: 'Your site address, the page address, the plugin version and the WordPress version. GenReady then loads that public page from the internet, like a crawler.',
+  },
+  {
+    when: '"Create my free account"',
+    what: 'The email address you enter, your site address, the keys of your earlier results, a random one-time code, the plugin version and the WordPress version.',
+  },
+  {
+    when: '"Connect to GenReady", and every request after you connect',
+    what: 'Your site address, and for a scan the page address. The plugin version and the WordPress version go in the User-Agent header.',
+  },
+  {
+    when: '"Send my admin email to fill in the sign-in form"',
+    what: 'Your admin email address, only when you tick this box, and only on the Connect click.',
+  },
+  {
+    when: 'Fix previews',
+    what: 'For robots.txt, your current robots.txt. For llms.txt, your current llms.txt and the titles, addresses and types of your public pages and posts. For JSON-LD, the title, author display name, dates and type of that one post or page.',
+  },
+  {
+    when: '"Check the live file"',
+    what: 'The path and a hash of a file you applied. GenReady then fetches that public file from your site.',
+  },
+  {
+    when: '"Use an API key"',
+    what: 'The API key you paste.',
+  },
+] as const;
+
+const REQUIREMENTS = [
+  { label: 'WordPress', value: '6.5 or newer, tested up to 7.1' },
+  { label: 'PHP', value: '7.4 or newer' },
+  { label: 'License', value: 'GPLv2 or later' },
+  { label: 'Version', value: '1.0.0' },
+] as const;
+
+const FAQS = [
+  {
+    q: 'Do I need a GenReady account?',
+    a: 'No. "Check this page" shows the score of any public page on your site, 3 times a day. A free account saves your site and your results. The fixes need GenReady Pro or Agency.',
+  },
+  {
+    q: 'Does it change what Google may crawl?',
+    a: 'No. GenReady checks every robots.txt change with two parsers. It refuses the change when it alters access for a crawler that is not an AI crawler.',
+  },
+  {
+    q: 'What happens if I deactivate the plugin?',
+    a: 'Nothing is deleted. Fixes that the plugin serves stop, because the plugin is off. A robots.txt or llms.txt file that the plugin wrote to your site root stays, because it holds your own rules plus the AI rules that GenReady checked. Delete the plugin to restore your original files.',
+  },
+  {
+    q: 'What happens if I delete the plugin?',
+    a: 'The plugin removes its options, post meta and transients. It restores your original robots.txt or llms.txt only when nobody edited the file after the plugin wrote it. If you are connected, it also revokes the connection at GenReady.',
+  },
+  {
+    q: 'What happens if my plan ends?',
+    a: 'Fixes you applied stay, and the plugin keeps serving them. They stop updating. Undo still works without a connection.',
+  },
+] as const;
+
+/* ─── Pieces ─── */
+
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2';
+
+const PRIMARY_BUTTON = `inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 ${FOCUS_RING}`;
+const SECONDARY_BUTTON = `inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50 ${FOCUS_RING}`;
+const TEXT_LINK = `font-semibold text-violet-700 underline decoration-violet-300 underline-offset-4 hover:decoration-violet-700 rounded-sm ${FOCUS_RING}`;
+
+function CtaLink({ link, className }: { link: InstallLink; className: string }) {
+  if (link.external) {
+    return (
+      <a href={link.href} className={className} rel="noopener">
+        {link.label}
+      </a>
+    );
+  }
+  return (
+    <Link href={link.href} className={className}>
+      {link.label}
+    </Link>
+  );
+}
+
+function SectionHeading({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h2 id={id} className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
+      {children}
+    </h2>
+  );
+}
+
+function WordPressJsonLd() {
+  const data = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'FAQPage',
+        mainEntity: FAQS.map((f) => ({
+          '@type': 'Question',
+          name: f.q,
+          acceptedAnswer: { '@type': 'Answer', text: f.a },
+        })),
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'GenReady', item: 'https://genready.ai' },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: 'WordPress plugin',
+            item: 'https://genready.ai/wordpress',
+          },
+        ],
+      },
+    ],
+  };
+  return (
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+  );
+}
+
+/* ─── Page ─── */
+
+export default function WordPressPlugin() {
+  const scan = useScanLauncher('wordpress-page');
+
+  useEffect(() => {
+    trackEvent('page_view', {
+      referrer: document.referrer || null,
+      path: window.location.pathname,
+    });
+    setPageSEO({
+      title: 'GenReady for WordPress | AI Search & Agent Readiness Plugin',
+      description:
+        'See how AI search engines and agents read your WordPress pages. Free score inside WordPress, no account needed. Fixes for robots.txt, llms.txt and JSON-LD with preview, Apply and Undo.',
+      path: '/wordpress',
+    });
+  }, []);
+
+  return (
+    <div className="flex flex-col min-h-screen bg-slate-50">
+      <WordPressJsonLd />
+      <Header />
+      <SignupPromptDialog open={scan.showSignupPrompt} onOpenChange={scan.setShowSignupPrompt} />
+      <UpgradePromptDialog
+        open={scan.showUpgradePrompt}
+        onOpenChange={scan.setShowUpgradePrompt}
+        plan={scan.upgradePromptData.plan}
+        reason={scan.upgradePromptData.reason}
+        resetAt={scan.upgradePromptData.resetAt}
+      />
+
+      <main className="flex-1">
+        {/* 1. Hero */}
+        <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-violet-50/40 to-slate-50 py-16 md:py-24">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-violet-100/50 via-transparent to-transparent" />
+          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <m.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
+              <span className="inline-flex items-center gap-2 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-violet-800 mb-5">
+                WordPress plugin
+              </span>
+              <h1 className="text-4xl md:text-5xl lg:text-[3.4rem] font-bold text-slate-900 mb-5 tracking-tight leading-[1.08]">
+                GenReady – AI Search &amp; Agent Readiness
+              </h1>
+              <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
+                See how AI search engines and agents read your pages. Get a free score inside
+                WordPress. No account needed.
+              </p>
+            </m.div>
+
+            <m.div
+              className="mt-10 flex flex-wrap gap-3"
+              initial={false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.15 }}
+            >
+              <CtaLink link={INSTALL.primary} className={PRIMARY_BUTTON} />
+              <CtaLink link={INSTALL.secondary} className={SECONDARY_BUTTON} />
+            </m.div>
+            <p className="mt-4 text-sm text-slate-600">{INSTALL.status}</p>
+
+            <m.dl
+              className="mt-12 grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-3"
+              initial={false}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.6, delay: 0.3 }}
+            >
+              {[
+                { v: '3', l: 'free scans a day for each site' },
+                { v: '0', l: 'scripts or cookies added to your public pages' },
+                { v: '2', l: 'robots.txt parsers check each change' },
+              ].map((s) => (
+                <div key={s.l} className="border-l-2 border-violet-300 pl-4">
+                  <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
+                    {s.v}
+                  </dt>
+                  <dd className="text-sm text-slate-600 mt-0.5">{s.l}</dd>
+                </div>
+              ))}
+            </m.dl>
+          </div>
+        </section>
+
+        {/* 2. Free, no account */}
+        <section
+          aria-labelledby="free"
+          className="py-16 md:py-24 bg-white border-y border-slate-200"
+        >
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="free">What you get without an account</SectionHeading>
+            <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
+              Install the plugin, open Settings → GenReady and click &quot;Check this page&quot;.
+              You see the score inside WordPress.
+            </p>
+            <div className="grid gap-4 md:grid-cols-2">
+              {FREE_FEATURES.map((f, i) => (
+                <div
+                  key={f.title}
+                  className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md ${
+                    i === 0 ? 'md:col-span-2 md:bg-slate-50/80' : ''
+                  }`}
+                >
+                  <h3 className="text-lg font-bold text-slate-900 mb-2">{f.title}</h3>
+                  <p className="text-[15px] text-slate-600 leading-relaxed">{f.body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Free account */}
+        <section aria-labelledby="account" className="py-16 md:py-24 bg-slate-50">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="account">A free account in one click</SectionHeading>
+            <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
+              A free account saves your site and your results. The plugin makes it for you.
+            </p>
+            <ol className="space-y-4">
+              {ACCOUNT_STEPS.map((step, i) => (
+                <li
+                  key={step}
+                  className="flex gap-5 rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pt-0.5 font-mono text-sm font-bold text-violet-700"
+                  >
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <p className="text-[15px] text-slate-700 leading-relaxed">{step}</p>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-6 text-sm text-slate-600 leading-relaxed max-w-2xl">
+              If nobody sets the password within 30 days, GenReady deletes the account. Already have
+              an account? Click &quot;Already have a GenReady account? Connect&quot; in the plugin
+              and sign in.
+            </p>
+          </div>
+        </section>
+
+        {/* 4. Fixes */}
+        <section aria-labelledby="fixes" className="py-16 md:py-24 bg-white">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="fixes">Fixes with Pro and Agency</SectionHeading>
+            <p className="text-slate-600 mb-8 max-w-2xl leading-relaxed">
+              The GenReady service generates the fixes. The plugin previews, applies, serves and
+              undoes them.
+            </p>
+
+            <ol
+              aria-label="How every fix works"
+              className="mb-4 flex flex-wrap items-center gap-2 text-sm font-semibold"
+            >
+              {['Preview', 'Apply', 'Undo'].map((s, i) => (
+                <li key={s} className="flex items-center gap-2">
+                  {i > 0 && (
+                    <span aria-hidden="true" className="text-slate-400">
+                      →
+                    </span>
+                  )}
+                  <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-violet-800">
+                    {s}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <p className="mb-10 text-[15px] text-slate-600">
+              Every fix has a preview, an Apply button and an Undo button. Nothing changes on your
+              site until you click Apply.
+            </p>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              {FIXES.map((f) => (
+                <div
+                  key={f.name}
+                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                >
+                  <h3 className="font-mono text-lg font-bold text-slate-900 mb-2">{f.name}</h3>
+                  <p className="text-[15px] text-slate-600 leading-relaxed">{f.body}</p>
+                </div>
+              ))}
+            </div>
+
+            <p className="mt-8 text-[15px] text-slate-600">
+              The fixes need GenReady Pro or Agency.{' '}
+              <Link href="/pricing" className={TEXT_LINK}>
+                See the plans
+              </Link>
+            </p>
+          </div>
+        </section>
+
+        {/* 5. Works with */}
+        <section
+          aria-labelledby="works-with"
+          className="py-16 md:py-20 bg-slate-50 border-y border-slate-200"
+        >
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="works-with">Works with your SEO plugin</SectionHeading>
+            <ul className="mt-6 mb-6 flex flex-wrap gap-3">
+              {['Yoast SEO', 'Rank Math', 'All in One SEO'].map((name) => (
+                <li
+                  key={name}
+                  className="rounded-xl border border-slate-200 bg-white px-5 py-3 font-semibold text-slate-900 shadow-sm"
+                >
+                  {name}
+                </li>
+              ))}
+            </ul>
+            <p className="text-slate-600 max-w-2xl leading-relaxed">
+              The plugin detects them and avoids duplicate llms.txt files and duplicate structured
+              data. For JSON-LD, it adds missing properties to your SEO plugin&apos;s graph and does
+              not overwrite what that plugin sets. It also clears the page cache of the common cache
+              plugins after each change.
+            </p>
+          </div>
+        </section>
+
+        {/* 6. Privacy */}
+        <section aria-labelledby="privacy" className="py-16 md:py-24 bg-white">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionHeading id="privacy">What the plugin sends, and when</SectionHeading>
+            <ul className="mt-6 mb-10 grid gap-3 sm:grid-cols-3">
+              {[
+                'Nothing until an administrator clicks a button on the GenReady page.',
+                'Never any data about your visitors.',
+                'No JavaScript, no cookies and no requests to GenReady on your public pages.',
+              ].map((t) => (
+                <li
+                  key={t}
+                  className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 text-[15px] font-medium text-slate-800 leading-relaxed"
+                >
+                  {t}
+                </li>
+              ))}
+            </ul>
+
+            <h3 className="text-lg font-bold text-slate-900 mb-4">Button by button</h3>
+            <dl className="divide-y divide-slate-200 rounded-2xl border border-slate-200">
+              {DATA_SENT.map((row) => (
+                <div
+                  key={row.when}
+                  className="grid gap-1 px-5 py-4 md:grid-cols-[16rem_1fr] md:gap-6"
+                >
+                  <dt className="font-semibold text-slate-900 text-[15px]">{row.when}</dt>
+                  <dd className="text-[15px] text-slate-600 leading-relaxed">{row.what}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <p className="mt-6 text-[15px] text-slate-600 leading-relaxed">
+              When you verify the site or start a scan, GenReady fetches your public pages and
+              robots.txt from the internet, like a crawler. The plugin stores your keys and tokens
+              encrypted in your WordPress database. Read the{' '}
+              <Link href="/privacy" className={TEXT_LINK}>
+                privacy policy
+              </Link>{' '}
+              and the{' '}
+              <Link href="/terms" className={TEXT_LINK}>
+                terms of service
+              </Link>
+              .
+            </p>
+          </div>
+        </section>
+
+        {/* 7. Agencies */}
+        <section aria-labelledby="agencies" className="py-16 md:py-20 bg-slate-50">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="relative rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50/60 to-white p-7 md:p-10 shadow-md">
+              <SectionHeading id="agencies">For agencies</SectionHeading>
+              <p className="text-slate-700 max-w-2xl leading-relaxed">
+                One GenReady account covers all your client sites. The Agency plan includes 10
+                sites. Each site has its own connection, so a problem on one site does not reach
+                your other sites.
+              </p>
+              <Link
+                href="/for-agencies"
+                className={`mt-6 inline-flex items-center justify-center rounded-xl bg-violet-700 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-violet-800 ${FOCUS_RING}`}
+              >
+                GenReady for agencies
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* 8. Install and requirements */}
+        <section
+          aria-labelledby="install"
+          className="py-16 md:py-24 bg-white border-y border-slate-200"
+        >
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 grid gap-10 md:grid-cols-2">
+            <div>
+              <SectionHeading id="install">Install</SectionHeading>
+              <p className="text-slate-600 leading-relaxed">{INSTALL.status}</p>
+              {INSTALL.steps.length > 0 && (
+                <ol className="mt-6 list-decimal space-y-2 pl-5 text-[15px] text-slate-700 leading-relaxed">
+                  {INSTALL.steps.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+              )}
+              <div className="mt-6 flex flex-wrap gap-3">
+                <CtaLink link={INSTALL.primary} className={PRIMARY_BUTTON} />
+              </div>
+              <p className="mt-6 text-[15px] text-slate-600">
+                Source code:{' '}
+                <a href={SOURCE_URL} className={`${TEXT_LINK} break-all`} rel="noopener">
+                  github.com/odb366/genready-wordpress-plugin
+                </a>
+              </p>
+            </div>
+            <div>
+              <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-6">Requirements</h2>
+              <dl className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-slate-50/60">
+                {REQUIREMENTS.map((r) => (
+                  <div key={r.label} className="flex justify-between gap-4 px-5 py-3.5">
+                    <dt className="font-semibold text-slate-900">{r.label}</dt>
+                    <dd className="text-right text-slate-600">{r.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        {/* 9. FAQ */}
+        <section aria-labelledby="faq" className="py-16 md:py-24 bg-slate-50">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 id="faq" className="text-2xl md:text-3xl font-bold text-slate-900 mb-10">
+              Questions people ask
+            </h2>
+            <dl className="space-y-6">
+              {FAQS.map((f) => (
+                <div
+                  key={f.q}
+                  className="rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                >
+                  <dt className="font-bold text-slate-900 mb-2">{f.q}</dt>
+                  <dd className="text-[15px] text-slate-600 leading-relaxed">{f.a}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* Bottom CTA */}
+        <section className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 py-16 md:py-20">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(139,92,246,0.18),_transparent_60%)]" />
+          <div className="relative mx-auto max-w-2xl px-4 sm:px-6 text-center">
+            <h2 className="mb-3 text-2xl md:text-3xl font-bold text-white">Check a page now</h2>
+            <p className="mb-8 text-slate-300">
+              Try the scanner on genready.ai. Paste the address of any public page.
+            </p>
+            <UrlInputForm
+              onSubmit={scan.handleAnalyze}
+              isLoading={scan.isAnalyzing}
+              serverError={scan.analyzeError}
+              onErrorClear={scan.clearError}
+              variant="dark"
+            />
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

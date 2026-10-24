@@ -25,6 +25,7 @@ const PUBLIC_PAGES = [
   '/',
   '/pricing',
   '/for-agencies',
+  '/wordpress',
   '/js-rendering',
   '/docs/api',
   '/docs/mcp',

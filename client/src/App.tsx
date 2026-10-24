@@ -29,6 +29,7 @@ import { useAuth } from '@/hooks/use-auth';
 const HomePage = splitRoute(() => import('@/pages/home'));
 const Pricing = splitRoute(() => import('@/pages/pricing'));
 const ForAgencies = splitRoute(() => import('@/pages/for-agencies'));
+const WordPressPlugin = splitRoute(() => import('@/pages/wordpress'));
 const JsRendering = splitRoute(() => import('@/pages/js-rendering'));
 const ApiDocs = splitRoute(() => import('@/pages/api-docs'));
 const McpDocs = splitRoute(() => import('@/pages/mcp-docs'));
@@ -45,6 +46,7 @@ export const SPLIT_ROUTES: readonly SplitRouteEntry[] = [
   { path: '/', route: HomePage },
   { path: '/pricing', route: Pricing },
   { path: '/for-agencies', route: ForAgencies },
+  { path: '/wordpress', route: WordPressPlugin },
   { path: '/js-rendering', route: JsRendering },
   { path: '/docs/api', route: ApiDocs },
   { path: '/docs/mcp', route: McpDocs },
@@ -171,6 +173,7 @@ function Routes() {
       <Route path="/pricing" component={Pricing} />
       <Route path="/js-rendering" component={JsRendering} />
       <Route path="/for-agencies" component={ForAgencies} />
+      <Route path="/wordpress" component={WordPressPlugin} />
       <Route path="/docs/api" component={ApiDocs} />
       <Route path="/api-keys">
         {() => (
