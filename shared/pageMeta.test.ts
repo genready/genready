@@ -12,6 +12,7 @@ describe('staticPageMeta', () => {
       '/refund',
       '/docs/api',
       '/docs/mcp',
+      '/wordpress',
       '/blog',
       '/help',
     ]) {

@@ -19,6 +19,7 @@ const STATIC_SSR_PAGES = [
   '/',
   '/pricing',
   '/for-agencies',
+  '/wordpress',
   '/js-rendering',
   '/support',
   '/privacy',

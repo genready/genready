@@ -57,6 +57,11 @@ sitemapRouter.get('/sitemap.xml', async (_req, res) => {
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>${BASE_URL}/wordpress</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>${BASE_URL}/support</loc>
     <changefreq>monthly</changefreq>
     <priority>0.4</priority>

@@ -52,6 +52,14 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/wordpress"
+                  className="text-slate-600 hover:text-slate-900 transition-colors"
+                >
+                  WordPress Plugin
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/blog"
                   className="text-slate-600 hover:text-slate-900 transition-colors"
                 >

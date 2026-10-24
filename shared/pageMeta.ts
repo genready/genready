@@ -50,6 +50,11 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
     description:
       'Check every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
   },
+  '/wordpress': {
+    title: 'GenReady for WordPress | AI Search & Agent Readiness Plugin',
+    description:
+      'See how AI search engines and agents read your WordPress pages. Free score inside WordPress, no account needed. Fixes for robots.txt, llms.txt and JSON-LD with preview, Apply and Undo.',
+  },
   '/blog': {
     title: 'Blog | GenReady',
     description:
