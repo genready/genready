@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { PLANS } from '@shared/plans';
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({ storage: { getArticles: vi.fn(async () => ({ articles: [] })) } }));
 
@@ -62,6 +63,19 @@ describe('llms.txt', () => {
     expect(res.text).toContain('# GenReady');
     expect(res.text).toContain('https://genready.ai/docs/api');
     expect(res.text).toContain('https://genready.ai/docs/mcp');
+  });
+
+  it('lists the marketing pages for agencies, WordPress and JavaScript rendering', async () => {
+    const res = await request(app).get('/llms.txt');
+    expect(res.text).toContain('(https://genready.ai/for-agencies)');
+    expect(res.text).toContain('(https://genready.ai/wordpress)');
+    expect(res.text).toContain('(https://genready.ai/js-rendering)');
+  });
+
+  it('states the Free daily scan limit instead of unlimited scans', async () => {
+    const res = await request(app).get('/llms.txt');
+    expect(res.text).not.toMatch(/unlimited/i);
+    expect(res.text).toContain(`${PLANS.free.scansPerDayPerUser} a day`);
   });
 });
 
