@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { storage } from '../storage';
 import { DEFAULT_CONTENT_SIGNAL_LINE } from '@shared/aiUsagePreferences';
+import { PLANS } from '@shared/plans';
 
 const BASE_URL = 'https://genready.ai';
 
@@ -166,13 +167,15 @@ sitemapRouter.get('/llms.txt', (_req, res) => {
   res.send(`# GenReady
 
 > GenReady analyzes websites for readiness to be cited by AI search engines
-> (ChatGPT, Perplexity, Google AI Overviews) and used by AI agents. Scans and
-> scores are free and unlimited. Paid plans add recurring monitoring, trends,
-> alerts, and fix verification.
+> (ChatGPT, Perplexity, Google AI Overviews) and used by AI agents. Single-page
+> scans and scores are free, up to ${PLANS.free.scansPerDayPerUser} a day on the Free plan. Paid plans add
+> recurring monitoring, trends, alerts, and fix verification.
 
 ## Product
 - [Home](${BASE_URL}/): What GenReady checks and how to run a free scan
 - [Pricing](${BASE_URL}/pricing): Plan limits, what is free, and what monitoring costs
+- [For agencies](${BASE_URL}/for-agencies): Site Health Reports for every client domain, white-label PDFs and the REST API
+- [WordPress plugin](${BASE_URL}/wordpress): Free AI readiness score inside WordPress, plus robots.txt, llms.txt and JSON-LD fixes
 - [Help center](${BASE_URL}/help): Guides for every metric in a report
 
 ## For developers and agents
@@ -180,6 +183,7 @@ sitemapRouter.get('/llms.txt', (_req, res) => {
 - [MCP server docs](${BASE_URL}/docs/mcp): Run GenReady as an MCP server for agent clients
 
 ## Research and guides
+- [JavaScript rendering](${BASE_URL}/js-rendering): Which AI crawlers run JavaScript, how much of a JS site they miss, and how to fix it
 - [Blog](${BASE_URL}/blog): Articles on GEO, AI crawlers, llms.txt and agent readiness
 
 ## Contact
