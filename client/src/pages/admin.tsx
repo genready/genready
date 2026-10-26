@@ -57,6 +57,7 @@ import {
 import { Link } from 'wouter';
 import { Footer } from '@/components/footer';
 import { DomainAnalysisReset } from '@/components/admin/domain-analysis-reset';
+import { RateLimitReset } from '@/components/admin/rate-limit-reset';
 import { HelpInsightsCard } from '@/components/admin/help-insights-card';
 import { ClientErrorsCard } from '@/components/admin/client-errors-card';
 import { RichTextEditor } from '@/components/rich-text-editor';
@@ -894,7 +895,7 @@ function AdminContent() {
             {isAdmin && (
               <TabsTrigger value="domain-reset" className="flex items-center space-x-2">
                 <RefreshCw className="w-4 h-4" />
-                <span>Domain Reset</span>
+                <span>Resets</span>
               </TabsTrigger>
             )}
           </TabsList>
@@ -1870,6 +1871,7 @@ function AdminContent() {
 
           {isAdmin && (
             <TabsContent value="domain-reset" className="space-y-6">
+              <RateLimitReset />
               <DomainAnalysisReset />
             </TabsContent>
           )}
