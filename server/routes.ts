@@ -19,6 +19,7 @@ import accountRouter from './routes/account';
 import supportRouter from './routes/support';
 import adminUsersRouter from './routes/adminUsers';
 import adminDomainsRouter from './routes/adminDomains';
+import adminRateLimitsRouter from './routes/adminRateLimits';
 import scheduledScansRouter from './routes/scheduledScans';
 import analyticsRouter from './routes/analytics';
 import clientErrorsRouter from './routes/clientErrors';
@@ -125,6 +126,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(supportRouter);
   app.use(adminUsersRouter);
   app.use(adminDomainsRouter);
+  app.use(adminRateLimitsRouter);
   app.use(scheduledScansRouter);
   app.use(analyticsRouter);
   app.use(clientErrorsRouter);
