@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  formatArchiveConfirmationCopy,
   formatResetConfirmationCopy,
   formatResetResultCopy,
   classifyResetFailure,
@@ -12,6 +13,7 @@ const domain: AdminDomainSummary = {
   hostname: 'hdrobots.com',
   verificationStatus: 'verified',
   ownerEmail: 'owner@example.com',
+  archivedAt: null,
   analysisCount: 5,
   latestAnalysisStatus: 'paused',
   latestAnalysisCreatedAt: '2026-04-10T00:00:00.000Z',
@@ -95,5 +97,19 @@ describe('classifyResetFailure', () => {
       reason: 'unknown',
       message: 'Failed to reset analyses. Please try again.',
     });
+  });
+});
+
+describe('formatArchiveConfirmationCopy', () => {
+  it('names the site and the account it leaves', () => {
+    const copy = formatArchiveConfirmationCopy(domain);
+    expect(copy).toContain('hdrobots.com');
+    expect(copy).toContain('owner@example.com');
+    expect(copy).toContain('stay in the database');
+  });
+
+  it('never contains an em dash', () => {
+    // Built from the char code: the pre-commit hook rewrites literal em dashes.
+    expect(formatArchiveConfirmationCopy(domain)).not.toContain(String.fromCharCode(0x2014));
   });
 });

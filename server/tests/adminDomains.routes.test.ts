@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
 // adminDomains imports db and drizzle-orm helpers; db requires DATABASE_URL at
 // load time, so it must be mocked before the router is imported. Each query
@@ -25,6 +26,8 @@ function chain(result: unknown) {
     orderBy: vi.fn(() => obj),
     innerJoin: vi.fn(() => obj),
     limit: vi.fn(() => obj),
+    set: vi.fn(() => obj),
+    returning: vi.fn(() => obj),
     then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
       Promise.resolve(result).then(resolve, reject),
   };
@@ -33,6 +36,7 @@ function chain(result: unknown) {
 
 const mockSelect = vi.fn();
 const mockDelete = vi.fn();
+const mockUpdate = vi.fn();
 
 vi.mock('../db', () => ({
   db: {
@@ -41,6 +45,9 @@ vi.mock('../db', () => ({
     },
     get delete() {
       return mockDelete;
+    },
+    get update() {
+      return mockUpdate;
     },
   },
 }));
@@ -122,6 +129,7 @@ describe('GET /api/admin/domains', () => {
             hostname: 'hdrobots.com',
             verificationStatus: 'verified',
             createdAt: new Date('2026-01-01T00:00:00Z'),
+            archivedAt: null,
             ownerEmail: 'owner@example.com',
           },
         ]),
@@ -150,6 +158,7 @@ describe('GET /api/admin/domains', () => {
         hostname: 'hdrobots.com',
         verificationStatus: 'verified',
         ownerEmail: 'owner@example.com',
+        archivedAt: null,
         analysisCount: 2,
         latestAnalysisStatus: 'paused',
         latestAnalysisCreatedAt: '2026-04-10T00:00:00.000Z',
@@ -214,6 +223,61 @@ describe('POST /api/admin/domains/:id/reset-analyses', () => {
     mockSelect.mockReturnValueOnce(chain([]));
 
     const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/reset-analyses`);
+
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /api/admin/domains/:id/archive', () => {
+  it('rejects a non-admin user with 403 and changes nothing', async () => {
+    mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
+      req.user = { id: 'user-1', role: 'user' };
+      next();
+    });
+
+    const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/archive`);
+
+    expect(res.status).toBe(403);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('archives a live row of any account and logs the admin', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const builder = chain([{ hostname: 'hdrobots.com', userId: 'owner-9' }]);
+    mockUpdate.mockReturnValueOnce(builder);
+
+    const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/archive`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      message: 'Removed hdrobots.com from its account.',
+      alreadyRemoved: false,
+    });
+    expect(builder.set).toHaveBeenCalledWith({ archivedAt: expect.any(Date) });
+    const where = new PgDialect().sqlToQuery(builder.where.mock.calls[0][0]);
+    expect(where.sql).toBe('("domains"."id" = $1 and "domains"."archived_at" is null)');
+    expect(where.params).toEqual([DOMAIN_ID]);
+    expect(info).toHaveBeenCalledWith(
+      `[admin] domain ${DOMAIN_ID} (hdrobots.com) removed from user owner-9 by admin-1`,
+    );
+    info.mockRestore();
+  });
+
+  it('answers 200 with alreadyRemoved for an archived row', async () => {
+    mockUpdate.mockReturnValueOnce(chain([]));
+    mockSelect.mockReturnValueOnce(chain([{ archivedAt: new Date('2026-10-01T00:00:00Z') }]));
+
+    const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/archive`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.alreadyRemoved).toBe(true);
+  });
+
+  it('answers 404 for an unknown domain', async () => {
+    mockUpdate.mockReturnValueOnce(chain([]));
+    mockSelect.mockReturnValueOnce(chain([]));
+
+    const res = await request(makeApp()).post(`/api/admin/domains/${DOMAIN_ID}/archive`);
 
     expect(res.status).toBe(404);
   });

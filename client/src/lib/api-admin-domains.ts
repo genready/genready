@@ -5,6 +5,8 @@ export interface AdminDomainSummary {
   hostname: string;
   verificationStatus: string;
   ownerEmail: string;
+  /** Set when the site was removed from the account (the row is archived). */
+  archivedAt: string | null;
   analysisCount: number;
   latestAnalysisStatus: string | null;
   latestAnalysisCreatedAt: string | null;
@@ -16,6 +18,11 @@ export interface ResetAnalysesResult {
   pagesDeleted: number;
 }
 
+export interface ArchiveDomainResult {
+  message: string;
+  alreadyRemoved: boolean;
+}
+
 export const adminDomainsApi = {
   list: async () => {
     const res = await apiRequest('/api/admin/domains', 'GET');
@@ -25,7 +32,20 @@ export const adminDomainsApi = {
     const res = await apiRequest(`/api/admin/domains/${id}/reset-analyses`, 'POST');
     return (await res.json()) as ResetAnalysesResult;
   },
+  archive: async (id: string) => {
+    const res = await apiRequest(`/api/admin/domains/${id}/archive`, 'POST');
+    return (await res.json()) as ArchiveDomainResult;
+  },
 };
+
+/** What the remove dialog tells the admin before the site leaves the account. */
+export function formatArchiveConfirmationCopy(domain: AdminDomainSummary): string {
+  return (
+    `This removes ${domain.hostname} from the account ${domain.ownerEmail}, the same as the ` +
+    'Remove button in that account. Its scans and reports stay in the database but no longer ' +
+    'show in any account. Another account can then add and verify the site.'
+  );
+}
 
 /**
  * What the reset-analyses confirmation dialog should tell the admin before

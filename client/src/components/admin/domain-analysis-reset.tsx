@@ -14,9 +14,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { RotateCcw, AlertTriangle } from 'lucide-react';
+import { RotateCcw, AlertTriangle, Trash2 } from 'lucide-react';
 import {
   adminDomainsApi,
+  formatArchiveConfirmationCopy,
   formatResetConfirmationCopy,
   formatResetResultCopy,
   classifyResetFailure,
@@ -47,6 +48,7 @@ export function DomainAnalysisReset() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [confirmDomain, setConfirmDomain] = useState<AdminDomainSummary | null>(null);
+  const [archiveDomain, setArchiveDomain] = useState<AdminDomainSummary | null>(null);
   const [refusals, setRefusals] = useState<Record<string, string>>({});
 
   const { data, isLoading, error } = useQuery({
@@ -78,6 +80,23 @@ export function DomainAnalysisReset() {
     },
   });
 
+  const archiveMutation = useMutation({
+    mutationFn: (id: string) => adminDomainsApi.archive(id),
+    onSuccess: (result) => {
+      toast({ description: result.message });
+    },
+    onError: (err) => {
+      toast({
+        variant: 'destructive',
+        description: (err as Error | null)?.message ?? 'Failed to remove the site. Try again.',
+      });
+    },
+    onSettled: () => {
+      setArchiveDomain(null);
+      queryClient.invalidateQueries({ queryKey: ['admin-domains'] });
+    },
+  });
+
   const domains = data?.domains ?? [];
 
   return (
@@ -87,7 +106,9 @@ export function DomainAnalysisReset() {
         <CardDescription>
           Wipe a domain's site-analysis history so a fresh section-based run can be started and
           tested end to end. This also clears the weekly/monthly frequency limit for that domain,
-          since the limit is derived from the analysis rows being deleted.
+          since the limit is derived from the analysis rows being deleted. Remove takes a site out
+          of its account, for example when another account cannot connect it. Removed sites stay in
+          the list with a Removed mark.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -117,8 +138,21 @@ export function DomainAnalysisReset() {
               <tbody>
                 {domains.map((d) => (
                   <Fragment key={d.id}>
-                    <tr className="border-b last:border-0">
-                      <td className="p-3 font-medium">{d.hostname}</td>
+                    <tr
+                      className={`border-b last:border-0${d.archivedAt ? ' text-slate-400' : ''}`}
+                    >
+                      <td className="p-3 font-medium">
+                        {d.hostname}
+                        {d.archivedAt && (
+                          <Badge
+                            variant="outline"
+                            className="ml-2"
+                            title={`Removed ${formatDate(d.archivedAt)}`}
+                          >
+                            Removed
+                          </Badge>
+                        )}
+                      </td>
                       <td className="p-3 text-slate-600">{d.ownerEmail}</td>
                       <td className="p-3">
                         <Badge
@@ -133,15 +167,28 @@ export function DomainAnalysisReset() {
                         {formatDate(d.latestAnalysisCreatedAt)}
                       </td>
                       <td className="p-3">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={d.analysisCount === 0}
-                          onClick={() => setConfirmDomain(d)}
-                        >
-                          <RotateCcw className="w-4 h-4 mr-2" />
-                          Reset
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={d.analysisCount === 0}
+                            onClick={() => setConfirmDomain(d)}
+                          >
+                            <RotateCcw className="w-4 h-4 mr-2" />
+                            Reset
+                          </Button>
+                          {!d.archivedAt && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-red-700 hover:text-red-800"
+                              onClick={() => setArchiveDomain(d)}
+                            >
+                              <Trash2 className="w-4 h-4 mr-2" />
+                              Remove
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                     {refusals[d.id] && (
@@ -182,6 +229,29 @@ export function DomainAnalysisReset() {
               onClick={() => confirmDomain && resetMutation.mutate(confirmDomain.id)}
             >
               {resetMutation.isPending ? 'Resetting...' : 'Reset analyses'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={archiveDomain !== null}
+        onOpenChange={(open) => !open && setArchiveDomain(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {archiveDomain?.hostname} from its account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {archiveDomain && formatArchiveConfirmationCopy(archiveDomain)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={archiveMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={archiveMutation.isPending}
+              onClick={() => archiveDomain && archiveMutation.mutate(archiveDomain.id)}
+            >
+              {archiveMutation.isPending ? 'Removing...' : 'Remove site'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
