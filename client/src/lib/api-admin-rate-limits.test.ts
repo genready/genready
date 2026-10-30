@@ -43,8 +43,8 @@ describe('formatRateLimitConfirmation', () => {
   });
 
   it('never contains an em dash (repo convention: hyphens only)', () => {
-    // Built from the char code: the pre-commit hook rewrites em dashes, and a
-    // backslash-u escape too, which would turn this into not.toContain('-').
+    // Built from the char code: the pre-commit hook rewrites literal em dashes
+    // to hyphens, which would turn this into not.toContain('-').
     expect(formatRateLimitConfirmation(limit)).not.toContain(String.fromCharCode(0x2014));
   });
 });

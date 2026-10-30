@@ -3,7 +3,7 @@ import { authenticateToken, requireAdmin, type AuthenticatedRequest } from '../a
 import { db } from '../db';
 import { domains, siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { users } from '@shared/schemas/auth';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { deleteCachedIssueCounts } from '../services/issueCountsCache';
 import { deleteCachedFixPlan } from '../services/fixPlanService';
 
@@ -29,6 +29,9 @@ const IN_FLIGHT_STATUSES = new Set(['discovering', 'analyzing']);
 // Lists every domain with enough context for an admin to decide whether to
 // reset it: owner, verification state, how many analyses exist, and the
 // status/age of the most recent one. Sorted most-recently-active first.
+// Removed (archived) sites are listed too, with archivedAt set: an owner's
+// "Remove" only archives the row, so without the mark an admin cannot tell
+// which account still holds a site.
 
 router.get(
   '/api/admin/domains',
@@ -42,6 +45,7 @@ router.get(
           hostname: domains.hostname,
           verificationStatus: domains.verificationStatus,
           createdAt: domains.createdAt,
+          archivedAt: domains.archivedAt,
           ownerEmail: users.email,
         })
         .from(domains)
@@ -86,6 +90,7 @@ router.get(
             hostname: d.hostname,
             verificationStatus: d.verificationStatus,
             ownerEmail: d.ownerEmail,
+            archivedAt: d.archivedAt,
             analysisCount: stats?.count ?? 0,
             latestAnalysisStatus: stats?.latestStatus ?? null,
             latestAnalysisCreatedAt: stats?.latestCreatedAt ?? null,
@@ -177,6 +182,51 @@ router.post(
     } catch (error) {
       console.error('Error resetting domain analyses:', error);
       res.status(500).json({ message: 'Failed to reset domain analyses' });
+    }
+  },
+);
+
+// ── POST /api/admin/domains/:id/archive ──────────────────────────────────────
+// Removes a site from its account, the same as the owner's "Remove" button
+// (archiveDomain in server/services/domainService.ts): it sets archived_at and
+// deletes nothing. The verified-elsewhere check (verifiedHolderOf) skips
+// archived rows, so another account can then add and verify the site. Used
+// when a site is stuck in an account its owner cannot sign in to.
+
+router.post(
+  '/api/admin/domains/:id/archive',
+  authenticateToken as any,
+  requireAdmin as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { id } = req.params;
+      const [archived] = await db
+        .update(domains)
+        .set({ archivedAt: new Date() })
+        .where(and(eq(domains.id, id), isNull(domains.archivedAt)))
+        .returning({ hostname: domains.hostname, userId: domains.userId });
+
+      if (!archived) {
+        const [domain] = await db
+          .select({ archivedAt: domains.archivedAt })
+          .from(domains)
+          .where(eq(domains.id, id));
+        if (!domain) {
+          return res.status(404).json({ message: 'Domain not found' });
+        }
+        return res.json({ message: 'This site was already removed.', alreadyRemoved: true });
+      }
+
+      console.info(
+        `[admin] domain ${id} (${archived.hostname}) removed from user ${archived.userId} by ${req.user?.id ?? 'unknown'}`,
+      );
+      res.json({
+        message: `Removed ${archived.hostname} from its account.`,
+        alreadyRemoved: false,
+      });
+    } catch (error) {
+      console.error('Error removing domain for admin:', error);
+      res.status(500).json({ message: 'Failed to remove the domain' });
     }
   },
 );
