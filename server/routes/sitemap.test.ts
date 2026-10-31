@@ -83,7 +83,7 @@ describe('sitemap.xml', () => {
   it('lists the static marketing pages', async () => {
     const res = await request(app).get('/sitemap.xml');
     expect(res.status).toBe(200);
-    for (const p of ['/pricing', '/js-rendering', '/for-agencies', '/wordpress']) {
+    for (const p of ['/pricing', '/js-rendering', '/for-agencies', '/wordpress', '/bot']) {
       expect(res.text).toContain(`<loc>https://genready.ai${p}</loc>`);
     }
   });

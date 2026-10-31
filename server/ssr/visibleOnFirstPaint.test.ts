@@ -25,6 +25,7 @@ const STATIC_SSR_PAGES = [
   '/privacy',
   '/terms',
   '/refund',
+  '/bot',
   '/docs/api',
   '/docs/mcp',
 ];

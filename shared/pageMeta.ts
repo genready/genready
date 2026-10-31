@@ -77,6 +77,11 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
     title: 'Terms of Service | GenReady',
     description: 'The terms that govern your use of GenReady.',
   },
+  '/bot': {
+    title: 'GenReadyBot | How GenReady visits your site',
+    description:
+      'GenReadyBot is the crawler GenReady uses. See what it requests, how it follows robots.txt, how often it visits, and how to block it.',
+  },
   '/refund': {
     title: 'Refund Policy | GenReady',
     description: 'How refunds work for GenReady subscriptions.',

@@ -41,6 +41,7 @@ export const APP_ROUTE_PATTERNS: readonly string[] = [
   '/scheduled-scans',
   '/docs/mcp',
   '/refund',
+  '/bot',
   '/domains',
   '/domains/:id/analyze',
   '/domains/:id',
