@@ -13,6 +13,7 @@ describe('staticPageMeta', () => {
       '/docs/api',
       '/docs/mcp',
       '/wordpress',
+      '/bot',
       '/blog',
       '/help',
     ]) {

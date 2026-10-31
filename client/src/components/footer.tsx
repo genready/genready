@@ -152,6 +152,11 @@ export function Footer() {
                   Refund Policy
                 </Link>
               </li>
+              <li>
+                <Link href="/bot" className="text-slate-600 hover:text-slate-900 transition-colors">
+                  GenReadyBot
+                </Link>
+              </li>
             </ul>
           </div>
         </div>
