@@ -31,9 +31,11 @@ claude mcp add --transport http genready https://genready.ai/mcp \
 | `analyze_website`                                              | One API credit per scan                                                                                          |
 | `start_site_analysis`                                          | One credit per page. Ask the user first. Through OAuth it scans at most 25 pages unless a higher limit is passed |
 | `get_findings`, `get_artifact`, `get_fix_plan`, `list_domains` | Free                                                                                                             |
-| `verify_findings`                                              | Free, and it is the correct way to re-check a fix                                                                |
+| `verify_findings`                                              | No credit. Included with Pro and Agency, and it is the correct way to re-check a fix                             |
 
 Scan once, then iterate with `verify_findings`. Re-running `analyze_website` to see whether a fix worked wastes a credit and takes far longer.
+
+On the Free plan, `verify_findings` returns an upgrade error. Tell the user, and do not call the fix verified. Re-scan with `analyze_website` only if the user agrees to spend a credit.
 
 ## The loop
 
