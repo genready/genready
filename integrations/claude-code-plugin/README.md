@@ -35,17 +35,22 @@ Open your site's repository and say what you want:
 
 > Scan https://example.com and fix what you can in this repo.
 
+> How ready is https://example.com for AI search? Do not change any files.
+
+> Scan every page of my site and show the fixes that repeat across pages.
+
 Claude scans the live site once, fixes what has one right answer (robots.txt, llms.txt, structured data, meta directives, headings, alt text), asks you to deploy, then verifies each fix on the live site. Writing changes and anything outside the repository are proposed, not applied.
 
 ## Credits and plans
 
-| Call                                                                              | Cost                                                                                           |
-| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `analyze_website`                                                                 | One credit per page scan                                                                       |
-| `start_site_analysis`                                                             | One credit per page. A run started from Claude scans at most 25 pages unless you ask for more. |
-| `get_findings`, `get_artifact`, `get_fix_plan`, `list_domains`, `verify_findings` | Free to call                                                                                   |
+| Call                                                           | Cost                                                                                           |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `analyze_website`                                              | One credit per page scan                                                                       |
+| `start_site_analysis`                                          | One credit per page. A run started from Claude scans at most 25 pages unless you ask for more. |
+| `get_findings`, `get_artifact`, `get_fix_plan`, `list_domains` | Free to call                                                                                   |
+| `verify_findings`                                              | No credit. Included with Pro and Agency                                                        |
 
-Re-checking fixes with `verify_findings` is part of the Pro and Agency plans. Free accounts get a monthly credit allowance. Plans and limits: https://genready.ai/pricing.
+On the Free plan, Claude cannot re-check a fix with `verify_findings`. It asks before it re-scans a page, because a re-scan uses one credit. Free accounts get a monthly credit allowance. Plans and limits: https://genready.ai/pricing.
 
 ## Data
 
