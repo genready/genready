@@ -183,7 +183,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     whyItMattersForAI:
       'Structured data gives AI systems high-confidence metadata they can use without guessing.',
     howToImprove:
-      "Add an Article or WebPage schema with author, datePublished, dateModified, and headline properties. Use Google's Structured Data Testing Tool to validate your markup.",
+      "Add an Article or WebPage schema with author, datePublished, dateModified, and headline properties. Use Google's Rich Results Test or the Schema Markup Validator to validate your markup.",
     helpSlug: 'json-ld-schema',
   },
 
