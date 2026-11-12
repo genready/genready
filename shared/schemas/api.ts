@@ -88,9 +88,9 @@ export const apiUsageLog = pgTable(
   'api_usage_log',
   {
     id: bigserial('id', { mode: 'number' }).primaryKey(),
-    apiKeyId: uuid('api_key_id')
-      .notNull()
-      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    // Null for a call made with an OAuth token: it is not a row of api_keys,
+    // but the call still uses the account's API credits.
+    apiKeyId: uuid('api_key_id').references(() => apiKeys.id, { onDelete: 'cascade' }),
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
