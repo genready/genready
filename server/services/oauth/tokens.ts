@@ -365,6 +365,17 @@ export async function revokeConnection(userId: string, grantId: string): Promise
   return revoked.length > 0;
 }
 
+/**
+ * End every OAuth (MCP) token of a user. Used when Google proves the email
+ * owner of an account someone else may have made (googleSignIn.ts).
+ */
+export async function revokeAllOAuthTokensForUser(userId: string): Promise<void> {
+  await db
+    .update(oauthTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(oauthTokens.userId, userId), sql`${oauthTokens.revokedAt} IS NULL`));
+}
+
 /** Housekeeping: expired rows are of no use to anyone. */
 export async function purgeExpiredOAuthRows(now: Date = new Date()): Promise<void> {
   await db.delete(oauthAuthorizationCodes).where(lt(oauthAuthorizationCodes.expiresAt, now));

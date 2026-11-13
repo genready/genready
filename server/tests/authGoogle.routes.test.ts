@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({
     updateUser: vi.fn(),
     createUser: vi.fn(),
     createSession: vi.fn(),
+    deleteSessionsByUserId: vi.fn(),
+    invalidatePasswordResetTokensForUser: vi.fn(),
+    revokeApiCredentialsForUser: vi.fn(),
   },
   claimWithGoogle: vi.fn(),
   findUnclaimedByEmail: vi.fn(),
@@ -171,13 +174,61 @@ describe('Google sign-in for an account the plugin made', () => {
   });
 });
 
+// Security audit run-1: password sign-up does not verify the email, so the
+// account Google links to by email may have been made by someone else
+// (pre-hijack). Linking must end every way in that person could have kept.
+describe('Google sign-in that links an existing account by email', () => {
+  const preMade = { ...unclaimed, createdVia: null, password: 'attacker-hash' };
+
+  beforeEach(() => {
+    h.profile = profile({ email_verified: true });
+    h.storage.getUserByEmail.mockResolvedValue(preMade);
+    h.storage.updateUser.mockResolvedValue({ ...preMade, password: null, googleId: 'g-123' });
+  });
+
+  it('removes the password that was set before the link', async () => {
+    await callback();
+    expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', {
+      googleId: 'g-123',
+      password: null,
+    });
+  });
+
+  it('ends the sessions and reset links that existed before the link', async () => {
+    const res = await callback();
+    expect(h.storage.deleteSessionsByUserId).toHaveBeenCalledWith('u-wp');
+    expect(h.storage.invalidatePasswordResetTokensForUser).toHaveBeenCalledWith('u-wp');
+    // The new Google session is made after the old ones are gone.
+    const deletedAt = h.storage.deleteSessionsByUserId.mock.invocationCallOrder[0];
+    const createdAt = h.storage.createSession.mock.invocationCallOrder[0];
+    expect(deletedAt).toBeLessThan(createdAt);
+    expect(authCookie(res)).toBe(true);
+  });
+
+  it('revokes the API keys and OAuth (MCP) tokens made before the link', async () => {
+    await callback();
+    expect(h.storage.revokeApiCredentialsForUser).toHaveBeenCalledWith('u-wp');
+  });
+
+  it('changes nothing for an account already linked by Google ID', async () => {
+    h.storage.getUserByGoogleId.mockResolvedValue({ ...preMade, googleId: 'g-123' });
+    await callback();
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
+    expect(h.storage.deleteSessionsByUserId).not.toHaveBeenCalled();
+    expect(h.storage.revokeApiCredentialsForUser).not.toHaveBeenCalled();
+  });
+});
+
 describe('Google sign-in, unchanged paths', () => {
   it('links an ordinary account by email, as before', async () => {
     h.profile = profile({ email_verified: true });
     h.storage.getUserByEmail.mockResolvedValue({ ...unclaimed, createdVia: null });
     h.storage.updateUser.mockResolvedValue({ ...unclaimed, createdVia: null, googleId: 'g-123' });
     const res = await callback();
-    expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', { googleId: 'g-123' });
+    expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', {
+      googleId: 'g-123',
+      password: null,
+    });
     expect(authCookie(res)).toBe(true);
   });
 
@@ -207,7 +258,10 @@ describe('Google sign-in, unchanged paths', () => {
     h.storage.getUserByEmail.mockResolvedValue(admin);
     h.storage.updateUser.mockResolvedValue({ ...admin, googleId: 'g-123' });
     const res = await callback();
-    expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', { googleId: 'g-123' });
+    expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', {
+      googleId: 'g-123',
+      password: null,
+    });
     expect(authCookie(res)).toBe(true);
   });
 
