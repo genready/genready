@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
-import { syncPlanWithPolar } from '@/lib/planSync';
+import { syncPlanWithPolar, refreshPlanQueries } from '@/lib/planSync';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,7 +31,7 @@ export default function ProfileBilling() {
 
     void syncPlanWithPolar().then((result) => {
       if (result?.changed) {
-        void queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+        void refreshPlanQueries(queryClient);
       }
     });
   }, [user, queryClient]);

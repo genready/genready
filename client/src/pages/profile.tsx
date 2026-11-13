@@ -3,7 +3,7 @@ import { useLocation, Switch, Route } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
-import { syncPlanWithPolar } from '@/lib/planSync';
+import { syncPlanWithPolar, refreshPlanQueries } from '@/lib/planSync';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { ProfileLayout } from '@/components/profile-layout';
@@ -53,7 +53,7 @@ export default function Profile() {
     // Polar directly and fixes it.
     const refresh = async () => {
       await syncPlanWithPolar();
-      await queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      await refreshPlanQueries(queryClient);
     };
 
     void refresh();
