@@ -1,0 +1,300 @@
+/**
+ * browserFetchGuard.ts
+ * The network path for every request the headless browser makes while it
+ * renders a scanned page (see browserRenderer.ts).
+ *
+ * Chromium must not fetch anything itself. With route.continue(), Chromium
+ * follows a 3xx internally and never shows the next hop to the route
+ * handler, so a public page could redirect the renderer to loopback or a
+ * private host (security audit run-1). Instead, each request is fetched here:
+ *
+ * - through fetchSingleHop, which checks the host and pins the connection to
+ *   the IP it checked (no DNS rebinding between check and connect), and never
+ *   follows a redirect;
+ * - with each body capped (MAX_RESOURCE_BYTES) and all bodies of one render
+ *   capped (MAX_RENDER_BYTES), so a hostile site cannot fill this process;
+ * - a sub-resource 3xx goes back to Chromium as it is, and Chromium sends the
+ *   next hop as a new request through this guard again;
+ * - a navigation 3xx is NOT re-routed by Chromium (it would fetch the next hop
+ *   itself), so the navigation's chain is followed here, hop by hop, and only
+ *   the final response goes back. Limitation: the document then keeps the
+ *   pre-redirect URL. The start URL avoids that, because resolveStart runs
+ *   its chain before page.goto and the page opens at the final URL.
+ */
+import type { Route } from 'playwright-chromium';
+import { fetchSingleHop, UnsafeRedirectError } from '../utils/fetchWithTimeout';
+import { readBoundedBytes } from '../utils/boundedBody';
+import { resolveSafeIps } from '../utils/ipSafety';
+
+/** Larger single responses are not passed to the browser (a page asset rarely exceeds 5 MB). */
+export const MAX_RESOURCE_BYTES = 15 * 1024 * 1024;
+/** Total body bytes one render may pass to the browser. */
+export const MAX_RENDER_BYTES = 60 * 1024 * 1024;
+/** Chromium stops at 20. */
+export const MAX_REDIRECT_HOPS = 10;
+
+const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/** Set by fetch itself, hop-by-hop, or meaningless once the browser is not the client. */
+const REQUEST_HEADERS_DROPPED = new Set([
+  'host',
+  'connection',
+  'keep-alive',
+  'proxy-connection',
+  'transfer-encoding',
+  'upgrade',
+  'te',
+  'trailer',
+  'expect',
+  'content-length',
+  // fetch asks for the encodings it can decode and decodes the body itself.
+  'accept-encoding',
+]);
+/** The body handed to the browser is already decoded and complete. */
+const RESPONSE_HEADERS_DROPPED = new Set([
+  'content-encoding',
+  'content-length',
+  'transfer-encoding',
+  'connection',
+  'keep-alive',
+  'set-cookie',
+]);
+
+interface HopInit {
+  method: string;
+  headers: Record<string, string>;
+  body?: Buffer;
+}
+
+export interface FetchedHop {
+  url: string;
+  status: number;
+  headers: Record<string, string>;
+  setCookies: string[];
+  body: Buffer;
+  /** The next URL when this hop is a redirect. */
+  location?: string;
+}
+
+export type HopResult =
+  { ok: true; hop: FetchedHop } | { ok: false; blocked: boolean; reason: string };
+
+const withoutHash = (url: string): string => url.split('#')[0];
+
+function cookieNameValue(setCookie: string): [string, string] | null {
+  const pair = setCookie.split(';')[0];
+  const eq = pair.indexOf('=');
+  if (eq <= 0) return null;
+  return [pair.slice(0, eq).trim(), pair.slice(eq + 1).trim()];
+}
+
+function safeHostname(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
+export function createBrowserFetchGuard(opts: {
+  renderUrl: string;
+  timeoutMs: number;
+  userAgent: string;
+}) {
+  const { renderUrl, timeoutMs, userAgent } = opts;
+  let renderBytes = 0;
+  // Per hostname for this render, so many same-origin assets cost one check.
+  const hostSafety = new Map<string, boolean>();
+  const prefetched = new Map<string, FetchedHop>();
+
+  /** Cheap first check with logging; fetchSingleHop checks again and pins. */
+  async function isHostSafe(url: string): Promise<boolean> {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return false;
+    }
+    if (!ALLOWED_PROTOCOLS.has(parsed.protocol)) return false;
+    const cached = hostSafety.get(parsed.hostname);
+    if (cached !== undefined) return cached;
+    const check = await resolveSafeIps(parsed.hostname);
+    hostSafety.set(parsed.hostname, check.safe);
+    if (!check.safe) {
+      console.warn(
+        `[browserRenderer] Blocked request to unsafe host during render of ${renderUrl}: ${url} (${check.reason})`,
+      );
+    }
+    return check.safe;
+  }
+
+  async function fetchHop(
+    url: string,
+    init: HopInit,
+    hop: 'initial' | 'redirect',
+  ): Promise<HopResult> {
+    if (!(await isHostSafe(url)))
+      return { ok: false, blocked: true, reason: `blocked host: ${url}` };
+    let response: Response;
+    try {
+      response = await fetchSingleHop(
+        url,
+        { method: init.method, headers: init.headers, body: init.body },
+        timeoutMs,
+        hop,
+      );
+    } catch (error) {
+      return {
+        ok: false,
+        blocked: error instanceof UnsafeRedirectError,
+        reason: error instanceof Error ? error.message : 'fetch failed',
+      };
+    }
+
+    const location = response.headers.get('location') ?? undefined;
+    let body = Buffer.alloc(0);
+    if (REDIRECT_STATUSES.has(response.status) && location) {
+      void response.body?.cancel().catch(() => undefined);
+    } else {
+      const room = Math.max(0, Math.min(MAX_RESOURCE_BYTES, MAX_RENDER_BYTES - renderBytes));
+      try {
+        const read = await readBoundedBytes(response, room, Date.now() + timeoutMs);
+        if (read.truncated)
+          return { ok: false, blocked: false, reason: `response too large: ${url}` };
+        body = read.bytes;
+      } catch (error) {
+        return {
+          ok: false,
+          blocked: false,
+          reason: error instanceof Error ? error.message : 'read failed',
+        };
+      }
+      renderBytes += body.byteLength;
+    }
+
+    const headers: Record<string, string> = {};
+    response.headers.forEach((value, name) => {
+      if (!RESPONSE_HEADERS_DROPPED.has(name)) headers[name] = value;
+    });
+    return {
+      ok: true,
+      hop: {
+        url,
+        status: response.status,
+        headers,
+        setCookies: response.headers.getSetCookie(),
+        body,
+        location,
+      },
+    };
+  }
+
+  /**
+   * Follows a redirect chain hop by hop, each hop checked and pinned. Cookies
+   * a hop sets go to later hops on the same host, and the ones set by the
+   * final host reach the browser with the final response.
+   */
+  async function followRedirects(startUrl: string, init: HopInit): Promise<HopResult> {
+    const cookiesByHost = new Map<string, Map<string, string>>();
+    const setCookiesByHost = new Map<string, string[]>();
+    let current = startUrl;
+    for (let hopIndex = 0; hopIndex <= MAX_REDIRECT_HOPS; hopIndex++) {
+      const host = safeHostname(current);
+      if (!host) return { ok: false, blocked: false, reason: `invalid URL: ${current}` };
+      const headers = { ...init.headers };
+      const carried = cookiesByHost.get(host);
+      if (carried?.size) {
+        const extra = [...carried].map(([name, value]) => `${name}=${value}`).join('; ');
+        headers.cookie = headers.cookie ? `${headers.cookie}; ${extra}` : extra;
+      }
+      const first = hopIndex === 0;
+      const result = await fetchHop(
+        current,
+        { method: first ? init.method : 'GET', headers, body: first ? init.body : undefined },
+        first ? 'initial' : 'redirect',
+      );
+      if (!result.ok) return result;
+
+      const { hop } = result;
+      for (const setCookie of hop.setCookies) {
+        const pair = cookieNameValue(setCookie);
+        if (!pair) continue;
+        if (!cookiesByHost.has(host)) cookiesByHost.set(host, new Map());
+        cookiesByHost.get(host)!.set(pair[0], pair[1]);
+        setCookiesByHost.set(host, [...(setCookiesByHost.get(host) ?? []), setCookie]);
+      }
+      if (!hop.location || !REDIRECT_STATUSES.has(hop.status)) {
+        return { ok: true, hop: { ...hop, setCookies: setCookiesByHost.get(host) ?? [] } };
+      }
+      try {
+        current = new URL(hop.location, current).href;
+      } catch {
+        return { ok: false, blocked: false, reason: `malformed redirect Location from ${current}` };
+      }
+    }
+    return { ok: false, blocked: false, reason: `too many redirects from ${startUrl}` };
+  }
+
+  function toFulfill(hop: FetchedHop) {
+    const headers = { ...hop.headers };
+    // Playwright splits a newline-joined set-cookie value into separate headers.
+    if (hop.setCookies.length) headers['set-cookie'] = hop.setCookies.join('\n');
+    return { status: hop.status, headers, body: hop.body };
+  }
+
+  /**
+   * Resolves the start URL's redirects before page.goto, so the page opens at
+   * the final URL. The final response is kept and served to that navigation.
+   */
+  async function resolveStart(
+    url: string,
+  ): Promise<{ ok: true; url: string } | { ok: false; reason: string }> {
+    const result = await followRedirects(url, {
+      method: 'GET',
+      headers: {
+        'user-agent': userAgent,
+        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'accept-language': 'en-US,en;q=0.9',
+      },
+    });
+    if (!result.ok) return { ok: false, reason: result.reason };
+    prefetched.set(withoutHash(result.hop.url), result.hop);
+    return { ok: true, url: result.hop.url };
+  }
+
+  async function handleRoute(route: Route): Promise<void> {
+    const request = route.request();
+    // Video and audio can be huge and add nothing to the page text.
+    if (request.resourceType() === 'media') return route.abort('blockedbyclient');
+    try {
+      const isNavigation = request.isNavigationRequest();
+      const key = withoutHash(request.url());
+      const ready = isNavigation ? prefetched.get(key) : undefined;
+      if (ready) {
+        prefetched.delete(key);
+        return await route.fulfill(toFulfill(ready));
+      }
+
+      const headers: Record<string, string> = {};
+      for (const [name, value] of Object.entries(await request.allHeaders())) {
+        if (!name.startsWith(':') && !REQUEST_HEADERS_DROPPED.has(name)) headers[name] = value;
+      }
+      const init: HopInit = {
+        method: request.method(),
+        headers,
+        body: request.postDataBuffer() ?? undefined,
+      };
+      const result = isNavigation
+        ? await followRedirects(request.url(), init)
+        : await fetchHop(request.url(), init, 'initial');
+      if (!result.ok) return await route.abort(result.blocked ? 'blockedbyclient' : 'failed');
+      return await route.fulfill(toFulfill(result.hop));
+    } catch {
+      // The page closed while the request was in flight.
+      return route.abort('failed').catch(() => undefined);
+    }
+  }
+
+  return { isHostSafe, resolveStart, handleRoute };
+}

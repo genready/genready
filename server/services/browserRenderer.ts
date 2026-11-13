@@ -14,16 +14,17 @@
  * resolution and redirect-following — it never goes through fetchWithTimeout,
  * so it needs its own guard. We validate the initial URL up front (fail fast,
  * no browser context spun up for an obviously-unsafe target) AND intercept
- * every request Chromium makes for this page (navigation, redirects, and
- * sub-resources) via context.route(), checking each hostname against the
- * same shared ipSafety.ts logic fetchWithTimeout.ts uses. That closes the
- * gap where a public URL 302-redirects to an internal host — Chromium
- * follows redirects internally, so a one-time pre-check on the original URL
- * alone would not have caught it.
+ * every request Chromium makes for this page via context.route() and fetch it
+ * in browserFetchGuard.ts instead (checked, DNS-pinned, size-capped, every
+ * redirect hop checked). A route.continue() is not enough: Chromium then
+ * follows a 3xx internally and never shows the next hop to the route handler.
+ * WebSockets and service workers bypass context.route(), so WebSockets get a
+ * host check and service workers are blocked.
  */
 import type { BrowserContext, Page } from 'playwright-chromium';
 import { resolveSafeIps } from '../utils/ipSafety';
 import { CONSENT_AND_DIALOG_SELECTORS } from '../utils/pageText';
+import { createBrowserFetchGuard } from './browserFetchGuard';
 
 /**
  * tsx (npm run dev) compiles with esbuild's keepNames, which wraps named
@@ -68,6 +69,7 @@ export async function readPageVisibleText(page: Page): Promise<string> {
 }
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
+const BOT_USER_AGENT = 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
 
 async function isRequestUrlSafe(url: string): Promise<{ safe: boolean; reason?: string }> {
   let parsed: URL;
@@ -237,7 +239,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
 
   // Fail fast on an obviously-unsafe target before spending a page slot or
   // spinning up a browser context. The per-request route guard below is the
-  // real enforcement (it also covers redirects); this is just cheap triage.
+  // real enforcement (with followRedirects for navigations); this is cheap triage.
   const initialCheck = await isRequestUrlSafe(url);
   if (!initialCheck.safe) {
     console.warn(`[browserRenderer] Refusing to render unsafe URL ${url}: ${initialCheck.reason}`);
@@ -271,43 +273,54 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
     try {
       const browser = await getBrowser();
       context = await browser.newContext({
-        userAgent: 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)',
+        userAgent: BOT_USER_AGENT,
         viewport: { width: 1280, height: 800 },
+        // Service worker requests would not pass through the route guard.
+        serviceWorkers: 'block',
       });
       await defineKeepNamesHelper(context);
 
-      // SSRF guard: check every request this page makes (navigation,
-      // redirects, sub-resources) against the same hostname-safety logic
-      // fetchWithTimeout.ts uses. Cached per-hostname for this render so a
-      // page with many same-origin assets doesn't re-resolve DNS per request.
-      const hostSafetyCache = new Map<string, boolean>();
-      await context.route('**/*', async (route: any) => {
-        const reqUrl = route.request().url();
-        let hostname: string;
-        try {
-          hostname = new URL(reqUrl).hostname;
-        } catch {
-          return route.abort('blockedbyclient');
-        }
+      // SSRF guard: Chromium fetches nothing itself. Every request goes
+      // through browserFetchGuard, which checks and pins each hop, follows
+      // navigation redirects hop by hop, and caps body sizes.
+      const guard = createBrowserFetchGuard({
+        renderUrl: url,
+        timeoutMs: GOTO_TIMEOUT_MS,
+        userAgent: BOT_USER_AGENT,
+      });
+      await context.route('**/*', (route: any) => guard.handleRoute(route));
 
-        const cached = hostSafetyCache.get(hostname);
-        if (cached === true) return route.continue();
-        if (cached === false) return route.abort('blockedbyclient');
-
-        const { safe, reason } = await isRequestUrlSafe(reqUrl);
-        hostSafetyCache.set(hostname, safe);
-        if (!safe) {
-          console.warn(
-            `[browserRenderer] Blocked request to unsafe host during render of ${url}: ${reqUrl} (${reason})`,
-          );
-          return route.abort('blockedbyclient');
+      // context.route() never sees WebSocket connections. Apply the host check.
+      await context.routeWebSocket('**/*', async (ws: any) => {
+        if (await guard.isHostSafe(ws.url().replace(/^ws/, 'http'))) {
+          ws.connectToServer();
+        } else {
+          ws.close();
         }
-        return route.continue();
       });
 
       const page = await context.newPage();
 
-      const gotoResponse = await page.goto(url, {
+      // Resolve the start URL's redirects first, so the page opens at the
+      // final URL. Relative assets and same-origin requests then resolve the
+      // way they do for a visitor. A failure here (blocked hop, unreachable
+      // site, malformed Location) is a result, not a browser crash.
+      const start = await guard.resolveStart(url);
+      if (!start.ok) {
+        try {
+          await withTimeout(context.close(), 5000, 'context.close');
+        } catch {}
+        context = null;
+        return {
+          html: '',
+          wordCount: 0,
+          visibleText: '',
+          timedOut: false,
+          error: start.reason.slice(0, 200),
+        };
+      }
+
+      const gotoResponse = await page.goto(start.url, {
         waitUntil: 'networkidle',
         timeout: GOTO_TIMEOUT_MS,
       });
