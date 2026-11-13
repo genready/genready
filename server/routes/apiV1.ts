@@ -77,12 +77,13 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
 
   // Hook into response finish to log usage
   res.on('finish', () => {
-    // The usage log references api_keys, which an OAuth token is not.
-    const apiKeyId = storedApiKeyId(req.apiKey);
-    if (apiKeyId && req.user) {
+    // The monthly API credits count these rows, so an OAuth call is logged too.
+    // Its key id stays null: api_key_id references api_keys, and a token is
+    // not one of them.
+    if (req.apiKey && req.user) {
       const responseTimeMs = Date.now() - startTime;
       logApiUsage({
-        apiKeyId,
+        apiKeyId: storedApiKeyId(req.apiKey) ?? null,
         userId: req.user.id,
         endpoint: req.path,
         method: req.method,

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { logApiUsage } from '../services/apiKeyService';
 
 /**
  * The report and webhook routes of the versioned API, as seen by a one-site
@@ -45,7 +46,12 @@ const {
   mockSendTest: vi.fn(),
   mockIsApiCreditOverLimit: vi.fn(),
   /** `domainId` set means a one-site credential. */
-  credential: { domainId: null as string | null, plan: 'pro', role: 'user' },
+  credential: {
+    domainId: null as string | null,
+    plan: 'pro',
+    role: 'user',
+    kind: 'api_key' as 'api_key' | 'oauth',
+  },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -121,7 +127,13 @@ vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (_req: any, _res: any, next: any) => next(),
   apiKeyAuth: (req: any, _res: any, next: any) => {
     req.user = { id: 'user-1', role: credential.role, plan: credential.plan };
-    req.apiKey = { id: 'key-1', userId: 'user-1', scopes: [], domainId: credential.domainId };
+    req.apiKey = {
+      id: 'key-1',
+      userId: 'user-1',
+      scopes: [],
+      domainId: credential.domainId,
+      kind: credential.kind,
+    };
     next();
   },
 }));
@@ -152,6 +164,7 @@ beforeEach(() => {
   credential.domainId = null;
   credential.plan = 'pro';
   credential.role = 'user';
+  credential.kind = 'api_key';
   mockGetDomain.mockResolvedValue({
     id: DOMAIN_ID,
     userId: 'user-1',
@@ -173,6 +186,36 @@ describe('POST /api/v1/analyze', () => {
     request(await app())
       .post('/api/v1/analyze')
       .send({ url });
+
+  // The monthly API credits count these rows. A scan the WordPress plugin or
+  // a connector makes over OAuth must use a credit like a key's scan does.
+  it('logs a scan made with an OAuth token, without a key id', async () => {
+    credential.kind = 'oauth';
+
+    expect((await analyze('https://other.com/')).status).toBe(202);
+
+    await vi.waitFor(() =>
+      expect(logApiUsage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          apiKeyId: null,
+          userId: 'user-1',
+          endpoint: '/analyze',
+          method: 'POST',
+          statusCode: 202,
+        }),
+      ),
+    );
+  });
+
+  it('logs a scan made with an API key under the key id', async () => {
+    expect((await analyze('https://other.com/')).status).toBe(202);
+
+    await vi.waitFor(() =>
+      expect(logApiUsage).toHaveBeenCalledWith(
+        expect.objectContaining({ apiKeyId: 'key-1', userId: 'user-1', endpoint: '/analyze' }),
+      ),
+    );
+  });
 
   it('lets an ordinary key scan any site', async () => {
     const res = await analyze('https://other.com/');

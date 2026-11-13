@@ -331,7 +331,8 @@ export async function rotateApiKey(
  * Log an API usage entry.
  */
 export async function logApiUsage(entry: {
-  apiKeyId: string;
+  /** Null for an OAuth token. */
+  apiKeyId: string | null;
   userId: string;
   endpoint: string;
   method: string;
