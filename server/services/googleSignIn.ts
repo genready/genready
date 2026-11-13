@@ -40,7 +40,14 @@ export async function resolveGoogleSignIn(profile: GoogleProfileInput): Promise<
       return { kind: 'user', user: claimed, isNew: false };
     }
     if (!verified) return { kind: 'unverified_email' };
-    const user = await storage.updateUser(byEmail.id, { googleId });
+    // Password sign-up never verifies the email, so whoever made this
+    // account may not own the address (pre-hijack, security audit run-1).
+    // Google has now proved ownership: end every way in the maker could have
+    // kept. The owner can set a new password with "Forgot password".
+    const user = await storage.updateUser(byEmail.id, { googleId, password: null });
+    await storage.deleteSessionsByUserId(byEmail.id);
+    await storage.invalidatePasswordResetTokensForUser(byEmail.id);
+    await storage.revokeApiCredentialsForUser(byEmail.id);
     return { kind: 'user', user, isNew: false };
   }
 

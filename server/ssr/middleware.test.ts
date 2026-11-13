@@ -80,6 +80,20 @@ describe('ssr middleware', () => {
     expect(res.body).not.toContain('__SSR_CSP_NONCE__');
   });
 
+  // Security audit run-1: article HTML is rendered unsanitized into appHtml.
+  // If it carries the literal public placeholder, the nonce must not land on
+  // it, or a CMS editor gets a script that passes the CSP.
+  it('does not give the nonce to a placeholder that comes from page content', async () => {
+    const injected = '<script nonce="__SSR_CSP_NONCE__">alert(1)</script>';
+    const mw = createSsrMiddleware({ renderApp: async () => injected, assetTags: '' });
+    for (let i = 0; i < 2; i++) {
+      const res = fakeRes();
+      await mw(get('/privacy'), res, vi.fn());
+      expect(res.body).not.toContain('nonce="NONCE1">alert(1)');
+      expect(res.body.split('nonce="NONCE1"').length - 1).toBe(1);
+    }
+  });
+
   it('passes through routes that are not enabled', async () => {
     const next = vi.fn();
     const mw = createSsrMiddleware({ renderApp: async () => '<h1>x</h1>', assetTags: '' });

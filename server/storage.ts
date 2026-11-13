@@ -43,6 +43,8 @@ import type { PoolClient } from '@neondatabase/serverless';
 import { eq, sql, desc, or, and, isNull, isNotNull, lt, gte, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { deletedScanTombstoneFor, startOfUtcDay } from './services/scanTombstones';
+import { revokeAllApiKeysForUser } from './services/apiKeyService';
+import { revokeAllOAuthTokensForUser } from './services/oauth/tokens';
 
 // Helper function to convert snake_case keys to camelCase
 // This is needed because raw SQL queries return snake_case column names,
@@ -87,6 +89,8 @@ export interface IStorage {
   getSession(token: string): Promise<Session | undefined>;
   deleteSession(token: string): Promise<void>;
   deleteSessionsByUserId(userId: string): Promise<void>;
+  /** Revokes every API key and OAuth (MCP) token of the user. */
+  revokeApiCredentialsForUser(userId: string): Promise<void>;
   deleteExpiredSessions(): Promise<void>;
 
   // Analysis report methods with user context for RLS
@@ -330,6 +334,11 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSessionsByUserId(userId: string): Promise<void> {
     await db.delete(sessions).where(eq(sessions.userId, userId));
+  }
+
+  async revokeApiCredentialsForUser(userId: string): Promise<void> {
+    await revokeAllApiKeysForUser(userId);
+    await revokeAllOAuthTokensForUser(userId);
   }
 
   async deleteExpiredSessions(): Promise<void> {

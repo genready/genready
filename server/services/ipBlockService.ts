@@ -28,7 +28,7 @@ interface BlockingConfig {
 // happens for loopback/internal traffic (prerender temp server, health checks)
 // but CANNOT be produced by any client-controlled header. Literal loopback IPs
 // like 127.0.0.1 are deliberately NOT exempt here because they can be spoofed
-// via request headers (cf-connecting-ip etc.) if a proxy doesn't strip them.
+// via request headers if the client IP logic ever trusts them again.
 function isExemptFromBlocking(ipAddress: string): boolean {
   return ipAddress === 'unknown';
 }

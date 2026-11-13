@@ -252,6 +252,21 @@ export async function revokeApiKey(keyId: string, userId: string): Promise<boole
 }
 
 /**
+ * Revoke every live API key of a user. Used when Google proves the email
+ * owner of an account someone else may have made (googleSignIn.ts).
+ */
+export async function revokeAllApiKeysForUser(userId: string): Promise<number> {
+  const result = await db
+    .update(apiKeys)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(apiKeys.userId, userId), isNull(apiKeys.revokedAt)))
+    .returning({ id: apiKeys.id });
+
+  for (const { id } of result) invalidateApiKeyCacheById(id);
+  return result.length;
+}
+
+/**
  * List all API keys for a user (never exposes the hash).
  */
 export async function listApiKeys(userId: string) {

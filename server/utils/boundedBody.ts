@@ -23,6 +23,40 @@ function readBefore(
 }
 
 /**
+ * Reads at most `maxBytes` of the body as raw bytes, before `deadline`.
+ * Past the cap the rest is cancelled and `truncated` is true (the bytes
+ * returned are then incomplete); past the deadline it throws.
+ */
+export async function readBoundedBytes(
+  response: Response,
+  maxBytes: number,
+  deadline: number,
+): Promise<{ bytes: Buffer; truncated: boolean }> {
+  if (!response.body) return { bytes: Buffer.alloc(0), truncated: false };
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  try {
+    for (;;) {
+      const { done, value } = await readBefore(reader, deadline);
+      if (done) break;
+      const room = maxBytes - received;
+      if (value.byteLength > room) {
+        chunks.push(value.subarray(0, room));
+        void reader.cancel().catch(() => undefined);
+        return { bytes: Buffer.concat(chunks), truncated: true };
+      }
+      received += value.byteLength;
+      chunks.push(value);
+    }
+  } catch (error) {
+    reader.cancel().catch(() => undefined);
+    throw error;
+  }
+  return { bytes: Buffer.concat(chunks), truncated: false };
+}
+
+/**
  * Reads at most `maxBytes` of the body, decoded as UTF-8, before `deadline`
  * (a `Date.now()` timestamp). Past the cap the rest of the body is cancelled
  * and `truncated` is true; past the deadline it throws.
