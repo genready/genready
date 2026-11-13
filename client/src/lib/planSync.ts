@@ -9,6 +9,7 @@
  * asked for, so a failure must never surface an error to them. Callers get
  * null and carry on.
  */
+import type { QueryClient } from '@tanstack/react-query';
 import { apiRequest } from './queryClient';
 
 export interface PlanSyncResult {
@@ -23,4 +24,19 @@ export async function syncPlanWithPolar(): Promise<PlanSyncResult | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Make every screen that shows the plan read the new one.
+ *
+ * The plan reaches the UI through two queries: the user (billing tab) and
+ * /api/usage (profile overview, header, domain limits). Both are cached with
+ * staleTime: Infinity, so refreshing only the user left the usage copy saying
+ * "free" for minutes after an upgrade.
+ */
+export async function refreshPlanQueries(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] }),
+    queryClient.invalidateQueries({ queryKey: ['/api/usage'] }),
+  ]);
 }
