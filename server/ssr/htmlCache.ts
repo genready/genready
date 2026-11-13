@@ -1,5 +1,16 @@
-/** Cached HTML stores this token where the per-request CSP nonce goes. */
-export const NONCE_PLACEHOLDER = '__SSR_CSP_NONCE__';
+import { randomBytes } from 'node:crypto';
+
+/**
+ * Cached HTML stores this token where the per-request CSP nonce goes.
+ *
+ * It is random per process, never a fixed string: article HTML is rendered
+ * unsanitized into the same document, and applyNonce replaces every
+ * occurrence. A fixed, public token let stored content carry
+ * `<script nonce="TOKEN">` and receive the real nonce. applyNonce replaces
+ * the token in every response, so no response reveals it. The cache is
+ * in-memory, so a restart (new token) also empties it.
+ */
+export const NONCE_PLACEHOLDER = `__SSR_CSP_NONCE_${randomBytes(16).toString('hex')}__`;
 
 export const MAX_ENTRIES = 500;
 
