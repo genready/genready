@@ -131,7 +131,7 @@ function getPageTypeNote(pageType: string, params: BuildContentSummaryParams): s
     return `Documentation pages benefit from structured content with code examples, tables, and step-by-step details. ${wc} words detected.`;
   }
   if (pt.includes('faq') || pt.includes('help')) {
-    return `FAQ pages work well for AI citation when each answer is self-contained with specific details. ${wc} words detected.`;
+    return `FAQ pages are easiest for AI to quote when each answer is self-contained with specific details. ${wc} words detected.`;
   }
   return `${pageType} page with ${wc} words of extracted content. Focus on specificity and concrete details for AI readability.`;
 }
@@ -218,7 +218,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Tables and Lists',
       count: Math.round(structuralSignals.table_list_density),
-      description: `Only ${structuralSignals.table_list_density.toFixed(0)}% of content uses tables or lists. Structured content is easier for AI to extract and cite.`,
+      description: `Only ${structuralSignals.table_list_density.toFixed(0)}% of content uses tables or lists. Tables and lists make key facts easier for AI to extract.`,
       impact: impactLevel(tlScore),
     });
   }
@@ -361,7 +361,7 @@ function buildQuickWins(
   }
   if (structuralSignals.table_list_density < 2 && densitySignals.totalTokens > 200) {
     wins.push(
-      'Add a comparison table or bulleted list of key points. Structured data is easier for AI to extract and cite.',
+      'Add a comparison table or bulleted list of key points. Tables and lists make key facts easier for AI to extract.',
     );
   }
 

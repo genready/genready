@@ -58,7 +58,7 @@ function HomeJsonLd() {
           name: 'How do I get cited as a source in Perplexity or ChatGPT?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: "To increase your chances of being cited by AI search engines, focus on three key areas: build strong SEO fundamentals (page speed, mobile-friendliness, clean URLs, proper heading structure), create authoritative well-researched content with citations and statistics, and ensure your site is technically accessible to AI crawlers via robots.txt and sitemap. Using structured data (Schema.org markup) also helps AI understand your content's context, authorship, and topic.",
+            text: 'No single trick gets you cited. Recent research points to four things that matter. Make sure AI crawlers can reach your pages: allow them in robots.txt (including Google-Extended for Gemini and AI Overviews), avoid bot walls, and put your content in the HTML. Answer the question directly: pages are cited more often when the title and a paragraph match the question people ask. Be findable: AI assistants search the web first and cite from what they find. Keep time-sensitive pages current, with a visible date.',
           },
         },
         {
@@ -66,7 +66,7 @@ function HomeJsonLd() {
           name: 'Does Schema Markup actually help AI understand my site?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Yes, Schema Markup significantly helps AI systems understand your content. It provides explicit context about what your content is about, identifies key entities like author information and publication dates to assess credibility, and structures relationships between different pieces of information on your page.',
+            text: 'It helps machines read your page, but it is not a shortcut to AI citations. Schema states key facts explicitly, such as content type, author, dates, and product prices. Google uses it for rich results, and AI agents can read product data without guessing. In 2026 studies, adding JSON-LD or FAQ markup did not make AI search tools cite a page more often. Use schema for accurate, machine-readable facts, and focus on access and direct answers for citations.',
           },
         },
         {

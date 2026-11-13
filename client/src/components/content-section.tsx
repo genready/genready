@@ -929,7 +929,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
             <Tip>Add Article or WebPage JSON-LD schema with author, datePublished, headline</Tip>
-            <Tip>Use Google's Structured Data Testing Tool to validate your markup</Tip>
+            <Tip>
+              Use Google's Rich Results Test or the Schema Markup Validator to check your markup
+            </Tip>
             <Tip>Fix any validation errors shown above</Tip>
           </ul>
         </>

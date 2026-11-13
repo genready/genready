@@ -281,37 +281,34 @@ export function HomeBelowFold() {
                 </AccordionTrigger>
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-1">
                   <p className="mb-3" data-testid="faq-answer-intro-1">
-                    To increase your chances of being cited by AI search engines like Perplexity or
-                    ChatGPT, you need to focus on three key areas. But first, understand that
-                    traditional SEO practices serve as the foundation - if your site isn't
-                    well-optimized for search engines, AI crawlers will struggle to find and
-                    understand your content too.
+                    No single trick gets you cited. Recent research on AI search points to four
+                    things that matter:
                   </p>
                   <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-1">
                     <li>
-                      <strong>Build on strong SEO fundamentals</strong> - Solid technical SEO (page
-                      speed, mobile-friendliness, clean URLs, proper heading structure) is the
-                      foundation that makes everything else work. AI search builds on top of these
-                      same principles.
+                      <strong>Let AI crawlers in</strong> - AI tools can only cite pages they can
+                      fetch. Allow AI crawlers in robots.txt (including Google-Extended for Gemini
+                      and AI Overviews), avoid bot walls, and put your content in the HTML, not only
+                      in JavaScript.
                     </li>
                     <li>
-                      <strong>Create authoritative, well-researched content</strong> - AI models
-                      prioritize sources that demonstrate expertise, include citations, statistics,
-                      and quotes from credible experts.
+                      <strong>Answer the question directly</strong> - Pages are cited more often
+                      when the title and a paragraph match the question people ask. Put the answer
+                      first, in plain words.
                     </li>
                     <li>
-                      <strong>Ensure your site is technically accessible</strong> - Make sure AI
-                      crawlers can access your content by checking your robots.txt settings and
-                      having a proper sitemap.
+                      <strong>Be findable</strong> - AI assistants search the web first and cite
+                      from what they find. Being found for the question matters more than any single
+                      on-page tweak.
                     </li>
                     <li>
-                      <strong>Use structured data</strong> - Implement Schema.org markup so AI can
-                      easily understand the context, authorship, and topic of your content.
+                      <strong>Keep it current</strong> - For time-sensitive topics, show a visible
+                      date and update the page when facts change.
                     </li>
                   </ul>
                   <p className="mt-3" data-testid="faq-answer-summary-1">
-                    Our analysis tool evaluates all these factors and gives you specific
-                    recommendations to improve your citation potential.
+                    Our analysis checks whether AI crawlers can reach and read your pages and how
+                    easy your content is to extract and quote, then tells you what to fix first.
                   </p>
                 </AccordionContent>
               </AccordionItem>
@@ -329,29 +326,26 @@ export function HomeBelowFold() {
                 </AccordionTrigger>
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-2">
                   <p className="mb-3" data-testid="faq-answer-intro-2">
-                    Yes, Schema Markup (structured data) significantly helps AI systems understand
-                    your content. Here's why it matters:
+                    It helps machines read your page, but it is not a shortcut to AI citations.
                   </p>
                   <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-2">
                     <li>
-                      <strong>It provides explicit context</strong> - Schema tells AI exactly what
-                      your content is about, whether it's an article, product, recipe, FAQ, or other
-                      content type.
+                      <strong>What it does well</strong> - Schema states key facts explicitly:
+                      content type, author, dates, and product prices. Google uses it for rich
+                      results, and AI agents can read product data without guessing.
                     </li>
                     <li>
-                      <strong>It identifies key entities</strong> - Author information, organization
-                      details, and publication dates help AI assess your content's credibility and
-                      freshness.
+                      <strong>What it does not do</strong> - In 2026 studies, adding JSON-LD or FAQ
+                      markup did not make AI search tools cite a page more often.
                     </li>
                     <li>
-                      <strong>It structures relationships</strong> - AI can better understand how
-                      different pieces of information on your page relate to each other.
+                      <strong>Where to focus</strong> - Use schema for accurate, machine-readable
+                      facts. For citations, focus on crawler access and direct answers.
                     </li>
                   </ul>
                   <p className="mt-3" data-testid="faq-answer-summary-2">
-                    Our tool checks whether you have Schema Markup implemented and validates that
-                    it's correctly formatted. We'll tell you exactly which Schema types are most
-                    valuable for your content.
+                    Our tool checks that your Schema Markup is present, valid, and matches the page
+                    type, so the facts machines read about your page are correct.
                   </p>
                 </AccordionContent>
               </AccordionItem>
