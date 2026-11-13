@@ -903,55 +903,62 @@ router.get(
 );
 
 // Perform semantic analysis on content
-router.post('/api/analyze/semantic', authenticateToken as any, async (req, res) => {
-  try {
-    const authReq = req as AuthenticatedRequest;
-    const { content, jobId, promptName = 'semantic_summary' } = req.body;
+// Admin only: it spends the operator's LLM quota on caller-supplied content,
+// and only the admin page uses it (security audit run-1).
+router.post(
+  '/api/analyze/semantic',
+  authenticateToken as any,
+  requireAdmin as any,
+  async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const { content, jobId, promptName = 'semantic_summary' } = req.body;
 
-    let analysisContent = content;
+      let analysisContent = content;
 
-    if (jobId) {
-      if (typeof jobId !== 'string' || !isValidUUID(jobId)) {
-        return res.status(400).json({ message: 'Invalid report ID format' });
-      }
-      const userContext = authReq.user
-        ? {
-            userId: authReq.user.id,
-            role: authReq.user.role,
-          }
-        : undefined;
+      if (jobId) {
+        if (typeof jobId !== 'string' || !isValidUUID(jobId)) {
+          return res.status(400).json({ message: 'Invalid report ID format' });
+        }
+        const userContext = authReq.user
+          ? {
+              userId: authReq.user.id,
+              role: authReq.user.role,
+            }
+          : undefined;
 
-      const report = await storage.getAnalysisReport(jobId, userContext);
-      if (!report) {
-        return res.status(404).json({ message: 'Analysis report not found' });
+        const report = await storage.getAnalysisReport(jobId, userContext);
+        if (!report) {
+          return res.status(404).json({ message: 'Analysis report not found' });
+        }
+        if (!report.extractedText) {
+          return res
+            .status(400)
+            .json({ message: 'No extracted content available for this analysis' });
+        }
+        analysisContent = report.extractedText;
+      } else if (!content) {
+        return res.status(400).json({
+          message: 'Either content or jobId is required for semantic analysis',
+        });
       }
-      if (!report.extractedText) {
-        return res
-          .status(400)
-          .json({ message: 'No extracted content available for this analysis' });
-      }
-      analysisContent = report.extractedText;
-    } else if (!content) {
-      return res.status(400).json({
-        message: 'Either content or jobId is required for semantic analysis',
+
+      const result = await aiService.performSemanticAnalysis(analysisContent, promptName);
+
+      res.json({
+        analysis: result,
+        promptUsed: promptName,
+        sourceType: jobId ? 'analyzed_url' : 'raw_content',
+        jobId: jobId || null,
+      });
+    } catch (error) {
+      console.error('Error performing semantic analysis:', error);
+      res.status(500).json({
+        message: 'Failed to perform semantic analysis',
       });
     }
-
-    const result = await aiService.performSemanticAnalysis(analysisContent, promptName);
-
-    res.json({
-      analysis: result,
-      promptUsed: promptName,
-      sourceType: jobId ? 'analyzed_url' : 'raw_content',
-      jobId: jobId || null,
-    });
-  } catch (error) {
-    console.error('Error performing semantic analysis:', error);
-    res.status(500).json({
-      message: 'Failed to perform semantic analysis',
-    });
-  }
-});
+  },
+);
 
 // SSE endpoint for real-time screenshot URL push
 router.get('/api/report/:jobId/events', optionalAuthenticateToken as any, async (req, res) => {
