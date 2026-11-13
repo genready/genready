@@ -6,6 +6,7 @@ import {
 } from '@shared/schemas/articles';
 import { db } from '../db';
 import { eq, sql, desc, and } from 'drizzle-orm';
+import { withSanitizedContent } from '../utils/articleHtml';
 
 export class ArticleRepository {
   async getArticles(params?: {
@@ -68,14 +69,14 @@ export class ArticleRepository {
   }
 
   async createArticle(article: InsertArticle): Promise<Article> {
-    const [created] = await db.insert(articles).values(article).returning();
+    const [created] = await db.insert(articles).values(withSanitizedContent(article)).returning();
     return created;
   }
 
   async updateArticle(id: string, updates: UpdateArticle): Promise<Article> {
     const [updated] = await db
       .update(articles)
-      .set({ ...updates, updatedAt: new Date() })
+      .set({ ...withSanitizedContent(updates), updatedAt: new Date() })
       .where(eq(articles.id, id))
       .returning();
     return updated;

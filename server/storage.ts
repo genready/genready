@@ -45,6 +45,7 @@ import { randomUUID } from 'crypto';
 import { deletedScanTombstoneFor, startOfUtcDay } from './services/scanTombstones';
 import { revokeAllApiKeysForUser } from './services/apiKeyService';
 import { revokeAllOAuthTokensForUser } from './services/oauth/tokens';
+import { withSanitizedContent } from './utils/articleHtml';
 
 // Helper function to convert snake_case keys to camelCase
 // This is needed because raw SQL queries return snake_case column names,
@@ -829,14 +830,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createArticle(article: InsertArticle): Promise<Article> {
-    const [created] = await db.insert(articles).values(article).returning();
+    const [created] = await db.insert(articles).values(withSanitizedContent(article)).returning();
     return created;
   }
 
   async updateArticle(id: string, updates: UpdateArticle): Promise<Article> {
     const [updated] = await db
       .update(articles)
-      .set({ ...updates, updatedAt: new Date() })
+      .set({ ...withSanitizedContent(updates), updatedAt: new Date() })
       .where(eq(articles.id, id))
       .returning();
     return updated;
