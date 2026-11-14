@@ -1,4 +1,5 @@
 import { reportListFilters, type ReportListFilterParams } from './repositories/reportListFilters';
+import { reportListOwnerCondition } from './repositories/reportOwnership';
 import {
   users,
   sessions,
@@ -40,7 +41,7 @@ import { appEvents } from '@shared/schemas/analytics';
 import { db, pool } from './db';
 import { appSettingsStore } from './services/appSettingsStore';
 import type { PoolClient } from '@neondatabase/serverless';
-import { eq, ne, sql, desc, or, and, isNull, isNotNull, lt, gte, type SQL } from 'drizzle-orm';
+import { eq, ne, sql, desc, and, isNull, isNotNull, lt, gte, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { deletedScanTombstoneFor, startOfUtcDay } from './services/scanTombstones';
 import { revokeAllApiKeysForUser } from './services/apiKeyService';
@@ -539,23 +540,7 @@ export class DatabaseStorage implements IStorage {
       return { reports: [], total: 0 };
     }
 
-    // Build the ownership condition
-    let ownerCondition;
-    if (userId && sessionId) {
-      // For authenticated users, get reports by userId OR sessionId (to include old session reports)
-      ownerCondition = or(
-        eq(analysisReports.userId, userId),
-        eq(analysisReports.sessionId, sessionId),
-      );
-    } else if (userId) {
-      ownerCondition = eq(analysisReports.userId, userId);
-    } else if (sessionId) {
-      // For unregistered users, only get reports with matching sessionId that don't have a userId
-      ownerCondition = and(
-        eq(analysisReports.sessionId, sessionId),
-        isNull(analysisReports.userId),
-      );
-    }
+    const ownerCondition = reportListOwnerCondition(userId, sessionId);
 
     // Apply history-retention cutoff when the plan restricts it (free = 30d),
     // then the caller's own filters (status, since, part of the URL).
