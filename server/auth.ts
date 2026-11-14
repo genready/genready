@@ -640,6 +640,11 @@ export function setupAuth(app: Express) {
       // Hash new password
       const hashedPassword = await bcrypt.hash(resetData.password, 10);
 
+      // Read the account state before the claim: the first set-password of a
+      // plugin account keeps its WordPress connection (Kris, 2026-11-14).
+      const accountBefore = await storage.getUser(resetToken.userId);
+      const firstPluginClaim = accountBefore ? isUnclaimed(accountBefore) : false;
+
       // The password and, for a plugin account, the claim in one update.
       const updated = await setPasswordAndClaim(resetToken.userId, hashedPassword);
       if (!updated) {
@@ -652,6 +657,14 @@ export function setupAuth(app: Express) {
 
       // Invalidate all existing sessions for this user
       await storage.deleteSessionsByUserId(resetToken.userId);
+
+      // A reset proves ownership of the email, so it also ends the API keys and
+      // OAuth connections that whoever held the account before could have left
+      // (security audit run-2), as the Google link does. The first claim of a
+      // plugin account is the exception: its plugin stays connected.
+      if (!firstPluginClaim) {
+        await storage.revokeApiCredentialsForUser(resetToken.userId);
+      }
 
       // Resetting proves ownership of the email: lift any login lockout on
       // this account so "Forgot password?" is the way back in.

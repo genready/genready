@@ -40,7 +40,7 @@ import { appEvents } from '@shared/schemas/analytics';
 import { db, pool } from './db';
 import { appSettingsStore } from './services/appSettingsStore';
 import type { PoolClient } from '@neondatabase/serverless';
-import { eq, sql, desc, or, and, isNull, isNotNull, lt, gte, type SQL } from 'drizzle-orm';
+import { eq, ne, sql, desc, or, and, isNull, isNotNull, lt, gte, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { deletedScanTombstoneFor, startOfUtcDay } from './services/scanTombstones';
 import { revokeAllApiKeysForUser } from './services/apiKeyService';
@@ -90,6 +90,8 @@ export interface IStorage {
   getSession(token: string): Promise<Session | undefined>;
   deleteSession(token: string): Promise<void>;
   deleteSessionsByUserId(userId: string): Promise<void>;
+  /** Deletes every session of the user except the one with `keepToken`. */
+  deleteOtherSessions(userId: string, keepToken: string): Promise<void>;
   /** Revokes every API key and OAuth (MCP) token of the user. */
   revokeApiCredentialsForUser(userId: string): Promise<void>;
   deleteExpiredSessions(): Promise<void>;
@@ -335,6 +337,12 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSessionsByUserId(userId: string): Promise<void> {
     await db.delete(sessions).where(eq(sessions.userId, userId));
+  }
+
+  async deleteOtherSessions(userId: string, keepToken: string): Promise<void> {
+    await db
+      .delete(sessions)
+      .where(and(eq(sessions.userId, userId), ne(sessions.token, keepToken)));
   }
 
   async revokeApiCredentialsForUser(userId: string): Promise<void> {

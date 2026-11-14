@@ -1,7 +1,55 @@
 import { randomUUID } from 'crypto';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
 
 const router = Router();
+
+// Anyone can send this form, and it mails an address nobody verified
+// (security audit run-2). So: a per-IP limit, bounded single-line fields, and
+// a confirmation that never repeats what the caller typed.
+
+/** Same rule as getClientIp: req.ip behind trust proxy, loopback is internal. */
+function supportClientKey(req: Request): string {
+  return (req.ip ?? '').replace(/^::ffff:/, '');
+}
+const isLoopback = (ip: string) => !ip || ip === '127.0.0.1' || ip === '::1';
+
+const supportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: supportClientKey,
+  skip: (req) => isLoopback(supportClientKey(req)),
+  validate: { ip: false, keyGeneratorIpFallback: false },
+  message: {
+    message: 'Too many support requests. Please try again later or email kris@genready.ai.',
+  },
+});
+
+const singleLine = (max: number, label: string) =>
+  z
+    .string({ required_error: 'All fields are required.' })
+    .trim()
+    .min(1, 'All fields are required.')
+    .max(max, `${label} is too long.`)
+    .refine((v) => !/[\r\n]/.test(v), `${label} must be on one line.`);
+
+const supportSchema = z.object({
+  name: singleLine(100, 'Name'),
+  email: z
+    .string({ required_error: 'All fields are required.' })
+    .trim()
+    .max(254, 'Please enter a valid email address.')
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please enter a valid email address.'),
+  subject: singleLine(200, 'Subject'),
+  message: z
+    .string({ required_error: 'All fields are required.' })
+    .trim()
+    .min(20, 'Message must be at least 20 characters.')
+    .max(5000, 'Message is too long (5000 characters at most).'),
+});
 
 const SUPPORT_EMAIL = 'kris@genready.ai';
 
@@ -40,21 +88,15 @@ async function sendEmail(resendApiKey: string, payload: ResendEmailPayload): Pro
 }
 
 // Support ticket
-router.post('/api/support', async (req, res) => {
+router.post('/api/support', supportLimiter, async (req, res) => {
   try {
-    const { name, email, subject, message } = req.body;
-
-    if (!name?.trim() || !email?.trim() || !subject?.trim() || !message?.trim()) {
-      return res.status(400).json({ message: 'All fields are required.' });
+    const parsed = supportSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({ message: parsed.error.errors[0]?.message ?? 'All fields are required.' });
     }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ message: 'Please enter a valid email address.' });
-    }
-
-    if (message.trim().length < 20) {
-      return res.status(400).json({ message: 'Message must be at least 20 characters.' });
-    }
+    const { name, email, subject, message } = parsed.data;
 
     const resendApiKey = process.env.RESEND_API_KEY;
     const fromEmail = process.env.MAIL_FROM || 'no-reply@genready.ai';
@@ -95,17 +137,15 @@ router.post('/api/support', async (req, res) => {
       </div>
     `;
 
+    // Fixed text only: this goes to an address nobody verified, so it must not
+    // carry the caller's name, subject or message (security audit run-2).
+    const confirmationSubject = 'We received your GenReady support request';
     const confirmationHtml = `
       <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
         <h2 style="margin-bottom: 4px; color: #1e40af;">We got your message</h2>
-        <p style="margin: 0 0 20px; color: #6b7280; font-size: 14px;">Thanks for reaching out to GenReady support, ${safeName}. We'll get back to you shortly.</p>
-        <div style="padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px;">
-          <p style="margin: 0 0 8px; font-weight: 600; font-size: 14px;">Subject</p>
-          <p style="margin: 0 0 16px; font-size: 14px;">${safeSubject}</p>
-          <p style="margin: 0 0 8px; font-weight: 600; font-size: 14px;">Your message</p>
-          <p style="margin: 0; white-space: pre-wrap; font-size: 14px;">${safeMessage}</p>
-        </div>
-        <p style="margin-top: 20px; font-size: 12px; color: #9ca3af;">Reply directly to this email to add more details — it'll go straight to our support inbox and stay attached to this conversation.</p>
+        <p style="margin: 0 0 20px; color: #6b7280; font-size: 14px;">Thanks for contacting GenReady support. We will reply to this address soon.</p>
+        <p style="margin-top: 20px; font-size: 12px; color: #9ca3af;">Reply directly to this email to add more details. Your reply goes to our support inbox and stays attached to this conversation.</p>
+        <p style="margin-top: 12px; font-size: 12px; color: #9ca3af;">If you did not contact GenReady support, you can ignore this email.</p>
       </div>
     `;
 
@@ -123,9 +163,9 @@ router.post('/api/support', async (req, res) => {
       from: fromEmail,
       to: [email],
       reply_to: SUPPORT_EMAIL,
-      subject: emailSubject,
+      subject: confirmationSubject,
       html: confirmationHtml,
-      text: `Hi ${name},\n\nWe got your message and will get back to you shortly.\n\nSubject: ${subject}\n\nYour message:\n${message}\n\nReply to this email to add more details.`,
+      text: 'Thanks for contacting GenReady support. We will reply to this address soon.\n\nReply to this email to add more details.\n\nIf you did not contact GenReady support, you can ignore this email.',
       headers: threadHeaders,
     });
 
