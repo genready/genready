@@ -330,6 +330,8 @@ function makeFetchResponse(html: string, status = 200) {
     statusText: status === 200 ? 'OK' : 'Error',
     text: vi.fn().mockResolvedValue(html),
     json: vi.fn().mockResolvedValue({}),
+    // The worker reads the page stream with a byte cap (readBoundedBody).
+    body: new Response(html).body,
     headers: new Map([['content-type', 'text/html']]),
   };
 }

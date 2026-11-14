@@ -1,9 +1,12 @@
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
+import { readBoundedBody } from '../../utils/boundedBody';
+import { PAGE_TEXT_MAX_BYTES } from '../siteAnalysis/fetchPageText';
 import type { LlmsTxtCoverageResult } from '@shared/siteChecks';
 import { parseLlmsTxt, evaluateConformance } from './llmsTxtParser';
 import { detectLlmsTxtDiscovery } from './llmsTxtDiscovery';
 
 const FETCH_TIMEOUT_MS = 6000;
+const LLMS_TXT_MAX_BYTES = 1024 * 1024;
 const LIST_CAP = 20;
 
 /**
@@ -39,12 +42,20 @@ export interface LlmsTxtCoverageInput {
 
 async function defaultFetchText(url: string): Promise<string | null> {
   try {
+    const deadline = Date.now() + FETCH_TIMEOUT_MS;
     const resp = await fetchWithTimeout(url, {}, FETCH_TIMEOUT_MS);
-    if (!resp.ok) return null;
+    if (!resp.ok) {
+      void resp.body?.cancel().catch(() => undefined);
+      return null;
+    }
     const contentType = resp.headers.get('content-type') ?? '';
     // SPA catch-all defense: an HTML 200 for llms.txt is not an llms.txt.
-    if (contentType.includes('text/html')) return null;
-    return await resp.text();
+    if (contentType.includes('text/html')) {
+      void resp.body?.cancel().catch(() => undefined);
+      return null;
+    }
+    // Bounded: the fetch timer stops at the headers (security audit run-2).
+    return (await readBoundedBody(resp, LLMS_TXT_MAX_BYTES, deadline)).body;
   } catch {
     return null;
   }
@@ -59,6 +70,8 @@ async function defaultCheckUrl(url: string): Promise<boolean> {
   const resp = await fetchWithTimeout(url, { method: 'HEAD' }, FETCH_TIMEOUT_MS);
   if (resp.status === 405 || resp.status === 501) {
     const viaGet = await fetchWithTimeout(url, {}, FETCH_TIMEOUT_MS);
+    // Only the status matters; release the socket instead of leaving the body open.
+    void viaGet.body?.cancel().catch(() => undefined);
     return viaGet.ok;
   }
   return resp.ok;
@@ -66,13 +79,19 @@ async function defaultCheckUrl(url: string): Promise<boolean> {
 
 async function defaultFetchPage(url: string): Promise<FetchedResource | null> {
   try {
+    const deadline = Date.now() + FETCH_TIMEOUT_MS;
     const resp = await fetchWithTimeout(url, {}, FETCH_TIMEOUT_MS);
-    if (!resp.ok) return null;
+    if (!resp.ok) {
+      void resp.body?.cancel().catch(() => undefined);
+      return null;
+    }
     const headers: Record<string, string> = {};
     resp.headers.forEach((value, key) => {
       headers[key.toLowerCase()] = value;
     });
-    return { text: await resp.text(), headers };
+    // Bounded: the fetch timer stops at the headers (security audit run-2).
+    const { body } = await readBoundedBody(resp, PAGE_TEXT_MAX_BYTES, deadline);
+    return { text: body, headers };
   } catch {
     return null;
   }

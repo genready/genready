@@ -14,6 +14,7 @@
  * codes.
  */
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
+import { readBoundedBody } from '../../utils/boundedBody';
 import { loopbackClientsAllowed } from './wordpressClient';
 
 export interface ClientMetadata {
@@ -166,6 +167,8 @@ export async function fetchClientMetadata(
     return { ok: true, metadata: cached.metadata };
   }
 
+  // One budget for headers and body together.
+  const deadline = Date.now() + FETCH_TIMEOUT_MS;
   let response: Response;
   try {
     // The SSRF guard refuses loopback by design, so a local development
@@ -187,12 +190,22 @@ export async function fetchClientMetadata(
   }
 
   if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
     return { ok: false, reason: `the client_id URL returned ${response.status}` };
   }
 
-  const body = await response.text().catch(() => '');
-  if (body.length > MAX_DOCUMENT_BYTES) {
-    return { ok: false, reason: 'the client metadata document is too large' };
+  // Stop reading at the cap and at the deadline. This route is reachable
+  // without login, and fetchWithTimeout's timer stops at the headers, so a
+  // slow or gzip-bombed document used to be read in full (security audit run-2).
+  let body: string;
+  try {
+    const read = await readBoundedBody(response, MAX_DOCUMENT_BYTES, deadline);
+    if (read.truncated) {
+      return { ok: false, reason: 'the client metadata document is too large' };
+    }
+    body = read.body;
+  } catch {
+    return { ok: false, reason: 'the client_id URL could not be fetched' };
   }
 
   let parsed: unknown;

@@ -32,6 +32,8 @@ export const MAX_RESOURCE_BYTES = 15 * 1024 * 1024;
 export const MAX_RENDER_BYTES = 60 * 1024 * 1024;
 /** Chromium stops at 20. */
 export const MAX_REDIRECT_HOPS = 10;
+/** Upstream fetches one render may have open at the same time. */
+export const MAX_PARALLEL_FETCHES = 6;
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -157,20 +159,27 @@ export function createBrowserFetchGuard(opts: {
     if (REDIRECT_STATUSES.has(response.status) && location) {
       void response.body?.cancel().catch(() => undefined);
     } else {
+      // Reserve the room before reading and give back what was not used.
+      // Charging only after the read let parallel requests each see the full
+      // budget (security audit run-2).
       const room = Math.max(0, Math.min(MAX_RESOURCE_BYTES, MAX_RENDER_BYTES - renderBytes));
+      renderBytes += room;
+      let used = 0;
       try {
         const read = await readBoundedBytes(response, room, Date.now() + timeoutMs);
         if (read.truncated)
           return { ok: false, blocked: false, reason: `response too large: ${url}` };
         body = read.bytes;
+        used = body.byteLength;
       } catch (error) {
         return {
           ok: false,
           blocked: false,
           reason: error instanceof Error ? error.message : 'read failed',
         };
+      } finally {
+        renderBytes -= room - used;
       }
-      renderBytes += body.byteLength;
     }
 
     const headers: Record<string, string> = {};
@@ -263,6 +272,24 @@ export function createBrowserFetchGuard(opts: {
     return { ok: true, url: result.hop.url };
   }
 
+  // At most MAX_PARALLEL_FETCHES upstream fetches per render; the rest wait.
+  // A page that fires hundreds of requests at once cannot hold that many
+  // sockets and buffers in this process (security audit run-2).
+  let activeFetches = 0;
+  const waiting: Array<() => void> = [];
+  async function withFetchSlot<T>(work: () => Promise<T>): Promise<T> {
+    if (activeFetches >= MAX_PARALLEL_FETCHES) {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    }
+    activeFetches++;
+    try {
+      return await work();
+    } finally {
+      activeFetches--;
+      waiting.shift()?.();
+    }
+  }
+
   async function handleRoute(route: Route): Promise<void> {
     const request = route.request();
     // Video and audio can be huge and add nothing to the page text.
@@ -285,9 +312,11 @@ export function createBrowserFetchGuard(opts: {
         headers,
         body: request.postDataBuffer() ?? undefined,
       };
-      const result = isNavigation
-        ? await followRedirects(request.url(), init)
-        : await fetchHop(request.url(), init, 'initial');
+      const result = await withFetchSlot(() =>
+        isNavigation
+          ? followRedirects(request.url(), init)
+          : fetchHop(request.url(), init, 'initial'),
+      );
       if (!result.ok) return await route.abort(result.blocked ? 'blockedbyclient' : 'failed');
       return await route.fulfill(toFulfill(result.hop));
     } catch {

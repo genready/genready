@@ -3,6 +3,8 @@ import { XMLParser } from 'fast-xml-parser';
 import { extractableContentDeduction } from '@shared/extractableContent';
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { readBoundedBody } from '../utils/boundedBody';
+import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
@@ -142,7 +144,12 @@ export async function analyzeCrawlability(
         );
 
         if (response.ok) {
-          htmlContent = await response.text();
+          // Bounded: the fetch timer stops at the headers (security audit run-2).
+          ({ body: htmlContent } = await readBoundedBody(
+            response,
+            PAGE_TEXT_MAX_BYTES,
+            Date.now() + 15_000,
+          ));
         }
       } catch (error) {
         console.warn('Failed to fetch HTML content:', error);
@@ -381,6 +388,8 @@ function checkHttps(url: URL): AnalysisResult {
  */
 /** Fetch budget for /llms.txt, matching the other host-level resources. */
 const LLMS_TXT_TIMEOUT_MS = 8000;
+// Real llms.txt files are a few KB to a few hundred KB.
+const LLMS_TXT_MAX_BYTES = 1024 * 1024;
 
 const GENERIC_CRAWLER_UA = 'genready-generic-crawler'; // no own group → resolves to the `*` group
 
@@ -563,7 +572,13 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
         return absent;
       }
 
-      const rawContent = await response.text();
+      // Bounded in bytes and time, and so is the copy kept in hostCache: a site
+      // could serve a small gzip that expands to gigabytes (security audit run-2).
+      const { body: rawContent } = await readBoundedBody(
+        response,
+        LLMS_TXT_MAX_BYTES,
+        Date.now() + LLMS_TXT_TIMEOUT_MS,
+      );
 
       // Catches a wrong or missing content-type header.
       if (looksLikeHtml(rawContent)) {

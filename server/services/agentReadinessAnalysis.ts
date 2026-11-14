@@ -5,12 +5,15 @@
  */
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { readBoundedBody } from '../utils/boundedBody';
 import { hostCache } from '../utils/hostCache';
 import { detectMarkdownForAgents } from './agentChecks/markdownForAgents';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { analyzeAiUsagePreferences, compactForStorage } from './siteChecks/aiUsagePreferences';
 
 const PROBE_TIMEOUT_MS = 3000;
+// Agent cards and NLWeb answers are small JSON documents.
+const PROBE_MAX_BYTES = 256 * 1024;
 const USER_AGENT =
   'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)';
 
@@ -88,7 +91,13 @@ async function probeWellKnownJson(
       hostCache.set(base.hostname, cacheKey, null, 'not_found');
       return { kind: 'invalid' };
     }
-    const body = await response.text();
+    // Bounded in bytes and time; the copy goes into hostCache (security audit run-2).
+    const read = await readBoundedBody(response, PROBE_MAX_BYTES, Date.now() + PROBE_TIMEOUT_MS);
+    if (read.truncated) {
+      hostCache.set(base.hostname, cacheKey, null, 'not_found');
+      return { kind: 'invalid' };
+    }
+    const body = read.body;
     let parsed: any;
     try {
       parsed = JSON.parse(body);
@@ -386,7 +395,9 @@ async function detectNlweb(base: URL): Promise<AgentDetectorResult> {
     if (!response.ok) return notDetected();
     const contentType = (response.headers.get('content-type') || '').toLowerCase();
     if (contentType.includes('html')) return notDetected();
-    const body = await response.text();
+    const read = await readBoundedBody(response, PROBE_MAX_BYTES, Date.now() + PROBE_TIMEOUT_MS);
+    if (read.truncated) return notDetected();
+    const body = read.body;
     let parsed: any;
     try {
       parsed = JSON.parse(body);
