@@ -26,6 +26,8 @@ function res(status: number, body: string, contentType: string): Response {
     status,
     headers: new Headers({ 'content-type': contentType }),
     text: async () => body,
+    // The detectors read the stream with a byte cap (readBoundedBody).
+    body: new Response(body).body,
   } as unknown as Response;
 }
 const json = (obj: unknown) => res(200, JSON.stringify(obj), 'application/json');

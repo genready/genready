@@ -4,6 +4,7 @@ import { apiWebhooks, webhookDeliveries } from '@shared/schemas/webhooks';
 import { apiKeys } from '@shared/schemas/api';
 import { eq, and, desc, sql, isNull } from 'drizzle-orm';
 import { validateURL } from '../utils/urlSecurity';
+import { readBoundedBody } from '../utils/boundedBody';
 import { workerLogger } from '../utils/logger';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
 import { claimDueDeliveries } from './webhookRetryQueue';
@@ -184,6 +185,29 @@ function addJitter(baseMs: number): number {
  * Attempt a single HTTP delivery to the webhook endpoint.
  * Returns result without any retry scheduling — caller decides what to do.
  */
+/** Delivery budget for the whole exchange: connect, headers and body. */
+const WEBHOOK_TIMEOUT_MS = 10_000;
+/** Only the first 1000 characters are stored; read a little more, never all. */
+const WEBHOOK_REPLY_MAX_BYTES = 4096;
+
+/**
+ * Read a short prefix of the receiver's reply. The receiver is a URL the user
+ * chose, so its body can be huge, gzip-expanded or never-ending: the read is
+ * capped and must finish inside the delivery budget (security audit run-2).
+ */
+async function readReceiverReply(response: Response, startTime: number): Promise<string | null> {
+  try {
+    const { body } = await readBoundedBody(
+      response,
+      WEBHOOK_REPLY_MAX_BYTES,
+      startTime + WEBHOOK_TIMEOUT_MS,
+    );
+    return body.slice(0, 1000);
+  } catch {
+    return null; // body read failed or timed out: not critical
+  }
+}
+
 async function attemptDelivery(
   webhook: typeof apiWebhooks.$inferSelect,
   event: string,
@@ -217,7 +241,7 @@ async function attemptDelivery(
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
 
     const response = await fetch(webhook.url, {
       method: 'POST',
@@ -236,13 +260,7 @@ async function attemptDelivery(
 
     clearTimeout(timeoutId);
     statusCode = response.status;
-
-    try {
-      const body = await response.text();
-      responseBody = body.slice(0, 1000);
-    } catch {
-      // response body read failed — not critical
-    }
+    responseBody = await readReceiverReply(response, startTime);
   } catch (err) {
     responseBody = err instanceof Error ? err.message.slice(0, 1000) : 'Unknown error';
   }
@@ -465,7 +483,15 @@ async function processRetryQueue(): Promise<void> {
  */
 export function startRetryProcessor(): void {
   if (retryInterval) return; // already running
-  retryInterval = setInterval(processRetryQueue, 30_000);
+  // One run at a time: a slow receiver must not let runs pile up every 30 s.
+  let running = false;
+  retryInterval = setInterval(() => {
+    if (running) return;
+    running = true;
+    processRetryQueue().finally(() => {
+      running = false;
+    });
+  }, 30_000);
   retryInterval.unref(); // don't keep the process alive just for retries
   workerLogger.info('Webhook retry processor started (30s interval)');
 }
@@ -712,7 +738,7 @@ export async function sendTestWebhook(
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
 
     const response = await fetch(webhook.url, {
       method: 'POST',
@@ -731,13 +757,7 @@ export async function sendTestWebhook(
 
     clearTimeout(timeoutId);
     statusCode = response.status;
-
-    try {
-      const body = await response.text();
-      responseBody = body.slice(0, 1000);
-    } catch {
-      // ignore
-    }
+    responseBody = await readReceiverReply(response, startTime);
   } catch (err) {
     responseBody = err instanceof Error ? err.message.slice(0, 1000) : 'Unknown error';
   }

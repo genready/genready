@@ -9,6 +9,8 @@ import { performDeterministicAnalysis } from '../services/analysisService';
 import * as cheerio from 'cheerio';
 import { aiService } from '../services/ai';
 import { fetchWithTimeout, fetchWithTiming, UnsafeRedirectError } from '../utils/fetchWithTimeout';
+import { readBoundedBody } from '../utils/boundedBody';
+import { PAGE_TEXT_MAX_BYTES } from '../services/siteAnalysis/fetchPageText';
 import fs from 'fs/promises';
 import path from 'path';
 import { calculateTotalAIReadinessScore, calculateDetailedContentScore } from '@shared/scoring';
@@ -496,6 +498,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     });
     workerLogger.info('Fetching HTML content once for all processing...');
     const startFetch = Date.now();
+    // The timer in fetchWithTiming stops at the headers; the body gets its own
+    // byte cap and deadline (security audit run-2).
+    const bodyDeadline = startFetch + 30_000;
     const { response, timing } = await fetchWithTiming(
       report.url,
       {
@@ -511,7 +516,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     // fresh TLS handshake per hop and every redirect it was following — one
     // http-to-https hop was enough to turn a 36ms page into a 204ms reading.
     const ttfbMs = timing.serverResponseMs;
-    const staticHtml = await response.text();
+    const { body: staticHtml } = await readBoundedBody(response, PAGE_TEXT_MAX_BYTES, bodyDeadline);
     const fetchDuration = Date.now() - startFetch;
     stages['Fetch HTML'] = fetchDuration;
     stages['Server Response'] = ttfbMs;

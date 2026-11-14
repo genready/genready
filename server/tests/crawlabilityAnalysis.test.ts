@@ -361,6 +361,8 @@ function llmsTxt(body: string) {
     ok: true,
     status: 200,
     text: async () => body,
+    // llms.txt is read from the stream with a byte cap (readBoundedBody).
+    body: new Response(body).body,
     headers: new Headers({ 'content-type': 'text/markdown' }),
   };
 }

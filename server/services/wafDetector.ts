@@ -1,4 +1,6 @@
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { readBoundedBody } from '../utils/boundedBody';
+import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
 
 export interface WafDetectionResult {
@@ -134,7 +136,14 @@ export async function detectWafBlocking(
 
       // Check for a challenge page served in place of the content.
       if (statusCode === 200) {
-        const bodyText = await response.text();
+        // Bounded in bytes and time (security audit run-2: the fetch timer
+        // stops at the headers). The cap equals the normal-page cap, so the
+        // length comparisons in isBotChallengePage keep their meaning.
+        const { body: bodyText } = await readBoundedBody(
+          response,
+          PAGE_TEXT_MAX_BYTES,
+          Date.now() + 5000,
+        ).catch(() => ({ body: '' }));
         if (isBotChallengePage(bodyText, baseline.normalHtmlLength)) {
           blockedUserAgents.push(bot.name);
           worstResponseCode = 403; // Treat as blocked

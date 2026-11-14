@@ -25,7 +25,17 @@ const mocked = vi.mocked(fetchWithTimeout);
 const REAL_PAGE = `<html><head><title>Contact us</title></head><body>${'<p>Get in touch with our team about anything at all.</p>'.repeat(60)}</body></html>`;
 
 const reply = (status: number, body: string) =>
-  ({ status, ok: status < 400, text: async () => body, headers: new Headers() }) as any;
+  ({
+    status,
+    ok: status < 400,
+    text: async () => body,
+    // The probe body is read from the stream with a byte cap (readBoundedBody).
+    // One reply object serves several bot requests, so give each a fresh stream.
+    get body() {
+      return new Response(body).body;
+    },
+    headers: new Headers(),
+  }) as any;
 
 beforeEach(() => {
   vi.clearAllMocks();

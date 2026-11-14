@@ -13,6 +13,8 @@ import { analyzeAgentReadiness, AgentReadinessReport } from './agentReadinessAna
 import { AuthorityScores } from './authorityService';
 import { extractReadableContent, cleanTextContent } from '../workers/analysisWorker';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { readBoundedBody } from '../utils/boundedBody';
+import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 
@@ -134,7 +136,8 @@ export async function performDeterministicAnalysis(
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
 
-      html = await response.text();
+      // Bounded: the fetch timer stops at the headers (security audit run-2).
+      ({ body: html } = await readBoundedBody(response, PAGE_TEXT_MAX_BYTES, Date.now() + 20_000));
     }
 
     const $ = cheerio.load(html);

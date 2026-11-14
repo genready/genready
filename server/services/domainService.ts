@@ -1,5 +1,6 @@
 import { randomBytes } from 'crypto';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { readBoundedBody } from '../utils/boundedBody';
 import { resolveTxtAuthoritative } from './authoritativeTxt';
 import { db } from '../db';
 import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/schemas/domains';
@@ -173,10 +174,24 @@ export async function verifyFile(
   return (await checkFile(hostname, token, fetcher)).ok;
 }
 
+// A verification tag sits in the <head> and the verification file is a few
+// bytes, so a short prefix is enough. The cap and the deadline cover the body,
+// which fetchWithTimeout's timer does not (security audit run-2).
+const VERIFY_MAX_BYTES = 512 * 1024;
+const VERIFY_TIMEOUT_MS = 8000;
+
 async function defaultTextFetcher(url: string): Promise<string> {
-  const resp = await fetchWithTimeout(url, { headers: { 'Cache-Control': 'no-cache' } }, 8000);
-  if (!resp.ok) throw new Error(`fetch failed: ${resp.status}`);
-  return await resp.text();
+  const deadline = Date.now() + VERIFY_TIMEOUT_MS;
+  const resp = await fetchWithTimeout(
+    url,
+    { headers: { 'Cache-Control': 'no-cache' } },
+    VERIFY_TIMEOUT_MS,
+  );
+  if (!resp.ok) {
+    void resp.body?.cancel().catch(() => undefined);
+    throw new Error(`fetch failed: ${resp.status}`);
+  }
+  return (await readBoundedBody(resp, VERIFY_MAX_BYTES, deadline)).body;
 }
 
 function escapeRegex(s: string): string {
