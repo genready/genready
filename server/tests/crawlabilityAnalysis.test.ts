@@ -46,7 +46,11 @@ vi.mock('../services/schemaService', () => ({
 
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
-import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
+import {
+  analyzeCrawlability,
+  recalculateCrawlabilityWithJsGap,
+} from '../services/crawlabilityAnalysis';
+import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
 
 const mockedFetchRobotsTxt = vi.mocked(fetchRobotsTxt);
 const mockedFetchSitemap = vi.mocked(fetchSitemap);
@@ -851,5 +855,27 @@ describe('a declared sitemap that does not load', () => {
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
 
     expect(report.sitemapAnalysis.declared).toBe(false);
+  });
+});
+
+describe('scoring version', () => {
+  beforeEach(() => setupDefaultMocks());
+
+  it('stamps a report with the scoring version it was scored under', async () => {
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.scoringVersion).toBe(CRAWLABILITY_SCORING_VERSION);
+  });
+
+  it('keeps the version when the score is recalculated for the JS gap', async () => {
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(recalculateCrawlabilityWithJsGap(report, 80).scoringVersion).toBe(
+      CRAWLABILITY_SCORING_VERSION,
+    );
+  });
+
+  it('stamps the report it returns when the analysis itself fails', async () => {
+    const report = await analyzeCrawlability('not a url', MINIMAL_HTML);
+    expect(report.summary).toMatch(/could not be completed/);
+    expect(report.scoringVersion).toBe(CRAWLABILITY_SCORING_VERSION);
   });
 });
