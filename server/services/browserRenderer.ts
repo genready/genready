@@ -107,6 +107,12 @@ let browserStarting: Promise<any> | null = null;
 const MAX_PAGES = parseInt(process.env.PLAYWRIGHT_MAX_PAGES || '2', 10);
 const PAGE_LIMIT = parseInt(process.env.PLAYWRIGHT_PAGE_LIMIT || '100', 10);
 const GOTO_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_TIMEOUT_MS || '30000', 10);
+/**
+ * After the page has loaded, how long to wait for the network to go quiet.
+ * Chat widgets, live analytics and polling never go quiet, so this wait is
+ * short and its expiry is not an error: the page is read as it is.
+ */
+const NETWORK_IDLE_WAIT_MS = parseInt(process.env.PLAYWRIGHT_NETWORK_IDLE_WAIT_MS || '5000', 10);
 const RENDER_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_RENDER_TIMEOUT_MS || '45000', 10);
 const ACQUIRE_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_ACQUIRE_TIMEOUT_MS || '15000', 10);
 
@@ -320,10 +326,21 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
         };
       }
 
+      // Two waits: the full timeout for the page to load, then a short one for
+      // late requests to settle. A page that never goes quiet keeps what it
+      // loaded instead of failing the whole render.
       const gotoResponse = await page.goto(start.url, {
-        waitUntil: 'networkidle',
+        waitUntil: 'load',
         timeout: GOTO_TIMEOUT_MS,
       });
+      try {
+        await page.waitForLoadState('networkidle', { timeout: NETWORK_IDLE_WAIT_MS });
+      } catch (e: any) {
+        if (!String(e?.message ?? '').includes('Timeout')) throw e;
+        console.log(
+          `[browserRenderer] Network still busy after ${NETWORK_IDLE_WAIT_MS}ms for ${url} — reading the page as loaded`,
+        );
+      }
 
       // --- Scroll + DOM stabilization (max 10s) ---
       const scrollStart = Date.now();
