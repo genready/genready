@@ -163,6 +163,12 @@ export async function getBrowser(): Promise<any> {
       const { chromium } = await import('playwright-chromium');
       browserInstance = await chromium.launch({
         headless: true,
+        // Playwright's own signal handlers close the browser and exit the
+        // process with code 130 at once. The app decides when to exit: it
+        // waits for running scans first (gracefulShutdown in server/index.ts).
+        handleSIGINT: false,
+        handleSIGTERM: false,
+        handleSIGHUP: false,
         args: [
           '--no-sandbox',
           '--disable-setuid-sandbox',
@@ -542,11 +548,19 @@ export function getBrowserRendererStatus() {
   };
 }
 
-// Graceful shutdown
-process.on('SIGTERM', async () => {
-  if (browserInstance) {
-    try {
-      await browserInstance.close();
-    } catch {}
+/**
+ * Close the browser. The app calls this at the end of its shutdown, after the
+ * running scans are done: closing it on the signal itself failed every scan
+ * that was still in a render.
+ */
+export async function closeBrowser(): Promise<void> {
+  const old = browserInstance;
+  browserInstance = null;
+  pageCount = 0;
+  if (!old) return;
+  try {
+    await withTimeout(old.close(), 5000, 'browser.close');
+  } catch {
+    // A browser that will not close goes with the process.
   }
-});
+}

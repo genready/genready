@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'module';
 import path from 'path';
+import { readFileSync } from 'fs';
 
 // server/ssr/routes.ts imports the storage layer, which imports ../db and
 // throws without DATABASE_URL. Only the route patterns are needed here.
@@ -69,6 +70,20 @@ describe('ecosystem.config.cjs', () => {
   // deliberately on 2026-08-25; the earlier assertion pinning it to 'off'
   // was removed then, having served its purpose, exactly as SSR_ROUTES has
   // no pinned-value test now that it runs enabled.
+  it('gives running scans time to finish before PM2 kills the process', () => {
+    const app = config.apps.find((a: { name: string }) => a.name === 'genready');
+    const index = readFileSync(path.resolve(process.cwd(), 'server/index.ts'), 'utf8');
+    const jobWaitMs = Number(/waitForJobCompletion\((\d+)\)/.exec(index)?.[1]);
+    expect(jobWaitMs).toBeGreaterThan(0);
+    // The wait for scans, plus room to close the browser and the database pool.
+    expect(app.kill_timeout).toBeGreaterThanOrEqual(jobWaitMs + 5000);
+  });
+
+  it('signals only the app on stop, so the browser lives until the scans are done', () => {
+    const app = config.apps.find((a: { name: string }) => a.name === 'genready');
+    expect(app.treekill).toBe(false);
+  });
+
   it('only allows documented SECTION_ANALYSIS values', () => {
     const value = genready.env.SECTION_ANALYSIS;
     expect(['on', 'off']).toContain(value);
