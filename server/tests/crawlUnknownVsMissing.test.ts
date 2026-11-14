@@ -204,3 +204,41 @@ describe('an unverified check sits between present and absent', () => {
     );
   });
 });
+
+describe('a server error is not a missing file', () => {
+  const status = (code: number) => ({ ok: false, status: code, headers: new Headers() }) as never;
+
+  it('reports a robots.txt that answers 503 as unavailable, with the status', async () => {
+    mockFetch.mockResolvedValue(status(503));
+    const r = await fetchRobotsTxt('example.com', 'https://example.com');
+    expect(r.status).toBe('error');
+    expect(r.httpStatus).toBe(503);
+  });
+
+  it('tries a 503 a second time before it gives up', async () => {
+    mockFetch
+      .mockResolvedValueOnce(status(503))
+      .mockResolvedValueOnce(ok('User-agent: *\nAllow: /'));
+    const r = await fetchRobotsTxt('example.com', 'https://example.com');
+    expect(r.status).toBe('success');
+  });
+
+  it('reads a 429 the same way: the server did not answer the question', async () => {
+    mockFetch.mockResolvedValue(status(429));
+    const r = await fetchRobotsTxt('example.com', 'https://example.com');
+    expect(r.status).toBe('error');
+    expect(r.httpStatus).toBe(429);
+  });
+
+  it('does not cache a server error as the answer for the host', async () => {
+    mockFetch.mockResolvedValue(status(503));
+    await fetchRobotsTxt('example.com', 'https://example.com');
+    expect(mockCache.set).not.toHaveBeenCalled();
+  });
+
+  it('still reads a 403 as no usable file, which crawlers treat as allow-all', async () => {
+    mockFetch.mockResolvedValue(status(403));
+    const r = await fetchRobotsTxt('example.com', 'https://example.com');
+    expect(r.status).toBe('not_found');
+  });
+});

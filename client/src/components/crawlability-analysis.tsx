@@ -3,7 +3,7 @@ import { CircularProgress } from '@/components/ui/circular-progress';
 import { CollapsibleMetric, SortedMetrics } from '@/components/ui/collapsible-metric';
 import { AlertTriangle, Code, Monitor, EyeOff, FileText, type LucideIcon } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
-import { AI_BOTS } from '@shared/siteChecks';
+import { aiAgentsChecked } from '@shared/siteChecks';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
   type ExtractableContent,
@@ -25,6 +25,8 @@ interface LLMTxtAnalysisResult extends AnalysisResult {
 interface RobotsAnalysisResult extends AnalysisResult {
   isAccessible: boolean;
   blockedGenerativeAgents: string[];
+  /** Training crawlers that are blocked. Present on reports scored on search and assistant bots only. */
+  blockedTrainingAgents?: string[];
   robotsUrl: string;
 }
 
@@ -600,7 +602,7 @@ export function CrawlabilityAnalysis({
               name="AI Access Rules"
               rawValue={
                 report.robotsAnalysis.blockedGenerativeAgents.length > 0
-                  ? `${report.robotsAnalysis.blockedGenerativeAgents.length} of ${AI_BOTS.length} blocked`
+                  ? `${report.robotsAnalysis.blockedGenerativeAgents.length} of ${aiAgentsChecked(report.robotsAnalysis)} blocked`
                   : 'All allowed'
               }
             >

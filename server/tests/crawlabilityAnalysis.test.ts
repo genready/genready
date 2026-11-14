@@ -51,6 +51,7 @@ import {
   recalculateCrawlabilityWithJsGap,
 } from '../services/crawlabilityAnalysis';
 import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
+import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
 
 const mockedFetchRobotsTxt = vi.mocked(fetchRobotsTxt);
 const mockedFetchSitemap = vi.mocked(fetchSitemap);
@@ -61,7 +62,11 @@ const mockedFetchWithTimeout = vi.mocked(fetchWithTimeout);
 /** Set up default mocks for a clean analysis run */
 function setupDefaultMocks(
   overrides: {
-    robotsTxt?: { content: string | null; status: 'success' | 'not_found' | 'error' };
+    robotsTxt?: {
+      content: string | null;
+      status: 'success' | 'not_found' | 'error';
+      httpStatus?: number;
+    };
     sitemapContent?: { content: string | null; status: 'success' | 'not_found' | 'error' };
     llmTxtResponse?: { ok: boolean; status: number; text: () => Promise<string>; headers: Headers };
   } = {},
@@ -159,12 +164,12 @@ describe('robots.txt Analysis', () => {
     expect(report.robotsAnalysis.blockedGenerativeAgents.length).toBeGreaterThan(0);
   });
 
-  it('should warn when specific AI agents are blocked (Google-Extended)', async () => {
-    const robotsTxt = `User-agent: Google-Extended\nDisallow: /\n\nUser-agent: *\nAllow: /\n`;
+  it('should warn when specific AI agents are blocked (PerplexityBot)', async () => {
+    const robotsTxt = `User-agent: PerplexityBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n`;
     setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
     expect(report.robotsAnalysis.status).toBe('Warn');
-    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('Google-Extended');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('PerplexityBot');
   });
 
   it('should warn when multiple AI agents are blocked', async () => {
@@ -184,9 +189,9 @@ describe('robots.txt Analysis', () => {
     setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
     expect(report.robotsAnalysis.status).toBe('Warn');
-    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('Google-Extended');
+    expect(report.robotsAnalysis.blockedTrainingAgents).toContain('Google-Extended');
     expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('ChatGPT-User');
-    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('anthropic-ai');
+    expect(report.robotsAnalysis.blockedTrainingAgents).toContain('anthropic-ai');
   });
 
   it('should not flag agents that have Allow directives only', async () => {
@@ -263,20 +268,20 @@ describe('robots.txt Analysis', () => {
 // ─── AI-access evaluator fixes (C1 / C2 / C5) ────────────────────────────────
 
 describe('AI-access evaluator (RFC 9309)', () => {
-  it('C1: flags GPTBot when it is blocked (previously missed)', async () => {
-    const robotsTxt = `User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n`;
+  it('C1: flags OAI-SearchBot when it is blocked (previously missed)', async () => {
+    const robotsTxt = `User-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n`;
     setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
     expect(report.robotsAnalysis.status).toBe('Warn');
-    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('GPTBot');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toContain('OAI-SearchBot');
   });
 
-  it('C2: does NOT fatally gate when * is blocked but a named AI bot is allowed', async () => {
-    const robotsTxt = `User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n`;
+  it('C2: does NOT fatally gate when * is blocked but a named AI search bot is allowed', async () => {
+    const robotsTxt = `User-agent: *\nDisallow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n`;
     setupDefaultMocks({ robotsTxt: { content: robotsTxt, status: 'success' } });
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
     expect(report.robotsAnalysis.status).not.toBe('Fail');
-    expect(report.robotsAnalysis.blockedGenerativeAgents).not.toContain('GPTBot');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).not.toContain('OAI-SearchBot');
     expect(report.gate.cap).toBeGreaterThan(10);
   });
 
@@ -291,16 +296,7 @@ describe('AI-access evaluator (RFC 9309)', () => {
   // bbc.com, 2026-10-03: every AI bot we check is Disallow: /, search engines
   // still allowed through `*`. No AI crawler can read the page, so it gates
   // like a full block (cap 10), but the copy must not claim every crawler.
-  const EVERY_AI_BOT = [
-    'GPTBot',
-    'ChatGPT-User',
-    'OAI-SearchBot',
-    'ClaudeBot',
-    'anthropic-ai',
-    'PerplexityBot',
-    'Google-Extended',
-    'CCBot',
-  ];
+  const EVERY_AI_BOT = [...AI_BOTS];
   const blockEvery = (bots: string[]) =>
     [...bots.map((b) => `User-agent: ${b}\nDisallow: /\n`), 'User-agent: *\nAllow: /\n'].join('\n');
 
@@ -309,34 +305,43 @@ describe('AI-access evaluator (RFC 9309)', () => {
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
 
     expect(report.robotsAnalysis.status).toBe('Fail');
-    expect(report.robotsAnalysis.blockedGenerativeAgents).toEqual(EVERY_AI_BOT);
-    expect(report.robotsAnalysis.message).toContain('8 of 8 generative AI agents are blocked');
+    expect(report.robotsAnalysis.blockedGenerativeAgents).toEqual([...AI_SEARCH_BOTS]);
+    expect(report.robotsAnalysis.message).toContain(
+      '6 of 6 AI search and assistant agents are blocked',
+    );
     expect(report.robotsAnalysis.message).not.toContain('All crawlers');
     expect(report.gate.level).toBe('fatal');
     expect(report.gate.cap).toBe(10);
     expect(report.gate.reason).toBe(
-      `robots.txt blocks all 8 AI agents: ${EVERY_AI_BOT.join(', ')}`,
+      `robots.txt blocks all 6 AI agents: ${AI_SEARCH_BOTS.join(', ')}`,
     );
     expect(report.overallScore).toBeLessThanOrEqual(10);
   });
 
   it('says how many of the AI agents are blocked when only some are', async () => {
     setupDefaultMocks({
-      robotsTxt: { content: blockEvery(['GPTBot', 'ClaudeBot', 'CCBot']), status: 'success' },
+      robotsTxt: {
+        content: blockEvery(['OAI-SearchBot', 'PerplexityBot', 'Claude-SearchBot']),
+        status: 'success',
+      },
     });
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
 
     expect(report.robotsAnalysis.status).toBe('Warn');
-    expect(report.robotsAnalysis.message).toBe('3 of 8 generative AI agents are blocked.');
+    expect(report.robotsAnalysis.message).toBe(
+      '3 of 6 AI search and assistant agents are blocked.',
+    );
     expect(report.gate.cap).toBe(50);
-    expect(report.gate.reason).toBe('robots.txt blocks 3 of 8 AI agents: GPTBot, ClaudeBot, CCBot');
+    expect(report.gate.reason).toBe(
+      'robots.txt blocks 3 of 6 AI search and assistant agents: OAI-SearchBot, PerplexityBot, Claude-SearchBot',
+    );
   });
 
   it('uses the singular for one blocked agent', async () => {
-    setupDefaultMocks({ robotsTxt: { content: blockEvery(['CCBot']), status: 'success' } });
+    setupDefaultMocks({ robotsTxt: { content: blockEvery(['PerplexityBot']), status: 'success' } });
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
 
-    expect(report.robotsAnalysis.message).toBe('1 of 8 generative AI agents is blocked.');
+    expect(report.robotsAnalysis.message).toBe('1 of 6 AI search and assistant agents is blocked.');
   });
 
   it('keeps calling a wildcard Disallow a block on all crawlers', async () => {
@@ -722,7 +727,7 @@ describe('Scoring & Summary', () => {
 
   it('should cap score via gate system for major issues (some AI agents blocked)', async () => {
     const robotsTxt = [
-      'User-agent: Google-Extended',
+      'User-agent: PerplexityBot',
       'Disallow: /',
       '',
       'User-agent: *',
@@ -877,5 +882,107 @@ describe('scoring version', () => {
     const report = await analyzeCrawlability('not a url', MINIMAL_HTML);
     expect(report.summary).toMatch(/could not be completed/);
     expect(report.scoringVersion).toBe(CRAWLABILITY_SCORING_VERSION);
+  });
+});
+
+describe('robots.txt: search and assistant bots against training crawlers', () => {
+  const withRobots = (content: string) =>
+    setupDefaultMocks({ robotsTxt: { content, status: 'success' } });
+  const blockAll = (bots: string[]) =>
+    bots.map((b) => `User-agent: ${b}`).join('\n') + '\nDisallow: /\n';
+  const SEARCH = [
+    'OAI-SearchBot',
+    'ChatGPT-User',
+    'PerplexityBot',
+    'Perplexity-User',
+    'Claude-SearchBot',
+    'Claude-User',
+  ];
+
+  it('does not cap a page that blocks training crawlers only', async () => {
+    withRobots(blockAll(['GPTBot', 'ClaudeBot', 'CCBot']));
+    const { robotsAnalysis, gate } = await analyzeCrawlability(
+      'https://example.com/',
+      MINIMAL_HTML,
+    );
+    expect(robotsAnalysis.status).toBe('Pass');
+    expect(robotsAnalysis.blockedGenerativeAgents).toEqual([]);
+    expect(gate.reason ?? '').not.toMatch(/robots/);
+  });
+
+  it('names the blocked training crawlers as information, with nothing to fix', async () => {
+    withRobots(blockAll(['GPTBot', 'ClaudeBot', 'CCBot']));
+    const { robotsAnalysis } = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    expect(robotsAnalysis.blockedTrainingAgents).toEqual(['GPTBot', 'ClaudeBot', 'CCBot']);
+    expect(robotsAnalysis.message).toMatch(/GPTBot, ClaudeBot, CCBot/);
+    expect(robotsAnalysis.recommendation).toBeNull();
+  });
+
+  it('gives a training-only block the full robots.txt points', async () => {
+    withRobots('User-agent: *\nAllow: /\n');
+    const open = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    withRobots(blockAll(['GPTBot', 'ClaudeBot', 'CCBot']));
+    const trainingBlocked = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    expect(trainingBlocked.rawScore).toBe(open.rawScore);
+  });
+
+  it('caps at 50 when one search or assistant bot is blocked', async () => {
+    withRobots(blockAll(['PerplexityBot']));
+    const { robotsAnalysis, gate } = await analyzeCrawlability(
+      'https://example.com/',
+      MINIMAL_HTML,
+    );
+    expect(robotsAnalysis.status).toBe('Warn');
+    expect(robotsAnalysis.blockedGenerativeAgents).toEqual(['PerplexityBot']);
+    expect(gate.cap).toBe(50);
+  });
+
+  it('caps at 10 when every search and assistant bot is blocked, though training crawlers get in', async () => {
+    withRobots(blockAll(SEARCH));
+    const { robotsAnalysis, gate } = await analyzeCrawlability(
+      'https://example.com/',
+      MINIMAL_HTML,
+    );
+    expect(robotsAnalysis.status).toBe('Fail');
+    expect(robotsAnalysis.genericCrawlersBlocked).toBe(false);
+    expect(gate.cap).toBe(10);
+  });
+
+  it('still fails a page that is closed to every crawler', async () => {
+    withRobots('User-agent: *\nDisallow: /\n');
+    const { robotsAnalysis, gate } = await analyzeCrawlability(
+      'https://example.com/',
+      MINIMAL_HTML,
+    );
+    expect(robotsAnalysis.status).toBe('Fail');
+    expect(robotsAnalysis.genericCrawlersBlocked).toBe(true);
+    expect(gate.cap).toBe(10);
+  });
+
+  it('checks the bots Claude and Perplexity send for search and for a user request', async () => {
+    withRobots(blockAll(['Claude-SearchBot', 'Claude-User', 'Perplexity-User']));
+    const { robotsAnalysis } = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    expect(robotsAnalysis.blockedGenerativeAgents).toEqual([
+      'Perplexity-User',
+      'Claude-SearchBot',
+      'Claude-User',
+    ]);
+  });
+
+  it('is scored under version 2 of the rules', async () => {
+    withRobots('User-agent: *\nAllow: /\n');
+    expect((await analyzeCrawlability('https://example.com/', MINIMAL_HTML)).scoringVersion).toBe(
+      2,
+    );
+  });
+});
+
+describe('robots.txt that answers with a server error', () => {
+  it('warns that crawlers read a server error as a full disallow, and names the status', async () => {
+    setupDefaultMocks({ robotsTxt: { content: null, status: 'error', httpStatus: 503 } });
+    const { robotsAnalysis } = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    expect(robotsAnalysis.status).toBe('Warn');
+    expect(robotsAnalysis.message).toMatch(/503/);
+    expect(robotsAnalysis.recommendation).toMatch(/disallow/i);
   });
 });

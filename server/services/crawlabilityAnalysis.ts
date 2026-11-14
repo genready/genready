@@ -11,6 +11,7 @@ import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
 import { parseRobots, isAllowed } from './siteChecks/robotsEval';
 import { AI_BOTS } from './siteChecks/aiAccessMap';
+import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import {
   parseLlmsTxt,
   evaluateConformance,
@@ -62,6 +63,13 @@ export interface CrawlabilityReport {
      * the AI-only case existed, when every Fail meant all crawlers.
      */
     genericCrawlersBlocked?: boolean;
+    /**
+     * Training crawlers robots.txt blocks from this page. Information only:
+     * `blockedGenerativeAgents` holds the search and assistant bots, which are
+     * the ones the score acts on. Absent on reports scored under version 1,
+     * where `blockedGenerativeAgents` mixed both kinds.
+     */
+    blockedTrainingAgents?: string[];
   };
   llmTxtAnalysis: AnalysisResult & {
     isPresent: boolean;
@@ -620,10 +628,11 @@ async function analyzeRobotsTxt(
   const hostname = domainUrl.hostname;
 
   try {
-    const { content: robotsContent, status } = await fetchRobotsTxt(
-      hostname,
-      `${domainUrl.protocol}//${domainUrl.host}`,
-    );
+    const {
+      content: robotsContent,
+      status,
+      httpStatus,
+    } = await fetchRobotsTxt(hostname, `${domainUrl.protocol}//${domainUrl.host}`);
 
     // C5: a transient fetch failure is ambiguous — do NOT award full open-access
     // credit as if robots.txt were confirmed permissive. Signal uncertainty.
@@ -631,9 +640,12 @@ async function analyzeRobotsTxt(
       return {
         analysis: {
           status: 'Warn',
-          message: 'Could not fetch robots.txt to verify AI crawler access.',
-          recommendation:
-            'robots.txt could not be retrieved (timeout or server error). Ensure it is reliably accessible so AI crawlers can read your access rules.',
+          message: httpStatus
+            ? `robots.txt answered HTTP ${httpStatus}, so AI crawler access could not be verified.`
+            : 'Could not fetch robots.txt to verify AI crawler access.',
+          recommendation: httpStatus
+            ? `Your robots.txt answers HTTP ${httpStatus}. Crawlers read a server error on robots.txt as a full disallow and stay away until it works again. Make it answer 200 with your rules, or 404 if you have no rules.`
+            : 'robots.txt could not be retrieved (timeout or server error). Ensure it is reliably accessible so AI crawlers can read your access rules.',
           isAccessible: false,
           blockedGenerativeAgents: [],
           robotsUrl,
@@ -662,6 +674,11 @@ async function analyzeRobotsTxt(
     const analysedPath = domainUrl.pathname || '/';
     const { blockedAgents, genericBlocked } = evaluateBlockedAiBots(robotsContent, analysedPath);
     const atRoot = analysedPath === '/';
+    // Only search and assistant bots decide the result: a page they cannot
+    // read cannot be cited. Blocked training crawlers are reported, not scored.
+    const isSearchBot = (bot: string) => (AI_SEARCH_BOTS as readonly string[]).includes(bot);
+    const blockedSearch = blockedAgents.filter(isSearchBot);
+    const blockedTraining = blockedAgents.filter((bot) => !isSearchBot(bot));
 
     // Total block (Fail) only when generic crawlers AND every AI bot are
     // blocked from this page. A site that blocks `*` but explicitly allows
@@ -677,7 +694,8 @@ async function analyzeRobotsTxt(
             ? 'Remove or modify the "Disallow: /" directive for "User-agent: *" to allow crawlers access.'
             : `Your robots.txt disallows ${analysedPath} for every crawler. Add an "Allow" rule for this path, or narrow the "Disallow" directive that covers it.`,
           isAccessible: true,
-          blockedGenerativeAgents: [...AI_BOTS],
+          blockedGenerativeAgents: [...AI_SEARCH_BOTS],
+          blockedTrainingAgents: blockedTraining,
           robotsUrl,
           genericCrawlersBlocked: true,
         },
@@ -686,18 +704,19 @@ async function analyzeRobotsTxt(
     }
 
     const where = atRoot ? '' : ` from ${analysedPath}`;
-    const total = AI_BOTS.length;
+    const total = AI_SEARCH_BOTS.length;
 
     // Every AI agent blocked, search engines still allowed. No AI crawler can
     // read the page, so this fails (and gates at 10) like a full block.
-    if (blockedAgents.length === total) {
+    if (blockedSearch.length === total) {
       return {
         analysis: {
           status: 'Fail',
-          message: `${total} of ${total} generative AI agents are blocked${where}. Search engines can still crawl this page, but no AI crawler we check can read it.`,
-          recommendation: `Your robots.txt blocks every AI agent we check${where}: ${blockedAgents.join(', ')}. To be cited by AI search and assistants, remove or narrow the "Disallow" rules for at least the agents you want to reach you, such as OAI-SearchBot, PerplexityBot and ClaudeBot.`,
+          message: `${total} of ${total} AI search and assistant agents are blocked${where}. Search engines can still crawl this page, but no AI search or assistant bot we check can read it.`,
+          recommendation: `Your robots.txt blocks every AI search and assistant agent we check${where}: ${blockedSearch.join(', ')}. To be cited by AI search and assistants, remove or narrow the "Disallow" rules for at least the agents you want to reach you, such as OAI-SearchBot, PerplexityBot and Claude-SearchBot.`,
           isAccessible: true,
-          blockedGenerativeAgents: blockedAgents,
+          blockedGenerativeAgents: blockedSearch,
+          blockedTrainingAgents: blockedTraining,
           robotsUrl,
           genericCrawlersBlocked: false,
         },
@@ -705,14 +724,32 @@ async function analyzeRobotsTxt(
       };
     }
 
-    if (blockedAgents.length > 0) {
+    if (blockedSearch.length > 0) {
       return {
         analysis: {
           status: 'Warn',
-          message: `${blockedAgents.length} of ${total} generative AI agents ${blockedAgents.length === 1 ? 'is' : 'are'} blocked${where}.`,
-          recommendation: `Your robots.txt file is blocking specific AI agents${atRoot ? '' : ` from ${analysedPath}`}. To improve readiness, review the "Disallow" directives for these user agents: ${blockedAgents.join(', ')}.`,
+          message: `${blockedSearch.length} of ${total} AI search and assistant agents ${blockedSearch.length === 1 ? 'is' : 'are'} blocked${where}.`,
+          recommendation: `Your robots.txt file is blocking AI search and assistant agents${atRoot ? '' : ` from ${analysedPath}`}. These agents read a page to answer a question or to cite it. To improve readiness, review the "Disallow" directives for these user agents: ${blockedSearch.join(', ')}.`,
           isAccessible: true,
-          blockedGenerativeAgents: blockedAgents,
+          blockedGenerativeAgents: blockedSearch,
+          blockedTrainingAgents: blockedTraining,
+          robotsUrl,
+        },
+        content: robotsContent,
+      };
+    }
+
+    // Training crawlers only. A choice about model training, not a readiness
+    // problem: every bot that could cite the page can still read it.
+    if (blockedTraining.length > 0) {
+      return {
+        analysis: {
+          status: 'Pass',
+          message: `AI search and assistant agents can read ${atRoot ? 'this site' : analysedPath}. robots.txt blocks ${blockedTraining.length} training ${blockedTraining.length === 1 ? 'crawler' : 'crawlers'}${where}: ${blockedTraining.join(', ')}. That limits use of the page for model training and does not stop it from being cited.`,
+          recommendation: null,
+          isAccessible: true,
+          blockedGenerativeAgents: [],
+          blockedTrainingAgents: blockedTraining,
           robotsUrl,
         },
         content: robotsContent,
@@ -1910,7 +1947,7 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
       lowestCap = 50;
       gateLevel = 'major';
       const blocked = report.robotsAnalysis.blockedGenerativeAgents;
-      gateReason = `robots.txt blocks ${blocked.length} of ${AI_BOTS.length} AI agents: ${blocked.join(', ')}`;
+      gateReason = `robots.txt blocks ${blocked.length} of ${AI_SEARCH_BOTS.length} AI search and assistant agents: ${blocked.join(', ')}`;
     }
   }
 
