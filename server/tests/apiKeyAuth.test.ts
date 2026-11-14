@@ -56,6 +56,8 @@ import {
 } from '../middleware/apiKeyAuth';
 import { validateApiKey } from '../services/apiKeyService';
 import { storage } from '../storage';
+import { getClientIp } from '../middleware/securityMiddleware';
+import { db } from '../db';
 
 const mockedValidateApiKey = vi.mocked(validateApiKey);
 const mockedGetUser = vi.mocked(storage.getUser);
@@ -274,6 +276,71 @@ describe('apiKeyAuth middleware', () => {
     );
     expect(retryAfter).toBeGreaterThan(0);
     expect(retryAfter).toBeLessThanOrEqual(900);
+  });
+
+  // Security audit run-2: getClientIp returns 'unknown' for every loopback
+  // request, and the hosted MCP server calls /api/v1 over loopback for every
+  // user. Counting failures under 'unknown' let one user's 5 bad calls lock
+  // out every API-key MCP user for 15 minutes.
+  describe('loopback traffic (getClientIp = unknown)', () => {
+    beforeEach(() => {
+      vi.mocked(getClientIp).mockReturnValue('unknown');
+    });
+
+    it('does not lock out another user after 5 failed loopback attempts', async () => {
+      mockedValidateApiKey.mockResolvedValue(null as any);
+      for (let i = 0; i < 6; i++) {
+        const res = createMockRes();
+        await apiKeyAuth(
+          createMockReq({ authorization: 'Bearer gr_live_revoked_attacker' }),
+          res,
+          next,
+        );
+        expect(res.status).toHaveBeenCalledWith(401);
+      }
+
+      mockedValidateApiKey.mockResolvedValue({ id: 'k-v', userId: 'u-v', scopes: [] } as any);
+      mockedGetUser.mockResolvedValue({ id: 'u-v' } as any);
+      const victimRes = createMockRes();
+      const victimNext = vi.fn();
+      await apiKeyAuth(
+        createMockReq({ authorization: 'Bearer gr_live_valid_victim' }),
+        victimRes,
+        victimNext,
+      );
+
+      expect(victimRes.status).not.toHaveBeenCalledWith(429);
+      expect(victimNext).toHaveBeenCalled();
+    });
+
+    it('does not write a block row for the shared loopback sentinel', async () => {
+      mockedValidateApiKey.mockResolvedValue(null as any);
+      for (let i = 0; i < 5; i++) {
+        const res = createMockRes();
+        await apiKeyAuth(
+          createMockReq({ authorization: 'Bearer gr_live_revoked_attacker' }),
+          res,
+          next,
+        );
+        expect(res.status).toHaveBeenCalledWith(401);
+      }
+      expect(vi.mocked(db.execute)).not.toHaveBeenCalled();
+    });
+
+    it('still locks out a real client IP after 5 failures', async () => {
+      vi.mocked(getClientIp).mockReturnValue('198.51.100.77');
+      mockedValidateApiKey.mockResolvedValue(null as any);
+      for (let i = 0; i < 5; i++) {
+        await apiKeyAuth(
+          createMockReq({ authorization: 'Bearer gr_live_guess' }),
+          createMockRes(),
+          next,
+        );
+      }
+      const res = createMockRes();
+      await apiKeyAuth(createMockReq({ authorization: 'Bearer gr_live_guess' }), res, next);
+      expect(res.status).toHaveBeenCalledWith(429);
+    });
   });
 });
 
