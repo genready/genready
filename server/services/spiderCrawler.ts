@@ -6,8 +6,9 @@ import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeD
 import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
+import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
 
-const USER_AGENT = 'GenerativeReadiness/1.0';
+const USER_AGENT = GENREADY_BOT_USER_AGENT;
 const DEFAULT_MAX_DEPTH = 3;
 const DEFAULT_MAX_PAGES = 500;
 const DEFAULT_WALL_CLOCK_MS = 90_000;

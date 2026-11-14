@@ -15,6 +15,7 @@ import {
   evaluateConformance,
   type LlmsTxtConformanceLevel,
 } from './siteChecks/llmsTxtParser';
+import { crawlerPageHeaders } from '../utils/crawlerIdentity';
 
 // Data structure interfaces as specified
 interface AnalysisResult {
@@ -135,10 +136,7 @@ export async function analyzeCrawlability(
         const response = await fetchWithTimeout(
           targetUrl,
           {
-            headers: {
-              'User-Agent':
-                'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)',
-            },
+            headers: crawlerPageHeaders(),
           },
           8000,
         );

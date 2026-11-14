@@ -446,6 +446,21 @@ describe('analysisWorker', () => {
         15000,
       );
     });
+
+    it('fetches the page as GenReadyBot and asks for HTML, like a crawler', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mFetch).toHaveBeenCalledWith(
+        'https://example.com/article/test',
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            'User-Agent': expect.stringContaining('GenReadyBot/1.0'),
+            Accept: expect.stringMatching(/^text\/html/),
+          }),
+        }),
+        15000,
+      );
+    });
   });
 
   describe('stage progression through the pipeline', () => {
