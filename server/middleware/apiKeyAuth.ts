@@ -218,9 +218,16 @@ export async function apiKeyAuth(
   }
 
   const ip = getClientIp(req);
+  // getClientIp returns 'unknown' for loopback. The hosted MCP server calls
+  // this API over loopback for every user, after it has already checked the
+  // credential at /mcp against the real client IP. Counting failures under
+  // the shared 'unknown' bucket would let one user lock out every API-key MCP
+  // user (security audit run-2), so the lockout applies to real client IPs
+  // only. ipBlockService exempts 'unknown' for the same reason.
+  const lockoutApplies = ip !== 'unknown';
 
   // Check brute-force block
-  const blockStatus = await isBlocked(ip);
+  const blockStatus = lockoutApplies ? await isBlocked(ip) : { blocked: false, retryAfterSec: 0 };
   if (blockStatus.blocked) {
     res.setHeader('Retry-After', String(blockStatus.retryAfterSec));
     return apiError(
@@ -235,7 +242,7 @@ export async function apiKeyAuth(
     const validatedKey = await validateApiKey(key, ip);
 
     if (!validatedKey) {
-      recordFailure(ip);
+      if (lockoutApplies) recordFailure(ip);
       return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'Invalid or expired API key');
     }
 
@@ -246,7 +253,7 @@ export async function apiKeyAuth(
     }
 
     // Clear failures on success
-    clearFailures(ip);
+    if (lockoutApplies) clearFailures(ip);
 
     // Attach to request
     req.user = user;
