@@ -10,12 +10,12 @@ import { hostCache } from '../utils/hostCache';
 import { detectMarkdownForAgents } from './agentChecks/markdownForAgents';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { analyzeAiUsagePreferences, compactForStorage } from './siteChecks/aiUsagePreferences';
+import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
 
 const PROBE_TIMEOUT_MS = 3000;
 // Agent cards and NLWeb answers are small JSON documents.
 const PROBE_MAX_BYTES = 256 * 1024;
-const USER_AGENT =
-  'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)';
+const USER_AGENT = GENREADY_BOT_USER_AGENT;
 
 export interface AgentDetectorResult {
   status: 'detected' | 'not_detected' | 'unknown';

@@ -69,6 +69,7 @@ import {
   JS_SHELL_CONFIRMED_GAP_PERCENT,
 } from './analysis/config';
 import { createSlotPool } from './analysisSlots';
+import { crawlerPageHeaders } from '../utils/crawlerIdentity';
 
 // ── Re-exports for external consumers ─────────────────────────────────────
 export {
@@ -504,10 +505,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     const { response, timing } = await fetchWithTiming(
       report.url,
       {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)',
-        },
+        headers: crawlerPageHeaders(),
       },
       15000,
     );

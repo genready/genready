@@ -17,6 +17,7 @@ import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
+import { crawlerPageHeaders } from '../utils/crawlerIdentity';
 
 export interface DeterministicAnalysisResult {
   robots_txt_analysis: {
@@ -124,10 +125,7 @@ export async function performDeterministicAnalysis(
       const response = await fetchWithTimeout(
         url,
         {
-          headers: {
-            'User-Agent':
-              'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)',
-          },
+          headers: crawlerPageHeaders(),
         },
         10000,
       );

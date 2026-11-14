@@ -25,6 +25,7 @@ import type { BrowserContext, Page } from 'playwright-chromium';
 import { resolveSafeIps } from '../utils/ipSafety';
 import { CONSENT_AND_DIALOG_SELECTORS } from '../utils/pageText';
 import { createBrowserFetchGuard } from './browserFetchGuard';
+import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
 
 /**
  * tsx (npm run dev) compiles with esbuild's keepNames, which wraps named
@@ -69,7 +70,7 @@ export async function readPageVisibleText(page: Page): Promise<string> {
 }
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
-const BOT_USER_AGENT = 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
+const BOT_USER_AGENT = GENREADY_BOT_USER_AGENT;
 
 async function isRequestUrlSafe(url: string): Promise<{ safe: boolean; reason?: string }> {
   let parsed: URL;

@@ -18,6 +18,7 @@ import { hostCache } from '../../utils/hostCache';
 import { detectLlmsTxtDiscovery } from '../siteChecks/llmsTxtDiscovery';
 import { mdResultMessage } from '@shared/content/markdownForAgents';
 import type { AgentDetectorResult } from '../agentReadinessAnalysis';
+import { GENREADY_BOT_USER_AGENT } from '../../utils/crawlerIdentity';
 
 export interface EvaluateInput {
   status: number;
@@ -94,8 +95,7 @@ interface Deps {
 }
 
 const DEFAULT_DEPS: Deps = {
-  userAgent:
-    'Mozilla/5.0 (compatible; GenerativeReadiness/1.0; +https://generativereadiness.com/bot)',
+  userAgent: GENREADY_BOT_USER_AGENT,
   timeoutMs: 3000,
 };
 
