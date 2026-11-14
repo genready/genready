@@ -415,6 +415,14 @@ async function gracefulShutdown(signal: string): Promise<void> {
   }
 
   try {
+    // After the scans, not before: a scan in a render needs the browser.
+    const { closeBrowser } = await import('./services/browserRenderer');
+    await closeBrowser();
+  } catch (err) {
+    console.error('[shutdown] Error closing the browser:', err);
+  }
+
+  try {
     const { shutdownSecurity } = await import('./middleware/securityMiddleware');
     await shutdownSecurity();
   } catch (err) {

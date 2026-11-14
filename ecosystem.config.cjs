@@ -97,8 +97,14 @@ module.exports = {
       error_file: '/home/petko/genready-ai/logs/error.log',
       out_file: '/home/petko/genready-ai/logs/out.log',
       merge_logs: true,
-      // Graceful shutdown
-      kill_timeout: 5000,
+      // Graceful shutdown. On stop the app waits up to 30s for running scans
+      // (gracefulShutdown in server/index.ts), then closes the browser and the
+      // database pool. 5000 here killed it 25s before that wait could end.
+      kill_timeout: 40000,
+      // Signal the app only. With the default (true) PM2 also signals
+      // Chromium, which exits at once and fails every scan in a render. The
+      // app closes the browser itself when the scans are done.
+      treekill: false,
       // Wait for the app's process.send('ready') before marking it online.
       // If a boot hangs before binding the port, PM2 kills and restarts it
       // after listen_timeout instead of leaving it "online" but dead.
