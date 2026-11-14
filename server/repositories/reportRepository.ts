@@ -5,8 +5,9 @@ import {
 } from '@shared/schemas/reports';
 import { db, pool } from '../db';
 import type { PoolClient } from '@neondatabase/serverless';
-import { eq, sql, desc, or, and, isNull, ilike, gte } from 'drizzle-orm';
+import { eq, sql, desc, and, isNull, ilike, gte } from 'drizzle-orm';
 import { convertRowToCamelCase, convertRowsToCamelCase } from './helpers';
+import { reportListOwnerCondition } from './reportOwnership';
 import type { UserContext } from '../storage';
 
 // Columns returned for list views — excludes large text columns not needed in sidebars/tables
@@ -211,21 +212,7 @@ export class ReportRepository {
       return { reports: [], total: 0 };
     }
 
-    // Build the ownership condition
-    let ownershipCondition;
-    if (userId && sessionId) {
-      ownershipCondition = or(
-        eq(analysisReports.userId, userId),
-        eq(analysisReports.sessionId, sessionId),
-      );
-    } else if (userId) {
-      ownershipCondition = eq(analysisReports.userId, userId);
-    } else if (sessionId) {
-      ownershipCondition = and(
-        eq(analysisReports.sessionId, sessionId),
-        isNull(analysisReports.userId),
-      );
-    }
+    const ownershipCondition = reportListOwnerCondition(userId, sessionId);
 
     // Build filter conditions
     const conditions = [ownershipCondition!];

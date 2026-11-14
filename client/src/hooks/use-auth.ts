@@ -1,5 +1,6 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiRequest, getQueryFn } from '@/lib/queryClient';
+import { clearSessionId } from '@/lib/session';
 
 export interface User {
   id: string;
@@ -36,16 +37,27 @@ export function useAuth() {
   };
 }
 
+/**
+ * Forget everything the signed-out account left in this browser. The session
+ * id keys the "my reports" list, so keeping it would hand this browser's scan
+ * history to the next account that signs in here.
+ */
+export function finishLogout(
+  queryClient: QueryClient,
+  navigate: (path: string) => void = (path) => {
+    window.location.href = path;
+  },
+): void {
+  queryClient.clear();
+  clearSessionId();
+  navigate('/');
+}
+
 export function useLogout() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: () => apiRequest('/auth/logout', 'POST'),
-    onSuccess: () => {
-      // Clear all cached data
-      queryClient.clear();
-      // Redirect to home
-      window.location.href = '/';
-    },
+    onSuccess: () => finishLogout(queryClient),
   });
 }
