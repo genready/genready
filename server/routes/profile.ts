@@ -219,6 +219,14 @@ router.post('/api/profile/change-password', authenticateToken as any, async (req
 
     await storage.updateUser(userId, { password: hashedPassword });
 
+    // A password change is how an owner removes an intruder, so it ends every
+    // other session, any open reset link, and the API keys and OAuth (MCP)
+    // connections. The session that made the change stays signed in
+    // (security audit run-2).
+    await storage.deleteOtherSessions(userId, req.cookies['auth-token']);
+    await storage.invalidatePasswordResetTokensForUser(userId);
+    await storage.revokeApiCredentialsForUser(userId);
+
     res.json({ message: 'Password changed successfully' });
   } catch (error) {
     console.error('Error changing password:', error);

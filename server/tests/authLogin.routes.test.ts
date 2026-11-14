@@ -27,6 +27,8 @@ const { storageMock, mockVerifyTurnstile, mockSetPasswordAndClaim, mockFindUserB
       invalidatePasswordResetTokensForUser: vi.fn(),
       deleteSessionsByUserId: vi.fn(),
       createPasswordResetToken: vi.fn(),
+      getUser: vi.fn(),
+      revokeApiCredentialsForUser: vi.fn(),
     },
     mockVerifyTurnstile: vi.fn(),
     mockSetPasswordAndClaim: vi.fn(),
@@ -548,5 +550,46 @@ describe('accounts that the WordPress plugin made', () => {
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('Invalid or expired reset token');
     expect(storageMock.markPasswordResetTokenAsUsed).not.toHaveBeenCalled();
+    expect(storageMock.revokeApiCredentialsForUser).not.toHaveBeenCalled();
+  });
+
+  // Security audit run-2: a reset proves email ownership, so it must end every
+  // way in that whoever held the account before kept, as the Google link does.
+  it('revokes API keys and OAuth tokens when an existing account resets its password', async () => {
+    storageMock.getPasswordResetToken.mockResolvedValue({
+      userId: 'u-owner',
+      token: 't',
+      expiresAt: new Date(Date.now() + 60_000),
+      used: false,
+    });
+    storageMock.getUser.mockResolvedValue(
+      storedUser({ id: 'u-owner', createdVia: null, claimedAt: null }),
+    );
+    const res = await request(await makeApp())
+      .post('/api/auth/reset-password')
+      .send({ token: 't', password: 'New-Password-9', turnstileToken: 'valid-token' });
+    expect(res.status).toBe(200);
+    expect(storageMock.deleteSessionsByUserId).toHaveBeenCalledWith('u-owner');
+    expect(storageMock.revokeApiCredentialsForUser).toHaveBeenCalledWith('u-owner');
+  });
+
+  // Kris 2026-11-14: a WordPress plugin account stays connected when its owner
+  // claims it, so the first set-password of an unclaimed plugin account keeps
+  // the plugin's key.
+  it('keeps the plugin connection when the set-password link claims a plugin account', async () => {
+    storageMock.getPasswordResetToken.mockResolvedValue({
+      userId: 'u-wp',
+      token: 't',
+      expiresAt: new Date(Date.now() + 60_000),
+      used: false,
+    });
+    storageMock.getUser.mockResolvedValue(
+      storedUser({ id: 'u-wp', createdVia: 'wordpress', claimedAt: null, password: null }),
+    );
+    const res = await request(await makeApp())
+      .post('/api/auth/reset-password')
+      .send({ token: 't', password: 'New-Password-9', turnstileToken: 'valid-token' });
+    expect(res.status).toBe(200);
+    expect(storageMock.revokeApiCredentialsForUser).not.toHaveBeenCalled();
   });
 });
