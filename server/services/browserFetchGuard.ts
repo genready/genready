@@ -131,6 +131,40 @@ export function createBrowserFetchGuard(opts: {
     return check.safe;
   }
 
+  let openRequests = 0;
+  const roomWaiters: Array<() => void> = [];
+
+  /**
+   * Room for one response body, taken before the request is sent. A request
+   * reserves the full per-resource cap, because the decoded size is not known
+   * until the body is read, and gives back what it did not use. Charging only
+   * after the read let parallel requests each see the full budget (security
+   * audit run-2).
+   *
+   * Four such reservations fill the render budget, so a fifth request that
+   * starts while they are open waits for one to close. It used to go ahead
+   * with no room and fail: a page that loads six scripts at once lost two of
+   * them, and a Next.js page then showed its error screen. It waits before
+   * sending, not with a response in hand: an unread response is a paused
+   * parser, and a socket that ends on one trips an assertion inside undici.
+   * When no request is open, what is left of the budget is all there is.
+   */
+  async function reserveRoom(): Promise<number> {
+    while (MAX_RENDER_BYTES - renderBytes < MAX_RESOURCE_BYTES && openRequests > 0) {
+      await new Promise<void>((resolve) => roomWaiters.push(resolve));
+    }
+    const room = Math.max(0, Math.min(MAX_RESOURCE_BYTES, MAX_RENDER_BYTES - renderBytes));
+    renderBytes += room;
+    openRequests++;
+    return room;
+  }
+
+  function releaseRoom(room: number, used: number): void {
+    renderBytes -= room - used;
+    openRequests--;
+    for (const wake of roomWaiters.splice(0)) wake();
+  }
+
   async function fetchHop(
     url: string,
     init: HopInit,
@@ -138,65 +172,64 @@ export function createBrowserFetchGuard(opts: {
   ): Promise<HopResult> {
     if (!(await isHostSafe(url)))
       return { ok: false, blocked: true, reason: `blocked host: ${url}` };
-    let response: Response;
-    try {
-      response = await fetchSingleHop(
-        url,
-        { method: init.method, headers: init.headers, body: init.body },
-        timeoutMs,
-        hop,
-      );
-    } catch (error) {
-      return {
-        ok: false,
-        blocked: error instanceof UnsafeRedirectError,
-        reason: error instanceof Error ? error.message : 'fetch failed',
-      };
-    }
 
-    const location = response.headers.get('location') ?? undefined;
-    let body = Buffer.alloc(0);
-    if (REDIRECT_STATUSES.has(response.status) && location) {
-      void response.body?.cancel().catch(() => undefined);
-    } else {
-      // Reserve the room before reading and give back what was not used.
-      // Charging only after the read let parallel requests each see the full
-      // budget (security audit run-2).
-      const room = Math.max(0, Math.min(MAX_RESOURCE_BYTES, MAX_RENDER_BYTES - renderBytes));
-      renderBytes += room;
-      let used = 0;
+    const room = await reserveRoom();
+    let used = 0;
+    try {
+      let response: Response;
       try {
-        const read = await readBoundedBytes(response, room, Date.now() + timeoutMs);
-        if (read.truncated)
-          return { ok: false, blocked: false, reason: `response too large: ${url}` };
-        body = read.bytes;
-        used = body.byteLength;
+        response = await fetchSingleHop(
+          url,
+          { method: init.method, headers: init.headers, body: init.body },
+          timeoutMs,
+          hop,
+        );
       } catch (error) {
         return {
           ok: false,
-          blocked: false,
-          reason: error instanceof Error ? error.message : 'read failed',
+          blocked: error instanceof UnsafeRedirectError,
+          reason: error instanceof Error ? error.message : 'fetch failed',
         };
-      } finally {
-        renderBytes -= room - used;
       }
-    }
 
-    const headers: Record<string, string> = {};
-    response.headers.forEach((value, name) => {
-      if (!RESPONSE_HEADERS_DROPPED.has(name)) headers[name] = value;
-    });
-    return {
-      ok: true,
-      hop: {
-        url,
-        status: response.status,
-        headers,
-        setCookies: response.headers.getSetCookie(),
-        body,
-        location,
-      },
-    };
+      const location = response.headers.get('location') ?? undefined;
+      let body = Buffer.alloc(0);
+      if (REDIRECT_STATUSES.has(response.status) && location) {
+        void response.body?.cancel().catch(() => undefined);
+      } else {
+        try {
+          const read = await readBoundedBytes(response, room, Date.now() + timeoutMs);
+          if (read.truncated)
+            return { ok: false, blocked: false, reason: `response too large: ${url}` };
+          body = read.bytes;
+          used = body.byteLength;
+        } catch (error) {
+          return {
+            ok: false,
+            blocked: false,
+            reason: error instanceof Error ? error.message : 'read failed',
+          };
+        }
+      }
+
+      const headers: Record<string, string> = {};
+      response.headers.forEach((value, name) => {
+        if (!RESPONSE_HEADERS_DROPPED.has(name)) headers[name] = value;
+      });
+      return {
+        ok: true,
+        hop: {
+          url,
+          status: response.status,
+          headers,
+          setCookies: response.headers.getSetCookie(),
+          body,
+          location,
+        },
+      };
+    } finally {
+      releaseRoom(room, used);
+    }
   }
 
   /**
