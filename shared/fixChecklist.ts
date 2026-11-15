@@ -28,6 +28,7 @@ import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
 import { aiAgentsChecked } from './siteChecks';
+import { REFUSED_NAMES_FIX } from './firewallCheck';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
 /** Headings that belong to page chrome, not to the content's sections. */
@@ -605,7 +606,20 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
   // critical firewall item telling the user to edit a WAF that was not
   // involved - alongside the correct robots.txt item, for a single cause.
   const wafStatus = crawl.wafAnalysis?.status;
-  if (wafStatus === 'Fail' || wafStatus === 'Warn') {
+  if (crawl.wafAnalysis?.verified === false) {
+    // The check sent crawler names from our server, so a refusal is something
+    // to check, not a block. Nothing to do when it could not be measured.
+    const refused: string[] = crawl.wafAnalysis.blockedUserAgents ?? [];
+    if (refused.length > 0) {
+      items.push({
+        severity: 'medium',
+        category: 'crawlability',
+        metric: 'Firewall',
+        problem: `Your site refused ${refused.join(', ')} when we sent ${refused.length === 1 ? 'that name' : 'those names'} from our server.`,
+        fix: REFUSED_NAMES_FIX,
+      });
+    }
+  } else if (wafStatus === 'Fail' || wafStatus === 'Warn') {
     const blocked = crawl.wafAnalysis?.blockedUserAgents ?? [];
     items.push({
       severity: wafStatus === 'Fail' ? 'critical' : 'high',

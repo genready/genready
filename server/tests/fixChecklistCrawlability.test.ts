@@ -269,3 +269,49 @@ describe('AI usage preferences', () => {
     expect(metrics({})).not.toContain('Content Signal Problems');
   });
 });
+
+describe('the firewall item, when the check used crawler names from our own server', () => {
+  const firewall = (wafAnalysis: Record<string, unknown>) =>
+    items({ wafAnalysis }).find((i) => i.metric === 'Firewall');
+
+  it('asks the owner to check, at medium severity, and does not claim a block', () => {
+    const item = firewall({
+      status: 'Warn',
+      blockedUserAgents: ['OAI-SearchBot', 'PerplexityBot'],
+      unverifiedUserAgents: [],
+      verified: false,
+    });
+    expect(item?.severity).toBe('medium');
+    expect(item?.problem).toBe(
+      'Your site refused OAI-SearchBot, PerplexityBot when we sent those names from our server.',
+    );
+    expect(item?.fix).toMatch(/real crawler may still get through/);
+    expect(item?.fix).toMatch(/AI bot settings/);
+  });
+
+  it('uses the singular for one refused name', () => {
+    const item = firewall({ status: 'Warn', blockedUserAgents: ['ChatGPT-User'], verified: false });
+    expect(item?.problem).toBe(
+      'Your site refused ChatGPT-User when we sent that name from our server.',
+    );
+  });
+
+  it('asks for nothing when the check could not be done', () => {
+    const item = firewall({
+      status: 'Warn',
+      blockedUserAgents: [],
+      unverifiedUserAgents: ['OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot'],
+      verified: false,
+    });
+    expect(item).toBeUndefined();
+  });
+
+  it('keeps the old critical item on a report from before the change', () => {
+    const item = firewall({
+      status: 'Fail',
+      blockedUserAgents: ['PerplexityBot', 'GPTBot', 'ClaudeBot'],
+    });
+    expect(item?.severity).toBe('critical');
+    expect(item?.problem).toBe('Your firewall is turning away PerplexityBot, GPTBot, ClaudeBot.');
+  });
+});

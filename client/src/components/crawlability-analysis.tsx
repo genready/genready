@@ -4,6 +4,7 @@ import { CollapsibleMetric, SortedMetrics } from '@/components/ui/collapsible-me
 import { AlertTriangle, Code, Monitor, EyeOff, FileText, type LucideIcon } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { aiAgentsChecked } from '@shared/siteChecks';
+import { firewallCheckView } from '@shared/firewallCheck';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
   type ExtractableContent,
@@ -43,7 +44,10 @@ interface WafAnalysis {
   status: 'Pass' | 'Warn' | 'Fail';
   message: string;
   blockedUserAgents: string[];
+  unverifiedUserAgents?: string[];
   responseCode: number;
+  /** False when the check sent crawler names from our own server. Absent on older reports. */
+  verified?: boolean;
 }
 
 interface AiDirectives {
@@ -306,6 +310,7 @@ export function CrawlabilityAnalysis({
   // starts with "WAF". Matching any reason with "block" in it also caught
   // "robots.txt blocks some AI agents" and failed this row for robots rules.
   const isWafGate = Boolean(report.gate?.triggered && /^WAF\b/.test(report.gate.reason ?? ''));
+  const firewall = firewallCheckView(report.wafAnalysis);
   const wafStatus: 'pass' | 'average' | 'fail' = isWafGate
     ? 'fail'
     : report.wafAnalysis
@@ -663,30 +668,25 @@ export function CrawlabilityAnalysis({
             <CollapsibleMetric
               status={wafStatus}
               name="Firewall"
-              rawValue={
-                isWafGate
-                  ? 'Blocking detected'
-                  : report.wafAnalysis?.status === 'Fail' || report.wafAnalysis?.status === 'Warn'
-                    ? 'Blocks detected'
-                    : 'No blocks'
-              }
+              rawValue={isWafGate ? 'Blocking detected' : firewall.label}
             >
               <SectionLabel>What we found</SectionLabel>
               <p className="text-xs text-slate-600">
                 {isWafGate
                   ? report.gate?.reason || 'Firewall or challenge page is blocking AI crawlers.'
-                  : report.wafAnalysis
-                    ? report.wafAnalysis.status === 'Pass'
-                      ? 'No WAF or bot blocking detected - AI crawlers can reach your content.'
-                      : report.wafAnalysis.message
-                    : 'No WAF or bot blocking detected.'}
+                  : firewall.text}
               </p>
-              {report.wafAnalysis?.blockedUserAgents &&
-                report.wafAnalysis.blockedUserAgents.length > 0 && (
-                  <p className="text-xs text-red-700 mt-1">
-                    <strong>Blocked bots:</strong> {report.wafAnalysis.blockedUserAgents.join(', ')}
-                  </p>
-                )}
+              {firewall.namesLabel && report.wafAnalysis && (
+                <p
+                  className={`text-xs mt-1 ${firewall.claimsBlock ? 'text-red-700' : 'text-amber-700'}`}
+                >
+                  <strong>{firewall.namesLabel}:</strong>{' '}
+                  {report.wafAnalysis.blockedUserAgents.join(', ')}
+                </p>
+              )}
+              {firewall.recommendation && !isWafGate && (
+                <Recommendation>{firewall.recommendation}</Recommendation>
+              )}
               {(report.wafAnalysis?.status === 'Fail' || isWafGate) && (
                 <Recommendation>
                   Configure your WAF to whitelist AI crawler user agents (GPTBot, ClaudeBot,

@@ -15,8 +15,13 @@
  *   3  JavaScript gap: a render that shows under half of the raw HTML's words
  *      (an error screen or a challenge in place of the page) is read as a
  *      failed render. The gap is then unknown: no deduction and no cap.
+ *   4  Firewall check: it sends crawler names from our server, so a refusal
+ *      is a warning (7 of 15 points) and no longer a block with a cap of 10.
+ *      A rate limit or a timeout is tried twice and then left unverified.
+ *      The names tried are OAI-SearchBot, ChatGPT-User and PerplexityBot,
+ *      with the user agent strings their vendors document.
  */
-export const CRAWLABILITY_SCORING_VERSION = 3;
+export const CRAWLABILITY_SCORING_VERSION = 4;
 
 /** The version a stored report was scored under. Reports without one predate it: version 1. */
 export function crawlabilityScoringVersionOf(report: unknown): number {
