@@ -51,6 +51,11 @@ import {
   looksLikeJsShell,
 } from './analysis/jsVisibilityGap';
 import { calculateVisibleTextGap, type VisibleTextGap } from './analysis/visibleTextGap';
+import {
+  RENDER_INCOMPLETE,
+  rawWordCount,
+  renderShowedThePage,
+} from './analysis/renderCompleteness';
 import { buildContentSummary } from '../services/contentSummaryService';
 import {
   sanitizeRawHtmlForExtraction,
@@ -795,6 +800,18 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       } else if (renderResult.error) {
         browserRenderError = renderResult.error;
         workerLogger.warn(`[browserRenderer] Browser render error: ${renderResult.error}`);
+      } else if (
+        renderResult.html &&
+        !renderShowedThePage(rawStaticWordCount, rawWordCount(renderResult.html))
+      ) {
+        // The render is not the page: an error screen, a challenge or a wall in
+        // its place. Read it as a render that failed, so no gap is measured.
+        // renderedWordCount stays null, which reports the gap as unknown.
+        rawRenderedWordCount = rawWordCount(renderResult.html);
+        browserRenderError = `${RENDER_INCOMPLETE}: the browser showed ${rawRenderedWordCount} words, the raw HTML has ${rawStaticWordCount}`;
+        workerLogger.warn(
+          `[browserRenderer] Render did not show the page (${rawRenderedWordCount} words vs ${rawStaticWordCount} static) — no JS gap measured`,
+        );
       } else if (renderResult.html) {
         const rawRenderedText = renderResult.html
           .replace(/<script[\s\S]*?<\/script>/gi, '')
