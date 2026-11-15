@@ -1,6 +1,7 @@
 import robotsParser from 'robots-parser';
 import { XMLParser } from 'fast-xml-parser';
 import { extractableContentDeduction } from '@shared/extractableContent';
+import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
@@ -103,6 +104,8 @@ export interface CrawlabilityReport {
   gate: GateResult;
   overallScore: number; // Final score after gate caps (0-100)
   summary: string;
+  /** The scoring rules this report was scored under (shared/crawlabilityScoring.ts). Absent on older reports. */
+  scoringVersion?: number;
 }
 
 /** Extra data passed into analyzeCrawlability from the worker/service layer */
@@ -238,6 +241,7 @@ export async function analyzeCrawlability(
       gate,
       overallScore: finalScore,
       summary,
+      scoringVersion: CRAWLABILITY_SCORING_VERSION,
     };
   } catch (error) {
     console.error('Error in analyzeCrawlability:', error);
@@ -301,6 +305,7 @@ export async function analyzeCrawlability(
       gate: defaultGate,
       overallScore: 0,
       summary: 'Analysis could not be completed due to technical errors.',
+      scoringVersion: CRAWLABILITY_SCORING_VERSION,
     };
   }
 }
@@ -343,6 +348,8 @@ function rescore(updated: CrawlabilityReport): CrawlabilityReport {
     gate,
     overallScore: finalScore,
     summary: generateSummary(finalScore),
+    // Scored again now, under the rules of now.
+    scoringVersion: CRAWLABILITY_SCORING_VERSION,
   };
 }
 
@@ -1716,7 +1723,10 @@ function computeAltTextScore(coveragePercent: number): number {
 
 // ── Scoring Mechanism (Phase 1 redesign) ─────────────────────────────────────
 
-type ScoreableReport = Omit<CrawlabilityReport, 'overallScore' | 'summary' | 'rawScore' | 'gate'>;
+type ScoreableReport = Omit<
+  CrawlabilityReport,
+  'overallScore' | 'summary' | 'rawScore' | 'gate' | 'scoringVersion'
+>;
 
 function calculateCrawlabilityScore(report: ScoreableReport): {
   rawScore: number;
