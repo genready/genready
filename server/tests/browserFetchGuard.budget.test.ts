@@ -22,13 +22,22 @@ vi.mock('../utils/ipSafety', async (orig) => {
 
 const MB = 1024 * 1024;
 const GZ = gzipSync(Buffer.alloc(13 * MB, 0)); // ~13 KB on the wire, 13 MB decoded
+const SMALL_SCRIPT = Buffer.alloc(40 * 1024, 0x61); // a 40 KB chunk
 let server: http.Server;
 let port = 0;
 let inFlight = 0;
 let maxInFlight = 0;
 
 beforeAll(async () => {
-  server = http.createServer((_req, res) => {
+  server = http.createServer((req, res) => {
+    if (req.url?.startsWith('/chunk')) {
+      // A page's own script: a small body that takes a moment to arrive, so
+      // six of them are being read at the same time.
+      res.writeHead(200, { 'content-type': 'application/javascript' });
+      res.flushHeaders();
+      setTimeout(() => res.end(SMALL_SCRIPT), 150);
+      return;
+    }
     inFlight++;
     maxInFlight = Math.max(maxInFlight, inFlight);
     res.on('close', () => inFlight--);
@@ -84,4 +93,38 @@ describe('browser fetch guard render budget', () => {
     expect(out.fulfilled + out.aborted).toBe(10);
     expect(maxInFlight).toBeLessThanOrEqual(6);
   }, 60_000);
+
+  it('serves every script when a page loads six small ones at the same time', async () => {
+    // vibecodeapp.com, 2026-11-15: a Next.js page loads its chunks in parallel.
+    // Each read reserved the full per-resource cap, so the fifth and sixth
+    // found no room left, failed, and the page fell to its error screen.
+    const { createBrowserFetchGuard } = await import('../services/browserFetchGuard');
+    const guard = createBrowserFetchGuard({
+      renderUrl: 'http://site.test/',
+      timeoutMs: 20_000,
+      userAgent: 'test',
+    });
+    const out = { fulfilled: 0, aborted: 0, bytes: 0 };
+    await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        guard.handleRoute(fakeRoute(`http://site.test:${port}/chunk${i}.js`, out) as any),
+      ),
+    );
+    expect(out.aborted).toBe(0);
+    expect(out.fulfilled).toBe(6);
+    expect(out.bytes).toBe(6 * SMALL_SCRIPT.byteLength);
+  }, 30_000);
+
+  it('still serves one large script, up to the per-resource cap', async () => {
+    const { createBrowserFetchGuard } = await import('../services/browserFetchGuard');
+    const guard = createBrowserFetchGuard({
+      renderUrl: 'http://site.test/',
+      timeoutMs: 20_000,
+      userAgent: 'test',
+    });
+    const out = { fulfilled: 0, aborted: 0, bytes: 0 };
+    await guard.handleRoute(fakeRoute(`http://site.test:${port}/large`, out) as any);
+    expect(out.fulfilled).toBe(1);
+    expect(out.bytes).toBe(13 * MB);
+  }, 30_000);
 });
