@@ -1032,6 +1032,34 @@ describe('analysisWorker', () => {
       );
     });
 
+    it('does not report a gap when the page crashed in the browser and shows an error screen', async () => {
+      // returnmytime.com and vibecodeapp.com, 2026-11-15: full pages in the raw
+      // HTML, and a 13-word Next.js error screen in the render. That read as a
+      // 92% and a 100% gap and capped both scores at 15.
+      const errorScreen = 'Application error: a client-side exception has occurred';
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'Next.js' });
+      mRenderWithBrowser.mockResolvedValue({
+        html: `<html><body><h2>${errorScreen}</h2></body></html>`,
+        wordCount: 7,
+        timedOut: false,
+        status: 200,
+        visibleText: errorScreen,
+      });
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      expect(mCalculateVisibleTextGap).not.toHaveBeenCalled();
+      expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
+        expect.objectContaining({
+          renderedWordCount: null,
+          renderedWithBrowser: false,
+          visibleTextGap: null,
+          browserRenderError: expect.stringMatching(/^RENDER_INCOMPLETE/),
+        }),
+      );
+    });
+
     it('should finish the analysis without a visible-text gap when measuring it throws', async () => {
       mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
       mRenderWithBrowser.mockResolvedValue({

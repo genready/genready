@@ -969,11 +969,10 @@ describe('robots.txt: search and assistant bots against training crawlers', () =
     ]);
   });
 
-  it('is scored under version 2 of the rules', async () => {
+  it('is scored under version 2 of the rules, or later', async () => {
     withRobots('User-agent: *\nAllow: /\n');
-    expect((await analyzeCrawlability('https://example.com/', MINIMAL_HTML)).scoringVersion).toBe(
-      2,
-    );
+    const report = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    expect(report.scoringVersion).toBeGreaterThanOrEqual(2);
   });
 });
 

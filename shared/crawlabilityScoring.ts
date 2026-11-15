@@ -12,8 +12,11 @@
  *      bots added (Perplexity-User, Claude-SearchBot, Claude-User). A
  *      robots.txt that answers a server error scores as unverified, not as
  *      an absent file.
+ *   3  JavaScript gap: a render that shows under half of the raw HTML's words
+ *      (an error screen or a challenge in place of the page) is read as a
+ *      failed render. The gap is then unknown: no deduction and no cap.
  */
-export const CRAWLABILITY_SCORING_VERSION = 2;
+export const CRAWLABILITY_SCORING_VERSION = 3;
 
 /** The version a stored report was scored under. Reports without one predate it: version 1. */
 export function crawlabilityScoringVersionOf(report: unknown): number {
