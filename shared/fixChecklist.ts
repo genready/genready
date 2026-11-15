@@ -27,7 +27,7 @@ import { recommendedPropsFor, schemaTypeFor } from './schemaTypes';
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
-import { AI_BOTS } from './siteChecks';
+import { aiAgentsChecked } from './siteChecks';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
 /** Headings that belong to page chrome, not to the content's sections. */
@@ -627,7 +627,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       severity: crawl.robotsAnalysis?.status === 'Fail' ? 'critical' : 'high',
       category: 'crawlability',
       metric: 'AI Access Rules',
-      problem: `${blockedAgents.length} of ${AI_BOTS.length} AI agents we check ${blockedAgents.length === 1 ? 'is' : 'are'} blocked in robots.txt: ${blockedAgents.join(', ')}.`,
+      problem: `${blockedAgents.length} of ${aiAgentsChecked(crawl.robotsAnalysis)} AI agents we check ${blockedAgents.length === 1 ? 'is' : 'are'} blocked in robots.txt: ${blockedAgents.join(', ')}.`,
       fix: 'Review your robots.txt and consider allowing AI crawlers access to your content.',
     });
   }

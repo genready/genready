@@ -7,8 +7,13 @@
  * Raise it in the same change that alters a score, and say what changed.
  *
  *   1  The rules up to 2026-11-14. Reports from before the version was stored.
+ *   2  robots.txt: only search and assistant bots lower the score. A block of
+ *      training crawlers alone keeps the full points and sets no cap. Three
+ *      bots added (Perplexity-User, Claude-SearchBot, Claude-User). A
+ *      robots.txt that answers a server error scores as unverified, not as
+ *      an absent file.
  */
-export const CRAWLABILITY_SCORING_VERSION = 1;
+export const CRAWLABILITY_SCORING_VERSION = 2;
 
 /** The version a stored report was scored under. Reports without one predate it: version 1. */
 export function crawlabilityScoringVersionOf(report: unknown): number {

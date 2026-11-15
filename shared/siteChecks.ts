@@ -91,16 +91,51 @@ export interface LlmsTxtCoverageResult {
  * The AI crawlers every robots.txt check evaluates. Shared so the client can
  * say "3 of 8 blocked" against the same list the server checked.
  */
-export const AI_BOTS = [
-  'GPTBot',
-  'ChatGPT-User',
+/**
+ * Bots that read a page to answer a question or to cite it: AI search indexes
+ * and the fetchers an assistant sends for one user's request. A page these
+ * cannot read cannot be cited, so blocking them is what the score acts on.
+ */
+export const AI_SEARCH_BOTS = [
   'OAI-SearchBot',
+  'ChatGPT-User',
+  'PerplexityBot',
+  'Perplexity-User',
+  'Claude-SearchBot',
+  'Claude-User',
+] as const;
+
+/**
+ * Crawlers that collect text to train models. Blocking them is a choice about
+ * training. It does not stop a page from being found or cited, so it is
+ * reported as information and does not lower the score.
+ */
+export const AI_TRAINING_BOTS = [
+  'GPTBot',
   'ClaudeBot',
   'anthropic-ai',
-  'PerplexityBot',
   'Google-Extended',
   'CCBot',
 ] as const;
+
+export const AI_BOTS = [...AI_SEARCH_BOTS, ...AI_TRAINING_BOTS] as const;
+
+/** The bot list had 8 entries, search and training mixed, when version 1 reports were scored. */
+const LEGACY_AI_BOT_COUNT = 8;
+
+/**
+ * How many agents a report's `blockedGenerativeAgents` is counted against.
+ * A report that lists training crawlers on their own was scored on the search
+ * and assistant bots. An older report was scored on the 8 bots of its time, so
+ * "8 blocked" there must still read "8 of 8".
+ */
+export function aiAgentsChecked(
+  robotsAnalysis: { blockedTrainingAgents?: unknown } | null | undefined,
+): number {
+  return Array.isArray(robotsAnalysis?.blockedTrainingAgents)
+    ? AI_SEARCH_BOTS.length
+    : LEGACY_AI_BOT_COUNT;
+}
 
 export interface BotAccess {
   bot: string;

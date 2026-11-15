@@ -29,6 +29,8 @@ import { readBoundedBody } from './boundedBody';
 export interface FetchResult {
   content: string | null;
   status: 'success' | 'not_found' | 'error';
+  /** The HTTP status when the server answered but could not serve the file (5xx, 429). */
+  httpStatus?: number;
   /** The body went past our size limit. For a sitemap that means it breaks the protocol's 50 MB cap. */
   truncated?: boolean;
 }
@@ -69,11 +71,19 @@ const MAX_ATTEMPTS = 2;
  */
 async function fetchTextResource(url: string, maxBytes: number): Promise<FetchResult> {
   let lastError: unknown = null;
+  let unavailableStatus: number | undefined;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const deadline = Date.now() + BODY_DEADLINE_MS;
       const response = await fetchWithTimeout(url, {}, FETCH_TIMEOUT_MS);
+      // A server error or a rate limit is not "there is no such file": the
+      // server did not answer the question. Crawlers read a 5xx on robots.txt
+      // as a full disallow (RFC 9309), so it must not score as an open site.
+      if (response.status >= 500 || response.status === 429) {
+        unavailableStatus = response.status;
+        continue;
+      }
       if (!response.ok) return { content: null, status: 'not_found' };
       const { body, truncated } = await readBoundedBody(response, maxBytes, deadline);
       if (truncated) console.warn(`Read only the first ${maxBytes} bytes of ${url}`);
@@ -83,6 +93,10 @@ async function fetchTextResource(url: string, maxBytes: number): Promise<FetchRe
     }
   }
 
+  if (unavailableStatus !== undefined) {
+    console.warn(`${url} answered HTTP ${unavailableStatus} on ${MAX_ATTEMPTS} attempts`);
+    return { content: null, status: 'error', httpStatus: unavailableStatus };
+  }
   console.error(`Error fetching ${url} after ${MAX_ATTEMPTS} attempts:`, lastError);
   return { content: null, status: 'error' };
 }
@@ -113,7 +127,7 @@ export async function fetchRobotsTxt(hostname: string, baseUrl: string): Promise
   // file would read as allow-all, so say we could not check it.
   const cut = fetched.content?.lastIndexOf('\n') ?? -1;
   const result: FetchResult = !fetched.truncated
-    ? { content: fetched.content, status: fetched.status }
+    ? { content: fetched.content, status: fetched.status, httpStatus: fetched.httpStatus }
     : cut >= 0
       ? { content: fetched.content!.slice(0, cut + 1), status: 'success' }
       : { content: null, status: 'error' };
