@@ -58,7 +58,13 @@ async function pinTarget(url: string, hop: 'initial' | 'redirect'): Promise<Agen
     // Single-use, short-lived: each hop gets its own pinned dispatcher, so
     // there's no reason to hold a connection pool open past the request.
     connections: 1,
-    pipelining: 0,
+    // 1, not 0. With 0 undici sends `Connection: close`, so the end of a body
+    // is the end of the socket, and undici 7 asserts (`!this.paused`) when a
+    // socket ends while its parser is paused: whenever the reader is a moment
+    // behind the last chunk. The assertion is thrown in a socket event, where
+    // nothing can catch it. With keep-alive a body ends by its length, and the
+    // idle socket is closed after keepAliveTimeout.
+    pipelining: 1,
     keepAliveTimeout: 1_000,
     keepAliveMaxTimeout: 1_000,
   });
