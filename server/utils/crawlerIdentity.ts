@@ -21,3 +21,23 @@ export function crawlerPageHeaders(): Record<string, string> {
     Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
   };
 }
+
+/**
+ * A browser name, for one case only: the site refused GenReadyBot. Asking
+ * again under this name tells a block of crawlers the site does not know
+ * (the browser name gets the page) from a block of everything that comes from
+ * our network (it does not). The report says when its content was read this way.
+ */
+export const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+export function browserPageHeaders(): Record<string, string> {
+  return {
+    'User-Agent': BROWSER_USER_AGENT,
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'en-US,en;q=0.9',
+  };
+}
+
+/** Answers that turn a client away: unauthorized, payment required (pay per crawl), forbidden. */
+export const REFUSAL_STATUSES: ReadonlySet<number> = new Set([401, 402, 403]);

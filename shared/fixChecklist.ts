@@ -28,7 +28,7 @@ import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
 import { aiAgentsChecked } from './siteChecks';
-import { REFUSED_NAMES_FIX } from './firewallCheck';
+import { BOT_REFUSAL_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
 /** Headings that belong to page chrome, not to the content's sections. */
@@ -606,7 +606,17 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
   // critical firewall item telling the user to edit a WAF that was not
   // involved - alongside the correct robots.txt item, for a single cause.
   const wafStatus = crawl.wafAnalysis?.status;
-  if (crawl.wafAnalysis?.verified === false) {
+  if (crawl.botRefusal) {
+    // Our own crawler was refused while a browser name got the page: a block
+    // we measured. It caps the page at 10, like the other gates at 10.
+    items.push({
+      severity: 'critical',
+      category: 'crawlability',
+      metric: 'Firewall',
+      problem: `Your site refused our crawler (HTTP ${crawl.botRefusal.status}) and served the same page to a browser name.`,
+      fix: BOT_REFUSAL_FIX,
+    });
+  } else if (crawl.wafAnalysis?.verified === false) {
     // The check sent crawler names from our server, so a refusal is something
     // to check, not a block. Nothing to do when it could not be measured.
     const refused: string[] = crawl.wafAnalysis.blockedUserAgents ?? [];

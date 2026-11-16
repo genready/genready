@@ -49,6 +49,7 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import {
   analyzeCrawlability,
   recalculateCrawlabilityWithJsGap,
+  recalculateCrawlabilityWithBotRefusal,
 } from '../services/crawlabilityAnalysis';
 import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
 import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
@@ -983,5 +984,30 @@ describe('robots.txt that answers with a server error', () => {
     expect(robotsAnalysis.status).toBe('Warn');
     expect(robotsAnalysis.message).toMatch(/503/);
     expect(robotsAnalysis.recommendation).toMatch(/disallow/i);
+  });
+});
+
+describe('a site that refuses our crawler and serves a browser name', () => {
+  beforeEach(() => setupDefaultMocks());
+
+  it('caps the score at 10: a crawler the site does not know gets no page', async () => {
+    const open = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    const refused = recalculateCrawlabilityWithBotRefusal(open, { status: 403 });
+    expect(refused.gate).toMatchObject({ triggered: true, level: 'fatal', cap: 10 });
+    expect(refused.overallScore).toBeLessThanOrEqual(10);
+    expect(refused.botRefusal).toEqual({ status: 403 });
+  });
+
+  it('says in the reason what was refused and how the content was read', async () => {
+    const open = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    const { gate } = recalculateCrawlabilityWithBotRefusal(open, { status: 403 });
+    expect(gate.reason).toMatch(/GenReadyBot got HTTP 403/);
+    expect(gate.reason).toMatch(/read with a browser name/);
+  });
+
+  it('gives no firewall points', async () => {
+    const open = await analyzeCrawlability('https://example.com/', MINIMAL_HTML);
+    const refused = recalculateCrawlabilityWithBotRefusal(open, { status: 403 });
+    expect(refused.rawScore).toBe(open.rawScore - 15);
   });
 });

@@ -83,6 +83,8 @@ interface CrawlabilityReport {
   schemaAnalysis: SchemaAnalysisResult;
   llmTxtAnalysis: LLMTxtAnalysisResult;
   wafAnalysis?: WafAnalysis;
+  /** The site refused GenReadyBot and served a browser name. */
+  botRefusal?: { status: number };
   ttfbMs?: number;
   aiDirectives?: AiDirectives;
   htmlSizeAnalysis?: HtmlSizeAnalysis;
@@ -310,12 +312,13 @@ export function CrawlabilityAnalysis({
   // starts with "WAF". Matching any reason with "block" in it also caught
   // "robots.txt blocks some AI agents" and failed this row for robots rules.
   const isWafGate = Boolean(report.gate?.triggered && /^WAF\b/.test(report.gate.reason ?? ''));
-  const firewall = firewallCheckView(report.wafAnalysis);
-  const wafStatus: 'pass' | 'average' | 'fail' = isWafGate
-    ? 'fail'
-    : report.wafAnalysis
-      ? toBadge(report.wafAnalysis.status)
-      : 'pass';
+  const firewall = firewallCheckView(report.wafAnalysis, report.botRefusal);
+  const wafStatus: 'pass' | 'average' | 'fail' =
+    isWafGate || report.botRefusal
+      ? 'fail'
+      : report.wafAnalysis
+        ? toBadge(report.wafAnalysis.status)
+        : 'pass';
 
   // 6. AI Directives
   const hasDirectives =

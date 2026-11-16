@@ -103,6 +103,7 @@ vi.mock('../services/analysisService', () => ({
 vi.mock('../services/crawlabilityAnalysis', () => ({
   analyzeCrawlability: vi.fn().mockResolvedValue({ overallScore: 75 }),
   recalculateCrawlabilityWithExtractableContent: vi.fn((report: unknown) => report),
+  recalculateCrawlabilityWithBotRefusal: vi.fn((report: unknown) => report),
 }));
 
 vi.mock('../workers/analysis/mainText', () => ({
@@ -274,6 +275,7 @@ import { performDeterministicAnalysis } from '../services/analysisService';
 import {
   analyzeCrawlability,
   recalculateCrawlabilityWithExtractableContent,
+  recalculateCrawlabilityWithBotRefusal,
 } from '../services/crawlabilityAnalysis';
 import { extractMainText } from '../workers/analysis/mainText';
 import { extractReadableContent } from '../workers/analysis/htmlProcessing';
@@ -297,6 +299,9 @@ const mPerformDeterministicAnalysis = performDeterministicAnalysis as ReturnType
 const mAnalyzeCrawlability = analyzeCrawlability as ReturnType<typeof vi.fn>;
 const mRecalculateCrawlabilityWithExtractableContent =
   recalculateCrawlabilityWithExtractableContent as ReturnType<typeof vi.fn>;
+const mRecalculateCrawlabilityWithBotRefusal = recalculateCrawlabilityWithBotRefusal as ReturnType<
+  typeof vi.fn
+>;
 const mExtractMainText = extractMainText as ReturnType<typeof vi.fn>;
 const mExtractReadableContent = extractReadableContent as ReturnType<typeof vi.fn>;
 const mComputeContentSignals = computeContentSignals as ReturnType<typeof vi.fn>;
@@ -705,16 +710,90 @@ describe('analysisWorker', () => {
     });
   });
 
+  describe('a site that refuses our crawler name', () => {
+    const PAGE = 'https://example.com/article/test';
+    const pageFetches = () => mFetch.mock.calls.filter((c: any) => c[0] === PAGE);
+    const agentOf = (call: any) => call[1].headers['User-Agent'] as string;
+    const failedUpdates = () =>
+      mStorage.updateAnalysisReport.mock.calls.filter((c: any) => c[1]?.status === 'failed');
+    /** GenReadyBot gets a 403. Any other name gets the page. */
+    const refuseOurName = () =>
+      mFetch.mockImplementation(async (_url: string, init: any) =>
+        String(init?.headers?.['User-Agent'] ?? '').includes('GenReadyBot')
+          ? makeFetchResponse('Forbidden', 403)
+          : makeFetchResponse(VALID_HTML),
+      );
+
+    it('reads the page again with a browser name', async () => {
+      refuseOurName();
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const [first, second] = pageFetches();
+      expect(agentOf(first)).toContain('GenReadyBot/1.0');
+      expect(agentOf(second)).toMatch(/Chrome\/\d+/);
+      expect(agentOf(second)).not.toContain('GenReadyBot');
+    });
+
+    it('makes a report from the page the browser name got, not a failed scan', async () => {
+      refuseOurName();
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(failedUpdates()).toEqual([]);
+      expect(mPerformDeterministicAnalysis).toHaveBeenCalledWith(
+        PAGE,
+        VALID_HTML,
+        expect.anything(),
+        expect.objectContaining({ normalStatusCode: 200 }),
+      );
+    });
+
+    it('scores the page as closed to crawlers the site does not know', async () => {
+      refuseOurName();
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mRecalculateCrawlabilityWithBotRefusal).toHaveBeenCalledWith(expect.anything(), {
+        status: 403,
+      });
+    });
+
+    it('renders with the browser name too, so the render is of the same page', async () => {
+      refuseOurName();
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mRenderWithBrowser).toHaveBeenCalledWith(PAGE, {
+        userAgent: expect.stringMatching(/Chrome\/\d+/),
+      });
+    });
+
+    it('treats the page as refused when the site refuses a browser name as well', async () => {
+      mFetch.mockImplementation(async () => makeFetchResponse('Forbidden', 403));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      // Refused under both names: nothing shows that the name is the reason,
+      // so the page goes to the error check as a 403, as before.
+      expect(mDetectPageErrors.mock.calls.at(-1)?.[0]).toBe(403);
+      expect(mRecalculateCrawlabilityWithBotRefusal).not.toHaveBeenCalled();
+    });
+
+    it('asks one time only when our name gets the page', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(pageFetches().length).toBe(1);
+      expect(mRecalculateCrawlabilityWithBotRefusal).not.toHaveBeenCalled();
+    });
+  });
+
   describe('bot-protection recovery via headless render', () => {
     it('should attempt a browser render on a plain-fetch 403 even without SPA markers', async () => {
-      mFetch.mockResolvedValue(makeFetchResponse(VALID_HTML, 403));
+      mFetch.mockImplementation(async () => makeFetchResponse(VALID_HTML, 403));
       await startAnalysisWorker('test-job-123');
       await waitForJob();
       expect(mRenderWithBrowser).toHaveBeenCalledWith('https://example.com/article/test');
     });
 
     it('should classify on the browser status when a render clears a plain-fetch 403', async () => {
-      mFetch.mockResolvedValue(makeFetchResponse(VALID_HTML, 403));
+      mFetch.mockImplementation(async () => makeFetchResponse(VALID_HTML, 403));
       mRenderWithBrowser.mockResolvedValue({
         html: VALID_HTML,
         wordCount: 120,
@@ -733,7 +812,7 @@ describe('analysisWorker', () => {
     });
 
     it('should still classify as blocked when the browser render also comes back 403', async () => {
-      mFetch.mockResolvedValue(makeFetchResponse(VALID_HTML, 403));
+      mFetch.mockImplementation(async () => makeFetchResponse(VALID_HTML, 403));
       mRenderWithBrowser.mockResolvedValue({
         html: '',
         wordCount: 0,

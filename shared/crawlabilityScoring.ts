@@ -20,8 +20,11 @@
  *      A rate limit or a timeout is tried twice and then left unverified.
  *      The names tried are OAI-SearchBot, ChatGPT-User and PerplexityBot,
  *      with the user agent strings their vendors document.
+ *   5  A site that refuses GenReadyBot and serves a browser name gets a
+ *      report with a cap of 10, read with the browser name. It used to be a
+ *      failed scan with no report.
  */
-export const CRAWLABILITY_SCORING_VERSION = 4;
+export const CRAWLABILITY_SCORING_VERSION = 5;
 
 /** The version a stored report was scored under. Reports without one predate it: version 1. */
 export function crawlabilityScoringVersionOf(report: unknown): number {

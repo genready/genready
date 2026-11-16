@@ -21,6 +21,8 @@ import {
   analyzeCrawlability,
   recalculateCrawlabilityWithJsGap,
   recalculateCrawlabilityWithExtractableContent,
+  recalculateCrawlabilityWithBotRefusal,
+  type BotRefusal,
 } from '../services/crawlabilityAnalysis';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
@@ -74,7 +76,12 @@ import {
   JS_SHELL_CONFIRMED_GAP_PERCENT,
 } from './analysis/config';
 import { createSlotPool } from './analysisSlots';
-import { crawlerPageHeaders } from '../utils/crawlerIdentity';
+import {
+  BROWSER_USER_AGENT,
+  browserPageHeaders,
+  crawlerPageHeaders,
+  REFUSAL_STATUSES,
+} from '../utils/crawlerIdentity';
 
 // ── Re-exports for external consumers ─────────────────────────────────────
 export {
@@ -507,13 +514,38 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     // The timer in fetchWithTiming stops at the headers; the body gets its own
     // byte cap and deadline (security audit run-2).
     const bodyDeadline = startFetch + 30_000;
-    const { response, timing } = await fetchWithTiming(
+    const ownNameFetch = await fetchWithTiming(
       report.url,
       {
         headers: crawlerPageHeaders(),
       },
       15000,
     );
+    let { response, timing } = ownNameFetch;
+
+    // The site refused GenReadyBot. Ask once more under a browser name. If
+    // that gets the page, the site turns away crawlers it does not know, which
+    // is a finding: the report is made from the page the browser name got, and
+    // says so. If that is refused too, nothing shows the name is the reason,
+    // and the scan goes on as before.
+    let botRefusal: BotRefusal | null = null;
+    if (REFUSAL_STATUSES.has(response.status)) {
+      const browserNameFetch = await fetchWithTiming(
+        report.url,
+        { headers: browserPageHeaders() },
+        15000,
+      ).catch(() => null);
+      if (browserNameFetch?.response.status === 200) {
+        botRefusal = { status: response.status };
+        void response.body?.cancel().catch(() => undefined);
+        ({ response, timing } = browserNameFetch);
+        workerLogger.info(
+          `Site refused GenReadyBot (HTTP ${botRefusal.status}) and served a browser name — reading the page with the browser name`,
+        );
+      } else {
+        void browserNameFetch?.response.body?.cancel().catch(() => undefined);
+      }
+    }
     // The site's response time is the final request only. Timing the whole
     // call charged the site for our two DNS lookups, our IP-safety check, a
     // fresh TLS handshake per hop and every redirect it was following — one
@@ -530,9 +562,11 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
     // ── Cache deduplication ───────────────────────────────────────────────
     const contentHash = computeContentHash(staticHtml);
-    const cachedReportId = shouldReuseCachedAnalysis(response.status)
-      ? await findCachedAnalysis(report.url, contentHash)
-      : null;
+    // A refused crawler is scored on its own, so no cached analysis stands in for it.
+    const cachedReportId =
+      !botRefusal && shouldReuseCachedAnalysis(response.status)
+        ? await findCachedAnalysis(report.url, contentHash)
+        : null;
     if (cachedReportId && cachedReportId !== jobId) {
       const cloned = await cloneCachedResult(cachedReportId, jobId);
       if (cloned) {
@@ -789,7 +823,10 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         currentStage: 'Rendering JavaScript...',
       });
 
-      const renderResult = await renderWithBrowser(report.url);
+      // The same name as the fetch, so the render is of the same page.
+      const renderResult = botRefusal
+        ? await renderWithBrowser(report.url, { userAgent: BROWSER_USER_AGENT })
+        : await renderWithBrowser(report.url);
       if (typeof renderResult.status === 'number') {
         effectiveStatus = renderResult.status;
       }
@@ -1343,6 +1380,17 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       );
       workerLogger.info(
         `Crawlability score adjusted for extractable content (${extractableContent.percent}%): ${deterministicData.crawlability_analysis.overallScore}`,
+      );
+    }
+
+    // ...and for a site that refused our crawler and served a browser name.
+    if (botRefusal && deterministicData.crawlability_analysis) {
+      deterministicData.crawlability_analysis = recalculateCrawlabilityWithBotRefusal(
+        deterministicData.crawlability_analysis,
+        botRefusal,
+      );
+      workerLogger.info(
+        `Crawlability score capped: the site refused GenReadyBot (HTTP ${botRefusal.status}): ${deterministicData.crawlability_analysis.overallScore}`,
       );
     }
 

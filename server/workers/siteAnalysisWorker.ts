@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { pageBlockedByFirewall } from '@shared/firewallCheck';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
@@ -252,7 +253,10 @@ export async function run(siteAnalysisId: string): Promise<void> {
         const det = (report?.deterministicData ?? {}) as {
           schema_analysis?: { schema_types_found?: string[] };
           agent_readiness_analysis?: Record<string, unknown>;
-          crawlability_analysis?: { wafAnalysis?: { status?: string } };
+          crawlability_analysis?: {
+            wafAnalysis?: { status: 'Pass' | 'Warn' | 'Fail'; message: string };
+            botRefusal?: { status: number };
+          };
         };
         return {
           url: p.url,
@@ -262,7 +266,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
           // Same signal that caps this page's crawlability score at 10, so
           // the AI access card cannot report a clean pass while the score
           // says the page is unreachable.
-          wafBlocked: det.crawlability_analysis?.wafAnalysis?.status === 'Fail',
+          wafBlocked: pageBlockedByFirewall(det.crawlability_analysis),
         };
       });
       siteChecksResult = await computeSiteChecks({
