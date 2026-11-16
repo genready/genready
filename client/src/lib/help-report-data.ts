@@ -222,7 +222,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     };
 
     data['crawl-waf-bot-blocking'] = {
-      value: firewallCheckView(crawl.wafAnalysis).label,
+      value: firewallCheckView(crawl.wafAnalysis, crawl.botRefusal).label,
       summary: crawl.wafAnalysis?.message || '',
     };
 

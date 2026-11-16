@@ -45,6 +45,11 @@ export interface PaywallDetection {
   status: 'Pass' | 'Fail';
 }
 
+/** The status the site gave GenReadyBot when a browser name got the page. */
+export interface BotRefusal {
+  status: number;
+}
+
 export interface GateResult {
   triggered: boolean;
   level: 'fatal' | 'severe' | 'major' | null;
@@ -108,6 +113,12 @@ export interface CrawlabilityReport {
   internalLinkScore: number; // 0 or 2 points
   jsVisibilityGapPercent: number | null; // 0-100, null = unknown
   extractableContentPercent: number | null; // 0-100 of the main text the AI extractor keeps, null = not measured
+  /**
+   * Set when the site refused GenReadyBot and served the same page to a
+   * browser name. A verified block of crawlers the site does not know: it caps
+   * the score at 10, and the report's content was read with the browser name.
+   */
+  botRefusal?: BotRefusal;
   rawScore: number;
   gate: GateResult;
   overallScore: number; // Final score after gate caps (0-100)
@@ -346,6 +357,18 @@ export function recalculateCrawlabilityWithExtractableContent(
     return report; // no change
   }
   return rescore({ ...report, extractableContentPercent });
+}
+
+/**
+ * Recalculate crawlability for a site that refused GenReadyBot and served a
+ * browser name. Unlike the firewall check, which sends other crawlers' names,
+ * this is our own crawler being turned away, so it is a fact about the site.
+ */
+export function recalculateCrawlabilityWithBotRefusal(
+  report: CrawlabilityReport,
+  botRefusal: BotRefusal,
+): CrawlabilityReport {
+  return rescore({ ...report, botRefusal });
 }
 
 function rescore(updated: CrawlabilityReport): CrawlabilityReport {
@@ -1791,8 +1814,9 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   else if (robotsUnverified) score += 9;
   else if (report.robotsAnalysis.status === 'Warn') score += 6;
 
-  // WAF / Bot Blocking - 15 pts
-  if (report.wafAnalysis.status === 'Pass') score += 15;
+  // WAF / Bot Blocking - 15 pts. None when the site refused our own crawler.
+  if (report.botRefusal) score += 0;
+  else if (report.wafAnalysis.status === 'Pass') score += 15;
   else if (report.wafAnalysis.status === 'Warn') score += 7;
 
   // TTFB / Latency - 10 pts
@@ -1872,6 +1896,13 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   let lowestCap = 100;
   let gateLevel: GateResult['level'] = null;
   let gateReason: string | null = null;
+
+  // Fatal (cap at 10): the site refused our own crawler and served a browser name
+  if (report.botRefusal) {
+    lowestCap = 10;
+    gateLevel = 'fatal';
+    gateReason = `Site refuses crawlers it does not know: GenReadyBot got HTTP ${report.botRefusal.status}, and a browser name got the page. The content in this report was read with a browser name.`;
+  }
 
   // Fatal (cap at 10): WAF blocks AI bots OR robots.txt blocks ALL crawlers
   if (report.wafAnalysis.status === 'Fail') {

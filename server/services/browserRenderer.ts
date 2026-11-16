@@ -239,7 +239,12 @@ function extractWordCount(text: string): number {
     .filter((w) => w.length > 0).length;
 }
 
-export async function renderWithBrowser(url: string): Promise<BrowserRenderResult> {
+export async function renderWithBrowser(
+  url: string,
+  options: { userAgent?: string } = {},
+): Promise<BrowserRenderResult> {
+  // GenReadyBot, unless the site refused that name and the page is read with a browser name.
+  const userAgent = options.userAgent ?? BOT_USER_AGENT;
   if (!isEnabled()) {
     return {
       html: '',
@@ -286,7 +291,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
     try {
       const browser = await getBrowser();
       context = await browser.newContext({
-        userAgent: BOT_USER_AGENT,
+        userAgent,
         viewport: { width: 1280, height: 800 },
         // Service worker requests would not pass through the route guard.
         serviceWorkers: 'block',
@@ -299,7 +304,7 @@ export async function renderWithBrowser(url: string): Promise<BrowserRenderResul
       const guard = createBrowserFetchGuard({
         renderUrl: url,
         timeoutMs: GOTO_TIMEOUT_MS,
-        userAgent: BOT_USER_AGENT,
+        userAgent,
       });
       await context.route('**/*', (route: any) => guard.handleRoute(route));
 

@@ -315,3 +315,18 @@ describe('the firewall item, when the check used crawler names from our own serv
     expect(item?.problem).toBe('Your firewall is turning away PerplexityBot, GPTBot, ClaudeBot.');
   });
 });
+
+describe('the firewall item, when the site refused our own crawler', () => {
+  it('is critical, and is the only firewall item', () => {
+    const found = items({
+      botRefusal: { status: 403 },
+      wafAnalysis: { status: 'Warn', blockedUserAgents: ['OAI-SearchBot'], verified: false },
+    }).filter((i) => i.metric === 'Firewall');
+    expect(found.length).toBe(1);
+    expect(found[0].severity).toBe('critical');
+    expect(found[0].problem).toBe(
+      'Your site refused our crawler (HTTP 403) and served the same page to a browser name.',
+    );
+    expect(found[0].fix).toMatch(/A crawler that your site does not know gets no page/);
+  });
+});

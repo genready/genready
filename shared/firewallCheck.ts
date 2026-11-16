@@ -17,7 +17,7 @@ export interface FirewallCheckData {
 
 export interface FirewallCheckView {
   /** Short value for the metric row. */
-  label: 'No blocks' | 'Blocks detected' | 'Check needed' | 'Not verified';
+  label: 'No blocks' | 'Blocks detected' | 'Blocking detected' | 'Check needed' | 'Not verified';
   /** The sentence under "What we found". */
   text: string;
   /** Heading for the list of names, or null when there is none to list. */
@@ -31,7 +31,25 @@ export interface FirewallCheckView {
 export const REFUSED_NAMES_FIX =
   "Sites often refuse a crawler name that does not come from the crawler's own network, so the real crawler may still get through. Open the AI bot settings of your firewall or CDN and confirm that these crawlers are allowed.";
 
-export function firewallCheckView(waf: FirewallCheckData | null | undefined): FirewallCheckView {
+/** What to do when the site refused our own crawler. Shared with the fix checklist. */
+export const BOT_REFUSAL_FIX =
+  'A crawler that your site does not know gets no page. Allow the AI crawlers you want to reach you in the bot settings of your firewall or CDN.';
+
+export function firewallCheckView(
+  waf: FirewallCheckData | null | undefined,
+  botRefusal?: { status: number } | null,
+): FirewallCheckView {
+  // Our own crawler was turned away while a browser name got the page. That
+  // is measured, not inferred, so it is stated as a block.
+  if (botRefusal) {
+    return {
+      label: 'Blocking detected',
+      text: `This site refused our crawler, GenReadyBot, with HTTP ${botRefusal.status}, and served the same page to a browser name.`,
+      namesLabel: null,
+      claimsBlock: true,
+      recommendation: `${BOT_REFUSAL_FIX} The content scores in this report come from the page a browser gets, not from what a crawler gets.`,
+    };
+  }
   if (!waf) {
     return {
       label: 'No blocks',
@@ -79,4 +97,20 @@ export function firewallCheckView(waf: FirewallCheckData | null | undefined): Fi
     claimsBlock: true,
     recommendation: null,
   };
+}
+
+/**
+ * Does the site access map count this page as blocked by a firewall? Only
+ * when the block was measured: the site refused our own crawler and served a
+ * browser name. A report from before 2026-11-16 that failed the old check
+ * keeps counting, as it did. Names sent from our server never count.
+ */
+export function pageBlockedByFirewall(
+  crawl:
+    | { wafAnalysis?: Pick<FirewallCheckData, 'status' | 'message'> | null; botRefusal?: unknown }
+    | null
+    | undefined,
+): boolean {
+  if (!crawl) return false;
+  return Boolean(crawl.botRefusal) || crawl.wafAnalysis?.status === 'Fail';
 }
