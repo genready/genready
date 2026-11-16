@@ -5,6 +5,7 @@
 import type { HelpReportData } from '@/components/ui/help-panel';
 import { describeDiversity } from '@shared/contentRepetition';
 import { aiAgentsChecked } from '@shared/siteChecks';
+import { firewallCheckView } from '@shared/firewallCheck';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
   type ExtractableContent,
@@ -221,7 +222,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     };
 
     data['crawl-waf-bot-blocking'] = {
-      value: crawl.wafAnalysis?.status === 'Pass' ? 'No WAF blocking' : 'WAF blocking detected',
+      value: firewallCheckView(crawl.wafAnalysis).label,
       summary: crawl.wafAnalysis?.message || '',
     };
 
