@@ -1,4 +1,5 @@
 import { Agent } from 'undici';
+import { GENREADY_BOT_USER_AGENT } from './crawlerIdentity';
 import { resolveSafeIps } from './ipSafety';
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:']);
@@ -96,6 +97,19 @@ export interface FetchTiming {
 }
 
 /**
+ * The caller's options, with GenReadyBot as the User-Agent when the caller set
+ * none. Without it undici sends "node": robots.txt, the sitemap, llms.txt and
+ * other files of a scan went out under a name a site owner cannot look up, and
+ * a robots.txt served per user agent was read for the wrong name.
+ */
+function withCrawlerName(options: RequestInit): RequestInit {
+  const headers = new Headers(options.headers);
+  if (headers.has('user-agent')) return options;
+  headers.set('user-agent', GENREADY_BOT_USER_AGENT);
+  return { ...options, headers };
+}
+
+/**
  * Fetch with timeout using AbortController, reporting where the time went.
  *
  * Modern fetch API doesn't support timeout option directly, so we use
@@ -115,6 +129,7 @@ export async function fetchWithTiming(
 
   let dnsMs = 0;
   let serverResponseMs = 0;
+  const requestOptions = withCrawlerName(options);
 
   try {
     let currentUrl = url;
@@ -129,7 +144,7 @@ export async function fetchWithTiming(
       // hop that actually served the content.
       const requestStart = Date.now();
       const response = await fetch(currentUrl, {
-        ...options,
+        ...requestOptions,
         signal: controller.signal,
         redirect: 'manual',
         // `dispatcher` is a Node/undici fetch extension, not part of the DOM lib types.
@@ -202,7 +217,7 @@ export async function fetchSingleHop(
   try {
     const dispatcher = await pinTarget(url, hop);
     return await fetch(url, {
-      ...options,
+      ...withCrawlerName(options),
       signal: controller.signal,
       redirect: 'manual',
       ...({ dispatcher } as Record<string, unknown>),
