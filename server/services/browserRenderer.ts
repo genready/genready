@@ -25,6 +25,7 @@ import type { BrowserContext, Page } from 'playwright-chromium';
 import { resolveSafeIps } from '../utils/ipSafety';
 import { CONSENT_AND_DIALOG_SELECTORS } from '../utils/pageText';
 import { createBrowserFetchGuard } from './browserFetchGuard';
+import { createRenderSlots } from './renderSlots';
 import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
 
 /**
@@ -101,8 +102,6 @@ export interface BrowserRenderResult {
 
 let browserInstance: any = null;
 let pageCount = 0;
-let inflightPages = 0;
-const pageQueue: Array<() => void> = [];
 let browserStarting: Promise<any> | null = null;
 
 const MAX_PAGES = parseInt(process.env.PLAYWRIGHT_MAX_PAGES || '2', 10);
@@ -208,28 +207,10 @@ async function restartBrowser(): Promise<void> {
   await getBrowser();
 }
 
-async function acquirePage(): Promise<() => void> {
-  return withTimeout(
-    new Promise<() => void>((resolve) => {
-      const tryAcquire = () => {
-        if (inflightPages < MAX_PAGES) {
-          inflightPages++;
-          resolve(() => {
-            inflightPages--;
-            if (pageQueue.length > 0) {
-              const next = pageQueue.shift()!;
-              next();
-            }
-          });
-        } else {
-          pageQueue.push(tryAcquire);
-        }
-      };
-      tryAcquire();
-    }),
-    ACQUIRE_TIMEOUT_MS,
-    'acquirePage',
-  );
+const pageSlots = createRenderSlots({ max: MAX_PAGES, acquireTimeoutMs: ACQUIRE_TIMEOUT_MS });
+
+function acquirePage(): Promise<() => void> {
+  return pageSlots.acquire();
 }
 
 function extractWordCount(text: string): number {
@@ -527,11 +508,6 @@ export async function renderWithBrowser(
       } catch {}
     }
     await forceBrowserKill();
-    // Drain any stuck page queue waiters
-    while (pageQueue.length > 0) {
-      const next = pageQueue.shift()!;
-      next();
-    }
     return {
       html: '',
       wordCount: 0,
@@ -548,7 +524,8 @@ export function getBrowserRendererStatus() {
   return {
     enabled: isEnabled(),
     browserRunning: !!browserInstance,
-    inflightPages,
+    inflightPages: pageSlots.inflight,
+    waitingPages: pageSlots.waiting,
     pageCount,
   };
 }
