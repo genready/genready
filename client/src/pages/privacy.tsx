@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: October 18, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: November 17, 2026</p>
         </div>
       </div>
 
@@ -233,6 +233,12 @@ export default function Privacy() {
                 <strong>Improve the service</strong> - understand how GenReady is used and what our
                 help center is missing, through the analytics described in sections 2.4 and 2.5
               </li>
+              <li>
+                <strong>Publish research</strong> - publish aggregated, anonymous statistics about
+                scanned pages (for example, &quot;38% of scanned pages have no structured
+                data&quot;). We never publish URLs, domains or account details, and we never publish
+                a number that is based on fewer than 50 sites
+              </li>
             </ul>
             <p>
               We do <strong>not</strong> use your data for advertising, profiling, or automated
@@ -248,7 +254,8 @@ export default function Privacy() {
               </li>
               <li>
                 <strong>Legitimate interest</strong> (Art. 6(1)(f)) - security, fraud prevention,
-                and improving the service through the analytics described in sections 2.4 and 2.5
+                improving the service through the analytics described in sections 2.4 and 2.5, and
+                publishing aggregated, anonymous research about scanned pages (section 3)
               </li>
               <li>
                 <strong>Consent</strong> (Art. 6(1)(a)) - where you voluntarily provide data, such
