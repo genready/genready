@@ -4,11 +4,11 @@
  *
  * Controlled by env:
  *   PLAYWRIGHT_ENABLED=true          enable headless rendering (default: false)
- *   PLAYWRIGHT_MAX_PAGES=2           max concurrent page slots (default: 2)
+ *   PLAYWRIGHT_MAX_PAGES=3           max concurrent page slots (default: MAX_CONCURRENT_JOBS)
  *   PLAYWRIGHT_PAGE_LIMIT=100        restart browser after N pages (default: 100)
  *   PLAYWRIGHT_TIMEOUT_MS=30000      page.goto() timeout ms (default: 30000)
  *   PLAYWRIGHT_RENDER_TIMEOUT_MS=45000  overall render timeout ms (default: 45000)
- *   PLAYWRIGHT_ACQUIRE_TIMEOUT_MS=15000 page slot wait timeout ms (default: 15000)
+ *   PLAYWRIGHT_ACQUIRE_TIMEOUT_MS=30000 page slot wait timeout ms (default: 30000)
  *
  * SSRF note: unlike fetchWithTimeout.ts, Playwright/Chromium does its own DNS
  * resolution and redirect-following — it never goes through fetchWithTimeout,
@@ -27,6 +27,7 @@ import { CONSENT_AND_DIALOG_SELECTORS } from '../utils/pageText';
 import { createBrowserFetchGuard } from './browserFetchGuard';
 import { createRenderSlots } from './renderSlots';
 import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
+import { MAX_CONCURRENT_JOBS } from '../workers/analysis/config';
 
 /**
  * tsx (npm run dev) compiles with esbuild's keepNames, which wraps named
@@ -108,7 +109,14 @@ let browserInstance: any = null;
 let pageCount = 0;
 let browserStarting: Promise<any> | null = null;
 
-const MAX_PAGES = parseInt(process.env.PLAYWRIGHT_MAX_PAGES || '2', 10);
+/**
+ * One page slot for each scan that can run at once, so a scan never waits
+ * for another scan's render. Site scans use the same slots, so a render can
+ * still wait. A third slot costs about 300 MB of Chromium memory: in a test
+ * with 9 pages and 3 parallel renders, the peak was 1,070 MB with 2 slots and
+ * 1,373 MB with 3.
+ */
+const MAX_PAGES = parseInt(process.env.PLAYWRIGHT_MAX_PAGES || String(MAX_CONCURRENT_JOBS), 10);
 const PAGE_LIMIT = parseInt(process.env.PLAYWRIGHT_PAGE_LIMIT || '100', 10);
 const GOTO_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_TIMEOUT_MS || '30000', 10);
 /**
@@ -118,7 +126,12 @@ const GOTO_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_TIMEOUT_MS || '30000', 1
  */
 const NETWORK_IDLE_WAIT_MS = parseInt(process.env.PLAYWRIGHT_NETWORK_IDLE_WAIT_MS || '5000', 10);
 const RENDER_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_RENDER_TIMEOUT_MS || '45000', 10);
-const ACQUIRE_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_ACQUIRE_TIMEOUT_MS || '15000', 10);
+/**
+ * How long a render waits for a page slot. A scan only fails after 10 minutes,
+ * so a longer wait costs time, not the scan. In production the longest render
+ * in 7 days took 31 s.
+ */
+const ACQUIRE_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_ACQUIRE_TIMEOUT_MS || '30000', 10);
 
 function isEnabled(): boolean {
   return process.env.PLAYWRIGHT_ENABLED === 'true';
@@ -554,6 +567,8 @@ export function getBrowserRendererStatus() {
   return {
     enabled: isEnabled(),
     browserRunning: !!browserInstance,
+    maxPages: MAX_PAGES,
+    slotWaitLimitMs: ACQUIRE_TIMEOUT_MS,
     inflightPages: pageSlots.inflight,
     waitingPages: pageSlots.waiting,
     pageCount,
