@@ -1,5 +1,6 @@
-import { securityLogger } from "./securityLogger";
-import { randomUUID } from "crypto";
+import { securityLogger } from './securityLogger';
+import type { SecurityLog } from '@shared/schemas/security';
+import { randomUUID } from 'crypto';
 
 interface AlertCondition {
   type: 'threshold' | 'pattern' | 'frequency' | 'combination';
@@ -46,7 +47,10 @@ export interface SecurityAlertData {
   updatedAt: Date;
 }
 
-export type InsertSecurityAlert = Omit<SecurityAlertData, 'id' | 'lastTriggeredAt' | 'triggerCount' | 'createdAt' | 'updatedAt'>;
+export type InsertSecurityAlert = Omit<
+  SecurityAlertData,
+  'id' | 'lastTriggeredAt' | 'triggerCount' | 'createdAt' | 'updatedAt'
+>;
 
 // Default alert configurations (in-memory constants)
 const DEFAULT_ALERTS: InsertSecurityAlert[] = [
@@ -56,15 +60,12 @@ const DEFAULT_ALERTS: InsertSecurityAlert[] = [
     condition: {
       type: 'pattern',
       pattern: 'critical',
-      metric: 'severity'
+      metric: 'severity',
     },
     severity: 'critical',
     isActive: true,
-    notificationChannels: [
-      { type: 'console' },
-      { type: 'database' }
-    ],
-    cooldownMinutes: 5
+    notificationChannels: [{ type: 'console' }, { type: 'database' }],
+    cooldownMinutes: 5,
   },
   {
     name: 'High Rate of Failed Logins',
@@ -73,15 +74,12 @@ const DEFAULT_ALERTS: InsertSecurityAlert[] = [
       type: 'frequency',
       metric: 'login_failure',
       frequency: 10,
-      timeWindow: 5
+      timeWindow: 5,
     },
     severity: 'high',
     isActive: true,
-    notificationChannels: [
-      { type: 'console' },
-      { type: 'database' }
-    ],
-    cooldownMinutes: 30
+    notificationChannels: [{ type: 'console' }, { type: 'database' }],
+    cooldownMinutes: 30,
   },
   {
     name: 'Brute Force Attack',
@@ -90,43 +88,31 @@ const DEFAULT_ALERTS: InsertSecurityAlert[] = [
       type: 'frequency',
       metric: 'login_failure',
       frequency: 20,
-      timeWindow: 10
+      timeWindow: 10,
     },
     severity: 'critical',
     isActive: true,
-    notificationChannels: [
-      { type: 'console' },
-      { type: 'database' }
-    ],
-    cooldownMinutes: 60
+    notificationChannels: [{ type: 'console' }, { type: 'database' }],
+    cooldownMinutes: 60,
   },
   {
+    // One IP, at least 3 kinds of attack and a threat score of 200 in 10
+    // minutes. Two separate conditions could not say "the same IP": they
+    // counted every visitor together, and ordinary 401s, 403s and CSRF
+    // failures from different people met them every 30 minutes.
     name: 'Multiple Attack Types from Same IP',
-    alertType: 'combination',
+    alertType: 'frequency',
     condition: {
-      type: 'combination',
-      operator: 'and',
-      conditions: [
-        {
-          type: 'frequency',
-          metric: 'unique_attack_types',
-          frequency: 3,
-          timeWindow: 10
-        },
-        {
-          type: 'threshold',
-          metric: 'total_threat_score',
-          threshold: 200
-        }
-      ]
+      type: 'frequency',
+      metric: 'attack_types_from_one_ip',
+      frequency: 3,
+      threshold: 200,
+      timeWindow: 10,
     },
     severity: 'critical',
     isActive: true,
-    notificationChannels: [
-      { type: 'console' },
-      { type: 'database' }
-    ],
-    cooldownMinutes: 30
+    notificationChannels: [{ type: 'console' }, { type: 'database' }],
+    cooldownMinutes: 30,
   },
   {
     name: 'SQL Injection Campaign',
@@ -135,15 +121,12 @@ const DEFAULT_ALERTS: InsertSecurityAlert[] = [
       type: 'frequency',
       metric: 'sql_injection',
       frequency: 5,
-      timeWindow: 5
+      timeWindow: 5,
     },
     severity: 'critical',
     isActive: true,
-    notificationChannels: [
-      { type: 'console' },
-      { type: 'database' }
-    ],
-    cooldownMinutes: 60
+    notificationChannels: [{ type: 'console' }, { type: 'database' }],
+    cooldownMinutes: 60,
   },
   {
     name: 'XSS Attack Wave',
@@ -152,15 +135,12 @@ const DEFAULT_ALERTS: InsertSecurityAlert[] = [
       type: 'frequency',
       metric: 'xss_attempt',
       frequency: 5,
-      timeWindow: 5
+      timeWindow: 5,
     },
     severity: 'critical',
     isActive: true,
-    notificationChannels: [
-      { type: 'console' },
-      { type: 'database' }
-    ],
-    cooldownMinutes: 60
+    notificationChannels: [{ type: 'console' }, { type: 'database' }],
+    cooldownMinutes: 60,
   },
   {
     name: 'Unusual Traffic Spike',
@@ -169,14 +149,12 @@ const DEFAULT_ALERTS: InsertSecurityAlert[] = [
       type: 'threshold',
       metric: 'request_rate',
       threshold: 1000,
-      timeWindow: 1
+      timeWindow: 1,
     },
     severity: 'medium',
     isActive: true,
-    notificationChannels: [
-      { type: 'console' }
-    ],
-    cooldownMinutes: 15
+    notificationChannels: [{ type: 'console' }],
+    cooldownMinutes: 15,
   },
   {
     name: 'High Error Rate',
@@ -185,17 +163,51 @@ const DEFAULT_ALERTS: InsertSecurityAlert[] = [
       type: 'threshold',
       metric: 'error_rate',
       threshold: 50,
-      timeWindow: 5
+      timeWindow: 5,
     },
     severity: 'high',
     isActive: true,
-    notificationChannels: [
-      { type: 'console' },
-      { type: 'database' }
-    ],
-    cooldownMinutes: 30
-  }
+    notificationChannels: [{ type: 'console' }, { type: 'database' }],
+    cooldownMinutes: 30,
+  },
 ];
+
+/**
+ * A row an alert wrote when it fired (sendNotification, 'database' channel).
+ * It records the alert, not an attack. Counting it made "Critical Attack
+ * Detected" fire on its own row every five minutes: 1,068 times in the week
+ * to 2026-11-17, against 32 real critical events.
+ */
+function writtenByAlert(log: SecurityLog): boolean {
+  const metadata = log.metadata as { alertName?: unknown } | null;
+  return Boolean(metadata?.alertName);
+}
+
+/** Rows that record what a visitor did. */
+function visitorEvents(logs: SecurityLog[]): SecurityLog[] {
+  return logs.filter((log) => !writtenByAlert(log));
+}
+
+/**
+ * The most kinds of attack one IP tried, counting only IPs whose threat scores
+ * add up to `minThreat`. An attack is a row the attack detector scored: a
+ * refused request (401, 403) or a malformed one has no threat score.
+ */
+function mostAttackTypesFromOneIp(logs: SecurityLog[], minThreat: number): number {
+  const byIp = new Map<string, { types: Set<string>; threat: number }>();
+  for (const log of logs) {
+    if (!log.ipAddress || log.threatScore == null) continue;
+    const entry = byIp.get(log.ipAddress) ?? { types: new Set<string>(), threat: 0 };
+    entry.types.add(log.eventType);
+    entry.threat += log.threatScore;
+    byIp.set(log.ipAddress, entry);
+  }
+  let most = 0;
+  for (const { types, threat } of Array.from(byIp.values())) {
+    if (threat >= minThreat) most = Math.max(most, types.size);
+  }
+  return most;
+}
 
 export class AlertService {
   private alerts: Map<string, SecurityAlertData> = new Map();
@@ -212,7 +224,7 @@ export class AlertService {
   // Load default alerts into memory
   private loadDefaultAlerts(): void {
     const now = new Date();
-    DEFAULT_ALERTS.forEach(alertDef => {
+    DEFAULT_ALERTS.forEach((alertDef) => {
       const id = randomUUID();
       this.alerts.set(id, {
         ...alertDef,
@@ -220,7 +232,7 @@ export class AlertService {
         lastTriggeredAt: null,
         triggerCount: 0,
         createdAt: now,
-        updatedAt: now
+        updatedAt: now,
       });
     });
   }
@@ -269,7 +281,7 @@ export class AlertService {
             severity: alert.severity as 'low' | 'medium' | 'high' | 'critical',
             message: `Security alert triggered: ${alert.name}`,
             details: alert.condition,
-            timestamp: now
+            timestamp: now,
           });
 
           // Update alert trigger info in memory
@@ -294,21 +306,21 @@ export class AlertService {
   private async evaluateCondition(
     condition: AlertCondition,
     startTime: Date,
-    endTime: Date
+    endTime: Date,
   ): Promise<boolean> {
     switch (condition.type) {
       case 'threshold':
         return await this.evaluateThresholdCondition(condition, startTime, endTime);
-      
+
       case 'frequency':
         return await this.evaluateFrequencyCondition(condition, startTime, endTime);
-      
+
       case 'pattern':
         return await this.evaluatePatternCondition(condition, startTime, endTime);
-      
+
       case 'combination':
         return await this.evaluateCombinationCondition(condition, startTime, endTime);
-      
+
       default:
         return false;
     }
@@ -318,7 +330,7 @@ export class AlertService {
   private async evaluateThresholdCondition(
     condition: AlertCondition,
     startTime: Date,
-    endTime: Date
+    endTime: Date,
   ): Promise<boolean> {
     if (!condition.metric || condition.threshold === undefined) return false;
 
@@ -335,7 +347,7 @@ export class AlertService {
   private async evaluateFrequencyCondition(
     condition: AlertCondition,
     startTime: Date,
-    endTime: Date
+    endTime: Date,
   ): Promise<boolean> {
     if (!condition.metric || condition.frequency === undefined) return false;
 
@@ -343,7 +355,7 @@ export class AlertService {
     const windowStart = new Date(endTime.getTime() - timeWindow * 60 * 1000);
 
     // Get event count based on metric
-    const eventCount = await this.getEventCount(condition.metric, windowStart, endTime);
+    const eventCount = await this.getEventCount(condition.metric, windowStart, endTime, condition);
 
     return eventCount >= condition.frequency;
   }
@@ -352,17 +364,19 @@ export class AlertService {
   private async evaluatePatternCondition(
     condition: AlertCondition,
     startTime: Date,
-    endTime: Date
+    endTime: Date,
   ): Promise<boolean> {
     if (!condition.pattern) return false;
 
     // Get recent logs and check for pattern
-    const logs = await securityLogger.getRecentLogs(100, {
-      sinceDate: startTime
-    });
+    const logs = visitorEvents(
+      await securityLogger.getRecentLogs(100, {
+        sinceDate: startTime,
+      }),
+    );
 
     // Check if any log matches the pattern
-    return logs.some(log => {
+    return logs.some((log) => {
       if (condition.metric === 'severity') {
         return log.severity === condition.pattern;
       }
@@ -380,18 +394,18 @@ export class AlertService {
   private async evaluateCombinationCondition(
     condition: AlertCondition,
     startTime: Date,
-    endTime: Date
+    endTime: Date,
   ): Promise<boolean> {
     if (!condition.conditions || condition.conditions.length === 0) return false;
 
     const results = await Promise.all(
-      condition.conditions.map(c => this.evaluateCondition(c, startTime, endTime))
+      condition.conditions.map((c) => this.evaluateCondition(c, startTime, endTime)),
     );
 
     if (condition.operator === 'and') {
-      return results.every(r => r);
+      return results.every((r) => r);
     } else {
-      return results.some(r => r);
+      return results.some((r) => r);
     }
   }
 
@@ -402,56 +416,68 @@ export class AlertService {
     switch (metric) {
       case 'total_events':
         return stats.totalEvents;
-      
+
       case 'critical_events':
         return stats.eventsBySeverity.critical;
-      
+
       case 'error_rate':
         return stats.eventsBySeverity.error;
-      
+
       case 'average_threat_score':
         return stats.averageThreatScore;
-      
+
       case 'total_threat_score': {
         // Sum of all threat scores in time window
-        const logs = await securityLogger.getRecentLogs(1000, { sinceDate: startTime });
+        const logs = visitorEvents(
+          await securityLogger.getRecentLogs(1000, { sinceDate: startTime }),
+        );
         return logs.reduce((sum, log) => sum + (log.threatScore ?? 0), 0);
       }
-      
+
       default:
         return 0;
     }
   }
 
   // Get event count
-  private async getEventCount(metric: string, startTime: Date, endTime: Date): Promise<number> {
-    const logs = await securityLogger.getRecentLogs(1000, {
-      sinceDate: startTime
-    });
+  private async getEventCount(
+    metric: string,
+    startTime: Date,
+    endTime: Date,
+    condition?: AlertCondition,
+  ): Promise<number> {
+    const logs = visitorEvents(
+      await securityLogger.getRecentLogs(1000, {
+        sinceDate: startTime,
+      }),
+    );
 
     switch (metric) {
+      case 'attack_types_from_one_ip':
+        return mostAttackTypesFromOneIp(logs, condition?.threshold ?? 0);
+
       case 'login_failure':
-        return logs.filter(l => l.eventType === 'login_failure').length;
-      
+        return logs.filter((l) => l.eventType === 'login_failure').length;
+
       case 'sql_injection':
-        return logs.filter(l => l.eventType === 'sql_injection').length;
-      
+        return logs.filter((l) => l.eventType === 'sql_injection').length;
+
       case 'xss_attempt':
-        return logs.filter(l => l.eventType === 'xss_attempt').length;
-      
+        return logs.filter((l) => l.eventType === 'xss_attempt').length;
+
       case 'unique_attack_types': {
-        const uniqueTypes = new Set(logs.map(l => l.eventType));
+        const uniqueTypes = new Set(logs.map((l) => l.eventType));
         return uniqueTypes.size;
       }
-      
+
       case 'unique_ips': {
-        const uniqueIps = new Set(logs.filter(l => l.ipAddress).map(l => l.ipAddress));
+        const uniqueIps = new Set(logs.filter((l) => l.ipAddress).map((l) => l.ipAddress));
         return uniqueIps.size;
       }
-      
+
       default:
         // Count events matching the metric as event type
-        return logs.filter(l => l.eventType === metric).length;
+        return logs.filter((l) => l.eventType === metric).length;
     }
   }
 
@@ -467,31 +493,36 @@ export class AlertService {
 
     // Send notifications through configured channels
     const channels = alert.notificationChannels || [];
-    
+
     for (const channel of channels) {
       await this.sendNotification(channel, trigger);
     }
   }
 
   // Map alert severity to logger severity
-  private mapAlertSeverityToLoggerSeverity(severity: 'low' | 'medium' | 'high' | 'critical'): 'info' | 'warning' | 'error' | 'critical' {
+  private mapAlertSeverityToLoggerSeverity(
+    severity: 'low' | 'medium' | 'high' | 'critical',
+  ): 'info' | 'warning' | 'error' | 'critical' {
     const mapping: Record<string, 'info' | 'warning' | 'error' | 'critical'> = {
       low: 'info',
       medium: 'warning',
       high: 'error',
-      critical: 'critical'
+      critical: 'critical',
     };
     return mapping[severity] || 'warning';
   }
 
   // Send notification through a channel
-  private async sendNotification(channel: NotificationChannel, trigger: AlertTrigger): Promise<void> {
+  private async sendNotification(
+    channel: NotificationChannel,
+    trigger: AlertTrigger,
+  ): Promise<void> {
     try {
       switch (channel.type) {
         case 'console':
           console.warn(`[ALERT NOTIFICATION] ${trigger.alertName}`, trigger);
           break;
-        
+
         case 'database':
           // Log to security logs with special event type
           await securityLogger.log({
@@ -500,15 +531,15 @@ export class AlertService {
             metadata: {
               alertId: trigger.alertId,
               alertName: trigger.alertName,
-              triggerDetails: trigger.details
-            }
+              triggerDetails: trigger.details,
+            },
           });
           break;
-        
+
         case 'email':
           console.log(`[EMAIL ALERT] Would send to ${channel.config?.email}: ${trigger.alertName}`);
           break;
-        
+
         case 'webhook':
           if (channel.config?.webhookUrl) {
             console.log(`[WEBHOOK ALERT] Would POST to ${channel.config.webhookUrl}`, trigger);
@@ -530,7 +561,7 @@ export class AlertService {
       lastTriggeredAt: null,
       triggerCount: 0,
       createdAt: now,
-      updatedAt: now
+      updatedAt: now,
     };
     this.alerts.set(id, newAlert);
     return newAlert;
@@ -557,35 +588,35 @@ export class AlertService {
     alertsBySeverity: Record<string, number>;
   }> {
     const allAlerts = Array.from(this.alerts.values());
-    
+
     const stats = {
       totalAlerts: allAlerts.length,
-      activeAlerts: allAlerts.filter(a => a.isActive).length,
+      activeAlerts: allAlerts.filter((a) => a.isActive).length,
       recentTriggers: [] as Array<{ name: string; lastTriggered: Date; count: number }>,
       alertsBySeverity: {
         low: 0,
         medium: 0,
         high: 0,
-        critical: 0
-      } as Record<string, number>
+        critical: 0,
+      } as Record<string, number>,
     };
-    
-    allAlerts.forEach(alert => {
+
+    allAlerts.forEach((alert) => {
       stats.alertsBySeverity[alert.severity] = (stats.alertsBySeverity[alert.severity] || 0) + 1;
-      
+
       if (alert.lastTriggeredAt) {
         stats.recentTriggers.push({
           name: alert.name,
           lastTriggered: new Date(alert.lastTriggeredAt),
-          count: alert.triggerCount
+          count: alert.triggerCount,
         });
       }
     });
-    
+
     // Sort by most recent
     stats.recentTriggers.sort((a, b) => b.lastTriggered.getTime() - a.lastTriggered.getTime());
     stats.recentTriggers = stats.recentTriggers.slice(0, 10);
-    
+
     return stats;
   }
 
@@ -602,7 +633,7 @@ export class AlertService {
       severity: alert.severity as 'low' | 'medium' | 'high' | 'critical',
       message: `Manual trigger: ${alert.name}`,
       details: { manual: true, condition: alert.condition },
-      timestamp: new Date()
+      timestamp: new Date(),
     };
 
     await this.processAlert(trigger);

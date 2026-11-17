@@ -73,6 +73,16 @@ const EVENT_SEVERITY_MAP: Record<SecurityEventType, SeverityLevel> = {
   wp_account_request: 'info',
 };
 
+/**
+ * The rows of a `db.execute()` result. The Neon driver returns an object with
+ * the rows in `.rows`, not an array: reading it as an array threw
+ * "(intermediate value) is not iterable" on every statistics call.
+ */
+function rowsOf(result: unknown): any[] {
+  const rows = (result as { rows?: unknown })?.rows ?? result;
+  return Array.isArray(rows) ? rows : [];
+}
+
 export class SecurityLogger {
   private logQueue: SecurityEvent[] = [];
   private flushInterval: NodeJS.Timeout | null = null;
@@ -372,7 +382,8 @@ export class SecurityLogger {
       const dateFilter = sinceDate ? sql`WHERE created_at >= ${sinceDate}` : sql``;
 
       // Single aggregation query instead of fetching all rows
-      const [totals] = (await db.execute(sql`
+      const [totals] = rowsOf(
+        await db.execute(sql`
         SELECT
           count(*)::int AS total_events,
           count(*) FILTER (WHERE severity = 'info')::int AS info_count,
@@ -381,32 +392,39 @@ export class SecurityLogger {
           count(*) FILTER (WHERE severity = 'critical')::int AS critical_count,
           coalesce(avg(threat_score) FILTER (WHERE threat_score IS NOT NULL), 0)::float AS avg_threat_score
         FROM security_logs ${dateFilter}
-      `)) as any;
+      `),
+      );
 
       // Event types — small grouped result
-      const typeRows = (await db.execute(sql`
+      const typeRows = rowsOf(
+        await db.execute(sql`
         SELECT event_type, count(*)::int AS cnt
         FROM security_logs ${dateFilter}
         GROUP BY event_type
-      `)) as any;
+      `),
+      );
       const eventsByType: Record<string, number> = {};
       for (const r of typeRows) eventsByType[r.event_type] = r.cnt;
 
       // Top IPs — max 10 rows
-      const ipRows = (await db.execute(sql`
+      const ipRows = rowsOf(
+        await db.execute(sql`
         SELECT ip_address, count(*)::int AS cnt
         FROM security_logs ${dateFilter}
         WHERE ip_address IS NOT NULL
         GROUP BY ip_address ORDER BY cnt DESC LIMIT 10
-      `)) as any;
+      `),
+      );
 
       // Top users — max 10 rows
-      const userRows = (await db.execute(sql`
+      const userRows = rowsOf(
+        await db.execute(sql`
         SELECT user_id, count(*)::int AS cnt
         FROM security_logs ${dateFilter}
         WHERE user_id IS NOT NULL
         GROUP BY user_id ORDER BY cnt DESC LIMIT 10
-      `)) as any;
+      `),
+      );
 
       return {
         totalEvents: totals?.total_events || 0,
