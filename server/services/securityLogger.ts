@@ -1,6 +1,6 @@
 import { securityLogs, type SecurityLog, type InsertSecurityLog } from '@shared/schemas/security';
 import { db } from '../db';
-import { eq, desc, and, gte, or, inArray, sql } from 'drizzle-orm';
+import { eq, desc, and, gte, or, inArray, sql, type SQL } from 'drizzle-orm';
 import { securityLog as log } from '../utils/logger';
 
 export type SecurityEventType =
@@ -379,7 +379,12 @@ export class SecurityLogger {
     averageThreatScore: number;
   }> {
     try {
-      const dateFilter = sinceDate ? sql`WHERE created_at >= ${sinceDate}` : sql``;
+      // One WHERE clause per query: the date (if any) AND the query's own condition.
+      const since = sinceDate ? sql`created_at >= ${sinceDate}` : undefined;
+      const where = (...conditions: Array<SQL | undefined>): SQL => {
+        const all = and(since, ...conditions);
+        return all ? sql`WHERE ${all}` : sql``;
+      };
 
       // Single aggregation query instead of fetching all rows
       const [totals] = rowsOf(
@@ -391,7 +396,7 @@ export class SecurityLogger {
           count(*) FILTER (WHERE severity = 'error')::int AS error_count,
           count(*) FILTER (WHERE severity = 'critical')::int AS critical_count,
           coalesce(avg(threat_score) FILTER (WHERE threat_score IS NOT NULL), 0)::float AS avg_threat_score
-        FROM security_logs ${dateFilter}
+        FROM security_logs ${where()}
       `),
       );
 
@@ -399,7 +404,7 @@ export class SecurityLogger {
       const typeRows = rowsOf(
         await db.execute(sql`
         SELECT event_type, count(*)::int AS cnt
-        FROM security_logs ${dateFilter}
+        FROM security_logs ${where()}
         GROUP BY event_type
       `),
       );
@@ -410,8 +415,7 @@ export class SecurityLogger {
       const ipRows = rowsOf(
         await db.execute(sql`
         SELECT ip_address, count(*)::int AS cnt
-        FROM security_logs ${dateFilter}
-        WHERE ip_address IS NOT NULL
+        FROM security_logs ${where(sql`ip_address IS NOT NULL`)}
         GROUP BY ip_address ORDER BY cnt DESC LIMIT 10
       `),
       );
@@ -420,8 +424,7 @@ export class SecurityLogger {
       const userRows = rowsOf(
         await db.execute(sql`
         SELECT user_id, count(*)::int AS cnt
-        FROM security_logs ${dateFilter}
-        WHERE user_id IS NOT NULL
+        FROM security_logs ${where(sql`user_id IS NOT NULL`)}
         GROUP BY user_id ORDER BY cnt DESC LIMIT 10
       `),
       );
