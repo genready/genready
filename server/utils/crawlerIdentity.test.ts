@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { GENREADY_BOT_USER_AGENT, crawlerPageHeaders } from './crawlerIdentity';
+import { BROWSER_USER_AGENT, GENREADY_BOT_USER_AGENT, crawlerPageHeaders } from './crawlerIdentity';
 
 const ROOT = join(__dirname, '..', '..');
 const SERVER = join(ROOT, 'server');
@@ -24,6 +24,23 @@ describe('crawler identity', () => {
     const botPage = readFileSync(join(ROOT, 'client/src/pages/bot.tsx'), 'utf8');
     const documented = /const CHECK_UA = '([^']+)'/.exec(botPage)?.[1];
     expect(GENREADY_BOT_USER_AGENT).toBe(documented);
+  });
+
+  it('is the browser name the public /bot page says a check uses when GenReadyBot is refused', () => {
+    const botPage = readFileSync(join(ROOT, 'client/src/pages/bot.tsx'), 'utf8');
+    const documented = /const BROWSER_UA =\s*'([^']+)'/.exec(botPage)?.[1];
+    expect(BROWSER_USER_AGENT).toBe(documented);
+  });
+
+  it('names on the /bot page every AI crawler the firewall check sends', () => {
+    const botPage = readFileSync(join(ROOT, 'client/src/pages/bot.tsx'), 'utf8').replace(
+      /\s+/g,
+      ' ',
+    );
+    const waf = readFileSync(join(ROOT, 'server/services/wafDetector.ts'), 'utf8');
+    const probed = [...waf.matchAll(/name: '([^']+)'/g)].map((m) => m[1]);
+    expect(probed.length).toBeGreaterThan(0);
+    for (const name of probed) expect(botPage).toContain(name);
   });
 
   it('asks for a page the way a crawler does: by name, and for HTML', () => {

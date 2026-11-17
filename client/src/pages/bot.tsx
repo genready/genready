@@ -5,6 +5,9 @@ import { Link } from 'wouter';
 
 const CHECK_UA = 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
 const RESEARCH_UA = 'GenReadyBot/1.0 (+https://genready.ai/bot)';
+// The same string as BROWSER_USER_AGENT in server/utils/crawlerIdentity.ts.
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 export default function Bot() {
   return (
@@ -21,7 +24,7 @@ export default function Bot() {
             <span className="text-slate-800 font-medium">GenReadyBot</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">GenReadyBot</h1>
-          <p className="text-slate-600 text-sm">Last updated: October 31, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: November 17, 2026</p>
         </div>
       </div>
 
@@ -38,13 +41,37 @@ export default function Bot() {
             <p>There are two cases.</p>
             <ul>
               <li>
-                Someone ran a GenReady check on your site. GenReady loads the page they asked for in
-                a browser, to see what an AI crawler would see. The user agent is{' '}
+                Someone ran a GenReady check on your site. GenReady requests the page they asked
+                for, the way an AI crawler would. If the page builds its text with JavaScript,
+                GenReady also opens it in a headless browser. Both use the user agent{' '}
                 <code>{CHECK_UA}</code>.
               </li>
               <li>
                 GenReady also runs its own research checks on public websites. Those requests use{' '}
                 <code>{RESEARCH_UA}</code>.
+              </li>
+            </ul>
+
+            <h2>Other names a check uses</h2>
+            <p>
+              A check can send requests under two other kinds of name. They come from GenReady's
+              servers, like every other request on this page.
+            </p>
+            <ul>
+              <li>
+                If your server answers GenReadyBot with 401, 402 or 403, the check asks for the page
+                once more as desktop Chrome: <code>{BROWSER_UA}</code>. If that gets the page, the
+                report says your site turns away crawlers it does not recognize. Everything else in
+                the report is then based on the page the browser got, and the report says so.
+              </li>
+              <li>
+                To see whether your firewall lets AI crawlers in, the check sends one request each
+                with the user agents that OpenAI and Perplexity publish for OAI-SearchBot,
+                ChatGPT-User and PerplexityBot. A request that times out or gets a 429 or 5xx answer
+                is sent once more. These requests do not come from OpenAI or Perplexity, and many
+                firewalls check a crawler's IP address as well as its name. So if your firewall
+                turns them away, the report marks the result as unverified and does not count it as
+                a block.
               </li>
             </ul>
 
