@@ -98,6 +98,10 @@ export interface BrowserRenderResult {
   error?: string;
   /** HTTP status of the navigation response, when one completed. */
   status?: number;
+  /** Time spent waiting for a page slot, in ms. */
+  waitMs?: number;
+  /** Time from getting the slot to the end of the render, in ms. 0 when no slot was held. */
+  renderMs?: number;
 }
 
 let browserInstance: any = null;
@@ -220,9 +224,34 @@ function extractWordCount(text: string): number {
     .filter((w) => w.length > 0).length;
 }
 
+/**
+ * Render a page in the headless browser. The result says how long the render
+ * waited for a page slot and how long the render itself took.
+ */
 export async function renderWithBrowser(
   url: string,
   options: { userAgent?: string } = {},
+): Promise<BrowserRenderResult> {
+  const startedAt = Date.now();
+  const clock: RenderClock = {};
+  const result = await renderInSlot(url, options, clock);
+  const endedAt = Date.now();
+  return {
+    ...result,
+    waitMs: (clock.slotAt ?? endedAt) - startedAt,
+    renderMs: clock.slotAt === undefined ? 0 : endedAt - clock.slotAt,
+  };
+}
+
+/** When the render got its page slot. Unset when it never got one. */
+interface RenderClock {
+  slotAt?: number;
+}
+
+async function renderInSlot(
+  url: string,
+  options: { userAgent?: string },
+  clock: RenderClock,
 ): Promise<BrowserRenderResult> {
   // GenReadyBot, unless the site refused that name and the page is read with a browser name.
   const userAgent = options.userAgent ?? BOT_USER_AGENT;
@@ -256,6 +285,7 @@ export async function renderWithBrowser(
 
   try {
     releasePage = await acquirePage();
+    clock.slotAt = Date.now();
   } catch (err: any) {
     console.warn(`[browserRenderer] Could not acquire page slot for ${url}:`, err?.message);
     return {

@@ -827,6 +827,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       const renderResult = botRefusal
         ? await renderWithBrowser(report.url, { userAgent: BROWSER_USER_AGENT })
         : await renderWithBrowser(report.url);
+      // Every render, also one that failed: a long slot wait is the sign of too few page slots.
+      stages['Render Slot Wait'] = renderResult.waitMs ?? 0;
+      stages['Browser Render'] = renderResult.renderMs ?? 0;
       if (typeof renderResult.status === 'number') {
         effectiveStatus = renderResult.status;
       }
@@ -885,14 +888,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
           pageHtml = renderResult.html;
           renderedWordCount = rawRenderedWordCount;
           renderedWithBrowser = true;
-          stages['Browser Render'] = 0;
           workerLogger.info(
             `[browserRenderer] Rendered HTML: ${rawRenderedWordCount} words (vs ${rawStaticWordCount} static)`,
           );
         } else {
           renderedWordCount = rawRenderedWordCount || rawStaticWordCount;
           renderedWithBrowser = true;
-          stages['Browser Render'] = 0;
           workerLogger.info(
             `[browserRenderer] Rendered ${rawRenderedWordCount} words (vs ${rawStaticWordCount} static) — SSR content is adequate`,
           );
