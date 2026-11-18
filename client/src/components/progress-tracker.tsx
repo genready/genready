@@ -3,9 +3,18 @@ import { CheckCircle, Loader2, Globe, Code, Zap } from 'lucide-react';
 import { m, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import type { AnalysisReport } from '@shared/schemas/reports';
+import { QueuePlace } from './queue-place';
+
+/** Sent by GET /api/report/:jobId/status while the scan waits in line. */
+interface QueueInfo {
+  position: number;
+  estimatedStartSeconds: number;
+}
 
 interface ProgressTrackerProps {
-  report: AnalysisReport;
+  report: AnalysisReport & { queue?: QueueInfo };
+  /** Signed-in users can leave the page: the report shows on the dashboard. */
+  signedIn?: boolean;
 }
 
 const getStepStyles = (isComplete: boolean, isActive: boolean, color: string) => {
@@ -54,7 +63,7 @@ const STEPS: Step[] = [
   },
 ];
 
-export function ProgressTracker({ report }: ProgressTrackerProps) {
+export function ProgressTracker({ report, signedIn = false }: ProgressTrackerProps) {
   const [elapsedTime, setElapsedTime] = useState(0);
   const startTimeRef = useRef<number>(Date.now());
   const prevStatusRef = useRef<string | null>(null);
@@ -62,6 +71,7 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
   const status = report.status ?? 'fetching';
   const currentStage = (report as any).currentStage as string | null | undefined;
   const fromCache = !!((report as any).finalScores as Record<string, any> | null)?._fromCache;
+  const queue = status === 'queued' ? report.queue : undefined;
 
   // Reset elapsed timer whenever the status step changes
   useEffect(() => {
@@ -90,19 +100,27 @@ export function ProgressTracker({ report }: ProgressTrackerProps) {
     <div className="max-w-2xl w-full mx-auto">
       <Card className="overflow-hidden border-0 shadow-xl shadow-slate-200/50 bg-white rounded-2xl">
         <CardContent className="p-8 md:p-10">
-          {/* Header */}
-          <div className="text-center mb-10">
-            <m.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.5 }}
-              className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 mb-4 shadow-lg shadow-blue-500/30"
-            >
-              <Loader2 className="w-8 h-8 text-white animate-spin" />
-            </m.div>
-            <h2 className="text-xl font-semibold text-slate-900 mb-1">Analyzing Your Website</h2>
-            <p className="text-slate-500 text-sm">{percentage}% complete</p>
-          </div>
+          {/* Header: the place in line while queued, the progress after */}
+          {queue ? (
+            <QueuePlace
+              position={queue.position}
+              estimatedStartSeconds={queue.estimatedStartSeconds}
+              signedIn={signedIn}
+            />
+          ) : (
+            <div className="text-center mb-10">
+              <m.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.5 }}
+                className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-blue-500 to-violet-600 mb-4 shadow-lg shadow-blue-500/30"
+              >
+                <Loader2 className="w-8 h-8 text-white animate-spin" />
+              </m.div>
+              <h2 className="text-xl font-semibold text-slate-900 mb-1">Analyzing Your Website</h2>
+              <p className="text-slate-500 text-sm">{percentage}% complete</p>
+            </div>
+          )}
 
           {/* Steps */}
           <div className="relative">

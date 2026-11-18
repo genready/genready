@@ -310,7 +310,7 @@ export default function Report() {
       <div className="min-h-screen bg-slate-50 flex flex-col">
         {!insideDashboard && <Header />}
         <div className="flex-1 flex items-center justify-center px-4 py-12">
-          <ProgressTracker report={statusData as any} />
+          <ProgressTracker report={statusData as any} signedIn={isAuthenticated} />
         </div>
       </div>
     );
@@ -874,7 +874,7 @@ export default function Report() {
                   </p>
                 </div>
 
-                <ProgressTracker report={report} />
+                <ProgressTracker report={report} signedIn={isAuthenticated} />
               </>
             )}
           </main>
