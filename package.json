@@ -172,7 +172,7 @@
     "bcrypt": true,
     "bufferutil": true,
     "esbuild": true,
-    "playwright-chromium@1.64.0": true,
+    "playwright-chromium": true,
     "@scarf/scarf": false
   }
 }
