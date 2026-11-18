@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import { Router } from 'wouter';
-import { QueuePlace, formatWait } from './queue-place';
+import { QueuePlace, formatWait, scannerCount } from './queue-place';
 import { ProgressTracker } from './progress-tracker';
 
 const render = (el: React.ReactElement) =>
@@ -60,6 +60,46 @@ describe('QueuePlace', () => {
     const html = render(<QueuePlace position={2} estimatedStartSeconds={13} signedIn={false} />);
     expect(html).toContain('Keep this page open');
     expect(html).not.toContain('href="/dashboard"');
+  });
+});
+
+describe('scanner lanes from the server', () => {
+  const lanes = (scanners?: number) =>
+    render(
+      <QueuePlace position={2} estimatedStartSeconds={13} signedIn={false} scanners={scanners} />,
+    );
+
+  it('draws one lane for each scanner the server reports', () => {
+    const html = lanes(5);
+    expect(html.match(/data-lane/g)).toHaveLength(5);
+    expect(html).toContain('All 5 scanners are busy');
+  });
+
+  it('uses the singular for one scanner', () => {
+    const html = lanes(1);
+    expect(html.match(/data-lane/g)).toHaveLength(1);
+    expect(html).toContain('The scanner is busy.');
+  });
+
+  it('caps the drawn lanes but names the real count', () => {
+    const html = lanes(12);
+    expect(html.match(/data-lane/g)).toHaveLength(8);
+    expect(html).toContain('All 12 scanners are busy');
+  });
+
+  it('falls back to 3 when the count is missing or bad', () => {
+    expect(scannerCount(undefined)).toBe(3);
+    expect(scannerCount(0)).toBe(3);
+    expect(scannerCount(Number.NaN)).toBe(3);
+    expect(scannerCount(4.7)).toBe(4);
+  });
+
+  it('passes the count from the status to the view', () => {
+    const report = {
+      status: 'queued',
+      queue: { position: 1, estimatedStartSeconds: 6, scanners: 4 },
+    } as never;
+    expect(render(<ProgressTracker report={report} />).match(/data-lane/g)).toHaveLength(4);
   });
 });
 

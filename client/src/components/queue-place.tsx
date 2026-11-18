@@ -2,8 +2,13 @@ import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Link } from 'wouter';
 import { Zap } from 'lucide-react';
 
-/** Scans that run at the same time. Matches MAX_CONCURRENT_JOBS in server/workers/analysis/config.ts. */
-const SCANNERS = 3;
+/**
+ * Lanes drawn when the status has no `scanners` count (a server from before
+ * the field). The server sends MAX_CONCURRENT_JOBS, which .env can change.
+ */
+const DEFAULT_SCANNERS = 3;
+/** The most lanes drawn. More would not fit the card. */
+const MAX_LANES = 8;
 /** The most waiting pages drawn in the line. The rest show as a count. */
 const MAX_MARKS = 8;
 
@@ -13,6 +18,16 @@ export interface QueuePlaceProps {
   signedIn: boolean;
   /** The owner's plan has priority in the queue: say so. */
   priority?: boolean;
+  /** Scans that run at the same time, from the server. */
+  scanners?: number;
+}
+
+/** A whole number of 1 or more, or DEFAULT_SCANNERS for a missing or bad value. */
+export function scannerCount(scanners: number | undefined): number {
+  if (typeof scanners !== 'number' || !Number.isFinite(scanners) || scanners < 1) {
+    return DEFAULT_SCANNERS;
+  }
+  return Math.floor(scanners);
 }
 
 export function formatWait(seconds: number): string {
@@ -65,7 +80,10 @@ export function QueuePlace({
   estimatedStartSeconds,
   signedIn,
   priority = false,
+  scanners,
 }: QueuePlaceProps) {
+  const count = scannerCount(scanners);
+  const lanes = Math.min(MAX_LANES, count);
   const still = useReducedMotion() ?? false;
   const ahead = Math.max(0, position - 1);
   const drawn = Math.min(ahead, MAX_MARKS);
@@ -128,12 +146,12 @@ export function QueuePlace({
 
           <div className="sm:w-48">
             <div className="space-y-2">
-              {Array.from({ length: SCANNERS }, (_, i) => (
+              {Array.from({ length: lanes }, (_, i) => (
                 <ScannerLane key={i} index={i} still={still} />
               ))}
             </div>
             <figcaption className="mt-2 text-xs text-slate-500">
-              All {SCANNERS} scanners are busy.
+              {count === 1 ? 'The scanner is busy.' : `All ${count} scanners are busy.`}
             </figcaption>
           </div>
         </div>

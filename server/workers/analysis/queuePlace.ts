@@ -20,6 +20,8 @@ export interface QueuePlace {
   estimatedStartSeconds: number;
   /** True when the scan's owner has a plan with priority in the queue. */
   priority: boolean;
+  /** Scans that run at the same time (MAX_CONCURRENT_JOBS). The queue view draws one lane each. */
+  scanners: number;
 }
 
 /**
@@ -152,5 +154,6 @@ export async function getQueuePlace(report: {
       await typicalScanSeconds(),
     ),
     priority,
+    scanners: MAX_CONCURRENT_JOBS,
   };
 }
