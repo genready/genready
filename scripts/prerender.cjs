@@ -1,9 +1,9 @@
 /**
  * Build-time prerendering with Playwright.
- * 
+ *
  * Starts the built app on a temp port, visits every public page,
  * saves the fully-rendered HTML to dist/prerendered/.
- * 
+ *
  * Usage:
  *   node scripts/prerender.cjs                  # prerender all pages
  *   node scripts/prerender.cjs --page /blog/foo # prerender a single page
@@ -13,6 +13,7 @@ const { chromium } = require('playwright-chromium');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { prerenderExitCode } = require('./build-outcome.cjs');
 
 // Load .env file so the spawned server has DATABASE_URL etc.
 const envPath = path.resolve(__dirname, '..', '.env');
@@ -51,22 +52,22 @@ const BASE_URL = `http://127.0.0.1:${PRERENDER_PORT}`;
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const PRERENDER_DIR = path.resolve(DIST_DIR, 'prerendered');
 const CANONICAL_BASE = 'https://genready.ai';
-const LOCALHOST_REGEX = new RegExp(`(href|content|url)="http://127\\.0\\.0\\.1:${PRERENDER_PORT}`, 'g');
+const LOCALHOST_REGEX = new RegExp(
+  `(href|content|url)="http://127\\.0\\.0\\.1:${PRERENDER_PORT}`,
+  'g',
+);
 
 // Static pages to always prerender
-const STATIC_PAGES = [
-  '/',
-  '/blog',
-  '/help',
-  '/support',
-  '/privacy',
-  '/terms',
-];
+const STATIC_PAGES = ['/', '/blog', '/help', '/support', '/privacy', '/terms'];
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function log(msg) {
-  const ts = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const ts = new Date().toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
   console.log(`  [prerender] ${ts} ${msg}`);
 }
 
@@ -76,13 +77,19 @@ async function waitForServer(url, timeoutMs = 30000) {
   while (Date.now() - start < timeoutMs) {
     try {
       await new Promise((resolve, reject) => {
-        const req = http.get(url, (res) => { res.resume(); resolve(); });
+        const req = http.get(url, (res) => {
+          res.resume();
+          resolve();
+        });
         req.on('error', reject);
-        req.setTimeout(2000, () => { req.destroy(); reject(new Error('timeout')); });
+        req.setTimeout(2000, () => {
+          req.destroy();
+          reject(new Error('timeout'));
+        });
       });
       return;
     } catch {
-      await new Promise(r => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 500));
     }
   }
   throw new Error(`Server didn't start within ${timeoutMs}ms`);
@@ -93,32 +100,33 @@ async function fetchArticleSlugs(category, attempt = 1) {
   const maxAttempts = 3;
   try {
     return await new Promise((resolve, reject) => {
-      const req = http.get(
-        `${BASE_URL}/api/articles?category=${category}&limit=500`,
-        (res) => {
-          let data = '';
-          res.on('data', (chunk) => (data += chunk));
-          res.on('end', () => {
-            if (res.statusCode !== 200) {
-              const preview = data.slice(0, 200);
+      const req = http.get(`${BASE_URL}/api/articles?category=${category}&limit=500`, (res) => {
+        let data = '';
+        res.on('data', (chunk) => (data += chunk));
+        res.on('end', () => {
+          if (res.statusCode !== 200) {
+            const preview = data.slice(0, 200);
+            return reject(
+              new Error(
+                `HTTP ${res.statusCode} for /api/articles?category=${category}: ${preview}`,
+              ),
+            );
+          }
+          try {
+            const parsed = JSON.parse(data);
+            if (!parsed || !Array.isArray(parsed.articles)) {
               return reject(
-                new Error(`HTTP ${res.statusCode} for /api/articles?category=${category}: ${preview}`)
+                new Error(
+                  `unexpected response shape for /api/articles?category=${category}: ${JSON.stringify(parsed).slice(0, 200)}`,
+                ),
               );
             }
-            try {
-              const parsed = JSON.parse(data);
-              if (!parsed || !Array.isArray(parsed.articles)) {
-                return reject(
-                  new Error(`unexpected response shape for /api/articles?category=${category}: ${JSON.stringify(parsed).slice(0, 200)}`)
-                );
-              }
-              resolve(parsed.articles.map((a) => a.slug));
-            } catch (e) {
-              reject(new Error(`JSON parse error: ${e.message}`));
-            }
-          });
-        }
-      );
+            resolve(parsed.articles.map((a) => a.slug));
+          } catch (e) {
+            reject(new Error(`JSON parse error: ${e.message}`));
+          }
+        });
+      });
       req.setTimeout(10000, () => {
         req.destroy();
         reject(new Error('request timeout after 10s'));
@@ -128,7 +136,9 @@ async function fetchArticleSlugs(category, attempt = 1) {
   } catch (err) {
     if (attempt < maxAttempts) {
       const backoffMs = attempt * 1000;
-      log(`fetchArticleSlugs(${category}) attempt ${attempt} failed: ${err.message} — retrying in ${backoffMs}ms`);
+      log(
+        `fetchArticleSlugs(${category}) attempt ${attempt} failed: ${err.message} — retrying in ${backoffMs}ms`,
+      );
       await new Promise((r) => setTimeout(r, backoffMs));
       return fetchArticleSlugs(category, attempt + 1);
     }
@@ -160,7 +170,7 @@ async function renderPage(context, urlPath) {
     // then back to the top so the captured HTML reflects a fully-animated state.
     /* eslint-disable no-undef -- callback runs in the browser via page.evaluate */
     await page.evaluate(async () => {
-      const delay = (ms) => new Promise(r => setTimeout(r, ms));
+      const delay = (ms) => new Promise((r) => setTimeout(r, ms));
       // Scroll in steps so IntersectionObserver fires for each section
       const step = window.innerHeight;
       for (let y = 0; y <= document.body.scrollHeight; y += step) {
@@ -225,7 +235,9 @@ async function main() {
       .split('\n')
       .filter(Boolean);
     if (pids.length > 0) {
-      log(`Killing ${pids.length} orphan process(es) on port ${PRERENDER_PORT}: ${pids.join(', ')}`);
+      log(
+        `Killing ${pids.length} orphan process(es) on port ${PRERENDER_PORT}: ${pids.join(', ')}`,
+      );
       execSync(`kill -9 ${pids.join(' ')} 2>/dev/null || true`);
       // Give the OS a moment to release the port
       execSync('sleep 1');
@@ -244,7 +256,11 @@ async function main() {
 
   // Install signal handlers so Ctrl-C / SIGTERM cleans up the child server
   const cleanup = () => {
-    try { serverProcess.kill('SIGKILL'); } catch { /* already dead */ }
+    try {
+      serverProcess.kill('SIGKILL');
+    } catch {
+      /* already dead */
+    }
     process.exit(130);
   };
   process.on('SIGINT', cleanup);
@@ -252,8 +268,8 @@ async function main() {
 
   // Capture server output for debugging
   let serverOutput = '';
-  serverProcess.stdout.on('data', d => serverOutput += d.toString());
-  serverProcess.stderr.on('data', d => serverOutput += d.toString());
+  serverProcess.stdout.on('data', (d) => (serverOutput += d.toString()));
+  serverProcess.stderr.on('data', (d) => (serverOutput += d.toString()));
 
   try {
     await waitForServer(`${BASE_URL}/health`);
@@ -268,12 +284,18 @@ async function main() {
 
       // Fetch articles in parallel
       const [blogSlugs, helpSlugs] = await Promise.all([
-        fetchArticleSlugs('blog').catch(e => { log(`Warning: blog fetch failed — ${e.message}`); return []; }),
-        fetchArticleSlugs('help').catch(e => { log(`Warning: help fetch failed — ${e.message}`); return []; }),
+        fetchArticleSlugs('blog').catch((e) => {
+          log(`Warning: blog fetch failed — ${e.message}`);
+          return [];
+        }),
+        fetchArticleSlugs('help').catch((e) => {
+          log(`Warning: help fetch failed — ${e.message}`);
+          return [];
+        }),
       ]);
 
-      pages.push(...blogSlugs.map(s => `/blog/${s}`));
-      pages.push(...helpSlugs.map(s => `/help/${s}`));
+      pages.push(...blogSlugs.map((s) => `/blog/${s}`));
+      pages.push(...helpSlugs.map((s) => `/help/${s}`));
       log(`Found ${blogSlugs.length} blog + ${helpSlugs.length} help articles`);
     }
 
@@ -294,30 +316,51 @@ async function main() {
     // <img onError={...}> handlers that call setState — aborting the image
     // triggers an infinite re-render loop that never lets the page go idle.
     // Images are served locally from dist/public/assets and are cheap.
-    await context.route(/\.(woff2?|ttf|eot|mp4|mp3|wav|webm|mov)(\?.*)?$/i, route => route.abort());
+    await context.route(/\.(woff2?|ttf|eot|mp4|mp3|wav|webm|mov)(\?.*)?$/i, (route) =>
+      route.abort(),
+    );
     // Block external analytics entirely — they're flaky in the prerender env.
-    await context.route(/(^|\W)analytics\.hdrobots\.com/i, route => route.abort());
+    await context.route(/(^|\W)analytics\.hdrobots\.com/i, (route) => route.abort());
 
     // Render pages concurrently (4 at a time — single browser context is more efficient)
     let succeeded = 0;
-    let failed = 0;
+    const failedPages = [];
     const concurrency = 4;
     for (let i = 0; i < pages.length; i += concurrency) {
       const batch = pages.slice(i, i + concurrency);
-      const results = await Promise.all(batch.map(p => renderPage(context, p)));
-      succeeded += results.filter(Boolean).length;
-      failed += results.filter(r => !r).length;
+      const results = await Promise.all(batch.map((p) => renderPage(context, p)));
+      results.forEach((ok, j) => (ok ? succeeded++ : failedPages.push(batch[j])));
+    }
+
+    // A busy host (production scans run on the same box) times pages out.
+    // Try each failed page once more, one at a time.
+    const stillFailed = [];
+    if (failedPages.length > 0) {
+      log(`Retrying ${failedPages.length} failed page(s) one at a time...`);
+      for (const p of failedPages) {
+        if (await renderPage(context, p)) succeeded++;
+        else stillFailed.push(p);
+      }
     }
 
     await browser.close();
 
+    const failed = stillFailed.length;
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
     log(`Done! ${succeeded} succeeded, ${failed} failed (${elapsed}s total)`);
 
-    if (failed > 0) {
-      process.exit(1);
+    // Prerendered pages are a fallback below SSR: a few failures are a
+    // warning. Most pages failing means the new server is broken.
+    const code = prerenderExitCode({ succeeded, failed });
+    if (failed > 0 && code === 0) {
+      log(
+        `Warning: ${failed} page(s) not prerendered, SSR still serves them: ${stillFailed.join(', ')}`,
+      );
     }
-
+    if (code !== 0) {
+      process.exitCode = code;
+      return;
+    }
   } catch (err) {
     console.error('Prerender failed:', err.message);
     if (serverOutput) {
@@ -326,7 +369,7 @@ async function main() {
     process.exit(1);
   } finally {
     serverProcess.kill('SIGTERM');
-    await new Promise(r => setTimeout(r, 1000));
+    await new Promise((r) => setTimeout(r, 1000));
     if (!serverProcess.killed) serverProcess.kill('SIGKILL');
   }
 }

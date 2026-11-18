@@ -23,7 +23,11 @@ export default defineConfig({
   root: path.resolve(import.meta.dirname, 'client'),
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
-    emptyOutDir: true,
+    // The live PM2 process serves this folder, and it keeps sending pages
+    // that point at the previous build's hashed files until it restarts. An
+    // emptied folder broke every page when a deploy failed between build and
+    // restart (2026-11-18). scripts/prune-assets.cjs deletes old files later.
+    emptyOutDir: false,
     // Maps are written for debugging on the host but not referenced from the
     // bundles, and server/static.ts refuses to serve them.
     sourcemap: 'hidden',
