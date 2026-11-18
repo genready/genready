@@ -9,12 +9,11 @@
  * ipSafety mock says it is safe), while `localhost` and 127.0.0.2 go through
  * the real resolveSafeIps and must be blocked.
  */
-import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
-import { chromium } from 'playwright-chromium';
+import { hasChromium } from './helpers/chromium';
 
 vi.mock('../utils/ipSafety', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/ipSafety')>();
@@ -27,7 +26,6 @@ vi.mock('../utils/ipSafety', async (importOriginal) => {
   };
 });
 
-const hasChromium = existsSync(chromium.executablePath());
 const MARKER = 'INTERNAL MARKER 7731';
 
 describe.skipIf(!hasChromium)('renderWithBrowser redirect guard', () => {

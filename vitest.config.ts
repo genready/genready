@@ -32,14 +32,15 @@ export default defineConfig({
       exclude: ['**/*.test.ts', '**/tests/**', '**/*.sql'],
       reporter: ['text-summary', 'html'],
       // Ratchet thresholds: set just below the measured baseline
-      // (2026-09-15 after the MCP tool, transport and proxy tests:
-      // 41.8% stmts / 37.8% branches / 38.2% funcs / 41.5% lines). CI fails
-      // if coverage drops below these; raise them as coverage grows.
+      // (CI on 2026-11-18: 65.6% stmts / 59.4% branches / 63.2% funcs /
+      // 65.8% lines). CI fails if coverage drops below these; raise them as
+      // coverage grows. A threshold far below the baseline lets tests be
+      // deleted without CI noticing.
       thresholds: {
-        statements: 41,
-        branches: 37,
-        functions: 37,
-        lines: 41,
+        statements: 64,
+        branches: 58,
+        functions: 62,
+        lines: 64,
       },
     },
   },

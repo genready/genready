@@ -7,11 +7,10 @@
  * The load wait and the quiet-network wait are separate: the page gets the
  * full timeout to load, then a short, capped wait for quiet.
  */
-import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright-chromium';
+import { hasChromium } from './helpers/chromium';
 
 vi.mock('../utils/ipSafety', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/ipSafety')>();
@@ -24,7 +23,6 @@ vi.mock('../utils/ipSafety', async (importOriginal) => {
   };
 });
 
-const hasChromium = existsSync(chromium.executablePath());
 const LOAD_TIMEOUT_MS = 8_000;
 
 describe.skipIf(!hasChromium)('renderWithBrowser on a page that never goes quiet', () => {
