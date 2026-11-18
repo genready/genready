@@ -14,3 +14,12 @@ describe('pricing copy for fix files', () => {
     expect(source).toContain("q: 'What are fix files?'");
   });
 });
+
+describe('pricing copy for the priority queue', () => {
+  it('lists the priority queue as a Pro feature and in the comparison table', () => {
+    expect(source).toContain("'Priority queue: your scans start first when we are busy'");
+    expect(source).toContain(
+      "{ label: 'Priority queue at busy times', values: [false, true, true] }",
+    );
+  });
+});

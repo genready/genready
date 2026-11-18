@@ -7,6 +7,7 @@ import {
   getPlanLimits,
   getEntitlements,
   hasFeature,
+  PRIORITY_QUEUE_PLANS,
 } from '@shared/plans';
 
 describe('plan structure after pivot', () => {
@@ -195,6 +196,13 @@ describe('feature entitlements', () => {
       expect(hasFeature('agency', key)).toBe(true);
     }
     expect(hasFeature('agency', 'report.whiteLabel')).toBe(true);
+  });
+
+  it('paid plans start first in the scan queue, free does not', () => {
+    expect(hasFeature('free', 'queue.priority')).toBe(false);
+    expect(hasFeature('pro', 'queue.priority')).toBe(true);
+    expect(hasFeature('agency', 'queue.priority')).toBe(true);
+    expect([...PRIORITY_QUEUE_PLANS].sort()).toEqual(['agency', 'internal', 'pro']);
   });
 
   it('internal plan has every feature a customer can buy', () => {

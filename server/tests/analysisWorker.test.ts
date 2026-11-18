@@ -37,6 +37,19 @@ vi.mock('drizzle-orm', () => ({
   getTableColumns: vi.fn(() => ({})),
 }));
 
+// The queue order is SQL tested in queuePlace.test.ts. Here it reads the
+// mocked db, so the claim tests drive it through mDb.select.
+vi.mock('../workers/analysis/queuePlace', async () => {
+  const { db } = await import('../db');
+  return {
+    nextQueuedReport: () =>
+      (db as any).select({}).from('analysis_reports').where('queued').orderBy('queue').limit(1),
+    staleQueued: { op: 'staleQueued' },
+    MAX_QUEUED_MINUTES: 30,
+    QUEUE_TIMEOUT_MESSAGE: 'The scan waited too long in line and did not start. Start it again.',
+  };
+});
+
 vi.mock('@shared/schema', () => ({
   analysisReports: {
     id: 'id',
@@ -1447,12 +1460,12 @@ describe('analysisWorker', () => {
       mStorage.getAnalysisReport.mockImplementation(() => held);
       await startAnalysisWorker('live-job');
 
-      let where: any;
+      const wheres: any[] = [];
       mDb.update.mockImplementation(() => {
         const c: any = {};
         c.set = vi.fn().mockReturnValue(c);
         c.where = vi.fn((w: any) => {
-          where = w;
+          wheres.push(w);
           return c;
         });
         c.returning = vi.fn().mockResolvedValue([]);
@@ -1460,10 +1473,48 @@ describe('analysisWorker', () => {
       });
       await cleanupStaleReports();
 
-      const excluded = where.args.find((a: any) => a?.op === 'notInArray');
+      const excluded = wheres[0].args.find((a: any) => a?.op === 'notInArray');
       expect(excluded?.args[1]).toContain('live-job');
       finish();
       await waitForJob();
+    });
+
+    // With priority in the queue a free scan can wait behind paid scans for
+    // as long as they keep coming. Past the limit its owner has left.
+    it('fails queued scans that waited too long in line and notifies their owners', async () => {
+      const sets: any[] = [];
+      const wheres: any[] = [];
+      mDb.update.mockImplementation(() => {
+        const c: any = {};
+        c.set = vi.fn((v: any) => {
+          sets.push(v);
+          return c;
+        });
+        c.where = vi.fn((w: any) => {
+          wheres.push(w);
+          return c;
+        });
+        c.returning = vi.fn(async () =>
+          wheres.at(-1)?.op === 'staleQueued'
+            ? [{ id: 'old-queued', url: 'https://x.test/', finalScores: null }]
+            : [],
+        );
+        return c;
+      });
+      vi.mocked(notifyReportFailed).mockClear();
+      await cleanupStaleReports();
+
+      expect(wheres).toContainEqual({ op: 'staleQueued' });
+      expect(sets).toContainEqual({
+        status: 'failed',
+        errorMessage: 'The scan waited too long in line and did not start. Start it again.',
+      });
+      expect(notifyReportFailed).toHaveBeenCalledWith(
+        'old-queued',
+        'https://x.test/',
+        null,
+        'The scan waited too long in line and did not start. Start it again.',
+      );
     });
   });
 

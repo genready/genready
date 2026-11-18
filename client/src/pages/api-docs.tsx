@@ -836,10 +836,12 @@ export default function ApiDocs() {
                   <p className="text-sm text-slate-500 mt-2">
                     While the status is <InlineCode>queued</InlineCode>, the response also has{' '}
                     <InlineCode>
-                      {'"queue": { "position": 2, "estimatedStartSeconds": 12 }'}
+                      {'"queue": { "position": 2, "estimatedStartSeconds": 12, "priority": true }'}
                     </InlineCode>
                     . Position 1 is the next scan to start. The estimate comes from recent scan
-                    times, so treat it as a guide.
+                    times, so treat it as a guide. Scans from paid plans start before free scans,
+                    and <InlineCode>priority</InlineCode> says whether this scan is one of them. A
+                    scan still waiting after 30 minutes fails, so you can start it again.
                   </p>
                 </Endpoint>
 

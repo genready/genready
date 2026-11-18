@@ -63,6 +63,26 @@ describe('QueuePlace', () => {
   });
 });
 
+describe('QueuePlace priority', () => {
+  it('names the priority queue for a paid plan', () => {
+    const html = render(<QueuePlace position={2} estimatedStartSeconds={13} signedIn priority />);
+    expect(html).toContain('Priority queue: your plan starts before free scans');
+  });
+
+  it('says nothing about priority for a free scan', () => {
+    const html = render(<QueuePlace position={2} estimatedStartSeconds={13} signedIn={false} />);
+    expect(html).not.toContain('data-priority');
+  });
+
+  it('passes the priority flag from the status to the view', () => {
+    const report = {
+      status: 'queued',
+      queue: { position: 1, estimatedStartSeconds: 6, priority: true },
+    } as never;
+    expect(render(<ProgressTracker report={report} signedIn />)).toContain('Priority queue');
+  });
+});
+
 describe('ProgressTracker with a queue', () => {
   it('shows the queue view while the scan is queued', () => {
     const report = {

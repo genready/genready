@@ -4,7 +4,13 @@ import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
-import { eq, sql, and, lt, asc, notInArray } from 'drizzle-orm';
+import { eq, sql, and, notInArray } from 'drizzle-orm';
+import {
+  nextQueuedReport,
+  staleQueued,
+  MAX_QUEUED_MINUTES,
+  QUEUE_TIMEOUT_MESSAGE,
+} from './analysis/queuePlace';
 import { performDeterministicAnalysis } from '../services/analysisService';
 import * as cheerio from 'cheerio';
 import { aiService } from '../services/ai';
@@ -157,6 +163,28 @@ export async function cleanupStaleReports(): Promise<void> {
         url: analysisReports.url,
         finalScores: analysisReports.finalScores,
       });
+    // A scan that waited in line past the limit will most likely never be
+    // looked at: fail it so it leaves the line and the owner can start again.
+    const staleInLine = await db
+      .update(analysisReports)
+      .set({ status: 'failed', errorMessage: QUEUE_TIMEOUT_MESSAGE })
+      .where(staleQueued)
+      .returning({
+        id: analysisReports.id,
+        url: analysisReports.url,
+        finalScores: analysisReports.finalScores,
+      });
+    if (staleInLine.length > 0) {
+      workerLogger.warn(
+        { count: staleInLine.length, maxMinutes: MAX_QUEUED_MINUTES },
+        `Failed ${staleInLine.length} queued scan(s) that waited too long in line`,
+      );
+    }
+    for (const row of staleInLine) {
+      notifyReportFailed(row.id, row.url, row.finalScores as any, QUEUE_TIMEOUT_MESSAGE).catch(
+        () => {},
+      );
+    }
     workerLogger.info(
       { count: result.length },
       `Cleaned up ${result.length} stale analysis report(s) stuck in active states`,
@@ -182,12 +210,7 @@ export async function cleanupStaleReports(): Promise<void> {
  * never started twice.
  */
 async function claimQueuedSingle(): Promise<boolean> {
-  const [row] = await db
-    .select({ id: analysisReports.id })
-    .from(analysisReports)
-    .where(eq(analysisReports.status, 'queued'))
-    .orderBy(asc(analysisReports.createdAt))
-    .limit(1);
+  const [row] = await nextQueuedReport();
   if (!row || activeJobs.has(row.id)) return false;
   const updated = await db
     .update(analysisReports)

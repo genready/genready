@@ -9,6 +9,8 @@ import { QueuePlace } from './queue-place';
 interface QueueInfo {
   position: number;
   estimatedStartSeconds: number;
+  /** The owner's plan starts before free scans. */
+  priority?: boolean;
 }
 
 interface ProgressTrackerProps {
@@ -105,6 +107,7 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
             <QueuePlace
               position={queue.position}
               estimatedStartSeconds={queue.estimatedStartSeconds}
+              priority={queue.priority === true}
               signedIn={signedIn}
             />
           ) : (

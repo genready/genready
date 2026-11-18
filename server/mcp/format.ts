@@ -301,7 +301,8 @@ export function formatStatus(apiResponse: unknown): string {
   const queue = data.queue as Json | undefined;
   if (data.status === 'queued' && typeof queue?.position === 'number') {
     lines.push(
-      `Place in line: ${queue.position}. The scan starts in about ${queue.estimatedStartSeconds} s.`,
+      `Place in line: ${queue.position}. The scan starts in about ${queue.estimatedStartSeconds} s.` +
+        (queue.priority === true ? ' Priority queue: this plan starts before free scans.' : ''),
     );
   }
   lines.push(
