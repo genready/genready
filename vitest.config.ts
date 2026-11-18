@@ -22,6 +22,10 @@ export default defineConfig({
     ],
     exclude: ['node_modules', 'dist'],
     testTimeout: 10000,
+    // Node 25+ ships a global localStorage that is undefined without
+    // --localstorage-file. It shadows the jsdom localStorage in
+    // `@vitest-environment jsdom` tests, so turn it off in the workers.
+    execArgv: ['--no-webstorage'],
     coverage: {
       provider: 'v8',
       include: ['server/**', 'shared/**', 'client/src/lib/**', 'client/src/hooks/**'],
