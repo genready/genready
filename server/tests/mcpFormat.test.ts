@@ -297,6 +297,20 @@ describe('formatStatus for a queued scan', () => {
     expect(text).toContain('starts in about 18 s');
   });
 
+  it('names the priority queue for a paid plan, and only then', async () => {
+    const { formatStatus } = await import('../mcp/format');
+    const queued = (priority: boolean) =>
+      formatStatus({
+        data: {
+          status: 'queued',
+          progress: 0,
+          queue: { position: 1, estimatedStartSeconds: 6, priority },
+        },
+      });
+    expect(queued(true)).toContain('Priority queue');
+    expect(queued(false)).not.toContain('Priority queue');
+  });
+
   it('says nothing about a line when the scan is not queued', async () => {
     const { formatStatus } = await import('../mcp/format');
     expect(formatStatus({ data: { status: 'analyzing', progress: 40 } })).not.toContain(

@@ -82,6 +82,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
     'Full score history',
+    'Priority queue: your scans start first when we are busy',
   ],
   agency: [
     'Everything in Pro',
@@ -156,6 +157,9 @@ const comparisonData: FeatureGroup[] = [
         values: ['3/mo', 'Unlimited', 'Unlimited'],
       },
       { label: 'Score history', values: ['30 days', 'Unlimited', 'Unlimited'] },
+      // Paid scans start before free scans when every scanner is busy
+      // (the 'queue.priority' entitlement, read by the scan worker).
+      { label: 'Priority queue at busy times', values: [false, true, true] },
     ],
   },
   {

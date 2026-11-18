@@ -1,5 +1,6 @@
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Link } from 'wouter';
+import { Zap } from 'lucide-react';
 
 /** Scans that run at the same time. Matches MAX_CONCURRENT_JOBS in server/workers/analysis/config.ts. */
 const SCANNERS = 3;
@@ -10,6 +11,8 @@ export interface QueuePlaceProps {
   position: number;
   estimatedStartSeconds: number;
   signedIn: boolean;
+  /** The owner's plan has priority in the queue: say so. */
+  priority?: boolean;
 }
 
 export function formatWait(seconds: number): string {
@@ -57,7 +60,12 @@ function ScannerLane({ index, still }: { index: number; still: boolean }) {
  * The place of a queued scan: the pages ahead of it, the busy scanners it
  * waits for, and when it starts. Shown only while the status is `queued`.
  */
-export function QueuePlace({ position, estimatedStartSeconds, signedIn }: QueuePlaceProps) {
+export function QueuePlace({
+  position,
+  estimatedStartSeconds,
+  signedIn,
+  priority = false,
+}: QueuePlaceProps) {
   const still = useReducedMotion() ?? false;
   const ahead = Math.max(0, position - 1);
   const drawn = Math.min(ahead, MAX_MARKS);
@@ -76,6 +84,15 @@ export function QueuePlace({ position, estimatedStartSeconds, signedIn }: QueueP
         <p className="mt-1 text-slate-600" aria-live="polite">
           It starts in {formatWait(estimatedStartSeconds)}.
         </p>
+        {priority && (
+          <p
+            data-priority
+            className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-800"
+          >
+            <Zap aria-hidden className="w-3.5 h-3.5" />
+            Priority queue: your plan starts before free scans
+          </p>
+        )}
       </div>
 
       <figure className="rounded-xl bg-slate-50 px-5 py-5 sm:px-6">
