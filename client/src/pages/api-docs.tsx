@@ -833,6 +833,14 @@ export default function ApiDocs() {
                     <InlineCode>analyzing</InlineCode> → <InlineCode>completed</InlineCode> |{' '}
                     <InlineCode>failed</InlineCode>
                   </p>
+                  <p className="text-sm text-slate-500 mt-2">
+                    While the status is <InlineCode>queued</InlineCode>, the response also has{' '}
+                    <InlineCode>
+                      {'"queue": { "position": 2, "estimatedStartSeconds": 12 }'}
+                    </InlineCode>
+                    . Position 1 is the next scan to start. The estimate comes from recent scan
+                    times, so treat it as a guide.
+                  </p>
                 </Endpoint>
 
                 {/* GET /reports */}

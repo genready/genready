@@ -298,6 +298,12 @@ export function formatStatus(apiResponse: unknown): string {
   const lines = ['## Analysis status', `Status: ${data.status ?? 'unknown'}`];
   if (typeof progress === 'number') lines.push(`Progress: ${Math.round(progress)}%`);
   if (data.reportId) lines.push(`Report ID: \`${data.reportId}\``);
+  const queue = data.queue as Json | undefined;
+  if (data.status === 'queued' && typeof queue?.position === 'number') {
+    lines.push(
+      `Place in line: ${queue.position}. The scan starts in about ${queue.estimatedStartSeconds} s.`,
+    );
+  }
   lines.push(
     '',
     data.status === 'completed' || data.status === 'complete'
