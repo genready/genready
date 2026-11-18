@@ -11,8 +11,6 @@ interface QueueInfo {
   estimatedStartSeconds: number;
   /** The owner's plan starts before free scans. */
   priority?: boolean;
-  /** Scans that run at the same time on the server. */
-  scanners?: number;
 }
 
 interface ProgressTrackerProps {
@@ -110,7 +108,6 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
               position={queue.position}
               estimatedStartSeconds={queue.estimatedStartSeconds}
               priority={queue.priority === true}
-              scanners={queue.scanners}
               signedIn={signedIn}
             />
           ) : (

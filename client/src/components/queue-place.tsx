@@ -2,19 +2,10 @@ import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Link } from 'wouter';
 import { Zap } from 'lucide-react';
 
-/**
- * Lanes drawn when the status has no `scanners` count (a server from before
- * the field). The server sends MAX_CONCURRENT_JOBS, which .env can change.
- */
-const DEFAULT_SCANNERS = 3;
-/**
- * The most lanes drawn. The production host (2 CPUs, 7.7 GB) runs 3 scans
- * and 4 at most, so more lanes would suggest capacity it does not have.
- * The caption still names the real count.
- */
-const MAX_LANES = 4;
-/** The most waiting pages drawn in the line. The rest show as a count. */
-const MAX_MARKS = 8;
+/** Lanes drawn beside the line: a picture of busy scanning, not a count. */
+const LANES = 3;
+/** The most waiting pages drawn in the line. The rest show as a count. 5 fit a 375 px screen. */
+const MAX_MARKS = 5;
 
 export interface QueuePlaceProps {
   position: number;
@@ -22,21 +13,15 @@ export interface QueuePlaceProps {
   signedIn: boolean;
   /** The owner's plan has priority in the queue: say so. */
   priority?: boolean;
-  /** Scans that run at the same time, from the server. */
-  scanners?: number;
-}
-
-/** A whole number of 1 or more, or DEFAULT_SCANNERS for a missing or bad value. */
-export function scannerCount(scanners: number | undefined): number {
-  if (typeof scanners !== 'number' || !Number.isFinite(scanners) || scanners < 1) {
-    return DEFAULT_SCANNERS;
-  }
-  return Math.floor(scanners);
 }
 
 export function formatWait(seconds: number): string {
-  if (seconds < 60) return `about ${Math.max(1, Math.round(seconds))} s`;
-  return `about ${Math.round(seconds / 60)} min`;
+  if (seconds < 60) {
+    const s = Math.max(1, Math.round(seconds));
+    return `about ${s} ${s === 1 ? 'second' : 'seconds'}`;
+  }
+  const min = Math.round(seconds / 60);
+  return `about ${min} ${min === 1 ? 'minute' : 'minutes'}`;
 }
 
 /** A small page shape: the unit that waits in line. */
@@ -84,15 +69,14 @@ export function QueuePlace({
   estimatedStartSeconds,
   signedIn,
   priority = false,
-  scanners,
 }: QueuePlaceProps) {
-  const count = scannerCount(scanners);
-  const lanes = Math.min(MAX_LANES, count);
   const still = useReducedMotion() ?? false;
   const ahead = Math.max(0, position - 1);
   const drawn = Math.min(ahead, MAX_MARKS);
   const hidden = ahead - drawn;
-  const headline = ahead === 0 ? 'Your scan is next.' : `You are number ${position} in line.`;
+  const headline = ahead === 0 ? "You're next in the queue" : "You're in the queue";
+  const aheadText =
+    ahead === 1 ? '1 scan is ahead of yours.' : `${ahead} scans are ahead of yours.`;
 
   return (
     <section aria-labelledby="queue-place-heading" className="mb-10">
@@ -104,7 +88,7 @@ export function QueuePlace({
           {headline}
         </h2>
         <p className="mt-1 text-slate-600" aria-live="polite">
-          It starts in {formatWait(estimatedStartSeconds)}.
+          Your scan starts in {formatWait(estimatedStartSeconds)}.{ahead > 0 && <> {aheadText}</>}
         </p>
         {priority && (
           <p
@@ -148,15 +132,12 @@ export function QueuePlace({
             )}
           </ol>
 
-          <div className="sm:w-48">
+          <div className="sm:w-48" aria-hidden>
             <div className="space-y-2">
-              {Array.from({ length: lanes }, (_, i) => (
+              {Array.from({ length: LANES }, (_, i) => (
                 <ScannerLane key={i} index={i} still={still} />
               ))}
             </div>
-            <figcaption className="mt-2 text-xs text-slate-500">
-              {count === 1 ? 'The scanner is busy.' : `All ${count} scanners are busy.`}
-            </figcaption>
           </div>
         </div>
       </figure>
