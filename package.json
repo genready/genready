@@ -4,7 +4,7 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": "^22"
+    "node": "^26"
   },
   "scripts": {
     "dev": "NODE_ENV=development tsx server/index.ts",
@@ -167,5 +167,12 @@
   },
   "optionalDependencies": {
     "bufferutil": "^4.0.8"
+  },
+  "allowScripts": {
+    "bcrypt": true,
+    "bufferutil": true,
+    "esbuild": true,
+    "playwright-chromium@1.64.0": true,
+    "@scarf/scarf": false
   }
 }
