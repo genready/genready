@@ -2,10 +2,10 @@ import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Link } from 'wouter';
 import { Zap } from 'lucide-react';
 
-/** Scans that run at the same time. Matches MAX_CONCURRENT_JOBS in server/workers/analysis/config.ts. */
-const SCANNERS = 3;
-/** The most waiting pages drawn in the line. The rest show as a count. */
-const MAX_MARKS = 8;
+/** Lanes drawn beside the line: a picture of busy scanning, not a count. */
+const LANES = 3;
+/** The most waiting pages drawn in the line. The rest show as a count. 5 fit a 375 px screen. */
+const MAX_MARKS = 5;
 
 export interface QueuePlaceProps {
   position: number;
@@ -16,8 +16,12 @@ export interface QueuePlaceProps {
 }
 
 export function formatWait(seconds: number): string {
-  if (seconds < 60) return `about ${Math.max(1, Math.round(seconds))} s`;
-  return `about ${Math.round(seconds / 60)} min`;
+  if (seconds < 60) {
+    const s = Math.max(1, Math.round(seconds));
+    return `about ${s} ${s === 1 ? 'second' : 'seconds'}`;
+  }
+  const min = Math.round(seconds / 60);
+  return `about ${min} ${min === 1 ? 'minute' : 'minutes'}`;
 }
 
 /** A small page shape: the unit that waits in line. */
@@ -70,7 +74,9 @@ export function QueuePlace({
   const ahead = Math.max(0, position - 1);
   const drawn = Math.min(ahead, MAX_MARKS);
   const hidden = ahead - drawn;
-  const headline = ahead === 0 ? 'Your scan is next.' : `You are number ${position} in line.`;
+  const headline = ahead === 0 ? "You're next in the queue" : "You're in the queue";
+  const aheadText =
+    ahead === 1 ? '1 scan is ahead of yours.' : `${ahead} scans are ahead of yours.`;
 
   return (
     <section aria-labelledby="queue-place-heading" className="mb-10">
@@ -82,7 +88,7 @@ export function QueuePlace({
           {headline}
         </h2>
         <p className="mt-1 text-slate-600" aria-live="polite">
-          It starts in {formatWait(estimatedStartSeconds)}.
+          Your scan starts in {formatWait(estimatedStartSeconds)}.{ahead > 0 && <> {aheadText}</>}
         </p>
         {priority && (
           <p
@@ -126,15 +132,12 @@ export function QueuePlace({
             )}
           </ol>
 
-          <div className="sm:w-48">
+          <div className="sm:w-48" aria-hidden>
             <div className="space-y-2">
-              {Array.from({ length: SCANNERS }, (_, i) => (
+              {Array.from({ length: LANES }, (_, i) => (
                 <ScannerLane key={i} index={i} still={still} />
               ))}
             </div>
-            <figcaption className="mt-2 text-xs text-slate-500">
-              All {SCANNERS} scanners are busy.
-            </figcaption>
           </div>
         </div>
       </figure>

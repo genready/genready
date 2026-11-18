@@ -12,42 +12,53 @@ const render = (el: React.ReactElement) =>
         {el}
       </LazyMotion>
     </Router>,
-  ).replace(/<!-- -->/g, '');
+  )
+    .replace(/<!-- -->/g, '')
+    .replace(/&#x27;/g, "'");
 
 describe('formatWait', () => {
   it('uses seconds under a minute and minutes after', () => {
-    expect(formatWait(6)).toBe('about 6 s');
-    expect(formatWait(59)).toBe('about 59 s');
-    expect(formatWait(60)).toBe('about 1 min');
-    expect(formatWait(150)).toBe('about 3 min');
+    expect(formatWait(1)).toBe('about 1 second');
+    expect(formatWait(6)).toBe('about 6 seconds');
+    expect(formatWait(59)).toBe('about 59 seconds');
+    expect(formatWait(60)).toBe('about 1 minute');
+    expect(formatWait(150)).toBe('about 3 minutes');
   });
 });
 
 describe('QueuePlace', () => {
   it('tells the first scan in line that it is next', () => {
     const html = render(<QueuePlace position={1} estimatedStartSeconds={6} signedIn={false} />);
-    expect(html).toContain('Your scan is next');
-    expect(html).toContain('It starts in about 6 s.');
+    expect(html).toContain("You're next in the queue");
+    expect(html).toContain('Your scan starts in about 6 seconds.');
+    expect(html).not.toContain('ahead of yours.');
     expect(html).not.toContain('data-ahead');
   });
 
   it('shows the place in line and one mark for each scan ahead', () => {
     const html = render(<QueuePlace position={4} estimatedStartSeconds={25} signedIn={false} />);
-    expect(html).toContain('You are number 4 in line');
+    expect(html).toContain("You're in the queue");
+    expect(html).toContain('3 scans are ahead of yours.');
     expect(html.match(/data-ahead/g)).toHaveLength(3);
     expect(html).toContain('data-you');
   });
 
   it('caps the marks for a long line and counts the rest', () => {
     const html = render(<QueuePlace position={20} estimatedStartSeconds={130} signedIn={false} />);
-    expect(html.match(/data-ahead/g)).toHaveLength(8);
-    expect(html).toContain('+11');
+    expect(html.match(/data-ahead/g)).toHaveLength(5);
+    expect(html).toContain('+14');
   });
 
-  it('shows the 3 busy scanners', () => {
+  it('says 1 scan ahead in the singular', () => {
+    const html = render(<QueuePlace position={2} estimatedStartSeconds={13} signedIn={false} />);
+    expect(html).toContain('1 scan is ahead of yours.');
+  });
+
+  // Users care about their place and the wait, not about server capacity.
+  it('draws the busy lanes without naming a scanner count', () => {
     const html = render(<QueuePlace position={2} estimatedStartSeconds={13} signedIn={false} />);
     expect(html.match(/data-lane/g)).toHaveLength(3);
-    expect(html).toContain('All 3 scanners are busy');
+    expect(html).not.toMatch(/scanner/i);
   });
 
   it('tells a signed-in user that the report waits on the dashboard', () => {
@@ -90,7 +101,7 @@ describe('ProgressTracker with a queue', () => {
       queue: { position: 2, estimatedStartSeconds: 13 },
     } as never;
     const html = render(<ProgressTracker report={report} />);
-    expect(html).toContain('You are number 2 in line');
+    expect(html).toContain("You're in the queue");
     expect(html).not.toContain('Analyzing Your Website');
     expect(html).not.toContain('% complete');
   });
@@ -101,12 +112,12 @@ describe('ProgressTracker with a queue', () => {
       queue: { position: 2, estimatedStartSeconds: 13 },
     } as never;
     const html = render(<ProgressTracker report={report} />);
-    expect(html).not.toContain('in line');
+    expect(html).not.toContain('in the queue');
     expect(html).toContain('Analyzing Your Website');
   });
 
   it('hides the queue view when the status has no queue field', () => {
     const html = render(<ProgressTracker report={{ status: 'queued' } as never} />);
-    expect(html).not.toContain('in line');
+    expect(html).not.toContain('in the queue');
   });
 });
