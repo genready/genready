@@ -70,9 +70,9 @@ describe('scanner lanes from the server', () => {
     );
 
   it('draws one lane for each scanner the server reports', () => {
-    const html = lanes(5);
-    expect(html.match(/data-lane/g)).toHaveLength(5);
-    expect(html).toContain('All 5 scanners are busy');
+    const html = lanes(4);
+    expect(html.match(/data-lane/g)).toHaveLength(4);
+    expect(html).toContain('All 4 scanners are busy');
   });
 
   it('uses the singular for one scanner', () => {
@@ -82,9 +82,9 @@ describe('scanner lanes from the server', () => {
   });
 
   it('caps the drawn lanes but names the real count', () => {
-    const html = lanes(12);
-    expect(html.match(/data-lane/g)).toHaveLength(8);
-    expect(html).toContain('All 12 scanners are busy');
+    const html = lanes(5);
+    expect(html.match(/data-lane/g)).toHaveLength(4);
+    expect(html).toContain('All 5 scanners are busy');
   });
 
   it('falls back to 3 when the count is missing or bad', () => {

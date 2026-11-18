@@ -7,8 +7,12 @@ import { Zap } from 'lucide-react';
  * the field). The server sends MAX_CONCURRENT_JOBS, which .env can change.
  */
 const DEFAULT_SCANNERS = 3;
-/** The most lanes drawn. More would not fit the card. */
-const MAX_LANES = 8;
+/**
+ * The most lanes drawn. The production host (2 CPUs, 7.7 GB) runs 3 scans
+ * and 4 at most, so more lanes would suggest capacity it does not have.
+ * The caption still names the real count.
+ */
+const MAX_LANES = 4;
 /** The most waiting pages drawn in the line. The rest show as a count. */
 const MAX_MARKS = 8;
 
