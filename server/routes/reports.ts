@@ -1,4 +1,5 @@
 import { Router, type Response } from 'express';
+import { getQueuePlace } from '../workers/analysis/queuePlace';
 import { storage } from '../storage';
 import { aiPromptPositionsSchema, canEditReport } from '../services/reportPositions';
 import { insertAnalysisReportSchema } from '@shared/schemas/reports';
@@ -272,7 +273,15 @@ router.get('/api/report/:jobId/status', optionalAuthenticateToken as any, async 
 
     // Anyone with the link may poll; the owner's id is for server checks only.
     const { userId: _owner, ...status } = report;
-    res.json(status);
+    if (report.status !== 'queued' || !report.createdAt) return res.json(status);
+    // The place in line is extra: without it the poll still gets the status.
+    const queue = await getQueuePlace({ id: report.id, createdAt: report.createdAt }).catch(
+      (err) => {
+        console.warn('Could not read the queue place:', err?.message);
+        return undefined;
+      },
+    );
+    res.json(queue ? { ...status, queue } : status);
   } catch (error) {
     console.error('Error fetching report status:', error);
     res.status(500).json({ message: 'Failed to fetch report status' });

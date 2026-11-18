@@ -281,3 +281,26 @@ describe('formatReport lock and recommendation lines', () => {
     expect(text).not.toContain('Top recommendations');
   });
 });
+
+describe('formatStatus for a queued scan', () => {
+  it('tells the agent its place in line and about when the scan starts', async () => {
+    const { formatStatus } = await import('../mcp/format');
+    const text = formatStatus({
+      data: {
+        reportId: 'r1',
+        status: 'queued',
+        progress: 0,
+        queue: { position: 3, estimatedStartSeconds: 18 },
+      },
+    });
+    expect(text).toContain('Place in line: 3');
+    expect(text).toContain('starts in about 18 s');
+  });
+
+  it('says nothing about a line when the scan is not queued', async () => {
+    const { formatStatus } = await import('../mcp/format');
+    expect(formatStatus({ data: { status: 'analyzing', progress: 40 } })).not.toContain(
+      'Place in line',
+    );
+  });
+});

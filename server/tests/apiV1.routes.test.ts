@@ -68,6 +68,8 @@ vi.mock('../storage', () => ({
     getUserReports: mockGetUserReports,
   },
 }));
+const { mockGetQueuePlace } = vi.hoisted(() => ({ mockGetQueuePlace: vi.fn() }));
+vi.mock('../workers/analysis/queuePlace', () => ({ getQueuePlace: mockGetQueuePlace }));
 vi.mock('../services/reportCancel', () => ({ cancelReport: mockCancelReport }));
 vi.mock('../workers/analysisWorker', () => ({ startAnalysisWorker: vi.fn() }));
 vi.mock('../utils/urlSecurity', () => ({ validateURL: mockValidateUrl }));
@@ -313,6 +315,28 @@ describe('GET /api/v1/reports/:id', () => {
 });
 
 describe('GET /api/v1/reports/:id/status', () => {
+  it('gives a queued scan its place in line and the estimated start', async () => {
+    const createdAt = new Date('2026-11-18T12:00:00Z');
+    mockGetReportStatus.mockResolvedValue(
+      report('https://example.com/', { status: 'queued', createdAt }),
+    );
+    mockGetQueuePlace.mockResolvedValue({ position: 2, estimatedStartSeconds: 12 });
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}/status`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe('queued');
+    expect(res.body.data.queue).toEqual({ position: 2, estimatedStartSeconds: 12 });
+  });
+
+  it('gives a finished scan no queue place', async () => {
+    mockGetReportStatus.mockResolvedValue(report('https://example.com/'));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}/status`);
+
+    expect(res.body.data.queue).toBeUndefined();
+  });
+
   it('hides the status of a report on another host', async () => {
     credential.domainId = DOMAIN_ID;
     mockGetReportStatus.mockResolvedValue(report('https://other.com/'));

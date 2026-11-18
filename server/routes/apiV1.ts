@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getQueuePlace } from '../workers/analysis/queuePlace';
 import type { Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 import {
@@ -467,12 +468,21 @@ router.get(
       const progress =
         status === 'completed' ? 100 : Math.round((completedSteps / totalSteps) * 100);
 
+      // The place in line is extra: without it the poll still gets the status.
+      const queue =
+        status === 'queued' && report.createdAt
+          ? await getQueuePlace({ id: report.id, createdAt: report.createdAt }).catch(
+              () => undefined,
+            )
+          : undefined;
+
       return apiResponse(res, 200, {
         reportId: report.id,
         scope,
         status,
         progress,
         steps,
+        ...(queue ? { queue } : {}),
       });
     } catch (error: any) {
       // RLS violations or permission errors should return NOT_FOUND (not INTERNAL_ERROR)

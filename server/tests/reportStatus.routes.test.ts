@@ -7,7 +7,10 @@ import request from 'supertest';
  * poll any report's status; the owner's user id must not ride along.
  */
 
-const { mockGetReportStatus } = vi.hoisted(() => ({ mockGetReportStatus: vi.fn() }));
+const { mockGetReportStatus, mockGetQueuePlace } = vi.hoisted(() => ({
+  mockGetReportStatus: vi.fn(),
+  mockGetQueuePlace: vi.fn(),
+}));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({ storage: { getAnalysisReportStatus: mockGetReportStatus } }));
@@ -15,6 +18,7 @@ vi.mock('../workers/analysisWorker', () => ({
   startAnalysisWorker: vi.fn(),
   captureScreenshot: vi.fn(),
 }));
+vi.mock('../workers/analysis/queuePlace', () => ({ getQueuePlace: mockGetQueuePlace }));
 vi.mock('../services/ai', () => ({ aiService: {} }));
 vi.mock('../services/pdfRender', () => ({ renderPdf: vi.fn() }));
 vi.mock('../auth', () => ({
@@ -51,5 +55,41 @@ describe('GET /api/report/:jobId/status', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ id: REPORT_ID, status: 'processing', url: 'https://example.com/' });
     expect(JSON.stringify(res.body)).not.toContain('owner-1');
+  });
+
+  it('tells a queued scan its place in line and when it should start', async () => {
+    const createdAt = new Date('2026-11-18T12:00:00Z');
+    mockGetReportStatus.mockResolvedValue({ id: REPORT_ID, status: 'queued', createdAt });
+    mockGetQueuePlace.mockResolvedValue({ position: 4, estimatedStartSeconds: 24 });
+
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}/status`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.queue).toEqual({ position: 4, estimatedStartSeconds: 24 });
+    expect(mockGetQueuePlace).toHaveBeenCalledWith({ id: REPORT_ID, createdAt });
+  });
+
+  it('adds no queue place to a scan that is running', async () => {
+    mockGetReportStatus.mockResolvedValue({ id: REPORT_ID, status: 'processing' });
+
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}/status`);
+
+    expect(res.body.queue).toBeUndefined();
+    expect(mockGetQueuePlace).not.toHaveBeenCalled();
+  });
+
+  it('still answers the status when the queue place cannot be read', async () => {
+    mockGetReportStatus.mockResolvedValue({
+      id: REPORT_ID,
+      status: 'queued',
+      createdAt: new Date(),
+    });
+    mockGetQueuePlace.mockRejectedValue(new Error('db down'));
+
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}/status`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('queued');
+    expect(res.body.queue).toBeUndefined();
   });
 });
