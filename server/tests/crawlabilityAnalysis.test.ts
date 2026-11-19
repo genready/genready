@@ -52,6 +52,7 @@ import {
   recalculateCrawlabilityWithBotRefusal,
 } from '../services/crawlabilityAnalysis';
 import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
+import { crawlabilitySummary } from '@shared/scoreBands';
 import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
 
 const mockedFetchRobotsTxt = vi.mocked(fetchRobotsTxt);
@@ -719,11 +720,9 @@ describe('Scoring & Summary', () => {
       normalStatusCode: 200,
     };
     const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, extraData);
-    if (report.overallScore >= 85) {
-      expect(report.summary).toContain('Excellent');
-    } else if (report.overallScore >= 60) {
-      expect(report.summary).toContain('Good');
-    }
+    // The stored sentence uses the same Pass/Fair/Fail bands as the ring and
+    // the label, so a 70 never reads "Good" next to an amber Fair ring.
+    expect(report.summary).toBe(crawlabilitySummary(report.overallScore));
   });
 
   it('should cap score via gate system for major issues (some AI agents blocked)', async () => {

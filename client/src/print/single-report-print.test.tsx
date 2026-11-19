@@ -13,12 +13,14 @@ const cover = (score: number) =>
   );
 
 describe('PDF cover verdict', () => {
-  // The web report says 84 is "Pass"; the PDF cover said "Needs Work".
+  // The PDF cover once said "Needs Work" where the web report said "Pass".
+  // Both read the same 85/50 bands now (shared/scoreBands.ts).
   it('uses the same verdict words as the web report', () => {
-    expect(cover(84)).toContain('Pass');
+    expect(cover(85)).toContain('Pass');
+    expect(cover(84)).toContain('Fair');
     expect(cover(84)).not.toContain('Needs Work');
-    expect(cover(65)).toContain('Fair');
-    expect(cover(30)).toContain('Fail');
+    expect(cover(50)).toContain('Fair');
+    expect(cover(49)).toContain('Fail');
   });
 });
 

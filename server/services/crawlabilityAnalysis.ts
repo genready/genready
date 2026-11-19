@@ -2,6 +2,7 @@ import robotsParser from 'robots-parser';
 import { XMLParser } from 'fast-xml-parser';
 import { extractableContentDeduction } from '@shared/extractableContent';
 import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
+import { crawlabilitySummary } from '@shared/scoreBands';
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
@@ -2001,15 +2002,7 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   return { rawScore, gate, finalScore };
 }
 
-// Generate summary based on score
+// The sentence uses the same Pass/Fair/Fail bands as the ring and the label.
 function generateSummary(score: number): string {
-  if (score >= 85) {
-    return 'Excellent crawlability! Your site is well-optimized for AI agents and search engines.';
-  } else if (score >= 60) {
-    return 'Good crawlability with room for improvement. Address the identified issues to enhance AI agent accessibility.';
-  } else if (score >= 30) {
-    return 'Significant crawlability issues detected. AI agents may have difficulty accessing your content.';
-  } else {
-    return 'Critical crawlability failures. AI agents are likely blocked from accessing your content.';
-  }
+  return crawlabilitySummary(score);
 }

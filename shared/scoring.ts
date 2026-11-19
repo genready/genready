@@ -1,4 +1,5 @@
 import { isNonEnglish } from './pageLanguage';
+import { scoreBand, type ScoreBand } from './scoreBands';
 import {
   scoreContentRepetition,
   type DuplicateSignals,
@@ -648,10 +649,14 @@ export const getCriticalCrawlabilityIssues = (report: any): CriticalCrawlability
 
 // ── Readiness description ─────────────────────────────────────────────────
 
+// The label follows the same 85/50 bands as the score ring (scoreBands.ts).
 // -700 shades: the -600 ones fall under WCAG AA on white (score-color.test.ts).
+const READINESS: Record<ScoreBand, ReadinessDescription> = {
+  pass: { text: 'Pass', color: 'text-emerald-700' },
+  fair: { text: 'Fair', color: 'text-amber-700' },
+  fail: { text: 'Fail', color: 'text-red-700' },
+};
+
 export const getReadinessDescription = (score: number): ReadinessDescription => {
-  if (score >= 80) return { text: 'Pass', color: 'text-emerald-700' };
-  if (score >= 60) return { text: 'Fair', color: 'text-amber-700' };
-  if (score >= 40) return { text: 'Poor', color: 'text-orange-700' };
-  return { text: 'Fail', color: 'text-red-700' };
+  return READINESS[scoreBand(score)];
 };
