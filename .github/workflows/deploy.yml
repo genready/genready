@@ -8,7 +8,13 @@ on:
 
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'deploy' }}
-  cancel-in-progress: true
+  # Cancel only pull request runs. A deploy that is cancelled during "Deploy to
+  # server" drops the SSH session and kills `npm run build` on the server,
+  # which leaves dist/ half written (the 2026-09-03 failure). A second merge
+  # waits for the running deploy instead. GitHub keeps one pending run per
+  # group, so the newest merge still deploys next.
+  # server/tests/deployWorkflow.test.ts fails if this goes back to `true`.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
