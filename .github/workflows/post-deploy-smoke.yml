@@ -1,0 +1,75 @@
+# Smoke test of the live site after each production deploy.
+#
+# Runs the two e2e specs that need no login and change no data:
+#   e2e/ssr.spec.ts           - server-rendered pages, hydration, noindex on
+#                               app routes, and every /assets/ file loads
+#   e2e/accessibility.spec.ts - no critical or serious axe violations
+#
+# The other specs in e2e/ need a login or a report ID, so they stay manual.
+# A failure here does not roll back: it tells us fast that the site a user
+# sees is broken (the 2026-11-18 deploy left pages with dead buttons for
+# about two hours, and nothing flagged it).
+name: Post-deploy smoke
+
+on:
+  workflow_run:
+    # The workflow's name in deploy.yml, not its job name.
+    workflows: ['Deploy GenReady']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: post-deploy-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    # deploy.yml also runs on pull requests, where it only tests and skips
+    # the deploy. Check the live site only after a run that deployed.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      E2E_ENABLED: '1'
+      BASE_URL: https://genready.ai
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the Playwright browser
+        run: npx playwright install chromium
+
+      - name: Wait for the site to answer
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$BASE_URL/health" > /dev/null; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::$BASE_URL/health did not answer for 5 minutes"
+          exit 1
+
+      - name: Run the smoke specs
+        run: npx playwright test e2e/ssr.spec.ts e2e/accessibility.spec.ts
+
+      - name: Keep the traces of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
