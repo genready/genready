@@ -36,6 +36,26 @@ test('hydration produces no mismatch warnings', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// The 2026-11-18 break: the HTML named hashed /assets/ files that the deploy
+// had deleted. The server-rendered text still showed, so a check on the HTML
+// alone stays green while every button on the page is dead.
+test('every script and stylesheet the home page names loads', async ({ page }) => {
+  const broken: string[] = [];
+  page.on('response', (response) => {
+    const url = new URL(response.url());
+    if (url.pathname.startsWith('/assets/') && response.status() >= 400) {
+      broken.push(`${response.status()} ${url.pathname}`);
+    }
+  });
+  page.on('requestfailed', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/assets/'))
+      broken.push(`failed ${request.url()}`);
+  });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  expect(broken).toEqual([]);
+});
+
 test('app routes are not indexable', async ({ page }) => {
   const response = await page.goto('/dashboard');
   expect(response?.headers()['x-robots-tag']).toContain('noindex');
