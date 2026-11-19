@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { computeReportScores } from './use-report-scores';
+import { getReadinessDescription } from '@shared/scoring';
 
 // Minimal fixture mirroring server/tests/scoreSnapshot.test.ts's
 // makeMinimalReport - the shared scoring functions tolerate a mostly-empty
@@ -25,7 +26,9 @@ describe('computeReportScores', () => {
     expect(scores.totalAIReadinessScore).toBe(0);
     expect(scores.crawlabilityScore).toBe(0);
     expect(scores.contentScore.overall).toBe(0);
-    expect(scores.readinessDescription.text).toBe('Poor');
+    // A zero score is a Fail, the same label a real report with 0 gets.
+    expect(scores.readinessDescription).toEqual(getReadinessDescription(0));
+    expect(scores.readinessDescription.text).toBe('Fail');
   });
 
   it('prefers finalScores.snapshot when present (locked-viewer path: no blobs at all)', () => {

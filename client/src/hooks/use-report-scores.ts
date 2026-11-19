@@ -41,7 +41,7 @@ const EMPTY_SCORES: ReportScores = {
   contentScore: EMPTY_CONTENT_SCORE,
   crawlabilityScore: 0,
   totalAIReadinessScore: 0,
-  readinessDescription: { text: 'Poor', color: 'text-red-600' },
+  readinessDescription: getReadinessDescription(0),
   criticalIssueCount: 0,
 };
 
