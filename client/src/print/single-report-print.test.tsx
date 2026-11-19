@@ -22,6 +22,15 @@ describe('PDF cover verdict', () => {
     expect(cover(50)).toContain('Fair');
     expect(cover(49)).toContain('Fail');
   });
+
+  // 84.6 prints as "85" and "Pass", so the ring must be green, not amber.
+  it('colours the score by the rounded number, like the verdict', () => {
+    expect(cover(84.6)).toContain('Pass');
+    expect(cover(84.6)).toContain('#10b981');
+    expect(cover(84.6)).toContain('>85</div>');
+    expect(cover(84.6)).not.toContain('84.6');
+    expect(cover(84.4)).toContain('#f59e0b');
+  });
 });
 
 describe('collapsible rows in a PDF', () => {

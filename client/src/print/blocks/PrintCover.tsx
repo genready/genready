@@ -1,6 +1,13 @@
 import QRCode from 'react-qr-code';
 import { usePrintBranding } from '../branding-context';
 import { getReadinessDescription } from '@shared/scoring';
+import { scoreBand, type ScoreBand } from '@shared/scoreBands';
+
+const COVER_COLOR: Record<ScoreBand, { color: string; bg: string }> = {
+  pass: { color: '#10b981', bg: '#ecfdf5' },
+  fair: { color: '#f59e0b', bg: '#fffbeb' },
+  fail: { color: '#ef4444', bg: '#fef2f2' },
+};
 
 interface PrintCoverProps {
   url: string;
@@ -46,9 +53,9 @@ export function PrintCover({
   const baseUrl = import.meta.env.VITE_APP_URL || 'https://genready.ai';
   const reportUrl = `${baseUrl}${reportPath ?? `/report/${jobId}`}`;
 
-  // Score color
-  const scoreColor = score >= 85 ? '#10b981' : score >= 50 ? '#f59e0b' : '#ef4444';
-  const scoreBg = score >= 85 ? '#ecfdf5' : score >= 50 ? '#fffbeb' : '#fef2f2';
+  // The number, the colour and the verdict all read the rounded score.
+  const shownScore = Math.round(score);
+  const { color: scoreColor, bg: scoreBg } = COVER_COLOR[scoreBand(score)];
   // Same verdict words as the web report, so a score never reads two ways.
   const scoreLabel = getReadinessDescription(score).text;
 
@@ -206,7 +213,7 @@ export function PrintCover({
               lineHeight: 1,
             }}
           >
-            {score}
+            {shownScore}
           </div>
           <div
             style={{

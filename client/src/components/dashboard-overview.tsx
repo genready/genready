@@ -11,6 +11,7 @@ import { AddDomainModal } from '@/components/add-domain-modal';
 import { DomainUpgradePrompt } from '@/components/domain-upgrade-prompt';
 import { WordPressBadge, WordPressSubtitle } from '@/components/wordpress-site-label';
 import { getPlanLabel } from '@shared/plans';
+import { getScoreColor } from '@/lib/score-color';
 
 interface RecentReport {
   id: string;
@@ -229,13 +230,7 @@ export function DashboardOverview() {
                   <div className="flex items-center gap-4 ml-4 shrink-0">
                     {r.status === 'complete' && score != null ? (
                       <span
-                        className={`text-sm font-semibold px-2 py-0.5 rounded ${
-                          score >= 70
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : score >= 40
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-red-50 text-red-700'
-                        }`}
+                        className={`text-sm font-semibold px-2 py-0.5 rounded ${getScoreColor(score)}`}
                       >
                         {Math.round(score)}
                       </span>

@@ -1,6 +1,15 @@
 import { cn } from '@/lib/utils';
 import { m, useSpring, useTransform } from 'framer-motion';
 import { useEffect } from 'react';
+import { scoreBand, type ScoreBand } from '@shared/scoreBands';
+
+// The ring shows Math.round(percentage), and scoreBand() bands that same
+// rounded number, so 84.6 shows "85" in green.
+const GRADE_COLOR: Record<ScoreBand, { bg: string; text: string }> = {
+  pass: { bg: '#0cce6a', text: 'text-emerald-500' },
+  fair: { bg: '#ffa400', text: 'text-amber-500' },
+  fail: { bg: '#ff4e43', text: 'text-red-500' },
+};
 
 /**
  * The ring colour is derived from `value`, not passed in: 85+ green, 50-84
@@ -68,19 +77,9 @@ export function CircularProgress({
     return circumference - (latest / 100) * circumference;
   });
 
-  const strokeColor = useTransform(springValue, (latest) => {
-    if (latest >= 85) return '#0cce6a';
-    if (latest >= 50) return '#ffa400';
-    return '#ff4e43';
-  });
+  const strokeColor = useTransform(springValue, (latest) => GRADE_COLOR[scoreBand(latest)].bg);
 
-  const getGradeColor = (score: number) => {
-    if (score >= 85) return { bg: '#0cce6a', text: 'text-emerald-500' };
-    if (score >= 50) return { bg: '#ffa400', text: 'text-amber-500' };
-    return { bg: '#ff4e43', text: 'text-red-500' };
-  };
-
-  const gradeColor = getGradeColor(percentage);
+  const gradeColor = GRADE_COLOR[scoreBand(percentage)];
 
   return (
     <div

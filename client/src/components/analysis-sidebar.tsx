@@ -60,6 +60,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { scoreBand, type ScoreBand } from '@shared/scoreBands';
 
 interface ReportsResponse {
   reports: AnalysisReport[];
@@ -165,10 +166,14 @@ function getOverallScore(report: AnalysisReport): number | null {
   }
 }
 
+const SCORE_BORDER: Record<ScoreBand, string> = {
+  pass: 'border-l-emerald-500',
+  fair: 'border-l-amber-500',
+  fail: 'border-l-red-500',
+};
+
 function getScoreBorderColor(score: number): string {
-  if (score >= 85) return 'border-l-emerald-500';
-  if (score >= 50) return 'border-l-amber-500';
-  return 'border-l-red-500';
+  return SCORE_BORDER[scoreBand(score)];
 }
 
 function getDomainInitial(url: string): string {
