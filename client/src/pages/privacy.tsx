@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: November 17, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: November 19, 2026</p>
         </div>
       </div>
 
@@ -160,6 +160,14 @@ export default function Privacy() {
                 Errors in your browser while you use GenReady: the error message, the technical
                 trace and the page path. We remove web address parameters, email addresses and long
                 numbers before we store them.
+              </li>
+              <li>
+                Campaign tags in the link you followed to GenReady (the <code>utm_source</code>,{' '}
+                <code>utm_medium</code>, <code>utm_campaign</code>, <code>utm_content</code> and{' '}
+                <code>utm_term</code> parameters), for example the name of the site that had the
+                link. When you create an account, we add the tags of your visit on the same day to
+                the sign-up record, so we can see which channels bring new users. We read the tags
+                from the address of the page and do not store them on your device.
               </li>
             </ul>
             <p>With each of these events we store:</p>

@@ -17,7 +17,9 @@ const h = vi.hoisted(() => ({
   proofKeys: new Set<string>(),
   proofQueries: [] as Array<{ sql: string; params: unknown[] }>,
   proofError: null as Error | null,
+  recordSignup: vi.fn(),
 }));
+vi.mock('../services/signupAttribution', () => ({ recordSignup: h.recordSignup }));
 
 vi.mock('../db', async () => {
   // firstUseOfProof runs its own INSERT; this fake keeps the used keys.
@@ -151,6 +153,15 @@ describe('POST /api/v1/wp/accounts, success', () => {
       domainId: DOMAIN_ID,
       verificationToken: 'v'.repeat(48),
       adoptedScanIds: [REPORT_ID],
+    });
+  });
+
+  it('records the signup under the wordpress-plugin source', async () => {
+    await post(body());
+    expect(h.recordSignup).toHaveBeenCalledWith({
+      userId: 'user-new',
+      method: 'wordpress',
+      utm: { utm_source: 'wordpress-plugin' },
     });
   });
 

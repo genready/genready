@@ -27,3 +27,31 @@ describe('trackEvent', () => {
     expect(getItem).not.toHaveBeenCalled();
   });
 });
+
+// Campaign tags come from the address the visitor followed, never from
+// storage, so attribution stays outside the ePrivacy consent rule.
+describe('trackEvent campaign tags', () => {
+  function postedBody(search: string) {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 202 })));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', { location: { search } });
+    trackEvent('page_view', { path: '/' });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    return JSON.parse(init.body as string);
+  }
+
+  it('sends the utm tags of the current address', () => {
+    const body = postedBody(
+      '?utm_source=reddit&utm_medium=comment&utm_campaign=audit-thread&ref=x',
+    );
+    expect(body.utm).toEqual({
+      utm_source: 'reddit',
+      utm_medium: 'comment',
+      utm_campaign: 'audit-thread',
+    });
+  });
+
+  it('sends no utm field when the address has no tags', () => {
+    expect(postedBody('?ref=x')).not.toHaveProperty('utm');
+  });
+});

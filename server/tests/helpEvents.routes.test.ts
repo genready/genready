@@ -19,7 +19,6 @@ vi.mock('../services/analyticsService', () => ({
   trackEvent: mockTrackEvent,
   getHelpInsights: mockGetHelpInsights,
   getClientErrorInsights: vi.fn(),
-  extractUtmParams: () => ({}),
 }));
 
 vi.mock('../middleware/securityMiddleware', () => ({

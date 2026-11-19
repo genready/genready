@@ -49,6 +49,7 @@ import {
 } from '../services/wpOnboarding/accounts';
 import { readAnonymousScan, startAnonymousScan } from '../services/wpOnboarding/anonymousScans';
 import { issuerUrl } from './oauth';
+import { recordSignup } from '../services/signupAttribution';
 
 const router = Router();
 
@@ -320,7 +321,16 @@ async function createOrRefuse(
     pluginVersion: pluginVersionFromUserAgent(req.get('user-agent')),
     tokenHashes: input.scanTokens.map(hashScanToken),
   });
-  if (result.ok) return result;
+  if (result.ok) {
+    // The plugin server makes this request, not the visitor's browser, so
+    // there is no visit to match: the plugin itself is the channel.
+    void recordSignup({
+      userId: result.userId,
+      method: 'wordpress',
+      utm: { utm_source: 'wordpress-plugin' },
+    });
+    return result;
+  }
   // A request that raced this one took the email or the host first.
   refuseAccount(req, res, input.host, REFUSAL_OF_REASON[result.reason]);
   return null;

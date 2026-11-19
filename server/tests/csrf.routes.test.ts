@@ -26,6 +26,11 @@ const { mockGetUserByUsername } = vi.hoisted(() => ({
 // auth.ts's only remaining import from '../index' (after removing
 // csrfMiddleware from it) is authLimiter - mocked here so importing
 // '../auth' below does not transitively import server/index.ts and boot it.
+// auth.ts records signups; the service would load the real database module.
+vi.mock('../services/signupAttribution', () => ({
+  recordSignup: vi.fn(),
+  signupRequest: () => ({}),
+}));
 vi.mock('../index', () => ({
   authLimiter: (_req: Request, _res: Response, next: NextFunction) => next(),
 }));

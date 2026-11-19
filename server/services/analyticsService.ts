@@ -25,35 +25,27 @@ export type TrackEventParams = {
  * the session_id column so existing unique-visitor queries keep working.
  */
 export function trackEvent(params: TrackEventParams): Promise<void> {
-  // getClientIp returns 'unknown' for loopback traffic (health checks, the MCP
-  // server calling /api/v1). Only a real address counts as a visitor, or all of
-  // that traffic would pose as one extra visitor a day.
-  const ipAddress = truncateIp(params.ipAddress);
   return db
     .insert(appEvents)
     .values({
       userId: params.userId,
-      sessionId: ipAddress ? dailyVisitorId(params.ipAddress, params.userAgent) : null,
+      sessionId: visitorIdFor(params.ipAddress, params.userAgent),
       eventType: params.eventType,
       eventData: params.eventData,
-      ipAddress,
+      ipAddress: truncateIp(params.ipAddress),
       userAgent: params.userAgent,
     })
     .then(() => undefined);
 }
 
-export function extractUtmParams(query: Record<string, any>) {
-  const keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
-  const utm: Record<string, string> = {};
-
-  for (const key of keys) {
-    const value = query?.[key];
-    if (typeof value === 'string' && value.trim()) {
-      utm[key] = value.trim();
-    }
-  }
-
-  return utm;
+/**
+ * Today's visitor hash for an IP and user agent, as stored in app_events.session_id.
+ * getClientIp returns 'unknown' for loopback traffic (health checks, the MCP
+ * server calling /api/v1). Only a real address counts as a visitor, or all of
+ * that traffic would pose as one extra visitor a day.
+ */
+export function visitorIdFor(ipAddress?: string, userAgent?: string): string | null {
+  return truncateIp(ipAddress) ? dailyVisitorId(ipAddress, userAgent) : null;
 }
 
 export interface HelpSearchInsight {

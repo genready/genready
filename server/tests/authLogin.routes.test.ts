@@ -34,6 +34,11 @@ const { storageMock, mockVerifyTurnstile, mockSetPasswordAndClaim, mockFindUserB
     mockSetPasswordAndClaim: vi.fn(),
     mockFindUserByEmailAnyCase: vi.fn(),
   }));
+const { mockRecordSignup } = vi.hoisted(() => ({ mockRecordSignup: vi.fn() }));
+vi.mock('../services/signupAttribution', () => ({
+  recordSignup: mockRecordSignup,
+  signupRequest: (req: Request) => ({ ipAddress: '203.0.113.9', userAgent: req.get('user-agent') }),
+}));
 
 // Importing the real '../index' would boot the app (see csrf.routes.test.ts).
 vi.mock('../index', () => ({
@@ -191,6 +196,23 @@ describe('case-insensitive usernames', () => {
     );
   });
 
+  it('records the signup with the visitor address, for channel attribution', async () => {
+    const app = await makeApp();
+    await request(app).post('/api/auth/register').set('User-Agent', 'Firefox').send({
+      username: 'NewUser',
+      email: 'new@example.com',
+      password: PASSWORD,
+      turnstileToken: 'valid-token',
+    });
+
+    expect(mockRecordSignup).toHaveBeenCalledWith({
+      userId: expect.any(String),
+      method: 'password',
+      ipAddress: '203.0.113.9',
+      userAgent: 'Firefox',
+    });
+  });
+
   it('refuses to register a username that differs from an existing one only by case', async () => {
     const app = await makeApp();
     const res = await request(app).post('/api/auth/register').send({
@@ -203,6 +225,7 @@ describe('case-insensitive usernames', () => {
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('Username or email already exists');
     expect(storageMock.createUserWithPassword).not.toHaveBeenCalled();
+    expect(mockRecordSignup).not.toHaveBeenCalled();
   });
 });
 
