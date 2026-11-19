@@ -11,6 +11,7 @@
  * drives the rule under the heading and the delta chip's border.
  */
 import { usePrintBranding } from '../branding-context';
+import { scoreBand, type ScoreBand } from '@shared/scoreBands';
 
 interface PrintScoreCardProps {
   score: number;
@@ -19,10 +20,14 @@ interface PrintScoreCardProps {
   delta: number | null;
 }
 
+const SCORE_COLOR: Record<ScoreBand, string> = {
+  pass: '#10b981',
+  fair: '#f59e0b',
+  fail: '#ef4444',
+};
+
 function scoreColor(score: number): string {
-  if (score >= 85) return '#10b981';
-  if (score >= 50) return '#f59e0b';
-  return '#ef4444';
+  return SCORE_COLOR[scoreBand(score)];
 }
 
 function DeltaChip({ delta }: { delta: number | null }) {
@@ -73,7 +78,9 @@ export function PrintScoreCard({ score, verdict, delta }: PrintScoreCardProps) {
             justifyContent: 'center',
           }}
         >
-          <div style={{ fontSize: '40px', fontWeight: 800, color, lineHeight: 1 }}>{score}</div>
+          <div style={{ fontSize: '40px', fontWeight: 800, color, lineHeight: 1 }}>
+            {Math.round(score)}
+          </div>
           <div style={{ fontSize: '12px', fontWeight: 600, color, marginTop: '2px' }}>/ 100</div>
         </div>
 

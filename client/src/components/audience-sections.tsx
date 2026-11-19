@@ -10,6 +10,7 @@ import { m } from 'framer-motion';
 import { CheckCircle } from 'lucide-react';
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { PLANS } from '@shared/plans';
+import { scoreBand, type ScoreBand } from '@shared/scoreBands';
 import { RenderingGapProofStrip } from '@/components/rendering-gap-proof-strip';
 
 const reveal = {
@@ -170,10 +171,14 @@ const SECTION_GRADES = [
   { name: 'Product', score: 43, delta: -3 },
 ];
 
+const SCORE_TONE: Record<ScoreBand, string> = {
+  pass: 'bg-emerald-400',
+  fair: 'bg-amber-400',
+  fail: 'bg-red-400',
+};
+
 function scoreTone(score: number): string {
-  if (score >= 85) return 'bg-emerald-400';
-  if (score >= 50) return 'bg-amber-400';
-  return 'bg-red-400';
+  return SCORE_TONE[scoreBand(score)];
 }
 
 export function ClientWorkSection() {
