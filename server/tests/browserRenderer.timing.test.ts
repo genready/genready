@@ -4,11 +4,10 @@
  * waited for a page slot, and how long the render itself took. The wait is
  * the number that shows whether the scans need more page slots.
  */
-import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright-chromium';
+import { hasChromium } from './helpers/chromium';
 
 vi.mock('../utils/ipSafety', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/ipSafety')>();
@@ -21,7 +20,6 @@ vi.mock('../utils/ipSafety', async (importOriginal) => {
   };
 });
 
-const hasChromium = existsSync(chromium.executablePath());
 const PAGE_DELAY_MS = 1_000;
 
 describe.skipIf(!hasChromium)('render timing', () => {

@@ -28,7 +28,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - **Pre-commit** (husky, `core.hooksPath=.husky`): em-dash fix → `lint-staged` (eslint `--fix --quiet` on staged files) → `tsc`. Non-fixable ESLint _errors_ in staged files block the commit.
 - **CI** (`.github/workflows/deploy.yml`): typecheck → `lint:ci` → tests with coverage thresholds. Deploys to prod on push to `main` — a push to main IS a production deploy.
 - **Lint policy:** errors must stay at zero; warnings are tracked debt (~48k, mostly prettier/`no-explicit-any`), cleaned incrementally as files are touched. Don't downgrade rules to make errors pass; fix the code.
-- **Coverage ratchet** (vitest.config.ts): thresholds sit just below the current baseline (~22% as of 2026-07-19). Raise them when coverage grows; never lower them.
+- **Coverage ratchet** (vitest.config.ts): thresholds sit just below the current baseline (~65% statements as of 2026-11-18). Raise them when coverage grows; never lower them.
 
 ## Production (do not break these)
 

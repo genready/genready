@@ -211,6 +211,16 @@ beforeEach(() => {
 });
 
 describe('siteAnalysisWorker concurrency (tail race)', () => {
+  // Mutation check, done by hand when this test was written: against the
+  // previous loop shape
+  //   while (idx < pendingPages.length) {
+  //     if (await isPaused(id)) { ...; return; }
+  //     const page = pendingPages[idx++];
+  //     ...
+  //   }
+  // this test rejects with "Cannot read properties of undefined (reading
+  // 'url')", because two workers see the same stale `idx < length` result at
+  // the tail of a 7-page/3-worker queue and both read past the end.
   it('processes every page exactly once when the queue length is not a multiple of the concurrency (3)', async () => {
     // 7 pages, 3 concurrent workers -> the queue drains unevenly, which is
     // exactly the shape that exposed the bug in production (46 pages / 3
@@ -247,23 +257,6 @@ describe('siteAnalysisWorker concurrency (tail race)', () => {
       false,
     );
     expect(finalSiteAnalysisUpdate).toBeDefined();
-  });
-
-  it('mutation check: the old check-then-await-then-read loop fails this exact test', async () => {
-    // This test documents (rather than re-runs) the manual mutation check
-    // required by the task: with the previous loop shape --
-    //   while (idx < pendingPages.length) {
-    //     if (await isPaused(id)) { ...; return; }
-    //     const page = pendingPages[idx++];
-    //     ...
-    //   }
-    // -- running the "processes every page exactly once" test above against
-    // that code rejects with "Cannot read properties of undefined (reading
-    // 'url')" instead of resolving, because two workers observe the same
-    // stale `idx < length` result at the tail of a 7-page/3-worker queue and
-    // both advance past the end of the array. See the worker-race-report.md
-    // for the actual before/after run transcript.
-    expect(true).toBe(true);
   });
 });
 

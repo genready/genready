@@ -1090,14 +1090,34 @@ describe('webhookService', () => {
   // ── Retry Processor ───────────────────────────────────────────────────
 
   describe('Retry Processor', () => {
-    it('startRetryProcessor is idempotent', () => {
-      startRetryProcessor();
-      startRetryProcessor(); // should not throw or create duplicate
-      stopRetryProcessor();
+    beforeEach(() => {
+      vi.useFakeTimers();
     });
 
-    it('stopRetryProcessor is safe when not started', () => {
-      stopRetryProcessor(); // should not throw
+    afterEach(() => {
+      stopRetryProcessor();
+      vi.useRealTimers();
+    });
+
+    it('a second start keeps one timer, and stop clears it', () => {
+      startRetryProcessor();
+      startRetryProcessor();
+      expect(vi.getTimerCount()).toBe(1);
+
+      stopRetryProcessor();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('starts again after a stop', () => {
+      startRetryProcessor();
+      stopRetryProcessor();
+      startRetryProcessor();
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('a stop before any start leaves no timer and does not throw', () => {
+      expect(() => stopRetryProcessor()).not.toThrow();
+      expect(vi.getTimerCount()).toBe(0);
     });
   });
 

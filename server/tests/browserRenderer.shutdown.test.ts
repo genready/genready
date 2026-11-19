@@ -6,11 +6,9 @@
  * with code 130 at once: the wait never happened, and every scan in a render
  * failed as "Analysis timed out or was interrupted".
  */
-import { existsSync } from 'node:fs';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright-chromium';
+import { hasChromium } from './helpers/chromium';
 
-const hasChromium = existsSync(chromium.executablePath());
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 describe.skipIf(!hasChromium)('browser lifetime on shutdown', () => {

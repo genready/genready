@@ -1,14 +1,13 @@
-import { existsSync } from 'node:fs';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { chromium, type Browser } from 'playwright-chromium';
 import { defineKeepNamesHelper, readPageVisibleText } from '../services/browserRenderer';
+import { hasChromium } from './helpers/chromium';
 
 // esbuild's keepNames helper, which tsx (npm run dev) wraps named functions in.
 declare const __name: <T>(fn: T, name: string) => T;
 
 // innerText needs a real browser. playwright-chromium downloads one on install
 // (CI included); skip rather than fail where that download is missing.
-const hasChromium = existsSync(chromium.executablePath());
 
 const PAGE_WITH_BANNERS = `
   <main><h1>Trending topics</h1><p>Higgsfield creative suite</p></main>

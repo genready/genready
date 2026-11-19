@@ -5,12 +5,11 @@
  * would have failed. Each job now has its own slot, and a render that still
  * has to wait (site scans use the same slots) waits up to 30 s.
  */
-import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
-import { chromium } from 'playwright-chromium';
 import { MAX_CONCURRENT_JOBS } from '../workers/analysis/config';
+import { hasChromium } from './helpers/chromium';
 
 vi.mock('../utils/ipSafety', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../utils/ipSafety')>();
@@ -23,7 +22,6 @@ vi.mock('../utils/ipSafety', async (importOriginal) => {
   };
 });
 
-const hasChromium = existsSync(chromium.executablePath());
 const PAGE_DELAY_MS = 1_000;
 
 describe('default page slots', () => {
