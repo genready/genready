@@ -28,6 +28,7 @@ import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
 import { isUnclaimed } from './services/wpOnboarding/unclaimed';
 import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/userClaims';
 import { resolveGoogleSignIn } from './services/googleSignIn';
+import { recordSignup, signupRequest } from './services/signupAttribution';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -240,7 +241,8 @@ export function setupAuth(app: Express) {
                 console.error('Failed to send welcome email (Google signup):', emailError);
               }
             }
-            return done(null, result.user);
+            // The callback route records the signup: it has the request.
+            return done(null, result.user, { isNew: result.isNew });
           } catch (error) {
             return done(error);
           }
@@ -267,7 +269,11 @@ export function setupAuth(app: Express) {
     passport.authenticate(
       'google',
       { session: false },
-      (err: unknown, user: User | false | undefined, info?: { reason?: string }) => {
+      (
+        err: unknown,
+        user: User | false | undefined,
+        info?: { reason?: string; isNew?: boolean },
+      ) => {
         if (err) {
           console.error('Google sign-in error:', err);
           return res.redirect('/?error=auth_failed');
@@ -276,6 +282,9 @@ export function setupAuth(app: Express) {
           return res.redirect(
             info?.reason === 'set_password' ? '/auth/login?error=set_password' : '/auth/login',
           );
+        }
+        if (info?.isNew) {
+          void recordSignup({ userId: user.id, method: 'google', ...signupRequest(req) });
         }
         void finishGoogleSignIn(req, res, user);
       },
@@ -352,6 +361,7 @@ export function setupAuth(app: Express) {
         name: userData.username, // Use username as display name
         role,
       });
+      void recordSignup({ userId: user.id, method: 'password', ...signupRequest(req) });
 
       // Create JWT token
       const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {

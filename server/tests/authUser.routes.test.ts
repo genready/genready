@@ -21,6 +21,11 @@ const { storageMock } = vi.hoisted(() => ({
 }));
 
 // Importing the real '../index' would boot the app (see csrf.routes.test.ts).
+// auth.ts records signups; the service would load the real database module.
+vi.mock('../services/signupAttribution', () => ({
+  recordSignup: vi.fn(),
+  signupRequest: () => ({}),
+}));
 vi.mock('../index', () => ({
   authLimiter: (_req: Request, _res: Response, next: NextFunction) => next(),
 }));

@@ -16,7 +16,6 @@ vi.mock('../services/analyticsService', () => ({
   trackEvent: mockTrackEvent,
   getClientErrorInsights: mockGetClientErrorInsights,
   getHelpInsights: vi.fn(),
-  extractUtmParams: () => ({}),
 }));
 vi.mock('../middleware/securityMiddleware', () => ({
   getClientIp: () => '203.0.113.7',

@@ -12,18 +12,14 @@ import {
   type AuthenticatedRequest,
 } from '../auth';
 import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
-import {
-  extractUtmParams,
-  getClientErrorInsights,
-  getHelpInsights,
-  trackEvent,
-} from '../services/analyticsService';
+import { getClientErrorInsights, getHelpInsights, trackEvent } from '../services/analyticsService';
 import {
   HELP_FEEDBACK_EVENT,
   HELP_SEARCH_CLICK_EVENT,
   HELP_SEARCH_EVENT,
   checkHelpEventData,
 } from '@shared/helpEvents';
+import { pickUtm } from '@shared/utm';
 
 const router = Router();
 
@@ -76,7 +72,9 @@ router.post(
     const eventData = helpCheck.kind === 'valid' ? helpCheck.data : data;
 
     const userAgent = req.headers['user-agent'];
-    const utm = extractUtmParams(req.query as Record<string, any>);
+    // The beacon sends the tags of the page address in the body. The query
+    // string is still read for direct callers.
+    const utm = { ...pickUtm(req.query), ...pickUtm(req.body?.utm) };
 
     trackEvent({
       userId: authReq.user?.id,

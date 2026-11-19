@@ -18,6 +18,11 @@ const h = vi.hoisted(() => ({
   },
   claimWithGoogle: vi.fn(),
   findUnclaimedByEmail: vi.fn(),
+  recordSignup: vi.fn(),
+}));
+vi.mock('../services/signupAttribution', () => ({
+  recordSignup: h.recordSignup,
+  signupRequest: (req: any) => ({ ipAddress: '203.0.113.9', userAgent: req.get('user-agent') }),
 }));
 
 vi.mock('../index', () => ({ authLimiter: (_q: Request, _s: Response, n: NextFunction) => n() }));
@@ -284,6 +289,32 @@ describe('Google sign-in, unchanged paths', () => {
     h.storage.createUser.mockResolvedValue({ ...unclaimed, id: 'u-new', createdVia: null });
     await callback();
     expect(fetchSpy).toHaveBeenCalledWith('https://api.resend.com/emails', expect.anything());
+  });
+
+  it('records the signup of a new Google user with the visitor address', async () => {
+    h.profile = profile({ email_verified: true });
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.storage.createUser.mockResolvedValue({ ...unclaimed, id: 'u-new', createdVia: null });
+    await request(await makeApp())
+      .get('/auth/google/callback?code=x')
+      .set('User-Agent', 'Firefox');
+    expect(h.recordSignup).toHaveBeenCalledWith({
+      userId: 'u-new',
+      method: 'google',
+      ipAddress: '203.0.113.9',
+      userAgent: 'Firefox',
+    });
+  });
+
+  it('records no signup when an existing account signs in with Google', async () => {
+    h.profile = profile({ email_verified: true });
+    h.storage.getUserByGoogleId.mockResolvedValue({
+      ...unclaimed,
+      googleId: 'g-123',
+      createdVia: null,
+    });
+    await callback();
+    expect(h.recordSignup).not.toHaveBeenCalled();
   });
 
   it('goes back to the sign-in page after a cancelled consent', async () => {
