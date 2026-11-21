@@ -52,6 +52,13 @@ describe('trackEvent campaign tags', () => {
   });
 
   it('sends no utm field when the address has no tags', () => {
-    expect(postedBody('?ref=x')).not.toHaveProperty('utm');
+    expect(postedBody('?gclid=1')).not.toHaveProperty('utm');
+  });
+
+  it('sends a ref value as the source', () => {
+    expect(postedBody('?ref=producthunt').utm).toEqual({
+      utm_source: 'producthunt',
+      utm_medium: 'referral',
+    });
   });
 });
