@@ -163,3 +163,42 @@ describe('AI Access Rules row', () => {
     expect(render({ data })).toContain('3 of 8 blocked');
   });
 });
+
+describe('AI Access Rules row: which part causes the status', () => {
+  const missingLlms = {
+    ...REPORT,
+    llmTxtAnalysis: {
+      status: 'Warn',
+      message: 'Nothing at /llms.txt.',
+      recommendation: null,
+      isPresent: false,
+      blocksLLMs: false,
+    },
+  } as unknown as Props['data'];
+
+  it('names a missing llms.txt next to the row value', () => {
+    const html = render({ data: missingLlms });
+    expect(html).toContain('All allowed');
+    expect(html).toContain('No llms.txt');
+  });
+
+  it('marks the llms.txt part as Warn and the robots.txt part as Pass', () => {
+    const html = render({ data: missingLlms });
+    expect(html).toMatch(/title="Pass"[^>]*>[\s\S]*?robots\.txt/);
+    expect(html).toMatch(/title="Warn"[^>]*>[\s\S]*?llms\.txt/);
+  });
+
+  it('says llms.txt has issues when the file exists but does not pass', () => {
+    const data = {
+      ...REPORT,
+      llmTxtAnalysis: { ...missingLlms.llmTxtAnalysis, isPresent: true },
+    } as unknown as Props['data'];
+    expect(render({ data })).toContain('llms.txt has issues');
+  });
+
+  it('adds no note when llms.txt passes', () => {
+    const html = render();
+    expect(html).not.toContain('No llms.txt');
+    expect(html).not.toContain('llms.txt has issues');
+  });
+});

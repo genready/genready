@@ -1,7 +1,16 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { CollapsibleMetric, SortedMetrics } from '@/components/ui/collapsible-metric';
-import { AlertTriangle, Code, Monitor, EyeOff, FileText, type LucideIcon } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  Code,
+  Monitor,
+  EyeOff,
+  FileText,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { aiAgentsChecked } from '@shared/siteChecks';
 import { firewallCheckView } from '@shared/firewallCheck';
@@ -130,6 +139,42 @@ const SectionLabel = ({ children }: { children: React.ReactNode }) => (
     {children}
   </p>
 );
+
+/**
+ * A row that rolls up more than one check (AI Access Rules: robots.txt and
+ * llms.txt) shows each part's own status, so a reader sees which part set the
+ * row's status without reading both messages.
+ */
+const SUB_CHECK_ICON = {
+  Pass: { icon: Check, className: 'text-emerald-700' },
+  Warn: { icon: AlertTriangle, className: 'text-amber-500' },
+  Fail: { icon: X, className: 'text-red-600' },
+} as const;
+
+const SubCheckLabel = ({
+  status,
+  children,
+}: {
+  status: 'Pass' | 'Warn' | 'Fail';
+  children: React.ReactNode;
+}) => {
+  const { icon: Icon, className } = SUB_CHECK_ICON[status];
+  return (
+    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mt-3 mb-1">
+      <span title={status} className="inline-flex">
+        <Icon className={`w-3.5 h-3.5 ${className}`} strokeWidth={2.5} aria-hidden />
+        <span className="sr-only">{status}</span>
+      </span>
+      {children}
+    </p>
+  );
+};
+
+/** Short note after the AI Access Rules value when llms.txt is what lowers the row. */
+function llmsTxtNote(llms: { status: 'Pass' | 'Warn' | 'Fail'; isPresent?: boolean }) {
+  if (llms.status === 'Pass') return undefined;
+  return llms.isPresent ? 'llms.txt has issues' : 'No llms.txt';
+}
 
 const Tip = ({ children }: { children: React.ReactNode }) => (
   <li className="text-xs text-slate-600">{children}</li>
@@ -613,8 +658,9 @@ export function CrawlabilityAnalysis({
                   ? `${report.robotsAnalysis.blockedGenerativeAgents.length} of ${aiAgentsChecked(report.robotsAnalysis)} blocked`
                   : 'All allowed'
               }
+              rawValueNote={llmsTxtNote(report.llmTxtAnalysis)}
             >
-              <SectionLabel>robots.txt</SectionLabel>
+              <SubCheckLabel status={report.robotsAnalysis.status}>robots.txt</SubCheckLabel>
               <p className="text-xs text-slate-600">{report.robotsAnalysis.message}</p>
               {report.robotsAnalysis.recommendation && (
                 <Recommendation>{report.robotsAnalysis.recommendation}</Recommendation>
@@ -626,7 +672,7 @@ export function CrawlabilityAnalysis({
                 </p>
               )}
 
-              <SectionLabel>llms.txt</SectionLabel>
+              <SubCheckLabel status={report.llmTxtAnalysis.status}>llms.txt</SubCheckLabel>
               <p className="text-xs text-slate-600">{report.llmTxtAnalysis.message}</p>
               {report.llmTxtAnalysis.recommendation && (
                 <Recommendation>{report.llmTxtAnalysis.recommendation}</Recommendation>
