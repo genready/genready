@@ -19,68 +19,182 @@ export interface SchemaTypeRequirements {
 }
 
 export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequirements> = {
-  'Product': {
+  Product: {
     schemaType: 'Product',
     matchesPageTypes: ['Product'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/product',
     requiredFields: [
-      { field: 'name', description: 'Product name', priority: 'critical', example: '"name": "Executive Anvil"' },
-      { field: 'image', description: 'Product image URL', priority: 'critical', example: '"image": "https://example.com/photos/anvil.jpg"', richResultEligibility: true },
+      {
+        field: 'name',
+        description: 'Product name',
+        priority: 'critical',
+        example: '"name": "Executive Anvil"',
+      },
+      {
+        field: 'image',
+        description: 'Product image URL',
+        priority: 'critical',
+        example: '"image": "https://example.com/photos/anvil.jpg"',
+        richResultEligibility: true,
+      },
     ],
     recommendedFields: [
-      { field: 'description', description: 'Product description', priority: 'important', example: '"description": "Sleeker than ever..."' },
+      {
+        field: 'description',
+        description: 'Product description',
+        priority: 'important',
+        example: '"description": "Sleeker than ever..."',
+      },
       { field: 'sku', description: 'Stock Keeping Unit', priority: 'nice-to-have' },
       { field: 'mpn', description: 'Manufacturer Part Number', priority: 'nice-to-have' },
       { field: 'gtin', description: 'Global Trade Item Number', priority: 'nice-to-have' },
       { field: 'gtin8', description: 'GTIN-8', priority: 'nice-to-have' },
       { field: 'gtin13', description: 'GTIN-13 (EAN)', priority: 'nice-to-have' },
       { field: 'gtin14', description: 'GTIN-14', priority: 'nice-to-have' },
-      { field: 'brand', description: 'Brand name', priority: 'important', example: '"brand": { "@type": "Brand", "name": "ACME" }' },
+      {
+        field: 'brand',
+        description: 'Brand name',
+        priority: 'important',
+        example: '"brand": { "@type": "Brand", "name": "ACME" }',
+      },
     ],
     richResultEligibilityFields: [
-      { field: 'offers', description: 'Product offer with price', priority: 'critical', richResultEligibility: true, example: '"offers": { "@type": "Offer", "price": 119.99, "priceCurrency": "USD" }' },
-      { field: 'offers.price', description: 'Product price', priority: 'critical', richResultEligibility: true },
-      { field: 'offers.priceCurrency', description: 'Currency code (ISO 4217)', priority: 'critical', richResultEligibility: true },
-      { field: 'offers.availability', description: 'Stock availability', priority: 'important', richResultEligibility: true, example: '"availability": "https://schema.org/InStock"' },
-      { field: 'offers.priceValidUntil', description: 'Price expiration date', priority: 'nice-to-have', richResultEligibility: true },
-      { field: 'aggregateRating', description: 'Product rating', priority: 'important', richResultEligibility: true },
-      { field: 'review', description: 'Product reviews', priority: 'important', richResultEligibility: true },
-      { field: 'shippingDetails', description: 'Shipping information (for Merchant Center)', priority: 'important', richResultEligibility: true },
-      { field: 'hasMerchantReturnPolicy', description: 'Return policy (for Merchant Center)', priority: 'important', richResultEligibility: true },
+      {
+        field: 'offers',
+        description: 'Product offer with price',
+        priority: 'critical',
+        richResultEligibility: true,
+        example: '"offers": { "@type": "Offer", "price": 119.99, "priceCurrency": "USD" }',
+      },
+      {
+        field: 'offers.price',
+        description: 'Product price',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'offers.priceCurrency',
+        description: 'Currency code (ISO 4217)',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'offers.availability',
+        description: 'Stock availability',
+        priority: 'important',
+        richResultEligibility: true,
+        example: '"availability": "https://schema.org/InStock"',
+      },
+      {
+        field: 'offers.priceValidUntil',
+        description: 'Price expiration date',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
+      {
+        field: 'aggregateRating',
+        description: 'Product rating',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'review',
+        description: 'Product reviews',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'shippingDetails',
+        description: 'Shipping information (for Merchant Center)',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'hasMerchantReturnPolicy',
+        description: 'Return policy (for Merchant Center)',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['aggregateRating', 'review', 'offers', 'brand', 'shippingDetails'],
   },
 
-  'Article': {
+  Article: {
     schemaType: 'Article',
     matchesPageTypes: ['Article', 'BlogPosting', 'NewsArticle'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/article',
     requiredFields: [
-      { field: 'headline', description: 'Article headline', priority: 'critical', example: '"headline": "Article Title"' },
-      { field: 'image', description: 'Article image', priority: 'critical', richResultEligibility: true },
-      { field: 'datePublished', description: 'Publication date', priority: 'critical', example: '"datePublished": "2024-01-15T08:00:00+08:00"' },
+      {
+        field: 'headline',
+        description: 'Article headline',
+        priority: 'critical',
+        example: '"headline": "Article Title"',
+      },
+      {
+        field: 'image',
+        description: 'Article image',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'datePublished',
+        description: 'Publication date',
+        priority: 'critical',
+        example: '"datePublished": "2024-01-15T08:00:00+08:00"',
+      },
     ],
     recommendedFields: [
-      { field: 'author', description: 'Article author', priority: 'important', example: '"author": { "@type": "Person", "name": "John Doe", "url": "https://example.com/author" }' },
+      {
+        field: 'author',
+        description: 'Article author',
+        priority: 'important',
+        example:
+          '"author": { "@type": "Person", "name": "John Doe", "url": "https://example.com/author" }',
+      },
       { field: 'dateModified', description: 'Last modified date', priority: 'important' },
-      { field: 'publisher', description: 'Publishing organization', priority: 'important', example: '"publisher": { "@type": "Organization", "name": "Publisher", "logo": {...} }' },
+      {
+        field: 'publisher',
+        description: 'Publishing organization',
+        priority: 'important',
+        example: '"publisher": { "@type": "Organization", "name": "Publisher", "logo": {...} }',
+      },
       { field: 'description', description: 'Article description', priority: 'important' },
     ],
     richResultEligibilityFields: [
-      { field: 'author.name', description: 'Author name', priority: 'critical', richResultEligibility: true },
-      { field: 'author.url', description: 'Author profile URL', priority: 'important', richResultEligibility: true },
-      { field: 'publisher.logo', description: 'Publisher logo', priority: 'important', richResultEligibility: true },
+      {
+        field: 'author.name',
+        description: 'Author name',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'author.url',
+        description: 'Author profile URL',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'publisher.logo',
+        description: 'Publisher logo',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['author', 'publisher', 'datePublished', 'dateModified'],
   },
 
-  'BlogPosting': {
+  BlogPosting: {
     schemaType: 'BlogPosting',
     matchesPageTypes: ['BlogPosting', 'Article'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/article',
     requiredFields: [
       { field: 'headline', description: 'Blog post headline', priority: 'critical' },
-      { field: 'image', description: 'Featured image', priority: 'critical', richResultEligibility: true },
+      {
+        field: 'image',
+        description: 'Featured image',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
       { field: 'datePublished', description: 'Publication date', priority: 'critical' },
     ],
     recommendedFields: [
@@ -91,19 +205,34 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'articleBody', description: 'Full article content', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'author.name', description: 'Author name', priority: 'critical', richResultEligibility: true },
-      { field: 'author.url', description: 'Author profile URL', priority: 'important', richResultEligibility: true },
+      {
+        field: 'author.name',
+        description: 'Author name',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'author.url',
+        description: 'Author profile URL',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['author', 'publisher', 'datePublished'],
   },
 
-  'NewsArticle': {
+  NewsArticle: {
     schemaType: 'NewsArticle',
     matchesPageTypes: ['NewsArticle', 'Article'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/article',
     requiredFields: [
       { field: 'headline', description: 'News headline', priority: 'critical' },
-      { field: 'image', description: 'News image', priority: 'critical', richResultEligibility: true },
+      {
+        field: 'image',
+        description: 'News image',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
       { field: 'datePublished', description: 'Publication date', priority: 'critical' },
     ],
     recommendedFields: [
@@ -113,20 +242,40 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'description', description: 'Article summary', priority: 'important' },
     ],
     richResultEligibilityFields: [
-      { field: 'author.name', description: 'Journalist name', priority: 'critical', richResultEligibility: true },
-      { field: 'publisher.name', description: 'News outlet name', priority: 'critical', richResultEligibility: true },
-      { field: 'publisher.logo', description: 'News outlet logo', priority: 'important', richResultEligibility: true },
+      {
+        field: 'author.name',
+        description: 'Journalist name',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'publisher.name',
+        description: 'News outlet name',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'publisher.logo',
+        description: 'News outlet logo',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['author', 'publisher', 'datePublished', 'dateModified'],
   },
 
-  'Recipe': {
+  Recipe: {
     schemaType: 'Recipe',
     matchesPageTypes: ['Recipe'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/recipe',
     requiredFields: [
       { field: 'name', description: 'Recipe name', priority: 'critical' },
-      { field: 'image', description: 'Recipe image', priority: 'critical', richResultEligibility: true },
+      {
+        field: 'image',
+        description: 'Recipe image',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
     ],
     recommendedFields: [
       { field: 'author', description: 'Recipe author', priority: 'important' },
@@ -134,26 +283,66 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'description', description: 'Recipe description', priority: 'important' },
       { field: 'recipeYield', description: 'Number of servings', priority: 'important' },
       { field: 'nutrition', description: 'Nutritional information', priority: 'nice-to-have' },
-      { field: 'recipeCategory', description: 'Recipe category (e.g., Dessert)', priority: 'nice-to-have' },
+      {
+        field: 'recipeCategory',
+        description: 'Recipe category (e.g., Dessert)',
+        priority: 'nice-to-have',
+      },
       { field: 'recipeCuisine', description: 'Cuisine type', priority: 'nice-to-have' },
       { field: 'keywords', description: 'Recipe keywords', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'recipeIngredient', description: 'List of ingredients', priority: 'critical', richResultEligibility: true },
-      { field: 'recipeInstructions', description: 'Cooking instructions', priority: 'critical', richResultEligibility: true },
-      { field: 'prepTime', description: 'Preparation time (ISO 8601)', priority: 'important', richResultEligibility: true },
-      { field: 'cookTime', description: 'Cooking time (ISO 8601)', priority: 'important', richResultEligibility: true },
-      { field: 'totalTime', description: 'Total time (ISO 8601)', priority: 'important', richResultEligibility: true },
-      { field: 'aggregateRating', description: 'Recipe rating', priority: 'important', richResultEligibility: true },
-      { field: 'video', description: 'Recipe video', priority: 'nice-to-have', richResultEligibility: true },
+      {
+        field: 'recipeIngredient',
+        description: 'List of ingredients',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'recipeInstructions',
+        description: 'Cooking instructions',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'prepTime',
+        description: 'Preparation time (ISO 8601)',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'cookTime',
+        description: 'Cooking time (ISO 8601)',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'totalTime',
+        description: 'Total time (ISO 8601)',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'aggregateRating',
+        description: 'Recipe rating',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'video',
+        description: 'Recipe video',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['aggregateRating', 'video', 'nutrition', 'recipeInstructions'],
   },
 
-  'JobPosting': {
+  JobPosting: {
     schemaType: 'JobPosting',
     matchesPageTypes: ['JobPosting'],
-    googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/job-posting',
+    googleDocsUrl:
+      'https://developers.google.com/search/docs/appearance/structured-data/job-posting',
     requiredFields: [
       { field: 'title', description: 'Job title', priority: 'critical' },
       { field: 'description', description: 'Job description', priority: 'critical' },
@@ -163,7 +352,11 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
     ],
     recommendedFields: [
       { field: 'validThrough', description: 'Application deadline', priority: 'important' },
-      { field: 'employmentType', description: 'Employment type (FULL_TIME, PART_TIME, etc.)', priority: 'important' },
+      {
+        field: 'employmentType',
+        description: 'Employment type (FULL_TIME, PART_TIME, etc.)',
+        priority: 'important',
+      },
       { field: 'hiringOrganization.logo', description: 'Company logo', priority: 'nice-to-have' },
       { field: 'identifier', description: 'Job ID', priority: 'nice-to-have' },
       { field: 'qualifications', description: 'Required qualifications', priority: 'nice-to-have' },
@@ -172,15 +365,35 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'workHours', description: 'Work schedule', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'baseSalary', description: 'Salary information', priority: 'important', richResultEligibility: true },
-      { field: 'jobLocationType', description: 'Remote/On-site', priority: 'important', richResultEligibility: true },
-      { field: 'applicantLocationRequirements', description: 'Location requirements for remote jobs', priority: 'important', richResultEligibility: true },
-      { field: 'directApply', description: 'Direct apply option', priority: 'nice-to-have', richResultEligibility: true },
+      {
+        field: 'baseSalary',
+        description: 'Salary information',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'jobLocationType',
+        description: 'Remote/On-site',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'applicantLocationRequirements',
+        description: 'Location requirements for remote jobs',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'directApply',
+        description: 'Direct apply option',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['baseSalary', 'employmentType', 'jobLocationType', 'directApply'],
   },
 
-  'Event': {
+  Event: {
     schemaType: 'Event',
     matchesPageTypes: ['Event'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/event',
@@ -197,15 +410,35 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'organizer', description: 'Event organizer', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'offers', description: 'Ticket offers', priority: 'important', richResultEligibility: true },
-      { field: 'eventStatus', description: 'Event status (scheduled, cancelled, postponed)', priority: 'important', richResultEligibility: true },
-      { field: 'eventAttendanceMode', description: 'Online/Offline/Mixed', priority: 'important', richResultEligibility: true },
-      { field: 'previousStartDate', description: 'Original date if rescheduled', priority: 'nice-to-have', richResultEligibility: true },
+      {
+        field: 'offers',
+        description: 'Ticket offers',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'eventStatus',
+        description: 'Event status (scheduled, cancelled, postponed)',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'eventAttendanceMode',
+        description: 'Online/Offline/Mixed',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'previousStartDate',
+        description: 'Original date if rescheduled',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['offers', 'eventStatus', 'performer', 'organizer'],
   },
 
-  'FAQPage': {
+  FAQPage: {
     schemaType: 'FAQPage',
     matchesPageTypes: ['FAQPage'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/faqpage',
@@ -217,15 +450,35 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'description', description: 'FAQ page description', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'mainEntity[].@type', description: 'Must be "Question"', priority: 'critical', richResultEligibility: true },
-      { field: 'mainEntity[].name', description: 'The question text', priority: 'critical', richResultEligibility: true },
-      { field: 'mainEntity[].acceptedAnswer', description: 'The answer object', priority: 'critical', richResultEligibility: true },
-      { field: 'mainEntity[].acceptedAnswer.text', description: 'The answer text', priority: 'critical', richResultEligibility: true },
+      {
+        field: 'mainEntity[].@type',
+        description: 'Must be "Question"',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'mainEntity[].name',
+        description: 'The question text',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'mainEntity[].acceptedAnswer',
+        description: 'The answer object',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'mainEntity[].acceptedAnswer.text',
+        description: 'The answer text',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['mainEntity'],
   },
 
-  'HowTo': {
+  HowTo: {
     schemaType: 'HowTo',
     matchesPageTypes: ['HowTo'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/how-to',
@@ -241,19 +494,45 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'tool', description: 'Required tools', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'step[].@type', description: 'Must be "HowToStep"', priority: 'critical', richResultEligibility: true },
-      { field: 'step[].text', description: 'Step instruction text', priority: 'critical', richResultEligibility: true },
-      { field: 'step[].image', description: 'Step image', priority: 'important', richResultEligibility: true },
-      { field: 'totalTime', description: 'Total time (ISO 8601)', priority: 'important', richResultEligibility: true },
-      { field: 'video', description: 'How-to video', priority: 'nice-to-have', richResultEligibility: true },
+      {
+        field: 'step[].@type',
+        description: 'Must be "HowToStep"',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'step[].text',
+        description: 'Step instruction text',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'step[].image',
+        description: 'Step image',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'totalTime',
+        description: 'Total time (ISO 8601)',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'video',
+        description: 'How-to video',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['video', 'step', 'totalTime', 'image'],
   },
 
-  'LocalBusiness': {
+  LocalBusiness: {
     schemaType: 'LocalBusiness',
     matchesPageTypes: ['LocalBusiness'],
-    googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/local-business',
+    googleDocsUrl:
+      'https://developers.google.com/search/docs/appearance/structured-data/local-business',
     requiredFields: [
       { field: 'name', description: 'Business name', priority: 'critical' },
       { field: 'address', description: 'Business address', priority: 'critical' },
@@ -265,23 +544,53 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'image', description: 'Business image', priority: 'important' },
       { field: 'description', description: 'Business description', priority: 'important' },
       { field: 'priceRange', description: 'Price range ($, $$, $$$)', priority: 'nice-to-have' },
-      { field: 'servesCuisine', description: 'Cuisine type (for restaurants)', priority: 'nice-to-have' },
+      {
+        field: 'servesCuisine',
+        description: 'Cuisine type (for restaurants)',
+        priority: 'nice-to-have',
+      },
       { field: 'menu', description: 'Menu URL (for restaurants)', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'geo', description: 'Geographic coordinates', priority: 'important', richResultEligibility: true },
-      { field: 'openingHoursSpecification', description: 'Business hours', priority: 'important', richResultEligibility: true },
-      { field: 'aggregateRating', description: 'Business rating', priority: 'important', richResultEligibility: true },
-      { field: 'review', description: 'Customer reviews', priority: 'important', richResultEligibility: true },
-      { field: 'hasMap', description: 'Map URL', priority: 'nice-to-have', richResultEligibility: true },
+      {
+        field: 'geo',
+        description: 'Geographic coordinates',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'openingHoursSpecification',
+        description: 'Business hours',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'aggregateRating',
+        description: 'Business rating',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'review',
+        description: 'Customer reviews',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'hasMap',
+        description: 'Map URL',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['aggregateRating', 'review', 'openingHoursSpecification', 'geo'],
   },
 
-  'Organization': {
+  Organization: {
     schemaType: 'Organization',
     matchesPageTypes: ['Organization', 'AboutPage', 'HomePage'],
-    googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/organization',
+    googleDocsUrl:
+      'https://developers.google.com/search/docs/appearance/structured-data/organization',
     requiredFields: [
       { field: 'name', description: 'Organization name', priority: 'critical' },
       { field: 'url', description: 'Organization website', priority: 'critical' },
@@ -297,14 +606,29 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'numberOfEmployees', description: 'Employee count', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'sameAs', description: 'Social media profile URLs', priority: 'important', richResultEligibility: true },
-      { field: 'contactPoint', description: 'Contact information', priority: 'important', richResultEligibility: true },
-      { field: 'logo', description: 'Logo for knowledge panel', priority: 'important', richResultEligibility: true },
+      {
+        field: 'sameAs',
+        description: 'Social media profile URLs',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'contactPoint',
+        description: 'Contact information',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'logo',
+        description: 'Logo for knowledge panel',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['logo', 'sameAs', 'contactPoint'],
   },
 
-  'VideoObject': {
+  VideoObject: {
     schemaType: 'VideoObject',
     matchesPageTypes: ['VideoObject'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/video',
@@ -322,15 +646,35 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'expires', description: 'Expiration date', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'contentUrl', description: 'Direct video file URL', priority: 'important', richResultEligibility: true },
-      { field: 'embedUrl', description: 'Embeddable player URL', priority: 'important', richResultEligibility: true },
-      { field: 'hasPart', description: 'Key moments/clips', priority: 'nice-to-have', richResultEligibility: true },
-      { field: 'publication', description: 'Live broadcast details', priority: 'nice-to-have', richResultEligibility: true },
+      {
+        field: 'contentUrl',
+        description: 'Direct video file URL',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'embedUrl',
+        description: 'Embeddable player URL',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'hasPart',
+        description: 'Key moments/clips',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
+      {
+        field: 'publication',
+        description: 'Live broadcast details',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['duration', 'hasPart', 'interactionStatistic'],
   },
 
-  'Course': {
+  Course: {
     schemaType: 'Course',
     matchesPageTypes: ['Course'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/course',
@@ -347,17 +691,33 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'educationalLevel', description: 'Difficulty level', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'provider.name', description: 'Provider name', priority: 'critical', richResultEligibility: true },
-      { field: 'aggregateRating', description: 'Course rating', priority: 'important', richResultEligibility: true },
-      { field: 'totalHistoricalEnrollment', description: 'Total enrollments', priority: 'nice-to-have', richResultEligibility: true },
+      {
+        field: 'provider.name',
+        description: 'Provider name',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'aggregateRating',
+        description: 'Course rating',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'totalHistoricalEnrollment',
+        description: 'Total enrollments',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['aggregateRating', 'offers', 'provider'],
   },
 
-  'Review': {
+  Review: {
     schemaType: 'Review',
     matchesPageTypes: ['Review'],
-    googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/review-snippet',
+    googleDocsUrl:
+      'https://developers.google.com/search/docs/appearance/structured-data/review-snippet',
     requiredFields: [
       { field: 'itemReviewed', description: 'Item being reviewed', priority: 'critical' },
       { field: 'author', description: 'Review author', priority: 'critical' },
@@ -368,20 +728,34 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'name', description: 'Review title', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'reviewRating', description: 'Review rating', priority: 'critical', richResultEligibility: true },
-      { field: 'reviewRating.ratingValue', description: 'Rating value', priority: 'critical', richResultEligibility: true },
-      { field: 'reviewRating.bestRating', description: 'Maximum rating', priority: 'important', richResultEligibility: true },
+      {
+        field: 'reviewRating',
+        description: 'Review rating',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'reviewRating.ratingValue',
+        description: 'Rating value',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'reviewRating.bestRating',
+        description: 'Maximum rating',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['reviewRating', 'author', 'reviewBody'],
   },
 
-  'SoftwareApplication': {
+  SoftwareApplication: {
     schemaType: 'SoftwareApplication',
     matchesPageTypes: ['SoftwareApplication', 'MobileApplication', 'WebApplication'],
-    googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/software-app',
-    requiredFields: [
-      { field: 'name', description: 'Application name', priority: 'critical' },
-    ],
+    googleDocsUrl:
+      'https://developers.google.com/search/docs/appearance/structured-data/software-app',
+    requiredFields: [{ field: 'name', description: 'Application name', priority: 'critical' }],
     recommendedFields: [
       { field: 'description', description: 'App description', priority: 'important' },
       { field: 'image', description: 'App icon/screenshot', priority: 'important' },
@@ -390,57 +764,110 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'author', description: 'App developer', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'aggregateRating', description: 'App rating', priority: 'important', richResultEligibility: true },
-      { field: 'offers', description: 'Pricing information', priority: 'important', richResultEligibility: true },
-      { field: 'offers.price', description: 'App price', priority: 'important', richResultEligibility: true },
+      {
+        field: 'aggregateRating',
+        description: 'App rating',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'offers',
+        description: 'Pricing information',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'offers.price',
+        description: 'App price',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['aggregateRating', 'offers', 'applicationCategory'],
   },
 
-  'BreadcrumbList': {
+  BreadcrumbList: {
     schemaType: 'BreadcrumbList',
     matchesPageTypes: ['Product', 'Article', 'BlogPosting', 'CategoryPage', 'CollectionPage'],
-    googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/breadcrumb',
+    googleDocsUrl:
+      'https://developers.google.com/search/docs/appearance/structured-data/breadcrumb',
     requiredFields: [
       { field: 'itemListElement', description: 'Array of breadcrumb items', priority: 'critical' },
     ],
     recommendedFields: [],
     richResultEligibilityFields: [
-      { field: 'itemListElement[].@type', description: 'Must be "ListItem"', priority: 'critical', richResultEligibility: true },
-      { field: 'itemListElement[].position', description: 'Position in breadcrumb trail', priority: 'critical', richResultEligibility: true },
-      { field: 'itemListElement[].name', description: 'Breadcrumb label', priority: 'critical', richResultEligibility: true },
-      { field: 'itemListElement[].item', description: 'Breadcrumb URL', priority: 'important', richResultEligibility: true },
+      {
+        field: 'itemListElement[].@type',
+        description: 'Must be "ListItem"',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'itemListElement[].position',
+        description: 'Position in breadcrumb trail',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'itemListElement[].name',
+        description: 'Breadcrumb label',
+        priority: 'critical',
+        richResultEligibility: true,
+      },
+      {
+        field: 'itemListElement[].item',
+        description: 'Breadcrumb URL',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['itemListElement'],
   },
 
-  'WebPage': {
+  WebPage: {
     schemaType: 'WebPage',
-    matchesPageTypes: ['HomePage', 'AboutPage', 'ContactPage', 'CategoryPage', 'CollectionPage', 'SearchResultsPage'],
-    googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/webpage',
-    requiredFields: [
-      { field: 'name', description: 'Page title', priority: 'critical' },
+    matchesPageTypes: [
+      'HomePage',
+      'AboutPage',
+      'ContactPage',
+      'CategoryPage',
+      'CollectionPage',
+      'SearchResultsPage',
     ],
+    googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/webpage',
+    requiredFields: [{ field: 'name', description: 'Page title', priority: 'critical' }],
     recommendedFields: [
       { field: 'description', description: 'Page description', priority: 'important' },
       { field: 'url', description: 'Canonical URL', priority: 'important' },
       { field: 'lastReviewed', description: 'Last review date', priority: 'nice-to-have' },
-      { field: 'mainContentOfPage', description: 'Main content reference', priority: 'nice-to-have' },
+      {
+        field: 'mainContentOfPage',
+        description: 'Main content reference',
+        priority: 'nice-to-have',
+      },
     ],
     richResultEligibilityFields: [
-      { field: 'breadcrumb', description: 'Breadcrumb navigation', priority: 'important', richResultEligibility: true },
-      { field: 'speakable', description: 'Content for voice assistants', priority: 'nice-to-have', richResultEligibility: true },
+      {
+        field: 'breadcrumb',
+        description: 'Breadcrumb navigation',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'speakable',
+        description: 'Content for voice assistants',
+        priority: 'nice-to-have',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['breadcrumb', 'mainEntity'],
   },
 
-  'Person': {
+  Person: {
     schemaType: 'Person',
     matchesPageTypes: ['Person', 'ProfilePage'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/person',
-    requiredFields: [
-      { field: 'name', description: 'Person name', priority: 'critical' },
-    ],
+    requiredFields: [{ field: 'name', description: 'Person name', priority: 'critical' }],
     recommendedFields: [
       { field: 'image', description: 'Person photo', priority: 'important' },
       { field: 'jobTitle', description: 'Job title', priority: 'important' },
@@ -450,12 +877,17 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'email', description: 'Email address', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'sameAs', description: 'Social media profiles', priority: 'important', richResultEligibility: true },
+      {
+        field: 'sameAs',
+        description: 'Social media profiles',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['sameAs', 'image', 'jobTitle', 'worksFor'],
   },
 
-  'Book': {
+  Book: {
     schemaType: 'Book',
     matchesPageTypes: ['Book', 'Product'],
     googleDocsUrl: 'https://developers.google.com/search/docs/appearance/structured-data/book',
@@ -471,9 +903,24 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'numberOfPages', description: 'Page count', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
-      { field: 'workExample', description: 'Book editions', priority: 'important', richResultEligibility: true },
-      { field: 'aggregateRating', description: 'Book rating', priority: 'important', richResultEligibility: true },
-      { field: 'review', description: 'Book reviews', priority: 'important', richResultEligibility: true },
+      {
+        field: 'workExample',
+        description: 'Book editions',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'aggregateRating',
+        description: 'Book rating',
+        priority: 'important',
+        richResultEligibility: true,
+      },
+      {
+        field: 'review',
+        description: 'Book reviews',
+        priority: 'important',
+        richResultEligibility: true,
+      },
     ],
     highValueFeatures: ['aggregateRating', 'review', 'workExample'],
   },
@@ -485,70 +932,73 @@ export function getRequirementsForSchemaType(schemaType: string): SchemaTypeRequ
 
 export function getExpectedSchemaTypesForPageType(pageType: string): string[] {
   const matchingTypes: string[] = [];
-  
+
   for (const [schemaType, requirements] of Object.entries(GOOGLE_RICH_RESULT_REQUIREMENTS)) {
     if (requirements.matchesPageTypes.includes(pageType)) {
       matchingTypes.push(schemaType);
     }
   }
-  
+
   return matchingTypes;
 }
 
-export function checkSchemaPageTypeMatch(schemaType: string, pageType: string): {
+export function checkSchemaPageTypeMatch(
+  schemaType: string,
+  pageType: string,
+): {
   isMatch: boolean;
   isMismatch: boolean;
   expectedTypes: string[];
 } {
   const requirements = GOOGLE_RICH_RESULT_REQUIREMENTS[schemaType];
   const expectedTypes = getExpectedSchemaTypesForPageType(pageType);
-  
+
   if (!requirements) {
     return { isMatch: false, isMismatch: false, expectedTypes };
   }
-  
+
   const isMatch = requirements.matchesPageTypes.includes(pageType);
-  
+
   const clearlyWrongTypes: Record<string, string[]> = {
-    'Product': ['Article', 'BlogPosting', 'NewsArticle', 'Recipe', 'JobPosting', 'FAQPage'],
-    'Article': ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
-    'BlogPosting': ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
-    'Recipe': ['Product', 'Article', 'JobPosting', 'Event', 'LocalBusiness'],
-    'JobPosting': ['Product', 'Article', 'Recipe', 'Event', 'LocalBusiness'],
-    'Event': ['Product', 'Article', 'Recipe', 'JobPosting', 'LocalBusiness'],
-    'LocalBusiness': ['Product', 'Article', 'Recipe', 'JobPosting', 'Event'],
-    'FAQPage': ['Product', 'Recipe', 'JobPosting', 'Event'],
-    'HowTo': ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
-    'VideoObject': ['Product', 'Recipe', 'JobPosting', 'LocalBusiness'],
-    'Course': ['Product', 'Recipe', 'JobPosting', 'LocalBusiness'],
-    'Review': ['Recipe', 'JobPosting', 'LocalBusiness'],
-    'SoftwareApplication': ['Recipe', 'JobPosting', 'LocalBusiness', 'Article'],
-    'MobileApplication': ['Recipe', 'JobPosting', 'LocalBusiness', 'Article'],
-    'WebApplication': ['Recipe', 'JobPosting', 'LocalBusiness', 'Article'],
-    'Organization': ['Product', 'Recipe', 'JobPosting', 'Event'],
-    'Person': ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
-    'Book': ['Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
-    'Movie': ['Recipe', 'JobPosting', 'LocalBusiness'],
-    'MusicAlbum': ['Recipe', 'JobPosting', 'LocalBusiness'],
-    'Podcast': ['Recipe', 'JobPosting', 'LocalBusiness'],
-    'Service': ['Recipe', 'JobPosting'],
-    'RealEstateListing': ['Recipe', 'JobPosting', 'Article'],
-    'Vehicle': ['Recipe', 'JobPosting', 'Article'],
-    'CategoryPage': ['Recipe', 'JobPosting', 'Event'],
-    'CollectionPage': ['Recipe', 'JobPosting', 'Event'],
-    'SearchResultsPage': ['Recipe', 'JobPosting', 'Event'],
-    'ContactPage': ['Product', 'Recipe', 'JobPosting', 'Event'],
-    'AboutPage': ['Product', 'Recipe', 'JobPosting', 'Event'],
-    'ProfilePage': ['Product', 'Recipe', 'JobPosting', 'Event'],
-    'CheckoutPage': ['Article', 'Recipe', 'JobPosting', 'Event'],
-    'HomePage': ['Recipe', 'JobPosting', 'Event'],
-    'LandingPage': ['Recipe', 'JobPosting'],
-    'NewsArticle': ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
-    'Unknown': [],
+    Product: ['Article', 'BlogPosting', 'NewsArticle', 'Recipe', 'JobPosting', 'FAQPage'],
+    Article: ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
+    BlogPosting: ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
+    Recipe: ['Product', 'Article', 'JobPosting', 'Event', 'LocalBusiness'],
+    JobPosting: ['Product', 'Article', 'Recipe', 'Event', 'LocalBusiness'],
+    Event: ['Product', 'Article', 'Recipe', 'JobPosting', 'LocalBusiness'],
+    LocalBusiness: ['Product', 'Article', 'Recipe', 'JobPosting', 'Event'],
+    FAQPage: ['Product', 'Recipe', 'JobPosting', 'Event'],
+    HowTo: ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
+    VideoObject: ['Product', 'Recipe', 'JobPosting', 'LocalBusiness'],
+    Course: ['Product', 'Recipe', 'JobPosting', 'LocalBusiness'],
+    Review: ['Recipe', 'JobPosting', 'LocalBusiness'],
+    SoftwareApplication: ['Recipe', 'JobPosting', 'LocalBusiness', 'Article'],
+    MobileApplication: ['Recipe', 'JobPosting', 'LocalBusiness', 'Article'],
+    WebApplication: ['Recipe', 'JobPosting', 'LocalBusiness', 'Article'],
+    Organization: ['Product', 'Recipe', 'JobPosting', 'Event'],
+    Person: ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
+    Book: ['Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
+    Movie: ['Recipe', 'JobPosting', 'LocalBusiness'],
+    MusicAlbum: ['Recipe', 'JobPosting', 'LocalBusiness'],
+    Podcast: ['Recipe', 'JobPosting', 'LocalBusiness'],
+    Service: ['Recipe', 'JobPosting'],
+    RealEstateListing: ['Recipe', 'JobPosting', 'Article'],
+    Vehicle: ['Recipe', 'JobPosting', 'Article'],
+    CategoryPage: ['Recipe', 'JobPosting', 'Event'],
+    CollectionPage: ['Recipe', 'JobPosting', 'Event'],
+    SearchResultsPage: ['Recipe', 'JobPosting', 'Event'],
+    ContactPage: ['Product', 'Recipe', 'JobPosting', 'Event'],
+    AboutPage: ['Product', 'Recipe', 'JobPosting', 'Event'],
+    ProfilePage: ['Product', 'Recipe', 'JobPosting', 'Event'],
+    CheckoutPage: ['Article', 'Recipe', 'JobPosting', 'Event'],
+    HomePage: ['Recipe', 'JobPosting', 'Event'],
+    LandingPage: ['Recipe', 'JobPosting'],
+    NewsArticle: ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
+    Unknown: [],
   };
-  
+
   const mismatchTypes = clearlyWrongTypes[pageType] || [];
   const isMismatch = mismatchTypes.includes(schemaType);
-  
+
   return { isMatch, isMismatch, expectedTypes };
 }
