@@ -118,10 +118,41 @@ describe('processScheduledScans', () => {
     // Default happy-path storage mocks
     mockCreateAnalysisReport.mockResolvedValue({ id: 'report-uuid-1' });
     mockRunAnalysisJobAndWait.mockResolvedValue(undefined);
-    mockGetUser.mockResolvedValue({ email: 'user@example.com' });
+    mockGetUser.mockResolvedValue({ email: 'user@example.com', plan: 'pro', role: 'user' });
     mockGetAnalysisReport.mockResolvedValue({ finalScores: { overall: 82 } });
     mockSendEmail.mockResolvedValue(undefined);
     mockComputeNextRunAt.mockReturnValue(new Date('2026-07-06T00:00:00Z'));
+  });
+
+  // The plan was checked only when the schedule was created, so a customer
+  // who cancelled kept every scheduled scan. Skip, do not delete: the
+  // schedule runs again once the customer upgrades.
+  it('skips a scan when the plan no longer includes recurring monitoring', async () => {
+    mockGetUser.mockResolvedValue({ email: 'user@example.com', plan: 'free', role: 'user' });
+    setupRunWithRow();
+
+    await processScheduledScans();
+
+    expect(mockCreateAnalysisReport).not.toHaveBeenCalled();
+    expect(mockRunAnalysisJobAndWait).not.toHaveBeenCalled();
+  });
+
+  it('skips a scan whose user no longer exists', async () => {
+    mockGetUser.mockResolvedValue(undefined);
+    setupRunWithRow();
+
+    await processScheduledScans();
+
+    expect(mockCreateAnalysisReport).not.toHaveBeenCalled();
+  });
+
+  it('runs the scan for an admin, whatever the stored plan', async () => {
+    mockGetUser.mockResolvedValue({ email: 'a@example.com', plan: 'free', role: 'admin' });
+    setupRunWithRow();
+
+    await processScheduledScans();
+
+    expect(mockCreateAnalysisReport).toHaveBeenCalled();
   });
 
   it('does NOT call createAnalysisReport when SELECT returns 0 rows', async () => {
@@ -265,7 +296,7 @@ describe('runWithGuard', () => {
 
     mockCreateAnalysisReport.mockResolvedValue({ id: 'report-uuid-1' });
     mockRunAnalysisJobAndWait.mockResolvedValue(undefined);
-    mockGetUser.mockResolvedValue({ email: 'user@example.com' });
+    mockGetUser.mockResolvedValue({ email: 'user@example.com', plan: 'pro', role: 'user' });
     mockGetAnalysisReport.mockResolvedValue({ finalScores: { overall: 82 } });
     mockSendEmail.mockResolvedValue(undefined);
     mockComputeNextRunAt.mockReturnValue(new Date('2026-07-06T00:00:00Z'));

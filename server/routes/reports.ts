@@ -68,6 +68,14 @@ function historyRetentionCutoff(plan: string): Date | undefined {
 
 const router = Router();
 
+/**
+ * Key for the anonymous daily scan count. The IP alone: the User-Agent is
+ * chosen by the client, so adding it let each new User-Agent start at zero.
+ */
+function anonScanKey(ip: string): string {
+  return createHash('sha256').update(ip).digest('hex');
+}
+
 // Rate limiters for URL analysis endpoint
 const anonymousAnalyzeLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -178,13 +186,10 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
 
     let anonScansToday = 0;
     let userScansToday = 0;
-    let fingerprintHash: string | undefined;
     if (!authReq.user) {
-      const userAgent = req.headers['user-agent'] || '';
-      fingerprintHash = createHash('sha256')
-        .update(clientIp + userAgent)
-        .digest('hex');
-      anonScansToday = await storage.getAnonymousScanCount(fingerprintHash);
+      // Count first, then check. Reading the count before writing it let
+      // parallel requests all see the same count and all pass.
+      anonScansToday = (await storage.incrementAnonymousScan(anonScanKey(clientIp))) - 1;
     } else if (limits.scansPerDayPerUser !== null) {
       userScansToday = await countTodayNonCachedReports(authReq.user.id);
     }
@@ -207,7 +212,6 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
         plan: effectivePlan,
       });
     }
-    if (fingerprintHash) await storage.incrementAnonymousScan(fingerprintHash);
 
     // First-full-report grant (spec §3): signed-in users only, web only.
     let unlockResult = { unlocked: false, granted: false };
@@ -560,12 +564,12 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
 
     // Anonymous usage: track by fingerprint
     if (!authReq.user) {
-      const userAgent = req.headers['user-agent'] || '';
-      const fingerprintHash = createHash('sha256')
-        .update(clientIp + userAgent)
-        .digest('hex');
-      const anonUsed = await storage.getAnonymousScanCount(fingerprintHash);
       const anonLimit = ANON_SCANS_PER_DAY_PER_IP;
+      // Refused requests also count, so the stored count can pass the limit.
+      const anonUsed = Math.min(
+        anonLimit,
+        await storage.getAnonymousScanCount(anonScanKey(clientIp)),
+      );
       return res.json({
         // Legacy shape (kept for existing client consumers until Task 10/12).
         used: anonUsed,
@@ -831,13 +835,9 @@ router.post(
     try {
       const targetIp =
         (typeof req.body?.ipAddress === 'string' && req.body.ipAddress.trim()) || getClientIp(req);
-      const userAgent = (req.headers['user-agent'] as string) || '';
-      const fingerprintHash = createHash('sha256')
-        .update(targetIp + userAgent)
-        .digest('hex');
-
-      // Clear DB-tracked anonymous monthly usage for this fingerprint
-      const anonymousDeleted = await storage.resetAnonymousScan(fingerprintHash);
+      // Clear the DB-tracked anonymous daily count for this IP. The key was
+      // IP + the admin's own User-Agent, so a reset for another IP missed.
+      const anonymousDeleted = await storage.resetAnonymousScan(anonScanKey(targetIp));
 
       // Clear in-memory express-rate-limit buckets for this IP
       let rateLimitersCleared = 0;

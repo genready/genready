@@ -343,6 +343,20 @@ export async function rotateApiKey(
 }
 
 /**
+ * Write the final status onto a row `reserveApiCredit` inserted. A non-2xx
+ * status takes the credit back, because only 2xx rows count.
+ */
+export async function finishApiUsage(id: number, statusCode: number, responseTimeMs: number) {
+  await db
+    .update(apiUsageLog)
+    .set({ statusCode, responseTimeMs })
+    .where(eq(apiUsageLog.id, id))
+    .catch((err) => {
+      console.error('Failed to finish API usage row:', err);
+    });
+}
+
+/**
  * Log an API usage entry.
  */
 export async function logApiUsage(entry: {

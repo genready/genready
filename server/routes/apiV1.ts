@@ -13,7 +13,7 @@ import {
   hostOf,
   resolveBinding,
 } from '../middleware/domainBinding';
-import { logApiUsage, storedApiKeyId } from '../services/apiKeyService';
+import { finishApiUsage, logApiUsage, storedApiKeyId } from '../services/apiKeyService';
 import {
   apiResponse,
   apiError,
@@ -28,7 +28,7 @@ import { cancelReport } from '../services/reportCancel';
 import { startAnalysisWorker } from '../workers/analysisWorker';
 import { validateURL } from '../utils/urlSecurity';
 import {
-  isApiCreditOverLimit,
+  reserveApiCredit,
   getFullUsage,
   getMonthPeriod,
   resolveEffectivePlan,
@@ -83,6 +83,12 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
     // not one of them.
     if (req.apiKey && req.user) {
       const responseTimeMs = Date.now() - startTime;
+      // POST /analyze inserted its row before the scan (reserveApiCredit).
+      const reservedLogId = res.locals.apiUsageLogId as number | undefined;
+      if (reservedLogId !== undefined) {
+        void finishApiUsage(reservedLogId, res.statusCode, responseTimeMs);
+        return;
+      }
       logApiUsage({
         apiKeyId: storedApiKeyId(req.apiKey) ?? null,
         userId: req.user.id,
@@ -231,11 +237,16 @@ router.post(
         return boundNotFound(res);
       }
 
-      // Check API credit limits
+      // Take the API credit now, before the scan starts. See reserveApiCredit.
       const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
-      const usageLimitCheck = await isApiCreditOverLimit(effectivePlan, req.user!.id);
+      const usageLimitCheck = await reserveApiCredit(effectivePlan, {
+        userId: req.user!.id,
+        apiKeyId: storedApiKeyId(req.apiKey) ?? null,
+        ip: getClientIp(req),
+        userAgent: req.headers['user-agent']?.slice(0, 500),
+      });
 
-      if (usageLimitCheck.overLimit) {
+      if (!usageLimitCheck.reserved) {
         // Say when the allowance comes back and how to get more, not only
         // that it ran out.
         const { periodEnd } = await getMonthPeriod(req.user!.id);
@@ -252,6 +263,7 @@ router.post(
           },
         );
       }
+      res.locals.apiUsageLogId = usageLimitCheck.logId;
 
       // Set credit headers if plan has limits
       const creditHeaders = creditHeaderValues(

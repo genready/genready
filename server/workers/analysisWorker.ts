@@ -82,6 +82,7 @@ import {
   JS_SHELL_CONFIRMED_GAP_PERCENT,
 } from './analysis/config';
 import { createSlotPool } from './analysisSlots';
+import { createScreenshotGate } from './screenshotGate';
 import {
   BROWSER_USER_AGENT,
   browserPageHeaders,
@@ -245,9 +246,10 @@ export function startQueuedAnalyses(): Promise<void> {
 }
 
 /**
- * Capture screenshot of a webpage using site-shot.com API.
+ * Capture screenshot of a webpage using site-shot.com API. Each call is paid:
+ * call it only through `captureScreenshot` below.
  */
-export async function captureScreenshot(url: string, reportId: string): Promise<string | null> {
+async function captureScreenshotUncached(url: string, reportId: string): Promise<string | null> {
   try {
     const apiKey = process.env.SITESHOT_API_KEY;
     if (!apiKey) {
@@ -306,6 +308,9 @@ export async function captureScreenshot(url: string, reportId: string): Promise<
     return null;
   }
 }
+
+/** One capture per report at a time, none for a day after a failure. */
+export const captureScreenshot = createScreenshotGate(captureScreenshotUncached);
 
 /**
  * Run all active AI prompts on the markdown content

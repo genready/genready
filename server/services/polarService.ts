@@ -99,7 +99,9 @@ export function resolvePlanFromSubscriptions(
 
   for (const subscription of subscriptions) {
     const { status } = subscription;
-    if (status && status !== 'active' && status !== 'trialing') continue;
+    // past_due keeps the plan: a charge failed and Polar is still retrying.
+    // Access stops when the status becomes unpaid or the subscription ends.
+    if (status && status !== 'active' && status !== 'trialing' && status !== 'past_due') continue;
 
     const plan = getPlanForProductId(subscription.productId);
     if (!plan) continue;

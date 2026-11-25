@@ -43,9 +43,10 @@ export function useLazyScreenshot({
     if (!shouldResolve) return;
     let cancelled = false;
 
-    // The capture endpoint is idempotent: it returns the stored URL when one
-    // exists and captures otherwise. So asking again is cheap, and asking
-    // again is what makes this self-healing.
+    // The capture endpoint returns the stored URL when one exists. Otherwise
+    // it joins the capture already running for this report, or starts one.
+    // After a failed capture it answers null for a day without a new paid
+    // call (server/workers/screenshotGate.ts). So asking again is cheap.
     //
     // One request is not enough. A capture can outlive the request that
     // started it (headless Chromium against a slow or bot-challenging site),

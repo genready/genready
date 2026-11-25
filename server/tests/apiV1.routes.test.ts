@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { logApiUsage } from '../services/apiKeyService';
+import { finishApiUsage, logApiUsage } from '../services/apiKeyService';
 
 /**
  * The report and webhook routes of the versioned API, as seen by a one-site
@@ -26,7 +26,7 @@ const {
   mockDeleteWebhook,
   mockGetDeliveries,
   mockSendTest,
-  mockIsApiCreditOverLimit,
+  mockReserveApiCredit,
   credential,
 } = vi.hoisted(() => ({
   mockGetDomain: vi.fn(),
@@ -44,7 +44,7 @@ const {
   mockDeleteWebhook: vi.fn(),
   mockGetDeliveries: vi.fn(),
   mockSendTest: vi.fn(),
-  mockIsApiCreditOverLimit: vi.fn(),
+  mockReserveApiCredit: vi.fn(),
   /** `domainId` set means a one-site credential. */
   credential: {
     domainId: null as string | null,
@@ -75,11 +75,12 @@ vi.mock('../workers/analysisWorker', () => ({ startAnalysisWorker: vi.fn() }));
 vi.mock('../utils/urlSecurity', () => ({ validateURL: mockValidateUrl }));
 vi.mock('../services/apiKeyService', () => ({
   logApiUsage: vi.fn().mockResolvedValue(undefined),
+  finishApiUsage: vi.fn().mockResolvedValue(undefined),
   storedApiKeyId: (key?: { id: string; kind?: string }) =>
     key && key.kind !== 'oauth' ? key.id : undefined,
 }));
 vi.mock('../services/usageService', () => ({
-  isApiCreditOverLimit: mockIsApiCreditOverLimit,
+  reserveApiCredit: mockReserveApiCredit,
   getFullUsage: vi.fn(),
   getMonthPeriod: vi.fn(),
   resolveEffectivePlan: (plan: string) => plan,
@@ -177,7 +178,11 @@ beforeEach(() => {
     isValid: true,
     sanitizedUrl: /^https?:\/\//.test(url) ? url : `https://${url}`,
   }));
-  mockIsApiCreditOverLimit.mockResolvedValue({ overLimit: false, usage: { used: 0, limit: null } });
+  mockReserveApiCredit.mockResolvedValue({
+    reserved: true,
+    logId: 'log-1',
+    usage: { used: 0, limit: null },
+  });
   mockCreateReport.mockResolvedValue({ id: REPORT_ID });
   mockUpdateReport.mockResolvedValue({});
   mockGetUserReports.mockResolvedValue({ reports: [], total: 0 });
@@ -191,32 +196,55 @@ describe('POST /api/v1/analyze', () => {
 
   // The monthly API credits count these rows. A scan the WordPress plugin or
   // a connector makes over OAuth must use a credit like a key's scan does.
-  it('logs a scan made with an OAuth token, without a key id', async () => {
+  it('takes the credit for a scan made with an OAuth token, without a key id', async () => {
     credential.kind = 'oauth';
 
     expect((await analyze('https://other.com/')).status).toBe(202);
 
-    await vi.waitFor(() =>
-      expect(logApiUsage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          apiKeyId: null,
-          userId: 'user-1',
-          endpoint: '/analyze',
-          method: 'POST',
-          statusCode: 202,
-        }),
-      ),
+    expect(mockReserveApiCredit).toHaveBeenCalledWith(
+      'pro',
+      expect.objectContaining({ apiKeyId: null, userId: 'user-1' }),
     );
   });
 
-  it('logs a scan made with an API key under the key id', async () => {
+  it('takes the credit for a scan made with an API key under the key id', async () => {
+    expect((await analyze('https://other.com/')).status).toBe(202);
+
+    expect(mockReserveApiCredit).toHaveBeenCalledWith(
+      'pro',
+      expect.objectContaining({ apiKeyId: 'key-1', userId: 'user-1' }),
+    );
+  });
+
+  // The credit row used to be written when the response finished, up to 90
+  // seconds later with waitForCompletion. Every request in a burst passed the
+  // check before any of them was counted.
+  it('takes the credit before it creates the report, and refuses when none is left', async () => {
+    const { getMonthPeriod } = await import('../services/usageService');
+    vi.mocked(getMonthPeriod).mockResolvedValue({
+      periodStart: '2026-11-01',
+      periodEnd: '2026-11-30',
+    });
+    mockReserveApiCredit.mockResolvedValue({
+      reserved: false,
+      logId: null,
+      usage: { used: 25, limit: 25 },
+    });
+
+    const res = await analyze('https://other.com/');
+
+    expect(res.status).toBe(402);
+    expect(res.body.error.code).toBe('CREDITS_EXHAUSTED');
+    expect(mockCreateReport).not.toHaveBeenCalled();
+  });
+
+  it('writes the final status onto the reserved row, not a second row', async () => {
     expect((await analyze('https://other.com/')).status).toBe(202);
 
     await vi.waitFor(() =>
-      expect(logApiUsage).toHaveBeenCalledWith(
-        expect.objectContaining({ apiKeyId: 'key-1', userId: 'user-1', endpoint: '/analyze' }),
-      ),
+      expect(finishApiUsage).toHaveBeenCalledWith('log-1', 202, expect.any(Number)),
     );
+    expect(logApiUsage).not.toHaveBeenCalled();
   });
 
   it('lets an ordinary key scan any site', async () => {
@@ -231,7 +259,7 @@ describe('POST /api/v1/analyze', () => {
 
     expect(res.status).toBe(404);
     expect(mockCreateReport).not.toHaveBeenCalled();
-    expect(mockIsApiCreditOverLimit).not.toHaveBeenCalled();
+    expect(mockReserveApiCredit).not.toHaveBeenCalled();
   });
 
   it('refuses a subdomain of the bound host', async () => {
