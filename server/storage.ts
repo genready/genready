@@ -95,7 +95,6 @@ export interface IStorage {
   deleteOtherSessions(userId: string, keepToken: string): Promise<void>;
   /** Revokes every API key and OAuth (MCP) token of the user. */
   revokeApiCredentialsForUser(userId: string): Promise<void>;
-  deleteExpiredSessions(): Promise<void>;
 
   // Analysis report methods with user context for RLS
   createAnalysisReport(
@@ -158,7 +157,6 @@ export interface IStorage {
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenAsUsed(token: string): Promise<void>;
   invalidatePasswordResetTokensForUser(userId: string): Promise<void>;
-  deleteExpiredPasswordResetTokens(): Promise<void>;
 
   // Article methods for CMS
   getArticles(params?: {
@@ -347,10 +345,6 @@ export class DatabaseStorage implements IStorage {
   async revokeApiCredentialsForUser(userId: string): Promise<void> {
     await revokeAllApiKeysForUser(userId);
     await revokeAllOAuthTokensForUser(userId);
-  }
-
-  async deleteExpiredSessions(): Promise<void> {
-    await db.delete(sessions).where(sql`expires_at < NOW()`);
   }
 
   async createAnalysisReport(
@@ -715,10 +709,6 @@ export class DatabaseStorage implements IStorage {
       .update(passwordResetTokens)
       .set({ used: true })
       .where(and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.used, false)));
-  }
-
-  async deleteExpiredPasswordResetTokens(): Promise<void> {
-    await db.delete(passwordResetTokens).where(sql`${passwordResetTokens.expiresAt} < NOW()`);
   }
 
   // Article methods for CMS
