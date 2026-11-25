@@ -485,8 +485,8 @@ router.get('/api/my-reports', optionalAuthenticateToken as any, async (req, res)
   try {
     const authReq = req as AuthenticatedRequest;
     const sessionId = req.headers['x-session-id'] as string | undefined;
-    const limit = parseInt(req.query.limit as string) || 20;
-    const offset = parseInt(req.query.offset as string) || 0;
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
+    const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
     if (!authReq.user?.id && !sessionId) {
       return res.status(400).json({ message: 'Authentication or session ID required' });
@@ -968,6 +968,10 @@ router.post(
 router.get('/api/report/:jobId/events', optionalAuthenticateToken as any, async (req, res) => {
   const jobId = req.params.jobId;
 
+  if (!isValidUUID(jobId)) {
+    res.status(400).json({ message: 'Invalid report ID format' });
+    return;
+  }
   // Check if report exists and whether screenshot is already available
   const report = await storage.getAnalysisReport(jobId);
   if (!report) {
