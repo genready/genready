@@ -173,8 +173,16 @@ async function countMonthlyApiCredits(userId: string): Promise<number> {
     .select({ count: sql<number>`count(*)::int` })
     .from(apiUsageLog)
     .where(billableApiCallConditions(userId, start, end));
+  // A run that is queued, analyzing or paused holds the pages it plans to
+  // scan, not only the ones it finished. Otherwise two runs started close
+  // together both planned against the same credits left.
   const pages = await db
-    .select({ pages: sql<number>`coalesce(sum(${siteAnalyses.completedPages}), 0)::int` })
+    .select({
+      pages: sql<number>`coalesce(sum(case
+        when ${siteAnalyses.status} in ('queued', 'analyzing', 'paused')
+        then greatest(${siteAnalyses.completedPages}, ${siteAnalyses.totalPages})
+        else ${siteAnalyses.completedPages} end), 0)::int`,
+    })
     .from(siteAnalyses)
     .where(apiSitePageConditions(userId, start, end));
 
@@ -207,6 +215,51 @@ export async function getFullUsage(
     apiCredits: buildUsageInfo(apiCreditCount, limits.apiCallsPerMonth),
     plan,
   };
+}
+
+export type ApiCreditReservation =
+  | { reserved: true; logId: number; usage: { used: number; limit: number | null } }
+  | { reserved: false; logId: null; usage: { used: number; limit: number | null } };
+
+/**
+ * Takes one API credit for a POST /analyze call before the scan starts.
+ *
+ * The credit row used to be written when the response finished, up to 90
+ * seconds later with waitForCompletion, so every request in a burst passed the
+ * check. Now the row goes in first and the count runs after it. Of any set of
+ * requests that pass, the one that inserted last counted all of their rows, so
+ * no more than the limit can pass. Near the limit, parallel requests can see
+ * each other's rows and all refuse; that costs a retry, never a credit.
+ *
+ * The row starts as a 202. The request writes its real status when it ends
+ * (`finishApiUsage`), so a request that fails stops counting, as before.
+ * `usage.used` is the count before this call, as the old check reported it.
+ */
+export async function reserveApiCredit(
+  plan: string,
+  entry: { userId: string; apiKeyId: string | null; ip?: string; userAgent?: string },
+): Promise<ApiCreditReservation> {
+  const [row] = await db
+    .insert(apiUsageLog)
+    .values({ ...entry, endpoint: '/analyze', method: 'POST', statusCode: 202, responseTimeMs: 0 })
+    .returning({ id: apiUsageLog.id });
+  const release = () => db.delete(apiUsageLog).where(eq(apiUsageLog.id, row.id));
+
+  let usage: UsageInfo;
+  try {
+    usage = await getMonthlyApiCreditUsage(plan, entry.userId);
+  } catch (err) {
+    // The caller never learns the row id, so a 202 left here would cost a credit.
+    await release().catch(() => {});
+    throw err;
+  }
+  const before = { used: usage.used - 1, limit: usage.limit };
+
+  if (!usage.isUnlimited && usage.used > usage.limit!) {
+    await release();
+    return { reserved: false, logId: null, usage: before };
+  }
+  return { reserved: true, logId: row.id, usage: before };
 }
 
 /**
