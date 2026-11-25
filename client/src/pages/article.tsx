@@ -28,6 +28,7 @@ import { articleListUrl } from '@shared/articleList';
 import { getHelpNeighbors } from '@shared/helpCategories';
 import { trackEvent } from '@/lib/analytics';
 import { scrollToHash } from '@/lib/scroll-to-hash';
+import { JsonLd } from '@/components/json-ld';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -262,9 +263,7 @@ function ArticleJsonLd({ article }: { article: Article }) {
       '@id': `https://genready.ai/${category}/${article.slug}`,
     },
   };
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 // The visible breadcrumb also shows the help category, but it links to an
@@ -288,9 +287,7 @@ function BreadcrumbJsonLd({ article }: { article: Article }) {
       { '@type': 'ListItem', position: 3, name: article.title },
     ],
   };
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 function ArticleMeta({ article }: { article: Article }) {
@@ -547,6 +544,7 @@ export default function ArticlePage() {
                         year: 'numeric',
                         month: 'long',
                         day: 'numeric',
+                        timeZone: 'UTC',
                       },
                     )}
                   </span>

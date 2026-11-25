@@ -10,6 +10,7 @@ import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { wordpressInstallState, type InstallLink } from '@/lib/wordpress-install';
 import { m } from 'framer-motion';
+import { JsonLd } from '@/components/json-ld';
 
 /* ─── Install state ─── */
 
@@ -192,9 +193,7 @@ function WordPressJsonLd() {
       },
     ],
   };
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 /* ─── Page ─── */

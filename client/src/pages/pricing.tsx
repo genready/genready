@@ -18,6 +18,8 @@ import { PLANS, PUBLIC_PLAN_NAMES, RESCANS_PER_SITE_PER_DAY } from '@shared/plan
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { detectDisplayCurrency, formatMoney, type DisplayCurrency } from '@/lib/currency';
+import { JsonLd } from '@/components/json-ld';
+import { ApiError } from '@/lib/queryClient';
 
 /**
  * Annual checkout isn't wired to Polar yet (no annual product IDs). Flip to
@@ -77,7 +79,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     `${PLANS.pro.monitoredDomains} sites for full-site analysis`,
     'Fix checklist, ready to paste into your coding agent or pull via API/MCP',
     'Ready-to-commit robots.txt, llms.txt and JSON-LD for your site',
-    `Run a Site Health Report on each site once a week, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run`,
+    `Run a Site Health Report on each site once a week, up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString('en-US')} pages a run`,
     'Score changes between scans, so you can prove a fix landed',
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
@@ -87,9 +89,9 @@ const PLAN_BULLETS: Record<string, string[]> = {
   agency: [
     'Everything in Pro',
     `${PLANS.agency.monitoredDomains} sites for full-site analysis`,
-    `Run a Site Health Report on each site once a week, up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run`,
+    `Run a Site Health Report on each site once a week, up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString('en-US')} pages a run`,
     `${PLANS.agency.scheduledScans} scheduled page scans`,
-    `${PLANS.agency.apiCallsPerMonth?.toLocaleString()} API/MCP calls a month`,
+    `${PLANS.agency.apiCallsPerMonth?.toLocaleString('en-US')} API/MCP calls a month`,
     'White-label PDF reports - your branding, not ours',
     'Priority support',
   ],
@@ -184,8 +186,8 @@ const comparisonData: FeatureGroup[] = [
         label: 'Pages per site analysis run',
         values: [
           'Not included',
-          PLANS.pro.siteAnalysisPageCap.toLocaleString(),
-          PLANS.agency.siteAnalysisPageCap.toLocaleString(),
+          PLANS.pro.siteAnalysisPageCap.toLocaleString('en-US'),
+          PLANS.agency.siteAnalysisPageCap.toLocaleString('en-US'),
         ],
       },
       {
@@ -258,11 +260,11 @@ const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free. You start a run from the site's dashboard or through the API, once a week per site: up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString()} pages a run on Pro, ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} on Agency. Each run is compared with the previous one, so you can see what changed. After a fix, re-scan just the pages behind an issue: up to ${RESCANS_PER_SITE_PER_DAY} times a day per site, without using the weekly run.`,
+    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's a Pro and Agency feature, not included on Free. You start a run from the site's dashboard or through the API, once a week per site: up to ${PLANS.pro.siteAnalysisPageCap.toLocaleString('en-US')} pages a run on Pro, ${PLANS.agency.siteAnalysisPageCap.toLocaleString('en-US')} on Agency. Each run is compared with the previous one, so you can see what changed. After a fix, re-scan just the pages behind an issue: up to ${RESCANS_PER_SITE_PER_DAY} times a day per site, without using the weekly run.`,
   },
   {
     q: 'How do API/MCP calls work, and what happens if I hit my limit?',
-    a: `Each analysis call counts against your monthly allowance: ${PLANS.free.apiCallsPerMonth} on Free, ${PLANS.pro.apiCallsPerMonth} on Pro, ${PLANS.agency.apiCallsPerMonth.toLocaleString()} on Agency. Free calls return scores only; Pro and Agency return the full report. Only API/MCP calls and full-report unlocks have monthly caps, and those caps do not roll over between billing cycles. Scanning in the app has no cap on Pro and Agency, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. If you use up a monthly cap, wait for the next cycle or upgrade for instant access.`,
+    a: `Each analysis call counts against your monthly allowance: ${PLANS.free.apiCallsPerMonth} on Free, ${PLANS.pro.apiCallsPerMonth} on Pro, ${PLANS.agency.apiCallsPerMonth.toLocaleString('en-US')} on Agency. Free calls return scores only; Pro and Agency return the full report. Only API/MCP calls and full-report unlocks have monthly caps, and those caps do not roll over between billing cycles. Scanning in the app has no cap on Pro and Agency, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. If you use up a monthly cap, wait for the next cycle or upgrade for instant access.`,
   },
   {
     q: 'Can I change plans or cancel anytime?',
@@ -301,12 +303,12 @@ const PAID_OFFER_TIERS = [
     price: String(PLANS.pro.monthlyPrice),
     // Derived from PLANS so the structured data search engines quote can't
     // drift from the plan config (it once said 1,000-page Agency runs at 5,000).
-    description: `Fix checklist and ready-to-commit fix files on every report, ${PLANS.pro.monitoredDomains} sites for full-site analysis, ${PLANS.pro.siteAnalysisPageCap.toLocaleString()}-page site analyses, ${PLANS.pro.scheduledScans} scheduled page scans, downloadable PDF reports`,
+    description: `Fix checklist and ready-to-commit fix files on every report, ${PLANS.pro.monitoredDomains} sites for full-site analysis, ${PLANS.pro.siteAnalysisPageCap.toLocaleString('en-US')}-page site analyses, ${PLANS.pro.scheduledScans} scheduled page scans, downloadable PDF reports`,
   },
   {
     name: 'Agency',
     price: String(PLANS.agency.monthlyPrice),
-    description: `${PLANS.agency.monitoredDomains} sites for full-site analysis, ${PLANS.agency.siteAnalysisPageCap.toLocaleString()}-page site analyses, ${PLANS.agency.scheduledScans} scheduled page scans, white-label PDF reports, priority support`,
+    description: `${PLANS.agency.monitoredDomains} sites for full-site analysis, ${PLANS.agency.siteAnalysisPageCap.toLocaleString('en-US')}-page site analyses, ${PLANS.agency.scheduledScans} scheduled page scans, white-label PDF reports, priority support`,
   },
 ] as const;
 
@@ -333,9 +335,7 @@ function PricingJsonLd() {
       })),
     ),
   };
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 function FaqJsonLd() {
@@ -348,9 +348,7 @@ function FaqJsonLd() {
       acceptedAnswer: { '@type': 'Answer', text: faq.a },
     })),
   };
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 /* ─── Helpers ─── */
@@ -422,9 +420,16 @@ export default function Pricing() {
       return;
     }
 
+    await startCheckout(planName);
+  };
+
+  // The server refuses a second subscription (409): send the customer to the
+  // portal, which changes the plan instead of adding one.
+  const startCheckout = async (planName: string) => {
     try {
       await openCheckout(planName);
     } catch (err: any) {
+      if (err instanceof ApiError && err.status === 409) return openPortal();
       console.error('Checkout error:', err);
       alert(err.message || 'Something went wrong. Please try again.');
     }
@@ -448,12 +453,10 @@ export default function Pricing() {
       autoTriggeredRef.current = true;
       // Clean up the URL before triggering checkout
       window.history.replaceState({}, '', '/pricing');
-      openCheckout(plan).catch((err: any) => {
-        console.error('Auto-checkout error:', err);
-        alert(err.message || 'Something went wrong. Please try again.');
-      });
+      void startCheckout(plan);
     }
-  }, [user, openCheckout]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per sign-in, guarded by autoTriggeredRef
+  }, [user]);
 
   useEffect(() => {
     trackEvent('pricing_viewed', { path: window.location.pathname });

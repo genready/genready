@@ -323,6 +323,48 @@ describe('polar routes', () => {
       );
     });
 
+    // A second checkout opens a second subscription and bills twice. Polar is
+    // asked as well as the stored plan, because the webhook can land after the
+    // customer is back on /pricing in another tab.
+    it('refuses a customer who already pays, by stored plan or in Polar', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'pro' };
+        next();
+      });
+      app = await buildApp();
+      const byPlan = await request(app).post('/api/polar/checkout').send({ planName: 'agency' });
+      expect(byPlan.status).toBe(409);
+      expect(byPlan.body.code).toBe('ALREADY_SUBSCRIBED');
+
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      mockGetStateExternal.mockResolvedValueOnce({
+        activeSubscriptions: [{ productId: 'prod_pro_123', status: 'active' }],
+      });
+      app = await buildApp();
+      const byPolar = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
+      expect(byPolar.status).toBe(409);
+
+      expect(mockCheckoutsCreate).not.toHaveBeenCalled();
+    });
+
+    it('lets a free customer with the zero-cost subscription check out', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      mockGetStateExternal.mockResolvedValueOnce({
+        activeSubscriptions: [{ productId: 'prod_free_123', status: 'active' }],
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
+
+      expect(res.status).toBe(200);
+    });
+
     it('returns checkoutUrl for valid plan', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
         req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
