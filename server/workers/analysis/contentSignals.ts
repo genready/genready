@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import nlp from 'compromise';
-import { analyzeDensity, analyzeDensityFromMarkdown } from '../../services/densityService';
+import { analyzeDensity } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
 import { analyzeAIText, type AITextAnalysis } from '../../services/aiTextService';
 import {
@@ -48,9 +48,7 @@ export function computeContentSignals(
 
   // 1. Density signals (entity ratio + fluff penalty)
   const hasMarkdown = !!readabilityMarkdown && readabilityMarkdown.trim().length > 0;
-  const densitySignals = hasMarkdown
-    ? analyzeDensityFromMarkdown(readabilityMarkdown!)
-    : analyzeDensity(safeExtractedText);
+  const densitySignals = analyzeDensity(hasMarkdown ? readabilityMarkdown! : safeExtractedText);
 
   // 2. Factuality signals: body external link density
   const factualitySignals = (() => {
