@@ -1,7 +1,7 @@
 import { db } from '../db';
 import { analysisReports, deletedScanTombstones } from '@shared/schemas/reports';
 import { apiUsageLog } from '@shared/schemas/api';
-import { sql, and, eq, gte, lt, desc, inArray, isNotNull, type SQL } from 'drizzle-orm';
+import { sql, and, eq, gte, lt, desc, inArray, isNotNull, not, type SQL } from 'drizzle-orm';
 import {
   getPlanLimits,
   getDomainLimits,
@@ -345,44 +345,39 @@ export async function canStartSiteAnalysis(
     return { allowed: false, reason: 'plan_does_not_include_site_analysis' };
   }
 
-  if (limits.siteAnalysesPerMonth === 'weekly') {
-    const rows = await db
-      .select({ createdAt: siteAnalyses.createdAt })
-      .from(siteAnalyses)
-      .where(and(eq(siteAnalyses.domainId, input.domainId), eq(siteAnalyses.kind, 'full')))
-      .orderBy(desc(siteAnalyses.createdAt))
-      .limit(1);
-    const lastRun = rows[0]?.createdAt ?? null;
-    if (!lastRun) return { allowed: true };
-    const sevenDaysMs = 7 * 24 * 3600 * 1000;
-    const lastMs = new Date(lastRun).getTime();
-    if (Date.now() - lastMs < sevenDaysMs) {
-      return {
-        allowed: false,
-        reason: 'weekly_cap_reached',
-        nextAvailable: new Date(lastMs + sevenDaysMs),
-      };
-    }
-    return { allowed: true };
-  }
-
-  const { start, end } = await resolveMonthBounds(input.userId);
+  // 'weekly': one full run per site in 7 days.
   const rows = await db
-    .select({ count: sql<number>`count(*)::int` })
+    .select({ createdAt: siteAnalyses.createdAt })
     .from(siteAnalyses)
-    .where(
-      and(
-        eq(siteAnalyses.userId, input.userId),
-        eq(siteAnalyses.kind, 'full'),
-        gte(siteAnalyses.createdAt, start),
-        lt(siteAnalyses.createdAt, end),
-      ),
-    );
-  const count = rows[0]?.count ?? 0;
-  if (count >= (limits.siteAnalysesPerMonth as number)) {
-    return { allowed: false, reason: 'monthly_cap_reached' };
+    .where(weeklySiteRunConditions(input.userId, input.domainId))
+    .orderBy(desc(siteAnalyses.createdAt))
+    .limit(1);
+  const lastRun = rows[0]?.createdAt ?? null;
+  if (!lastRun) return { allowed: true };
+  const sevenDaysMs = 7 * 24 * 3600 * 1000;
+  const lastMs = new Date(lastRun).getTime();
+  if (Date.now() - lastMs < sevenDaysMs) {
+    return {
+      allowed: false,
+      reason: 'weekly_cap_reached',
+      nextAvailable: new Date(lastMs + sevenDaysMs),
+    };
   }
   return { allowed: true };
+}
+
+/**
+ * The full runs that count toward the weekly limit of a site. Matched by
+ * hostname, not domain id: archiving and re-adding a site makes a new domain
+ * row. A run that failed before it scanned a page does not count.
+ */
+export function weeklySiteRunConditions(userId: string, domainId: string): SQL {
+  return and(
+    sql`${siteAnalyses.domainId} in (select id from domains where user_id = ${userId}
+      and hostname = (select hostname from domains where id = ${domainId}))`,
+    eq(siteAnalyses.kind, 'full'),
+    not(and(eq(siteAnalyses.status, 'failed'), eq(siteAnalyses.completedPages, 0))!),
+  ) as SQL;
 }
 
 /** Runs that are working right now. Paused and uncurated runs can wait for days, so they do not block. */

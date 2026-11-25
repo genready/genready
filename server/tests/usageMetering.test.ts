@@ -6,7 +6,11 @@ vi.mock('../db', () => ({
   db: { select: vi.fn(), execute: vi.fn(), update: vi.fn(), insert: vi.fn() },
 }));
 
-import { apiSitePageConditions, todayTombstoneConditions } from '../services/usageService';
+import {
+  apiSitePageConditions,
+  todayTombstoneConditions,
+  weeklySiteRunConditions,
+} from '../services/usageService';
 import { deletedScanTombstoneFor } from '../services/scanTombstones';
 
 const render = (cond: any) => new PgDialect().sqlToQuery(cond);
@@ -24,6 +28,27 @@ describe('apiSitePageConditions', () => {
     expect(sql).toContain('"site_analyses"."created_at" >= $2');
     expect(sql).toContain('"site_analyses"."created_at" < $3');
     expect(params[0]).toBe('user-1');
+  });
+});
+
+// The weekly limit counted a run that failed before it scanned a page, so a
+// site that was down for a minute blocked the customer for 7 days. It also
+// looked up runs by domain id, and archiving then re-adding a site makes a new
+// domain id, so the limit started again at zero.
+describe('weeklySiteRunConditions', () => {
+  const { sql, params } = render(weeklySiteRunConditions('user-1', 'domain-1'));
+
+  it('counts full runs of any domain row with the same hostname for this user', () => {
+    expect(sql).toContain('in (select id from domains where user_id = $');
+    expect(sql).toContain('(select hostname from domains where id = $');
+    expect(params).toEqual(expect.arrayContaining(['user-1', 'domain-1', 'full']));
+  });
+
+  it('skips failed runs that scanned no page', () => {
+    expect(sql).toMatch(
+      /not \("site_analyses"\."status" = \$\d+ and "site_analyses"\."completed_pages" = \$\d+\)/,
+    );
+    expect(params).toEqual(expect.arrayContaining(['failed', 0]));
   });
 });
 
