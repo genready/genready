@@ -33,7 +33,6 @@ import { registerRoutes } from './routes';
 import helmet from 'helmet';
 import { CSP_DIRECTIVES } from './middleware/csp';
 import rateLimit from 'express-rate-limit';
-import mongoSanitize from 'express-mongo-sanitize';
 import cookieParser from 'cookie-parser';
 import { csrfProtection, csrfMiddleware } from './middleware/csrf';
 import { randomBytes } from 'crypto';
@@ -133,9 +132,6 @@ export const authLimiter = rateLimit({
   skipSuccessfulRequests: true,
   validate: { trustProxy: false },
 });
-
-// Security: Sanitize user input to prevent NoSQL injection
-app.use(mongoSanitize());
 
 // CORS configuration - Enhanced for production with better handling
 const getAllowedOrigins = (): string[] => {
