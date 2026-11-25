@@ -238,3 +238,38 @@ describe('microdata is read the way the spec defines it', () => {
     expect(r.schema_errors.join(' ')).toMatch(/name/i);
   });
 });
+
+// ── JSON-LD shapes the specification allows ────────────────────────────────
+
+describe('JSON-LD in every allowed shape', () => {
+  it('accepts a relative url', async () => {
+    const s = await analyse({
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: 'P',
+      url: '/pricing',
+    });
+    expect(s.errors).toEqual([]);
+  });
+
+  it('reads a @graph that holds one object, not an array', async () => {
+    const r = await analyzeSchemaMarkup(
+      'https://example.com/p',
+      withJsonLd({
+        '@context': 'https://schema.org',
+        '@graph': { '@type': 'Organization', name: 'X' },
+      }),
+    );
+    expect(r.schema_errors).toEqual([]);
+    expect(r.schema_types_found).toEqual(['Organization']);
+  });
+
+  it('validates a full schema.org URL type against its rules', async () => {
+    const s = await analyse({
+      '@context': 'https://schema.org',
+      '@type': 'https://schema.org/Article',
+    });
+    expect(s.type).toBe('Article');
+    expect(s.errors.join(' ')).toMatch(/headline/);
+  });
+});

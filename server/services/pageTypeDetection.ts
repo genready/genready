@@ -647,11 +647,26 @@ Respond with this exact JSON structure:
       };
     }
 
+    // The page's own text is in the prompt, so take only answers in our vocabulary.
+    const isPageType = (t: unknown): t is PageType =>
+      (PAGE_TYPES as readonly unknown[]).includes(t);
+    if (!isPageType(parsed?.pageType)) {
+      return {
+        likelyPageType: heuristicResult.type,
+        confidence: heuristicResult.confidence,
+        reasoning: 'Determined via heuristic analysis (AI answer was not a known page type)',
+        alternativeTypes: [],
+        signals,
+      };
+    }
+    const confidence = Number(parsed.confidence);
     return {
-      likelyPageType: (parsed.pageType as PageType) || heuristicResult.type,
-      confidence: parsed.confidence || heuristicResult.confidence,
-      reasoning: parsed.reasoning || 'AI semantic analysis',
-      alternativeTypes: parsed.alternativeTypes || [],
+      likelyPageType: parsed.pageType,
+      confidence: confidence >= 0 && confidence <= 1 ? confidence : heuristicResult.confidence,
+      reasoning: String(parsed.reasoning || 'AI semantic analysis'),
+      alternativeTypes: Array.isArray(parsed.alternativeTypes)
+        ? parsed.alternativeTypes.filter((a: { type?: unknown }) => isPageType(a?.type))
+        : [],
       signals,
     };
   } catch (error) {

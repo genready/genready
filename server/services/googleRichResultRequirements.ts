@@ -960,7 +960,8 @@ export function checkSchemaPageTypeMatch(
   const isMatch = requirements.matchesPageTypes.includes(pageType);
 
   const clearlyWrongTypes: Record<string, string[]> = {
-    Product: ['Article', 'BlogPosting', 'NewsArticle', 'Recipe', 'JobPosting', 'FAQPage'],
+    // No FAQPage here: a product FAQ is valid on a product page, and Google reads it there.
+    Product: ['Article', 'BlogPosting', 'NewsArticle', 'Recipe', 'JobPosting'],
     Article: ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
     BlogPosting: ['Product', 'Recipe', 'JobPosting', 'Event', 'LocalBusiness'],
     Recipe: ['Product', 'Article', 'JobPosting', 'Event', 'LocalBusiness'],
