@@ -142,7 +142,6 @@ function makeCrawlabilityReport(crawlOverrides: any = {}) {
       sitemapUrl: 'https://example.com/sitemap.xml',
       isAccessibleAndValid: true,
     },
-    schemaAnalysis: { status: 'Pass', message: '', recommendation: null, detectedSchemas: [] },
     wafAnalysis: { status: 'Pass', message: '', blockedUserAgents: [], responseCode: 200 },
     ttfbMs: 200,
     aiDirectives: { noai: false, noimageai: false, noindex: false, raw: [] },

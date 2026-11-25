@@ -32,18 +32,6 @@ vi.mock('../services/wafDetector', () => ({
   }),
 }));
 
-// Mock schemaService (imported dynamically in analyzeSchema)
-vi.mock('../services/schemaService', () => ({
-  analyzeSchemaMarkup: vi.fn().mockResolvedValue({
-    total_schemas_count: 0,
-    detailed_schemas: [],
-    schema_errors: [],
-    schema_warnings: [],
-    average_validation_score: 0,
-    validation_summary: 'No schemas found',
-  }),
-}));
-
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import {
