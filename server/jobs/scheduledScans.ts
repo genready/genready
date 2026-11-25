@@ -5,6 +5,8 @@ import { storage } from '../storage';
 import { runAnalysisJobAndWait } from '../workers/analysisWorker';
 import { computeNextRunAt, type Cadence } from '../services/scheduledScanUtils';
 import { sendScheduledScanCompletedEmail } from '../services/emailNotifications';
+import { resolveEffectivePlan } from '../services/usageService';
+import { hasFeature } from '@shared/plans';
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 const BATCH_SIZE = 20;
@@ -94,6 +96,15 @@ async function processSingleScan(row: {
   const now = new Date();
 
   try {
+    // The plan is checked when a schedule is created, and again here: a
+    // customer who downgrades keeps the rows but not the scans. Skipping
+    // (not deleting) lets the schedule run again after an upgrade.
+    const user = await storage.getUser(row.user_id);
+    if (!user || !hasFeature(resolveEffectivePlan(user.plan, user.role), 'monitoring.recurring')) {
+      console.log(`[scheduled-scans] Skipped ${row.id}: plan has no recurring monitoring`);
+      return;
+    }
+
     const report = await storage.createAnalysisReport({ userId: row.user_id, url: row.url });
     const reportId = report.id;
 
@@ -111,8 +122,7 @@ async function processSingleScan(row: {
       .where(eq(scheduledScans.id, row.id));
 
     if (row.email_notify) {
-      const user = await storage.getUser(row.user_id);
-      if (user?.email) {
+      if (user.email) {
         const freshReport = await storage.getAnalysisReport(reportId);
         const overall = (freshReport?.finalScores as Record<string, number> | null)?.overall;
         await sendScheduledScanCompletedEmail({
@@ -161,9 +171,7 @@ export { processScheduledScans, runWithGuard };
 
 export function startScheduledScansJob(): NodeJS.Timeout {
   // Run immediately on startup to catch any scans that fired while the server was down
-  void runWithGuard().catch((err) =>
-    console.error('[scheduled-scans] Startup run failed:', err),
-  );
+  void runWithGuard().catch((err) => console.error('[scheduled-scans] Startup run failed:', err));
 
   return setInterval(() => {
     void runWithGuard().catch((err) =>
