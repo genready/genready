@@ -10,6 +10,8 @@
  * State lives in memory, which is correct for the single PM2 process. A
  * restart forgets failures, which costs at most one extra capture per report.
  */
+import { setBounded } from '../utils/setBounded';
+
 export type CaptureFn = (url: string, reportId: string) => Promise<string | null>;
 
 const FAILURE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -31,12 +33,7 @@ export function createScreenshotGate(
 
     const job = capture(url, reportId)
       .then((result) => {
-        if (result === null) {
-          failedAt.set(reportId, now());
-          if (failedAt.size > maxFailures) {
-            failedAt.delete(failedAt.keys().next().value as string);
-          }
-        }
+        if (result === null) setBounded(failedAt, reportId, now(), maxFailures);
         return result;
       })
       .finally(() => running.delete(reportId));

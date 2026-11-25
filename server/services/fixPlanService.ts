@@ -12,6 +12,7 @@ import { AI_USAGE_PROBLEMS_METRIC, combinedProblems } from '@shared/aiUsagePrefe
 import type { Confidence, SectionSnapshot } from '@shared/sections';
 import type { FixPlanCategory, Severity } from '@shared/fixChecklist';
 import { pageTypeLabel } from '@shared/siteGrades';
+import { setBounded } from '../utils/setBounded';
 
 /** "1 page" / "12 pages". */
 function pageCount(n: number): string {
@@ -428,11 +429,7 @@ export function getCachedFixPlan(runId: string): FixPlan | null {
 }
 
 export function setCachedFixPlan(runId: string, plan: FixPlan): void {
-  if (planCache.size >= MAX_ENTRIES) {
-    const oldest = Array.from(planCache.keys())[0];
-    if (oldest) planCache.delete(oldest);
-  }
-  planCache.set(runId, plan);
+  setBounded(planCache, runId, plan, MAX_ENTRIES);
 }
 
 // Drop a single run's cached plan. Used when a site_analyses row is deleted

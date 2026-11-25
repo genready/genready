@@ -133,6 +133,14 @@ vi.mock('../utils/urlSecurity', () => ({
   validateURL: vi.fn().mockResolvedValue({ isValid: true }),
 }));
 
+// Delivery pins the socket to the IP it checked; give it a public one.
+vi.mock('../utils/ipSafety', () => ({
+  resolveSafeIps: vi.fn().mockResolvedValue({
+    safe: true,
+    ips: [{ address: '93.184.216.34', family: 4 }],
+  }),
+}));
+
 vi.mock('../utils/logger', () => ({
   workerLogger: {
     info: vi.fn(),
@@ -615,6 +623,9 @@ describe('webhookService', () => {
       expect(capturedUrl).toBe('https://example.com/hook');
       expect(capturedOpts.method).toBe('POST');
       expect(JSON.parse(capturedOpts.body)).toEqual(payload);
+      // A plain fetch looked the hostname up again after the check, so DNS
+      // rebinding could send the POST (and show the reply) to a private host.
+      expect(capturedOpts.dispatcher).toBeDefined();
 
       vi.unstubAllGlobals();
       vi.stubEnv('WEBHOOK_ENCRYPTION_KEY', TEST_ENCRYPTION_KEY);

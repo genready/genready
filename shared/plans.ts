@@ -57,7 +57,7 @@ export interface PlanLimits {
   /** Number of scheduled (recurring) page scan slots. 0 = none, null = unlimited */
   scheduledScans: number | null;
   /** Site analyses per month. 0 = none, 'weekly' = ~4/month, null = unlimited */
-  siteAnalysesPerMonth: number | 'weekly' | null;
+  siteAnalysesPerMonth: 0 | 'weekly' | null;
   /** Hard per-run page cap for a site analysis crawl */
   siteAnalysisPageCap: number;
   /** Report history retention in days. null = unrestricted. */

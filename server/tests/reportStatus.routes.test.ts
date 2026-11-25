@@ -13,7 +13,17 @@ const { mockGetReportStatus, mockGetQueuePlace } = vi.hoisted(() => ({
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
-vi.mock('../storage', () => ({ storage: { getAnalysisReportStatus: mockGetReportStatus } }));
+const { mockGetUserReports, mockGetReport } = vi.hoisted(() => ({
+  mockGetUserReports: vi.fn(async () => ({ reports: [], total: 0 })),
+  mockGetReport: vi.fn(),
+}));
+vi.mock('../storage', () => ({
+  storage: {
+    getAnalysisReportStatus: mockGetReportStatus,
+    getUserReports: mockGetUserReports,
+    getAnalysisReport: mockGetReport,
+  },
+}));
 vi.mock('../workers/analysisWorker', () => ({
   startAnalysisWorker: vi.fn(),
   captureScreenshot: vi.fn(),
@@ -91,5 +101,35 @@ describe('GET /api/report/:jobId/status', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('queued');
     expect(res.body.queue).toBeUndefined();
+  });
+});
+
+// limit=-1 reached Postgres as LIMIT -1 (a 500), and limit=100000 returned the
+// whole history in one response.
+describe('GET /api/my-reports', () => {
+  it.each([
+    ['-1', 1],
+    ['100000', 100],
+    ['abc', 20],
+  ])('clamps limit=%s to %i', async (limit, expected) => {
+    const res = await request(await app())
+      .get(`/api/my-reports?limit=${limit}&offset=-5`)
+      .set('x-session-id', 's-1');
+
+    expect(res.status).toBe(200);
+    expect(mockGetUserReports).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: expected, offset: 0 }),
+    );
+  });
+});
+
+// A non-UUID id made Postgres throw outside any try block: the request hung
+// and the error surfaced only as an unhandled rejection.
+describe('GET /api/report/:jobId/events', () => {
+  it('refuses an id that is not a UUID, before any query', async () => {
+    const res = await request(await app()).get('/api/report/not-a-uuid/events');
+
+    expect(res.status).toBe(400);
+    expect(mockGetReport).not.toHaveBeenCalled();
   });
 });

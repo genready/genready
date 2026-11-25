@@ -18,10 +18,10 @@ const router = Router();
 // one of those two states. `paused`, `awaiting_curation`, `queued`,
 // `complete`, and `failed` are all safe to delete.
 //
-// `canStartSiteAnalysis` (server/services/usageService.ts) gates the
-// weekly/monthly frequency limit on the most recent `site_analyses.created_at`
-// for the domain, so wiping a domain's rows also clears that gate as a side
-// effect - the domain becomes immediately eligible for a fresh run.
+// `canStartSiteAnalysis` (server/services/usageService.ts) gates the weekly
+// limit on the most recent full run of the user's domains with this hostname,
+// so wiping a domain's rows also clears that gate as a side effect. Runs of
+// an archived row with the same hostname still count.
 
 const IN_FLIGHT_STATUSES = new Set(['discovering', 'analyzing']);
 

@@ -1,5 +1,6 @@
 // Simple in-memory cache for host-level resources (robots.txt, sitemaps)
 // This avoids redundant fetches for the same host within a time window
+import { setBounded } from './setBounded';
 
 interface CacheEntry {
   content: string | null;
@@ -19,33 +20,26 @@ class HostResourceCache {
   get(hostname: string, resource: string): CacheEntry | null {
     const key = this.getCacheKey(hostname, resource);
     const entry = this.cache.get(key);
-    
+
     if (!entry) return null;
-    
+
     // Check if entry has expired
     if (Date.now() - entry.timestamp > this.TTL) {
       this.cache.delete(key);
       return null;
     }
-    
+
     return entry;
   }
 
-  set(hostname: string, resource: string, content: string | null, status: 'success' | 'not_found' | 'error'): void {
-    // Implement simple LRU by deleting oldest entries when cache is full
-    if (this.cache.size >= this.MAX_ENTRIES) {
-      const oldestKey = this.cache.keys().next().value;
-      if (oldestKey) {
-        this.cache.delete(oldestKey);
-      }
-    }
-    
+  set(
+    hostname: string,
+    resource: string,
+    content: string | null,
+    status: 'success' | 'not_found' | 'error',
+  ): void {
     const key = this.getCacheKey(hostname, resource);
-    this.cache.set(key, {
-      content,
-      timestamp: Date.now(),
-      status
-    });
+    setBounded(this.cache, key, { content, timestamp: Date.now(), status }, this.MAX_ENTRIES);
   }
 
   /**
@@ -69,7 +63,7 @@ class HostResourceCache {
     return {
       size: this.cache.size,
       maxSize: this.MAX_ENTRIES,
-      ttl: this.TTL
+      ttl: this.TTL,
     };
   }
 }

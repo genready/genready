@@ -823,16 +823,3 @@ export function requireCmsAccess(req: AuthenticatedRequest, res: Response, next:
 
   next();
 }
-
-// Clean up expired sessions and password reset tokens periodically
-setInterval(
-  async () => {
-    try {
-      await storage.deleteExpiredSessions();
-      await storage.deleteExpiredPasswordResetTokens();
-    } catch (error) {
-      console.error('Error cleaning up expired sessions/tokens:', error);
-    }
-  },
-  60 * 60 * 1000,
-); // Run every hour

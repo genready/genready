@@ -95,7 +95,6 @@ export interface IStorage {
   deleteOtherSessions(userId: string, keepToken: string): Promise<void>;
   /** Revokes every API key and OAuth (MCP) token of the user. */
   revokeApiCredentialsForUser(userId: string): Promise<void>;
-  deleteExpiredSessions(): Promise<void>;
 
   // Analysis report methods with user context for RLS
   createAnalysisReport(
@@ -158,7 +157,6 @@ export interface IStorage {
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenAsUsed(token: string): Promise<void>;
   invalidatePasswordResetTokensForUser(userId: string): Promise<void>;
-  deleteExpiredPasswordResetTokens(): Promise<void>;
 
   // Article methods for CMS
   getArticles(params?: {
@@ -206,8 +204,6 @@ export interface IStorage {
   /** Adds one scan to today's count and returns the new count. */
   incrementAnonymousScan(fingerprintHash: string): Promise<number>;
   resetAnonymousScan(fingerprintHash: string): Promise<number>;
-  setUserScanLimit(userId: string, limit: number): Promise<void>;
-  getUserMonthlyScanLimit(userId: string): Promise<number | null>;
   searchUsersByEmail(
     query: string,
     limit: number,
@@ -218,7 +214,6 @@ export interface IStorage {
       name: string;
       plan: string;
       role: string;
-      monthlyScanLimit: number | null;
     }[]
   >;
 }
@@ -350,10 +345,6 @@ export class DatabaseStorage implements IStorage {
   async revokeApiCredentialsForUser(userId: string): Promise<void> {
     await revokeAllApiKeysForUser(userId);
     await revokeAllOAuthTokensForUser(userId);
-  }
-
-  async deleteExpiredSessions(): Promise<void> {
-    await db.delete(sessions).where(sql`expires_at < NOW()`);
   }
 
   async createAnalysisReport(
@@ -720,10 +711,6 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.used, false)));
   }
 
-  async deleteExpiredPasswordResetTokens(): Promise<void> {
-    await db.delete(passwordResetTokens).where(sql`${passwordResetTokens.expiresAt} < NOW()`);
-  }
-
   // Article methods for CMS
   async getArticles(params?: {
     category?: string;
@@ -1053,21 +1040,6 @@ export class DatabaseStorage implements IStorage {
     return result.length;
   }
 
-  async setUserScanLimit(userId: string, limit: number): Promise<void> {
-    await db
-      .update(users)
-      .set({ monthlyScanLimit: limit, updatedAt: new Date() })
-      .where(eq(users.id, userId));
-  }
-
-  async getUserMonthlyScanLimit(userId: string): Promise<number | null> {
-    const [row] = await db
-      .select({ monthlyScanLimit: users.monthlyScanLimit })
-      .from(users)
-      .where(eq(users.id, userId));
-    return row?.monthlyScanLimit ?? null;
-  }
-
   async searchUsersByEmail(
     query: string,
     limit: number,
@@ -1078,7 +1050,6 @@ export class DatabaseStorage implements IStorage {
       name: string;
       plan: string;
       role: string;
-      monthlyScanLimit: number | null;
     }[]
   > {
     const results = await db
@@ -1088,7 +1059,6 @@ export class DatabaseStorage implements IStorage {
         name: users.name,
         plan: users.plan,
         role: users.role,
-        monthlyScanLimit: users.monthlyScanLimit,
       })
       .from(users)
       .where(sql`${users.email} ILIKE ${'%' + query + '%'}`)

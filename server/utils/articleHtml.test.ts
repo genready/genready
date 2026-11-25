@@ -93,12 +93,4 @@ describe('article writes clean the content', () => {
     expect(h.sets[0].content).not.toMatch(/onerror|script/i);
     expect(h.sets[1]).not.toHaveProperty('content');
   });
-
-  it('articleRepository.createArticle and updateArticle', async () => {
-    const { articleRepository } = await import('../repositories/articleRepository');
-    await articleRepository.createArticle({ title: 't', slug: 's', content: dirty } as any);
-    await articleRepository.updateArticle('id1', { content: dirty } as any);
-    expect(h.values[0].content).not.toMatch(/onerror|script/i);
-    expect(h.sets[0].content).not.toMatch(/onerror|script/i);
-  });
 });

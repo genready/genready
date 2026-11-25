@@ -45,7 +45,6 @@ vi.mock('../auth', () => ({
 vi.mock('../storage', () => ({
   storage: {
     getUser: mockGetUser,
-    setUserScanLimit: vi.fn(),
     searchUsersByEmail: vi.fn(),
   },
 }));
