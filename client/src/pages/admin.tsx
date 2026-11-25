@@ -1891,15 +1891,6 @@ function UsersCreditsTab() {
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
 
-  // Set limit dialog state
-  const [limitDialog, setLimitDialog] = useState<{
-    open: boolean;
-    userId: string;
-    email: string;
-    currentLimit: number | null;
-  }>({ open: false, userId: '', email: '', currentLimit: null });
-  const [newLimit, setNewLimit] = useState('');
-
   // Delete user dialog state
   const [deleteDialog, setDeleteDialog] = useState<{
     open: boolean;
@@ -1927,25 +1918,6 @@ function UsersCreditsTab() {
       setSearching(false);
     }
   };
-
-  const limitMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest(`/api/admin/users/${limitDialog.userId}/scan-limit`, 'PATCH', {
-        monthlyScanLimit: parseInt(newLimit),
-      });
-      return res.json();
-    },
-    onSuccess: (data) => {
-      toast({ description: data.message });
-      setLimitDialog({ open: false, userId: '', email: '', currentLimit: null });
-      setNewLimit('');
-      // Refresh search results
-      searchUsers();
-    },
-    onError: () => {
-      toast({ variant: 'destructive', description: 'Failed to set scan limit' });
-    },
-  });
 
   // The target is passed as mutation variables, not read from deleteDialog:
   // the dialog's state is reset when it closes, which can happen before the
@@ -2012,7 +1984,6 @@ function UsersCreditsTab() {
                   <th className="text-left p-3 font-medium">Email</th>
                   <th className="text-left p-3 font-medium">Name</th>
                   <th className="text-left p-3 font-medium">Plan</th>
-                  <th className="text-left p-3 font-medium">Monthly Limit</th>
                   <th className="text-left p-3 font-medium">Actions</th>
                 </tr>
               </thead>
@@ -2027,25 +1998,7 @@ function UsersCreditsTab() {
                       </Badge>
                     </td>
                     <td className="p-3">
-                      {u.monthlyScanLimit === -1 ? 'Unlimited' : (u.monthlyScanLimit ?? 10)}
-                    </td>
-                    <td className="p-3">
                       <div className="flex gap-1">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setLimitDialog({
-                              open: true,
-                              userId: u.id,
-                              email: u.email,
-                              currentLimit: u.monthlyScanLimit,
-                            });
-                            setNewLimit(String(u.monthlyScanLimit ?? 10));
-                          }}
-                        >
-                          Set Limit
-                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -2070,43 +2023,6 @@ function UsersCreditsTab() {
             </table>
           </div>
         )}
-
-        {/* Set Limit Dialog */}
-        <AlertDialog
-          open={limitDialog.open}
-          onOpenChange={(open) =>
-            !open && setLimitDialog({ open: false, userId: '', email: '', currentLimit: null })
-          }
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Set Monthly Scan Limit</AlertDialogTitle>
-              <AlertDialogDescription>
-                Set the monthly scan limit for {limitDialog.email}. Use -1 for unlimited.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <div className="space-y-4 py-2">
-              <div>
-                <Label>New limit (-1 for unlimited)</Label>
-                <Input
-                  type="number"
-                  min="-1"
-                  value={newLimit}
-                  onChange={(e) => setNewLimit(e.target.value)}
-                />
-              </div>
-            </div>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => limitMutation.mutate()}
-                disabled={newLimit === '' || limitMutation.isPending}
-              >
-                {limitMutation.isPending ? 'Saving...' : 'Save'}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
 
         {/* Delete User Dialog */}
         <AlertDialog

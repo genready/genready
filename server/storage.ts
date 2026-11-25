@@ -206,8 +206,6 @@ export interface IStorage {
   /** Adds one scan to today's count and returns the new count. */
   incrementAnonymousScan(fingerprintHash: string): Promise<number>;
   resetAnonymousScan(fingerprintHash: string): Promise<number>;
-  setUserScanLimit(userId: string, limit: number): Promise<void>;
-  getUserMonthlyScanLimit(userId: string): Promise<number | null>;
   searchUsersByEmail(
     query: string,
     limit: number,
@@ -218,7 +216,6 @@ export interface IStorage {
       name: string;
       plan: string;
       role: string;
-      monthlyScanLimit: number | null;
     }[]
   >;
 }
@@ -1053,21 +1050,6 @@ export class DatabaseStorage implements IStorage {
     return result.length;
   }
 
-  async setUserScanLimit(userId: string, limit: number): Promise<void> {
-    await db
-      .update(users)
-      .set({ monthlyScanLimit: limit, updatedAt: new Date() })
-      .where(eq(users.id, userId));
-  }
-
-  async getUserMonthlyScanLimit(userId: string): Promise<number | null> {
-    const [row] = await db
-      .select({ monthlyScanLimit: users.monthlyScanLimit })
-      .from(users)
-      .where(eq(users.id, userId));
-    return row?.monthlyScanLimit ?? null;
-  }
-
   async searchUsersByEmail(
     query: string,
     limit: number,
@@ -1078,7 +1060,6 @@ export class DatabaseStorage implements IStorage {
       name: string;
       plan: string;
       role: string;
-      monthlyScanLimit: number | null;
     }[]
   > {
     const results = await db
@@ -1088,7 +1069,6 @@ export class DatabaseStorage implements IStorage {
         name: users.name,
         plan: users.plan,
         role: users.role,
-        monthlyScanLimit: users.monthlyScanLimit,
       })
       .from(users)
       .where(sql`${users.email} ILIKE ${'%' + query + '%'}`)

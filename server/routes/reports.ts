@@ -177,13 +177,6 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
     const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
     const limits = getPlanLimits(effectivePlan);
 
-    // NOTE: the per-user monthly_scan_limit override (admin support tool,
-    // storage.getUserMonthlyScanLimit) is deliberately NOT applied to the
-    // daily guardrail: the users column carries a legacy DEFAULT 10, so
-    // treating it as a daily-cap override would clamp everyone (including
-    // paid plans) to 10 scans/day. Kept present-but-unused pending a data
-    // cleanup migration (see Task 9 report).
-
     let anonScansToday = 0;
     let userScansToday = 0;
     if (!authReq.user) {
