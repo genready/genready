@@ -209,8 +209,8 @@ export async function analyzeCrawlability(
     // If robots.txt had sitemap directive and initial sitemap analysis failed, retry with robots content
     let finalSitemapAnalysis = sitemapAnalysis;
     if (!sitemapAnalysis.isAccessibleAndValid && robotsContent) {
-      const sitemapMatch = robotsContent.match(/Sitemap:\s*(.+)/i);
-      if (sitemapMatch && sitemapMatch[1].trim() !== `${url.protocol}//${url.host}/sitemap.xml`) {
+      const declared = declaredSitemapUrl(robotsContent);
+      if (declared && declared !== `${url.protocol}//${url.host}/sitemap.xml`) {
         finalSitemapAnalysis = await analyzeSitemap(url, robotsContent);
       }
     }
@@ -693,7 +693,8 @@ async function analyzeRobotsTxt(
     // RFC 9309 evaluation against the page actually being analysed, not the
     // site root: an allowlist robots.txt blocks `/` while permitting the very
     // page in front of us, and a section-scoped Disallow does the reverse.
-    const analysedPath = domainUrl.pathname || '/';
+    // Crawlers match rules against the path and the query, so `Disallow: /*?` counts.
+    const analysedPath = (domainUrl.pathname || '/') + domainUrl.search;
     const { blockedAgents, genericBlocked } = evaluateBlockedAiBots(robotsContent, analysedPath);
     const atRoot = analysedPath === '/';
     // Only search and assistant bots decide the result: a page they cannot
@@ -820,45 +821,17 @@ async function analyzeSitemap(
   domainUrl: URL,
   robotsContent?: string,
 ): Promise<CrawlabilityReport['sitemapAnalysis']> {
-  const declared = declaredSitemapUrl(robotsContent) !== null;
-  return { ...(await analyzeSitemapAt(domainUrl, robotsContent, declared)), declared };
+  const declaredUrl = declaredSitemapUrl(robotsContent);
+  const declared = declaredUrl !== null;
+  const sitemapUrl = declaredUrl ?? `${domainUrl.protocol}//${domainUrl.host}/sitemap.xml`;
+  return { ...(await analyzeSitemapAt(domainUrl, sitemapUrl, declared)), declared };
 }
 
 async function analyzeSitemapAt(
   domainUrl: URL,
-  robotsContent: string | undefined,
+  sitemapUrl: string,
   declared: boolean,
 ): Promise<CrawlabilityReport['sitemapAnalysis']> {
-  let sitemapUrl: string | null = null;
-
-  // First, check the robotsContent for a Sitemap: directive
-  if (robotsContent) {
-    const lines = robotsContent.split('\n');
-    for (const line of lines) {
-      const trimmedLine = line.trim();
-      if (trimmedLine.toLowerCase().startsWith('sitemap:')) {
-        sitemapUrl = trimmedLine.substring(8).trim();
-        break;
-      }
-    }
-  }
-
-  // If not found in robots.txt, try the default location
-  if (!sitemapUrl) {
-    sitemapUrl = `${domainUrl.protocol}//${domainUrl.host}/sitemap.xml`;
-  }
-
-  if (!sitemapUrl) {
-    return {
-      status: 'Fail',
-      message: 'No sitemap.xml found or declared.',
-      recommendation:
-        'Create and submit a sitemap.xml file. It provides a roadmap of your site, helping AI agents discover all your important content efficiently.',
-      sitemapUrl: null,
-      isAccessibleAndValid: false,
-    };
-  }
-
   const hostname = domainUrl.hostname;
 
   try {
@@ -1513,32 +1486,26 @@ function scopeAppliesToAi(ua: string): boolean {
   return AI_UA_TOKENS.has(ua.trim().toLowerCase());
 }
 
-/** Read one comma-separated directive list, honouring any `ua:` scope. */
+/**
+ * Read one comma-separated directive list. A `ua:` scope covers every rule
+ * after it, as Google reads `bingbot: noarchive, noindex`.
+ * shortcut: Headers.get joins repeated X-Robots-Tag headers with commas, so an
+ * unscoped header after a scoped one reads as scoped; split the raw headers if
+ * that case shows up.
+ */
 function applyDirectiveList(value: string, apply: (directive: string) => void): void {
+  let scope: string | null = null;
   for (const part of value.split(',')) {
-    const token = part.trim();
-    if (!token) continue;
-
+    let token = part.trim();
     const colon = token.indexOf(':');
     if (colon > 0) {
       const prefix = token.slice(0, colon).trim().toLowerCase();
-      if (!VALUED_DIRECTIVES.has(prefix)) {
-        // A user-agent scope. Only apply it when it names an AI crawler.
-        if (scopeAppliesToAi(prefix))
-          apply(
-            token
-              .slice(colon + 1)
-              .trim()
-              .toLowerCase(),
-          );
-        continue;
-      }
-      // A valued directive such as `max-snippet:-1` — not a scope, and not
-      // one of the directives we act on.
-      continue;
+      // A valued directive such as `max-snippet:-1`: not a scope, and not acted on.
+      if (VALUED_DIRECTIVES.has(prefix)) continue;
+      scope = prefix;
+      token = token.slice(colon + 1).trim();
     }
-
-    apply(token.toLowerCase());
+    if (token && (scope === null || scopeAppliesToAi(scope))) apply(token.toLowerCase());
   }
 }
 
@@ -1661,6 +1628,14 @@ const TRUNCATION_PATTERNS = [
   'rest of this article',
 ];
 
+/**
+ * Types Google reads paywall markup on (its paywalled-content guide), with
+ * their subtypes. On an Event or a Place, `isAccessibleForFree: false` means
+ * a ticket costs money, not that the page is gated.
+ */
+const PAYWALLABLE_TYPE =
+  /(Article|Page|Posting|^CreativeWork|^Blog|^Comment|^Course|^HowTo|^Message|^Review)$/;
+
 /** Walk any JSON-LD shape looking for an explicit access declaration. */
 function findsAccessDeclaration(node: unknown, seen = new Set<unknown>()): boolean | null {
   if (!node || typeof node !== 'object' || seen.has(node)) return null;
@@ -1673,10 +1648,14 @@ function findsAccessDeclaration(node: unknown, seen = new Set<unknown>()): boole
     return null;
   }
   const obj = node as Record<string, unknown>;
-  if (typeof obj.isAccessibleForFree === 'boolean') return obj.isAccessibleForFree;
-  if (typeof obj.isAccessibleForFree === 'string') {
-    const v = obj.isAccessibleForFree.toLowerCase();
-    if (v === 'false' || v === 'true') return v === 'true';
+  const types = [obj['@type']]
+    .flat()
+    .map((t) => String(t).replace(/^https?:\/\/schema\.org\//, ''));
+  // On other types the flag is ignored, but a nested Article may still declare it.
+  const access = types.some((t) => PAYWALLABLE_TYPE.test(t)) ? obj.isAccessibleForFree : undefined;
+  if (typeof access === 'boolean') return access;
+  if (typeof access === 'string' && /^(true|false)$/i.test(access)) {
+    return access.toLowerCase() === 'true';
   }
   for (const value of Object.values(obj)) {
     const found = findsAccessDeclaration(value, seen);

@@ -217,7 +217,10 @@ export async function computeLlmsTxtCoverage(
   // Prefer URLs parsed out of proper file lists. A file too malformed to have
   // any still deserves a coverage reading, so fall back to raw extraction.
   const parsedUrls = doc.sections.flatMap((s) => s.links.map((l) => l.url));
-  const listedRaw = parsedUrls.length > 0 ? parsedUrls : extractLlmsTxtUrls(content);
+  // A relative link resolves against the file, as in any markdown document.
+  const listedRaw = (parsedUrls.length > 0 ? parsedUrls : extractLlmsTxtUrls(content)).map((u) =>
+    URL.canParse(u, sourceUrl) ? new URL(u, sourceUrl).toString() : u,
+  );
 
   // Map normalizedUrl -> first raw form seen, deduping on normalized form.
   const listedByNormalized = new Map<string, string>();

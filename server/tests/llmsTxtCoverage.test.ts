@@ -461,3 +461,24 @@ describe('markdown companions and path casing', () => {
     expect(result.staleEntries).toEqual([]);
   });
 });
+
+describe('relative links in llms.txt', () => {
+  it('resolves them against the file, so they are not reported as dead', async () => {
+    const file = [
+      '# X',
+      '> X is a widget shop.',
+      '## Pages',
+      '- [Pricing](/pricing.md): What things cost',
+      '- [Widget](/product/p1): Our flagship widget',
+    ].join('\n');
+    const result = await computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({ 'https://x.com/llms.txt': file }),
+      fetchPage: async () => null,
+      checkUrl: async () => false,
+    });
+    expect(result.staleEntries).toEqual([]);
+    expect(result.matchedCount).toBe(2);
+  });
+});
