@@ -9,6 +9,7 @@ import {
   type RescanView,
 } from '@shared/rescan';
 import { pageRescanState } from './siteRescan';
+import { setBounded } from '../utils/setBounded';
 
 const leanRun = {
   id: siteAnalyses.id,
@@ -51,14 +52,6 @@ export async function loadOwnedRescan(id: string, userId: string): Promise<RunRo
  */
 const afterCache = new Map<string, RescanPageState | null>();
 const AFTER_CACHE_MAX = 1000;
-
-function cacheAfter(key: string, value: RescanPageState | null): void {
-  if (afterCache.size >= AFTER_CACHE_MAX) {
-    const oldest = afterCache.keys().next().value;
-    if (oldest !== undefined) afterCache.delete(oldest);
-  }
-  afterCache.set(key, value);
-}
 
 /** Test hook. */
 export function clearRescanViewCache(): void {
@@ -119,7 +112,9 @@ export async function buildRescanView(run: RunRow): Promise<RescanView> {
       .from(analysisReports)
       .where(inArray(analysisReports.id, toLoad));
     const byId = new Map(reports.map((r) => [r.id, r]));
-    for (const id of toLoad) cacheAfter(keyFor(id), pageRescanState(byId.get(id), metric));
+    for (const id of toLoad) {
+      setBounded(afterCache, keyFor(id), pageRescanState(byId.get(id), metric), AFTER_CACHE_MAX);
+    }
   }
 
   const views = rescannedUrls.map((url) => {

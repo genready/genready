@@ -2,6 +2,7 @@
 // Completed site analyses are immutable, so the count is safe to cache
 // indefinitely for the process lifetime. We still bound size with a simple
 // FIFO eviction to avoid unbounded growth.
+import { setBounded } from '../utils/setBounded';
 
 export interface IssueCounts {
   totalIssues: number;
@@ -17,11 +18,7 @@ export function getCachedIssueCounts(siteAnalysisId: string): IssueCounts | null
 }
 
 export function setCachedIssueCounts(siteAnalysisId: string, counts: IssueCounts): void {
-  if (cache.size >= MAX_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest) cache.delete(oldest);
-  }
-  cache.set(siteAnalysisId, counts);
+  setBounded(cache, siteAnalysisId, counts, MAX_ENTRIES);
 }
 
 export function clearIssueCountsCache(): void {

@@ -16,6 +16,7 @@
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { readBoundedBody } from '../../utils/boundedBody';
 import { loopbackClientsAllowed } from './wordpressClient';
+import { setBounded } from '../../utils/setBounded';
 
 export interface ClientMetadata {
   clientId: string;
@@ -218,14 +219,15 @@ export async function fetchClientMetadata(
   const result = parseClientMetadata(parsed, clientId);
   if (!result.ok) return result;
 
-  if (cache.size >= MAX_CACHE_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest) cache.delete(oldest);
-  }
-  cache.set(clientId, {
-    metadata: result.metadata,
-    expiresAt: Date.now() + cacheLifetimeMs(response.headers.get('cache-control')),
-  });
+  setBounded(
+    cache,
+    clientId,
+    {
+      metadata: result.metadata,
+      expiresAt: Date.now() + cacheLifetimeMs(response.headers.get('cache-control')),
+    },
+    MAX_CACHE_ENTRIES,
+  );
 
   return result;
 }
