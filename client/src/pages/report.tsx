@@ -18,6 +18,7 @@ import { ReportScreenshotPanel, SCREENSHOT_HEIGHT } from '@/components/report-sc
 import { ShareLinkButton } from '@/components/share-link-button';
 import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { toDisplayUrl, toDisplayHostname } from '@/lib/url-display';
+import { draftForReport, type UrlDraft } from '@/lib/url-draft';
 import { Download, Gift, X } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
@@ -55,7 +56,8 @@ const ScoreHistoryChart = lazy(() =>
 
 export default function Report() {
   const { jobId } = useParams();
-  const [urlInput, setUrlInput] = useState<string | null>(null);
+  const [urlDraft, setUrlDraft] = useState<UrlDraft | null>(null);
+  const urlInput = draftForReport(urlDraft, jobId);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [aiPromptPositions, setAiPromptPositions] = useState<Record<string, string>>({});
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -537,7 +539,7 @@ export default function Report() {
                     <Input
                       value={urlInput !== null ? urlInput : report.url}
                       onChange={(e) => {
-                        setUrlInput(e.target.value);
+                        setUrlDraft({ reportId: jobId, value: e.target.value });
                         setAnalyzeError(null);
                       }}
                       onKeyDown={(e) => {
