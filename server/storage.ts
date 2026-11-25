@@ -203,7 +203,8 @@ export interface IStorage {
 
   // Anonymous-scan guardrail + per-user daily-cap override (admin support tool)
   getAnonymousScanCount(fingerprintHash: string): Promise<number>;
-  incrementAnonymousScan(fingerprintHash: string): Promise<void>;
+  /** Adds one scan to today's count and returns the new count. */
+  incrementAnonymousScan(fingerprintHash: string): Promise<number>;
   resetAnonymousScan(fingerprintHash: string): Promise<number>;
   setUserScanLimit(userId: string, limit: number): Promise<void>;
   getUserMonthlyScanLimit(userId: string): Promise<number | null>;
@@ -1023,10 +1024,11 @@ export class DatabaseStorage implements IStorage {
     return row.scanCount ?? 0;
   }
 
-  async incrementAnonymousScan(fingerprintHash: string): Promise<void> {
+  async incrementAnonymousScan(fingerprintHash: string): Promise<number> {
     // Upsert with daily reset: when the existing row's last_scan_at is
     // before the start of the current UTC day, reset scan_count to 1.
-    await db.execute(sql`
+    // One statement, so parallel requests each get their own count back.
+    const result = await db.execute(sql`
       INSERT INTO anonymous_scans (fingerprint_hash, scan_count, last_scan_at)
       VALUES (${fingerprintHash}, 1, NOW())
       ON CONFLICT (fingerprint_hash)
@@ -1037,7 +1039,9 @@ export class DatabaseStorage implements IStorage {
           ELSE anonymous_scans.scan_count + 1
         END,
         last_scan_at = NOW()
+      RETURNING scan_count
     `);
+    return Number((result.rows[0] as { scan_count: number }).scan_count);
   }
 
   async resetAnonymousScan(fingerprintHash: string): Promise<number> {
