@@ -361,11 +361,9 @@ export async function detectMarkdownForAgents(
     }
   }
   const outcome = await runCheck(pageUrl, html, deps);
-  hostCache.set(
-    pageUrl.hostname,
-    cacheKey,
-    JSON.stringify(outcome),
-    outcome.status === 'unknown' ? 'error' : 'success',
-  );
+  // Only an answer is kept: a timeout would otherwise repeat for every scan until the cache expires.
+  if (outcome.status !== 'unknown') {
+    hostCache.set(pageUrl.hostname, cacheKey, JSON.stringify(outcome), 'success');
+  }
   return outcome;
 }

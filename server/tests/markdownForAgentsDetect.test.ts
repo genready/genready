@@ -272,3 +272,12 @@ describe('detectMarkdownForAgents', () => {
     expect([...cache.keys()][0]).toBe('example.com:agent:md-for-agents:v2:/docs/page');
   });
 });
+
+describe('a probe that got no answer', () => {
+  it('is not cached, so the next scan asks again', async () => {
+    mockFetch.mockRejectedValueOnce(new Error('Request timeout after 3000ms'));
+    expect((await detectMarkdownForAgents(PAGE, HTML)).status).toBe('unknown');
+    mockFetch.mockResolvedValue(res(200, MD, { 'content-type': 'text/markdown', vary: 'Accept' }));
+    expect((await detectMarkdownForAgents(PAGE, HTML)).status).toBe('detected');
+  });
+});
