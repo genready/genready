@@ -637,13 +637,21 @@ function computeClaimDensity(sentenceData: SentenceDensityItem[]): DensityAnalys
   };
 }
 
-function analyzeSingleSentence(sent: string): SentenceDensityItem | null {
-  const sentDoc = nlp(sent);
+/**
+ * `sentDoc` is one sentence of the page's parse, and `nouns` and `sentTopics`
+ * are its share of the page's lists. Computing them again for every sentence
+ * repeated the page's work.
+ */
+function analyzeSingleSentence(
+  sentDoc: ReturnType<typeof nlp>,
+  nouns: string[],
+  sentTopics: string[],
+): SentenceDensityItem | null {
+  const sent = sentDoc.text();
   const sentWords = sent.split(/\s+/).filter((w) => w.length > 0);
   const wordCount = sentWords.length;
   if (wordCount === 0) return null;
 
-  const nouns: string[] = sentDoc.nouns().out('array') || [];
   const filteredSentNouns = nouns.filter((n) => {
     const lower = n.toLowerCase().trim();
     const words = lower.split(/\s+/);
@@ -669,7 +677,6 @@ function analyzeSingleSentence(sent: string): SentenceDensityItem | null {
     }
     return true;
   });
-  const sentTopics: string[] = (sentDoc as any).topics?.()?.out?.('array') || [];
   const sentNumbers: string[] = sentDoc.numbers().out('array') || [];
 
   const entityItems = new Set<string>();
@@ -863,6 +870,17 @@ function analyzeSingleSentence(sent: string): SentenceDensityItem | null {
   };
 }
 
+/** Match texts of a compromise view, keyed by the index of the sentence each sits in. */
+function groupBySentence(view: any, texts: string[]): Map<number, string[]> {
+  const groups = new Map<number, string[]>();
+  (view?.ptrs ?? []).forEach((ptr: number[], i: number) => {
+    const group = groups.get(ptr[0]) ?? [];
+    group.push(texts[i]);
+    groups.set(ptr[0], group);
+  });
+  return groups;
+}
+
 /**
  * Analyze text density: entity-to-token ratio and fluff/bloat penalty.
  */
@@ -895,11 +913,13 @@ export function analyzeDensity(text: string): DensityAnalysis {
   // --- Sophisticated Entity Extraction ---
 
   // 1. Named entities (topics: people, places, orgs, brands)
-  const topics: string[] = (doc as any).topics?.()?.out?.('array') || [];
+  const topicView = (doc as any).topics?.();
+  const topics: string[] = topicView?.out?.('array') || [];
   const topicCount = topics.length;
 
   // 2. Noun chunks - filter out pronouns and generic nouns
-  const allNouns: string[] = doc.nouns().out('array') || [];
+  const nounView = doc.nouns();
+  const allNouns: string[] = nounView.out('array') || [];
   const filteredNouns = allNouns.filter((noun) => {
     const lower = noun.toLowerCase().trim();
     const words = lower.split(/\s+/);
@@ -1004,12 +1024,20 @@ export function analyzeDensity(text: string): DensityAnalysis {
   ]);
 
   // Compute claim density from sentences (needed for scoring)
-  const sentenceTexts: string[] = doc.sentences().out('array') || [];
   const sentenceData: SentenceDensityItem[] = [];
-  for (const sent of sentenceTexts) {
-    const analyzed = analyzeSingleSentence(sent);
+  // Nouns and topics never cross a sentence, so the page's lists split by
+  // sentence are each sentence's own.
+  const nounsBySentence = groupBySentence(nounView, allNouns);
+  const topicsBySentence = groupBySentence(topicView, topics);
+  doc.sentences().forEach((sent: any) => {
+    const n: number = sent.ptrs[0][0];
+    const analyzed = analyzeSingleSentence(
+      sent,
+      nounsBySentence.get(n) ?? [],
+      topicsBySentence.get(n) ?? [],
+    );
     if (analyzed) sentenceData.push(analyzed);
-  }
+  });
   const claimDensity = computeClaimDensity(sentenceData);
 
   return {

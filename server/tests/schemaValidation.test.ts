@@ -184,3 +184,57 @@ describe('real schema errors are still reported', () => {
     expect(s.errors.join(' ')).toMatch(/mainEntity/i);
   });
 });
+
+// ── Microdata and RDFa: nested items are objects, links are URLs ────────────
+
+const analyseHtml = async (body: string) =>
+  analyzeSchemaMarkup('https://example.com/p', `<html><body>${body}</body></html>`);
+
+describe('microdata is read the way the spec defines it', () => {
+  const PRODUCT = `<div itemscope itemtype="https://schema.org/Product">
+    <span itemprop="name">Mug</span>
+    <div itemprop="offers" itemscope itemtype="https://schema.org/Offer">
+      <span itemprop="price">9</span><meta itemprop="priceCurrency" content="USD">
+    </div>
+    <a itemprop="url" href="https://example.com/mug">View the mug</a>
+  </div>`;
+
+  it('does not report a nested Offer as a string', async () => {
+    const r = await analyseHtml(PRODUCT);
+    expect(r.schema_errors).toEqual([]);
+  });
+
+  it('lists only the top-level item, not the nested Offer', async () => {
+    const r = await analyseHtml(PRODUCT);
+    expect(r.detailed_schemas.map((s) => s.type)).toEqual(['Product']);
+  });
+
+  it('keeps nested properties out of the parent item', async () => {
+    const r = await analyseHtml(PRODUCT);
+    expect(r.detailed_schemas[0].properties).not.toContain('price');
+  });
+
+  it('reads a link property from href, not from the link text', async () => {
+    const r = await analyseHtml(`<div itemscope itemtype="https://schema.org/WebPage">
+      <span itemprop="name">Pricing</span><a itemprop="url" href="https://example.com/pricing">See prices</a>
+    </div>`);
+    expect(r.schema_errors).toEqual([]);
+  });
+
+  it('does not report a nested RDFa review rating as a string', async () => {
+    const r = await analyseHtml(`<div vocab="https://schema.org/" typeof="Review">
+      <div property="itemReviewed" typeof="Product"><span property="name">Mug</span></div>
+      <div property="reviewRating" typeof="Rating"><span property="ratingValue">5</span></div>
+      <span property="author">Ann Lee</span>
+    </div>`);
+    expect(r.schema_errors).toEqual([]);
+    expect(r.detailed_schemas.map((s) => s.type)).toEqual(['Review']);
+  });
+
+  it('still reports a microdata Product with no name', async () => {
+    const r = await analyseHtml(
+      `<div itemscope itemtype="https://schema.org/Product"><span itemprop="description">A mug</span></div>`,
+    );
+    expect(r.schema_errors.join(' ')).toMatch(/name/i);
+  });
+});

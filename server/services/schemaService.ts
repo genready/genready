@@ -111,13 +111,7 @@ export async function analyzeSchemaMarkup(
     const jsonLdSchemas = analyzeJsonLdSchemas($);
     schemas.push(...jsonLdSchemas);
 
-    // Analyze Microdata schemas
-    const microdataSchemas = analyzeMicrodataSchemas($);
-    schemas.push(...microdataSchemas);
-
-    // Analyze RDFa schemas
-    const rdfaSchemas = analyzeRdfaSchemas($);
-    schemas.push(...rdfaSchemas);
+    schemas.push(...analyzeItemSchemas($, 'microdata'), ...analyzeItemSchemas($, 'rdfa'));
 
     // Collect all types, errors, and warnings
     const allWarnings: string[] = [];
@@ -455,50 +449,89 @@ function isValidUrl(urlString: string): boolean {
   }
 }
 
-function analyzeMicrodataSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
-  const schemas: SchemaMarkup[] = [];
-  const itemscopeElements = $('[itemscope]');
+type ItemFormat = 'microdata' | 'rdfa';
 
-  itemscopeElements.each((_, element) => {
-    const $element = $(element);
-    const itemtype = $element.attr('itemtype');
+const ITEM_ATTRS = {
+  microdata: { scope: '[itemscope]', prop: 'itemprop' },
+  rdfa: { scope: '[typeof]', prop: 'property' },
+} as const;
 
-    if (itemtype) {
-      const type = itemtype.split('/').pop() || itemtype;
-      const properties = $element
-        .find('[itemprop]')
-        .map((_, prop) => $(prop).attr('itemprop'))
-        .get();
-      const uniqueProperties = Array.from(new Set(properties));
+function itemType($: cheerio.CheerioAPI, element: any, format: ItemFormat): string | null {
+  if (format === 'rdfa') {
+    const typeofAttr = $(element).attr('typeof');
+    return typeofAttr ? schemaOrgTypeOf($, element, typeofAttr) : null;
+  }
+  const itemtype = $(element).attr('itemtype');
+  return itemtype ? itemtype.split('/').pop() || itemtype : null;
+}
 
-      // Build a simplified object for validation
-      const microdataItem: any = { '@type': type };
-      $element.find('[itemprop]').each((_, prop) => {
-        const $prop = $(prop);
-        const propName = $prop.attr('itemprop');
-        if (propName) {
-          microdataItem[propName] =
-            $prop.text() || $prop.attr('content') || $prop.attr('href') || true;
-        }
-      });
+/** The nearest item around an element: the item its property belongs to. */
+function ownerItem($: cheerio.CheerioAPI, element: any, format: ItemFormat): any {
+  return $(element).parent().closest(ITEM_ATTRS[format].scope)[0];
+}
 
-      const validation = validateSchemaItem(type, microdataItem, 'microdata');
+/**
+ * One microdata or RDFa item as an object, the way both specs read it: a
+ * property belongs to the nearest item only, a nested item is an object, and
+ * a meta, link, image or time gives its attribute rather than its text.
+ */
+function readItem(
+  $: cheerio.CheerioAPI,
+  element: any,
+  format: ItemFormat,
+): Record<string, unknown> {
+  const { scope, prop } = ITEM_ATTRS[format];
+  const type = itemType($, element, format);
+  const item: Record<string, unknown> = type ? { '@type': type } : {};
+  $(element)
+    .find(`[${prop}]`)
+    .each((_, p) => {
+      const $p = $(p);
+      const name = $p.attr(prop);
+      if (!name || ownerItem($, p, format) !== element) return;
+      item[name] = $p.is(scope)
+        ? readItem($, p, format)
+        : ($p.attr('content') ??
+          $p.attr('href') ??
+          $p.attr('src') ??
+          $p.attr('datetime') ??
+          ($p.text().trim() || true));
+    });
+  return item;
+}
 
-      schemas.push({
-        type: type,
-        format: 'microdata',
-        valid: validation.errors.length === 0,
-        properties: uniqueProperties,
-        errors: validation.errors,
-        warnings: validation.warnings,
-        requiredPropertiesMissing: validation.requiredPropertiesMissing,
-        validationScore: validation.score,
-        formatScore: validation.formatScore,
-      });
-    }
+/** Top-level schema.org items. An item that is a property of another item is part of it. */
+function readItems(
+  $: cheerio.CheerioAPI,
+  format: ItemFormat,
+): Array<{ type: string; data: Record<string, unknown> }> {
+  return $(ITEM_ATTRS[format].scope)
+    .toArray()
+    .flatMap((element) => {
+      const type = itemType($, element, format);
+      if (!type) return [];
+      const owner = ownerItem($, element, format);
+      const isProperty = $(element).attr(ITEM_ATTRS[format].prop) !== undefined;
+      if (isProperty && owner && itemType($, owner, format)) return [];
+      return [{ type, data: readItem($, element, format) }];
+    });
+}
+
+function analyzeItemSchemas($: cheerio.CheerioAPI, format: ItemFormat): SchemaMarkup[] {
+  return readItems($, format).map(({ type, data }) => {
+    const validation = validateSchemaItem(type, data, format);
+    return {
+      type,
+      format,
+      valid: validation.errors.length === 0,
+      properties: Object.keys(data).filter((k) => k !== '@type'),
+      errors: validation.errors,
+      warnings: validation.warnings,
+      requiredPropertiesMissing: validation.requiredPropertiesMissing,
+      validationScore: validation.score,
+      formatScore: validation.formatScore,
+    };
   });
-
-  return schemas;
 }
 
 /**
@@ -518,51 +551,6 @@ function schemaOrgTypeOf($: cheerio.CheerioAPI, element: any, typeofAttr: string
     if (!token.includes(':') && /^[A-Z][A-Za-z]+$/.test(token) && underSchemaVocab) return token;
   }
   return null;
-}
-
-function analyzeRdfaSchemas($: cheerio.CheerioAPI): SchemaMarkup[] {
-  const schemas: SchemaMarkup[] = [];
-  const typeofElements = $('[typeof]');
-
-  typeofElements.each((_, element) => {
-    const $element = $(element);
-    const typeofAttr = $element.attr('typeof');
-
-    const type = typeofAttr ? schemaOrgTypeOf($, element, typeofAttr) : null;
-    if (type) {
-      const properties = $element
-        .find('[property]')
-        .map((_, prop) => $(prop).attr('property'))
-        .get();
-      const uniqueProperties = Array.from(new Set(properties));
-
-      // Build a simplified object for validation
-      const rdfaItem: any = { '@type': type };
-      $element.find('[property]').each((_, prop) => {
-        const $prop = $(prop);
-        const propName = $prop.attr('property');
-        if (propName) {
-          rdfaItem[propName] = $prop.text() || $prop.attr('content') || $prop.attr('href') || true;
-        }
-      });
-
-      const validation = validateSchemaItem(type, rdfaItem, 'rdfa');
-
-      schemas.push({
-        type: type,
-        format: 'rdfa',
-        valid: validation.errors.length === 0,
-        properties: uniqueProperties,
-        errors: validation.errors,
-        warnings: validation.warnings,
-        requiredPropertiesMissing: validation.requiredPropertiesMissing,
-        validationScore: validation.score,
-        formatScore: validation.formatScore,
-      });
-    }
-  });
-
-  return schemas;
 }
 
 function generateValidationSummary(schemas: SchemaMarkup[], averageScore: number): string {
@@ -643,10 +631,10 @@ export async function performEnhancedSchemaAnalysis(
   }
 
   const jsonLdData = extractJsonLdData($);
-  const microdataData = extractMicrodataData($);
-  const rdfaData = extractRdfaData($);
-
-  const allSchemaData = [...jsonLdData, ...microdataData, ...rdfaData];
+  const itemData = (['microdata', 'rdfa'] as const).flatMap((format) =>
+    readItems($, format).map(({ type, data }) => ({ type, format, data, isValidSyntax: true })),
+  );
+  const allSchemaData: ExtractedSchemaData[] = [...jsonLdData, ...itemData];
   pageTypeResult = preferDeclaredMainType(
     pageTypeResult,
     allSchemaData.map((d) => d.type),
@@ -796,72 +784,6 @@ function extractJsonLdData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
         format: 'json-ld',
         data: {},
         isValidSyntax: false,
-      });
-    }
-  });
-
-  return results;
-}
-
-function extractMicrodataData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
-  const results: ExtractedSchemaData[] = [];
-  const itemscopeElements = $('[itemscope]');
-
-  itemscopeElements.each((_, element) => {
-    const $element = $(element);
-    const itemtype = $element.attr('itemtype');
-
-    if (itemtype) {
-      const type = itemtype.split('/').pop() || itemtype;
-      const data: any = { '@type': type };
-
-      $element.find('[itemprop]').each((_, prop) => {
-        const $prop = $(prop);
-        const propName = $prop.attr('itemprop');
-        if (propName) {
-          data[propName] =
-            $prop.text().trim() || $prop.attr('content') || $prop.attr('href') || true;
-        }
-      });
-
-      results.push({
-        type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
-        format: 'microdata',
-        data,
-        isValidSyntax: true,
-      });
-    }
-  });
-
-  return results;
-}
-
-function extractRdfaData($: cheerio.CheerioAPI): ExtractedSchemaData[] {
-  const results: ExtractedSchemaData[] = [];
-  const typeofElements = $('[typeof]');
-
-  typeofElements.each((_, element) => {
-    const $element = $(element);
-    const typeofAttr = $element.attr('typeof');
-
-    const type = typeofAttr ? schemaOrgTypeOf($, element, typeofAttr) : null;
-    if (type) {
-      const data: any = { '@type': type };
-
-      $element.find('[property]').each((_, prop) => {
-        const $prop = $(prop);
-        const propName = $prop.attr('property');
-        if (propName) {
-          data[propName] =
-            $prop.text().trim() || $prop.attr('content') || $prop.attr('href') || true;
-        }
-      });
-
-      results.push({
-        type: type.replace('https://schema.org/', '').replace('http://schema.org/', ''),
-        format: 'rdfa',
-        data,
-        isValidSyntax: true,
       });
     }
   });

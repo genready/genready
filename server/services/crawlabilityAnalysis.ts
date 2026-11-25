@@ -923,8 +923,19 @@ async function analyzeSitemapAt(
 
     // Try to parse the content as XML
     try {
-      const parser = new XMLParser();
-      parser.parse(sitemapContent);
+      const doc = new XMLParser().parse(sitemapContent);
+      // The parser does not validate: an SPA's HTML shell, served with 200 for
+      // every path, parses too. Only these two roots are a sitemap.
+      if (!doc?.urlset && !doc?.sitemapindex) {
+        return {
+          status: 'Fail',
+          message: `${sitemapUrl} answers with something that is not a sitemap (no <urlset> or <sitemapindex>).`,
+          recommendation:
+            'Serve a sitemap XML file at this URL. On a single-page app, make sure the server does not answer /sitemap.xml with the app page.',
+          sitemapUrl,
+          isAccessibleAndValid: false,
+        };
+      }
 
       return {
         status: 'Pass',

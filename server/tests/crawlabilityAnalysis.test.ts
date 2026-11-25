@@ -502,6 +502,18 @@ describe('Sitemap Analysis', () => {
     expect(report.sitemapAnalysis).toBeDefined();
   });
 
+  it('fails when /sitemap.xml answers with an HTML page, as an SPA catch-all does', async () => {
+    setupDefaultMocks({
+      sitemapContent: {
+        content: '<!doctype html><html><body><div id="root"></div></body></html>',
+        status: 'success',
+      },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.sitemapAnalysis.status).toBe('Fail');
+    expect(report.sitemapAnalysis.isAccessibleAndValid).toBe(false);
+  });
+
   it('should fail for empty sitemap content', async () => {
     setupDefaultMocks({
       sitemapContent: { content: '', status: 'success' },
