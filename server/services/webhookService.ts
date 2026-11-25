@@ -5,6 +5,7 @@ import { apiKeys } from '@shared/schemas/api';
 import { eq, and, desc, sql, isNull } from 'drizzle-orm';
 import { validateURL } from '../utils/urlSecurity';
 import { readBoundedBody } from '../utils/boundedBody';
+import { fetchSingleHop } from '../utils/fetchWithTimeout';
 import { workerLogger } from '../utils/logger';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
 import { claimDueDeliveries } from './webhookRetryQueue';
@@ -215,9 +216,8 @@ async function attemptDelivery(
   attempt: number,
 ): Promise<{ statusCode: number | null; responseBody: string | null; durationMs: number }> {
   // Re-validate at delivery time: DNS may have been re-pointed at a private
-  // address since registration (rebinding). Residual TOCTOU between this
-  // resolve and the fetch below remains — full mitigation would require a
-  // custom undici dispatcher that pins the resolved IP (follow-up).
+  // address since registration. fetchSingleHop then connects to the IP it
+  // checked, so a second lookup cannot rebind.
   const revalidation = await validateURL(webhook.url);
   if (!revalidation.isValid) {
     return {
@@ -240,25 +240,23 @@ async function attemptDelivery(
   let responseBody: string | null = null;
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
-
-    const response = await fetch(webhook.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-GenReady-Signature': `sha256=${signature}`,
-        'X-GenReady-Event': event,
-        'X-GenReady-Delivery': deliveryId,
-        'X-GenReady-Timestamp': timestamp,
-        'User-Agent': 'GenReady-Webhook/1.0',
+    const response = await fetchSingleHop(
+      webhook.url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-GenReady-Signature': `sha256=${signature}`,
+          'X-GenReady-Event': event,
+          'X-GenReady-Delivery': deliveryId,
+          'X-GenReady-Timestamp': timestamp,
+          'User-Agent': 'GenReady-Webhook/1.0',
+        },
+        body: payloadJson,
       },
-      body: payloadJson,
-      signal: controller.signal,
-      redirect: 'manual',
-    });
+      WEBHOOK_TIMEOUT_MS,
+    );
 
-    clearTimeout(timeoutId);
     statusCode = response.status;
     responseBody = await readReceiverReply(response, startTime);
   } catch (err) {
@@ -692,10 +690,7 @@ export async function sendTestWebhook(
     throw new Error('Webhook not found');
   }
 
-  // Re-validate at delivery time: DNS may have been re-pointed at a private
-  // address since registration (rebinding). Residual TOCTOU between this
-  // resolve and the fetch below remains — full mitigation would require a
-  // custom undici dispatcher that pins the resolved IP (follow-up).
+  // Re-validate at delivery time; fetchSingleHop pins the checked IP.
   const revalidation = await validateURL(webhook.url);
   if (!revalidation.isValid) {
     return {
@@ -737,25 +732,23 @@ export async function sendTestWebhook(
   let responseBody: string | null = null;
 
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
-
-    const response = await fetch(webhook.url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-GenReady-Signature': `sha256=${signature}`,
-        'X-GenReady-Event': 'test',
-        'X-GenReady-Delivery': deliveryId,
-        'X-GenReady-Timestamp': timestamp,
-        'User-Agent': 'GenReady-Webhook/1.0',
+    const response = await fetchSingleHop(
+      webhook.url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-GenReady-Signature': `sha256=${signature}`,
+          'X-GenReady-Event': 'test',
+          'X-GenReady-Delivery': deliveryId,
+          'X-GenReady-Timestamp': timestamp,
+          'User-Agent': 'GenReady-Webhook/1.0',
+        },
+        body: payloadJson,
       },
-      body: payloadJson,
-      signal: controller.signal,
-      redirect: 'manual',
-    });
+      WEBHOOK_TIMEOUT_MS,
+    );
 
-    clearTimeout(timeoutId);
     statusCode = response.status;
     responseBody = await readReceiverReply(response, startTime);
   } catch (err) {

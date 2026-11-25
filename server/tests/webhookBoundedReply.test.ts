@@ -36,6 +36,9 @@ vi.mock('../lib/crypto', () => ({
 }));
 // Stands in for a public receiver host that passes the real check.
 vi.mock('../utils/urlSecurity', () => ({ validateURL: async () => ({ isValid: true }) }));
+vi.mock('../utils/ipSafety', () => ({
+  resolveSafeIps: async () => ({ safe: true, ips: [{ address: '127.0.0.1', family: 4 }] }),
+}));
 
 const { sendTestWebhook } = await import('../services/webhookService');
 
