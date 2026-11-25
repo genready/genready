@@ -93,6 +93,7 @@ import {
   createCustomerPortalSession,
   resolvePlanFromSubscriptions,
 } from '../services/polarService';
+import { storage } from '../storage';
 import express from 'express';
 import request from 'supertest';
 
@@ -180,6 +181,13 @@ describe('polarService', () => {
       expect(
         resolvePlanFromSubscriptions([{ productId: 'prod_agency_123', status: 'trialing' }]),
       ).toBe('agency');
+    });
+
+    // A failed charge while Polar retries keeps the plan, on every path.
+    it('keeps the plan of a past_due subscription', () => {
+      expect(
+        resolvePlanFromSubscriptions([{ productId: 'prod_pro_123', status: 'past_due' }]),
+      ).toBe('pro');
     });
 
     it('ignores subscriptions that are neither active nor trialing', () => {
@@ -371,43 +379,74 @@ describe('polar routes', () => {
       expect(mockUpdateUser).not.toHaveBeenCalled();
     });
 
-    it('still returns 500 when a handler fails, so Polar retries', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'subscription.created',
-        data: {
-          customer: { externalId: 'user-1' },
-          product: { id: 'prod_pro_123' },
-          status: 'active',
-        },
-      });
-      mockUpdateUser.mockRejectedValue(new Error('database unavailable'));
-
-      const res = await request(app)
+    // Every plan-changing event now asks Polar what the customer holds and
+    // stores that. Applying each event's own payload in arrival order let a
+    // late retry undo an upgrade, and let a refund of an old order downgrade
+    // a customer who still pays.
+    const holds = (...subs: Array<{ productId: string; status: string }>) =>
+      mockGetStateExternal.mockResolvedValue({ activeSubscriptions: subs });
+    const storedPlan = (plan: string | null) =>
+      vi
+        .mocked(storage.getUser)
+        .mockResolvedValue(plan === null ? undefined : ({ id: 'user-1', plan } as any));
+    const send = async (type: string, data: Record<string, unknown>) => {
+      mockValidateEvent.mockReturnValue({ type, data });
+      return request(app)
         .post('/api/polar/webhooks')
         .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'subscription.created' }));
+        .send(JSON.stringify({ type }));
+    };
+    const customer = { customer: { externalId: 'user-1' } };
+
+    it('still returns 500 when a handler fails, so Polar retries', async () => {
+      storedPlan('free');
+      holds({ productId: 'prod_pro_123', status: 'active' });
+      mockUpdateUser.mockRejectedValue(new Error('database unavailable'));
+
+      const res = await send('subscription.created', customer);
 
       expect(res.status).toBe(500);
     });
 
-    it('updates user plan on subscription.created with active status', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'subscription.created',
-        data: {
-          customer: { externalId: 'user-1' },
-          product: { id: 'prod_pro_123' },
-          status: 'active',
-        },
-      });
+    it('returns 500 and writes nothing when Polar is unreachable, so Polar retries', async () => {
+      storedPlan('pro');
+      mockGetStateExternal.mockRejectedValue(new Error('Polar API timeout'));
 
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'subscription.created' }));
+      const res = await send('subscription.revoked', customer);
+
+      expect(res.status).toBe(500);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    it('sets the plan Polar holds on subscription.created', async () => {
+      storedPlan('free');
+      holds({ productId: 'prod_pro_123', status: 'active' });
+
+      const res = await send('subscription.created', {
+        ...customer,
+        product: { id: 'prod_pro_123' },
+        status: 'active',
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.received).toBe(true);
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
+    });
+
+    // Polar retries failed deliveries, so an old "pro" update can arrive after
+    // the upgrade to agency. The payload is stale; Polar's state is not.
+    it('ignores a stale payload that arrives after an upgrade', async () => {
+      storedPlan('agency');
+      holds({ productId: 'prod_agency_123', status: 'active' });
+
+      const res = await send('subscription.updated', {
+        ...customer,
+        product: { id: 'prod_pro_123' },
+        status: 'active',
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
     });
 
     // In Polar, "canceled" means the cancellation was scheduled - the customer
@@ -416,17 +455,9 @@ describe('polar routes', () => {
     // customer off mid-period, contradicting the pricing FAQ ("you keep access
     // through the end of your paid period").
     it('does not downgrade on subscription.canceled (access runs to period end)', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'subscription.canceled',
-        data: {
-          customer: { externalId: 'user-2' },
-        },
-      });
+      storedPlan('pro');
 
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'subscription.canceled' }));
+      const res = await send('subscription.canceled', customer);
 
       expect(res.status).toBe(200);
       expect(mockUpdateUser).not.toHaveBeenCalled();
@@ -436,60 +467,101 @@ describe('polar routes', () => {
     // access on the first failed charge punishes a customer for an expired card
     // while the dunning window is still open.
     it('does not downgrade while a subscription is past_due', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'subscription.updated',
-        data: {
-          customer: { externalId: 'user-3' },
-          product: { id: 'prod_pro_123' },
-          status: 'past_due',
-        },
-      });
+      storedPlan('pro');
+      holds({ productId: 'prod_pro_123', status: 'past_due' });
 
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'subscription.updated' }));
+      const res = await send('subscription.updated', { ...customer, status: 'past_due' });
 
       expect(res.status).toBe(200);
       expect(mockUpdateUser).not.toHaveBeenCalled();
     });
 
     it('downgrades once dunning is exhausted (unpaid)', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'subscription.updated',
-        data: {
-          customer: { externalId: 'user-3' },
-          product: { id: 'prod_pro_123' },
-          status: 'unpaid',
-        },
-      });
+      storedPlan('pro');
+      holds({ productId: 'prod_pro_123', status: 'unpaid' });
 
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'subscription.updated' }));
+      const res = await send('subscription.updated', { ...customer, status: 'unpaid' });
 
       expect(res.status).toBe(200);
-      expect(mockUpdateUser).toHaveBeenCalledWith('user-3', { plan: 'free' });
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'free' });
     });
 
-    it('activates the plan on subscription.active', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'subscription.active',
-        data: {
-          customer: { externalId: 'user-4' },
-          product: { id: 'prod_agency_123' },
-          status: 'active',
-        },
-      });
+    it('downgrades to free on subscription.revoked', async () => {
+      storedPlan('pro');
+      holds();
 
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'subscription.active' }));
+      const res = await send('subscription.revoked', customer);
 
       expect(res.status).toBe(200);
-      expect(mockUpdateUser).toHaveBeenCalledWith('user-4', { plan: 'agency' });
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'free' });
+    });
+
+    it('activates the plan on order.paid', async () => {
+      storedPlan('free');
+      holds({ productId: 'prod_agency_123', status: 'active' });
+
+      const res = await send('order.paid', { ...customer, product: { id: 'prod_agency_123' } });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'agency' });
+    });
+
+    // A goodwill refund of last month's charge emptied that order
+    // (refundableAmount 0), and the old handler set the customer to free
+    // although their subscription still ran.
+    it('keeps the plan when a refunded order leaves the subscription active', async () => {
+      storedPlan('pro');
+      holds({ productId: 'prod_pro_123', status: 'active' });
+
+      const res = await send('order.refunded', { ...customer, refundableAmount: 0 });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    it('downgrades after a refund once the subscription is revoked in Polar', async () => {
+      storedPlan('pro');
+      holds();
+
+      const res = await send('order.refunded', { ...customer, refundableAmount: 0 });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'free' });
+    });
+
+    // Staff accounts are granted by hand and have no Polar subscription.
+    it('never touches an internal account', async () => {
+      storedPlan('internal');
+      holds();
+
+      const res = await send('subscription.revoked', customer);
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    it('alerts the operator when a paid plan belongs to a deleted account', async () => {
+      storedPlan(null);
+      holds({ productId: 'prod_pro_123', status: 'active' });
+
+      const res = await send('subscription.active', {
+        customer: { externalId: 'deleted-user' },
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'payment_for_missing_account',
+        expect.any(String),
+        expect.stringContaining('deleted-user'),
+      );
+    });
+
+    it('acknowledges an event without a customer id', async () => {
+      const res = await send('subscription.updated', { customer: {} });
+
+      expect(res.status).toBe(200);
+      expect(mockGetStateExternal).not.toHaveBeenCalled();
     });
 
     it('alerts the operator when a signature is rejected', async () => {
@@ -526,180 +598,6 @@ describe('polar routes', () => {
         expect.any(String),
         expect.any(String),
       );
-    });
-
-    // A full refund means the money went back, so the access it bought stops.
-    // refundableAmount is what could still be given back; zero means the order
-    // is exhausted.
-    it('downgrades when an order is fully refunded', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'order.refunded',
-        data: {
-          customer: { externalId: 'user-5' },
-          product: { id: 'prod_pro_123' },
-          totalAmount: 2900,
-          refundedAmount: 2900,
-          refundableAmount: 0,
-        },
-      });
-
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'order.refunded' }));
-
-      expect(res.status).toBe(200);
-      expect(mockUpdateUser).toHaveBeenCalledWith('user-5', { plan: 'free' });
-    });
-
-    // Partial refunds are goodwill credits and prorations. Revoking access on
-    // one would punish a customer who is still paying.
-    it('leaves the plan alone on a partial refund', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'order.refunded',
-        data: {
-          customer: { externalId: 'user-5' },
-          product: { id: 'prod_pro_123' },
-          totalAmount: 2900,
-          refundedAmount: 500,
-          refundableAmount: 2400,
-        },
-      });
-
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'order.refunded' }));
-
-      expect(res.status).toBe(200);
-      expect(mockUpdateUser).not.toHaveBeenCalled();
-    });
-
-    // The case the old `refundedAmount >= totalAmount` test got wrong. On a
-    // taxed order the refunded figure is net while the total includes tax, so
-    // a complete refund never reaches the total and read as partial - leaving
-    // a fully refunded customer on a paid plan. refundableAmount is net and
-    // accounts for prior refunds, so zero means exhausted regardless of tax.
-    it('downgrades on a complete refund of a taxed order', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'order.refunded',
-        data: {
-          customer: { externalId: 'user-6' },
-          product: { id: 'prod_pro_123' },
-          totalAmount: 3480, // 2900 net + 580 tax
-          refundedAmount: 2900, // net refunded - never reaches totalAmount
-          refundableAmount: 0, // nothing left to give back
-        },
-      });
-
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'order.refunded' }));
-
-      expect(res.status).toBe(200);
-      expect(mockUpdateUser).toHaveBeenCalledWith('user-6', { plan: 'free' });
-    });
-
-    // Failing safe: without the field the plan is left alone, because wrongly
-    // downgrading takes access from someone who may still be paying.
-    it('leaves the plan alone when refundableAmount is absent', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'order.refunded',
-        data: {
-          customer: { externalId: 'user-6' },
-          product: { id: 'prod_pro_123' },
-          totalAmount: 2900,
-          refundedAmount: 2900,
-        },
-      });
-
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'order.refunded' }));
-
-      expect(res.status).toBe(200);
-      expect(mockUpdateUser).not.toHaveBeenCalled();
-    });
-
-    it('downgrades to free on subscription.revoked', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'subscription.revoked',
-        data: {
-          customer: { externalId: 'user-2' },
-        },
-      });
-
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'subscription.revoked' }));
-
-      expect(res.status).toBe(200);
-      expect(mockUpdateUser).toHaveBeenCalledWith('user-2', { plan: 'free' });
-    });
-
-    it('alerts the operator when a subscription activates for a deleted account', async () => {
-      mockUpdateUser.mockResolvedValueOnce(undefined);
-      mockValidateEvent.mockReturnValue({
-        type: 'subscription.active',
-        data: {
-          customer: { externalId: 'deleted-user' },
-          product: { id: 'prod_pro_123' },
-          status: 'active',
-        },
-      });
-
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'subscription.active' }));
-
-      expect(res.status).toBe(200);
-      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
-        'payment_for_missing_account',
-        expect.any(String),
-        expect.stringContaining('deleted-user'),
-      );
-    });
-
-    it('alerts the operator when an order is paid for a deleted account', async () => {
-      mockUpdateUser.mockResolvedValueOnce(undefined);
-      mockValidateEvent.mockReturnValue({
-        type: 'order.paid',
-        data: { customer: { externalId: 'deleted-user' }, product: { id: 'prod_agency_123' } },
-      });
-
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'order.paid' }));
-
-      expect(res.status).toBe(200);
-      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
-        'payment_for_missing_account',
-        expect.any(String),
-        expect.stringContaining('deleted-user'),
-      );
-    });
-
-    it('activates plan on order.paid', async () => {
-      mockValidateEvent.mockReturnValue({
-        type: 'order.paid',
-        data: {
-          customer: { externalId: 'user-3' },
-          product: { id: 'prod_agency_123' },
-        },
-      });
-
-      const res = await request(app)
-        .post('/api/polar/webhooks')
-        .set('Content-Type', 'application/json')
-        .send(JSON.stringify({ type: 'order.paid' }));
-
-      expect(res.status).toBe(200);
-      expect(mockUpdateUser).toHaveBeenCalledWith('user-3', { plan: 'agency' });
     });
   });
 

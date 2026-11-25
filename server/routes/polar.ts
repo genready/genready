@@ -8,7 +8,6 @@ import { storage } from '../storage';
 import {
   createCheckoutSession,
   getProductIdForPlan,
-  getPlanForProductId,
   getCustomerByExternalId,
   createCustomerPortalSession,
   getCustomerState,
@@ -17,6 +16,7 @@ import {
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
 import { alertPolarIssue } from '../services/polarAlerts';
 import express from 'express';
+import type { PlanName } from '@shared/plans';
 
 const router = Router();
 
@@ -33,6 +33,40 @@ async function alertMissingAccount(externalId: string, what: string): Promise<vo
     'Polar charged a customer whose GenReady account no longer exists.',
     `Event: ${what}. Polar customer external ID: ${externalId}.`,
   );
+}
+
+/**
+ * The plan the customer holds in Polar now. A 404 is definitive: Polar has no
+ * customer, so no subscription. Any other error might be transient, and a
+ * guess could revoke a paying customer's access, so it is thrown.
+ */
+async function planInPolar(userId: string): Promise<PlanName> {
+  try {
+    const state = await getCustomerState(userId);
+    return resolvePlanFromSubscriptions(state.activeSubscriptions ?? []);
+  } catch (err: any) {
+    if (err?.statusCode === 404 || err?.status === 404) return 'free';
+    throw err;
+  }
+}
+
+/**
+ * Make the stored plan match Polar. Staff accounts ('internal') are granted
+ * by hand, have no subscription behind them, and are never changed.
+ */
+async function reconcilePlan(userId: string, what: string): Promise<void> {
+  const user = await storage.getUser(userId);
+  if (user?.plan === 'internal') return;
+
+  const plan = await planInPolar(userId);
+  if (!user) {
+    if (plan !== 'free') await alertMissingAccount(userId, `${what} (${plan})`);
+    return;
+  }
+  if (plan === user.plan) return;
+
+  await storage.updateUser(userId, { plan });
+  console.log(`[Polar] ${what}: user ${userId} ${user.plan} -> ${plan}`);
 }
 
 // ── POST /checkout — create a Polar checkout session ─────────
@@ -126,48 +160,28 @@ router.post(
       console.log(`[Polar] Webhook received: ${eventType}`);
 
       switch (eventType) {
+        // Each of these events asks Polar what the customer holds now and
+        // stores that (reconcilePlan). The event's own payload is not used:
+        // Polar retries deliveries, so payloads arrive late and out of order.
+        //
+        // - past_due keeps the plan (resolvePlanFromSubscriptions): a charge
+        //   failed and Polar still retries. Access stops at unpaid or revoked.
+        // - A refund changes nothing while the subscription runs. A goodwill
+        //   refund of an old order must not cut off a paying customer. To end
+        //   access after a refund, revoke the subscription in Polar.
         case 'subscription.created':
         case 'subscription.active':
-        case 'subscription.updated': {
-          const subscription = event.data;
-          const externalId = subscription.customer?.externalId;
+        case 'subscription.updated':
+        case 'subscription.uncanceled':
+        case 'subscription.revoked':
+        case 'order.paid':
+        case 'order.refunded': {
+          const externalId = event.data.customer?.externalId;
           if (!externalId) {
-            console.warn('[Polar] Subscription event missing customer externalId');
-            return res.status(200).json({ received: true });
+            console.warn(`[Polar] ${eventType} missing customer externalId`);
+            break;
           }
-
-          // Find the plan from the product ID
-          const productId = subscription.product?.id;
-          if (!productId) {
-            console.warn('[Polar] Subscription event missing product ID');
-            return res.status(200).json({ received: true });
-          }
-
-          const planName = getPlanForProductId(productId);
-          if (!planName) {
-            console.warn(`[Polar] Unknown product ID: ${productId}`);
-            return res.status(200).json({ received: true });
-          }
-
-          // Only activate if subscription is active.
-          //
-          // past_due is deliberately NOT a downgrade: it means a payment failed
-          // and Polar is still retrying. Cutting access off on the first failed
-          // charge punishes customers for an expired card mid-dunning. If the
-          // retries are exhausted the status becomes unpaid (or the
-          // subscription is revoked), and that is when access should stop.
-          const status = subscription.status;
-          if (status === 'active' || status === 'trialing') {
-            const updated = await storage.updateUser(externalId, { plan: planName });
-            if (!updated) {
-              await alertMissingAccount(externalId, `${eventType} (${status}, ${planName})`);
-              break;
-            }
-            console.log(`[Polar] Updated user ${externalId} to plan: ${planName}`);
-          } else if (status === 'canceled' || status === 'unpaid') {
-            await storage.updateUser(externalId, { plan: 'free' });
-            console.log(`[Polar] Downgraded user ${externalId} to free (status: ${status})`);
-          }
+          await reconcilePlan(externalId, eventType);
           break;
         }
 
@@ -180,69 +194,6 @@ router.post(
           console.log(
             `[Polar] Cancellation scheduled for user ${externalId ?? 'unknown'}; access continues until period end`,
           );
-          break;
-        }
-
-        case 'subscription.revoked': {
-          // Access has actually ended - the paid period elapsed after a
-          // cancellation, or the subscription was revoked outright.
-          const externalId = event.data.customer?.externalId;
-          if (externalId) {
-            await storage.updateUser(externalId, { plan: 'free' });
-            console.log(`[Polar] Subscription revoked for user ${externalId}, set to free`);
-          }
-          break;
-        }
-
-        case 'order.refunded': {
-          // A refund of the whole order means the customer got their money
-          // back, so the access it paid for should stop. Partial refunds
-          // (a goodwill credit, a proration) leave the subscription intact
-          // and must not revoke anything - those end via subscription.revoked
-          // if the operator actually cancels in Polar.
-          //
-          // refundableAmount is what could still be given back, net of tax and
-          // already accounting for previous refunds and any applied customer
-          // balance. Zero means the order is exhausted. That is a truer test
-          // than refundedAmount >= totalAmount, which compares a net figure
-          // against a tax-inclusive one and so reads a genuinely complete
-          // refund as partial whenever tax or account credit is involved.
-          //
-          // If the field is ever absent this evaluates false and the plan is
-          // left alone. That is the safe direction to fail: wrongly keeping a
-          // refunded customer on a paid plan costs money already returned,
-          // while wrongly downgrading takes access from someone still paying.
-          const order = event.data;
-          const externalId = order.customer?.externalId;
-          const fullyRefunded = order.refundableAmount === 0;
-
-          if (!externalId) {
-            console.warn('[Polar] Refund event missing customer externalId');
-          } else if (fullyRefunded) {
-            await storage.updateUser(externalId, { plan: 'free' });
-            console.log(`[Polar] Order fully refunded for user ${externalId}, set to free`);
-          } else {
-            console.log(`[Polar] Partial refund for user ${externalId}; leaving plan unchanged`);
-          }
-          break;
-        }
-
-        case 'order.paid': {
-          // Backup: also activate plan on successful order
-          const order = event.data;
-          const externalId = order.customer?.externalId;
-          const productId = order.product?.id;
-          if (externalId && productId) {
-            const planName = getPlanForProductId(productId);
-            if (planName) {
-              const updated = await storage.updateUser(externalId, { plan: planName });
-              if (!updated) {
-                await alertMissingAccount(externalId, `order.paid (${planName})`);
-                break;
-              }
-              console.log(`[Polar] Order paid: activated ${planName} for user ${externalId}`);
-            }
-          }
           break;
         }
 
@@ -287,21 +238,7 @@ router.post('/sync', authenticateToken as any, async (req: AuthenticatedRequest,
   }
 
   try {
-    let expectedPlan;
-    try {
-      const state = await getCustomerState(user.id);
-      expectedPlan = resolvePlanFromSubscriptions(state.activeSubscriptions ?? []);
-    } catch (err: any) {
-      if (err?.statusCode === 404 || err?.status === 404) {
-        // Definitive: Polar holds no customer for this user, so they hold no
-        // subscription. Any other error might be transient, and guessing on a
-        // transient error could revoke a paying customer's access - so those
-        // rethrow instead.
-        expectedPlan = 'free' as const;
-      } else {
-        throw err;
-      }
-    }
+    const expectedPlan = await planInPolar(user.id);
 
     if (expectedPlan === user.plan) {
       return res.json({ plan: user.plan, changed: false });
