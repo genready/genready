@@ -272,4 +272,13 @@ describe('JSON-LD in every allowed shape', () => {
     expect(s.type).toBe('Article');
     expect(s.errors.join(' ')).toMatch(/headline/);
   });
+
+  it('reads ["Organization", "LocalBusiness"] as the more specific LocalBusiness', async () => {
+    const s = await analyse({
+      '@context': 'https://schema.org',
+      '@type': ['Organization', 'LocalBusiness'],
+      name: 'TKX Media',
+    });
+    expect(s.type).toBe('LocalBusiness');
+  });
 });
