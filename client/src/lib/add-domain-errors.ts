@@ -7,9 +7,10 @@ export interface AddDomainErrorView {
 }
 
 /**
- * Turn the add-site and start-analysis error codes into something a person
- * can act on. The server answers with codes like `domain_limit_reached`, and
- * the dialog used to print them as they were.
+ * Turn the add-site error codes into something a person can act on. The
+ * server answers with codes like `domain_limit_reached`, and the dialog used
+ * to print them as they were. A start-analysis error comes after the site is
+ * added and the dialog has closed: describeSiteRunError words that one.
  */
 export function describeAddDomainError(
   message: string,
@@ -39,13 +40,6 @@ export function describeAddDomainError(
         upgrade: true,
       };
     }
-    case 'plan_does_not_include_site_analysis':
-      return { text: 'Full-site analysis is part of the Pro and Agency plans.', upgrade: true };
-    case 'weekly_cap_reached':
-      return {
-        text: 'The site was added. Your plan includes one analysis per site each week, so start it from the site page when the week is up.',
-        upgrade: false,
-      };
     case 'domain_already_added':
       return {
         text: 'This site is already in your sites. Open it from the Sites list.',

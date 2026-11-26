@@ -43,6 +43,10 @@
  *      altTextScore is a 0-3 scale, so the client's `< 7`/`< 8` gate
  *      (written as if the scale were 0-10) was firing far more often than
  *      the server's correct `< 2` gate intended.
+ *
+ * 2026-11-26: the four "client output" snapshots were byte-identical to the
+ * "server output" ones, so every change to the list needed eight approvals.
+ * The client half is now an equality check against the server output.
  */
 import { describe, it, expect } from 'vitest';
 import { generateFixChecklist } from '../services/fixChecklistService';
@@ -332,44 +336,25 @@ const partialContentScore = buildContentScore({}, undefined as unknown as number
 
 // ── Tests ────────────────────────────────────────────────────────────────
 
-describe('fix checklist drift characterization (pre-consolidation)', () => {
-  describe('fixture: healthy page', () => {
-    it('server output', () => {
-      expect(runServer(healthyReport, healthyContentScore, healthyCrawl)).toMatchSnapshot();
-    });
-    it('client output', () => {
-      expect(runClient(healthyReport, healthyContentScore, healthyCrawl)).toMatchSnapshot();
-    });
-  });
+// The server and the client now call the same code in shared/fixChecklist.ts,
+// so one snapshot per fixture is enough. The client check only proves that
+// the client path still gives the same items as the server path.
+const fixtures: [string, any, any, any][] = [
+  ['healthy page', healthyReport, healthyContentScore, healthyCrawl],
+  ['content-failing page', contentFailingReport, contentFailingScore, cleanCrawl],
+  ['crawlability-failing page', crawlabilityFailingReport, crawlabilityFailingScore, failingCrawl],
+  ['missing/partial data', partialReport, partialContentScore, null],
+];
 
-  describe('fixture: content-failing page', () => {
+describe('fix checklist golden output', () => {
+  describe.each(fixtures)('fixture: %s', (_name, report, contentScore, crawl) => {
     it('server output', () => {
-      expect(runServer(contentFailingReport, contentFailingScore, cleanCrawl)).toMatchSnapshot();
+      expect(runServer(report, contentScore, crawl)).toMatchSnapshot();
     });
-    it('client output', () => {
-      expect(runClient(contentFailingReport, contentFailingScore, cleanCrawl)).toMatchSnapshot();
-    });
-  });
-
-  describe('fixture: crawlability-failing page', () => {
-    it('server output', () => {
-      expect(
-        runServer(crawlabilityFailingReport, crawlabilityFailingScore, failingCrawl),
-      ).toMatchSnapshot();
-    });
-    it('client output', () => {
-      expect(
-        runClient(crawlabilityFailingReport, crawlabilityFailingScore, failingCrawl),
-      ).toMatchSnapshot();
-    });
-  });
-
-  describe('fixture: missing/partial data', () => {
-    it('server output', () => {
-      expect(runServer(partialReport, partialContentScore, null)).toMatchSnapshot();
-    });
-    it('client output', () => {
-      expect(runClient(partialReport, partialContentScore, null)).toMatchSnapshot();
+    it('client output equals server output', () => {
+      expect(runClient(report, contentScore, crawl)).toEqual(
+        runServer(report, contentScore, crawl),
+      );
     });
   });
 });

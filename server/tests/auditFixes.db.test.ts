@@ -48,7 +48,11 @@ describe.skipIf(!RUN)('audit fixes on a real database', { timeout: TIMEOUT_MS },
     await m.db.execute(
       sql`DELETE FROM anonymous_scans WHERE fingerprint_hash LIKE ${`audit-db-${run}-%`}`,
     );
-    // Domains, site analyses and usage rows cascade with the user.
+    // Reports of an anonymous session have no user to cascade with.
+    await m.db.execute(
+      sql`DELETE FROM analysis_reports WHERE session_id LIKE ${`audit-db-${run}-%`}`,
+    );
+    // Domains, site analyses, reports and usage rows cascade with the user.
     await m.db.execute(sql`DELETE FROM users WHERE email LIKE ${`audit-db-${run}-%`}`);
     await m.pool.end();
   }, TIMEOUT_MS);
@@ -88,6 +92,18 @@ describe.skipIf(!RUN)('audit fixes on a real database', { timeout: TIMEOUT_MS },
         INSERT INTO api_usage_log (user_id, api_key_id, endpoint, method, status_code, response_time_ms)
         VALUES (${userId}, ${apiKeyId}, '/analyze', 'POST', 200, 10)`);
     }
+  };
+
+  const report = async (owner: { userId?: string; sessionId?: string }) => {
+    const { rows } = await m.db.execute(m.sql`
+      INSERT INTO analysis_reports (url, user_id, session_id)
+      VALUES ('https://example.com/', ${owner.userId ?? null}, ${owner.sessionId ?? null})
+      RETURNING id`);
+    return (rows[0] as { id: string }).id;
+  };
+  const exists = async (id: string) => {
+    const { rows } = await m.db.execute(m.sql`SELECT 1 FROM analysis_reports WHERE id = ${id}`);
+    return rows.length === 1;
   };
 
   it('counts anonymous scans from RETURNING, one number per parallel request', async () => {
@@ -132,6 +148,46 @@ describe.skipIf(!RUN)('audit fixes on a real database', { timeout: TIMEOUT_MS },
 
     expect(last).toMatchObject({ reserved: true, usage: { used: 24, limit: 25 } });
     expect(next).toEqual({ reserved: false, logId: null, usage: { used: 25, limit: 25 } });
+  });
+
+  it('is over the API credit limit at the limit, not one credit later', async () => {
+    const userId = await user('limit');
+    const apiKeyId = await apiKey(userId);
+    // Free plan: 25 credits.
+    await usedCredits(userId, apiKeyId, 24);
+    expect(await m.usage.isApiCreditOverLimit('free', userId)).toEqual({
+      overLimit: false,
+      usage: { used: 24, limit: 25 },
+    });
+    await usedCredits(userId, apiKeyId, 1);
+    expect(await m.usage.isApiCreditOverLimit('free', userId)).toMatchObject({
+      overLimit: true,
+      usage: { used: 25, limit: 25 },
+    });
+  });
+
+  it('deletes a report only for the user who owns it', async () => {
+    const owner = await user('del-owner');
+    const other = await user('del-other');
+    const id = await report({ userId: owner });
+
+    expect(await m.storage.deleteReport(id, { userId: other })).toBe(false);
+    expect(await exists(id)).toBe(true);
+    expect(await m.storage.deleteReport(id, { userId: owner })).toBe(true);
+    expect(await exists(id)).toBe(false);
+  });
+
+  it('lets a session delete its report only while no account has claimed it', async () => {
+    const owner = await user('del-claimed');
+    const session = `audit-db-${run}-session`;
+    const claimed = await report({ userId: owner, sessionId: session });
+    const unclaimed = await report({ sessionId: session });
+
+    expect(await m.storage.deleteReport(claimed, { sessionId: session })).toBe(false);
+    expect(await exists(claimed)).toBe(true);
+    expect(await m.storage.deleteReport(unclaimed, { sessionId: `${session}-other` })).toBe(false);
+    expect(await m.storage.deleteReport(unclaimed, { sessionId: session })).toBe(true);
+    expect(await exists(unclaimed)).toBe(false);
   });
 
   it('matches weekly runs by hostname across archived rows, and only for this user', async () => {
