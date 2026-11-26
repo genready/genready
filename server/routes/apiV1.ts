@@ -36,7 +36,7 @@ import {
 import { getClientIp } from '../middleware/securityMiddleware';
 import { apiRateLimitPerMinute } from '../utils/apiRateTiers';
 import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
-import { calculateTotalAIReadinessScore } from '@shared/scoring';
+import { historyRetentionCutoff } from '@shared/plans';
 import { apiUsageLog } from '@shared/schemas/api';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, gte, lt, sql } from 'drizzle-orm';
@@ -294,6 +294,7 @@ router.post(
               apiScope: scope,
               source: 'api',
               apiKeyId: storedApiKeyId(req.apiKey),
+              apiUsageLogId: usageLimitCheck.logId,
             } as any,
           },
           { userId: req.user!.id, role: req.user!.role },
@@ -338,18 +339,6 @@ router.post(
             }
 
             if (currentReport.status === 'complete') {
-              // Backfill overall score if missing
-              if (!(currentReport.finalScores as any)?.overall) {
-                try {
-                  const overall = calculateTotalAIReadinessScore(currentReport);
-                  const updatedScores = { ...(currentReport.finalScores as any), overall };
-                  await storage.updateAnalysisReport(report.id, { finalScores: updatedScores });
-                  (currentReport.finalScores as any) = updatedScores;
-                } catch {
-                  /* non-critical */
-                }
-              }
-
               const transformed = transformReportForApi(currentReport, scope);
               const gated = gateApiReport(currentReport, transformed, effectivePlan);
               return apiResponse(res, 200, gated);
@@ -405,6 +394,16 @@ router.post(
     }
   },
 );
+
+/**
+ * A row-level security refusal (42501) reads as a missing report. It is logged
+ * too: the same code also means a broken database grant, which must be seen.
+ */
+function reportError(res: Response, error: any, action: string, message: string) {
+  console.error(`API v1 ${action} error:`, error);
+  if (error?.code === '42501') return apiError(res, 404, 'NOT_FOUND', 'Report not found');
+  return apiError(res, 500, 'INTERNAL_ERROR', message);
+}
 
 // ── GET /reports/:id/status ───────────────────────────────────────────────
 
@@ -499,16 +498,7 @@ router.get(
         ...(queue ? { queue } : {}),
       });
     } catch (error: any) {
-      // RLS violations or permission errors should return NOT_FOUND (not INTERNAL_ERROR)
-      if (
-        error?.code === '42501' ||
-        error?.message?.includes('permission') ||
-        error?.message?.includes('policy')
-      ) {
-        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
-      }
-      console.error('API v1 report status error:', error);
-      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch report status');
+      return reportError(res, error, 'report status', 'Failed to fetch report status');
     }
   },
 );
@@ -558,18 +548,6 @@ router.get(
         });
       }
 
-      // Backfill overall score if missing
-      if (!(report.finalScores as any)?.overall) {
-        try {
-          const overall = calculateTotalAIReadinessScore(report);
-          const updatedScores = { ...(report.finalScores as any), overall };
-          await storage.updateAnalysisReport(report.id, { finalScores: updatedScores });
-          (report.finalScores as any) = updatedScores;
-        } catch {
-          /* non-critical */
-        }
-      }
-
       const scope = (report.finalScores as any)?.apiScope || 'full';
       const transformed = transformReportForApi(report, scope);
       const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
@@ -582,16 +560,7 @@ router.get(
         scope === 'full' ? { ...withState, aiView: buildAiView(report, issuerUrl()) } : withState,
       );
     } catch (error: any) {
-      // RLS violations or permission errors should return NOT_FOUND (not INTERNAL_ERROR)
-      if (
-        error?.code === '42501' ||
-        error?.message?.includes('permission') ||
-        error?.message?.includes('policy')
-      ) {
-        return apiError(res, 404, 'NOT_FOUND', 'Report not found');
-      }
-      console.error('API v1 get report error:', error);
-      return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to fetch report');
+      return reportError(res, error, 'get report', 'Failed to fetch report');
     }
   },
 );
@@ -639,15 +608,7 @@ const cancelReportHandler = async (req: ApiKeyAuthenticatedRequest, res: Respons
       message: 'Analysis cancelled.',
     });
   } catch (error: any) {
-    if (
-      error?.code === '42501' ||
-      error?.message?.includes('permission') ||
-      error?.message?.includes('policy')
-    ) {
-      return apiError(res, 404, 'NOT_FOUND', 'Report not found');
-    }
-    console.error('API v1 cancel report error:', error);
-    return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to cancel report');
+    return reportError(res, error, 'cancel report', 'Failed to cancel report');
   }
 };
 
@@ -725,6 +686,9 @@ router.get(
               userId: req.user!.id,
               limit,
               offset,
+              createdAfter: historyRetentionCutoff(
+                resolveEffectivePlan((req.user as any)?.plan, req.user!.role),
+              ),
               ...filterParams,
               ...(binding.hostname ? { hostname: binding.hostname } : {}),
             });
@@ -890,6 +854,16 @@ router.post(
           'VALIDATION_ERROR',
           firstIssue?.message || 'Invalid request body',
           zodIssueDetails(parsed.error),
+        );
+      }
+
+      // A webhook belongs to one api_keys row, and an OAuth token is not one.
+      if (req.apiKey!.kind === 'oauth') {
+        return apiError(
+          res,
+          403,
+          'FORBIDDEN',
+          'Webhooks need an API key. Create one at https://genready.ai/api-keys.',
         );
       }
 

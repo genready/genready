@@ -159,6 +159,18 @@ export async function generateApiKey(
   };
 }
 
+/** Fire-and-forget lastUsedAt and lastIp update. */
+function touchKey(id: string, ip?: string): void {
+  db.update(apiKeys)
+    .set({
+      lastUsedAt: new Date(),
+      // 'unknown' is the hosted MCP server's loopback call; keep the real IP /mcp wrote.
+      ...(ip && ip !== 'unknown' ? { lastIp: ip } : {}),
+    })
+    .where(eq(apiKeys.id, id))
+    .catch((err) => console.error('Failed to update API key last used:', err));
+}
+
 /**
  * Validate an API key. Returns key info if valid, null otherwise.
  * Uses constant-time comparison for the hash lookup result.
@@ -173,14 +185,7 @@ export async function validateApiKey(key: string, ip?: string): Promise<Validate
   // --- Cache check ---
   const cached = apiKeyCache.get(keyHash);
   if (cached && Date.now() - cached.cachedAt < API_KEY_CACHE_TTL_MS) {
-    // Fire-and-forget lastUsedAt update (still useful for analytics)
-    db.update(apiKeys)
-      .set({
-        lastUsedAt: new Date(),
-        ...(ip ? { lastIp: ip } : {}),
-      })
-      .where(eq(apiKeys.id, cached.keyRecord.id))
-      .catch((err) => console.error('Failed to update API key last used:', err));
+    touchKey(cached.keyRecord.id, ip);
     return cached.keyRecord;
   }
 
@@ -210,14 +215,7 @@ export async function validateApiKey(key: string, ip?: string): Promise<Validate
     return null;
   }
 
-  // Update lastUsedAt and lastIp (fire-and-forget)
-  db.update(apiKeys)
-    .set({
-      lastUsedAt: new Date(),
-      ...(ip ? { lastIp: ip } : {}),
-    })
-    .where(eq(apiKeys.id, apiKey.id))
-    .catch((err) => console.error('Failed to update API key last used:', err));
+  touchKey(apiKey.id, ip);
 
   const validated: ValidatedApiKey = {
     id: apiKey.id,
@@ -350,10 +348,22 @@ export async function finishApiUsage(id: number, statusCode: number, responseTim
   await db
     .update(apiUsageLog)
     .set({ statusCode, responseTimeMs })
-    .where(eq(apiUsageLog.id, id))
+    // Still the reserved 202: a scan that failed first was refunded, keep that.
+    .where(and(eq(apiUsageLog.id, id), eq(apiUsageLog.statusCode, 202)))
     .catch((err) => {
       console.error('Failed to finish API usage row:', err);
     });
+}
+
+/**
+ * Give back the credit of an API scan that failed after it answered 202, so a
+ * failed scan is free in async mode as it is in sync mode (which answers 500).
+ */
+export async function refundApiCredit(id: number) {
+  await db
+    .update(apiUsageLog)
+    .set({ statusCode: 500 })
+    .where(and(eq(apiUsageLog.id, id), eq(apiUsageLog.statusCode, 202)));
 }
 
 /**

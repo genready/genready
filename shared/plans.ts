@@ -203,6 +203,16 @@ export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => n !== 'internal') as E
   'internal'
 >[];
 
+/**
+ * History-retention cutoff for a plan. Free retains 30 days; paid/internal
+ * plans have `historyDays === null` and get no cutoff (full history).
+ * Anonymous users resolve to the 'free' plan, so they inherit the 30-day window.
+ */
+export function historyRetentionCutoff(plan: string): Date | undefined {
+  const historyDays = getPlanLimits(plan).historyDays;
+  return historyDays !== null ? new Date(Date.now() - historyDays * 86400000) : undefined;
+}
+
 export function getPlanLimits(plan: string | undefined | null): PlanLimits {
   const key = (plan ?? 'free') as PlanName;
   const config = PLANS[key];

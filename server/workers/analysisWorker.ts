@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
+import { refundApiCredit } from '../services/apiKeyService';
 import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { db } from '../db';
@@ -138,6 +139,24 @@ export async function waitForJobCompletion(timeoutMs: number = 30000): Promise<v
   }
 }
 
+/** After a scan is marked failed: give back its API credit and tell webhook subscribers. */
+function reportFailed(
+  jobId: string,
+  url: string,
+  finalScores: Record<string, any> | null,
+  errorMessage: string,
+): void {
+  const logId = finalScores?.apiUsageLogId;
+  if (typeof logId === 'number') {
+    refundApiCredit(logId).catch((err) =>
+      workerLogger.error({ err, jobId }, 'API credit refund failed'),
+    );
+  }
+  notifyReportFailed(jobId, url, finalScores, errorMessage).catch((err) =>
+    workerLogger.error({ err, jobId }, 'Failure webhook notify failed'),
+  );
+}
+
 // ── Startup: clean up reports stuck in 'processing' state ───────────────────
 
 export async function cleanupStaleReports(): Promise<void> {
@@ -181,21 +200,19 @@ export async function cleanupStaleReports(): Promise<void> {
       );
     }
     for (const row of staleInLine) {
-      notifyReportFailed(row.id, row.url, row.finalScores as any, QUEUE_TIMEOUT_MESSAGE).catch(
-        () => {},
-      );
+      reportFailed(row.id, row.url, row.finalScores as any, QUEUE_TIMEOUT_MESSAGE);
     }
     workerLogger.info(
       { count: result.length },
       `Cleaned up ${result.length} stale analysis report(s) stuck in active states`,
     );
     for (const row of result) {
-      notifyReportFailed(
+      reportFailed(
         row.id,
         row.url,
         row.finalScores as any,
         'Analysis timed out or was interrupted',
-      ).catch(() => {});
+      );
     }
   } catch (error) {
     workerLogger.error({ err: (error as any)?.message }, 'Error cleaning up stale reports');
@@ -948,12 +965,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       workerLogger.info(`Analysis job ${jobId} failed: ${errorResult.errorMessage}`);
       // Blocked, missing and empty pages are the usual way a scan fails, so
       // this path must tell report.failed subscribers too, not only crashes.
-      notifyReportFailed(
-        jobId,
-        report.url,
-        (report.finalScores as any) ?? null,
-        fullErrorMessage,
-      ).catch((err) => workerLogger.error({ err, jobId }, 'Failure webhook notify failed'));
+      reportFailed(jobId, report.url, (report.finalScores as any) ?? null, fullErrorMessage);
       return;
     }
 
@@ -1533,11 +1545,6 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
     await storage.updateAnalysisReport(jobId, { status: 'failed', errorMessage });
 
-    notifyReportFailed(
-      jobId,
-      report?.url ?? '',
-      (report?.finalScores as any) ?? null,
-      errorMessage,
-    ).catch((err) => workerLogger.error({ err, jobId }, 'Failure webhook notify failed'));
+    reportFailed(jobId, report?.url ?? '', (report?.finalScores as any) ?? null, errorMessage);
   }
 }

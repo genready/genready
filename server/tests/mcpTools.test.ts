@@ -176,6 +176,29 @@ describe('GenReady MCP tools', () => {
       expect(textOf(result)).toContain('check_status');
     });
 
+    it('counts the time spent starting the scan against the wait budget', async () => {
+      const slowStart = vi.fn(async (method: string) => {
+        if (method === 'POST') {
+          await new Promise((r) => setTimeout(r, 40));
+          return queued;
+        }
+        return { data: { reportId: REPORT_ID, status: 'analyzing' } };
+      });
+      const client = await connect(slowStart as unknown as ApiRequest, {
+        budgetMs: 30,
+        pollIntervalMs: 5,
+        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      });
+
+      const result: any = await client.callTool({
+        name: 'analyze_website',
+        arguments: { url: 'https://example.com' },
+      });
+
+      expect(result.structuredContent.reportId).toBe(REPORT_ID);
+      expect(slowStart).toHaveBeenCalledTimes(1); // no poll once the budget is spent
+    });
+
     it('keeps the report ID when a status poll fails', async () => {
       const api = vi.fn(async (method: string) => {
         if (method === 'POST') return queued;

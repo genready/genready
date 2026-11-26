@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const SITE = '11111111-1111-4111-8111-111111111111';
 
 let inserted: Record<string, unknown> | null = null;
+const updates: Record<string, unknown>[] = [];
 const selectResults: unknown[][] = [];
 
 /** Chainable, awaitable at any point; resolves to the next queued select result. */
@@ -45,7 +46,10 @@ vi.mock('../db', () => ({
       },
     })),
     update: vi.fn(() => ({
-      set: () => ({ where: () => ({ catch: () => undefined, returning: async () => [] }) }),
+      set: (v: Record<string, unknown>) => {
+        updates.push(v);
+        return { where: () => ({ catch: () => undefined, returning: async () => [] }) };
+      },
     })),
   },
 }));
@@ -53,6 +57,25 @@ vi.mock('../db', () => ({
 beforeEach(() => {
   inserted = null;
   selectResults.length = 0;
+  updates.length = 0;
+});
+
+describe('validateApiKey', () => {
+  it("keeps the last real IP when the call comes over loopback ('unknown')", async () => {
+    const { createHash } = await import('crypto');
+    const { validateApiKey } = await import('../services/apiKeyService');
+    const key = 'gr_live_LoopbackIpTest000000000000000';
+    const keyHash = createHash('sha256').update(key).digest('hex');
+    selectResults.push([
+      { id: 'k1', userId: 'u1', keyHash, scopes: [], name: 'n', domainId: null, revokedAt: null },
+    ]);
+
+    expect(await validateApiKey(key, 'unknown')).not.toBeNull();
+    expect(await validateApiKey(key, '203.0.113.7')).not.toBeNull(); // cached path
+
+    expect(updates[0]).not.toHaveProperty('lastIp');
+    expect(updates[1]).toMatchObject({ lastIp: '203.0.113.7' });
+  });
 });
 
 describe('generateApiKey', () => {

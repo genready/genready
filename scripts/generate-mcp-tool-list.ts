@@ -10,6 +10,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import * as prettier from 'prettier';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -40,7 +41,13 @@ export function renderToolListFile(tools: unknown): string {
 
 async function main() {
   const tools = await hostedToolList();
-  writeFileSync(TOOL_LIST_FILE, renderToolListFile(tools));
+  // Formatted like the rest of the repo, so a run shows only real changes in the diff.
+  const options = await prettier.resolveConfig(TOOL_LIST_FILE);
+  const source = await prettier.format(renderToolListFile(tools), {
+    ...options,
+    filepath: TOOL_LIST_FILE,
+  });
+  writeFileSync(TOOL_LIST_FILE, source);
   console.log(`Wrote ${tools.length} tools to ${TOOL_LIST_FILE}`);
 }
 
