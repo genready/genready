@@ -231,11 +231,12 @@ describe('X-Robots-Tag scoping', () => {
     ).toBe(true);
   });
 
-  it('keeps an unscoped directive that follows a scoped one', () => {
+  it('reads the rules after a scope as scoped, as Google documents', () => {
+    // Google: "X-Robots-Tag: otherbot: noindex, nofollow" applies both rules to otherbot.
     const d = analyzeAiDirectives($$('<body></body>'), {
       'x-robots-tag': 'googlebot: nosnippet, noindex',
     });
-    expect(d.noindex).toBe(true);
+    expect(d.noindex).toBe(false);
   });
 
   it('reads noai and noimageai', () => {
@@ -320,5 +321,48 @@ describe('robots.txt is evaluated against the page being analysed', () => {
 
   it('defaults to the root when given an empty path', () => {
     expect(evaluateBlockedAiBots('User-agent: *\nDisallow: /\n', '').genericBlocked).toBe(true);
+  });
+});
+
+describe('isAccessibleForFree is a paywall only on content', () => {
+  const page = (node: object) =>
+    cheerio.load(
+      `<html><body><script type="application/ld+json">${JSON.stringify(node)}</script><p>${'word '.repeat(50)}</p></body></html>`,
+    );
+
+  it('does not read a ticketed Event as a paywalled page', () => {
+    const $ = page({
+      '@context': 'https://schema.org',
+      '@type': 'Event',
+      name: 'Conf',
+      isAccessibleForFree: false,
+    });
+    expect(detectPaywall($).detected).toBe(false);
+  });
+
+  it('still reads a paywalled Article as a paywall', () => {
+    const $ = page({
+      '@context': 'https://schema.org',
+      '@type': 'NewsArticle',
+      headline: 'H',
+      isAccessibleForFree: false,
+    });
+    expect(detectPaywall($).detected).toBe(true);
+  });
+});
+
+describe('a user-agent scope covers the rules after it', () => {
+  it('keeps "bingbot: noarchive, noindex" scoped to Bingbot', () => {
+    const $ = cheerio.load('<html></html>');
+    expect(analyzeAiDirectives($, { 'x-robots-tag': 'bingbot: noarchive, noindex' }).noindex).toBe(
+      false,
+    );
+  });
+
+  it('still applies a scope that names an AI crawler to every rule after it', () => {
+    const $ = cheerio.load('<html></html>');
+    expect(analyzeAiDirectives($, { 'x-robots-tag': 'GPTBot: noarchive, noindex' }).noindex).toBe(
+      true,
+    );
   });
 });

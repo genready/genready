@@ -14,16 +14,18 @@ export interface AiAccessMapInput {
   pages: Array<{ url: string; wafBlocked?: boolean }>;
 }
 
+/** Path and query: crawlers match robots.txt rules against both. */
 function pathOf(url: string): string {
   try {
-    return new URL(url).pathname || '/';
+    const u = new URL(url);
+    return (u.pathname || '/') + u.search;
   } catch {
     return '/';
   }
 }
 
 function sectionOf(path: string): string {
-  const seg = path.split('/').filter(Boolean)[0];
+  const seg = path.split('?')[0].split('/').filter(Boolean)[0];
   return seg ? `/${seg}` : '/';
 }
 

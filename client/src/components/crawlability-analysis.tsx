@@ -45,10 +45,6 @@ interface SitemapAnalysisResult extends AnalysisResult {
   isAccessibleAndValid: boolean;
 }
 
-interface SchemaAnalysisResult extends AnalysisResult {
-  detectedSchemas: { type: string; isValid: boolean }[];
-}
-
 interface WafAnalysis {
   status: 'Pass' | 'Warn' | 'Fail';
   message: string;
@@ -89,7 +85,6 @@ interface CrawlabilityReport {
   httpsAnalysis: AnalysisResult;
   robotsAnalysis: RobotsAnalysisResult;
   sitemapAnalysis: SitemapAnalysisResult;
-  schemaAnalysis: SchemaAnalysisResult;
   llmTxtAnalysis: LLMTxtAnalysisResult;
   wafAnalysis?: WafAnalysis;
   /** The site refused GenReadyBot and served a browser name. */
@@ -369,7 +364,13 @@ export function CrawlabilityAnalysis({
   const hasDirectives =
     report.aiDirectives &&
     (report.aiDirectives.noai || report.aiDirectives.noimageai || report.aiDirectives.noindex);
-  const directivesStatus: 'pass' | 'average' | 'fail' = hasDirectives ? 'average' : 'pass';
+  // noai and noindex cap the score at 30 on the server; noimageai alone does not.
+  const directivesStatus: 'pass' | 'average' | 'fail' =
+    report.aiDirectives?.noai || report.aiDirectives?.noindex
+      ? 'fail'
+      : hasDirectives
+        ? 'average'
+        : 'pass';
 
   // 7. HTML Size
   const htmlSizeStatus = report.htmlSizeAnalysis ? toBadge(report.htmlSizeAnalysis.status) : 'pass';

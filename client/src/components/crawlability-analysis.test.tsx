@@ -16,7 +16,6 @@ const REPORT = {
   httpsAnalysis: pass,
   robotsAnalysis: { ...pass, isAccessible: true, blockedGenerativeAgents: [], robotsUrl: '' },
   sitemapAnalysis: { ...pass, sitemapUrl: '/sitemap.xml', isAccessibleAndValid: true },
-  schemaAnalysis: { ...pass, detectedSchemas: [] },
   llmTxtAnalysis: { ...pass, isPresent: true, blocksLLMs: false },
   wafAnalysis: { status: 'Pass', message: '', blockedUserAgents: [], responseCode: 200 },
   ttfbMs: 120,
@@ -200,5 +199,15 @@ describe('AI Access Rules row: which part causes the status', () => {
     const html = render();
     expect(html).not.toContain('No llms.txt');
     expect(html).not.toContain('llms.txt has issues');
+  });
+});
+
+describe('Meta Tags Restrictions row', () => {
+  it('fails when noindex caps the score, as the server does', () => {
+    const data = {
+      ...REPORT,
+      aiDirectives: { noai: false, noimageai: false, noindex: true, raw: [] },
+    } as unknown as Props['data'];
+    expect(render({ data })).toContain('title="Fail"');
   });
 });

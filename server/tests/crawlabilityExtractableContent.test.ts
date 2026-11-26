@@ -29,7 +29,6 @@ const REPORT = {
     sitemapUrl: null,
     isAccessibleAndValid: false,
   },
-  schemaAnalysis: { status: 'Pass', message: '', recommendation: null, detectedSchemas: [] },
   wafAnalysis: { status: 'Pass', message: '', blockedUserAgents: [], responseCode: 200 },
   ttfbMs: 1200,
   aiDirectives: { noai: false, noimageai: false, noindex: false, raw: [] },

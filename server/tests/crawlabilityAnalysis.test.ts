@@ -32,18 +32,6 @@ vi.mock('../services/wafDetector', () => ({
   }),
 }));
 
-// Mock schemaService (imported dynamically in analyzeSchema)
-vi.mock('../services/schemaService', () => ({
-  analyzeSchemaMarkup: vi.fn().mockResolvedValue({
-    total_schemas_count: 0,
-    detailed_schemas: [],
-    schema_errors: [],
-    schema_warnings: [],
-    average_validation_score: 0,
-    validation_summary: 'No schemas found',
-  }),
-}));
-
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import {
@@ -500,6 +488,18 @@ describe('Sitemap Analysis', () => {
     // fast-xml-parser is lenient; truly broken XML may still parse.
     // The key thing is it doesn't crash.
     expect(report.sitemapAnalysis).toBeDefined();
+  });
+
+  it('fails when /sitemap.xml answers with an HTML page, as an SPA catch-all does', async () => {
+    setupDefaultMocks({
+      sitemapContent: {
+        content: '<!doctype html><html><body><div id="root"></div></body></html>',
+        status: 'success',
+      },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.sitemapAnalysis.status).toBe('Fail');
+    expect(report.sitemapAnalysis.isAccessibleAndValid).toBe(false);
   });
 
   it('should fail for empty sitemap content', async () => {

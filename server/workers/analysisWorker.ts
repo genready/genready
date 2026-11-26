@@ -12,7 +12,6 @@ import {
   QUEUE_TIMEOUT_MESSAGE,
 } from './analysis/queuePlace';
 import { performDeterministicAnalysis } from '../services/analysisService';
-import * as cheerio from 'cheerio';
 import { aiService } from '../services/ai';
 import { fetchWithTimeout, fetchWithTiming, UnsafeRedirectError } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
@@ -640,66 +639,10 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
               `[cache] Fresh agent readiness: ${freshAgentReadiness.detectedCount}/8 detected (+${freshAgentReadiness.bonusPoints})`,
             );
 
-            const { hostname: host, protocol } = new URL(report.url);
-            const { fetchRobotsTxt: fetchRobots, fetchSitemap: fetchSmap } =
-              await import('../utils/crawlFetchers');
-
-            const robotsFetch = await fetchRobots(host, report.url);
-            let freshRobotsTxtAnalysis;
-            if (robotsFetch.status !== 'success' || !robotsFetch.content) {
-              freshRobotsTxtAnalysis = {
-                accessible: false,
-                allows_crawling: false,
-                sitemap_references: [] as string[],
-              };
-            } else {
-              const sitemapRefs = robotsFetch.content.match(/Sitemap:\s*(.+)/gi) || [];
-              const hasRootDisallow = robotsFetch.content.split('\n').some((line: string) => {
-                const stripped = line.replace(/#.*$/, '').trim().toLowerCase();
-                return /^disallow\s*:\s*\/(\*)?$/.test(stripped);
-              });
-              freshRobotsTxtAnalysis = {
-                accessible: true,
-                allows_crawling: !hasRootDisallow,
-                sitemap_references: sitemapRefs.map((ref: string) =>
-                  ref.replace(/Sitemap:\s*/i, '').trim(),
-                ),
-              };
-            }
-
-            const sitemapUrl = `${protocol}//${new URL(report.url).host}/sitemap.xml`;
-            const smapFetch = await fetchSmap(host, sitemapUrl);
-            let freshSitemapAnalysis;
-            if (smapFetch.status === 'not_found') {
-              freshSitemapAnalysis = {
-                xml_sitemap_found: false,
-                sitemap_urls: [] as string[],
-                sitemap_errors: ['XML sitemap not found at standard location'],
-              };
-            } else if (smapFetch.status === 'error') {
-              freshSitemapAnalysis = {
-                xml_sitemap_found: false,
-                sitemap_urls: [] as string[],
-                sitemap_errors: ['Error accessing sitemap'],
-              };
-            } else {
-              const $sm = cheerio.load(smapFetch.content || '', { xmlMode: true });
-              const urls = $sm('url loc')
-                .map((_: any, el: any) => $sm(el).text())
-                .get();
-              freshSitemapAnalysis = {
-                xml_sitemap_found: true,
-                sitemap_urls: urls,
-                sitemap_errors: [] as string[],
-              };
-            }
-
             const patchedDeterministicData = {
               ...(clonedReport.deterministicData as any),
               crawlability_analysis: freshCrawlability,
               agent_readiness_analysis: freshAgentReadiness,
-              robots_txt_analysis: freshRobotsTxtAnalysis,
-              sitemap_analysis: freshSitemapAnalysis,
             };
 
             const reportForScoring = {

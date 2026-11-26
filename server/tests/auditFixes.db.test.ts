@@ -75,7 +75,6 @@ describe.skipIf(!RUN)('audit fixes on a real database', { timeout: TIMEOUT_MS },
     m.db.execute(m.sql`
       INSERT INTO site_analyses (user_id, domain_id, status, kind, completed_pages)
       VALUES (${userId}, ${domainId}, ${status}, ${kind}, ${completedPages})`);
-  // A key row, not null: the e2e database lacks migration 0024 (nullable api_key_id).
   const apiKey = async (userId: string) => {
     const { rows } = await m.db.execute(m.sql`
       INSERT INTO api_keys (user_id, key_hash, key_prefix, name)

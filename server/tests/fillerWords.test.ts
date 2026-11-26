@@ -94,3 +94,18 @@ The result is probably not the fastest possible implementation. It is, however, 
     expect(d.fluffScore).toBeLessThan(7);
   });
 });
+
+describe('the sentence view follows the same exceptions', () => {
+  const sentenceFillers = (text: string) =>
+    (analyzeDensity(text).examples?.weakSentences ?? []).flatMap((s) => s.fillerWords);
+
+  it('does not name "rather" in "rather than" as a word to remove', () => {
+    expect(
+      sentenceFillers('The team picked a plan rather than a vague idea for this.'),
+    ).not.toContain('rather');
+  });
+
+  it('still names "rather" when it hedges', () => {
+    expect(sentenceFillers('Acme is rather slow on product pages for buyers.')).toContain('rather');
+  });
+});

@@ -115,3 +115,13 @@ describe('computeAiAccessMap', () => {
     expect(result.firewallBlockedPages).toBe(0);
   });
 });
+
+describe('query strings', () => {
+  it('applies a rule on the query string, as crawlers do', () => {
+    const result = computeAiAccessMap({
+      robotsTxt: 'User-agent: *\nDisallow: /*?',
+      pages: [{ url: 'https://x.com/search?q=1' }, { url: 'https://x.com/about' }],
+    });
+    expect(result.totalBlockedPages).toBe(1);
+  });
+});

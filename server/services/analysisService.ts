@@ -16,20 +16,9 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
-import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { crawlerPageHeaders } from '../utils/crawlerIdentity';
 
 export interface DeterministicAnalysisResult {
-  robots_txt_analysis: {
-    accessible: boolean;
-    allows_crawling: boolean;
-    sitemap_references: string[];
-  };
-  sitemap_analysis: {
-    xml_sitemap_found: boolean;
-    sitemap_urls: string[];
-    sitemap_errors: string[];
-  };
   technical_trust_signals: {
     https_enabled: boolean;
     canonical_tag_present: boolean;
@@ -244,13 +233,10 @@ export async function performDeterministicAnalysis(
     };
 
     // Run all independent async operations in parallel for better performance
-    const [robotsAnalysis, sitemapAnalysis, crawlabilityAnalysis, agentReadinessAnalysis] =
-      await Promise.all([
-        analyzeRobotsTxt(url),
-        analyzeSitemap(url),
-        analyzeCrawlability(url, html, enrichedCrawlabilityExtra),
-        analyzeAgentReadiness(url, html),
-      ]);
+    const [crawlabilityAnalysis, agentReadinessAnalysis] = await Promise.all([
+      analyzeCrawlability(url, html, enrichedCrawlabilityExtra),
+      analyzeAgentReadiness(url, html),
+    ]);
 
     // Authority scores are disabled - return null values without API call
     // To re-enable: Set ENABLE_AUTHORITY_SCORES=true and add back to Promise.all above
@@ -261,8 +247,6 @@ export async function performDeterministicAnalysis(
     };
 
     return {
-      robots_txt_analysis: robotsAnalysis,
-      sitemap_analysis: sitemapAnalysis,
       technical_trust_signals: technicalSignals,
       readability_metrics: readabilityMetrics,
       structural_analysis: structuralAnalysis,
@@ -278,49 +262,6 @@ export async function performDeterministicAnalysis(
     console.error('Error in deterministic analysis:', error);
     throw error;
   }
-}
-
-async function analyzeRobotsTxt(url: string) {
-  const { hostname } = new URL(url);
-  const { content, status } = await fetchRobotsTxt(hostname, url);
-
-  if (status !== 'success' || !content) {
-    return { accessible: false, allows_crawling: false, sitemap_references: [] };
-  }
-
-  const sitemapReferences = content.match(/Sitemap:\s*(.+)/gi) || [];
-  return {
-    accessible: true,
-    allows_crawling: !hasRootDisallow(content),
-    sitemap_references: sitemapReferences.map((ref) => ref.replace(/Sitemap:\s*/i, '').trim()),
-  };
-}
-
-async function analyzeSitemap(url: string) {
-  const { hostname, protocol, host } = new URL(url);
-  const sitemapUrl = `${protocol}//${host}/sitemap.xml`;
-  const { content, status } = await fetchSitemap(hostname, sitemapUrl);
-
-  if (status === 'not_found') {
-    return {
-      xml_sitemap_found: false,
-      sitemap_urls: [],
-      sitemap_errors: ['XML sitemap not found at standard location'],
-    };
-  }
-  if (status === 'error') {
-    return {
-      xml_sitemap_found: false,
-      sitemap_urls: [],
-      sitemap_errors: ['Error accessing sitemap (cached)'],
-    };
-  }
-
-  const $ = cheerio.load(content || '', { xmlMode: true });
-  const urls = $('url loc')
-    .map((_, el) => $(el).text())
-    .get();
-  return { xml_sitemap_found: true, sitemap_urls: urls, sitemap_errors: [] };
 }
 
 // Content extraction functions have been moved to analysisWorker.ts
@@ -816,17 +757,6 @@ function estimatePassiveVoice(text: string): number {
   }
 
   return Math.min(100, (passiveMatchCount / clauses.length) * 100);
-}
-
-function hasRootDisallow(robotsContent: string): boolean {
-  const lines = robotsContent.split('\n');
-  for (const line of lines) {
-    const stripped = line.replace(/#.*$/, '').trim().toLowerCase();
-    if (/^disallow\s*:\s*\/(\*)?$/.test(stripped)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function checkHeadingHierarchy($: cheerio.CheerioAPI): boolean {

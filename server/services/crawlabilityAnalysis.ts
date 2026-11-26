@@ -1,4 +1,3 @@
-import robotsParser from 'robots-parser';
 import { XMLParser } from 'fast-xml-parser';
 import { extractableContentDeduction } from '@shared/extractableContent';
 import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
@@ -101,9 +100,6 @@ export interface CrawlabilityReport {
     sitemapUrl: string | null;
     isAccessibleAndValid: boolean;
   };
-  schemaAnalysis: AnalysisResult & {
-    detectedSchemas: { type: string; isValid: boolean; format?: string }[];
-  };
   // New Phase 1 fields
   wafAnalysis: WafDetectionResult;
   ttfbMs: number;
@@ -188,19 +184,17 @@ export async function analyzeCrawlability(
     const paywallDetection = detectPaywall($);
 
     // Run ALL independent async operations in parallel for better performance
-    const [robotsResult, llmTxtResult, schemaAnalysis, sitemapAnalysis, wafAnalysis] =
-      await Promise.all([
-        analyzeRobotsTxt(url),
-        analyzeLlmTxt(url),
-        analyzeSchema(htmlContent, targetUrl),
-        analyzeSitemap(url, undefined),
-        // The baseline length lets the probe tell a challenge page (which
-        // replaces the content) from the real page (which may merely embed a
-        // CAPTCHA widget or mention one).
-        detectWafBlocking(targetUrl, extraData?.normalStatusCode ?? 200, {
-          normalHtmlLength: htmlContent.length || undefined,
-        }),
-      ]);
+    const [robotsResult, llmTxtResult, sitemapAnalysis, wafAnalysis] = await Promise.all([
+      analyzeRobotsTxt(url),
+      analyzeLlmTxt(url),
+      analyzeSitemap(url, undefined),
+      // The baseline length lets the probe tell a challenge page (which
+      // replaces the content) from the real page (which may merely embed a
+      // CAPTCHA widget or mention one).
+      detectWafBlocking(targetUrl, extraData?.normalStatusCode ?? 200, {
+        normalHtmlLength: htmlContent.length || undefined,
+      }),
+    ]);
 
     // Extract robots analysis and content from combined result
     const robotsAnalysis = robotsResult.analysis;
@@ -209,8 +203,8 @@ export async function analyzeCrawlability(
     // If robots.txt had sitemap directive and initial sitemap analysis failed, retry with robots content
     let finalSitemapAnalysis = sitemapAnalysis;
     if (!sitemapAnalysis.isAccessibleAndValid && robotsContent) {
-      const sitemapMatch = robotsContent.match(/Sitemap:\s*(.+)/i);
-      if (sitemapMatch && sitemapMatch[1].trim() !== `${url.protocol}//${url.host}/sitemap.xml`) {
+      const declared = declaredSitemapUrl(robotsContent);
+      if (declared && declared !== `${url.protocol}//${url.host}/sitemap.xml`) {
         finalSitemapAnalysis = await analyzeSitemap(url, robotsContent);
       }
     }
@@ -236,7 +230,6 @@ export async function analyzeCrawlability(
       robotsAnalysis,
       llmTxtAnalysis,
       sitemapAnalysis: finalSitemapAnalysis,
-      schemaAnalysis,
       wafAnalysis,
       ttfbMs,
       aiDirectives,
@@ -307,10 +300,6 @@ export async function analyzeCrawlability(
         ...errorResult,
         sitemapUrl: null,
         isAccessibleAndValid: false,
-      },
-      schemaAnalysis: {
-        ...errorResult,
-        detectedSchemas: [],
       },
       wafAnalysis: defaultWaf,
       ttfbMs: 0,
@@ -693,7 +682,8 @@ async function analyzeRobotsTxt(
     // RFC 9309 evaluation against the page actually being analysed, not the
     // site root: an allowlist robots.txt blocks `/` while permitting the very
     // page in front of us, and a section-scoped Disallow does the reverse.
-    const analysedPath = domainUrl.pathname || '/';
+    // Crawlers match rules against the path and the query, so `Disallow: /*?` counts.
+    const analysedPath = (domainUrl.pathname || '/') + domainUrl.search;
     const { blockedAgents, genericBlocked } = evaluateBlockedAiBots(robotsContent, analysedPath);
     const atRoot = analysedPath === '/';
     // Only search and assistant bots decide the result: a page they cannot
@@ -820,45 +810,17 @@ async function analyzeSitemap(
   domainUrl: URL,
   robotsContent?: string,
 ): Promise<CrawlabilityReport['sitemapAnalysis']> {
-  const declared = declaredSitemapUrl(robotsContent) !== null;
-  return { ...(await analyzeSitemapAt(domainUrl, robotsContent, declared)), declared };
+  const declaredUrl = declaredSitemapUrl(robotsContent);
+  const declared = declaredUrl !== null;
+  const sitemapUrl = declaredUrl ?? `${domainUrl.protocol}//${domainUrl.host}/sitemap.xml`;
+  return { ...(await analyzeSitemapAt(domainUrl, sitemapUrl, declared)), declared };
 }
 
 async function analyzeSitemapAt(
   domainUrl: URL,
-  robotsContent: string | undefined,
+  sitemapUrl: string,
   declared: boolean,
 ): Promise<CrawlabilityReport['sitemapAnalysis']> {
-  let sitemapUrl: string | null = null;
-
-  // First, check the robotsContent for a Sitemap: directive
-  if (robotsContent) {
-    const lines = robotsContent.split('\n');
-    for (const line of lines) {
-      const trimmedLine = line.trim();
-      if (trimmedLine.toLowerCase().startsWith('sitemap:')) {
-        sitemapUrl = trimmedLine.substring(8).trim();
-        break;
-      }
-    }
-  }
-
-  // If not found in robots.txt, try the default location
-  if (!sitemapUrl) {
-    sitemapUrl = `${domainUrl.protocol}//${domainUrl.host}/sitemap.xml`;
-  }
-
-  if (!sitemapUrl) {
-    return {
-      status: 'Fail',
-      message: 'No sitemap.xml found or declared.',
-      recommendation:
-        'Create and submit a sitemap.xml file. It provides a roadmap of your site, helping AI agents discover all your important content efficiently.',
-      sitemapUrl: null,
-      isAccessibleAndValid: false,
-    };
-  }
-
   const hostname = domainUrl.hostname;
 
   try {
@@ -923,8 +885,19 @@ async function analyzeSitemapAt(
 
     // Try to parse the content as XML
     try {
-      const parser = new XMLParser();
-      parser.parse(sitemapContent);
+      const doc = new XMLParser().parse(sitemapContent);
+      // The parser does not validate: an SPA's HTML shell, served with 200 for
+      // every path, parses too. Only these two roots are a sitemap.
+      if (!doc?.urlset && !doc?.sitemapindex) {
+        return {
+          status: 'Fail',
+          message: `${sitemapUrl} answers with something that is not a sitemap (no <urlset> or <sitemapindex>).`,
+          recommendation:
+            'Serve a sitemap XML file at this URL. On a single-page app, make sure the server does not answer /sitemap.xml with the app page.',
+          sitemapUrl,
+          isAccessibleAndValid: false,
+        };
+      }
 
       return {
         status: 'Pass',
@@ -953,524 +926,6 @@ async function analyzeSitemapAt(
       isAccessibleAndValid: false,
     };
   }
-}
-
-// Helper function to generate specific, actionable schema recommendations
-function generateSchemaRecommendation(schemaAnalysis: any, url: string): string {
-  const recommendations: string[] = [];
-
-  // No schema detected - provide specific implementation examples
-  if (schemaAnalysis.total_schemas_count === 0) {
-    // Determine page type from URL patterns
-    const isHomePage = url === '/' || url === '' || url.endsWith('/index.html');
-    const isBlogPost =
-      url.includes('/blog/') || url.includes('/article/') || url.includes('/post/');
-    const isProduct = url.includes('/product/') || url.includes('/shop/') || url.includes('/item/');
-    const isFAQ = url.includes('/faq') || url.includes('/help') || url.includes('/support');
-
-    if (isHomePage) {
-      recommendations.push(
-        '🏠 **Homepage Schema Implementation:**\n' +
-          'Add this JSON-LD script before </head>:\n' +
-          '```json\n' +
-          '<script type="application/ld+json">\n' +
-          '{\n' +
-          '  "@context": "https://schema.org",\n' +
-          '  "@type": "WebSite",\n' +
-          '  "name": "Your Site Name",\n' +
-          '  "url": "https://yoursite.com",\n' +
-          '  "description": "Brief site description",\n' +
-          '  "potentialAction": {\n' +
-          '    "@type": "SearchAction",\n' +
-          '    "target": "https://yoursite.com/search?q={search_term_string}",\n' +
-          '    "query-input": "required name=search_term_string"\n' +
-          '  }\n' +
-          '}\n' +
-          '</script>\n' +
-          '```',
-      );
-    } else if (isBlogPost) {
-      recommendations.push(
-        '📝 **Article Schema Implementation:**\n' +
-          'Add this JSON-LD for blog posts:\n' +
-          '```json\n' +
-          '<script type="application/ld+json">\n' +
-          '{\n' +
-          '  "@context": "https://schema.org",\n' +
-          '  "@type": "Article",\n' +
-          '  "headline": "Your Article Title",\n' +
-          '  "author": {\n' +
-          '    "@type": "Person",\n' +
-          '    "name": "Author Name"\n' +
-          '  },\n' +
-          '  "datePublished": "2024-01-01",\n' +
-          '  "dateModified": "2024-01-02",\n' +
-          '  "description": "Article summary",\n' +
-          '  "image": "https://yoursite.com/image.jpg"\n' +
-          '}\n' +
-          '</script>\n' +
-          '```',
-      );
-    } else if (isProduct) {
-      recommendations.push(
-        '🛍️ **Product Schema Implementation:**\n' +
-          'Add this JSON-LD for product pages:\n' +
-          '```json\n' +
-          '<script type="application/ld+json">\n' +
-          '{\n' +
-          '  "@context": "https://schema.org",\n' +
-          '  "@type": "Product",\n' +
-          '  "name": "Product Name",\n' +
-          '  "description": "Product description",\n' +
-          '  "image": "https://yoursite.com/product-image.jpg",\n' +
-          '  "offers": {\n' +
-          '    "@type": "Offer",\n' +
-          '    "price": "99.99",\n' +
-          '    "priceCurrency": "USD",\n' +
-          '    "availability": "https://schema.org/InStock"\n' +
-          '  }\n' +
-          '}\n' +
-          '</script>\n' +
-          '```',
-      );
-    } else {
-      recommendations.push(
-        '📄 **General Page Schema Implementation:**\n' +
-          'Add this basic WebPage schema:\n' +
-          '```json\n' +
-          '<script type="application/ld+json">\n' +
-          '{\n' +
-          '  "@context": "https://schema.org",\n' +
-          '  "@type": "WebPage",\n' +
-          '  "name": "Page Title",\n' +
-          '  "description": "Page description",\n' +
-          '  "url": "' +
-          url +
-          '"\n' +
-          '}\n' +
-          '</script>\n' +
-          '```',
-      );
-    }
-
-    recommendations.push(
-      '\n**Quick Implementation Steps:**\n' +
-        '1. Copy the relevant schema above\n' +
-        '2. Replace placeholder values with your actual content\n' +
-        '3. Add the script tag in your HTML <head> section\n' +
-        '4. Validate using: https://validator.schema.org/',
-    );
-
-    return recommendations.join('\n');
-  }
-
-  // Schema has errors - provide specific fixes
-  if (schemaAnalysis.schema_errors.length > 0) {
-    recommendations.push('🔴 **Critical Issues to Fix:**\n');
-
-    // Group errors by type for better organization
-    const errorGroups: { [key: string]: string[] } = {};
-    schemaAnalysis.schema_errors.forEach((error: string) => {
-      if (error.includes('JSON')) {
-        if (!errorGroups['JSON Syntax']) errorGroups['JSON Syntax'] = [];
-        errorGroups['JSON Syntax'].push(error);
-      } else if (error.includes('required') || error.includes('missing')) {
-        if (!errorGroups['Missing Properties']) errorGroups['Missing Properties'] = [];
-        errorGroups['Missing Properties'].push(error);
-      } else if (error.includes('invalid') || error.includes('Invalid')) {
-        if (!errorGroups['Invalid Values']) errorGroups['Invalid Values'] = [];
-        errorGroups['Invalid Values'].push(error);
-      } else {
-        if (!errorGroups['Other Issues']) errorGroups['Other Issues'] = [];
-        errorGroups['Other Issues'].push(error);
-      }
-    });
-
-    // Provide specific fixes for each error group
-    Object.entries(errorGroups).forEach(([group, errors]) => {
-      recommendations.push(`\n**${group}:**`);
-      errors.forEach((error, index) => {
-        recommendations.push(`${index + 1}. ${error}`);
-
-        // Add specific fix suggestions based on error type
-        if (error.includes('JSON')) {
-          recommendations.push('   → Fix: Validate JSON syntax at jsonlint.com');
-        } else if (error.includes('datePublished')) {
-          recommendations.push('   → Fix: Use ISO 8601 format: "2024-01-01T10:00:00Z"');
-        } else if (error.includes('image')) {
-          recommendations.push(
-            '   → Fix: Add absolute URL for image: "https://yoursite.com/image.jpg"',
-          );
-        } else if (error.includes('@context')) {
-          recommendations.push('   → Fix: Add "@context": "https://schema.org" at the beginning');
-        }
-      });
-    });
-
-    // Add specific missing properties for detected schemas
-    if (schemaAnalysis.detailed_schemas.length > 0) {
-      const schemasWithMissing = schemaAnalysis.detailed_schemas.filter(
-        (s: any) => s.requiredPropertiesMissing && s.requiredPropertiesMissing.length > 0,
-      );
-
-      if (schemasWithMissing.length > 0) {
-        recommendations.push('\n**Required Properties to Add:**');
-        schemasWithMissing.forEach((schema: any) => {
-          recommendations.push(`\nFor ${schema.type} schema, add these properties:`);
-          schema.requiredPropertiesMissing.forEach((prop: string) => {
-            recommendations.push(`• "${prop}": "${getPropertyExample(schema.type, prop)}"`);
-          });
-        });
-      }
-    }
-
-    recommendations.push(
-      '\n**Validation Tools:**\n' +
-        '• Google Rich Results Test: https://search.google.com/test/rich-results\n' +
-        '• Schema.org Validator: https://validator.schema.org/',
-    );
-
-    return recommendations.join('\n');
-  }
-
-  // Schema has warnings or low score - provide improvement suggestions
-  if (schemaAnalysis.schema_warnings.length > 0 || schemaAnalysis.average_validation_score < 80) {
-    recommendations.push('⚠️ **Improvements to Boost AI Understanding:**\n');
-
-    // List specific warnings
-    if (schemaAnalysis.schema_warnings.length > 0) {
-      recommendations.push('**Current Issues:**');
-      schemaAnalysis.schema_warnings.forEach((warning: string, index: number) => {
-        recommendations.push(`${index + 1}. ${warning}`);
-      });
-    }
-
-    // Provide schema-specific enhancements
-    schemaAnalysis.detailed_schemas.forEach((schema: any) => {
-      if (schema.validationScore < 80) {
-        recommendations.push(
-          `\n**Enhance your ${schema.type} schema (Current score: ${schema.validationScore}/100):**`,
-        );
-
-        // Suggest additional properties based on schema type
-        const enhancements = getSchemaEnhancements(schema.type, schema.properties);
-        if (enhancements.length > 0) {
-          recommendations.push('Add these recommended properties:');
-          enhancements.forEach((enhancement: string) => {
-            recommendations.push(`• ${enhancement}`);
-          });
-        }
-      }
-    });
-
-    recommendations.push(
-      '\n**Best Practices:**\n' +
-        '• Include high-resolution images (1200x630px minimum)\n' +
-        '• Add breadcrumb navigation schema\n' +
-        '• Link related entities with @id references\n' +
-        "• Use Schema.org's latest vocabulary updates\n" +
-        '• Monitor performance in Google Search Console',
-    );
-
-    return recommendations.join('\n');
-  }
-
-  // Schema is good - provide optimization tips
-  return (
-    '✅ **Your schema is well-implemented!**\n\n' +
-    '**Next-level optimizations:**\n' +
-    '• Consider adding Review or AggregateRating schemas if applicable\n' +
-    '• Implement FAQ schema for common questions\n' +
-    '• Add Organization schema with social profiles\n' +
-    "• Use Schema.org's latest vocabulary updates\n" +
-    '• Monitor performance in Google Search Console'
-  );
-}
-
-// Helper function to get property examples
-function getPropertyExample(schemaType: string, property: string): string {
-  const examples: { [key: string]: { [key: string]: string } } = {
-    Article: {
-      headline: 'Your Article Title Here',
-      author: '{"@type": "Person", "name": "Author Name"}',
-      datePublished: '2024-01-01T10:00:00Z',
-      dateModified: '2024-01-02T15:30:00Z',
-      image: 'https://yoursite.com/article-image.jpg',
-      publisher: '{"@type": "Organization", "name": "Your Site Name"}',
-    },
-    Product: {
-      name: 'Product Name',
-      description: 'Detailed product description',
-      image: 'https://yoursite.com/product-image.jpg',
-      price: '99.99',
-      priceCurrency: 'USD',
-      availability: 'https://schema.org/InStock',
-    },
-    WebPage: {
-      name: 'Page Title',
-      description: 'Page description for search engines',
-      url: 'https://yoursite.com/page-url',
-    },
-  };
-
-  return examples[schemaType]?.[property] || 'Your value here';
-}
-
-// Helper function to get schema enhancement suggestions
-function getSchemaEnhancements(schemaType: string, currentProperties: string[]): string[] {
-  const recommendations: { [key: string]: string[] } = {
-    Article: [
-      'wordCount: Number of words in the article',
-      'articleBody: Full text content',
-      'keywords: Relevant keywords as comma-separated list',
-      'articleSection: Category or section name',
-      'thumbnailUrl: Smaller image for previews',
-    ],
-    Product: [
-      'brand: {"@type": "Brand", "name": "Brand Name"}',
-      'sku: Product SKU or ID',
-      'aggregateRating: Customer ratings if available',
-      'review: Individual customer reviews',
-      'category: Product category',
-      'manufacturer: Manufacturer details',
-    ],
-    WebPage: [
-      'breadcrumb: Navigation path to this page',
-      'mainEntity: Primary content of the page',
-      'speakable: Key sections for voice assistants',
-      'primaryImageOfPage: Main image URL',
-      'lastReviewed: Date of last content review',
-    ],
-    Organization: [
-      'logo: Company logo URL',
-      'sameAs: Social media profile URLs',
-      'contactPoint: Customer service details',
-      'address: Physical address',
-      'founder: Founder information',
-    ],
-  };
-
-  const suggested = recommendations[schemaType] || [];
-  return suggested.filter((rec) => {
-    const propName = rec.split(':')[0];
-    return !currentProperties.includes(propName);
-  });
-}
-
-// D. Schema Markup Analysis
-async function analyzeSchema(
-  htmlContent: string,
-  url: string = '',
-): Promise<CrawlabilityReport['schemaAnalysis']> {
-  if (!htmlContent) {
-    return {
-      status: 'Fail',
-      message: 'No HTML content available for schema analysis.',
-      recommendation: 'Ensure the website is accessible for content analysis.',
-      detectedSchemas: [],
-    };
-  }
-
-  try {
-    // Use the enhanced schema service for comprehensive validation
-    const { analyzeSchemaMarkup } = await import('./schemaService');
-    const schemaAnalysis = await analyzeSchemaMarkup(url, htmlContent);
-
-    const detectedSchemas = schemaAnalysis.detailed_schemas.map((schema) => ({
-      type: schema.type,
-      isValid: schema.valid,
-      format: schema.format || 'json-ld', // Default to json-ld if format is not specified by the service
-    }));
-
-    const hasErrors = schemaAnalysis.schema_errors.length > 0;
-    const hasWarnings = schemaAnalysis.schema_warnings.length > 0;
-
-    // Generate specific, actionable recommendations
-    const recommendation = generateSchemaRecommendation(schemaAnalysis, url);
-
-    if (schemaAnalysis.total_schemas_count === 0) {
-      return {
-        status: 'Fail',
-        message: 'No structured data (Schema.org markup) was detected.',
-        recommendation,
-        detectedSchemas: [],
-      };
-    }
-
-    if (hasErrors) {
-      return {
-        status: 'Fail',
-        message: `Schema markup contains validation errors. ${schemaAnalysis.validation_summary}`,
-        recommendation,
-        detectedSchemas,
-      };
-    }
-
-    if (hasWarnings || schemaAnalysis.average_validation_score < 80) {
-      return {
-        status: 'Warn',
-        message: `Schema markup present but could be improved. ${schemaAnalysis.validation_summary}`,
-        recommendation,
-        detectedSchemas,
-      };
-    }
-
-    return {
-      status: 'Pass',
-      message: `Excellent schema implementation. ${schemaAnalysis.validation_summary}`,
-      recommendation,
-      detectedSchemas,
-    };
-  } catch (error) {
-    console.error('Enhanced schema analysis failed, falling back to basic analysis:', error);
-    // Fallback to original basic analysis
-    return analyzeSchemaBasic(htmlContent);
-  }
-}
-
-function analyzeSchemaBasic(htmlContent: string): CrawlabilityReport['schemaAnalysis'] {
-  const $ = cheerio.load(htmlContent);
-  const detectedSchemas: { type: string; isValid: boolean; format?: string }[] = [];
-  let hasInvalidSchema = false;
-
-  // 1. JSON-LD Schema (most common and recommended)
-  const jsonLdScripts = $('script[type="application/ld+json"]');
-  jsonLdScripts.each((_, element) => {
-    const scriptContent = $(element).html();
-    if (!scriptContent) return;
-
-    try {
-      const schemaData = JSON.parse(scriptContent);
-      const schemaTypes = extractSchemaTypes(schemaData);
-
-      schemaTypes.forEach((type) => {
-        detectedSchemas.push({
-          type: type,
-          isValid: true,
-          format: 'json-ld',
-        });
-      });
-    } catch (error) {
-      detectedSchemas.push({
-        type: 'Invalid JSON-LD',
-        isValid: false,
-        format: 'json-ld',
-      });
-      hasInvalidSchema = true;
-    }
-  });
-
-  // 2. Microdata Schema (itemtype attribute)
-  const microdataElements = $('[itemtype]');
-  microdataElements.each((_, element) => {
-    const itemtype = $(element).attr('itemtype');
-    if (itemtype) {
-      const schemaType = extractSchemaTypeFromUrl(itemtype);
-      if (schemaType && !detectedSchemas.some((s) => s.type === schemaType)) {
-        detectedSchemas.push({
-          type: schemaType,
-          isValid: true,
-          format: 'microdata',
-        });
-      }
-    }
-  });
-
-  // 3. RDFa Schema (typeof attribute)
-  const rdfaElements = $('[typeof]');
-  rdfaElements.each((_, element) => {
-    const typeofValue = $(element).attr('typeof');
-    if (typeofValue) {
-      // Handle both full URLs and short forms
-      const schemaType = typeofValue.includes('://')
-        ? extractSchemaTypeFromUrl(typeofValue)
-        : typeofValue;
-      if (schemaType && !detectedSchemas.some((s) => s.type === schemaType)) {
-        detectedSchemas.push({
-          type: schemaType,
-          isValid: true,
-          format: 'rdfa',
-        });
-      }
-    }
-  });
-
-  // If no schemas found
-  if (detectedSchemas.length === 0) {
-    return {
-      status: 'Fail',
-      message: 'No structured data (Schema.org markup) was detected.',
-      recommendation:
-        'Implement Schema markup to describe your content to AI. For a general page, start with "WebPage" schema. For specific content, use "Article", "FAQPage", or "Product" schema.',
-      detectedSchemas: [],
-    };
-  }
-
-  // Check if there are invalid schemas
-  if (hasInvalidSchema) {
-    return {
-      status: 'Warn',
-      message: 'Structured data is present but contains errors.',
-      recommendation:
-        "One or more of your schema blocks is not valid JSON. Use Google's Rich Results Test to debug the specific syntax errors.",
-      detectedSchemas,
-    };
-  }
-
-  // Success case
-  const schemaTypesList = detectedSchemas.map((s) => s.type).join(', ');
-  return {
-    status: 'Pass',
-    message: `Valid structured data detected: ${schemaTypesList}`,
-    recommendation: null,
-    detectedSchemas,
-  };
-}
-
-// Helper function to extract schema types from JSON-LD data
-function extractSchemaTypes(schemaData: any): string[] {
-  const types: string[] = [];
-
-  if (!schemaData) return types;
-
-  // Handle single object
-  if (schemaData['@type']) {
-    const typeValue = schemaData['@type'];
-    if (Array.isArray(typeValue)) {
-      types.push(...typeValue);
-    } else {
-      types.push(typeValue);
-    }
-  }
-
-  // Handle array of objects
-  if (Array.isArray(schemaData)) {
-    schemaData.forEach((item) => {
-      types.push(...extractSchemaTypes(item));
-    });
-  }
-
-  // Handle @graph structure (used by some frameworks like Yoast)
-  if (schemaData['@graph'] && Array.isArray(schemaData['@graph'])) {
-    schemaData['@graph'].forEach((item: any) => {
-      types.push(...extractSchemaTypes(item));
-    });
-  }
-
-  // Recursively check nested objects for additional schema types
-  Object.values(schemaData).forEach((value) => {
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-      types.push(...extractSchemaTypes(value));
-    }
-  });
-
-  return Array.from(new Set(types)); // Remove duplicates
-}
-
-// Helper function to extract schema type from schema.org URLs
-function extractSchemaTypeFromUrl(url: string): string | null {
-  const match = url.match(/schema\.org\/(.+)$/);
-  return match ? match[1] : null;
 }
 
 // ── New signal analysis functions ─────────────────────────────────────────────
@@ -1502,32 +957,26 @@ function scopeAppliesToAi(ua: string): boolean {
   return AI_UA_TOKENS.has(ua.trim().toLowerCase());
 }
 
-/** Read one comma-separated directive list, honouring any `ua:` scope. */
+/**
+ * Read one comma-separated directive list. A `ua:` scope covers every rule
+ * after it, as Google reads `bingbot: noarchive, noindex`.
+ * shortcut: Headers.get joins repeated X-Robots-Tag headers with commas, so an
+ * unscoped header after a scoped one reads as scoped; split the raw headers if
+ * that case shows up.
+ */
 function applyDirectiveList(value: string, apply: (directive: string) => void): void {
+  let scope: string | null = null;
   for (const part of value.split(',')) {
-    const token = part.trim();
-    if (!token) continue;
-
+    let token = part.trim();
     const colon = token.indexOf(':');
     if (colon > 0) {
       const prefix = token.slice(0, colon).trim().toLowerCase();
-      if (!VALUED_DIRECTIVES.has(prefix)) {
-        // A user-agent scope. Only apply it when it names an AI crawler.
-        if (scopeAppliesToAi(prefix))
-          apply(
-            token
-              .slice(colon + 1)
-              .trim()
-              .toLowerCase(),
-          );
-        continue;
-      }
-      // A valued directive such as `max-snippet:-1` — not a scope, and not
-      // one of the directives we act on.
-      continue;
+      // A valued directive such as `max-snippet:-1`: not a scope, and not acted on.
+      if (VALUED_DIRECTIVES.has(prefix)) continue;
+      scope = prefix;
+      token = token.slice(colon + 1).trim();
     }
-
-    apply(token.toLowerCase());
+    if (token && (scope === null || scopeAppliesToAi(scope))) apply(token.toLowerCase());
   }
 }
 
@@ -1650,6 +1099,14 @@ const TRUNCATION_PATTERNS = [
   'rest of this article',
 ];
 
+/**
+ * Types Google reads paywall markup on (its paywalled-content guide), with
+ * their subtypes. On an Event or a Place, `isAccessibleForFree: false` means
+ * a ticket costs money, not that the page is gated.
+ */
+const PAYWALLABLE_TYPE =
+  /(Article|Page|Posting|^CreativeWork|^Blog|^Comment|^Course|^HowTo|^Message|^Review)$/;
+
 /** Walk any JSON-LD shape looking for an explicit access declaration. */
 function findsAccessDeclaration(node: unknown, seen = new Set<unknown>()): boolean | null {
   if (!node || typeof node !== 'object' || seen.has(node)) return null;
@@ -1662,10 +1119,14 @@ function findsAccessDeclaration(node: unknown, seen = new Set<unknown>()): boole
     return null;
   }
   const obj = node as Record<string, unknown>;
-  if (typeof obj.isAccessibleForFree === 'boolean') return obj.isAccessibleForFree;
-  if (typeof obj.isAccessibleForFree === 'string') {
-    const v = obj.isAccessibleForFree.toLowerCase();
-    if (v === 'false' || v === 'true') return v === 'true';
+  const types = [obj['@type']]
+    .flat()
+    .map((t) => String(t).replace(/^https?:\/\/schema\.org\//, ''));
+  // On other types the flag is ignored, but a nested Article may still declare it.
+  const access = types.some((t) => PAYWALLABLE_TYPE.test(t)) ? obj.isAccessibleForFree : undefined;
+  if (typeof access === 'boolean') return access;
+  if (typeof access === 'string' && /^(true|false)$/i.test(access)) {
+    return access.toLowerCase() === 'true';
   }
   for (const value of Object.values(obj)) {
     const found = findsAccessDeclaration(value, seen);
@@ -1888,8 +1349,6 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   // Extractable content: AI text extractors keep under 20% of the main text,
   // so most of what the page says never reaches them. Up to -10 pts.
   score -= extractableContentDeduction(report.extractableContentPercent);
-
-  // NOTE: Schema Markup is NOT scored here (moving to Content pillar in Phase 2)
 
   const rawScore = Math.min(100, Math.max(0, score));
 

@@ -403,6 +403,36 @@ const cleanEntity = (s: string) =>
     .replace(/^['"(]+/, '')
     .trim();
 
+/** Keep a noun that names something: not a pronoun, and not a generic noun such as "time" or "page". */
+function isSpecificNoun(noun: string): boolean {
+  const lower = noun.toLowerCase().trim();
+  const words = lower.split(/\s+/);
+  // Filter single-word pronouns and generic nouns; keep multi-word noun chunks if head noun is specific
+  if (
+    words.length === 1 &&
+    (PRONOUNS.has(lower) || GENERIC_NOUNS.has(lower.replace(/[.,!?;:'"]+$/, '')))
+  )
+    return false;
+  // For multi-word chunks, strip leading determiner before checking
+  if (words.length > 1) {
+    const wordsToCheck = DETERMINERS.has(words[0]) ? words.slice(1) : words;
+    // If after stripping it becomes single-word, check against GENERIC_NOUNS
+    if (
+      wordsToCheck.length === 1 &&
+      GENERIC_NOUNS.has(wordsToCheck[0].replace(/[.,!?;:'"]+$/, ''))
+    ) {
+      const hasProperNoun = noun
+        .split(/\s+/)
+        .some((w) => /^[A-Z]/.test(w) && !DETERMINERS.has(w.toLowerCase()));
+      if (!hasProperNoun) return false;
+    }
+    const headWord = words[words.length - 1];
+    const hasProperNoun = noun.split(/\s+/).some((w) => /^[A-Z]/.test(w));
+    if (!hasProperNoun && GENERIC_NOUNS.has(headWord)) return false;
+  }
+  return true;
+}
+
 /**
  * Smooth interpolation between data points for score mapping.
  * Points should be sorted by x ascending.
@@ -562,6 +592,23 @@ const FILLER_PHRASES = [
   'look no further',
 ];
 
+/**
+ * Every filler pattern, built once and shared by the page count and the
+ * sentence view, so both honour FILLER_WORD_EXCEPTIONS.
+ */
+const FILLER_PATTERNS = [
+  ...FILLER_PHRASES.map((phrase) => ({
+    word: phrase,
+    tokens: phrase.split(/\s+/).length,
+    re: new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi'),
+  })),
+  ...FILLER_WORDS.map((word) => ({
+    word,
+    tokens: 1,
+    re: new RegExp(`\\b${word}\\b${FILLER_WORD_EXCEPTIONS[word] ?? ''}`, 'gi'),
+  })),
+];
+
 const RE_QUANTIFIER =
   /\d+(\.\d+)?\s*(%|percent|px|em|rem|kg|lb|lbs|mi|km|mph|kph|gb|tb|mb|hours?|days?|weeks?|months?|years?|users?|customers?|employees?|subscribers?|dollars?|usd|eur|gbp|billion|million|thousand|trillion)|\$\d[\d,.]*|€\d[\d,.]*|£\d[\d,.]*|\d+(\.\d+)?%|\d+(\.\d+)?x\b|\b(one|two|three|four|five|six|seven|eight|nine|ten)[\s-](third|quarter|half|fifth|sixth|seventh|eighth|ninth|tenth)s?\b|\b\d+\s*(billion|million|thousand|trillion)\b|(january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{4}|\bQ[1-4]\s+\d{4}\b/i;
 const RE_ATTRIBUTION =
@@ -637,39 +684,22 @@ function computeClaimDensity(sentenceData: SentenceDensityItem[]): DensityAnalys
   };
 }
 
-function analyzeSingleSentence(sent: string): SentenceDensityItem | null {
-  const sentDoc = nlp(sent);
+/**
+ * `sentDoc` is one sentence of the page's parse, and `nouns` and `sentTopics`
+ * are its share of the page's lists. Computing them again for every sentence
+ * repeated the page's work.
+ */
+function analyzeSingleSentence(
+  sentDoc: ReturnType<typeof nlp>,
+  nouns: string[],
+  sentTopics: string[],
+): SentenceDensityItem | null {
+  const sent = sentDoc.text();
   const sentWords = sent.split(/\s+/).filter((w) => w.length > 0);
   const wordCount = sentWords.length;
   if (wordCount === 0) return null;
 
-  const nouns: string[] = sentDoc.nouns().out('array') || [];
-  const filteredSentNouns = nouns.filter((n) => {
-    const lower = n.toLowerCase().trim();
-    const words = lower.split(/\s+/);
-    if (
-      words.length === 1 &&
-      (PRONOUNS.has(lower) || GENERIC_NOUNS.has(lower.replace(/[.,!?;:'"]+$/, '')))
-    )
-      return false;
-    if (words.length > 1) {
-      const wordsToCheck = DETERMINERS.has(words[0]) ? words.slice(1) : words;
-      if (
-        wordsToCheck.length === 1 &&
-        GENERIC_NOUNS.has(wordsToCheck[0].replace(/[.,!?;:'"]+$/, ''))
-      ) {
-        const hasProperNoun = n
-          .split(/\s+/)
-          .some((w) => /^[A-Z]/.test(w) && !DETERMINERS.has(w.toLowerCase()));
-        if (!hasProperNoun) return false;
-      }
-      const headWord = words[words.length - 1];
-      const hasProperNoun = n.split(/\s+/).some((w) => /^[A-Z]/.test(w));
-      if (!hasProperNoun && GENERIC_NOUNS.has(headWord)) return false;
-    }
-    return true;
-  });
-  const sentTopics: string[] = (sentDoc as any).topics?.()?.out?.('array') || [];
+  const filteredSentNouns = nouns.filter(isSpecificNoun);
   const sentNumbers: string[] = sentDoc.numbers().out('array') || [];
 
   const entityItems = new Set<string>();
@@ -748,15 +778,7 @@ function analyzeSingleSentence(sent: string): SentenceDensityItem | null {
   const entityList = Array.from(entityItems);
 
   const sentLower = sent.toLowerCase();
-  const sentFillers: string[] = [];
-  for (const phrase of FILLER_PHRASES) {
-    const regex = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
-    if (regex.test(sentLower)) sentFillers.push(phrase);
-  }
-  for (const word of FILLER_WORDS) {
-    const regex = new RegExp(`\\b${word}\\b`, 'gi');
-    if (regex.test(sentLower)) sentFillers.push(word);
-  }
+  const sentFillers = FILLER_PATTERNS.filter(({ re }) => sentLower.match(re)).map((f) => f.word);
 
   let claimScore = 0;
   if (entityItems.size > 0) claimScore += 0.15;
@@ -863,6 +885,17 @@ function analyzeSingleSentence(sent: string): SentenceDensityItem | null {
   };
 }
 
+/** Match texts of a compromise view, keyed by the index of the sentence each sits in. */
+function groupBySentence(view: any, texts: string[]): Map<number, string[]> {
+  const groups = new Map<number, string[]>();
+  (view?.ptrs ?? []).forEach((ptr: number[], i: number) => {
+    const group = groups.get(ptr[0]) ?? [];
+    group.push(texts[i]);
+    groups.set(ptr[0], group);
+  });
+  return groups;
+}
+
 /**
  * Analyze text density: entity-to-token ratio and fluff/bloat penalty.
  */
@@ -895,39 +928,14 @@ export function analyzeDensity(text: string): DensityAnalysis {
   // --- Sophisticated Entity Extraction ---
 
   // 1. Named entities (topics: people, places, orgs, brands)
-  const topics: string[] = (doc as any).topics?.()?.out?.('array') || [];
+  const topicView = (doc as any).topics?.();
+  const topics: string[] = topicView?.out?.('array') || [];
   const topicCount = topics.length;
 
   // 2. Noun chunks - filter out pronouns and generic nouns
-  const allNouns: string[] = doc.nouns().out('array') || [];
-  const filteredNouns = allNouns.filter((noun) => {
-    const lower = noun.toLowerCase().trim();
-    const words = lower.split(/\s+/);
-    // Filter single-word pronouns and generic nouns; keep multi-word noun chunks if head noun is specific
-    if (
-      words.length === 1 &&
-      (PRONOUNS.has(lower) || GENERIC_NOUNS.has(lower.replace(/[.,!?;:'"]+$/, '')))
-    )
-      return false;
-    // For multi-word chunks, strip leading determiner before checking
-    if (words.length > 1) {
-      const wordsToCheck = DETERMINERS.has(words[0]) ? words.slice(1) : words;
-      // If after stripping it becomes single-word, check against GENERIC_NOUNS
-      if (
-        wordsToCheck.length === 1 &&
-        GENERIC_NOUNS.has(wordsToCheck[0].replace(/[.,!?;:'"]+$/, ''))
-      ) {
-        const hasProperNoun = noun
-          .split(/\s+/)
-          .some((w) => /^[A-Z]/.test(w) && !DETERMINERS.has(w.toLowerCase()));
-        if (!hasProperNoun) return false;
-      }
-      const headWord = words[words.length - 1];
-      const hasProperNoun = noun.split(/\s+/).some((w) => /^[A-Z]/.test(w));
-      if (!hasProperNoun && GENERIC_NOUNS.has(headWord)) return false;
-    }
-    return true;
-  });
+  const nounView = doc.nouns();
+  const allNouns: string[] = nounView.out('array') || [];
+  const filteredNouns = allNouns.filter(isSpecificNoun);
   const nounChunkCount = filteredNouns.length;
 
   // 3. Numbers, dates, percentages, currencies
@@ -965,22 +973,11 @@ export function analyzeDensity(text: string): DensityAnalysis {
   const lowerText = text.toLowerCase();
   let fillerTokenCount = 0;
 
-  for (const phrase of FILLER_PHRASES) {
-    const regex = new RegExp(`\\b${phrase.replace(/\s+/g, '\\s+')}\\b`, 'gi');
-    const matches = lowerText.match(regex);
-    if (matches && matches.length > 0) {
-      fluffWords.push({ word: phrase, count: matches.length });
-      fillerTokenCount += matches.length * phrase.split(/\s+/).length;
-    }
-  }
-
-  for (const word of FILLER_WORDS) {
-    const guard = FILLER_WORD_EXCEPTIONS[word];
-    const regex = new RegExp(`\\b${word}\\b${guard ?? ''}`, 'gi');
-    const matches = lowerText.match(regex);
-    if (matches && matches.length > 0) {
-      fluffWords.push({ word, count: matches.length });
-      fillerTokenCount += matches.length;
+  for (const { word, tokens, re } of FILLER_PATTERNS) {
+    const count = lowerText.match(re)?.length ?? 0;
+    if (count > 0) {
+      fluffWords.push({ word, count });
+      fillerTokenCount += count * tokens;
     }
   }
   fluffWords.sort((a, b) => b.count - a.count);
@@ -1004,12 +1001,20 @@ export function analyzeDensity(text: string): DensityAnalysis {
   ]);
 
   // Compute claim density from sentences (needed for scoring)
-  const sentenceTexts: string[] = doc.sentences().out('array') || [];
   const sentenceData: SentenceDensityItem[] = [];
-  for (const sent of sentenceTexts) {
-    const analyzed = analyzeSingleSentence(sent);
+  // Nouns and topics never cross a sentence, so the page's lists split by
+  // sentence are each sentence's own.
+  const nounsBySentence = groupBySentence(nounView, allNouns);
+  const topicsBySentence = groupBySentence(topicView, topics);
+  doc.sentences().forEach((sent: any) => {
+    const n: number = sent.ptrs[0][0];
+    const analyzed = analyzeSingleSentence(
+      sent,
+      nounsBySentence.get(n) ?? [],
+      topicsBySentence.get(n) ?? [],
+    );
     if (analyzed) sentenceData.push(analyzed);
-  }
+  });
   const claimDensity = computeClaimDensity(sentenceData);
 
   return {
@@ -1026,12 +1031,4 @@ export function analyzeDensity(text: string): DensityAnalysis {
     claimDensity,
     examples: pickQuickWinExamples(sentenceData),
   };
-}
-
-export function analyzeDensityFromMarkdown(markdown: string): DensityAnalysis {
-  const empty = createEmptyDensityAnalysis();
-  if (!markdown || markdown.trim().length === 0) return empty;
-
-  // analyzeDensity already computes claimDensity from sentences
-  return analyzeDensity(markdown);
 }
