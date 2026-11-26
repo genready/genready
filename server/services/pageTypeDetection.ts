@@ -406,8 +406,10 @@ const GENERIC_SCHEMA_TYPES = new Set([
 // Who runs the site. Many sites put this block first on every page, so on an
 // inner page it must not hide the item the page is about (saatva.com:
 // Organization, Product). On a home page the site is the subject: SEO plugins
-// put Article, and agencies Product, on home pages too.
+// put Article, and agencies Product, on home pages too. Only LocalBusiness,
+// a more specific kind of Organization, wins there.
 const SITE_IDENTITY_TYPES = new Set(['Organization', 'Person']);
+const HOME_ITEM_TYPES = new Set<PageType>(['LocalBusiness']);
 // Not FAQPage: an FAQ section does not make a page an FAQ page.
 const PAGE_ITEM_TYPES = new Set<PageType>([
   'Product',
@@ -481,11 +483,9 @@ function getSchemaPageType(
   // Prefer the most specific type
   const specificTypes = types.filter((t) => !GENERIC_SCHEMA_TYPES.has(t) && SCHEMA_TYPE_MAPPING[t]);
   if (specificTypes.length > 0) {
-    const item = specificTypes.find((t) => PAGE_ITEM_TYPES.has(SCHEMA_TYPE_MAPPING[t]));
-    const first =
-      SITE_IDENTITY_TYPES.has(specificTypes[0]) && item && !isHomePath(url)
-        ? item
-        : specificTypes[0];
+    const itemTypes = isHomePath(url) ? HOME_ITEM_TYPES : PAGE_ITEM_TYPES;
+    const item = specificTypes.find((t) => itemTypes.has(SCHEMA_TYPE_MAPPING[t]));
+    const first = SITE_IDENTITY_TYPES.has(specificTypes[0]) && item ? item : specificTypes[0];
     return { type: SCHEMA_TYPE_MAPPING[first], confidence: 0.95 };
   }
 

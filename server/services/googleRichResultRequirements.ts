@@ -588,7 +588,8 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
 
   Organization: {
     schemaType: 'Organization',
-    matchesPageTypes: ['Organization', 'AboutPage', 'HomePage'],
+    // A LocalBusiness is a kind of Organization, and many declare both.
+    matchesPageTypes: ['Organization', 'AboutPage', 'HomePage', 'LocalBusiness'],
     googleDocsUrl:
       'https://developers.google.com/search/docs/appearance/structured-data/organization',
     requiredFields: [

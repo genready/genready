@@ -11,6 +11,10 @@ describe('schema type against page type', () => {
     expect(checkSchemaPageTypeMatch('FAQPage', 'Product').isMismatch).toBe(false);
   });
 
+  it('accepts the Organization block on a LocalBusiness page, a kind of Organization', () => {
+    expect(checkSchemaPageTypeMatch('Organization', 'LocalBusiness').isMatch).toBe(true);
+  });
+
   it('still rejects an Article schema on a product page', () => {
     expect(checkSchemaPageTypeMatch('Article', 'Product').isMismatch).toBe(true);
   });
@@ -56,6 +60,14 @@ describe('a site-wide Organization or Person block', () => {
     const r = await detectPageType(page('Organization', 'FAQPage'), 'https://e.com/services');
     expect(r.likelyPageType).toBe('Organization');
   });
+
+  it.each(['https://e.com/', 'https://e.com/en/'])(
+    'gives way to a LocalBusiness on a home page (%s), its more specific type',
+    async (url) => {
+      const r = await detectPageType(page('Organization', 'LocalBusiness', 'FAQPage'), url);
+      expect(r.likelyPageType).toBe('LocalBusiness');
+    },
+  );
 
   it.each(['https://e.com/', 'https://e.com/en/', 'https://e.com/pt-br'])(
     'still wins on a home page (%s), where SEO plugins add Article',

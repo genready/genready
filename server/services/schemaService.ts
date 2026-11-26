@@ -187,10 +187,16 @@ function readJsonLd($: cheerio.CheerioAPI): Array<{ type: string; data: any } | 
     }
     for (const node of [parsed].flat() as any[]) {
       for (const item of node?.['@graph'] ? [node['@graph']].flat() : [node]) {
-        const type = [item?.['@type']].flat()[0];
-        if (typeof type === 'string') {
-          out.push({ type: type.replace(/^https?:\/\/schema\.org\//, ''), data: item });
-        }
+        const types = [item?.['@type']]
+          .flat()
+          .filter((t): t is string => typeof t === 'string')
+          .map((t) => t.replace(/^https?:\/\/schema\.org\//, ''));
+        // ["Organization", "LocalBusiness"] is a LocalBusiness, the more specific type.
+        const type =
+          types[0] === 'Organization' && types.includes('LocalBusiness')
+            ? 'LocalBusiness'
+            : types[0];
+        if (type) out.push({ type, data: item });
       }
     }
   });
