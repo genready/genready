@@ -13,13 +13,38 @@ describe('SSR output matches the browser', () => {
   // page again in the browser.
   it('server-rendered pages pin the locale and time zone they format with', async () => {
     const { SSR_ROUTES } = await import('../../../server/ssr/routes');
-    // shortcut: reads the page files only, not the components they import; widen if a shared component formats dates.
-    const files = [...new Set(SSR_ROUTES.map((r) => r.clientModule))];
-    const hits = files.flatMap((file) => {
-      const src = fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
-      return [...src.matchAll(/toLocale(Date|Time)?String\(([^)]*)\)/g)]
-        .filter(([, kind, args]) => (kind ? !args.includes('timeZone') : !args.trim()))
-        .map(([call]) => `${file}: ${call.replace(/\s+/g, ' ')}`);
+    // Follow local imports: the home page's "5.000 pages" came from a component.
+    const root = path.resolve(__dirname, '../..');
+    const resolve = (from: string, spec: string) => {
+      const base = spec.startsWith('@/')
+        ? path.join(root, 'src', spec.slice(2))
+        : path.resolve(path.dirname(from), spec);
+      return [base, `${base}.tsx`, `${base}.ts`, `${base}/index.tsx`, `${base}/index.ts`].find(
+        (f) => fs.existsSync(f) && fs.statSync(f).isFile(),
+      );
+    };
+    const seen = new Set<string>();
+    const queue = SSR_ROUTES.map((r) => path.join(root, r.clientModule));
+    while (queue.length) {
+      const file = queue.pop()!;
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const src = fs.readFileSync(file, 'utf8');
+      for (const [, spec] of src.matchAll(/from ['"]((?:@\/|\.\.?\/)[^'"]+)['"]/g)) {
+        const dep = resolve(file, spec);
+        if (dep) queue.push(dep);
+      }
+    }
+    const hits = [...seen].flatMap((abs) => {
+      const file = path.relative(root, abs);
+      const src = fs.readFileSync(abs, 'utf8');
+      return (
+        [...src.matchAll(/toLocale(Date|Time)?String\(([^)]*)\)/g)]
+          .filter(([, kind, args]) => (kind ? !args.includes('timeZone') : !args.trim()))
+          // A "// ssr-safe: <why>" line just above marks a call that never runs on the server.
+          .filter((m) => !/ssr-safe:[^\n]*\n[^\n]*$/.test(src.slice(0, m.index)))
+          .map(([call]) => `${file}: ${call.replace(/\s+/g, ' ')}`)
+      );
     });
     expect(hits).toEqual([]);
   });

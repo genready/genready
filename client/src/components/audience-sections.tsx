@@ -160,7 +160,7 @@ const CLIENT_WORK_POINTS = [
   },
   {
     lead: 'Your name on the PDF',
-    tail: `white-label export, ${PLANS.agency.monitoredDomains} domains, up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString()} pages a run`,
+    tail: `white-label export, ${PLANS.agency.monitoredDomains} domains, up to ${PLANS.agency.siteAnalysisPageCap.toLocaleString('en-US')} pages a run`,
   },
 ];
 
