@@ -6,6 +6,7 @@ vi.mock('../storage', () => ({ storage: { getArticles: vi.fn(async () => ({ arti
 import express from 'express';
 import request from 'supertest';
 import sitemapRouter from './sitemap';
+import { SSR_ROUTES } from '../ssr/routes';
 
 const app = express().use(sitemapRouter);
 
@@ -85,6 +86,18 @@ describe('sitemap.xml', () => {
     expect(res.status).toBe(200);
     for (const p of ['/pricing', '/js-rendering', '/for-agencies', '/wordpress', '/bot']) {
       expect(res.text).toContain(`<loc>https://genready.ai${p}</loc>`);
+    }
+  });
+
+  // Every page the server renders for crawlers belongs in the sitemap. The
+  // list in sitemap.ts is written by hand, and /docs/api, /docs/mcp and
+  // /refund were missing from it.
+  it('lists every static page in the SSR route table', async () => {
+    const res = await request(app).get('/sitemap.xml');
+    const staticPages = SSR_ROUTES.map((r) => r.pattern).filter((p) => !p.includes(':'));
+    expect(staticPages.length).toBeGreaterThan(10);
+    for (const p of staticPages) {
+      expect(res.text, p).toContain(`<loc>https://genready.ai${p === '/' ? '' : p}</loc>`);
     }
   });
 });
