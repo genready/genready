@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../utils/fetchWithTimeout', () => ({ fetchWithTimeout: vi.fn() }));
 vi.mock('../utils/hostCache', () => ({
@@ -6,7 +6,7 @@ vi.mock('../utils/hostCache', () => ({
 }));
 
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
-import { detectWafBlocking } from '../services/wafDetector';
+import { detectWafBlocking as detectWafBlockingNow } from '../services/wafDetector';
 import { hostCache } from '../utils/hostCache';
 
 /**
@@ -38,7 +38,20 @@ const reply = (status: number, body: string) =>
     headers: new Headers(),
   }) as any;
 
+// The detector waits 750 ms before it tries a probe again. Fake timers skip
+// that wait: these tests used to spend about 5 s sleeping.
+const detectWafBlocking = async (...args: Parameters<typeof detectWafBlockingNow>) => {
+  const result = detectWafBlockingNow(...args);
+  await vi.runAllTimersAsync();
+  return result;
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.clearAllMocks();
 });
 

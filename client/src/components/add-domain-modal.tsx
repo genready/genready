@@ -4,6 +4,8 @@ import { domainsApi } from '../lib/api-domains';
 import { getDomainLimits } from '@shared/plans';
 import { describeAddDomainError } from '../lib/add-domain-errors';
 import { useAuth } from '@/hooks/use-auth';
+import { useToast } from '@/hooks/use-toast';
+import { describeSiteRunError } from '@/lib/site-run-errors';
 
 interface Props {
   open: boolean;
@@ -15,8 +17,8 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
   const [hostname, setHostname] = useState('');
   const { mutate: createDomain, isPending: creating, error: createError } = useCreateDomain();
   const [startingAnalysis, setStartingAnalysis] = useState(false);
-  const [runtimeError, setRuntimeError] = useState<string | null>(null);
   const { user } = useAuth();
+  const { toast } = useToast();
 
   if (!open) return null;
 
@@ -24,7 +26,6 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
 
   const submit = () => {
     if (!hostname) return;
-    setRuntimeError(null);
     createDomain(
       { hostname },
       {
@@ -42,8 +43,13 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
             const runRes = await domainsApi.startSiteAnalysis(domainId);
             onAdded(domainId, runRes.siteAnalysisId);
           } catch (err) {
-            setRuntimeError((err as Error)?.message ?? 'Could not start analysis');
-            // Domain is registered; the user can retry from the dashboard.
+            // The site is added, so the caller closes this dialog and opens the
+            // site. Say why there is no run in a toast, which stays visible
+            // after the dialog closes. The user can start a run from the site page.
+            toast({
+              title: 'Site added, analysis not started',
+              description: describeSiteRunError(err),
+            });
             onAdded(domainId, null);
           } finally {
             setStartingAnalysis(false);
@@ -54,7 +60,7 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
     );
   };
 
-  const rawError = (createError ? (createError as Error).message : null) ?? runtimeError;
+  const rawError = createError ? (createError as Error).message : null;
   const error = rawError ? describeAddDomainError(rawError, user?.plan) : null;
 
   return (
