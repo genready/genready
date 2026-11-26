@@ -393,8 +393,8 @@ function AdminContent() {
       setCurrentConfig({
         provider: aiData.current.provider || 'mock',
         model: aiData.current.model || '',
-        temperature: aiData.current.temperature || 0.3,
-        maxTokens: aiData.current.maxTokens || 2000,
+        temperature: aiData.current.temperature ?? 0.3,
+        maxTokens: aiData.current.maxTokens ?? 2000,
       });
     }
   }, [aiData]);
@@ -682,9 +682,12 @@ function AdminContent() {
 
   const handleArticleTitleChange = (title: string) => {
     setArticleFormData((prev) => ({ ...prev, title }));
-    if (isCreatingArticle && !articleFormData.slug) {
-      generateSlugMutation.mutate(title);
-    }
+  };
+
+  // On blur, not per keystroke: one request per keystroke raced, and the first
+  // answer to land ("h" for "How to...") filled the slug and stopped the rest.
+  const handleArticleTitleBlur = () => {
+    if (isCreatingArticle && !articleFormData.slug) handleGenerateSlug();
   };
 
   const handleGenerateSlug = () => {
@@ -1489,6 +1492,7 @@ function AdminContent() {
                 setFormData={setArticleFormData}
                 subcategories={subcategories}
                 onTitleChange={handleArticleTitleChange}
+                onTitleBlur={handleArticleTitleBlur}
                 onGenerateSlug={handleGenerateSlug}
                 onSubmit={handleSubmitArticle}
                 onCancel={() => {
@@ -2167,6 +2171,7 @@ interface ArticleEditorProps {
   setFormData: (data: any) => void;
   subcategories: BlogSubcategory[];
   onTitleChange: (title: string) => void;
+  onTitleBlur: () => void;
   onGenerateSlug: () => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -2180,6 +2185,7 @@ function ArticleEditor({
   setFormData,
   subcategories,
   onTitleChange,
+  onTitleBlur,
   onGenerateSlug,
   onSubmit,
   onCancel,
@@ -2235,6 +2241,7 @@ function ArticleEditor({
                       id="title"
                       value={formData.title}
                       onChange={(e) => onTitleChange(e.target.value)}
+                      onBlur={onTitleBlur}
                       placeholder="Enter article title"
                       className="mt-1"
                     />

@@ -14,6 +14,7 @@ import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { HomeBelowFold } from '@/components/home-below-fold';
 import { deferHydration } from '@/lib/defer-hydration';
+import { JsonLd } from '@/components/json-ld';
 
 // Most of the homepage sits below the first screen. Hydrating it in the same
 // task as the hero blocked the main thread for ~220ms on a throttled phone;
@@ -149,9 +150,7 @@ function HomeJsonLd() {
     '@context': 'https://schema.org',
     '@graph': graphs,
   };
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 export default function Home() {

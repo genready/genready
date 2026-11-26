@@ -303,6 +303,13 @@ export function AnalysisSidebar({
       initialPageParam: 0,
     });
 
+  // The search filters the loaded reports, so an older report on page 3 was
+  // "not found". Load the rest while a search is active.
+  // shortcut: one request per 20 reports; move the search to /api/my-reports if histories pass ~500.
+  useEffect(() => {
+    if (searchQuery.trim() && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [searchQuery, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
   const deleteMutation = useMutation({
     mutationFn: async (reportId: string) => {
       await apiRequest(`/api/report/${reportId}`, 'DELETE');

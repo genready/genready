@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { JsonLd } from '@/components/json-ld';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { Button } from '@/components/ui/button';
@@ -171,6 +172,14 @@ const navItems = [
   { id: 'sdks', label: 'SDKs' },
 ];
 
+const JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: 'GenReady API Documentation',
+  description: 'REST API reference for GenReady AI readiness analysis.',
+  url: 'https://genready.ai/docs/api',
+};
+
 export default function ApiDocs() {
   const [activeSection, setActiveSection] = useState('quick-start');
 
@@ -181,23 +190,6 @@ export default function ApiDocs() {
         'Integrate AI readiness analysis into your applications, CI/CD pipelines, and workflows with the GenReady REST API.',
       path: '/docs/api',
     });
-  }, []);
-
-  // JSON-LD
-  useEffect(() => {
-    const script = document.createElement('script');
-    script.type = 'application/ld+json';
-    script.text = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'WebPage',
-      name: 'GenReady API Documentation',
-      description: 'REST API reference for GenReady AI readiness analysis.',
-      url: 'https://genready.ai/docs/api',
-    });
-    document.head.appendChild(script);
-    return () => {
-      document.head.removeChild(script);
-    };
   }, []);
 
   // Intersection observer for sidebar highlights
@@ -221,6 +213,7 @@ export default function ApiDocs() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
+      <JsonLd data={JSON_LD} />
       <Header />
 
       {/* Hero */}

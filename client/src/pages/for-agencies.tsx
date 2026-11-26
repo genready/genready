@@ -10,6 +10,7 @@ import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { PLANS } from '@shared/plans';
 import { m } from 'framer-motion';
+import { JsonLd } from '@/components/json-ld';
 
 const AGENCY = PLANS.agency;
 const PRO = PLANS.pro;
@@ -56,7 +57,7 @@ const WORKFLOW = [
   {
     n: '02',
     t: 'Rerun it every week',
-    d: `Start a site analysis from the domain dashboard, or trigger it through the API or MCP to fit your own schedule. Each domain can run once a week, up to ${AGENCY.siteAnalysisPageCap.toLocaleString()} pages per run on Agency.`,
+    d: `Start a site analysis from the domain dashboard, or trigger it through the API or MCP to fit your own schedule. Each domain can run once a week, up to ${AGENCY.siteAnalysisPageCap.toLocaleString('en-US')} pages per run on Agency.`,
   },
   {
     n: '03',
@@ -81,7 +82,7 @@ const FAQS = [
   },
   {
     q: 'Can I drive this from my own reporting stack?',
-    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. Agency includes ${AGENCY.apiCallsPerMonth?.toLocaleString()} calls a month, Pro includes ${PRO.apiCallsPerMonth}.`,
+    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. Agency includes ${AGENCY.apiCallsPerMonth?.toLocaleString('en-US')} calls a month, Pro includes ${PRO.apiCallsPerMonth}.`,
   },
   {
     q: 'What if I only manage a couple of sites?',
@@ -119,9 +120,7 @@ function ForAgenciesJsonLd() {
       },
     ],
   };
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 export default function ForAgencies() {
@@ -200,8 +199,8 @@ export default function ForAgencies() {
             >
               {[
                 { v: AGENCY.monitoredDomains, l: 'client domains' },
-                { v: AGENCY.siteAnalysisPageCap.toLocaleString(), l: 'pages per run' },
-                { v: AGENCY.apiCallsPerMonth?.toLocaleString(), l: 'API calls a month' },
+                { v: AGENCY.siteAnalysisPageCap.toLocaleString('en-US'), l: 'pages per run' },
+                { v: AGENCY.apiCallsPerMonth?.toLocaleString('en-US'), l: 'API calls a month' },
                 { v: AGENCY.scheduledScans, l: 'scheduled page scans' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-violet-300 pl-4">
@@ -284,7 +283,8 @@ export default function ForAgencies() {
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
                   <li>{PRO.monitoredDomains} domains for full-site analysis</li>
                   <li>
-                    Site analysis up to {PRO.siteAnalysisPageCap.toLocaleString()} pages a run
+                    Site analysis up to {PRO.siteAnalysisPageCap.toLocaleString('en-US')} pages a
+                    run
                   </li>
                   <li>Full recommendations and fix checklists</li>
                   <li>PDF export with score history</li>
@@ -306,11 +306,13 @@ export default function ForAgencies() {
                     {AGENCY.monitoredDomains} domains for full-site analysis
                   </li>
                   <li className="font-medium">
-                    Site analysis up to {AGENCY.siteAnalysisPageCap.toLocaleString()} pages a run
+                    Site analysis up to {AGENCY.siteAnalysisPageCap.toLocaleString('en-US')} pages a
+                    run
                   </li>
                   <li className="font-medium">White-label PDF export with your branding</li>
                   <li className="font-medium">
-                    {AGENCY.apiCallsPerMonth?.toLocaleString()} full API and MCP calls a month
+                    {AGENCY.apiCallsPerMonth?.toLocaleString('en-US')} full API and MCP calls a
+                    month
                   </li>
                   <li className="font-medium">{AGENCY.scheduledScans} scheduled page scans</li>
                 </ul>

@@ -1,6 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
-import { UrlInputForm } from './url-input-form';
+import { UrlInputForm, withScheme } from './url-input-form';
+
+describe('withScheme', () => {
+  // iOS capitalizes the first letter of a text field, so a typed scheme
+  // arrives as "Https://". It used to become "https://Https://example.com".
+  it('keeps a scheme in any case and adds https:// only when none is there', () => {
+    expect(withScheme('Https://example.com')).toBe('Https://example.com');
+    expect(withScheme('HTTP://example.com/a')).toBe('HTTP://example.com/a');
+    expect(withScheme('example.com')).toBe('https://example.com');
+    expect(new URL(withScheme('Https://Example.com')).hostname).toBe('example.com');
+  });
+});
 
 describe('UrlInputForm labels', () => {
   // The homepage renders the form twice. With a fixed id, both labels

@@ -4,6 +4,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Globe, Shield } from 'lucide-react';
 
+/** Add https:// unless the input has a scheme. Case-blind: iOS types "Https://". */
+export function withScheme(input: string): string {
+  return /^https?:\/\//i.test(input) ? input : `https://${input}`;
+}
+
 interface UrlInputFormProps {
   onSubmit: (url: string) => void;
   isLoading?: boolean;
@@ -73,11 +78,7 @@ export function UrlInputForm({
       return;
     }
 
-    // Add protocol if missing
-    let processedUrl = trimmedUrl;
-    if (!processedUrl.startsWith('http://') && !processedUrl.startsWith('https://')) {
-      processedUrl = 'https://' + processedUrl;
-    }
+    const processedUrl = withScheme(trimmedUrl);
 
     // Try to parse the URL
     try {
@@ -106,21 +107,6 @@ export function UrlInputForm({
         setValidation({
           isValid: false,
           error: 'Domain name contains invalid characters',
-        });
-        return;
-      }
-
-      // Check for suspicious patterns
-      if (
-        hostname === 'localhost' ||
-        hostname === '127.0.0.1' ||
-        hostname.startsWith('192.168.') ||
-        hostname.startsWith('10.') ||
-        hostname.startsWith('172.')
-      ) {
-        setValidation({
-          isValid: false,
-          error: 'Local and private network URLs are not allowed for security reasons',
         });
         return;
       }
@@ -176,29 +162,11 @@ export function UrlInputForm({
       return;
     }
 
-    let processedUrl = url.trim();
-    if (!processedUrl.startsWith('http://') && !processedUrl.startsWith('https://')) {
-      processedUrl = 'https://' + processedUrl;
-    }
+    const processedUrl = withScheme(url.trim());
 
+    // Private and local addresses are refused by the server (server/utils/ipSafety.ts).
     try {
-      const urlObj = new URL(processedUrl);
-
-      // Final security check before submission
-      if (
-        urlObj.hostname === 'localhost' ||
-        urlObj.hostname === '127.0.0.1' ||
-        urlObj.hostname.startsWith('192.168.') ||
-        urlObj.hostname.startsWith('10.') ||
-        urlObj.hostname.startsWith('172.')
-      ) {
-        setValidation({
-          isValid: false,
-          error: 'Local and private network URLs are not allowed for security reasons',
-        });
-        return;
-      }
-
+      new URL(processedUrl);
       onSubmit(processedUrl);
     } catch {
       setValidation({
@@ -225,6 +193,10 @@ export function UrlInputForm({
           ref={inputRef}
           id={inputId}
           type="text"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           placeholder="https://example.com"
           value={url}
           onChange={(e) => {

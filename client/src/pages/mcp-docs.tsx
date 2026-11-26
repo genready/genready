@@ -19,6 +19,7 @@ import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { CodeBlock, InlineCode, Section, Step } from '@/components/mcp-docs-blocks';
 import { McpToolReference } from '@/components/mcp-tool-reference';
+import { JsonLd } from '@/components/json-ld';
 
 /* ─── Sidebar nav ─── */
 const navItems = [
@@ -30,6 +31,28 @@ const navItems = [
   { id: 'troubleshooting', label: 'Troubleshooting' },
 ];
 
+const JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'TechArticle',
+  name: 'GenReady MCP Server Installation Guide',
+  headline: 'Connect AI Agents to GenReady via the Model Context Protocol',
+  description:
+    'Step-by-step guide to install the GenReady MCP server for Claude Desktop, Cursor, Windsurf, and remote SSE clients. Analyze website AI readiness directly from your AI assistant.',
+  url: 'https://genready.ai/docs/mcp',
+  publisher: {
+    '@type': 'Organization',
+    name: 'GenReady',
+    url: 'https://genready.ai',
+  },
+  mainEntityOfPage: 'https://genready.ai/docs/mcp',
+  about: {
+    '@type': 'SoftwareApplication',
+    name: 'GenReady MCP Server',
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Cross-platform',
+  },
+};
+
 export default function McpDocs() {
   const [activeSection, setActiveSection] = useState('what-is-mcp');
 
@@ -40,36 +63,6 @@ export default function McpDocs() {
         'Connect AI agents directly to GenReady. Analyze websites from Claude Desktop, Cursor, Windsurf, and any MCP-compatible tool.',
       path: '/docs/mcp',
     });
-  }, []);
-
-  useEffect(() => {
-    const script = document.createElement('script');
-    script.type = 'application/ld+json';
-    script.text = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'TechArticle',
-      name: 'GenReady MCP Server Installation Guide',
-      headline: 'Connect AI Agents to GenReady via the Model Context Protocol',
-      description:
-        'Step-by-step guide to install the GenReady MCP server for Claude Desktop, Cursor, Windsurf, and remote SSE clients. Analyze website AI readiness directly from your AI assistant.',
-      url: 'https://genready.ai/docs/mcp',
-      publisher: {
-        '@type': 'Organization',
-        name: 'GenReady',
-        url: 'https://genready.ai',
-      },
-      mainEntityOfPage: 'https://genready.ai/docs/mcp',
-      about: {
-        '@type': 'SoftwareApplication',
-        name: 'GenReady MCP Server',
-        applicationCategory: 'DeveloperApplication',
-        operatingSystem: 'Cross-platform',
-      },
-    });
-    document.head.appendChild(script);
-    return () => {
-      document.head.removeChild(script);
-    };
   }, []);
 
   useEffect(() => {
@@ -90,6 +83,7 @@ export default function McpDocs() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
+      <JsonLd data={JSON_LD} />
       <Header />
 
       {/* Hero */}

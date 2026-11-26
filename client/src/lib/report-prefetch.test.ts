@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { prefetchReport, reportIdFromPath } from './report-prefetch';
+import { prefetchReport, reportIdFromPath, reportStatusPollInterval } from './report-prefetch';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -24,6 +24,18 @@ describe('reportIdFromPath', () => {
     for (const p of ['/', '/report', '/reports/abc', '/report/abc/extra', '/print/report/abc']) {
       expect(reportIdFromPath(p), p).toBeNull();
     }
+  });
+});
+
+describe('reportStatusPollInterval', () => {
+  // TanStack Query v5 hands refetchInterval the query, not its data. Reading
+  // `.status` off the query kept a finished report polling every 3 s forever.
+  it('stops once the status is terminal', () => {
+    const at = (status?: string) => reportStatusPollInterval(status ? { status } : undefined);
+    expect(at('complete')).toBe(false);
+    expect(at('failed')).toBe(false);
+    expect(at('processing')).toBe(3000);
+    expect(at()).toBe(3000);
   });
 });
 

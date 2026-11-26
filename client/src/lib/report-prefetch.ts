@@ -17,6 +17,11 @@ import { fetchReportStatus, getAnalysisReport } from './api';
 const REPORT_PATH = /^\/(?:dashboard\/)?report\/([^/?#]+)\/?$/i;
 const TERMINAL = new Set(['complete', 'failed']);
 
+/** The status query's refetchInterval: every 3 s until the scan ends. */
+export function reportStatusPollInterval(status: { status?: string } | null | undefined) {
+  return TERMINAL.has(String(status?.status)) ? false : 3000;
+}
+
 export function reportIdFromPath(pathname: string): string | null {
   return REPORT_PATH.exec(pathname)?.[1] ?? null;
 }

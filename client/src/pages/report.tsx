@@ -2,6 +2,8 @@ import { useParams, useLocation, Link } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { getAnalysisReport, analyzeUrl, fetchReportStatus } from '@/lib/api';
+import { reportStatusPollInterval } from '@/lib/report-prefetch';
+import { withScheme } from '@/components/url-input-form';
 import { Header } from '@/components/header';
 import { ProgressTracker } from '@/components/progress-tracker';
 import { AnalysisResults } from '@/components/analysis-results';
@@ -94,11 +96,8 @@ export default function Report() {
     // Same fetcher entry-client.tsx prefetches with (lib/report-prefetch.ts).
     queryFn: () => fetchReportStatus(jobId!),
     enabled: !!jobId,
-    refetchInterval: (data) => {
-      return data && ((data as any).status === 'complete' || (data as any).status === 'failed')
-        ? false
-        : 3000;
-    },
+    // v5 passes the query, not its data.
+    refetchInterval: (query) => reportStatusPollInterval(query.state.data),
   });
 
   // Full report - only fetched once status is terminal (complete/failed)
@@ -236,10 +235,7 @@ export default function Report() {
       return;
     }
 
-    let processedUrl = url.trim();
-    if (!processedUrl.startsWith('http://') && !processedUrl.startsWith('https://')) {
-      processedUrl = 'https://' + processedUrl;
-    }
+    const processedUrl = withScheme(url.trim());
 
     try {
       new URL(processedUrl);

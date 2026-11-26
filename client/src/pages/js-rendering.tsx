@@ -9,6 +9,7 @@ import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { m } from 'framer-motion';
+import { JsonLd } from '@/components/json-ld';
 
 /* ─── Data ─── */
 
@@ -141,9 +142,7 @@ function JsRenderingJsonLd() {
       },
     ],
   };
-  return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
-  );
+  return <JsonLd data={data} />;
 }
 
 export default function JsRendering() {

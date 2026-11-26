@@ -89,6 +89,16 @@ router.post(
         return res.status(400).json({ error: 'Invalid plan name. Must be pro or agency.' });
       }
 
+      // A second checkout opens a second subscription and bills twice; plan
+      // changes go through the portal. Polar is asked too, because the
+      // webhook that sets user.plan can land after the customer is back here.
+      if (user.plan !== 'free' || (await planInPolar(user.id)) !== 'free') {
+        return res.status(409).json({
+          code: 'ALREADY_SUBSCRIBED',
+          error: 'You already have a subscription. Change plans in the billing portal.',
+        });
+      }
+
       const productId = getProductIdForPlan(planName);
       const { checkoutUrl } = await createCheckoutSession(productId, user.email, user.id);
 
