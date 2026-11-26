@@ -32,7 +32,7 @@ async function render(pages: unknown[]) {
   const staticHook = () => ['/domains/d1', () => {}];
   return renderToString(
     createElement(
-      Router,
+      Router as any,
       { hook: staticHook as any },
       createElement(RankedPagesTable as any, { pages }),
     ),

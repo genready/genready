@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { mockComputeDomainIssues, mockBuildFixPlan, mockGetCached, mockSetCached } = vi.hoisted(
   () => ({
-    mockComputeDomainIssues: vi.fn(() => []),
+    mockComputeDomainIssues: vi.fn((_pages?: unknown) => []),
     mockBuildFixPlan: vi.fn(() => ({ actions: [], generatedAt: '2026-09-03T00:00:00.000Z' })),
     mockGetCached: vi.fn(() => null),
     mockSetCached: vi.fn(),

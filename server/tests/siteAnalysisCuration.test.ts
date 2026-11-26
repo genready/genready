@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { ClassifiedUrl } from '../services/siteAnalysisService';
 import { allocateBudget, autoSampleSize, pickSample } from '../services/sectionSampler';
 import { clusterSections } from '../services/sectionClusterer';
 
-const u = (url: string, pageType: string) => ({ url, pageType });
+const u = (url: string, pageType: ClassifiedUrl['pageType']): ClassifiedUrl => ({ url, pageType });
 
 // Exercises the exact composition submitSectionCuration performs, without a DB.
 function planPages(
-  urls: Array<{ url: string; pageType: string }>,
+  urls: ClassifiedUrl[],
   planCap: number,
 ): { total: number; perSection: Map<string, number> } {
   const sections = clusterSections(urls);

@@ -4,7 +4,7 @@ import type { SQL } from 'drizzle-orm';
 
 const { rows, where } = vi.hoisted(() => {
   const rows = vi.fn();
-  const where = vi.fn(() => rows());
+  const where = vi.fn((_condition?: unknown) => rows());
   return { rows, where };
 });
 

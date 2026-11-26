@@ -16,7 +16,7 @@ describe('isUnchangedSince', () => {
     expect(
       isUnchangedSince(
         { lastmod: '2026-01-01' },
-        { url: 'https://example.com/a', pageType: 'informational', lastmod: '2026-01-01' },
+        { url: 'https://example.com/a', lastmod: '2026-01-01' },
         FIVE_DAYS_AGO,
         FIXED_NOW,
       ),
@@ -27,7 +27,7 @@ describe('isUnchangedSince', () => {
     expect(
       isUnchangedSince(
         { lastmod: '2026-02-01' },
-        { url: 'https://example.com/a', pageType: 'informational', lastmod: '2026-01-01' },
+        { url: 'https://example.com/a', lastmod: '2026-01-01' },
         FIVE_DAYS_AGO,
         FIXED_NOW,
       ),
@@ -38,7 +38,7 @@ describe('isUnchangedSince', () => {
     expect(
       isUnchangedSince(
         { changefreq: 'yearly' },
-        { url: 'https://example.com/a', pageType: 'informational' },
+        { url: 'https://example.com/a' },
         FIVE_DAYS_AGO,
         FIXED_NOW,
       ),
@@ -49,7 +49,7 @@ describe('isUnchangedSince', () => {
     expect(
       isUnchangedSince(
         { changefreq: 'yearly' },
-        { url: 'https://example.com/a', pageType: 'informational' },
+        { url: 'https://example.com/a' },
         FORTY_DAYS_AGO,
         FIXED_NOW,
       ),
@@ -60,7 +60,7 @@ describe('isUnchangedSince', () => {
     expect(
       isUnchangedSince(
         { changefreq: 'daily' },
-        { url: 'https://example.com/a', pageType: 'informational' },
+        { url: 'https://example.com/a' },
         FIVE_DAYS_AGO,
         FIXED_NOW,
       ),
@@ -71,7 +71,7 @@ describe('isUnchangedSince', () => {
     expect(
       isUnchangedSince(
         { changefreq: 'monthly' },
-        { url: 'https://example.com/a', pageType: 'informational' },
+        { url: 'https://example.com/a' },
         FIVE_DAYS_AGO,
         FIXED_NOW,
       ),
@@ -79,7 +79,7 @@ describe('isUnchangedSince', () => {
     expect(
       isUnchangedSince(
         { changefreq: 'monthly' },
-        { url: 'https://example.com/a', pageType: 'informational' },
+        { url: 'https://example.com/a' },
         new Date('2026-04-04T12:00:00Z'), // 9 days ago
         FIXED_NOW,
       ),
@@ -92,7 +92,6 @@ describe('isUnchangedSince', () => {
         {},
         {
           url: 'https://example.com/a',
-          pageType: 'informational',
           changefreq: 'never',
         },
         FIVE_DAYS_AGO,
@@ -103,12 +102,7 @@ describe('isUnchangedSince', () => {
 
   it('returns false when there is no previous run completion timestamp', () => {
     expect(
-      isUnchangedSince(
-        { changefreq: 'yearly' },
-        { url: 'https://example.com/a', pageType: 'informational' },
-        null,
-        FIXED_NOW,
-      ),
+      isUnchangedSince({ changefreq: 'yearly' }, { url: 'https://example.com/a' }, null, FIXED_NOW),
     ).toBe(false);
   });
 });

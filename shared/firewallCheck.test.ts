@@ -81,8 +81,6 @@ describe('which pages count as blocked by a firewall in the site access map', ()
         wafAnalysis: {
           status: 'Warn',
           message: 'm',
-          blockedUserAgents: ['OAI-SearchBot'],
-          verified: false,
         },
       }),
     ).toBe(false);
