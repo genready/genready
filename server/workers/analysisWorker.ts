@@ -82,6 +82,7 @@ import {
 } from './analysis/config';
 import { createSlotPool } from './analysisSlots';
 import { createScreenshotGate } from './screenshotGate';
+import { analysisErrorMessage } from './analysisErrorMessage';
 import {
   BROWSER_USER_AGENT,
   browserPageHeaders,
@@ -1511,25 +1512,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
     workerLogger.error({ err: error, jobId }, `Error processing analysis job ${jobId}`);
 
-    let errorMessage = 'An unexpected error occurred while analyzing the website.';
-
-    if (error instanceof Error) {
-      if (error.name === 'UnsafeRedirectError') {
-        errorMessage = error.message;
-      } else if (/ECONNRESET|socket hang up|other side closed|terminated/i.test(error.message)) {
-        // A site that resets the connection on our user agent is refusing us,
-        // not being slow, so don't tell the user to wait and retry.
-        errorMessage =
-          'The website closed the connection before sending the page. It may block automated requests like ours.';
-      } else if (error.message.includes('timeout')) {
-        errorMessage = 'The website took too long to respond. Please try again later.';
-      } else if (error.message.includes('ECONNREFUSED') || error.message.includes('connect')) {
-        errorMessage =
-          'Could not connect to the website. The site may be down or blocking our requests.';
-      } else if (error.message.includes('ENOTFOUND')) {
-        errorMessage = 'The website domain could not be found. Please check the URL is correct.';
-      }
-    }
+    const errorMessage = analysisErrorMessage(error);
 
     await storage.updateAnalysisReport(jobId, { status: 'failed', errorMessage });
 
