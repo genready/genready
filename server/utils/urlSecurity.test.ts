@@ -1,4 +1,25 @@
 import { describe, test, expect, vi } from 'vitest';
+
+// Real DNS made these tests depend on the network and on what example.com
+// and google.com resolve to today. A name outside this table does not
+// resolve, as a name that does not exist.
+vi.mock('dns/promises', () => {
+  const table: Record<string, string[]> = {
+    'example.com': ['93.184.215.14'],
+    'google.com': ['142.250.74.46'],
+    'www.google.com': ['142.250.74.36'],
+  };
+  const notFound = (host: string) =>
+    Object.assign(new Error(`queryA ENOTFOUND ${host}`), { code: 'ENOTFOUND' });
+  const resolve4 = vi.fn(async (host: string) => {
+    if (table[host]) return table[host];
+    throw notFound(host);
+  });
+  const resolve6 = vi.fn(async (host: string) => {
+    throw notFound(host);
+  });
+  return { default: { resolve4, resolve6 }, resolve4, resolve6 };
+});
 import { validateURL, logSuspiciousURL } from './urlSecurity';
 
 describe('URL Security Validation', () => {

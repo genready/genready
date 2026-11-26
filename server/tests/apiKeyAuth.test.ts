@@ -80,12 +80,20 @@ function createMockRes(): Response {
   return res;
 }
 
+// The middleware counts failed attempts per IP in a module-level map, and
+// locks an IP out after 5. With one IP for every test, failures from earlier
+// tests locked out later ones, so the file passed only in its written order.
+// Each test gets its own documentation-range IP.
+let ipCount = 0;
+
 describe('apiKeyAuth middleware', () => {
   let next: NextFunction;
 
   beforeEach(() => {
     next = vi.fn();
     vi.clearAllMocks();
+    ipCount += 1;
+    vi.mocked(getClientIp).mockReturnValue(`198.51.100.${ipCount}`);
     mockValidateAccessToken.mockReset();
     mockValidateAccessToken.mockResolvedValue({ ok: false, reason: 'unknown' });
   });
@@ -328,7 +336,7 @@ describe('apiKeyAuth middleware', () => {
     });
 
     it('still locks out a real client IP after 5 failures', async () => {
-      vi.mocked(getClientIp).mockReturnValue('198.51.100.77');
+      vi.mocked(getClientIp).mockReturnValue(`198.51.100.${ipCount}`);
       mockedValidateApiKey.mockResolvedValue(null as any);
       for (let i = 0; i < 5; i++) {
         await apiKeyAuth(

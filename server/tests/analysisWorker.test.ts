@@ -103,14 +103,18 @@ vi.mock('../services/browserRenderer', () => ({
   renderWithBrowser: vi.fn().mockResolvedValue({ html: null, error: 'PLAYWRIGHT_DISABLED' }),
 }));
 
-vi.mock('../services/analysisService', () => ({
-  performDeterministicAnalysis: vi.fn().mockResolvedValue({
+const { DETERMINISTIC_RESULT } = vi.hoisted(() => ({
+  DETERMINISTIC_RESULT: {
     crawlability_analysis: { overallScore: 75 },
     structural_analysis: { heading_structure: { h1_count: 1 }, link_analysis: {} },
     helpful_content_signals: { word_count: 500 },
     technical_trust_signals: {},
     enhanced_schema_analysis: {},
-  }),
+  },
+}));
+
+vi.mock('../services/analysisService', () => ({
+  performDeterministicAnalysis: vi.fn().mockResolvedValue(DETERMINISTIC_RESULT),
 }));
 
 vi.mock('../services/crawlabilityAnalysis', () => ({
@@ -369,18 +373,31 @@ for the analysis engine to work with properly.</p>
 
 /** Wait for the async processAnalysisJob to finish */
 async function waitForJob(timeoutMs = 5000) {
+  // setImmediate, not a timer: the mocked job finishes in a few event-loop
+  // turns, and a 50 ms poll plus a 100 ms tail cost about 10 s per run.
+  const tick = () => new Promise((r) => setImmediate(r));
   const start = Date.now();
   while (hasActiveJobs() && Date.now() - start < timeoutMs) {
-    await new Promise((r) => setTimeout(r, 50));
+    await tick();
   }
-  // Extra tick to ensure final .finally() callbacks run
-  await new Promise((r) => setTimeout(r, 100));
+  // A few more turns, so the job's final .finally() callbacks run.
+  for (let i = 0; i < 5; i++) await tick();
 }
 
 // ── Setup ─────────────────────────────────────────────────────────────────
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // clearAllMocks keeps implementations, so set every mock that a test
+  // overrides back to its default here. Without this, a value set by one test
+  // (a browser render, a crawlability failure) leaked into the next, and the
+  // file passed only in its written order.
+  mRenderWithBrowser.mockResolvedValue({ html: null, error: 'PLAYWRIGHT_DISABLED' });
+  mPerformDeterministicAnalysis.mockResolvedValue(DETERMINISTIC_RESULT);
+  mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
+  mFetchRobotsTxt.mockResolvedValue({ status: 'success', content: 'User-agent: *\nAllow: /' });
+  mFetchSitemap.mockResolvedValue({ status: 'not_found', content: null });
+  mAiService.analyzeContent.mockResolvedValue({ summary: 'test' });
 
   // Default happy-path mocks
   mStorage.getAnalysisReport.mockResolvedValue(makeReport());
@@ -526,17 +543,11 @@ describe('analysisWorker', () => {
       const calls = mStorage.updateAnalysisReport.mock.calls;
       const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
       expect(completeCall).toBeTruthy();
-      expect(completeCall[1].finalScores).toBeDefined();
-      expect(completeCall[1].finalScores.overall).toBe(72);
-    });
-
-    it('should include content_score and crawlability_score', async () => {
-      await startAnalysisWorker('test-job-123');
-      await waitForJob();
-      const calls = mStorage.updateAnalysisReport.mock.calls;
-      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
-      expect(completeCall[1].finalScores.content_score).toBeDefined();
-      expect(completeCall[1].finalScores.crawlability_score).toBeDefined();
+      expect(completeCall[1].finalScores).toMatchObject({
+        overall: 72,
+        content_score: 65,
+        crawlability_score: 75,
+      });
     });
 
     it('should include finalScores.snapshot with the precomputed breakdown', async () => {
@@ -1382,14 +1393,6 @@ describe('analysisWorker', () => {
       const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
       expect(completeCall).toBeTruthy();
     });
-  });
-
-  describe('API scope handling', () => {
-    // TODO: feature not yet implemented in the worker — scope filtering
-    // happens at the API response layer (apiV1.ts), not inside the worker.
-    // Running full analysis even for crawlability-only scope wastes AI
-    // credits. Tracked as optimisation work.
-    it.todo('should skip AI stages for crawlability-only scope');
   });
 
   describe('graceful shutdown helpers', () => {

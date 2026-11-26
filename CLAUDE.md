@@ -12,7 +12,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - `shared/` — types/schemas shared between server and client. `pageMeta.ts` is the single source of page titles and canonicals
 - `mcp-server/` — MCP server exposing the analyzer to agents
 - `scripts/` — ops and build tooling (prerender, watchdog, seeds)
-- `e2e/` — Playwright specs. `ssr` and `accessibility` run against production after each deploy (`.github/workflows/post-deploy-smoke.yml`). The others need a login or a report ID and run by hand. `server/tests/wpOnboarding.db.test.ts` needs `WP_DB_TESTS=1` and the e2e test database: run it by hand when the WordPress onboarding SQL changes
+- `e2e/` — Playwright specs. `ssr` and `accessibility` run against production after each deploy (`.github/workflows/post-deploy-smoke.yml`). The others need a login or a report ID and run by hand. The domain specs read the site `hdrobots.com` in the e2e test database (`e2e/fixtures.ts`). Run them against a local server on that database, never against production. `server/tests/wpOnboarding.db.test.ts` needs `WP_DB_TESTS=1` and the e2e test database: run it by hand when the WordPress onboarding SQL changes
 
 ## Commands
 
@@ -28,7 +28,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - **Pre-commit** (husky, `core.hooksPath=.husky`): em-dash fix → `lint-staged` (eslint `--fix --quiet` on staged files) → `tsc`. Non-fixable ESLint _errors_ in staged files block the commit.
 - **CI** (`.github/workflows/deploy.yml`): typecheck → `lint:ci` → tests with coverage thresholds. Deploys to prod on push to `main` — a push to main IS a production deploy.
 - **Lint policy:** errors must stay at zero; warnings are tracked debt (~48k, mostly prettier/`no-explicit-any`), cleaned incrementally as files are touched. Don't downgrade rules to make errors pass; fix the code.
-- **Coverage ratchet** (vitest.config.ts): thresholds sit just below the current baseline (~65% statements as of 2026-11-18). Raise them when coverage grows; never lower them.
+- **Coverage ratchet** (vitest.config.ts): thresholds sit just below the current baseline (~68% statements as of 2026-11-26). Raise them when coverage grows; never lower them.
 
 ## Production (do not break these)
 

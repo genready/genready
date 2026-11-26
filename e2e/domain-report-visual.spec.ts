@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { openFixtureDomain } from './fixtures';
 
 /**
  * Visual regression for the domain Site Health Report hero.
@@ -10,7 +11,8 @@ import { test, expect, type Page } from '@playwright/test';
  * pixels.
  *
  * Baselines live in `domain-report-visual.spec.ts-snapshots/` and are tied to
- * the fixture domain AND the platform. Regenerate with
+ * the fixture domain AND the platform. They were made on Linux Chromium from
+ * the hdrobots.com run in the e2e test database. Regenerate with
  * `npx playwright test e2e/domain-report-visual.spec.ts --update-snapshots`
  * after a new site analysis changes the scores, or when running on a machine
  * whose font rendering differs from the one that produced them.
@@ -19,12 +21,8 @@ import { test, expect, type Page } from '@playwright/test';
  *   E2E_ENABLED=1
  *   BASE_URL=http://localhost:5000
  *   E2E_STORAGE_STATE=<saved logged-in state>   # domain reports need auth
- *   E2E_DOMAIN_REPORT_URL=<...>/domains/<id>    # optional: pin one domain
- *                                               # rather than taking the first
+ *   E2E_DOMAIN=<hostname>                       # optional, see fixtures.ts
  */
-
-const BASE_URL = process.env.BASE_URL ?? 'http://localhost:5000';
-const DOMAIN_REPORT_URL = process.env.E2E_DOMAIN_REPORT_URL;
 
 /** Widths from the visual-regression rule in the web testing standards. */
 const BREAKPOINTS = [
@@ -34,12 +32,7 @@ const BREAKPOINTS = [
 ];
 
 async function openCompletedReport(page: Page) {
-  if (DOMAIN_REPORT_URL) {
-    await page.goto(DOMAIN_REPORT_URL);
-  } else {
-    await page.goto(`${BASE_URL}/domains`);
-    await page.locator('a[href^="/domains/"]').first().click();
-  }
+  await openFixtureDomain(page);
 
   // The hero only exists once a run is complete; anything else (no run,
   // mid-flight, failed) means the fixture domain is not usable here.
@@ -59,6 +52,7 @@ function unstableRegions(page: Page) {
 
 test.describe('Domain Site Health Report - hero', () => {
   test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
+  test.skip(!process.env.E2E_STORAGE_STATE, 'Set E2E_STORAGE_STATE: domain reports need a login');
 
   test.beforeEach(async ({ page }) => {
     await openCompletedReport(page);

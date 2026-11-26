@@ -8,12 +8,12 @@ const err = (body: Record<string, unknown>, status = 429) =>
 
 describe('describeSiteRunError', () => {
   it('names the day the weekly limit lifts', () => {
-    const text = describeSiteRunError(
-      err({ error: 'weekly_cap_reached', nextAvailable: '2026-10-13T17:59:26.236Z' }),
-      now,
-    );
+    const nextAvailable = '2026-10-13T17:59:26.236Z';
+    const text = describeSiteRunError(err({ error: 'weekly_cap_reached', nextAvailable }), now);
     expect(text).toMatch(/^Your plan includes one analysis per site each week\. You can run/);
-    expect(text).toMatch(/13/);
+    // The day in the viewer's time zone: 17:59Z is already 14 October east of
+    // UTC+6, so a fixed "13" failed there.
+    expect(text).toContain(String(new Date(nextAvailable).getDate()));
   });
 
   it('leaves out a date it cannot use', () => {
