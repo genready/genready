@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
+import type { ClassifiedUrl } from '../services/siteAnalysisService';
 
 vi.mock('../db', () => ({ db: {} }));
 
 import { buildSectionSnapshots } from '../services/siteAnalysisService';
 
-const u = (url: string, pageType: string) => ({ url, pageType });
+const u = (url: string, pageType: ClassifiedUrl['pageType']): ClassifiedUrl => ({ url, pageType });
 
 describe('buildSectionSnapshots', () => {
   const urls = [

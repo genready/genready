@@ -23,24 +23,26 @@ const {
   mockDelete,
   mockSelect,
 } = vi.hoisted(() => {
+  // Loosely typed: tests swap in chains of other shapes per case.
+  type AnyFn = (...args: any[]) => any;
   const mockReturning = vi.fn().mockResolvedValue([]);
   const mockLimit = vi.fn().mockReturnThis();
   const mockOffset = vi.fn().mockReturnThis();
   const mockOrderBy = vi.fn().mockReturnThis();
-  const mockWhere = vi.fn(() => ({
+  const mockWhere = vi.fn<AnyFn>(() => ({
     limit: mockLimit,
     returning: mockReturning,
     orderBy: mockOrderBy,
   }));
 
-  const mockInsert = vi.fn(() => ({
+  const mockInsert = vi.fn<AnyFn>(() => ({
     values: vi.fn(() => ({
       returning: mockReturning,
       catch: vi.fn().mockResolvedValue([]),
     })),
   }));
 
-  const mockUpdate = vi.fn(() => ({
+  const mockUpdate = vi.fn<AnyFn>(() => ({
     set: vi.fn(() => ({
       where: vi.fn(() => ({
         returning: mockReturning,
@@ -48,13 +50,13 @@ const {
     })),
   }));
 
-  const mockDelete = vi.fn(() => ({
+  const mockDelete = vi.fn<AnyFn>(() => ({
     where: vi.fn(() => ({
       returning: mockReturning,
     })),
   }));
 
-  const mockSelect = vi.fn(() => ({
+  const mockSelect = vi.fn<AnyFn>(() => ({
     from: vi.fn(() => ({
       where: mockWhere,
       orderBy: mockOrderBy,

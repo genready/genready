@@ -16,7 +16,8 @@ vi.mock('../db', async () => {
       values: (values: Record<string, unknown>) => {
         const name = getTableName(table);
         const p = (async () => {
-          if (h.failOn?.table === name) throw h.failOn.error;
+          const fail = h.failOn;
+          if (fail && fail.table === name) throw fail.error;
           h.inserts.push({ table: name, values });
           return [{ id: ids[name] ?? `${name}-1` }];
         })();

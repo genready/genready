@@ -56,7 +56,7 @@ async function render(props: Record<string, unknown>) {
       QueryClientProvider,
       { client },
       createElement(
-        Router,
+        Router as any,
         { hook: staticHook as any },
         createElement(IssueCard as any, { onToggle: () => {}, ...props }),
       ),

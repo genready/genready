@@ -64,6 +64,9 @@ function firstUrl(finding) {
 /**
  * The comment and the job summary, which are the same markdown. It states the
  * verdict first, because that is the only line most people read.
+ *
+ * @param {{ findings?: object[], blocking?: object[], url?: string, reportUrl?: string, failOn?: string }} input
+ * @returns {string}
  */
 export function summarize({ findings = [], blocking = [], url, reportUrl, failOn = 'regressed' }) {
   const lines = [];

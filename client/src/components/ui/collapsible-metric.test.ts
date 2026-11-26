@@ -14,7 +14,7 @@ function renderedOrder(html: string, names: string[]): string[] {
 }
 
 const row = (status: 'pass' | 'average' | 'fail', name: string) =>
-  h(CollapsibleMetric, { key: name, status, name }, h('p', null, 'body'));
+  h(CollapsibleMetric as any, { key: name, status, name }, h('p', null, 'body'));
 
 describe('SortedMetrics', () => {
   it('puts failures first, then warnings, then passes', () => {
@@ -52,7 +52,11 @@ describe('SortedMetrics', () => {
 
 describe('byWorstFirst', () => {
   it('orders fail before average before pass', () => {
-    const sorted = [{ status: 'pass' }, { status: 'fail' }, { status: 'average' }]
+    const sorted = [
+      { status: 'pass' as const },
+      { status: 'fail' as const },
+      { status: 'average' as const },
+    ]
       .sort(byWorstFirst)
       .map((s) => s.status);
 
@@ -63,11 +67,11 @@ describe('byWorstFirst', () => {
 describe('bySeverity', () => {
   it('orders critical, high, medium, low', () => {
     const sorted = [
-      { severity: 'low' },
-      { severity: 'high' },
-      { severity: 'low' },
-      { severity: 'critical' },
-      { severity: 'medium' },
+      { severity: 'low' as const },
+      { severity: 'high' as const },
+      { severity: 'low' as const },
+      { severity: 'critical' as const },
+      { severity: 'medium' as const },
     ]
       .sort(bySeverity)
       .map((s) => s.severity);
