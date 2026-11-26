@@ -81,6 +81,21 @@ sitemapRouter.get('/sitemap.xml', async (_req, res) => {
     <loc>${BASE_URL}/terms</loc>
     <changefreq>yearly</changefreq>
     <priority>0.2</priority>
+  </url>
+  <url>
+    <loc>${BASE_URL}/refund</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.2</priority>
+  </url>
+  <url>
+    <loc>${BASE_URL}/docs/api</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>${BASE_URL}/docs/mcp</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>`;
 
     for (const article of blogArticles.articles) {
