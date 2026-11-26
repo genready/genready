@@ -927,8 +927,43 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
   },
 };
 
+// Every schema.org subtype of LocalBusiness (from the schema.org vocabulary, 2026-11).
+// Google reads them as a LocalBusiness, so they get the LocalBusiness rules.
+export const LOCAL_BUSINESS_SUBTYPES = new Set(
+  `
+  AccountingService AdultEntertainment AmusementPark AnimalShelter ArchiveOrganization
+  ArtGallery Attorney AutoBodyShop AutoDealer AutoPartsStore AutoRental AutoRepair AutoWash
+  AutomatedTeller AutomotiveBusiness Bakery BankOrCreditUnion BarOrPub BeautySalon
+  BedAndBreakfast BikeStore BookStore BowlingAlley Brewery CafeOrCoffeeShop Campground Casino
+  ChildCare ClothingStore ComedyClub ComputerStore ConvenienceStore CovidTestingFacility DaySpa
+  Dentist DepartmentStore Distillery DryCleaningOrLaundry Electrician ElectronicsStore
+  EmergencyService EmploymentAgency EntertainmentBusiness ExerciseGym FastFoodRestaurant
+  FinancialService FireStation Florist FoodEstablishment FurnitureStore GardenStore GasStation
+  GeneralContractor GolfCourse GovernmentOffice GroceryStore HVACBusiness HairSalon
+  HardwareStore HealthAndBeautyBusiness HealthClub HobbyShop HomeAndConstructionBusiness
+  HomeGoodsStore Hospital Hostel Hotel HousePainter IceCreamShop IndividualPhysician
+  InsuranceAgency InternetCafe JewelryStore LegalService Library LiquorStore Locksmith
+  LodgingBusiness MedicalBusiness MedicalClinic MensClothingStore MobilePhoneStore Motel
+  MotorcycleDealer MotorcycleRepair MovieRentalStore MovieTheater MovingCompany MusicStore
+  NailSalon NightClub Notary OfficeEquipmentStore Optician OutletStore PawnShop PetStore
+  Pharmacy Physician PhysiciansOffice Plumber PoliceStation PostOffice ProfessionalService
+  PublicSwimmingPool RadioStation RealEstateAgent RecyclingCenter Resort Restaurant
+  RoofingContractor SelfStorage ShoeStore ShoppingCenter SkiResort SportingGoodsStore
+  SportsActivityLocation SportsClub StadiumOrArena Store TattooParlor TelevisionStation
+  TennisComplex TireShop TouristInformationCenter ToyStore TravelAgency VacationRental
+  WholesaleStore Winery
+`
+    .trim()
+    .split(/\s+/),
+);
+
+/** The rules a type uses: a LocalBusiness subtype such as Restaurant uses LocalBusiness. */
+function requirementsKey(schemaType: string): string {
+  return LOCAL_BUSINESS_SUBTYPES.has(schemaType) ? 'LocalBusiness' : schemaType;
+}
+
 export function getRequirementsForSchemaType(schemaType: string): SchemaTypeRequirements | null {
-  return GOOGLE_RICH_RESULT_REQUIREMENTS[schemaType] || null;
+  return GOOGLE_RICH_RESULT_REQUIREMENTS[requirementsKey(schemaType)] || null;
 }
 
 export function getExpectedSchemaTypesForPageType(pageType: string): string[] {
@@ -951,7 +986,8 @@ export function checkSchemaPageTypeMatch(
   isMismatch: boolean;
   expectedTypes: string[];
 } {
-  const requirements = GOOGLE_RICH_RESULT_REQUIREMENTS[schemaType];
+  const key = requirementsKey(schemaType);
+  const requirements = GOOGLE_RICH_RESULT_REQUIREMENTS[key];
   const expectedTypes = getExpectedSchemaTypesForPageType(pageType);
 
   if (!requirements) {
@@ -1000,7 +1036,7 @@ export function checkSchemaPageTypeMatch(
   };
 
   const mismatchTypes = clearlyWrongTypes[pageType] || [];
-  const isMismatch = mismatchTypes.includes(schemaType);
+  const isMismatch = mismatchTypes.includes(key);
 
   return { isMatch, isMismatch, expectedTypes };
 }

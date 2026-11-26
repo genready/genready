@@ -281,4 +281,13 @@ describe('JSON-LD in every allowed shape', () => {
     });
     expect(s.type).toBe('LocalBusiness');
   });
+
+  it('reads ["Organization", "ProfessionalService"] as the LocalBusiness subtype', async () => {
+    const s = await analyse({
+      '@context': 'https://schema.org',
+      '@type': ['Organization', 'ProfessionalService'],
+      name: 'Agency',
+    });
+    expect(s.type).toBe('ProfessionalService');
+  });
 });

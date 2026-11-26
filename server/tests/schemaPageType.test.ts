@@ -3,7 +3,10 @@ import { describe, it, expect, vi } from 'vitest';
 const { performSemanticAnalysis } = vi.hoisted(() => ({ performSemanticAnalysis: vi.fn() }));
 vi.mock('../services/ai', () => ({ aiService: { performSemanticAnalysis } }));
 
-import { checkSchemaPageTypeMatch } from '../services/googleRichResultRequirements';
+import {
+  checkSchemaPageTypeMatch,
+  getRequirementsForSchemaType,
+} from '../services/googleRichResultRequirements';
 import { detectPageType, PAGE_TYPES } from '../services/pageTypeDetection';
 
 describe('schema type against page type', () => {
@@ -17,6 +20,14 @@ describe('schema type against page type', () => {
 
   it('still rejects an Article schema on a product page', () => {
     expect(checkSchemaPageTypeMatch('Article', 'Product').isMismatch).toBe(true);
+  });
+
+  it('treats a LocalBusiness subtype as a LocalBusiness', () => {
+    expect(checkSchemaPageTypeMatch('ProfessionalService', 'LocalBusiness').isMatch).toBe(true);
+    expect(checkSchemaPageTypeMatch('Restaurant', 'Article').isMismatch).toBe(true);
+    expect(getRequirementsForSchemaType('TravelAgency')).toBe(
+      getRequirementsForSchemaType('LocalBusiness'),
+    );
   });
 });
 
@@ -53,6 +64,14 @@ describe('a site-wide Organization or Person block', () => {
 
   it('gives way to a LocalBusiness on a location page', async () => {
     const r = await detectPageType(page('Organization', 'LocalBusiness'), 'https://e.com/sofia');
+    expect(r.likelyPageType).toBe('LocalBusiness');
+  });
+
+  it.each([
+    ['https://e.com/', 'ProfessionalService'],
+    ['https://e.com/menu', 'Restaurant'],
+  ])('gives way to a LocalBusiness subtype (%s, %s)', async (url, subtype) => {
+    const r = await detectPageType(page('Organization', subtype), url);
     expect(r.likelyPageType).toBe('LocalBusiness');
   });
 
