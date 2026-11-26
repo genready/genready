@@ -39,7 +39,7 @@ async function render(issues: unknown[]) {
       QueryClientProvider,
       { client },
       createElement(
-        Router,
+        Router as any,
         { hook: staticHook as any },
         createElement(DomainIssuesSection as any, {
           issues,

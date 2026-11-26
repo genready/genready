@@ -57,7 +57,11 @@ function setupDefaultMocks(
       status: 'success' | 'not_found' | 'error';
       httpStatus?: number;
     };
-    sitemapContent?: { content: string | null; status: 'success' | 'not_found' | 'error' };
+    sitemapContent?: {
+      content: string | null;
+      status: 'success' | 'not_found' | 'error';
+      truncated?: boolean;
+    };
     llmTxtResponse?: { ok: boolean; status: number; text: () => Promise<string>; headers: Headers };
   } = {},
 ) {

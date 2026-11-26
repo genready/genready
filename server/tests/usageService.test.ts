@@ -74,6 +74,7 @@ describe('billableApiCallConditions', () => {
       new Date('2026-07-01'),
       new Date('2026-08-01'),
     );
+    if (!cond) throw new Error('billableApiCallConditions returned no condition');
     const { sql: renderedSql, params } = dialect.sqlToQuery(cond);
 
     // The rendered SQL must reference the actual DB column name.

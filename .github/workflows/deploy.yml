@@ -43,6 +43,11 @@ jobs:
       - name: Type check
         run: npm run check
 
+      # tsconfig.json leaves out *.test.ts, so mocks and fixtures could drift
+      # from the real types unseen (220 errors on 2026-11-26).
+      - name: Type check tests
+        run: npm run check:tests
+
       - name: Lint (errors block, warnings are tracked debt)
         run: npm run lint:ci
 

@@ -780,42 +780,43 @@ function checkHeadingHierarchy($: cheerio.CheerioAPI): boolean {
   return true;
 }
 
+/**
+ * The host a link points to, or null for a link that leaves no page to visit:
+ * in-page anchors, mailto:, tel:, javascript: and links that do not parse.
+ * Relative and protocol-relative links resolve against the page URL.
+ */
+function linkHost(href: string | undefined, baseUrl: string): string | null {
+  if (!href || href.startsWith('#')) return null;
+  try {
+    const link = new URL(href, baseUrl);
+    return link.protocol === 'http:' || link.protocol === 'https:' ? link.hostname : null;
+  } catch {
+    return null;
+  }
+}
+
 function countInternalLinks($: cheerio.CheerioAPI, baseUrl: string): number {
   const domain = new URL(baseUrl).hostname;
-  return $('a[href]').filter((_, el) => {
-    const href = $(el).attr('href');
-    if (!href) return false;
-    if (href.startsWith('/')) return true;
-    if (href.startsWith('#')) return false;
-    try {
-      return new URL(href).hostname === domain;
-    } catch {
-      return false;
-    }
-  }).length;
+  return $('a[href]').filter((_, el) => linkHost($(el).attr('href'), baseUrl) === domain).length;
 }
 
 function countExternalLinks($: cheerio.CheerioAPI, baseUrl: string): number {
   const domain = new URL(baseUrl).hostname;
   return $('a[href]').filter((_, el) => {
-    const href = $(el).attr('href');
-    if (!href) return false;
-    if (href.startsWith('/') || href.startsWith('#')) return false;
-    try {
-      return new URL(href).hostname !== domain;
-    } catch {
-      return false;
-    }
+    const host = linkHost($(el).attr('href'), baseUrl);
+    return host !== null && host !== domain;
   }).length;
 }
 
+/** Percent of images with alt text. A page without images has nothing to fix: 100. */
 function calculateAltTextCoverage($: cheerio.CheerioAPI): number {
   const images = $('img');
+  if (images.length === 0) return 100;
   const imagesWithAlt = images.filter((_, img) => {
     const alt = $(img).attr('alt');
     return !!(alt && alt.trim().length > 0);
   });
-  return images.length > 0 ? (imagesWithAlt.length / images.length) * 100 : 0;
+  return (imagesWithAlt.length / images.length) * 100;
 }
 
 function countAuthorityLinks($: cheerio.CheerioAPI): number {

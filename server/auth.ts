@@ -12,7 +12,7 @@ import {
   requestPasswordResetSchema,
   resetPasswordSchema,
 } from '@shared/schemas/auth';
-import { authLimiter } from './index';
+import { authLimiter } from './middleware/authLimiter';
 import { verifyTurnstileToken } from './turnstile';
 import {
   LoginLockout,

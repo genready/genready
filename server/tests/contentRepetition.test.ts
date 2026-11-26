@@ -145,7 +145,7 @@ describe('analyzeDuplicateSentences', () => {
       distinct + ' Perplexity cites pages that answer a question directly and early.';
     const result = analyzeDuplicateSentences(repeated);
     expect(result.duplicateSentences).toBe(1);
-    expect(result.pairs[0].similarity).toBeGreaterThan(0.9);
+    expect(result.pairs?.[0]?.similarity).toBeGreaterThan(0.9);
   });
 
   it('counts only the excess copies, not every member of a repeated group', () => {

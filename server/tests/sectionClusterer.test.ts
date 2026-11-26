@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { ClassifiedUrl } from '../services/siteAnalysisService';
 import {
   clusterSections,
   knownVariable,
@@ -6,7 +7,11 @@ import {
   MAX_SECTIONS,
 } from '../services/sectionClusterer';
 
-const u = (url: string, pageType: string, lastmod?: string) => ({ url, pageType, lastmod });
+const u = (url: string, pageType: ClassifiedUrl['pageType'], lastmod?: string): ClassifiedUrl => ({
+  url,
+  pageType,
+  lastmod,
+});
 const sigs = (urls: any[]) =>
   clusterSections(urls)
     .map((s) => s.signature)

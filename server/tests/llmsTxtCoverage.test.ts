@@ -1,4 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { vi, describe, it, expect } from 'vitest';
+
+// The checks fetch the homepage and the listed links when a test does not
+// pass its own fetcher. Without this mock those requests went to the real
+// x.com on every run (23 connections), and the result depended on the network.
+vi.mock('../utils/fetchWithTimeout', () => ({
+  fetchWithTimeout: vi.fn(async () => {
+    throw new Error('no network in tests');
+  }),
+}));
 import { computeLlmsTxtCoverage } from '../services/siteChecks/llmsTxtCoverage';
 
 const discovered = [

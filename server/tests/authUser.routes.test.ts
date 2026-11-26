@@ -26,7 +26,7 @@ vi.mock('../services/signupAttribution', () => ({
   recordSignup: vi.fn(),
   signupRequest: () => ({}),
 }));
-vi.mock('../index', () => ({
+vi.mock('../middleware/authLimiter', () => ({
   authLimiter: (_req: Request, _res: Response, next: NextFunction) => next(),
 }));
 vi.mock('../storage', () => ({ storage: storageMock }));

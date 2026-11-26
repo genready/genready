@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const { selectRows, updateRows, updateWhere, mockUpdate } = vi.hoisted(() => {
   const selectRows = vi.fn();
   const updateRows = vi.fn();
-  const updateWhere = vi.fn(() => ({ returning: updateRows }));
+  const updateWhere = vi.fn((_condition?: unknown) => ({ returning: updateRows }));
   const mockUpdate = vi.fn(() => ({ set: vi.fn(() => ({ where: updateWhere })) }));
   return { selectRows, updateRows, updateWhere, mockUpdate };
 });
