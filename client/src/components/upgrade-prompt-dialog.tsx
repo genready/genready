@@ -37,6 +37,7 @@ export function UpgradePromptDialog({
   if (isDaily && resetAt) {
     const resetDate = new Date(resetAt);
     if (!isNaN(resetDate.getTime())) {
+      // ssr-safe: resetAt exists only after a quota error in the browser.
       resetTimeText = resetDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     }
   }
