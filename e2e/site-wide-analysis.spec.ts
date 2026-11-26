@@ -1,55 +1,18 @@
 import { test, expect } from '@playwright/test';
+import { openFixtureDomain } from './fixtures';
 
-const BASE_URL = process.env.BASE_URL ?? 'http://localhost:5000';
-
-test.describe('Site-wide analysis', () => {
-  test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
-
-  test('add domain flow', async ({ page }) => {
-    await page.goto(`${BASE_URL}/domains`);
-    await expect(page.locator('h1')).toContainText('Your sites');
-
-    await page.click('text=Analyze a full site');
-    await page.fill('input[placeholder="example.com"]', 'test-domain.example');
-    await page.click('text=Analyze site');
-
-    await expect(page.locator('text=test-domain.example')).toBeVisible({ timeout: 5000 });
-  });
-
-  test('domain dashboard renders', async ({ page }) => {
-    await page.goto(`${BASE_URL}/domains`);
-    const firstDomain = page.locator('a[href^="/domains/"]').first();
-    await expect(firstDomain).toBeVisible({ timeout: 5000 });
-    await firstDomain.click();
-
-    await expect(page.locator('text=Run site analysis')).toBeVisible();
-    await expect(page.locator('text=Domain AI Readiness')).toBeVisible();
-  });
-
-  test('site analysis discovery + curation flow', async ({ page }) => {
-    await page.goto(`${BASE_URL}/domains`);
-    const firstDomain = page.locator('a[href^="/domains/"]').first();
-    await firstDomain.click();
-
-    await page.click('text=Run site analysis');
-    // Wait for discovery → curation
-    await expect(page.locator('text=Found')).toBeVisible({ timeout: 30000 });
-
-    // Check the curation table
-    await expect(page.locator('table')).toBeVisible();
-    await expect(page.locator('text=Start analysis')).toBeVisible();
-  });
-});
+// Reads the fixture site (E2E_DOMAIN, see fixtures.ts), which needs a complete
+// site analysis. Adding a site and curating a run is section-curation.spec.ts.
 
 test.describe('Site health report', () => {
   test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
+  test.skip(!process.env.E2E_STORAGE_STATE, 'Set E2E_STORAGE_STATE: domain reports need a login');
 
   test('completed run renders the report', async ({ page }) => {
-    await page.goto(`${BASE_URL}/domains`);
-    const firstDomain = page.locator('a[href^="/domains/"]').first();
-    await firstDomain.click();
+    await openFixtureDomain(page);
 
     await expect(page.locator('text=Site Health Report')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: 'Re-run analysis' })).toBeVisible();
     await expect(page.locator('#issues-heading')).toBeVisible();
     await expect(page.getByTestId('button-scroll-content')).toHaveCount(0);
     await expect(page.locator('text=Crawlability').first()).toBeVisible();
@@ -73,13 +36,15 @@ test.describe('Site health report', () => {
   });
 
   test('issue cards open contextual help', async ({ page }) => {
-    await page.goto(`${BASE_URL}/domains`);
-    await page.locator('a[href^="/domains/"]').first().click();
+    await openFixtureDomain(page);
     await expect(page.locator('#issues-heading')).toBeVisible({ timeout: 10000 });
 
     // Expand the first issue, then open its help if the metric has an article.
-    await page.locator('#issues-heading').locator('..').locator('button').first().click();
-    const learnMore = page.locator('[data-testid^="learn-more-"]').first();
+    // Look for the help button inside the issues list only: the score ring
+    // above it has a help button too, and its help has no "Your Result" card.
+    const issues = page.locator('#issues-heading').locator('..');
+    await issues.locator('button').first().click();
+    const learnMore = issues.locator('[data-testid^="learn-more-"]').first();
     // Availability degrades to the local fallback map until GET /api/help/keys
     // resolves (help-availability.ts), so a CMS-only metric's button can mount
     // a beat after the card expands - poll instead of a single count() snapshot.

@@ -13,8 +13,9 @@ test.describe('Dashboard auth guard', () => {
   test.skip(!process.env.E2E_ENABLED, 'Set E2E_ENABLED=1 and BASE_URL to run E2E tests');
 
   // This block must be unauthenticated regardless of any storageState the
-  // config applies, so we can observe the redirect.
-  test.use({ storageState: undefined });
+  // config applies, so we can observe the redirect. `undefined` does not
+  // clear the project's storageState: an empty state does.
+  test.use({ storageState: { cookies: [], origins: [] } });
 
   test('unauthenticated visit to /dashboard redirects to the login page', async ({ page }) => {
     await page.goto('/dashboard');
