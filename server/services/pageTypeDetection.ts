@@ -403,10 +403,40 @@ const GENERIC_SCHEMA_TYPES = new Set([
   'BreadcrumbList',
 ]);
 
+// Who runs the site. Many sites put this block first on every page, so on an
+// inner page it must not hide the item the page is about (saatva.com:
+// Organization, Product). On a home page the site is the subject: SEO plugins
+// put Article, and agencies Product, on home pages too.
+const SITE_IDENTITY_TYPES = new Set(['Organization', 'Person']);
+// Not FAQPage: an FAQ section does not make a page an FAQ page.
+const PAGE_ITEM_TYPES = new Set<PageType>([
+  'Product',
+  'Recipe',
+  'Article',
+  'BlogPosting',
+  'NewsArticle',
+  'Event',
+  'JobPosting',
+  'Course',
+  'LocalBusiness',
+]);
+
+/** "/" or a language root such as "/en/" or "/pt-br". */
+function isHomePath(url: string): boolean {
+  try {
+    return /^\/([a-z]{2}([-_][a-z]{2})?\/?)?$/i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Extract page type from Schema.org JSON-LD, microdata, and RDFa.
  */
-function getSchemaPageType(html: string): { type: PageType; confidence: number } | null {
+function getSchemaPageType(
+  html: string,
+  url: string,
+): { type: PageType; confidence: number } | null {
   const $ = cheerio.load(html);
   const types: string[] = [];
 
@@ -451,7 +481,12 @@ function getSchemaPageType(html: string): { type: PageType; confidence: number }
   // Prefer the most specific type
   const specificTypes = types.filter((t) => !GENERIC_SCHEMA_TYPES.has(t) && SCHEMA_TYPE_MAPPING[t]);
   if (specificTypes.length > 0) {
-    return { type: SCHEMA_TYPE_MAPPING[specificTypes[0]], confidence: 0.95 };
+    const item = specificTypes.find((t) => PAGE_ITEM_TYPES.has(SCHEMA_TYPE_MAPPING[t]));
+    const first =
+      SITE_IDENTITY_TYPES.has(specificTypes[0]) && item && !isHomePath(url)
+        ? item
+        : specificTypes[0];
+    return { type: SCHEMA_TYPE_MAPPING[first], confidence: 0.95 };
   }
 
   // Fall back to generic types with lower confidence
@@ -535,7 +570,7 @@ export async function detectPageType(
 ): Promise<PageTypeDetectionResult> {
   const signals = extractPageSignals(html, url);
   const heuristicResult = getHeuristicPageType(signals);
-  const schemaResult = getSchemaPageType(html);
+  const schemaResult = getSchemaPageType(html, url);
 
   // ── Priority 1: Schema.org markup (author-declared, most reliable) ──
   if (schemaResult && schemaResult.confidence >= 0.9) {
