@@ -12,6 +12,7 @@ describe('isPrivateIP', () => {
     ['100::1', 'discard'],
     ['100.64.0.1', 'IPv4 carrier-grade NAT'],
     ['100.127.255.254', 'IPv4 carrier-grade NAT, top of range'],
+    ['169.254.170.2', 'IPv4 link-local, the ECS task metadata address'],
   ])('treats %s (%s) as unsafe', (ip) => {
     expect(isPrivateIP(ip)).toBe(true);
   });
@@ -25,6 +26,19 @@ describe('isPrivateIP', () => {
 });
 
 describe('resolveSafeIps', () => {
+  // URL.hostname keeps the brackets of an IPv6 literal. Read as a hostname,
+  // '[fe80::1]' skipped the private-range check and was refused only because
+  // its DNS lookup failed, and every public IPv6 literal was refused too.
+  it('refuses a bracketed private IPv6 literal by its range, not by DNS', async () => {
+    const result = await resolveSafeIps(new URL('http://[fe80::1]/').hostname);
+    expect(result).toMatchObject({ safe: false, reason: expect.stringContaining('private range') });
+  });
+
+  it('accepts a bracketed public IPv6 literal without DNS', async () => {
+    const result = await resolveSafeIps(new URL('http://[2606:4700:4700::1111]/').hostname);
+    expect(result).toEqual({ safe: true, ips: [{ address: '2606:4700:4700::1111', family: 6 }] });
+  });
+
   it('refuses an IPv4-mapped loopback literal', async () => {
     const result = await resolveSafeIps('::ffff:127.0.0.1');
     expect(result.safe).toBe(false);

@@ -129,7 +129,13 @@ export function isPrivateIP(ip: string): boolean {
  * Fails CLOSED: resolution errors, empty results, or any private/reserved
  * IP among the results all count as unsafe.
  */
-export async function resolveSafeIps(hostname: string): Promise<HostnameSafetyResult> {
+export async function resolveSafeIps(rawHostname: string): Promise<HostnameSafetyResult> {
+  // URL.hostname keeps the brackets of an IPv6 literal ('[fe80::1]'), and
+  // net.isIP() does not accept them, so read the address inside.
+  const hostname =
+    rawHostname.startsWith('[') && rawHostname.endsWith(']')
+      ? rawHostname.slice(1, -1)
+      : rawHostname;
   const lower = hostname.toLowerCase();
   if (BLOCKED_HOSTNAMES.has(lower)) {
     return { safe: false, reason: `Hostname '${hostname}' is blocked` };

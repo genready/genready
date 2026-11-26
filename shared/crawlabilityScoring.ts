@@ -23,8 +23,11 @@
  *   5  A site that refuses GenReadyBot and serves a browser name gets a
  *      report with a cap of 10, read with the browser name. It used to be a
  *      failed scan with no report.
+ *   6  A page without images gets the full 3 alt text points. It used to
+ *      count as 0% coverage and get 0. The internal link count no longer
+ *      counts protocol-relative links to other hosts (//cdn.example.org).
  */
-export const CRAWLABILITY_SCORING_VERSION = 5;
+export const CRAWLABILITY_SCORING_VERSION = 6;
 
 /** The version a stored report was scored under. Reports without one predate it: version 1. */
 export function crawlabilityScoringVersionOf(report: unknown): number {
