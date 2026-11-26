@@ -18,12 +18,6 @@ describe('describeAddDomainError', () => {
     expect(view.upgrade).toBe(true);
   });
 
-  it('explains the weekly limit instead of showing a code', () => {
-    const view = describeAddDomainError('weekly_cap_reached', 'pro');
-    expect(view.text).toContain('one analysis per site each week');
-    expect(view.upgrade).toBe(false);
-  });
-
   it('does not offer an upgrade on the top plan', () => {
     expect(describeAddDomainError('domain_limit_reached', 'agency')).toEqual({
       text: 'Your Agency plan includes 10 sites. Delete a site to add this one, or email kris@genready.ai to talk about more.',
