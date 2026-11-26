@@ -25,7 +25,9 @@ vi.mock('../services/signupAttribution', () => ({
   signupRequest: (req: any) => ({ ipAddress: '203.0.113.9', userAgent: req.get('user-agent') }),
 }));
 
-vi.mock('../index', () => ({ authLimiter: (_q: Request, _s: Response, n: NextFunction) => n() }));
+vi.mock('../middleware/authLimiter', () => ({
+  authLimiter: (_q: Request, _s: Response, n: NextFunction) => n(),
+}));
 vi.mock('../storage', () => ({ storage: h.storage }));
 vi.mock('../turnstile', () => ({ verifyTurnstileToken: vi.fn() }));
 vi.mock('../repositories/userClaims', () => ({
