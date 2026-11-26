@@ -53,10 +53,7 @@ vi.mock('../db', () => ({
 }));
 
 // Both middlewares are mocked rather than pulling in the real '../auth'
-// module: it re-exports `authLimiter`/`csrfMiddleware` from server/index.ts,
-// whose import graph boots the live app (including an app.listen() side
-// effect that collides with the PM2 process already on :5000). requireAdmin
-// below mirrors the real implementation's role check exactly (server/auth.ts)
+// module, so the test controls who is signed in. requireAdmin below mirrors the real implementation's role check exactly (server/auth.ts)
 // so the 401/403 behavior under test still matches production.
 vi.mock('../auth', () => ({
   authenticateToken: mockAuthFn,
