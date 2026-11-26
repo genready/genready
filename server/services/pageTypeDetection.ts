@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { aiService } from './ai';
+import { LOCAL_BUSINESS_SUBTYPES } from './googleRichResultRequirements';
 
 export const PAGE_TYPES = [
   'Product',
@@ -392,6 +393,7 @@ const SCHEMA_TYPE_MAPPING: Record<string, PageType> = {
   QAPage: 'FAQPage',
   OfferCatalog: 'CollectionPage',
   DataCatalog: 'CollectionPage',
+  ...Object.fromEntries([...LOCAL_BUSINESS_SUBTYPES].map((t) => [t, 'LocalBusiness' as const])),
 };
 
 // Generic schema types — used only as weak fallback

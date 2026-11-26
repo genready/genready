@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio';
 import {
   getExpectedSchemaTypesForPageType,
   checkSchemaPageTypeMatch,
+  LOCAL_BUSINESS_SUBTYPES,
   RecommendationPriority,
 } from './googleRichResultRequirements';
 import { PageType, PageTypeDetectionResult } from './pageTypeDetection';
@@ -191,11 +192,9 @@ function readJsonLd($: cheerio.CheerioAPI): Array<{ type: string; data: any } | 
           .flat()
           .filter((t): t is string => typeof t === 'string')
           .map((t) => t.replace(/^https?:\/\/schema\.org\//, ''));
-        // ["Organization", "LocalBusiness"] is a LocalBusiness, the more specific type.
-        const type =
-          types[0] === 'Organization' && types.includes('LocalBusiness')
-            ? 'LocalBusiness'
-            : types[0];
+        // ["Organization", "LocalBusiness" or a subtype] is the more specific LocalBusiness.
+        const local = types.find((t) => t === 'LocalBusiness' || LOCAL_BUSINESS_SUBTYPES.has(t));
+        const type = types[0] === 'Organization' && local ? local : types[0];
         if (type) out.push({ type, data: item });
       }
     }
