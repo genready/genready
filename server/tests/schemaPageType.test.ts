@@ -24,3 +24,44 @@ describe('the page type the model returns', () => {
     expect(typeof r.confidence).toBe('number');
   });
 });
+
+describe('a site-wide Organization or Person block', () => {
+  const page = (...types: string[]) =>
+    `<html><head>${types
+      .map(
+        (t) =>
+          `<script type="application/ld+json">{"@context":"https://schema.org","@type":"${t}"}</script>`,
+      )
+      .join('')}</head><body><p>hi</p></body></html>`;
+
+  it('does not hide the Product the page is about (saatva.com order)', async () => {
+    const r = await detectPageType(
+      page('Organization', 'Product', 'BreadcrumbList', 'FAQPage', 'Offer'),
+      'https://e.com/mattresses/classic',
+    );
+    expect(r.likelyPageType).toBe('Product');
+  });
+
+  it('does not hide an Article whose author is a top-level Person', async () => {
+    const r = await detectPageType(page('Organization', 'Person', 'Article'), 'https://e.com/post');
+    expect(r.likelyPageType).toBe('Article');
+  });
+
+  it('gives way to a LocalBusiness on a location page', async () => {
+    const r = await detectPageType(page('Organization', 'LocalBusiness'), 'https://e.com/sofia');
+    expect(r.likelyPageType).toBe('LocalBusiness');
+  });
+
+  it('does not give way to an FAQ section', async () => {
+    const r = await detectPageType(page('Organization', 'FAQPage'), 'https://e.com/services');
+    expect(r.likelyPageType).toBe('Organization');
+  });
+
+  it.each(['https://e.com/', 'https://e.com/en/', 'https://e.com/pt-br'])(
+    'still wins on a home page (%s), where SEO plugins add Article',
+    async (url) => {
+      const r = await detectPageType(page('Organization', 'Person', 'Article'), url);
+      expect(r.likelyPageType).toBe('Organization');
+    },
+  );
+});
