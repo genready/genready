@@ -26,6 +26,23 @@ describe('shouldSkipCsrf', () => {
     expect(shouldSkipCsrf(path)).toBe(false);
   });
 
+  // Cookie-authenticated routes that change an account, a key or a webhook.
+  // A cross-site page must not reach them: a broad entry in CSRF_SKIP_PATHS
+  // (such as '/api/keys', which this list once held) would let it rotate a
+  // victim's API key or point a webhook at an attacker's server.
+  it.each([
+    '/api/keys',
+    '/api/keys/k1/rotate',
+    '/api/webhooks',
+    '/api/webhooks/w1',
+    '/api/profile/change-password',
+    '/api/domains',
+    '/api/domains/d1/site-analyses',
+    '/api/report/r1',
+  ])('keeps %s protected', (path) => {
+    expect(shouldSkipCsrf(path)).toBe(false);
+  });
+
   it('exempts only the key-authenticated Den publish route under /api/cms/articles', () => {
     // The Den posts here with a Bearer INTERNAL_API_KEY and no cookie, so it
     // can never carry a CSRF token. The cookie-authenticated CMS routes next
