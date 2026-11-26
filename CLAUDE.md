@@ -12,7 +12,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - `shared/` — types/schemas shared between server and client. `pageMeta.ts` is the single source of page titles and canonicals
 - `mcp-server/` — MCP server exposing the analyzer to agents
 - `scripts/` — ops and build tooling (prerender, watchdog, seeds)
-- `e2e/` — Playwright specs. `ssr` and `accessibility` run against production after each deploy (`.github/workflows/post-deploy-smoke.yml`). The others need a login or a report ID and run by hand. The domain specs read the site `hdrobots.com` in the e2e test database (`e2e/fixtures.ts`). Run them against a local server on that database, never against production. `server/tests/wpOnboarding.db.test.ts` needs `WP_DB_TESTS=1` and the e2e test database: run it by hand when the WordPress onboarding SQL changes
+- `e2e/` — Playwright specs. `ssr` and `accessibility` run against production after each deploy (`.github/workflows/post-deploy-smoke.yml`). The others need a login or a report ID and run by hand. The domain specs read the site `hdrobots.com` in the e2e test database (`e2e/fixtures.ts`). Run them against a local server on that database, never against production. The `server/tests/*.db.test.ts` files need `WP_DB_TESTS=1` and the e2e test database. CI runs them after the unit tests when the `E2E_DATABASE_URL` secret is set
 
 ## Commands
 
