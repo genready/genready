@@ -54,6 +54,23 @@ jobs:
       - name: Run tests with coverage thresholds
         run: npm run test:coverage
 
+      # The *.db.test.ts files check the SQL that mocks cannot: parallel API
+      # credit reservations, the WordPress onboarding races, report delete
+      # ownership. They run on the e2e test database, never on production,
+      # and each run's rows carry their own run ID, so parallel runs do not
+      # collide. Without the secret (a fork's pull request gets none) the
+      # step says so and passes.
+      - name: Database tests (e2e test database)
+        env:
+          E2E_DATABASE_URL: ${{ secrets.E2E_DATABASE_URL }}
+        run: |
+          if [ -z "$E2E_DATABASE_URL" ]; then
+            echo "::warning::E2E_DATABASE_URL is not set: the database tests did not run."
+            exit 0
+          fi
+          printf '%s' "$E2E_DATABASE_URL" > ~/.genready-e2e-db
+          DATABASE_URL="$E2E_DATABASE_URL" WP_DB_TESTS=1 npx vitest run server/tests/*.db.test.ts
+
   deploy:
     name: Deploy to Production
     needs: test
