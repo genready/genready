@@ -14,7 +14,7 @@
  * Keys use req.ip (the X-Forwarded-For hop Caddy sets, trust proxy = 1),
  * never getClientIp(): that helper reads client-settable headers such as
  * cf-connecting-ip, so a new fake value per request would dodge the lockout.
- * authLimiter in server/index.ts still caps each IP across all accounts.
+ * authLimiter (server/middleware/authLimiter.ts) still caps each IP across all accounts.
  *
  * In-memory: production is a single PM2 fork process. A restart clears
  * everything, which only ever hands out a few extra attempts.

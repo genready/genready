@@ -124,15 +124,6 @@ const limiter = rateLimit({
 // Apply rate limiting to all requests
 app.use(limiter);
 
-// Stricter rate limiting for auth endpoints
-export const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 20 : 50, // 20 auth attempts per 15 min (login/register only)
-  message: 'Too many authentication attempts, please try again later.',
-  skipSuccessfulRequests: true,
-  validate: { trustProxy: false },
-});
-
 // CORS configuration - Enhanced for production with better handling
 const getAllowedOrigins = (): string[] => {
   // Environment variable takes precedence
