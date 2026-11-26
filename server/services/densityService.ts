@@ -886,11 +886,18 @@ function analyzeSingleSentence(
 }
 
 /** Match texts of a compromise view, keyed by the index of the sentence each sits in. */
-function groupBySentence(view: any, texts: string[]): Map<number, string[]> {
+function groupBySentence(view: any): Map<number, string[]> {
   const groups = new Map<number, string[]>();
+  // Text comes from view.docs, which lines up with view.ptrs. out('array') does
+  // not: it drops empty matches, such as the implied "us" in "Let's".
   (view?.ptrs ?? []).forEach((ptr: number[], i: number) => {
+    const text = view.docs[i]
+      .map((t: any) => t.pre + t.text + t.post)
+      .join('')
+      .trim();
+    if (!text) return;
     const group = groups.get(ptr[0]) ?? [];
-    group.push(texts[i]);
+    group.push(text);
     groups.set(ptr[0], group);
   });
   return groups;
@@ -1004,8 +1011,8 @@ export function analyzeDensity(text: string): DensityAnalysis {
   const sentenceData: SentenceDensityItem[] = [];
   // Nouns and topics never cross a sentence, so the page's lists split by
   // sentence are each sentence's own.
-  const nounsBySentence = groupBySentence(nounView, allNouns);
-  const topicsBySentence = groupBySentence(topicView, topics);
+  const nounsBySentence = groupBySentence(nounView);
+  const topicsBySentence = groupBySentence(topicView);
   doc.sentences().forEach((sent: any) => {
     const n: number = sent.ptrs[0][0];
     const analyzed = analyzeSingleSentence(

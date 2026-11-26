@@ -19,4 +19,10 @@ describe('analyzeDensity', () => {
     );
     expect(vi.mocked(nlp)).toHaveBeenCalledTimes(1);
   });
+
+  it('reads a page with a contraction (compromise adds an empty "us" term)', () => {
+    expect(() =>
+      analyzeDensity("Let's break down all of the options. Acme sells mattresses in Texas."),
+    ).not.toThrow();
+  });
 });
