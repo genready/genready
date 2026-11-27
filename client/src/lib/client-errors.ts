@@ -26,9 +26,15 @@ export function describeThrown(thrown: unknown): { message: string; stack?: stri
  * five in all, and a failed send is dropped: reporting must never make a bad
  * page worse.
  */
-export function reportClientError(kind: ClientErrorKind, thrown: unknown): void {
+export function reportClientError(
+  kind: ClientErrorKind,
+  thrown: unknown,
+  extraStack?: string,
+): void {
   if (import.meta.env.DEV) return;
-  const { message, stack } = describeThrown(thrown);
+  const described = describeThrown(thrown);
+  const message = described.message;
+  const stack = [extraStack, described.stack].filter(Boolean).join('\n\n') || undefined;
   const key = `${kind}:${message}`;
   if (!message || sent.has(key) || sent.size >= MAX_REPORTS_PER_PAGE) return;
   sent.add(key);
@@ -39,6 +45,24 @@ export function reportClientError(kind: ClientErrorKind, thrown: unknown): void 
     credentials: 'include',
     keepalive: true,
   }).catch(() => {});
+}
+
+/**
+ * React's `onRecoverableError` for hydrateRoot. A hydration mismatch (#418,
+ * #423, #425) has a stack inside React only, which names nothing on our pages.
+ * The component stack names the elements around the mismatch, so it goes
+ * first: the server cuts the stack at 4000 characters. Setting this also stops
+ * React's default report through the window error event, so each mismatch is
+ * sent once.
+ */
+export function reportRecoverableError(
+  error: unknown,
+  errorInfo: { componentStack?: string | null },
+): void {
+  const componentStack = errorInfo.componentStack
+    ? `Component stack:${errorInfo.componentStack}`
+    : undefined;
+  reportClientError('hydration', error, componentStack);
 }
 
 /**

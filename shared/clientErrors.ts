@@ -11,7 +11,7 @@ import { z } from 'zod';
  */
 export const CLIENT_ERROR_EVENT = 'client_error';
 
-export const CLIENT_ERROR_KINDS = ['error', 'unhandledrejection', 'render'] as const;
+export const CLIENT_ERROR_KINDS = ['error', 'unhandledrejection', 'render', 'hydration'] as const;
 
 const MAX_MESSAGE = 500;
 const MAX_STACK = 4000;
