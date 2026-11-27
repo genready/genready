@@ -3,7 +3,7 @@ import { Router } from 'wouter';
 import App, { preloadRoute, warmClientRoute } from './App';
 import { queryClient } from './lib/queryClient';
 import { prefetchReport, reportIdFromPath } from './lib/report-prefetch';
-import { installClientErrorReporting } from './lib/client-errors';
+import { installClientErrorReporting, reportRecoverableError } from './lib/client-errors';
 import './index.css';
 
 installClientErrorReporting();
@@ -39,7 +39,7 @@ warmClientRoute(window.location.pathname);
 // matches the server's HTML. preloadRoute never rejects.
 void preloadRoute(window.location.pathname).then(() => {
   if (dehydratedState !== undefined) {
-    hydrateRoot(root, tree);
+    hydrateRoot(root, tree, { onRecoverableError: reportRecoverableError });
   } else {
     // SPA shell or prerendered snapshot: no server state to resume, mount fresh.
     createRoot(root).render(tree);

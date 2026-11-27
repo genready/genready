@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { describeThrown, reportClientError, resetClientErrorReporting } from './client-errors';
+import {
+  describeThrown,
+  reportClientError,
+  reportRecoverableError,
+  resetClientErrorReporting,
+} from './client-errors';
 
 const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
 
@@ -39,6 +44,27 @@ describe('reportClientError', () => {
   it('never throws when the send fails', () => {
     fetchMock.mockImplementationOnce(() => Promise.reject(new Error('offline')));
     expect(() => reportClientError('unhandledrejection', 'boom')).not.toThrow();
+  });
+});
+
+describe('reportRecoverableError', () => {
+  it('sends a hydration error with the component stack first', () => {
+    const error = new Error('Minified React error #418');
+    error.stack = 'Error: Minified React error #418\n    at react-dom.js:1:2';
+    reportRecoverableError(error, {
+      componentStack: '\n    at h1\n    at main\n    at Ab (page.js:3:4)',
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({ kind: 'hydration', message: 'Error: Minified React error #418' });
+    expect(body.stack.startsWith('Component stack:\n    at h1\n    at main')).toBe(true);
+    expect(body.stack).toContain('at react-dom.js:1:2');
+  });
+
+  it('sends the error alone when React gives no component stack', () => {
+    reportRecoverableError(new Error('Minified React error #423'), { componentStack: null });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).stack).not.toContain('Component stack');
   });
 });
 

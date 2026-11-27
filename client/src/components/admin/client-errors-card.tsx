@@ -22,6 +22,7 @@ const KIND_LABELS: Record<string, string> = {
   render: 'Page crash',
   error: 'Script error',
   unhandledrejection: 'Failed promise',
+  hydration: 'Hydration mismatch',
 };
 
 export function clientErrorKindLabel(kind: string): string {
