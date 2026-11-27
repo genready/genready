@@ -544,12 +544,6 @@ export const GOOGLE_RICH_RESULT_REQUIREMENTS: Record<string, SchemaTypeRequireme
       { field: 'image', description: 'Business image', priority: 'important' },
       { field: 'description', description: 'Business description', priority: 'important' },
       { field: 'priceRange', description: 'Price range ($, $$, $$$)', priority: 'nice-to-have' },
-      {
-        field: 'servesCuisine',
-        description: 'Cuisine type (for restaurants)',
-        priority: 'nice-to-have',
-      },
-      { field: 'menu', description: 'Menu URL (for restaurants)', priority: 'nice-to-have' },
     ],
     richResultEligibilityFields: [
       {
@@ -962,7 +956,26 @@ function requirementsKey(schemaType: string): string {
   return LOCAL_BUSINESS_SUBTYPES.has(schemaType) ? 'LocalBusiness' : schemaType;
 }
 
+// FoodEstablishment and its subtypes: only they have a cuisine and a menu.
+const FOOD_ESTABLISHMENT_TYPES = new Set(
+  `
+  FoodEstablishment Bakery BarOrPub Brewery CafeOrCoffeeShop Distillery FastFoodRestaurant
+  IceCreamShop Restaurant Winery
+`
+    .trim()
+    .split(/\s+/),
+);
+const FOOD_ESTABLISHMENT_REQUIREMENTS: SchemaTypeRequirements = {
+  ...GOOGLE_RICH_RESULT_REQUIREMENTS.LocalBusiness,
+  recommendedFields: [
+    ...GOOGLE_RICH_RESULT_REQUIREMENTS.LocalBusiness.recommendedFields,
+    { field: 'servesCuisine', description: 'Cuisine type', priority: 'nice-to-have' },
+    { field: 'menu', description: 'Menu URL', priority: 'nice-to-have' },
+  ],
+};
+
 export function getRequirementsForSchemaType(schemaType: string): SchemaTypeRequirements | null {
+  if (FOOD_ESTABLISHMENT_TYPES.has(schemaType)) return FOOD_ESTABLISHMENT_REQUIREMENTS;
   return GOOGLE_RICH_RESULT_REQUIREMENTS[requirementsKey(schemaType)] || null;
 }
 

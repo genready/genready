@@ -29,6 +29,18 @@ describe('schema type against page type', () => {
       getRequirementsForSchemaType('LocalBusiness'),
     );
   });
+
+  it('asks only a food establishment for servesCuisine and menu', () => {
+    const fields = (type: string) =>
+      getRequirementsForSchemaType(type)!.recommendedFields.map((f) => f.field);
+    for (const type of ['LocalBusiness', 'TravelAgency', 'ProfessionalService']) {
+      expect(fields(type)).not.toContain('servesCuisine');
+      expect(fields(type)).not.toContain('menu');
+    }
+    for (const type of ['Restaurant', 'CafeOrCoffeeShop', 'FoodEstablishment']) {
+      expect(fields(type)).toEqual(expect.arrayContaining(['telephone', 'servesCuisine', 'menu']));
+    }
+  });
 });
 
 describe('the page type the model returns', () => {
