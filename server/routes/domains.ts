@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
-import { authenticateToken, type AuthenticatedRequest } from '../auth';
+import { authenticateToken, optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
 import {
   ensureDomainForUser,
   listDomainsForUser,
@@ -11,6 +11,8 @@ import {
   runVerification,
   updateDomainClientName,
   getOwnedSiteAnalysis,
+  getReadableDomain,
+  getReadableSiteAnalysis,
 } from '../services/domainService';
 import { clientNameSchema } from '../utils/brandingValidation';
 import {
@@ -65,6 +67,21 @@ function isValidUUID(value: string): boolean {
 }
 
 const router = Router();
+
+// A link viewer (see siteReportAccess) gets the report, not the account
+// behind it: no owner id, no verification secret, no client name.
+function publicDomain<
+  T extends { userId: unknown; verificationToken: unknown; clientName: unknown },
+>(domain: T): Omit<T, 'userId' | 'verificationToken' | 'clientName'> {
+  const { userId: _u, verificationToken: _t, clientName: _c, ...rest } = domain;
+  return rest;
+}
+
+function viewerRun<T extends { userId?: unknown }>(run: T, isOwner: boolean) {
+  if (isOwner) return run;
+  const { userId: _u, ...rest } = run;
+  return rest;
+}
 
 // --- Domains CRUD ---
 
@@ -128,12 +145,11 @@ router.get(
 
 router.get(
   '/api/domains/:id',
-  authenticateToken as any,
+  optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const domain = await getDomain(req.params.id);
-    if (!domain || domain.userId !== req.user!.id) {
-      return res.status(404).json({ error: 'not found' });
-    }
+    const readable = await getReadableDomain(req.params.id, req.user?.id);
+    if (!readable) return res.status(404).json({ error: 'not found' });
+    const { domain } = readable;
     const latestRows = await db
       .select()
       .from(siteAnalyses)
@@ -141,7 +157,12 @@ router.get(
       .orderBy(desc(siteAnalyses.createdAt))
       .limit(1);
     const latest = latestRows[0];
-    return res.json({ domain, latestSiteAnalysis: latest ? runSummary(latest) : null });
+    const isOwner = readable.access === 'owner';
+    return res.json({
+      domain: isOwner ? domain : publicDomain(domain),
+      latestSiteAnalysis: latest ? viewerRun(runSummary(latest), isOwner) : null,
+      isOwner,
+    });
   },
 );
 
@@ -296,12 +317,11 @@ router.post(
 
 router.get(
   '/api/site-analyses/:id',
-  authenticateToken as any,
+  optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
-    if (!sa || sa.userId !== req.user!.id) {
-      return res.status(404).json({ error: 'not found' });
-    }
+    const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
+    if (!readable) return res.status(404).json({ error: 'not found' });
+    const sa = readable.run;
 
     const pages = await db
       .select()
@@ -334,7 +354,10 @@ router.get(
       report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
     }));
 
-    return res.json({ siteAnalysis: runForCurationPage(sa), pages: enriched });
+    return res.json({
+      siteAnalysis: viewerRun(runForCurationPage(sa), readable.access === 'owner'),
+      pages: enriched,
+    });
   },
 );
 
@@ -343,12 +366,11 @@ router.get(
 // same three series off past reports for one URL.
 router.get(
   '/api/domains/:id/score-history',
-  authenticateToken as any,
+  optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const domain = await getDomain(req.params.id);
-    if (!domain || domain.userId !== req.user!.id) {
-      return res.status(404).json({ error: 'not found' });
-    }
+    const readable = await getReadableDomain(req.params.id, req.user?.id);
+    if (!readable) return res.status(404).json({ error: 'not found' });
+    const { domain } = readable;
 
     const runs = await db
       .select()
@@ -381,12 +403,11 @@ router.get(
 
 router.get(
   '/api/domains/:id/issues-trend',
-  authenticateToken as any,
+  optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const domain = await getDomain(req.params.id);
-    if (!domain || domain.userId !== req.user!.id) {
-      return res.status(404).json({ error: 'not found' });
-    }
+    const readable = await getReadableDomain(req.params.id, req.user?.id);
+    if (!readable) return res.status(404).json({ error: 'not found' });
+    const { domain } = readable;
 
     const runs = await db
       .select()
@@ -492,12 +513,11 @@ async function pageScoresForRun(runId: string): Promise<PageScore[]> {
 
 router.get(
   '/api/site-analyses/:id/delta',
-  authenticateToken as any,
+  optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
-    if (!sa || sa.userId !== req.user!.id) {
-      return res.status(404).json({ error: 'not found' });
-    }
+    const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
+    if (!readable) return res.status(404).json({ error: 'not found' });
+    const sa = readable.run;
 
     const priorRuns = await db
       .select()
@@ -545,12 +565,11 @@ router.get(
 
 router.get(
   '/api/site-analyses/:id/issues',
-  authenticateToken as any,
+  optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
-    if (!sa || sa.userId !== req.user!.id) {
-      return res.status(404).json({ error: 'not found' });
-    }
+    const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
+    if (!readable) return res.status(404).json({ error: 'not found' });
+    const sa = readable.run;
 
     const pages = await db
       .select()

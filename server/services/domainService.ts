@@ -4,6 +4,8 @@ import { readBoundedBody } from '../utils/boundedBody';
 import { resolveTxtAuthoritative } from './authoritativeTxt';
 import { db } from '../db';
 import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/schemas/domains';
+import { users } from '@shared/schemas/auth';
+import { siteReportAccess } from '../utils/siteReportAccess';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getDomainLimits } from '@shared/plans';
 
@@ -337,6 +339,44 @@ export async function getOwnedSiteAnalysis(
       and(eq(siteAnalyses.id, id), eq(siteAnalyses.userId, userId), isNull(domains.archivedAt)),
     );
   return rows[0]?.run ?? null;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type ReadAccess = 'owner' | 'viewer';
+
+/** A live domain the viewer may read (see siteReportAccess), and how. */
+export async function getReadableDomain(
+  id: string,
+  viewerId: string | undefined,
+): Promise<{ domain: Domain; access: ReadAccess } | null> {
+  if (!UUID_RE.test(id)) return null;
+  const rows = await db
+    .select({ domain: domains, ownerEmail: users.email })
+    .from(domains)
+    .innerJoin(users, eq(users.id, domains.userId))
+    .where(and(eq(domains.id, id), isNull(domains.archivedAt)));
+  const row = rows[0];
+  if (!row) return null;
+  const access = siteReportAccess(row.domain.userId, row.ownerEmail, viewerId);
+  return access ? { domain: row.domain, access } : null;
+}
+
+/** A run of a live domain the viewer may read (see siteReportAccess), and how. */
+export async function getReadableSiteAnalysis(
+  id: string,
+  viewerId: string | undefined,
+): Promise<{ run: typeof siteAnalyses.$inferSelect; access: ReadAccess } | null> {
+  if (!UUID_RE.test(id)) return null;
+  const rows = await db
+    .select({ run: siteAnalyses, ownerId: domains.userId, ownerEmail: users.email })
+    .from(siteAnalyses)
+    .innerJoin(domains, eq(domains.id, siteAnalyses.domainId))
+    .innerJoin(users, eq(users.id, domains.userId))
+    .where(and(eq(siteAnalyses.id, id), isNull(domains.archivedAt)));
+  const row = rows[0];
+  if (!row) return null;
+  const access = siteReportAccess(row.ownerId, row.ownerEmail, viewerId);
+  return access ? { run: row.run, access } : null;
 }
 
 export async function archiveDomain(id: string, userId: string): Promise<void> {

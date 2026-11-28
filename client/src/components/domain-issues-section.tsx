@@ -11,9 +11,11 @@ interface Props {
   issues: AggregatedIssue[] | undefined;
   isLoading: boolean;
   domainId: string;
+  /** A link viewer of a public report: no re-scan buttons. */
+  readOnly?: boolean;
 }
 
-export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
+export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: Props) {
   const { mutate: rescan, isPending: rescanPending } = useStartTargetedAnalysis(domainId);
   const [, navigate] = useLocation();
   const { toast } = useToast();
@@ -104,7 +106,7 @@ export function DomainIssuesSection({ issues, isLoading, domainId }: Props) {
                     issue={issue}
                     expanded={openKey === key}
                     onToggle={() => setOpenKey((current) => (current === key ? null : key))}
-                    onRescan={(urls) => handleRescan(urls, issue)}
+                    onRescan={readOnly ? undefined : (urls) => handleRescan(urls, issue)}
                     rescanPending={rescanPending}
                   />
                 );

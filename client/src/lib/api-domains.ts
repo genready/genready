@@ -219,7 +219,12 @@ export const domainsApi = {
   },
   get: async (id: string) => {
     const res = await apiRequest(`/api/domains/${id}`, 'GET');
-    return (await res.json()) as { domain: Domain; latestSiteAnalysis: SiteAnalysisSummary | null };
+    // isOwner is false for a link viewer of a public report (no owner fields).
+    return (await res.json()) as {
+      domain: Domain;
+      latestSiteAnalysis: SiteAnalysisSummary | null;
+      isOwner?: boolean;
+    };
   },
   verify: async (id: string, method: 'dns' | 'meta' | 'file') => {
     const res = await apiRequest(`/api/domains/${id}/verify`, 'POST', { method });

@@ -5,6 +5,16 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
+/**
+ * The link to share: /dashboard/report/:id and /dashboard/domains/:id open
+ * only after login, so recipients get the same page at its top-level path.
+ */
+export function publicReportUrl(href: string): string {
+  const url = new URL(href);
+  url.pathname = url.pathname.replace(/^\/dashboard(?=\/(report|domains)\/)/, '');
+  return url.toString();
+}
+
 export function ShareLinkButton({ title = 'Share report' }: { title?: string }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -20,7 +30,7 @@ export function ShareLinkButton({ title = 'Share report' }: { title?: string }) 
       <button
         type="button"
         onClick={() => {
-          navigator.clipboard.writeText(window.location.href);
+          navigator.clipboard.writeText(publicReportUrl(window.location.href));
           setCopied(true);
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => setCopied(false), 2000);
