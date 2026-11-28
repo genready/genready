@@ -1,0 +1,81 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+// GET /api/domains/:id for the owner and for a link viewer of a public
+// report (siteReportAccess). Auth and the service layer are mocked.
+const { mockReadable } = vi.hoisted(() => ({ mockReadable: vi.fn() }));
+
+vi.mock('../auth', () => ({
+  authenticateToken: (_req: any, res: any) => res.status(401).end(),
+  optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
+}));
+// The latest-run query: select().from().where().orderBy().limit() -> no runs.
+const { chain } = vi.hoisted(() => {
+  const chain: any = new Proxy(
+    {},
+    {
+      get: (_t, key) =>
+        key === 'then' ? undefined : key === 'limit' ? async () => [] : () => chain,
+    },
+  );
+  return { chain };
+});
+vi.mock('../db', () => ({ db: chain }));
+vi.mock('../services/domainService', () => ({
+  getReadableDomain: mockReadable,
+  getReadableSiteAnalysis: vi.fn(),
+  getOwnedSiteAnalysis: vi.fn(),
+  getDomain: vi.fn(),
+}));
+
+import domainsRouter from '../routes/domains';
+
+const DOMAIN = {
+  id: '11111111-1111-1111-1111-111111111111',
+  userId: 'owner-1',
+  hostname: 'example.com',
+  clientName: 'Acme Client',
+  verificationStatus: 'unverified',
+  verificationToken: 'secret-token',
+};
+
+function app() {
+  const a = express();
+  a.use(domainsRouter);
+  return a;
+}
+
+describe('GET /api/domains/:id', () => {
+  beforeEach(() => mockReadable.mockReset());
+
+  it('gives a link viewer the report without owner fields', async () => {
+    mockReadable.mockResolvedValue({ domain: DOMAIN, access: 'viewer' });
+    const res = await request(app()).get(`/api/domains/${DOMAIN.id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.isOwner).toBe(false);
+    expect(res.body.domain.hostname).toBe('example.com');
+    expect(res.body.domain).not.toHaveProperty('verificationToken');
+    expect(res.body.domain).not.toHaveProperty('userId');
+    expect(res.body.domain).not.toHaveProperty('clientName');
+    expect(mockReadable).toHaveBeenCalledWith(DOMAIN.id, undefined);
+  });
+
+  it('gives the owner the full domain', async () => {
+    mockReadable.mockResolvedValue({ domain: DOMAIN, access: 'owner' });
+    const res = await request(app()).get(`/api/domains/${DOMAIN.id}`);
+    expect(res.body.isOwner).toBe(true);
+    expect(res.body.domain.verificationToken).toBe('secret-token');
+  });
+
+  it('answers 404 for a private site', async () => {
+    mockReadable.mockResolvedValue(null);
+    const res = await request(app()).get(`/api/domains/${DOMAIN.id}`);
+    expect(res.status).toBe(404);
+  });
+
+  it('still needs a login to change the site', async () => {
+    const res = await request(app()).delete(`/api/domains/${DOMAIN.id}`);
+    expect(res.status).toBe(401);
+  });
+});

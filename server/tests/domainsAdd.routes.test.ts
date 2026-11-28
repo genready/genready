@@ -11,6 +11,7 @@ vi.mock('../auth', () => ({
     req.user = { id: 'u1', plan: 'pro' };
     next();
   },
+  optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
 }));
 vi.mock('../db', () => ({ db: {} }));
 vi.mock('../services/domainService', () => ({

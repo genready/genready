@@ -111,7 +111,9 @@ export default function DomainDashboardPage() {
   }
 
   const { domain } = domainData;
-  const isUnverified = domain.verificationStatus !== 'verified';
+  // A link viewer of a public report (server: siteReportAccess) only reads.
+  const readOnly = domainData.isOwner === false;
+  const isUnverified = !readOnly && domain.verificationStatus !== 'verified';
 
   function handleStartAnalysis() {
     startAnalysis(undefined, {
@@ -183,21 +185,27 @@ export default function DomainDashboardPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {!insideDashboard && <Header />}
       <main className="flex-1 w-full max-w-5xl mx-auto p-6">
-        <div className="mb-4">
-          <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
-            &larr; Sites
-          </Link>
-        </div>
+        {!readOnly && (
+          <div className="mb-4">
+            <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
+              &larr; Sites
+            </Link>
+          </div>
+        )}
 
         <DomainIdentityBar
           hostname={domain.hostname}
           verificationStatus={domain.verificationStatus}
           completedAt={latest?.status === 'complete' ? (latest.completedAt ?? null) : null}
-          onVerify={() => setVerifyOpen(true)}
+          onVerify={readOnly ? undefined : () => setVerifyOpen(true)}
           onRerun={handleStartAnalysis}
-          rerunLabel={runLabel}
+          rerunLabel={readOnly ? null : runLabel}
           rerunDisabled={starting || !!latestIsRunning}
-          menu={<DomainSiteMenu domainId={domain.id} hostname={domain.hostname} />}
+          menu={
+            readOnly ? undefined : (
+              <DomainSiteMenu domainId={domain.id} hostname={domain.hostname} />
+            )
+          }
         />
 
         {isUnverified && (
@@ -222,7 +230,7 @@ export default function DomainDashboardPage() {
         )}
 
         {/* No analysis yet - show a single prominent CTA. */}
-        {!latest && !siteAnalysisIncluded && (
+        {!latest && !readOnly && !siteAnalysisIncluded && (
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">
               Site analysis is included with Pro and Agency
@@ -239,7 +247,7 @@ export default function DomainDashboardPage() {
             </Link>
           </div>
         )}
-        {!latest && siteAnalysisIncluded && (
+        {!latest && !readOnly && siteAnalysisIncluded && (
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">Start your first site analysis</div>
             <div className="text-sm text-slate-500 mb-4">
@@ -259,7 +267,7 @@ export default function DomainDashboardPage() {
         {/* Latest run is mid-flight (discovering, awaiting_curation, queued,
           analyzing) - the runner panel handles all intermediate states
           inline so the user never bounces to a different page. */}
-        {latestIsRunning && latest?.id && (
+        {latestIsRunning && !readOnly && latest?.id && (
           <SiteAnalysisRunnerPanel siteAnalysisId={latest.id} hideWhenComplete planCap={planCap} />
         )}
 
@@ -276,31 +284,38 @@ export default function DomainDashboardPage() {
               siteChecks={siteChecks}
               homepageReportId={homepageReportId}
               extraActions={
-                <button
-                  type="button"
-                  onClick={handleOpenPdfDialog}
-                  disabled={isDownloadingPdf}
-                  className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50 transition-colors"
-                  title="Download PDF"
-                  aria-label="Download PDF"
-                  data-testid="button-download-site-pdf"
-                >
-                  {isDownloadingPdf ? (
-                    <Loader2 className="w-[22px] h-[22px] animate-spin" aria-hidden />
-                  ) : (
-                    <Download className="w-[22px] h-[22px]" strokeWidth={2} aria-hidden />
-                  )}
-                </button>
+                !readOnly && (
+                  <button
+                    type="button"
+                    onClick={handleOpenPdfDialog}
+                    disabled={isDownloadingPdf}
+                    className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50 transition-colors"
+                    title="Download PDF"
+                    aria-label="Download PDF"
+                    data-testid="button-download-site-pdf"
+                  >
+                    {isDownloadingPdf ? (
+                      <Loader2 className="w-[22px] h-[22px] animate-spin" aria-hidden />
+                    ) : (
+                      <Download className="w-[22px] h-[22px]" strokeWidth={2} aria-hidden />
+                    )}
+                  </button>
+                )
               }
             />
 
             {id && (
               <div className="mt-8">
-                <DomainIssuesSection issues={issues} isLoading={issuesLoading} domainId={id} />
+                <DomainIssuesSection
+                  issues={issues}
+                  isLoading={issuesLoading}
+                  domainId={id}
+                  readOnly={readOnly}
+                />
               </div>
             )}
 
-            {id && (
+            {id && !readOnly && (
               <div className="mt-8">
                 <DomainFixFilesCard domainId={id} />
               </div>
@@ -381,13 +396,15 @@ export default function DomainDashboardPage() {
           <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-2xl">
             <div className="text-red-700 font-medium">Last analysis failed</div>
             <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>
-            <button
-              className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
-              onClick={handleStartAnalysis}
-              disabled={starting}
-            >
-              {starting ? 'Retrying…' : 'Retry'}
-            </button>
+            {!readOnly && (
+              <button
+                className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
+                onClick={handleStartAnalysis}
+                disabled={starting}
+              >
+                {starting ? 'Retrying…' : 'Retry'}
+              </button>
+            )}
           </div>
         )}
 
