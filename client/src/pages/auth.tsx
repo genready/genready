@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useRoute } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
-import { resetAuthUserAfterSignIn } from '@/lib/auth-session';
+import { resetCacheAfterSignIn } from '@/lib/auth-session';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -134,7 +134,7 @@ export default function AuthPage() {
       return await response.json();
     },
     onSuccess: (data: any) => {
-      void resetAuthUserAfterSignIn(queryClient);
+      void resetCacheAfterSignIn(queryClient);
       trackEvent('signup_completed', { method: 'password' });
       setRegisterSuccess(true);
 
@@ -172,7 +172,7 @@ export default function AuthPage() {
       return await response.json();
     },
     onSuccess: (data: any) => {
-      void resetAuthUserAfterSignIn(queryClient);
+      void resetCacheAfterSignIn(queryClient);
       setLoginSuccess(true);
 
       // Reset Turnstile
