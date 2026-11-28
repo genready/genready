@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { QueryObserver, type QueryClient } from '@tanstack/react-query';
 import { createQueryClient, getQueryFn } from './queryClient';
-import { resetAuthUserAfterSignIn } from './auth-session';
+import { resetCacheAfterSignIn } from './auth-session';
 
 const AUTH_USER_KEY = ['/api/auth/user'];
 
@@ -48,7 +48,7 @@ async function settledUser(observer: QueryObserver) {
   }
 }
 
-describe('resetAuthUserAfterSignIn', () => {
+describe('resetCacheAfterSignIn', () => {
   const originalFetch = global.fetch;
   const signedInUser = { id: 'user-b', email: 'b@example.com', role: 'user' };
 
@@ -66,7 +66,7 @@ describe('resetAuthUserAfterSignIn', () => {
     // observer of this query, so it stays in the cache, inactive.
     queryClient.setQueryData(AUTH_USER_KEY, null);
 
-    await resetAuthUserAfterSignIn(queryClient);
+    await resetCacheAfterSignIn(queryClient);
 
     const next = firstRenderOfNextPage(queryClient);
     expect(next.result.isLoading).toBe(true);
@@ -78,11 +78,23 @@ describe('resetAuthUserAfterSignIn', () => {
     const queryClient = createQueryClient();
     queryClient.setQueryData(AUTH_USER_KEY, { id: 'user-a', email: 'a@example.com' });
 
-    await resetAuthUserAfterSignIn(queryClient);
+    await resetCacheAfterSignIn(queryClient);
 
     const next = firstRenderOfNextPage(queryClient);
     expect(next.result.data).toBeUndefined();
     expect(await settledUser(next.observer)).toEqual(signedInUser);
+  });
+
+  it('does not show the signed-out plan on the dashboard after a login', async () => {
+    const queryClient = createQueryClient();
+    // The homepage header cached the signed-out usage ("anonymous", 5 a day).
+    queryClient.setQueryData(['/api/usage'], { plan: 'anonymous', dailyCap: 5 });
+    queryClient.setQueryData(['/api/my-reports', 'recent-5'], { reports: [], total: 0 });
+
+    await resetCacheAfterSignIn(queryClient);
+
+    expect(queryClient.getQueryData(['/api/usage'])).toBeUndefined();
+    expect(queryClient.getQueryData(['/api/my-reports', 'recent-5'])).toBeUndefined();
   });
 
   it('still ends on the login page when the session did not stick', async () => {
@@ -90,7 +102,7 @@ describe('resetAuthUserAfterSignIn', () => {
     const queryClient = createQueryClient();
     queryClient.setQueryData(AUTH_USER_KEY, null);
 
-    await resetAuthUserAfterSignIn(queryClient);
+    await resetCacheAfterSignIn(queryClient);
 
     const next = firstRenderOfNextPage(queryClient);
     expect(await settledUser(next.observer)).toBeNull();

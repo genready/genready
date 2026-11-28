@@ -1,16 +1,18 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 /**
- * Forget the cached signed-in user after a login or a registration.
+ * Forget everything cached while signed out, after a login or a registration.
  *
- * A signed-out page such as the homepage (its header calls useAuth) caches
- * `null` for /api/auth/user. The login page has no observer of that query, so
- * invalidateQueries does not refetch it. The dashboard then mounted with the
- * cached `null`, read "not signed in", and sent the user back to /auth/login.
+ * Signed-out pages cache answers for the anonymous viewer: `null` for
+ * /api/auth/user, plan "anonymous" for /api/usage, session-keyed reports.
+ * Queries use staleTime: Infinity, so the next page would show those answers.
+ * The dashboard bounced back to /auth/login on the cached `null` user, and
+ * showed "Free plan, 0 / 5 scans" to paid users until the 60 s usage refetch.
  *
- * resetQueries returns the query to its pending state whether or not anything
- * observes it. The next page renders its loading state and fetches the user.
+ * resetQueries returns every query to its pending state whether or not anything
+ * observes it. The next page renders its loading state and fetches as the new
+ * user. Logout does the same with queryClient.clear().
  */
-export function resetAuthUserAfterSignIn(queryClient: QueryClient): Promise<void> {
-  return queryClient.resetQueries({ queryKey: ['/api/auth/user'] });
+export function resetCacheAfterSignIn(queryClient: QueryClient): Promise<void> {
+  return queryClient.resetQueries();
 }
