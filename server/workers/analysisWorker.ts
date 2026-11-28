@@ -57,7 +57,11 @@ import {
   calculateJsVisibilityGap,
   looksLikeJsShell,
 } from './analysis/jsVisibilityGap';
-import { calculateVisibleTextGap, type VisibleTextGap } from './analysis/visibleTextGap';
+import {
+  measureVisibleText,
+  type VisibleTextGap,
+  type VisibleTextLine,
+} from './analysis/visibleTextGap';
 import {
   RENDER_INCOMPLETE,
   rawWordCount,
@@ -777,6 +781,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     let browserRenderError: string | undefined;
     let rawRenderedWordCount: number = 0;
     let visibleTextGap: VisibleTextGap | null = null;
+    // The lines the gap was measured on: the report's Fast and Deep Crawler views.
+    let visibleTextLines: VisibleTextLine[] | null = null;
     let effectiveStatus = response.status;
     // 402 is pay-per-crawl (Cloudflare charges unpaid bots); treat it like a block.
     const plainFetchLooksBlocked = response.status === 403 || response.status === 402;
@@ -838,10 +844,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         // Against the raw HTML a crawler gets, not pageHtml, which may become the rendered page below.
         // Optional: if it fails, the extractor gap alone is reported, as before.
         try {
-          visibleTextGap = calculateVisibleTextGap({
+          const measured = measureVisibleText({
             visibleText: renderResult.visibleText,
             staticHtml,
           });
+          visibleTextGap = measured?.gap ?? null;
+          visibleTextLines = measured?.lines ?? null;
           if (visibleTextGap) {
             workerLogger.info(
               `[browserRenderer] Visible-text gap: ${visibleTextGap.missingPercent}% ` +
@@ -915,6 +923,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       .trim()
       .split(/\s+/)
       .filter((w) => w.length > 0).length;
+    const renderedReadabilityWordCount = renderedWithBrowser
+      ? wordCount
+      : staticReadabilityWordCount;
 
     // ── Error detection ───────────────────────────────────────────────────
     // `response.url` is the URL the redirect chain actually ended on, which
@@ -1008,48 +1019,11 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       : null;
     const scoringText = scoreOnMainText && mainText ? mainText.text : safeExtractedText;
     const scoringWordCount = scoreOnMainText && mainText ? mainText.wordCount : wordCount;
-
     if (scoreOnMainText && mainText) {
       workerLogger.info(
         `AI extractor kept ${wordCount} of ${mainText.wordCount} main-text words (${extractablePercent}%) — scoring the main text`,
       );
     }
-
-    // ── JS gap word counts ─────────────────────────────────────────────────
-    // The gap compares the raw HTML with the rendered page, so both are counted
-    // the same way. When the extractor keeps too little of either one, its
-    // count says more about the extractor than about JavaScript: count both on
-    // their main text instead.
-    const gapPagesDiffer = renderedWithBrowser && pageHtml !== staticHtml;
-    let staticMainText: MainText | null = null;
-    if (gapPagesDiffer && mainText) {
-      try {
-        staticMainText = extractMainText(staticHtml);
-      } catch (err) {
-        workerLogger.warn(
-          `Main text of the raw HTML could not be read, counting the gap on the extractor's text: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
-      }
-    }
-    const extractorKeepsTooLittle = (extractorWords: number, mainTextWords: number) => {
-      const percent = extractableContentPercent(extractorWords, mainTextWords);
-      return percent != null && percent < EXTRACTABLE_CONTENT_MIN_PERCENT;
-    };
-    const gapOnMainText =
-      !!mainText &&
-      !!staticMainText &&
-      (scoreOnMainText ||
-        extractorKeepsTooLittle(staticReadabilityWordCount, staticMainText.wordCount));
-    const staticGapWordCount =
-      gapOnMainText && staticMainText ? staticMainText.wordCount : staticReadabilityWordCount;
-    const renderedGapWordCount =
-      gapOnMainText && mainText
-        ? mainText.wordCount
-        : renderedWithBrowser
-          ? wordCount
-          : staticReadabilityWordCount;
 
     // Stage 1: Deterministic Analysis
     await checkCancelled(jobId);
@@ -1094,17 +1068,6 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       scoreOnMainText && mainText
         ? await convertHtmlToMarkdown(await removeCSSFromHTML(mainText.html))
         : readabilityMarkdown;
-
-    // The crawler views show the text the gap was counted on.
-    const toMarkdown = async (html: string) => convertHtmlToMarkdown(await removeCSSFromHTML(html));
-    const mainTextMarkdown =
-      gapOnMainText && mainText
-        ? scoreOnMainText
-          ? scoringMarkdown
-          : await toMarkdown(mainText.html)
-        : null;
-    const mainTextStaticMarkdown =
-      gapOnMainText && staticMainText ? await toMarkdown(staticMainText.html) : null;
 
     // ── Parallel: Quotes/Stats + AI Prompts ───────────────────────────────
     await checkCancelled(jobId);
@@ -1314,8 +1277,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
     const jsVisibilityGap = calculateJsVisibilityGap({
       isJavascriptRendered,
-      staticReadabilityWordCount: staticGapWordCount,
-      renderedReadabilityWordCount: renderedGapWordCount,
+      staticReadabilityWordCount,
+      renderedReadabilityWordCount,
       renderedWordCount,
       renderedWithBrowser,
       browserRenderError,
@@ -1519,9 +1482,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       contentPublishedDate,
       contentLastUpdatedDate,
       readabilityStaticMarkdown,
-      // Set only when the JS gap was counted on the main text (see above).
-      mainTextMarkdown,
-      mainTextStaticMarkdown,
+      visibleTextLines,
       llmData,
       finalScores: {
         // Preserve fields set by the route layer before the worker started

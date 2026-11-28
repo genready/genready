@@ -147,7 +147,28 @@ describe('calculateJsVisibilityGap', () => {
       });
     });
 
-    it('keeps the extractor gap when it is the higher of the two', () => {
+    it('counts what each crawler sees on the visible text, so Fast never exceeds Deep', () => {
+      // aibusinesssummit.com, 2026-11-28: the extractor kept 979 words of the raw
+      // HTML and 117 of the rendered page, so the report said Deep Crawlers see
+      // fewer words than Fast Crawlers.
+      const result = calculateJsVisibilityGap({
+        ...extractorBlind,
+        staticReadabilityWordCount: 979,
+        renderedReadabilityWordCount: 117,
+        visibleTextGap: { missingPercent: 29, missingWords: 470, visibleWords: 1620 },
+      });
+
+      expect(result).toMatchObject({
+        staticWordCount: 1150,
+        renderedWordCount: 1620,
+        missingPercent: 29,
+        extractorMissingPercent: 0,
+      });
+    });
+
+    it('reports the visible-text gap even when the extractor gap is higher', () => {
+      // laseo.co, 2026-11-28: the render added 8 words to the markup, yet the
+      // extractor kept 132 words of one page and 274 of the other: a 52% gap.
       const result = calculateJsVisibilityGap({
         ...extractorBlind,
         staticReadabilityWordCount: 500,
@@ -156,8 +177,10 @@ describe('calculateJsVisibilityGap', () => {
       });
 
       expect(result).toMatchObject({
-        missingPercent: 50,
-        severity: 'medium',
+        staticWordCount: 1080,
+        renderedWordCount: 1200,
+        missingPercent: 10,
+        severity: 'low',
         extractorMissingPercent: 50,
         visibleTextMissingPercent: 10,
       });
@@ -171,7 +194,12 @@ describe('calculateJsVisibilityGap', () => {
         visibleTextGap: null,
       });
 
-      expect(result).toMatchObject({ missingPercent: 50, visibleTextMissingPercent: null });
+      expect(result).toMatchObject({
+        staticWordCount: 500,
+        renderedWordCount: 1000,
+        missingPercent: 50,
+        visibleTextMissingPercent: null,
+      });
     });
   });
 });
