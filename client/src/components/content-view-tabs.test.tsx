@@ -67,3 +67,66 @@ describe('ContentViewTabs coverage bar', () => {
     expect(bars).toEqual([{ visible: '900', filtered: '300', total: '1,200' }]);
   });
 });
+
+// aibusinesssummit.com on 2026-11-28: on the rendered page the extractor kept
+// 117 of 1,607 main-text words. The Deep tab said "1,607 words" above a
+// 117-word extract and a 117-word bar. Now both pages are counted on their
+// main text (1,503 and 1,607 words), and both views show it.
+const MAIN_TEXT_VIEWS: Props = {
+  readabilityMarkdown: 'The full event, all 3 days.',
+  readabilityStaticMarkdown: 'Adura Sanya is an entrepreneur.',
+  mainTextMarkdown: '# AI Business Summit\n\nWatch it, pause it, do it.',
+  mainTextStaticMarkdown: '# AI Business Summit\n\nSevyn Buffins is a social media strategist.',
+  serverWordCount: 1607,
+  staticWordCount: 1503,
+  renderedWordCount: 1607,
+  hasJsGap: true,
+  rawStaticWordCount: 1447,
+  rawRenderedWordCount: 1601,
+  extractedWordCount: 117,
+};
+
+describe('ContentViewTabs when the JS gap was counted on the main text', () => {
+  const at = (html: string, heading: string) => html.indexOf(heading);
+  const fastPane = (html: string) =>
+    html.slice(
+      at(html, 'This is what Fast Crawlers see'),
+      at(html, 'This is what Deep Crawlers see'),
+    );
+  const deepPane = (html: string) => html.slice(at(html, 'This is what Deep Crawlers see'));
+
+  it("shows each page's main text", () => {
+    const html = render(MAIN_TEXT_VIEWS);
+
+    expect(fastPane(html)).toContain('Sevyn Buffins is a social media strategist.');
+    expect(fastPane(html)).not.toContain('Adura Sanya is an entrepreneur.');
+    expect(deepPane(html)).toContain('Watch it, pause it, do it.');
+    expect(deepPane(html)).not.toContain('The full event, all 3 days.');
+  });
+
+  it('gives each view the word count the JS gap card uses', () => {
+    const html = render({ ...MAIN_TEXT_VIEWS, serverWordCount: 117 });
+
+    expect(fastPane(html)).toContain('1,503 words</strong> of main content');
+    expect(deepPane(html)).toContain('1,607 words</strong> of main content');
+    expect(coverageBars(html).map((bar) => bar.visible)).toEqual(['1,503', '1,607']);
+  });
+
+  it('says why the views show the main text', () => {
+    const html = render(MAIN_TEXT_VIEWS);
+
+    expect(fastPane(html)).toContain('AI text extractors kept too little');
+    expect(deepPane(html)).toContain('AI text extractors kept too little');
+  });
+
+  it("shows the extractor's text when no main text was stored", () => {
+    const html = render({
+      ...MAIN_TEXT_VIEWS,
+      mainTextMarkdown: null,
+      mainTextStaticMarkdown: null,
+    });
+
+    expect(deepPane(html)).toContain('The full event, all 3 days.');
+    expect(html).not.toContain('AI text extractors kept too little');
+  });
+});

@@ -14,6 +14,8 @@ const SECTION_FIELDS: Partial<Record<ReportSectionId, string[]>> = {
     'markdownContent',
     'readabilityMarkdown',
     'readabilityStaticMarkdown',
+    'mainTextMarkdown',
+    'mainTextStaticMarkdown',
     'cleanedHtml',
   ],
   // fixChecklist and pdfExport have no dedicated columns: fixChecklist is

@@ -7,9 +7,18 @@ import { LearnMore } from '@/components/ui/learn-more-button';
 interface ContentViewTabsProps {
   readabilityMarkdown: string;
   readabilityStaticMarkdown?: string | null;
+  /**
+   * Main text of the rendered page and of the raw HTML, as markdown. Stored only
+   * when the JS gap was counted on the main text because the extractor kept too
+   * little of one of the two pages.
+   */
+  mainTextMarkdown?: string | null;
+  mainTextStaticMarkdown?: string | null;
   cleanedHtml?: string | null;
   serverWordCount?: number;
   staticWordCount?: number;
+  /** The JS gap's word count for the rendered page. */
+  renderedWordCount?: number | null;
   hasJsGap?: boolean;
   rawStaticWordCount?: number;
   /** Raw word count of the browser-rendered page; null when it was not rendered. */
@@ -203,9 +212,12 @@ function MarkdownPane({
 export function ContentViewTabs({
   readabilityMarkdown,
   readabilityStaticMarkdown,
+  mainTextMarkdown,
+  mainTextStaticMarkdown,
   cleanedHtml,
   serverWordCount,
   staticWordCount,
+  renderedWordCount,
   hasJsGap,
   rawStaticWordCount,
   rawRenderedWordCount,
@@ -238,9 +250,22 @@ export function ContentViewTabs({
     );
   }
 
-  // Dual view - Fast Crawler vs Deep Crawler tabs
-  const staticWc = staticWordCount ?? countWords(readabilityStaticMarkdown!);
-  const renderedWc = serverWordCount ?? countWords(readabilityMarkdown);
+  // Dual view - Fast Crawler vs Deep Crawler tabs. When the JS gap was counted
+  // on the main text, both views show it, with the gap's counts.
+  const onMainText = !!mainTextMarkdown && !!mainTextStaticMarkdown;
+  const fastMarkdown = onMainText ? mainTextStaticMarkdown! : readabilityStaticMarkdown!;
+  const deepMarkdown = onMainText ? mainTextMarkdown! : readabilityMarkdown;
+  const staticWc = staticWordCount ?? countWords(fastMarkdown);
+  const renderedWc = onMainText
+    ? (renderedWordCount ?? countWords(deepMarkdown))
+    : (serverWordCount ?? countWords(deepMarkdown));
+  const deepCoverage = onMainText ? coverageCounts(scoredRawWordCount, renderedWc) : scoredCoverage;
+  const mainTextNote = onMainText && (
+    <p className="mt-1 text-xs opacity-90">
+      AI text extractors kept too little of this page to count on, so this view shows its main text.
+      See Extractable Content in the crawlability section.
+    </p>
+  );
 
   return (
     <Tabs defaultValue="fast" className="w-full">
@@ -274,9 +299,10 @@ export function ContentViewTabs({
           This is what Fast Crawlers see - they fetch raw HTML without executing JavaScript.{' '}
           <strong>{staticWc.toLocaleString()} words</strong> of main content visible.{' '}
           <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="blue" />
+          {mainTextNote}
         </div>
         <MarkdownPane
-          markdown={readabilityStaticMarkdown!}
+          markdown={fastMarkdown}
           wordCount={staticWc}
           paneId="fast"
           coverage={coverageCounts(rawStaticWordCount, staticWc)}
@@ -288,12 +314,13 @@ export function ContentViewTabs({
           This is what Deep Crawlers see - they render JavaScript with a headless browser.{' '}
           <strong>{renderedWc.toLocaleString()} words</strong> of main content visible.{' '}
           <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="purple" />
+          {mainTextNote}
         </div>
         <MarkdownPane
-          markdown={readabilityMarkdown}
+          markdown={deepMarkdown}
           wordCount={renderedWc}
           paneId="deep"
-          coverage={scoredCoverage}
+          coverage={deepCoverage}
         />
       </TabsContent>
     </Tabs>

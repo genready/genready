@@ -727,6 +727,8 @@ export default function Report() {
                             <ContentViewTabs
                               readabilityMarkdown={report.readabilityMarkdown}
                               readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
+                              mainTextMarkdown={(report as any).mainTextMarkdown}
+                              mainTextStaticMarkdown={(report as any).mainTextStaticMarkdown}
                               cleanedHtml={report.cleanedHtml}
                               serverWordCount={
                                 (report.deterministicData as any)?.helpful_content_signals
@@ -734,6 +736,10 @@ export default function Report() {
                               }
                               staticWordCount={
                                 (report.deterministicData as any)?.jsVisibilityGap?.staticWordCount
+                              }
+                              renderedWordCount={
+                                (report.deterministicData as any)?.jsVisibilityGap
+                                  ?.renderedWordCount
                               }
                               hasJsGap={
                                 ((report.deterministicData as any)?.jsVisibilityGap

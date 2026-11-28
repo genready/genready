@@ -39,6 +39,8 @@ export const analysisReports = pgTable(
     contentPublishedDate: timestamp('content_published_date', { withTimezone: true }), // Store article publish date
     contentLastUpdatedDate: timestamp('content_last_updated_date', { withTimezone: true }), // Store article last updated date
     readabilityStaticMarkdown: text('readability_static_markdown'), // Readability markdown from static HTML (used for Fast Crawler view)
+    mainTextMarkdown: text('main_text_markdown'), // Rendered page's main text as markdown, set only when the JS gap was counted on main text (Deep Crawler view)
+    mainTextStaticMarkdown: text('main_text_static_markdown'), // Raw HTML's main text as markdown, set with mainTextMarkdown (Fast Crawler view)
     contentHash: varchar('content_hash', { length: 64 }), // SHA-256 hash of stripped static HTML for cache dedup
     currentStage: text('current_stage'), // Live sub-stage label shown in the progress tracker; cleared on completion
     domainId: uuid('domain_id'), // FK to domains.id - created via migration, nullable
