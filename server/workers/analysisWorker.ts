@@ -57,7 +57,11 @@ import {
   calculateJsVisibilityGap,
   looksLikeJsShell,
 } from './analysis/jsVisibilityGap';
-import { calculateVisibleTextGap, type VisibleTextGap } from './analysis/visibleTextGap';
+import {
+  measureVisibleText,
+  type VisibleTextGap,
+  type VisibleTextLine,
+} from './analysis/visibleTextGap';
 import {
   RENDER_INCOMPLETE,
   rawWordCount,
@@ -777,6 +781,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     let browserRenderError: string | undefined;
     let rawRenderedWordCount: number = 0;
     let visibleTextGap: VisibleTextGap | null = null;
+    // The lines the gap was measured on: the report's Fast and Deep Crawler views.
+    let visibleTextLines: VisibleTextLine[] | null = null;
     let effectiveStatus = response.status;
     // 402 is pay-per-crawl (Cloudflare charges unpaid bots); treat it like a block.
     const plainFetchLooksBlocked = response.status === 403 || response.status === 402;
@@ -838,10 +844,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         // Against the raw HTML a crawler gets, not pageHtml, which may become the rendered page below.
         // Optional: if it fails, the extractor gap alone is reported, as before.
         try {
-          visibleTextGap = calculateVisibleTextGap({
+          const measured = measureVisibleText({
             visibleText: renderResult.visibleText,
             staticHtml,
           });
+          visibleTextGap = measured?.gap ?? null;
+          visibleTextLines = measured?.lines ?? null;
           if (visibleTextGap) {
             workerLogger.info(
               `[browserRenderer] Visible-text gap: ${visibleTextGap.missingPercent}% ` +
@@ -1474,6 +1482,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       contentPublishedDate,
       contentLastUpdatedDate,
       readabilityStaticMarkdown,
+      visibleTextLines,
       llmData,
       finalScores: {
         // Preserve fields set by the route layer before the worker started

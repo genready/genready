@@ -67,3 +67,65 @@ describe('ContentViewTabs coverage bar', () => {
     expect(bars).toEqual([{ visible: '900', filtered: '300', total: '1,200' }]);
   });
 });
+
+// aibusinesssummit.com on 2026-11-28: the tabs showed what the article
+// extractor kept, 979 words of the raw HTML and 117 of the rendered page, so
+// Deep Crawlers seemed to see less than Fast Crawlers. With the visible lines
+// stored, both tabs show what a visitor sees, counted like the JS gap card.
+const VISIBLE_LINES: Props = {
+  readabilityMarkdown: 'The full event, all 3 days.',
+  readabilityStaticMarkdown: 'Adura Sanya is an entrepreneur.',
+  visibleTextLines: [
+    { text: 'Learn From Industry Leaders', words: 4, missing: false },
+    { text: 'Watch it, pause it, do it.', words: 6, missing: true },
+    { text: 'Sevyn Buffins is a social media strategist.', words: 7, missing: false },
+  ],
+  serverWordCount: 1607,
+  staticWordCount: 979,
+  hasJsGap: true,
+  rawStaticWordCount: 1447,
+  rawRenderedWordCount: 1601,
+  extractedWordCount: 117,
+};
+
+describe('ContentViewTabs with the visible lines the JS gap was measured on', () => {
+  const at = (html: string, text: string) => html.indexOf(text);
+  const fastPane = (html: string) =>
+    html.slice(at(html, 'data-testid="pane-fast"'), at(html, 'data-testid="pane-deep"'));
+  const deepPane = (html: string) => html.slice(at(html, 'data-testid="pane-deep"'));
+
+  it('shows Fast Crawlers only the lines that are in the raw HTML', () => {
+    const fast = fastPane(render(VISIBLE_LINES));
+
+    expect(fast).toContain('Learn From Industry Leaders');
+    expect(fast).toContain('Sevyn Buffins is a social media strategist.');
+    expect(fast).not.toContain('Watch it, pause it, do it.');
+    expect(fast).not.toContain('Adura Sanya is an entrepreneur.');
+  });
+
+  it('shows Deep Crawlers every line and marks the ones that need JavaScript', () => {
+    const deep = deepPane(render(VISIBLE_LINES));
+
+    expect(deep).toContain('Learn From Industry Leaders');
+    expect(deep).toMatch(/Needs JavaScript[\s\S]*Watch it, pause it, do it\./);
+    expect(deep.match(/Needs JavaScript<\/span>/g)).toHaveLength(1);
+    expect(deep).not.toContain('The full event, all 3 days.');
+  });
+
+  it('counts each view the way the JS gap card does, so Fast never exceeds Deep', () => {
+    const html = render(VISIBLE_LINES);
+
+    expect(fastPane(html)).toContain('<strong>11 words</strong>');
+    expect(deepPane(html)).toContain('<strong>17 words</strong>');
+    expect(deepPane(html)).toContain('<strong>6 words</strong>');
+    expect(html).not.toContain('979 words');
+    expect(html).not.toContain('1,607 words');
+  });
+
+  it('shows the extractor views for a report made before the lines were stored', () => {
+    const html = render({ ...VISIBLE_LINES, visibleTextLines: null });
+
+    expect(html).toContain('Adura Sanya is an entrepreneur.');
+    expect(html).not.toContain('Needs JavaScript');
+  });
+});

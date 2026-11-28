@@ -4,9 +4,19 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Zap, Search } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
 
+/** One line of the rendered page's visible text (server/workers/analysis/visibleTextGap.ts). */
+export interface VisibleTextLine {
+  text: string;
+  words: number;
+  /** Missing from the raw HTML: only crawlers that run JavaScript get it. */
+  missing: boolean;
+}
+
 interface ContentViewTabsProps {
   readabilityMarkdown: string;
   readabilityStaticMarkdown?: string | null;
+  /** The visible lines the JS gap was measured on; null for reports made before they were stored. */
+  visibleTextLines?: VisibleTextLine[] | null;
   cleanedHtml?: string | null;
   serverWordCount?: number;
   staticWordCount?: number;
@@ -200,9 +210,46 @@ function MarkdownPane({
   );
 }
 
+const sumWords = (lines: VisibleTextLine[]) => lines.reduce((sum, line) => sum + line.words, 0);
+
+/** The visible text as paragraphs; lines that need JavaScript are marked when `markMissing` is set. */
+function LinesPane({
+  lines,
+  paneId,
+  markMissing,
+}: {
+  lines: VisibleTextLine[];
+  paneId: string;
+  markMissing: boolean;
+}) {
+  return (
+    <div
+      className="bg-slate-50 border rounded-lg h-96 overflow-y-auto p-6 md:p-8 space-y-3 text-base leading-relaxed text-slate-800"
+      tabIndex={0}
+      role="region"
+      aria-label="Page content as AI sees it"
+      data-testid={`lines-${paneId}`}
+    >
+      {lines.map((line, i) =>
+        markMissing && line.missing ? (
+          <p key={i} className="border-l-4 border-purple-400 bg-purple-50 pl-3 py-1 rounded-r">
+            <span className="mr-2 inline-block rounded bg-purple-200 px-1.5 py-0.5 align-middle text-[11px] font-semibold uppercase tracking-wide text-purple-900">
+              Needs JavaScript
+            </span>
+            {line.text}
+          </p>
+        ) : (
+          <p key={i}>{line.text}</p>
+        ),
+      )}
+    </div>
+  );
+}
+
 export function ContentViewTabs({
   readabilityMarkdown,
   readabilityStaticMarkdown,
+  visibleTextLines,
   cleanedHtml,
   serverWordCount,
   staticWordCount,
@@ -225,6 +272,11 @@ export function ContentViewTabs({
     !!readabilityStaticMarkdown && readabilityStaticMarkdown !== readabilityMarkdown;
   const showDualView = hasJsGap && hasStaticMarkdown;
 
+  // Visible lines stored: both views show what a visitor sees, counted like the JS gap card.
+  if (hasJsGap && visibleTextLines && visibleTextLines.length > 0) {
+    return <VisibleLinesTabs lines={visibleTextLines} />;
+  }
+
   // Single view - show MarkdownPane
   if (!showDualView) {
     return (
@@ -244,30 +296,7 @@ export function ContentViewTabs({
 
   return (
     <Tabs defaultValue="fast" className="w-full">
-      <TabsList className="mb-6 bg-slate-100 p-1 h-auto" data-testid="crawler-view-tabs">
-        <TabsTrigger
-          value="fast"
-          data-testid="tab-fast-crawler"
-          className="flex items-center gap-2 px-4 py-2.5 text-slate-700 has-[:checked]:text-blue-900 has-[:checked]:bg-white has-[:checked]:shadow-sm has-[:checked]:font-semibold"
-        >
-          <Zap className="h-4 w-4" />
-          <div className="text-left">
-            <div className="text-sm">Fast Crawlers</div>
-            <div className="text-xs font-normal opacity-75">GPTBot, ClaudeBot, PerplexityBot</div>
-          </div>
-        </TabsTrigger>
-        <TabsTrigger
-          value="deep"
-          data-testid="tab-deep-crawler"
-          className="flex items-center gap-2 px-4 py-2.5 text-slate-700 has-[:checked]:text-purple-900 has-[:checked]:bg-white has-[:checked]:shadow-sm has-[:checked]:font-semibold"
-        >
-          <Search className="h-4 w-4" />
-          <div className="text-left">
-            <div className="text-sm">Deep Crawlers</div>
-            <div className="text-xs font-normal opacity-75">Googlebot</div>
-          </div>
-        </TabsTrigger>
-      </TabsList>
+      <CrawlerTabsList />
 
       <TabsContent value="fast" className="mt-0">
         <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
@@ -295,6 +324,73 @@ export function ContentViewTabs({
           paneId="deep"
           coverage={scoredCoverage}
         />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function CrawlerTabsList() {
+  return (
+    <TabsList className="mb-6 bg-slate-100 p-1 h-auto" data-testid="crawler-view-tabs">
+      <TabsTrigger
+        value="fast"
+        data-testid="tab-fast-crawler"
+        className="flex items-center gap-2 px-4 py-2.5 text-slate-700 has-[:checked]:text-blue-900 has-[:checked]:bg-white has-[:checked]:shadow-sm has-[:checked]:font-semibold"
+      >
+        <Zap className="h-4 w-4" />
+        <div className="text-left">
+          <div className="text-sm">Fast Crawlers</div>
+          <div className="text-xs font-normal opacity-75">GPTBot, ClaudeBot, PerplexityBot</div>
+        </div>
+      </TabsTrigger>
+      <TabsTrigger
+        value="deep"
+        data-testid="tab-deep-crawler"
+        className="flex items-center gap-2 px-4 py-2.5 text-slate-700 has-[:checked]:text-purple-900 has-[:checked]:bg-white has-[:checked]:shadow-sm has-[:checked]:font-semibold"
+      >
+        <Search className="h-4 w-4" />
+        <div className="text-left">
+          <div className="text-sm">Deep Crawlers</div>
+          <div className="text-xs font-normal opacity-75">Googlebot</div>
+        </div>
+      </TabsTrigger>
+    </TabsList>
+  );
+}
+
+function VisibleLinesTabs({ lines }: { lines: VisibleTextLine[] }) {
+  const inRawHtml = lines.filter((line) => !line.missing);
+  const fastWords = sumWords(inRawHtml);
+  const deepWords = sumWords(lines);
+  const missingWords = deepWords - fastWords;
+
+  return (
+    <Tabs defaultValue="fast" className="w-full">
+      <CrawlerTabsList />
+
+      <TabsContent value="fast" className="mt-0" data-testid="pane-fast">
+        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
+          This is what Fast Crawlers see: the text on your page that is already in the raw HTML,
+          without JavaScript. <strong>{fastWords.toLocaleString()} words</strong>.{' '}
+          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="blue" />
+        </div>
+        <LinesPane lines={inRawHtml} paneId="fast" markMissing={false} />
+      </TabsContent>
+
+      <TabsContent value="deep" className="mt-0" data-testid="pane-deep">
+        <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-800">
+          This is what Deep Crawlers see: all the text a visitor sees after JavaScript runs.{' '}
+          <strong>{deepWords.toLocaleString()} words</strong>.
+          {missingWords > 0 && (
+            <>
+              {' '}
+              <strong>{missingWords.toLocaleString()} words</strong> are missing from the raw HTML
+              and marked &quot;Needs JavaScript&quot;.
+            </>
+          )}{' '}
+          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="purple" />
+        </div>
+        <LinesPane lines={lines} paneId="deep" markMissing />
       </TabsContent>
     </Tabs>
   );

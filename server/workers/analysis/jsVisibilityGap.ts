@@ -15,9 +15,11 @@ export interface FrameworkDetection {
 }
 
 export interface JsVisibilityGap {
+  /** Words Fast Crawlers get: the visible words that are in the raw HTML. */
   staticWordCount: number;
+  /** Words Deep Crawlers get: all the words a visitor sees on the rendered page. */
   renderedWordCount: number | null;
-  /** The higher of `extractorMissingPercent` and `visibleTextMissingPercent`. */
+  /** `visibleTextMissingPercent`; `extractorMissingPercent` only when the visible text could not be measured. */
   missingPercent: number | null;
   /** Gap between the article extractor's word counts for the raw and the rendered page. */
   extractorMissingPercent: number | null;
@@ -124,11 +126,17 @@ export function looksLikeJsShell(staticHtml: string, rawWordCount: number): bool
  * Calculate the JS visibility gap — difference between what bots see (static HTML)
  * and what browsers see (rendered HTML).
  *
- * Two measurements, and the higher one is reported:
- * - the article extractor's main-content word counts, which size up a missing
- *   article well but skip layouts like card grids on both sides;
- * - the visible-text gap (see visibleTextGap.ts), which checks whether the text
- *   a visitor sees exists in the raw HTML, whatever the layout.
+ * The gap and both word counts come from the visible text (see
+ * visibleTextGap.ts): the words a visitor sees on the rendered page, and the
+ * share of them that exists in the raw HTML. Fast Crawlers can never see more
+ * than Deep Crawlers that way, and the counts always match the percent.
+ *
+ * The article extractor's word counts are kept as `extractorMissingPercent`
+ * but decide nothing unless the visible text could not be measured. The
+ * extractor guesses where the main content is, and its guess differs between
+ * the raw and the rendered page: it read 117 rendered words against 979 raw
+ * ones (aibusinesssummit.com), and a 52% gap on a page the render added 8
+ * words to (laseo.co).
  */
 export function calculateJsVisibilityGap(opts: {
   isJavascriptRendered: boolean;
@@ -182,14 +190,18 @@ export function calculateJsVisibilityGap(opts: {
     };
   }
 
-  const effectiveRendered = renderedReadabilityWordCount;
-  const effectiveStatic = staticReadabilityWordCount;
   const extractorMissingPct =
-    effectiveRendered > 0
-      ? Math.round(Math.max(0, 1 - effectiveStatic / effectiveRendered) * 100)
+    renderedReadabilityWordCount > 0
+      ? Math.round(Math.max(0, 1 - staticReadabilityWordCount / renderedReadabilityWordCount) * 100)
       : 0;
   const visibleTextMissingPct = visibleTextGap?.missingPercent ?? null;
-  const missingPct = Math.max(extractorMissingPct, visibleTextMissingPct ?? 0);
+  const missingPct = visibleTextGap ? visibleTextGap.missingPercent : extractorMissingPct;
+  const effectiveStatic = visibleTextGap
+    ? visibleTextGap.visibleWords - visibleTextGap.missingWords
+    : staticReadabilityWordCount;
+  const effectiveRendered = visibleTextGap
+    ? visibleTextGap.visibleWords
+    : renderedReadabilityWordCount;
   const severity: 'low' | 'medium' | 'critical' =
     missingPct >= 70 ? 'critical' : missingPct >= 30 ? 'medium' : 'low';
 

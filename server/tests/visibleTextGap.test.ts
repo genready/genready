@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateVisibleTextGap } from '../workers/analysis/visibleTextGap';
+import { calculateVisibleTextGap, measureVisibleText } from '../workers/analysis/visibleTextGap';
 
 describe('calculateVisibleTextGap', () => {
   it('reports the share of visible words that only appear after JavaScript runs', () => {
@@ -138,5 +138,61 @@ describe('calculateVisibleTextGap', () => {
     expect(
       calculateVisibleTextGap({ visibleText: '  \n — | © \n', staticHtml: '<p>Hello there</p>' }),
     ).toBeNull();
+  });
+});
+
+describe('measureVisibleText', () => {
+  it("returns each visible line with its word count and whether it's missing from the raw HTML", () => {
+    const staticHtml = '<html><body><h1>Trending topics</h1><div id="grid"></div></body></html>';
+    const visibleText = 'Trending topics\n\nHiggsfield creative suite for generating videos\n  ';
+
+    expect(measureVisibleText({ visibleText, staticHtml })).toEqual({
+      gap: { missingPercent: 75, missingWords: 6, visibleWords: 8 },
+      lines: [
+        { text: 'Trending topics', words: 2, missing: false },
+        { text: 'Higgsfield creative suite for generating videos', words: 6, missing: true },
+      ],
+    });
+  });
+
+  it('gives the same gap as calculateVisibleTextGap', () => {
+    const staticHtml = '<html><body><p>Pricing plans</p></body></html>';
+    const visibleText = 'Pricing plans\nEnterprise contracts negotiated directly';
+
+    expect(measureVisibleText({ visibleText, staticHtml })?.gap).toEqual(
+      calculateVisibleTextGap({ visibleText, staticHtml }),
+    );
+  });
+
+  it('returns null when nothing is visible', () => {
+    expect(measureVisibleText({ visibleText: ' \n ', staticHtml: '<p>x</p>' })).toBeNull();
+  });
+});
+
+describe('calculateVisibleTextGap word order', () => {
+  // saatva.com, 2026-11-28: "Platform bed frame • No foundation required" sat
+  // six times on the rendered page and only in script JSON in the raw HTML,
+  // but every one of its words appeared somewhere in the page's text.
+  const staticHtml = `<html><body>
+    <h1>Classic mattress</h1>
+    <p>Our frame is a platform for better sleep. No other bed is required.</p>
+    <p>The foundation of comfort.</p>
+    <script>{"cards":["Platform bed frame • No foundation required"]}</script>
+  </body></html>`;
+
+  it('counts a line as missing when its words are on the page but not in that order', () => {
+    const visibleText = 'Classic mattress\nPlatform bed frame • No foundation required';
+
+    expect(calculateVisibleTextGap({ visibleText, staticHtml })).toEqual({
+      missingPercent: 75,
+      missingWords: 6,
+      visibleWords: 8,
+    });
+  });
+
+  it('counts a line as present when its words are in the raw HTML in the same order', () => {
+    const visibleText = 'Our frame is a platform for better sleep.';
+
+    expect(calculateVisibleTextGap({ visibleText, staticHtml })?.missingPercent).toBe(0);
   });
 });
