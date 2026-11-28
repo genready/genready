@@ -55,8 +55,12 @@ export function ScoreRangeBar({
   clamp = true,
 }: ScoreRangeBarProps) {
   const range = max - min;
-  let position = range > 0 ? ((currentValue - min) / range) * 100 : 0;
+  const rawPosition = range > 0 ? ((currentValue - min) / range) * 100 : 0;
+  let position = rawPosition;
   if (clamp) position = Math.max(1, Math.min(99, position));
+  // The label moves from left-aligned at the start of the bar, through centered,
+  // to right-aligned at the end, so it never sticks out of the bar's width.
+  const labelPosition = Math.max(0, Math.min(100, rawPosition));
 
   // Determine which segment the marker falls in for color
   // Use strict < so values exactly at a boundary (e.g. 8 on a 0–10 scale
@@ -77,26 +81,26 @@ export function ScoreRangeBar({
     <div className="pt-6 pb-1">
       {/* Bar container with marker */}
       <div className="relative">
-        {/* Marker label + triangle above the bar */}
-        <div
-          className="absolute bottom-full mb-0.5 flex flex-col items-center pointer-events-none"
-          style={{ left: `${position}%`, transform: 'translateX(-50%)' }}
+        {/* Marker label above the pointer, kept inside the bar's width */}
+        <span
+          data-part="marker-label"
+          className={cn(
+            'absolute bottom-full mb-[8px] text-xs font-semibold whitespace-nowrap pointer-events-none',
+            markerColors[markerSegmentColor],
+          )}
+          style={{ left: `${labelPosition}%`, transform: `translateX(-${labelPosition}%)` }}
         >
-          <span
-            className={cn(
-              'text-xs font-semibold whitespace-nowrap',
-              markerColors[markerSegmentColor],
-            )}
-          >
-            {markerLabel}
-          </span>
-          <div
-            className={cn(
-              'w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[6px]',
-              triangleColors[markerSegmentColor],
-            )}
-          />
-        </div>
+          {markerLabel}
+        </span>
+        {/* Pointer triangle on the exact value */}
+        <div
+          data-part="marker-pointer"
+          className={cn(
+            'absolute bottom-full mb-0.5 w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-t-[6px] pointer-events-none',
+            triangleColors[markerSegmentColor],
+          )}
+          style={{ left: `${position}%`, transform: 'translateX(-50%)' }}
+        />
 
         {/* Bar */}
         <div className="flex h-2 rounded-full overflow-hidden">
