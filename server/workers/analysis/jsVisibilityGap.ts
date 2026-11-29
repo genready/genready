@@ -6,8 +6,13 @@
  * requires JavaScript to render.
  */
 
-import { SUBSTANTIAL_WORD_COUNT } from './config';
-import type { VisibleTextGap } from './visibleTextGap';
+import {
+  CONTENT_REPLACED_MIN_GAP_PERCENT,
+  CONTENT_REPLACED_MIN_HIDDEN_PERCENT,
+  CONTENT_REPLACED_MIN_RAW_WORDS,
+  SUBSTANTIAL_WORD_COUNT,
+} from './config';
+import type { HiddenRawText, VisibleTextGap } from './visibleTextGap';
 
 export interface FrameworkDetection {
   hasSPAMarkers: boolean;
@@ -34,6 +39,12 @@ export interface JsVisibilityGap {
   rawStaticWordCount: number | null;
   rawRenderedWordCount: number | null;
   pageType: string | null;
+  /**
+   * Set when the page replaces its content with JavaScript: crawlers without
+   * JavaScript read `hiddenWords` of the raw HTML's `rawWords` main-text words
+   * that visitors never see, and miss most of what visitors do see.
+   */
+  contentReplaced?: { rawWords: number; hiddenWords: number } | null;
 }
 
 /**
@@ -151,6 +162,7 @@ export function calculateJsVisibilityGap(opts: {
   rawRenderedWordCount?: number | null;
   pageType?: string | null;
   visibleTextGap?: VisibleTextGap | null;
+  hiddenRawText?: HiddenRawText | null;
 }): JsVisibilityGap | null {
   const {
     isJavascriptRendered,
@@ -165,6 +177,7 @@ export function calculateJsVisibilityGap(opts: {
     rawRenderedWordCount = null,
     pageType = null,
     visibleTextGap = null,
+    hiddenRawText = null,
   } = opts;
 
   if (!isJavascriptRendered) return null;
@@ -204,6 +217,14 @@ export function calculateJsVisibilityGap(opts: {
     : renderedReadabilityWordCount;
   const severity: 'low' | 'medium' | 'critical' =
     missingPct >= 70 ? 'critical' : missingPct >= 30 ? 'medium' : 'low';
+  const contentReplaced =
+    visibleTextGap &&
+    hiddenRawText &&
+    visibleTextGap.missingPercent >= CONTENT_REPLACED_MIN_GAP_PERCENT &&
+    hiddenRawText.rawWords >= CONTENT_REPLACED_MIN_RAW_WORDS &&
+    hiddenRawText.hiddenPercent >= CONTENT_REPLACED_MIN_HIDDEN_PERCENT
+      ? { rawWords: hiddenRawText.rawWords, hiddenWords: hiddenRawText.hiddenWords }
+      : null;
 
   return {
     staticWordCount: effectiveStatic,
@@ -220,5 +241,6 @@ export function calculateJsVisibilityGap(opts: {
     rawStaticWordCount,
     rawRenderedWordCount,
     pageType,
+    contentReplaced,
   };
 }

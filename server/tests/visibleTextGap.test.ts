@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { calculateVisibleTextGap, measureVisibleText } from '../workers/analysis/visibleTextGap';
+import {
+  calculateVisibleTextGap,
+  measureHiddenRawText,
+  measureVisibleText,
+} from '../workers/analysis/visibleTextGap';
 
 describe('calculateVisibleTextGap', () => {
   it('reports the share of visible words that only appear after JavaScript runs', () => {
@@ -194,5 +198,49 @@ describe('calculateVisibleTextGap word order', () => {
     const visibleText = 'Our frame is a platform for better sleep.';
 
     expect(calculateVisibleTextGap({ visibleText, staticHtml })?.missingPercent).toBe(0);
+  });
+});
+
+describe('measureHiddenRawText', () => {
+  // aibusinesssummit.com, 2026-11-29: the raw HTML's main text was the old
+  // event page (speaker bios); the browser showed a replay sales page instead.
+  const rawText = [
+    'Adura Sanya is an entrepreneur, investor, and business strategist.',
+    'Sevyn Buffins is a social media strategist and mentor.',
+    'Learn From Industry Leaders',
+  ].join('\n');
+
+  it("measures how much of the raw HTML's main text a visitor does not see", () => {
+    const visibleText = 'Learn From Industry Leaders\nWatch it, pause it, do it.';
+
+    expect(measureHiddenRawText({ rawText, visibleText })).toEqual({
+      rawWords: 21,
+      hiddenWords: 17,
+      hiddenPercent: 81,
+    });
+  });
+
+  it('finds nothing hidden when the visitor sees the raw text, in another layout', () => {
+    const visibleText = `Menu\n${rawText.replace(/\n/g, ' ')}\nFooter`;
+
+    expect(measureHiddenRawText({ rawText, visibleText })?.hiddenPercent).toBe(0);
+  });
+
+  it('judges each sentence when the extractor returns the main text as one line', () => {
+    // growtika.com, 2026-11-29: the extractor's text was one line, so the
+    // visible heading was counted as hidden with the rest.
+    const oneLine =
+      'Your Full Scale SEO and AI Search Agency. Growtika is a full scale agency for B2B SaaS companies. We embed as your in-house growth team.';
+    const visibleText = 'Your Full Scale SEO and AI Search Agency\nHow Growtika can help';
+
+    expect(measureHiddenRawText({ rawText: oneLine, visibleText })).toEqual({
+      rawWords: 25,
+      hiddenWords: 17,
+      hiddenPercent: 68,
+    });
+  });
+
+  it('returns null when the raw HTML has no main text', () => {
+    expect(measureHiddenRawText({ rawText: '  ', visibleText: 'Hello there' })).toBeNull();
   });
 });

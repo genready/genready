@@ -12,11 +12,20 @@ export interface VisibleTextLine {
   missing: boolean;
 }
 
+export interface ContentReplaced {
+  /** Words of the raw HTML's main text. */
+  rawWords: number;
+  /** Of those, the words visitors never see. */
+  hiddenWords: number;
+}
+
 interface ContentViewTabsProps {
   readabilityMarkdown: string;
   readabilityStaticMarkdown?: string | null;
   /** The visible lines the JS gap was measured on; null for reports made before they were stored. */
   visibleTextLines?: VisibleTextLine[] | null;
+  /** Set when the page replaces its content with JavaScript (jsVisibilityGap.contentReplaced). */
+  contentReplaced?: ContentReplaced | null;
   cleanedHtml?: string | null;
   serverWordCount?: number;
   staticWordCount?: number;
@@ -250,6 +259,7 @@ export function ContentViewTabs({
   readabilityMarkdown,
   readabilityStaticMarkdown,
   visibleTextLines,
+  contentReplaced,
   cleanedHtml,
   serverWordCount,
   staticWordCount,
@@ -274,7 +284,16 @@ export function ContentViewTabs({
 
   // Visible lines stored: both views show what a visitor sees, counted like the JS gap card.
   if (hasJsGap && visibleTextLines && visibleTextLines.length > 0) {
-    return <VisibleLinesTabs lines={visibleTextLines} />;
+    return (
+      <VisibleLinesTabs
+        lines={visibleTextLines}
+        replaced={
+          contentReplaced && readabilityStaticMarkdown
+            ? { ...contentReplaced, rawMarkdown: readabilityStaticMarkdown }
+            : null
+        }
+      />
+    );
   }
 
   // Single view - show MarkdownPane
@@ -358,7 +377,14 @@ function CrawlerTabsList() {
   );
 }
 
-function VisibleLinesTabs({ lines }: { lines: VisibleTextLine[] }) {
+function VisibleLinesTabs({
+  lines,
+  replaced,
+}: {
+  lines: VisibleTextLine[];
+  /** The page replaces its content: Fast Crawlers read the raw HTML's own text, shown as is. */
+  replaced: (ContentReplaced & { rawMarkdown: string }) | null;
+}) {
   const inRawHtml = lines.filter((line) => !line.missing);
   const fastWords = sumWords(inRawHtml);
   const deepWords = sumWords(lines);
@@ -369,12 +395,28 @@ function VisibleLinesTabs({ lines }: { lines: VisibleTextLine[] }) {
       <CrawlerTabsList />
 
       <TabsContent value="fast" className="mt-0" data-testid="pane-fast">
-        <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
-          This is what Fast Crawlers see: the text on your page that is already in the raw HTML,
-          without JavaScript. <strong>{fastWords.toLocaleString()} words</strong>.{' '}
-          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="blue" />
-        </div>
-        <LinesPane lines={inRawHtml} paneId="fast" markMissing={false} />
+        {replaced ? (
+          <>
+            <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
+              This is what Fast Crawlers see: the main content of your raw HTML.{' '}
+              <strong>{replaced.rawWords.toLocaleString()} words</strong>.{' '}
+              <strong>{replaced.hiddenWords.toLocaleString()} of them</strong> are not shown to
+              visitors: your page replaces this content with JavaScript, so AI crawlers read a
+              different page than your visitors.{' '}
+              <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="blue" />
+            </div>
+            <MarkdownPane markdown={replaced.rawMarkdown} paneId="fast" coverage={null} />
+          </>
+        ) : (
+          <>
+            <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
+              This is what Fast Crawlers see: the text on your page that is already in the raw HTML,
+              without JavaScript. <strong>{fastWords.toLocaleString()} words</strong>.{' '}
+              <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="blue" />
+            </div>
+            <LinesPane lines={inRawHtml} paneId="fast" markMissing={false} />
+          </>
+        )}
       </TabsContent>
 
       <TabsContent value="deep" className="mt-0" data-testid="pane-deep">

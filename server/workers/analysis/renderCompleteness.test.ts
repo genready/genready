@@ -2,31 +2,52 @@ import { describe, it, expect } from 'vitest';
 import { rawWordCount, renderShowedThePage } from './renderCompleteness';
 
 describe('did the render show the page?', () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+  const showed = (visibleText: string, rawStaticWordCount: number, rawRenderedWordCount = 0) =>
+    renderShowedThePage({ visibleText, rawStaticWordCount, rawRenderedWordCount });
+
   it('yes, when the browser keeps the text the server sent', () => {
-    expect(renderShowedThePage(849, 849)).toBe(true);
+    expect(showed(words(849), 849)).toBe(true);
   });
 
   it('yes, when the browser adds text: that is the JavaScript gap itself', () => {
-    expect(renderShowedThePage(12, 66)).toBe(true);
-  });
-
-  it('yes, when the browser shows a little less than the raw HTML', () => {
-    expect(renderShowedThePage(1776, 1700)).toBe(true);
-    expect(renderShowedThePage(1000, 700)).toBe(true);
+    expect(showed(words(66), 12)).toBe(true);
   });
 
   it('no, when the page crashed to an error screen (returnmytime.com, vibecodeapp.com on 2026-11-15)', () => {
-    expect(renderShowedThePage(849, 13)).toBe(false);
-    expect(renderShowedThePage(943, 16)).toBe(false);
+    expect(showed('Application error: a client-side exception has occurred', 849)).toBe(false);
+    expect(showed(words(16), 943)).toBe(false);
   });
 
-  it('draws the line at half of the raw HTML', () => {
-    expect(renderShowedThePage(1000, 500)).toBe(true);
-    expect(renderShowedThePage(1000, 499)).toBe(false);
+  it('yes, when the page replaces its text with a shorter page (aibusinesssummit.com on 2026-11-29)', () => {
+    // The raw HTML held the old event page, 1,447 words; the browser showed a
+    // 417-word replay sales page in its place.
+    expect(showed(words(417), 1447, 420)).toBe(true);
+  });
+
+  it('yes, for a short page whose raw HTML is shorter still', () => {
+    expect(showed(words(40), 12)).toBe(true);
+  });
+
+  it('no, when a short render shows a bot check or an error, whatever the raw HTML', () => {
+    const challenge = `Just a moment... Checking your browser before accessing the site. ${words(60)}`;
+    expect(showed(challenge, 30)).toBe(false);
+    expect(
+      showed(`Access denied. You don't have permission to access this page. ${words(80)}`, 20),
+    ).toBe(false);
+  });
+
+  it('yes, when a long page merely mentions an error', () => {
+    expect(showed(`How to fix "Access denied" errors in IIS. ${words(400)}`, 300)).toBe(true);
+  });
+
+  it('falls back to the markup counts when the visible text could not be read', () => {
+    expect(showed('', 1000, 700)).toBe(true);
+    expect(showed('', 1000, 499)).toBe(false);
   });
 
   it('has nothing to compare when the raw HTML has no text', () => {
-    expect(renderShowedThePage(0, 0)).toBe(true);
+    expect(showed('', 0, 0)).toBe(true);
   });
 });
 

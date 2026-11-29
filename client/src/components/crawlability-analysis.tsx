@@ -111,6 +111,8 @@ interface JsVisibilityGapData {
   rawStaticWordCount?: number;
   rawRenderedWordCount?: number;
   pageType?: string | null;
+  /** The page replaces its content with JavaScript: crawlers read `hiddenWords` that visitors never see. */
+  contentReplaced?: { rawWords: number; hiddenWords: number } | null;
 }
 
 interface CrawlabilityAnalysisProps {
@@ -322,6 +324,11 @@ export function CrawlabilityAnalysis({
   } else if (missingPercent < 10) {
     visibilityStatus = 'pass';
     visibilityMessage = `Your site is built with ${framework}, which typically poses a risk for AI visibility - most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript and can only read the raw HTML. However, your site handles this well. ${visiblePercent}% of your content is available in the initial HTML, meaning AI crawlers can see virtually all of it without needing to run JavaScript. This is likely thanks to server-side rendering (SSR) or static generation.`;
+  } else if (jsVisibilityGap?.contentReplaced) {
+    visibilityStatus = 'fail';
+    visibilityMessage = `Your page replaces its content with JavaScript, so AI crawlers read a different page than your visitors. The raw HTML your server sends holds ${jsVisibilityGap.contentReplaced.hiddenWords.toLocaleString('en-US')} words that visitors never see, and ${missingPercent}% of what visitors see only appears after JavaScript runs. Most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) read only the raw HTML, so they describe and cite only that text.`;
+    visibilityRecommendation =
+      'Serve the content visitors see in the raw HTML (server-side rendering or static generation). Until then, check that the text in the raw HTML is current and says what the page says.';
   } else if (isCritical) {
     visibilityStatus = 'fail';
     visibilityMessage = `Your site is built with ${framework}. This is a significant issue: most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript - they only read the raw HTML your server sends. Currently, ${missingPercent}% of your content is invisible to these crawlers because it only loads after JavaScript runs in a browser. Only deep crawlers like Googlebot that run a headless browser can see your full content.`;
@@ -486,6 +493,12 @@ export function CrawlabilityAnalysis({
                     )}
                     {missingPercent != null && (
                       <Detail label="Content gap" value={`${missingPercent}%`} />
+                    )}
+                    {jsVisibilityGap.contentReplaced && (
+                      <Detail
+                        label="Content replaced"
+                        value={`${jsVisibilityGap.contentReplaced.hiddenWords.toLocaleString('en-US')} words only crawlers read`}
+                      />
                     )}
                   </div>
 

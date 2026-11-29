@@ -168,8 +168,11 @@ vi.mock('../workers/analysis/jsVisibilityGap', async (importOriginal) => ({
   calculateJsVisibilityGap: vi.fn().mockReturnValue(null),
 }));
 
-vi.mock('../workers/analysis/visibleTextGap', () => ({
+vi.mock('../workers/analysis/visibleTextGap', async (importOriginal) => ({
+  // countVisibleWords stays real: the render check counts the visible text with it.
+  ...(await importOriginal<typeof import('../workers/analysis/visibleTextGap')>()),
   measureVisibleText: vi.fn().mockReturnValue(null),
+  measureHiddenRawText: vi.fn().mockReturnValue(null),
 }));
 
 vi.mock('../workers/analysis/htmlProcessing', () => ({
@@ -286,7 +289,7 @@ import {
   cloneCachedResult,
 } from '../workers/analysis/contentHashService';
 import { detectFramework, calculateJsVisibilityGap } from '../workers/analysis/jsVisibilityGap';
-import { measureVisibleText } from '../workers/analysis/visibleTextGap';
+import { measureHiddenRawText, measureVisibleText } from '../workers/analysis/visibleTextGap';
 import { renderWithBrowser } from '../services/browserRenderer';
 import { performDeterministicAnalysis } from '../services/analysisService';
 import {
@@ -311,6 +314,7 @@ const mCloneCachedResult = cloneCachedResult as ReturnType<typeof vi.fn>;
 const mDetectFramework = detectFramework as ReturnType<typeof vi.fn>;
 const mCalculateJsVisibilityGap = calculateJsVisibilityGap as ReturnType<typeof vi.fn>;
 const mMeasureVisibleText = measureVisibleText as ReturnType<typeof vi.fn>;
+const mMeasureHiddenRawText = measureHiddenRawText as ReturnType<typeof vi.fn>;
 const mRenderWithBrowser = renderWithBrowser as ReturnType<typeof vi.fn>;
 const mPerformDeterministicAnalysis = performDeterministicAnalysis as ReturnType<typeof vi.fn>;
 const mAnalyzeCrawlability = analyzeCrawlability as ReturnType<typeof vi.fn>;
@@ -370,6 +374,15 @@ sufficiently long to avoid being flagged as empty or too short.</p>
 including technology, science, and general knowledge that provides substance
 for the analysis engine to work with properly.</p>
 </body></html>`;
+
+/** What a browser shows of VALID_HTML: its text, one line per block. */
+const VALID_VISIBLE_TEXT = VALID_HTML.replace(/<title>[\s\S]*?<\/title>/, '')
+  .replace(/<\/(h1|p|li|div)>/g, '\n')
+  .replace(/<[^>]+>/g, ' ')
+  .split('\n')
+  .map((line) => line.replace(/\s+/g, ' ').trim())
+  .filter(Boolean)
+  .join('\n');
 
 /** Wait for the async processAnalysisJob to finish */
 async function waitForJob(timeoutMs = 5000) {
@@ -1110,7 +1123,7 @@ describe('analysisWorker', () => {
         '</body>',
         '<p>Pricing loaded by the client bundle after hydration.</p>\n</body>',
       );
-      const visibleText = 'Hello World\nPricing loaded by the client bundle after hydration.';
+      const visibleText = `${VALID_VISIBLE_TEXT}\nPricing loaded by the client bundle after hydration.`;
       const gap = { missingPercent: 40, missingWords: 8, visibleWords: 20 };
       mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
       mRenderWithBrowser.mockResolvedValue({
@@ -1150,7 +1163,7 @@ describe('analysisWorker', () => {
         wordCount: 60,
         timedOut: false,
         status: 200,
-        visibleText: 'Hello World\nPricing loaded after hydration.',
+        visibleText: `${VALID_VISIBLE_TEXT}\nPricing loaded after hydration.`,
       });
       mMeasureVisibleText.mockReturnValue({
         gap: { missingPercent: 67, missingWords: 4, visibleWords: 6 },
@@ -1204,6 +1217,55 @@ describe('analysisWorker', () => {
       );
     });
 
+    it('measures the gap when the page replaces its text with a shorter page', async () => {
+      // aibusinesssummit.com, 2026-11-29: 1,447 words of raw HTML, a 417-word
+      // sales page in the browser. The old size rule called that a failed render.
+      const salesPage = Array.from({ length: 120 }, (_, i) => `offer${i}`).join(' ');
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'Vue/Nuxt' });
+      mRenderWithBrowser.mockResolvedValue({
+        html: `<html><body><p>${salesPage}</p></body></html>`,
+        wordCount: 120,
+        timedOut: false,
+        status: 200,
+        visibleText: salesPage,
+      });
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      expect(mMeasureVisibleText).toHaveBeenCalledWith(
+        expect.objectContaining({ visibleText: salesPage }),
+      );
+      expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
+        expect.objectContaining({ renderedWithBrowser: true, browserRenderError: undefined }),
+      );
+    });
+
+    it("checks how much of the raw HTML's main text visitors do not see", async () => {
+      const hidden = { rawWords: 979, hiddenWords: 931, hiddenPercent: 95 };
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'Vue/Nuxt' });
+      mRenderWithBrowser.mockResolvedValue({
+        html: VALID_HTML,
+        wordCount: 60,
+        timedOut: false,
+        status: 200,
+        visibleText: VALID_VISIBLE_TEXT,
+      });
+      mMeasureHiddenRawText.mockReturnValue(hidden);
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      // The extractor's main text of the raw HTML, against what the browser showed.
+      expect(mMeasureHiddenRawText).toHaveBeenCalledWith({
+        rawText: expect.stringContaining('This is extracted readable content'),
+        visibleText: VALID_VISIBLE_TEXT,
+      });
+      expect(mCalculateJsVisibilityGap).toHaveBeenCalledWith(
+        expect.objectContaining({ hiddenRawText: hidden }),
+      );
+    });
+
     it('should finish the analysis without a visible-text gap when measuring it throws', async () => {
       mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
       mRenderWithBrowser.mockResolvedValue({
@@ -1211,7 +1273,7 @@ describe('analysisWorker', () => {
         wordCount: 60,
         timedOut: false,
         status: 200,
-        visibleText: 'Hello World',
+        visibleText: VALID_VISIBLE_TEXT,
       });
       mMeasureVisibleText.mockImplementation(() => {
         throw new RangeError('Invalid string length');
@@ -1219,6 +1281,8 @@ describe('analysisWorker', () => {
 
       await startAnalysisWorker('test-job-123');
       await waitForJob();
+
+      expect(mMeasureVisibleText).toHaveBeenCalled();
 
       const completeCall = mStorage.updateAnalysisReport.mock.calls.find(
         ([, update]: [string, { status?: string }]) => update?.status === 'complete',

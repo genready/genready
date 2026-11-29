@@ -741,12 +741,18 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
           ? ('high' as const)
           : ('medium' as const);
     const framework = jsGap.detectedFramework || det?.detectedFramework;
+    const replaced = jsGap.contentReplaced as { hiddenWords: number } | null | undefined;
+    const missing = Math.round(jsGap.missingPercent);
     items.push({
       severity: sev,
       category: 'crawlability',
       metric: 'JavaScript Rendering Gap',
-      problem: `${Math.round(jsGap.missingPercent)}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ''}.`,
-      fix: 'Implement server-side rendering (SSR) or static generation so content is available without JavaScript.',
+      problem: replaced
+        ? `Your page replaces its content with JavaScript. AI crawlers read ${replaced.hiddenWords.toLocaleString('en-US')} words that visitors never see, and ${missing}% of what visitors see is missing from the raw HTML${framework ? ` (detected: ${framework})` : ''}.`
+        : `${missing}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ''}.`,
+      fix: replaced
+        ? 'Serve the content visitors see in the raw HTML (server-side rendering or static generation). Until then, check that the text in the raw HTML is current and says what the page says: AI crawlers describe and cite only that text.'
+        : 'Implement server-side rendering (SSR) or static generation so content is available without JavaScript.',
     });
   }
 

@@ -58,7 +58,10 @@ import {
   looksLikeJsShell,
 } from './analysis/jsVisibilityGap';
 import {
+  countVisibleWords,
+  measureHiddenRawText,
   measureVisibleText,
+  type HiddenRawText,
   type VisibleTextGap,
   type VisibleTextLine,
 } from './analysis/visibleTextGap';
@@ -783,6 +786,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     let visibleTextGap: VisibleTextGap | null = null;
     // The lines the gap was measured on: the report's Fast and Deep Crawler views.
     let visibleTextLines: VisibleTextLine[] | null = null;
+    // How much of the raw HTML's main text visitors don't see: with a large gap, a page that replaces its content.
+    let hiddenRawText: HiddenRawText | null = null;
     let effectiveStatus = response.status;
     // 402 is pay-per-crawl (Cloudflare charges unpaid bots); treat it like a block.
     const plainFetchLooksBlocked = response.status === 403 || response.status === 402;
@@ -820,13 +825,17 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         workerLogger.warn(`[browserRenderer] Browser render error: ${renderResult.error}`);
       } else if (
         renderResult.html &&
-        !renderShowedThePage(rawStaticWordCount, rawWordCount(renderResult.html))
+        !renderShowedThePage({
+          visibleText: renderResult.visibleText ?? '',
+          rawStaticWordCount,
+          rawRenderedWordCount: rawWordCount(renderResult.html),
+        })
       ) {
         // The render is not the page: an error screen, a challenge or a wall in
         // its place. Read it as a render that failed, so no gap is measured.
         // renderedWordCount stays null, which reports the gap as unknown.
         rawRenderedWordCount = rawWordCount(renderResult.html);
-        browserRenderError = `${RENDER_INCOMPLETE}: the browser showed ${rawRenderedWordCount} words, the raw HTML has ${rawStaticWordCount}`;
+        browserRenderError = `${RENDER_INCOMPLETE}: the browser showed ${countVisibleWords(renderResult.visibleText ?? '')} visible words (${rawRenderedWordCount} in its markup), the raw HTML has ${rawStaticWordCount}`;
         workerLogger.warn(
           `[browserRenderer] Render did not show the page (${rawRenderedWordCount} words vs ${rawStaticWordCount} static) — no JS gap measured`,
         );
@@ -850,6 +859,10 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
           });
           visibleTextGap = measured?.gap ?? null;
           visibleTextLines = measured?.lines ?? null;
+          hiddenRawText = measureHiddenRawText({
+            rawText: staticReadabilityText,
+            visibleText: renderResult.visibleText,
+          });
           if (visibleTextGap) {
             workerLogger.info(
               `[browserRenderer] Visible-text gap: ${visibleTextGap.missingPercent}% ` +
@@ -1288,6 +1301,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       rawRenderedWordCount,
       pageType: likelyPageType,
       visibleTextGap,
+      hiddenRawText,
     });
 
     // ── Content signals ───────────────────────────────────────────────────

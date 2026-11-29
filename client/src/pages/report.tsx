@@ -728,6 +728,9 @@ export default function Report() {
                               readabilityMarkdown={report.readabilityMarkdown}
                               readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
                               visibleTextLines={(report as any).visibleTextLines}
+                              contentReplaced={
+                                (report.deterministicData as any)?.jsVisibilityGap?.contentReplaced
+                              }
                               cleanedHtml={report.cleanedHtml}
                               serverWordCount={
                                 (report.deterministicData as any)?.helpful_content_signals

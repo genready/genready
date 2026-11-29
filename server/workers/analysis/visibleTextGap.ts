@@ -52,6 +52,19 @@ function words(text: string): string[] {
   return (text.normalize('NFKC').toLowerCase().match(WORD) ?? []).filter((w) => w.length > 1);
 }
 
+/** Words in a text the way the gap counts them: letters or digits, two or more characters. */
+export function countVisibleWords(text: string): number {
+  return words(text).length;
+}
+
+const pairsOf = (lineWords: string[]) => lineWords.slice(1).map((w, i) => `${lineWords[i]} ${w}`);
+
+/** The words of a text, and its adjacent word pairs ("frame no") in the order the text has them. */
+interface TextIndex {
+  words: Set<string>;
+  pairs: Set<string>;
+}
+
 /**
  * Every word a crawler that doesn't run JavaScript can read in the raw HTML,
  * leaving out script and style contents. The text is read twice and the words
@@ -60,15 +73,7 @@ function words(text: string): string[] {
  * word that markup splits is also found whole, the way innerText reads it.
  * Inline tags become a marker first, so entities are decoded only once.
  */
-const pairsOf = (lineWords: string[]) => lineWords.slice(1).map((w, i) => `${lineWords[i]} ${w}`);
-
-interface StaticText {
-  words: Set<string>;
-  /** Adjacent word pairs, "frame no", in the order the raw HTML has them. */
-  pairs: Set<string>;
-}
-
-function staticText(staticHtml: string): StaticText {
+function staticText(staticHtml: string): TextIndex {
   const text = decodeHtmlEntities(
     staticHtml
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -84,7 +89,7 @@ function staticText(staticHtml: string): StaticText {
   };
 }
 
-function isLineMissing(lineWords: string[], present: StaticText): boolean {
+function isLineMissing(lineWords: string[], present: TextIndex): boolean {
   if (lineWords.length >= 2) {
     const pairs = pairsOf(lineWords);
     const absent = pairs.filter((pair) => !present.pairs.has(pair)).length;
@@ -150,4 +155,45 @@ export function calculateVisibleTextGap(input: {
   staticHtml: string;
 }): VisibleTextGap | null {
   return measureVisibleText(input)?.gap ?? null;
+}
+
+export interface HiddenRawText {
+  /** Words of the raw HTML's main text. */
+  rawWords: number;
+  /** Of those, the words in lines a visitor does not see on the rendered page. */
+  hiddenWords: number;
+  hiddenPercent: number;
+}
+
+/**
+ * The visible-text gap turned around: how much of the raw HTML's main text a
+ * visitor does not see once JavaScript has run. Together with a large gap it
+ * marks a page that replaces its content: crawlers without JavaScript read
+ * one page, visitors see another (aibusinesssummit.com, 2026-11-29).
+ */
+export function measureHiddenRawText({
+  rawText,
+  visibleText,
+}: {
+  rawText: string;
+  visibleText: string;
+}): HiddenRawText | null {
+  // Sentences as well as lines: the extractor may return the main text as one line.
+  const rawLines = rawText
+    .split(/\n|(?<=[.!?])\s+/)
+    .map(words)
+    .filter((line) => line.length > 0);
+  const rawWords = rawLines.reduce((sum, line) => sum + line.length, 0);
+  if (rawWords === 0) return null;
+
+  const visibleLines = visibleText.split('\n').map(words);
+  const visible: TextIndex = {
+    words: new Set(visibleLines.flat()),
+    pairs: new Set(visibleLines.flatMap(pairsOf)),
+  };
+  const hiddenWords = rawLines
+    .filter((line) => isLineMissing(line, visible))
+    .reduce((sum, line) => sum + line.length, 0);
+
+  return { rawWords, hiddenWords, hiddenPercent: Math.round((hiddenWords / rawWords) * 100) };
 }

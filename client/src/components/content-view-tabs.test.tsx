@@ -129,3 +129,30 @@ describe('ContentViewTabs with the visible lines the JS gap was measured on', ()
     expect(html).not.toContain('Needs JavaScript');
   });
 });
+
+describe('ContentViewTabs for a page that replaces its content', () => {
+  const at = (html: string, text: string) => html.indexOf(text);
+  const fastPane = (html: string) =>
+    html.slice(at(html, 'data-testid="pane-fast"'), at(html, 'data-testid="pane-deep"'));
+  const deepPane = (html: string) => html.slice(at(html, 'data-testid="pane-deep"'));
+  const replaced: Props = {
+    ...VISIBLE_LINES,
+    contentReplaced: { rawWords: 979, hiddenWords: 931 },
+  };
+
+  it('shows Fast Crawlers the raw HTML they really read, which visitors never see', () => {
+    const fast = fastPane(render(replaced));
+
+    expect(fast).toContain('Adura Sanya is an entrepreneur.');
+    expect(fast).toContain('<strong>979 words</strong>');
+    expect(fast).toContain('931 of them');
+    expect(fast).not.toContain('Watch it, pause it, do it.');
+  });
+
+  it('shows Deep Crawlers the JavaScript version with the lines that need JavaScript marked', () => {
+    const deep = deepPane(render(replaced));
+
+    expect(deep).toMatch(/Needs JavaScript[\s\S]*Watch it, pause it, do it\./);
+    expect(deep).toContain('<strong>17 words</strong>');
+  });
+});
