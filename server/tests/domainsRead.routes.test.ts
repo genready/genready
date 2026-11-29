@@ -8,7 +8,11 @@ const { mockReadable } = vi.hoisted(() => ({ mockReadable: vi.fn() }));
 
 vi.mock('../auth', () => ({
   authenticateToken: (_req: any, res: any) => res.status(401).end(),
-  optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
+  optionalAuthenticateToken: (req: any, _res: any, next: any) => {
+    const id = req.headers['x-test-user'];
+    if (id) req.user = { id };
+    next();
+  },
 }));
 // The latest-run query: select().from().where().orderBy().limit() -> no runs.
 const { chain } = vi.hoisted(() => {
@@ -68,10 +72,17 @@ describe('GET /api/domains/:id', () => {
     expect(res.body.domain.verificationToken).toBe('secret-token');
   });
 
-  it('answers 404 for a private site', async () => {
+  it('asks a signed-out visitor of a private site to sign in (401)', async () => {
     mockReadable.mockResolvedValue(null);
     const res = await request(app()).get(`/api/domains/${DOMAIN.id}`);
+    expect(res.status).toBe(401);
+  });
+
+  it('answers 404 to a signed-in visitor of a private site', async () => {
+    mockReadable.mockResolvedValue(null);
+    const res = await request(app()).get(`/api/domains/${DOMAIN.id}`).set('x-test-user', 'u2');
     expect(res.status).toBe(404);
+    expect(mockReadable).toHaveBeenCalledWith(DOMAIN.id, 'u2');
   });
 
   it('still needs a login to change the site', async () => {

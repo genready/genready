@@ -148,7 +148,8 @@ router.get(
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     const readable = await getReadableDomain(req.params.id, req.user?.id);
-    if (!readable) return res.status(404).json({ error: 'not found' });
+    // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
+    if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const { domain } = readable;
     const latestRows = await db
       .select()
@@ -320,7 +321,8 @@ router.get(
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
-    if (!readable) return res.status(404).json({ error: 'not found' });
+    // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
+    if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const sa = readable.run;
 
     const pages = await db
@@ -369,7 +371,8 @@ router.get(
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     const readable = await getReadableDomain(req.params.id, req.user?.id);
-    if (!readable) return res.status(404).json({ error: 'not found' });
+    // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
+    if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const { domain } = readable;
 
     const runs = await db
@@ -406,7 +409,8 @@ router.get(
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     const readable = await getReadableDomain(req.params.id, req.user?.id);
-    if (!readable) return res.status(404).json({ error: 'not found' });
+    // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
+    if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const { domain } = readable;
 
     const runs = await db
@@ -516,7 +520,8 @@ router.get(
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
-    if (!readable) return res.status(404).json({ error: 'not found' });
+    // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
+    if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const sa = readable.run;
 
     const priorRuns = await db
@@ -568,7 +573,8 @@ router.get(
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
-    if (!readable) return res.status(404).json({ error: 'not found' });
+    // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
+    if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const sa = readable.run;
 
     const pages = await db
