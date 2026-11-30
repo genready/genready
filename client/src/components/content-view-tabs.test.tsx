@@ -156,3 +156,37 @@ describe('ContentViewTabs for a page that replaces its content', () => {
     expect(deep).toContain('<strong>17 words</strong>');
   });
 });
+
+// One view, no tabs: the note says why, so "no JavaScript problem" and "the
+// browser read failed" no longer look the same.
+describe('ContentViewTabs single view note', () => {
+  const PLAIN: Props = {
+    readabilityMarkdown: '# Post\n\nBody text.',
+    rawStaticWordCount: 1200,
+    extractedWordCount: 900,
+  };
+
+  it('says both crawlers see the same content when the page does not depend on JavaScript', () => {
+    expect(render({ ...PLAIN, jsGap: null })).toContain(
+      'Fast Crawlers and Deep Crawlers see the same content. This page does not depend on JavaScript.',
+    );
+  });
+
+  it('gives the measured gap when it is under 10%', () => {
+    expect(render({ ...PLAIN, jsGap: { missingPercent: 4 } })).toContain(
+      'Fast Crawlers and Deep Crawlers see the same content. Only 4% of the text visitors see needs JavaScript.',
+    );
+  });
+
+  it('says the JavaScript version could not be read when the gap is unknown', () => {
+    expect(render({ ...PLAIN, jsGap: { missingPercent: null } })).toContain(
+      'The JavaScript version of this page could not be read. This view shows only what Fast Crawlers see.',
+    );
+  });
+
+  it('adds no note when the report has no JS gap data', () => {
+    const html = render(PLAIN);
+    expect(html).not.toContain('see the same content');
+    expect(html).not.toContain('could not be read');
+  });
+});

@@ -34,6 +34,22 @@ interface ContentViewTabsProps {
   /** Raw word count of the browser-rendered page; null when it was not rendered. */
   rawRenderedWordCount?: number | null;
   extractedWordCount?: number;
+  /**
+   * The report's JS gap: null when the page does not depend on JavaScript,
+   * missingPercent null when the browser read failed. Leave out for no note.
+   */
+  jsGap?: { missingPercent: number | null } | null;
+}
+
+/** Why the report shows one view and no Fast and Deep tabs. */
+function singleViewNote(jsGap: ContentViewTabsProps['jsGap']): string | null {
+  if (jsGap === undefined) return null;
+  const same = 'Fast Crawlers and Deep Crawlers see the same content.';
+  if (jsGap === null) return `${same} This page does not depend on JavaScript.`;
+  if (jsGap.missingPercent === null) {
+    return 'The JavaScript version of this page could not be read. This view shows only what Fast Crawlers see.';
+  }
+  return `${same} Only ${jsGap.missingPercent}% of the text visitors see needs JavaScript.`;
 }
 
 function formatMarkdownToHtml(markdown: string): string {
@@ -267,6 +283,7 @@ export function ContentViewTabs({
   rawStaticWordCount,
   rawRenderedWordCount,
   extractedWordCount,
+  jsGap,
 }: ContentViewTabsProps) {
   // extractedWordCount comes from the page the report scored: the rendered
   // page when the browser render found more words than the raw HTML, the raw
@@ -298,14 +315,18 @@ export function ContentViewTabs({
 
   // Single view - show MarkdownPane
   if (!showDualView) {
+    const note = singleViewNote(jsGap);
     return (
-      <MarkdownPane
-        markdown={readabilityMarkdown}
-        cleanedHtml={cleanedHtml}
-        wordCount={serverWordCount}
-        paneId="single"
-        coverage={scoredCoverage}
-      />
+      <div>
+        {note && <p className="mb-3 text-sm text-slate-600">{note}</p>}
+        <MarkdownPane
+          markdown={readabilityMarkdown}
+          cleanedHtml={cleanedHtml}
+          wordCount={serverWordCount}
+          paneId="single"
+          coverage={scoredCoverage}
+        />
+      </div>
     );
   }
 

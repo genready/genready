@@ -752,6 +752,8 @@ export default function Report() {
                               extractedWordCount={
                                 (report.deterministicData as any)?.extractedWordCount
                               }
+                              // Reports made before the JS gap existed have no key: no note.
+                              jsGap={(report.deterministicData as any)?.jsVisibilityGap}
                             />
                           ) : (
                             <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">
