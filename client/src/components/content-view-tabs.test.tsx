@@ -129,3 +129,64 @@ describe('ContentViewTabs with the visible lines the JS gap was measured on', ()
     expect(html).not.toContain('Needs JavaScript');
   });
 });
+
+describe('ContentViewTabs for a page that replaces its content', () => {
+  const at = (html: string, text: string) => html.indexOf(text);
+  const fastPane = (html: string) =>
+    html.slice(at(html, 'data-testid="pane-fast"'), at(html, 'data-testid="pane-deep"'));
+  const deepPane = (html: string) => html.slice(at(html, 'data-testid="pane-deep"'));
+  const replaced: Props = {
+    ...VISIBLE_LINES,
+    contentReplaced: { rawWords: 979, hiddenWords: 931 },
+  };
+
+  it('shows Fast Crawlers the raw HTML they really read, which visitors never see', () => {
+    const fast = fastPane(render(replaced));
+
+    expect(fast).toContain('Adura Sanya is an entrepreneur.');
+    expect(fast).toContain('<strong>979 words</strong>');
+    expect(fast).toContain('931 of them');
+    expect(fast).not.toContain('Watch it, pause it, do it.');
+  });
+
+  it('shows Deep Crawlers the JavaScript version with the lines that need JavaScript marked', () => {
+    const deep = deepPane(render(replaced));
+
+    expect(deep).toMatch(/Needs JavaScript[\s\S]*Watch it, pause it, do it\./);
+    expect(deep).toContain('<strong>17 words</strong>');
+  });
+});
+
+// One view, no tabs: the note says why, so "no JavaScript problem" and "the
+// browser read failed" no longer look the same.
+describe('ContentViewTabs single view note', () => {
+  const PLAIN: Props = {
+    readabilityMarkdown: '# Post\n\nBody text.',
+    rawStaticWordCount: 1200,
+    extractedWordCount: 900,
+  };
+
+  it('says both crawlers see the same content when the page does not depend on JavaScript', () => {
+    expect(render({ ...PLAIN, jsGap: null })).toContain(
+      'Fast Crawlers and Deep Crawlers see the same content. This page does not depend on JavaScript.',
+    );
+  });
+
+  it('gives the measured gap when it is under 10%', () => {
+    expect(render({ ...PLAIN, jsGap: { missingPercent: 4 } })).toContain(
+      'Fast Crawlers and Deep Crawlers see the same content. Only 4% of the text visitors see needs JavaScript.',
+    );
+  });
+
+  it('says the JavaScript version could not be read when the gap is unknown', () => {
+    expect(render({ ...PLAIN, jsGap: { missingPercent: null } })).toContain(
+      'The JavaScript version of this page could not be read. This view shows only what Fast Crawlers see.',
+    );
+  });
+
+  it('adds no note when the report has no JS gap data', () => {
+    const html = render(PLAIN);
+    expect(html).not.toContain('see the same content');
+    expect(html).not.toContain('could not be read');
+  });
+});

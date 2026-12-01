@@ -29,6 +29,8 @@ interface JsVisibilityGapData {
   rawStaticWordCount?: number;
   rawRenderedWordCount?: number;
   pageType?: string | null;
+  /** The page replaces its content with JavaScript: crawlers read `hiddenWords` that visitors never see. */
+  contentReplaced?: { rawWords: number; hiddenWords: number } | null;
 }
 
 interface AiBotAccessProps {
@@ -98,9 +100,18 @@ function CriticalBanner({ gap }: { gap: JsVisibilityGapData }) {
       <div className="h-1.5 bg-red-500" />
       <div className="flex items-center gap-3 px-5 py-3 bg-red-50">
         <XCircle className="h-5 w-5 text-red-600 shrink-0" />
-        <p className="text-sm text-slate-900 flex-1">
-          <strong>{missingPercent}%</strong> of your content is invisible to AI crawlers.
-        </p>
+        {gap.contentReplaced ? (
+          <p className="text-sm text-slate-900 flex-1">
+            <strong>AI crawlers see different content than your visitors.</strong> Your page
+            replaces its content with JavaScript: AI crawlers read{' '}
+            {gap.contentReplaced.hiddenWords.toLocaleString()} words that visitors never see, and
+            miss <strong>{missingPercent}%</strong> of what visitors see.
+          </p>
+        ) : (
+          <p className="text-sm text-slate-900 flex-1">
+            <strong>{missingPercent}%</strong> of your content is invisible to AI crawlers.
+          </p>
+        )}
         <button
           onClick={scrollToCrawlability}
           className="flex items-center gap-1.5 text-sm font-medium text-red-700 hover:text-red-900 hover:underline transition-colors whitespace-nowrap"

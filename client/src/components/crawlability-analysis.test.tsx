@@ -89,6 +89,19 @@ describe('JavaScript Rendering Gap row', () => {
     expect(html).toContain('server-side rendering');
   });
 
+  it('says when the page replaces its content with JavaScript', () => {
+    const html = render({
+      jsVisibilityGap: { ...gap(84), contentReplaced: { rawWords: 979, hiddenWords: 931 } },
+    }).replace(/<!-- -->/g, '');
+
+    expect(html).toContain('replaces its content with JavaScript');
+    expect(html).toContain('931 words');
+  });
+
+  it('does not say so for an ordinary gap', () => {
+    expect(render({ jsVisibilityGap: gap(84) })).not.toContain('replaces its content');
+  });
+
   it('keeps its crawler comparison bars', () => {
     const html = render({ jsVisibilityGap: gap(40) });
 

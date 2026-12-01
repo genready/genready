@@ -186,6 +186,48 @@ describe('calculateJsVisibilityGap', () => {
       });
     });
 
+    describe('a page that replaces its content', () => {
+      // aibusinesssummit.com, 2026-11-29: crawlers read 979 words of old event
+      // bios that visitors never see; visitors see a sales page that is 84%
+      // missing from the raw HTML.
+      const replaced = {
+        ...extractorBlind,
+        visibleTextGap: { missingPercent: 84, missingWords: 349, visibleWords: 417 },
+        hiddenRawText: { rawWords: 979, hiddenWords: 931, hiddenPercent: 95 },
+      };
+
+      it('is flagged with what crawlers read that visitors never see', () => {
+        expect(calculateJsVisibilityGap(replaced)?.contentReplaced).toEqual({
+          rawWords: 979,
+          hiddenWords: 931,
+        });
+      });
+
+      it('is not flagged when visitors see most of the raw text', () => {
+        const result = calculateJsVisibilityGap({
+          ...replaced,
+          hiddenRawText: { rawWords: 979, hiddenWords: 300, hiddenPercent: 31 },
+        });
+        expect(result?.contentReplaced).toBeNull();
+      });
+
+      it('is not flagged when most of what visitors see is in the raw HTML', () => {
+        const result = calculateJsVisibilityGap({
+          ...replaced,
+          visibleTextGap: { missingPercent: 30, missingWords: 125, visibleWords: 417 },
+        });
+        expect(result?.contentReplaced).toBeNull();
+      });
+
+      it('is not flagged when the raw HTML has too little main text to replace', () => {
+        const result = calculateJsVisibilityGap({
+          ...replaced,
+          hiddenRawText: { rawWords: 60, hiddenWords: 60, hiddenPercent: 100 },
+        });
+        expect(result?.contentReplaced).toBeNull();
+      });
+    });
+
     it('uses the extractor gap alone when there is no visible-text gap', () => {
       const result = calculateJsVisibilityGap({
         ...extractorBlind,

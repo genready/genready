@@ -330,3 +330,33 @@ describe('the firewall item, when the site refused our own crawler', () => {
     expect(found[0].fix).toMatch(/A crawler that your site does not know gets no page/);
   });
 });
+
+// ── A page that replaces its content with JavaScript ────────────────────────
+
+describe('a page that replaces its content with JavaScript', () => {
+  // aibusinesssummit.com, 2026-11-29: crawlers read old event bios that
+  // visitors never see; visitors see a sales page missing from the raw HTML.
+  const gap = { missingPercent: 84, detectedFramework: 'Vue/Nuxt' };
+
+  it('says crawlers read content visitors never see', () => {
+    const [item] = items(
+      {},
+      { jsVisibilityGap: { ...gap, contentReplaced: { rawWords: 979, hiddenWords: 931 } } },
+    ).filter((i) => i.metric === 'JavaScript Rendering Gap');
+
+    expect(item.severity).toBe('critical');
+    expect(item.problem).toContain('replaces its content with JavaScript');
+    expect(item.problem).toContain('931 words');
+    expect(item.problem).toContain('84%');
+    expect(item.fix).toContain('raw HTML');
+  });
+
+  it('keeps the usual wording for an ordinary JavaScript gap', () => {
+    const [item] = items({}, { jsVisibilityGap: { ...gap, contentReplaced: null } }).filter(
+      (i) => i.metric === 'JavaScript Rendering Gap',
+    );
+
+    expect(item.problem).toContain('84% of content is invisible to AI crawlers');
+    expect(item.problem).not.toContain('replaces');
+  });
+});

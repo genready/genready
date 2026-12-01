@@ -728,6 +728,9 @@ export default function Report() {
                               readabilityMarkdown={report.readabilityMarkdown}
                               readabilityStaticMarkdown={(report as any).readabilityStaticMarkdown}
                               visibleTextLines={(report as any).visibleTextLines}
+                              contentReplaced={
+                                (report.deterministicData as any)?.jsVisibilityGap?.contentReplaced
+                              }
                               cleanedHtml={report.cleanedHtml}
                               serverWordCount={
                                 (report.deterministicData as any)?.helpful_content_signals
@@ -749,6 +752,8 @@ export default function Report() {
                               extractedWordCount={
                                 (report.deterministicData as any)?.extractedWordCount
                               }
+                              // Reports made before the JS gap existed have no key: no note.
+                              jsGap={(report.deterministicData as any)?.jsVisibilityGap}
                             />
                           ) : (
                             <div className="bg-slate-50 rounded-xl p-6 text-center text-slate-500">

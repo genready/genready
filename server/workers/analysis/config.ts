@@ -50,3 +50,14 @@ export const SUBSTANTIAL_WORD_COUNT = 200;
  * visible text to be missing from the raw HTML: the report's own warning level.
  */
 export const JS_SHELL_CONFIRMED_GAP_PERCENT = 10;
+
+/**
+ * A page "replaces its content" when at least this share of what visitors see
+ * is missing from the raw HTML, and at least CONTENT_REPLACED_MIN_HIDDEN_PERCENT
+ * of the raw HTML's main text is not visible to them: crawlers without
+ * JavaScript read one page, visitors see another.
+ */
+export const CONTENT_REPLACED_MIN_GAP_PERCENT = 50;
+export const CONTENT_REPLACED_MIN_HIDDEN_PERCENT = 50;
+/** Less raw main text than this is a shell, not content that was replaced. */
+export const CONTENT_REPLACED_MIN_RAW_WORDS = 100;
