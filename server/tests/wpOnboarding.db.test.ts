@@ -415,9 +415,10 @@ describe.skipIf(!RUN)(
     it('removes scan tokens older than 30 days and keeps their reports', async () => {
       const cutoff = new Date(Date.now() - 30 * DAY);
       const { sql } = m.orm;
-      // The purge is global. Refuse to run if it would remove rows this run did not make.
+      // The purge is global. Refuse to run if it would remove rows no test run made.
+      // Rows of an earlier, interrupted run (aged, never cleaned) are fair game.
       const foreign = await m.db.execute(
-        sql`SELECT count(*)::int AS n FROM wp_anonymous_scans WHERE created_at < ${cutoff.toISOString()} AND host NOT LIKE ${runHostPattern}`,
+        sql`SELECT count(*)::int AS n FROM wp_anonymous_scans WHERE created_at < ${cutoff.toISOString()} AND host NOT LIKE ${'wp-db-%.example.com'}`,
       );
       expect((foreign.rows[0] as { n: number }).n).toBe(0);
 
