@@ -412,12 +412,15 @@ describe.skipIf(!RUN)(
       expect(events).toHaveLength(1);
     });
 
-    it('removes scan tokens older than 30 days and keeps their reports', async () => {
-      const cutoff = new Date(Date.now() - 30 * DAY);
+    it('removes scan tokens older than the cutoff and keeps their reports', async () => {
+      // A cutoff far in the past keeps the global purge away from real scans that
+      // pass 30 days on the shared test database. The job sets the 30 days.
+      const cutoff = new Date(Date.now() - 365 * DAY);
       const { sql } = m.orm;
-      // The purge is global. Refuse to run if it would remove rows this run did not make.
+      // The purge is global. Refuse to run if it would remove rows no test run made.
+      // Rows of an earlier, interrupted run (aged, never cleaned) are fair game.
       const foreign = await m.db.execute(
-        sql`SELECT count(*)::int AS n FROM wp_anonymous_scans WHERE created_at < ${cutoff.toISOString()} AND host NOT LIKE ${runHostPattern}`,
+        sql`SELECT count(*)::int AS n FROM wp_anonymous_scans WHERE created_at < ${cutoff.toISOString()} AND host NOT LIKE ${'wp-db-%.example.com'}`,
       );
       expect((foreign.rows[0] as { n: number }).n).toBe(0);
 
@@ -426,7 +429,7 @@ describe.skipIf(!RUN)(
         m.scans.startAnonymousScan({ url: `https://${h}${path}`, host: h, pluginVersion: '1.0.0' });
       const stale = await start('/stale/');
       const fresh = await start('/fresh/');
-      await ageScanToken(stale.scanId, 31);
+      await ageScanToken(stale.scanId, 366);
 
       const removed = await m.cleanup.defaultCleanupDeps.purgeScanTokens(cutoff);
       expect(removed).toBeGreaterThanOrEqual(1);
