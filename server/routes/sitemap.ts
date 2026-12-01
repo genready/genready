@@ -162,6 +162,15 @@ const DISALLOWED = [
   '/print/',
 ];
 
+/**
+ * Paths blocked for one crawler only. /demo/ holds a made-up shop page with AI
+ * readiness problems on purpose, for the GenReady demo video, and a GPTBot
+ * block is one of those problems. The rest of the site stays open to GPTBot.
+ */
+const EXTRA_DISALLOWED: Record<string, string[]> = {
+  GPTBot: ['/demo/'],
+};
+
 sitemapRouter.get('/robots.txt', (_req, res) => {
   // AI crawlers are named explicitly rather than relying on the wildcard, so
   // the intent is legible and a later wildcard edit cannot silently revoke it.
@@ -173,6 +182,7 @@ sitemapRouter.get('/robots.txt', (_req, res) => {
         `User-agent: ${agent}`,
         'Allow: /',
         ...DISALLOWED.map((p) => `Disallow: ${p}`),
+        ...(EXTRA_DISALLOWED[agent] ?? []).map((p) => `Disallow: ${p}`),
         DEFAULT_CONTENT_SIGNAL_LINE,
       ].join('\n'),
     )
