@@ -50,6 +50,18 @@ describe('robots.txt', () => {
     }
   });
 
+  // /demo/ holds a sample page with AI readiness problems on purpose, for the
+  // demo video. One of them: GPTBot may not read it. No other crawler loses
+  // access, and GPTBot keeps the rest of the site.
+  it('blocks only GPTBot from the demo page', async () => {
+    const res = await request(app).get('/robots.txt');
+    const groups = res.text.split('\n\n').filter((g) => g.startsWith('User-agent:'));
+    const blocking = groups.filter((g) => g.split('\n').includes('Disallow: /demo/'));
+
+    expect(blocking.map((g) => g.split('\n')[0])).toEqual(['User-agent: GPTBot']);
+    expect(blocking[0]).toContain('Allow: /');
+  });
+
   it('points at the sitemap', async () => {
     const res = await request(app).get('/robots.txt');
     expect(res.text).toContain('Sitemap: https://genready.ai/sitemap.xml');
