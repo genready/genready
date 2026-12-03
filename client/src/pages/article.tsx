@@ -70,15 +70,20 @@ const slugify = (text: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
 
+// An H2/H3 element. The attributes part skips quoted values, so a '>' inside
+// one does not end the tag (security audit run-2: the old [^>]* turned the
+// rest of the value into live markup).
+const HEADING_SOURCE = `<h([23])((?:[^>"']|"[^"]*"|'[^']*')*)>([\\s\\S]*?)<\\/h[23]>`;
+
 /** Parse H2/H3 from HTML, return list of headings with generated IDs */
 function extractHeadings(html: string): Heading[] {
-  const regex = /<h([23])[^>]*>([\s\S]*?)<\/h[23]>/gi;
+  const regex = new RegExp(HEADING_SOURCE, 'gi');
   const matches: RegExpExecArray[] = [];
   let m: RegExpExecArray | null;
   while ((m = regex.exec(html)) !== null) matches.push(m);
   const seen = new Map<string, number>();
   return matches.map((m) => {
-    const rawText = m[2].replace(/<[^>]+>/g, '').trim();
+    const rawText = m[3].replace(/<[^>]+>/g, '').trim();
     const base = slugify(rawText);
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
@@ -90,7 +95,7 @@ function extractHeadings(html: string): Heading[] {
 function injectIds(html: string, headings: Heading[]): string {
   let result = html;
   const seen = new Map<string, number>();
-  result = result.replace(/<h([23])([^>]*)>([\s\S]*?)<\/h[23]>/gi, (match, level, attrs, inner) => {
+  result = result.replace(new RegExp(HEADING_SOURCE, 'gi'), (match, level, attrs, inner) => {
     const rawText = inner.replace(/<[^>]+>/g, '').trim();
     const base = slugify(rawText);
     const count = seen.get(base) ?? 0;

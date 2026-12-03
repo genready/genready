@@ -78,3 +78,25 @@ describe('ArticlePage help navigation', () => {
     expect(html).not.toContain('help#freshness');
   });
 });
+
+// Security audit run-2: a '>' inside a quoted heading attribute ended the old
+// heading regex, and the id rewrite turned the rest of the value into markup.
+describe('ArticlePage heading ids', () => {
+  const payload =
+    "<h2 title=\"a>b<meta http-equiv='refresh' content='0;url=https://evil.test'>\">Setup</h2><p>Body</p>";
+
+  it('keeps markup inside a quoted heading attribute as text', async () => {
+    const { load } = await import('cheerio');
+    const a = { ...article('attr', 10), content: payload };
+    const $ = load(render('attr', [a]));
+    expect($('meta[http-equiv]').length).toBe(0);
+    expect($('h2[title]').attr('title')).toContain("<meta http-equiv='refresh'");
+  });
+
+  it('still gives the heading its id', async () => {
+    const { load } = await import('cheerio');
+    const a = { ...article('attr', 10), content: payload };
+    const $ = load(render('attr', [a]));
+    expect($('h2#setup').text()).toBe('Setup');
+  });
+});

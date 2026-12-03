@@ -20,7 +20,7 @@ import {
   lockedOutMessage,
   attemptsLeftWarning,
 } from './middleware/loginLockout';
-import { randomBytes } from 'crypto';
+import { randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
@@ -177,6 +177,24 @@ export const SESSION_COOKIE_OPTIONS = {
   path: '/',
 };
 
+// The Google sign-in state: random per start, kept in a cookie of the browser
+// that started it, so a callback link from anyone else is refused (login CSRF,
+// security audit run-2). The path covers /auth/google/callback.
+const GOOGLE_STATE_COOKIE = 'g-oauth-state';
+const GOOGLE_STATE_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: 'lax' as const,
+  path: '/auth/google',
+};
+
+function googleStateMatches(fromQuery: unknown, fromCookie: unknown): boolean {
+  if (typeof fromQuery !== 'string' || typeof fromCookie !== 'string' || !fromCookie) return false;
+  const a = Buffer.from(fromQuery);
+  const b = Buffer.from(fromCookie);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 export const CLEAR_AUTH_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: isProduction,
@@ -261,11 +279,21 @@ export function setupAuth(app: Express) {
         sameSite: 'lax',
       });
     }
-    passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
+    const state = randomBytes(32).toString('base64url');
+    res.cookie(GOOGLE_STATE_COOKIE, state, {
+      ...GOOGLE_STATE_COOKIE_OPTIONS,
+      maxAge: 10 * 60 * 1000,
+    });
+    passport.authenticate('google', { scope: ['profile', 'email'], state })(req, res, next);
   });
 
   // A custom callback, so a refusal redirects instead of a bare 401 page.
   app.get('/auth/google/callback', (req: Request, res: Response, next: NextFunction) => {
+    const expectedState = req.cookies?.[GOOGLE_STATE_COOKIE];
+    res.clearCookie(GOOGLE_STATE_COOKIE, GOOGLE_STATE_COOKIE_OPTIONS);
+    if (!googleStateMatches(req.query.state, expectedState)) {
+      return res.redirect('/auth/login');
+    }
     passport.authenticate(
       'google',
       { session: false },
