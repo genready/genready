@@ -480,7 +480,8 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
     content,
     changed,
     accessChanged,
-    containsSiteText: false,
+    // The site's own robots.txt is kept as written, comments included.
+    containsSiteText: true,
     needsHumanInput: signal?.needsHumanInput ?? false,
     notes,
     summary,

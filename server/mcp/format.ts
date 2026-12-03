@@ -632,7 +632,13 @@ export function artifactStructuredContent(source: unknown): Json {
 
 export function formatArtifact(source: unknown): string {
   const artifact = artifactStructuredContent(source);
-  const fence = artifact.kind === 'jsonld' ? 'html' : 'text';
+  const lang = artifact.kind === 'jsonld' ? 'html' : 'text';
+  // Longer than any backtick run in the content, so site text cannot close the block.
+  const longestRun = Math.max(
+    0,
+    ...(artifact.content.match(/`+/g) ?? []).map((r: string) => r.length),
+  );
+  const fence = '`'.repeat(Math.max(3, longestRun + 1));
 
   const lines = [
     `## ${artifact.filename}`,
@@ -640,9 +646,9 @@ export function formatArtifact(source: unknown): string {
       ? 'Write this file as it stands, then verify.'
       : 'No change needed: the file already does the right thing.',
     '',
-    `\`\`\`${fence}`,
+    `${fence}${lang}`,
     artifact.content,
-    '```',
+    fence,
     '',
   ];
 

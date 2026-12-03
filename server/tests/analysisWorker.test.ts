@@ -264,6 +264,10 @@ vi.mock('../services/webhookService', () => ({
   notifyFindingsRegressed: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../services/apiKeyService', () => ({
+  refundApiCredit: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../services/findings/reconcileReport', () => ({
   reconcileReportFindings: vi.fn().mockResolvedValue(undefined),
 }));
@@ -282,6 +286,7 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { db } from '../db';
 import { detectPageErrors } from '../workers/analysis/errorDetection';
 import { notifyReportCompleted, notifyReportFailed } from '../services/webhookService';
+import { refundApiCredit } from '../services/apiKeyService';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import {
   computeContentHash,
@@ -733,6 +738,19 @@ describe('analysisWorker', () => {
         finalScores,
         expect.stringContaining('not found'),
       );
+    });
+
+    it('gives back the API credit when an API scan fails', async () => {
+      const finalScores = { apiKeyId: 'key-1', apiScope: 'full', apiUsageLogId: 42 };
+      mStorage.getAnalysisReport.mockResolvedValue(makeReport({ finalScores }));
+      mDetectPageErrors.mockReturnValue({
+        shouldFail: true,
+        errorMessage: 'This page was not found.',
+        errorDetails: [],
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(refundApiCredit).toHaveBeenCalledWith(42);
     });
 
     it('should NOT call performDeterministicAnalysis when error detected', async () => {

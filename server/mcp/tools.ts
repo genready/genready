@@ -72,9 +72,11 @@ async function waitForScan(
   api: ApiRequest,
   reportId: string,
   wait: ScanWaitOptions,
+  startedAt: number,
 ): Promise<ScanOutcome> {
-  const deadline = Date.now() + wait.budgetMs;
-  while (Date.now() < deadline) {
+  // The budget covers the whole tool call, including starting the scan.
+  const deadline = startedAt + wait.budgetMs;
+  while (Date.now() + wait.pollIntervalMs < deadline) {
     await wait.sleep(wait.pollIntervalMs);
     try {
       const status = ((await api('GET', `/reports/${reportId}/status`)) as any)?.data?.status;
@@ -277,6 +279,7 @@ export function registerGenReadyTools(
       },
     },
     async ({ url, scope, wait }) => {
+      const startedAt = Date.now();
       let started: unknown;
       try {
         started = await api('POST', '/analyze', {
@@ -295,11 +298,11 @@ export function registerGenReadyTools(
       });
       if (!wait || !pending.reportId) return asyncResult();
 
-      const outcome = await waitForScan(api, pending.reportId, scanWait);
+      const outcome = await waitForScan(api, pending.reportId, scanWait, startedAt);
       if (outcome === 'running') return asyncResult();
       if (outcome === 'failed') {
         return errorResult(
-          `The scan of ${url} failed (report ID ${pending.reportId}). Check that the page is publicly reachable over http(s), then retry once. Each attempt uses a credit.`,
+          `The scan of ${url} failed (report ID ${pending.reportId}). Check that the page is publicly reachable over http(s), then retry once. A failed scan does not use a credit.`,
         );
       }
 

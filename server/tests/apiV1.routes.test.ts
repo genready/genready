@@ -247,6 +247,15 @@ describe('POST /api/v1/analyze', () => {
     expect(logApiUsage).not.toHaveBeenCalled();
   });
 
+  it('stores the reserved credit row on the report, so a failed scan can give it back', async () => {
+    expect((await analyze('https://other.com/')).status).toBe(202);
+    expect(mockUpdateReport).toHaveBeenCalledWith(
+      expect.any(String),
+      { finalScores: expect.objectContaining({ apiUsageLogId: 'log-1' }) },
+      expect.anything(),
+    );
+  });
+
   it('lets an ordinary key scan any site', async () => {
     const res = await analyze('https://other.com/');
     expect(res.status).toBe(202);
@@ -296,6 +305,28 @@ describe('GET /api/v1/reports/:id', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('answers 500 and logs a database error, even one that mentions permission', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetReport.mockRejectedValue(new Error('connection lost: permission policy cache'));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(500);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('answers 404 for a row-level security refusal, and still logs it', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetReport.mockRejectedValue(Object.assign(new Error('denied'), { code: '42501' }));
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(404);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 
   it('serves a report on the bound host', async () => {
@@ -489,6 +520,22 @@ describe('GET /api/v1/reports', () => {
     expect(res.body.data.pagination.total).toBe(2);
   });
 
+  it('keeps the free plan to its 30-day history, like the dashboard list', async () => {
+    credential.plan = 'free';
+
+    await request(await app()).get('/api/v1/reports');
+
+    const { createdAfter } = mockGetUserReports.mock.calls[0][0];
+    const days = (Date.now() - createdAfter.getTime()) / 86400000;
+    expect(Math.round(days)).toBe(30);
+  });
+
+  it('gives a paid plan its full history', async () => {
+    await request(await app()).get('/api/v1/reports');
+
+    expect(mockGetUserReports.mock.calls[0][0].createdAfter).toBeUndefined();
+  });
+
   it('drops a row on another host even if the query let it through', async () => {
     credential.domainId = DOMAIN_ID;
     mockGetUserReports.mockResolvedValue({
@@ -545,6 +592,18 @@ describe('webhooks', () => {
     mockDeleteWebhook.mockResolvedValue(true);
     mockGetDeliveries.mockResolvedValue({ deliveries: [], total: 0 });
     mockSendTest.mockResolvedValue({ success: true, statusCode: 200, durationMs: 1 });
+  });
+
+  it('tells an OAuth caller that webhooks need an API key, instead of a 500', async () => {
+    credential.kind = 'oauth';
+
+    const res = await request(await app())
+      .post('/api/v1/webhooks')
+      .send({ url: 'https://hooks.example.com/genready' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.message).toContain('API key');
+    expect(mockCreateWebhook).not.toHaveBeenCalled();
   });
 
   it("lists only the credential's own webhooks", async () => {

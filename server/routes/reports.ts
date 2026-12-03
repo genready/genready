@@ -29,6 +29,7 @@ import {
   getEntitlements,
   hasFeature,
   getPlanLimits,
+  historyRetentionCutoff,
   ANON_SCANS_PER_DAY_PER_IP,
 } from '@shared/plans';
 import { decideScanGuardrail, getNextUtcMidnight } from '../services/scanGuardrails';
@@ -54,16 +55,6 @@ import {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
   return UUID_REGEX.test(value);
-}
-
-/**
- * History-retention cutoff for a plan. Free retains 30 days; paid/internal
- * plans have `historyDays === null` and get no cutoff (full history).
- * Anonymous users resolve to the 'free' plan, so they inherit the 30-day window.
- */
-function historyRetentionCutoff(plan: string): Date | undefined {
-  const historyDays = getPlanLimits(plan).historyDays;
-  return historyDays !== null ? new Date(Date.now() - historyDays * 86400000) : undefined;
 }
 
 const router = Router();
