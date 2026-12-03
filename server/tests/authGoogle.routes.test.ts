@@ -6,6 +6,7 @@ import { postLoginPath } from '@shared/post-login';
 
 const h = vi.hoisted(() => ({
   profile: null as any,
+  authOptions: [] as any[],
   storage: {
     getUserByGoogleId: vi.fn(),
     getUserByEmail: vi.fn(),
@@ -47,7 +48,8 @@ vi.mock('passport-google-oauth20', async () => {
       super();
       this.verify = verify;
     }
-    authenticate(): void {
+    authenticate(_req: unknown, options: unknown): void {
+      h.authOptions.push(options);
       const self = this as any;
       if (h.profile === 'denied') return self.fail({ message: 'access_denied' });
       this.verify('access', 'refresh', h.profile, (err: unknown, user: unknown, info: unknown) => {
@@ -89,12 +91,18 @@ async function makeApp() {
   setupAuth(app);
   return app;
 }
-const callback = async () => request(await makeApp()).get('/auth/google/callback?code=x');
+// A callback from the browser that started the sign-in: the state matches its cookie.
+const STATE = 's'.repeat(43);
+const callback = async () =>
+  request(await makeApp())
+    .get(`/auth/google/callback?code=x&state=${STATE}`)
+    .set('Cookie', `g-oauth-state=${STATE}`);
 const authCookie = (res: request.Response) =>
   ([] as string[]).concat(res.headers['set-cookie'] ?? []).some((c) => c.startsWith('auth-token='));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.authOptions = [];
   vi.stubEnv('GOOGLE_CLIENT_ID', 'test-client');
   vi.stubEnv('GOOGLE_CLIENT_SECRET', 'test-secret');
   vi.stubEnv('RESEND_API_KEY', 're_test');
@@ -298,7 +306,8 @@ describe('Google sign-in, unchanged paths', () => {
     h.storage.getUserByEmail.mockResolvedValue(undefined);
     h.storage.createUser.mockResolvedValue({ ...unclaimed, id: 'u-new', createdVia: null });
     await request(await makeApp())
-      .get('/auth/google/callback?code=x')
+      .get(`/auth/google/callback?code=x&state=${STATE}`)
+      .set('Cookie', `g-oauth-state=${STATE}`)
       .set('User-Agent', 'Firefox');
     expect(h.recordSignup).toHaveBeenCalledWith({
       userId: 'u-new',
@@ -324,5 +333,66 @@ describe('Google sign-in, unchanged paths', () => {
     const res = await callback();
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('/auth/login');
+  });
+});
+
+// Security audit run-2: without a state bound to the browser, a callback link
+// made by an attacker signs the victim into the attacker's account.
+describe('Google sign-in state (login CSRF)', () => {
+  const stateCookie = (res: request.Response) =>
+    ([] as string[])
+      .concat(res.headers['set-cookie'] ?? [])
+      .find((c) => c.startsWith('g-oauth-state='));
+
+  it('sets an httpOnly state cookie and sends the same state to Google', async () => {
+    h.profile = 'denied';
+    const res = await request(await makeApp()).get('/auth/google');
+    const cookie = stateCookie(res);
+    expect(cookie).toMatch(/HttpOnly/i);
+    const value = cookie!.split(';')[0].split('=')[1];
+    expect(value.length).toBeGreaterThanOrEqual(43);
+    expect(h.authOptions[0]).toMatchObject({ state: value });
+  });
+
+  it('sends a new state on each start', async () => {
+    h.profile = 'denied';
+    const app = await makeApp();
+    await request(app).get('/auth/google');
+    await request(app).get('/auth/google');
+    expect(h.authOptions[0].state).not.toBe(h.authOptions[1].state);
+  });
+
+  it.each([
+    ['no state and no cookie', '/auth/google/callback?code=x', undefined],
+    ['a state but no cookie', `/auth/google/callback?code=x&state=${STATE}`, undefined],
+    ['a cookie but no state', '/auth/google/callback?code=x', `g-oauth-state=${STATE}`],
+    [
+      'a state that does not match the cookie',
+      `/auth/google/callback?code=x&state=${'t'.repeat(43)}`,
+      `g-oauth-state=${STATE}`,
+    ],
+  ])('refuses a callback with %s and creates no session', async (_name, url, cookie) => {
+    h.profile = profile({ email_verified: true });
+    let req = request(await makeApp()).get(url);
+    if (cookie) req = req.set('Cookie', cookie);
+    const res = await req;
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('/auth/login');
+    expect(authCookie(res)).toBe(false);
+    expect(h.storage.createSession).not.toHaveBeenCalled();
+    expect(h.authOptions).toHaveLength(0);
+  });
+
+  it('clears the state cookie after a matching callback, so it works once', async () => {
+    h.profile = profile({ email_verified: true });
+    h.storage.getUserByGoogleId.mockResolvedValue({
+      ...unclaimed,
+      googleId: 'g-123',
+      claimedAt: new Date(),
+      createdVia: null,
+    });
+    const res = await callback();
+    expect(authCookie(res)).toBe(true);
+    expect(stateCookie(res)).toMatch(/g-oauth-state=;/);
   });
 });
