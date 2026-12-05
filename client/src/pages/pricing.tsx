@@ -281,7 +281,7 @@ const faqs = [
   },
   {
     q: 'Is there a free trial?',
-    a: `Better than a trial: Free is free forever. Up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want the fix checklist, full-site monitoring, or higher API limits.`,
+    a: `Agency and Agency 50 start with a 14-day free trial. Free is free forever: up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want the fix checklist, weekly site checks, or more sites.`,
   },
   {
     q: 'What do the PDF reports look like?',

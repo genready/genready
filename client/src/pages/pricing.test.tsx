@@ -67,6 +67,11 @@ describe('Pricing page', () => {
     expect(limits).toContain(String(PLANS.agency50.scheduledScans));
   });
 
+  // D6: both agency plans start with a 14-day trial in Polar.
+  it('says the agency plans start with a 14-day free trial', () => {
+    expect(html).toContain('Agency and Agency 50 start with a 14-day free trial');
+  });
+
   it('offers every public plan in the JSON-LD at its plan price', () => {
     const usd = jsonLdOffers().filter((o) => o.priceCurrency === 'USD');
     expect(usd.map((o) => o.name)).toEqual(PUBLIC_PLAN_NAMES.map((k) => PLANS[k].label));

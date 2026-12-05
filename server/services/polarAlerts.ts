@@ -20,7 +20,8 @@ export type PolarAlertKind =
   | 'checkout_failed'
   | 'portal_failed'
   | 'sync_failed'
-  | 'payment_for_missing_account';
+  | 'payment_for_missing_account'
+  | 'unmapped_product';
 
 /**
  * One email per kind per window. Two reasons this has to exist: the
@@ -50,6 +51,7 @@ const SUBJECTS: Record<PolarAlertKind, string> = {
   portal_failed: 'Polar billing portal could not be opened',
   sync_failed: 'Polar plan reconciliation failed',
   payment_for_missing_account: 'Polar payment for a GenReady account that no longer exists',
+  unmapped_product: 'Polar product with no GenReady plan',
 };
 
 const GUIDANCE: Record<PolarAlertKind, string> = {
@@ -67,6 +69,8 @@ const GUIDANCE: Record<PolarAlertKind, string> = {
     'The safety net that re-syncs a plan from Polar when a webhook is missed could not reach Polar. Plans still update by webhook, but a missed event will no longer self-correct. Check POLAR_ACCESS_TOKEN and Polar API availability.',
   payment_for_missing_account:
     'A subscription became active, or an order was paid, for a GenReady user ID that is not in the database. The likeliest cause is someone deleting their account while a checkout was still open in another tab. Nobody receives access for this payment. Find the customer in Polar by external ID, then cancel and refund the subscription.',
+  unmapped_product:
+    'A customer holds a Polar product whose ID is in no POLAR_*_PRODUCT_ID env value, so the server cannot tell which plan it is. Their plan was kept, not lowered. Add the product ID to .env and run `pm2 startOrRestart ecosystem.config.cjs --only genready --update-env`.',
 };
 
 function escapeHtml(value: string): string {

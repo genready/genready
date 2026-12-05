@@ -1,3 +1,4 @@
+import { PLANS } from '@shared/plans';
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { Header } from '@/components/header';
@@ -468,9 +469,10 @@ export default function WordPressPlugin() {
             <div className="relative rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50/60 to-white p-7 md:p-10 shadow-md">
               <SectionHeading id="agencies">For agencies</SectionHeading>
               <p className="text-slate-700 max-w-2xl leading-relaxed">
-                One GenReady account covers all your client sites. The Agency plan includes 10
-                sites. Each site has its own connection, so a problem on one site does not reach
-                your other sites.
+                One GenReady account covers all your client sites. The Agency plan includes{' '}
+                {PLANS.agency.monitoredDomains} sites, and Agency 50 includes{' '}
+                {PLANS.agency50.monitoredDomains}. Each site has its own connection, so a problem on
+                one site does not reach your other sites.
               </p>
               <Link
                 href="/for-agencies"

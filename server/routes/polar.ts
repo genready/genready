@@ -12,11 +12,12 @@ import {
   createCustomerPortalSession,
   getCustomerState,
   resolvePlanFromSubscriptions,
+  unmappedLiveProducts,
 } from '../services/polarService';
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
 import { alertPolarIssue } from '../services/polarAlerts';
 import express from 'express';
-import { PAID_PLAN_NAMES, isPaidPlan, type PlanName } from '@shared/plans';
+import { PAID_PLAN_NAMES, PLAN_RANK, isPaidPlan, type PlanName } from '@shared/plans';
 
 const router = Router();
 
@@ -40,14 +41,40 @@ async function alertMissingAccount(externalId: string, what: string): Promise<vo
  * customer, so no subscription. Any other error might be transient, and a
  * guess could revoke a paying customer's access, so it is thrown.
  */
-async function planInPolar(userId: string): Promise<PlanName> {
+async function planInPolar(userId: string): Promise<{ plan: PlanName; unmapped: string[] }> {
   try {
     const state = await getCustomerState(userId);
-    return resolvePlanFromSubscriptions(state.activeSubscriptions ?? []);
+    const subscriptions = state.activeSubscriptions ?? [];
+    return {
+      plan: resolvePlanFromSubscriptions(subscriptions),
+      unmapped: unmappedLiveProducts(subscriptions),
+    };
   } catch (err: any) {
-    if (err?.statusCode === 404 || err?.status === 404) return 'free';
+    if (err?.statusCode === 404 || err?.status === 404) return { plan: 'free', unmapped: [] };
     throw err;
   }
+}
+
+/**
+ * A live subscription to a product with no plan is a paying customer whose
+ * product ID is not configured (env value missing). Never lower their plan
+ * for it: alert the operator and keep it. Returns true when the plan is kept.
+ */
+async function keepPlanForUnmapped(
+  userId: string,
+  storedPlan: string | null | undefined,
+  plan: PlanName,
+  unmapped: string[],
+  what: string,
+): Promise<boolean> {
+  const stored = (storedPlan ?? 'free') as PlanName;
+  if (unmapped.length === 0 || PLAN_RANK[plan] >= (PLAN_RANK[stored] ?? 0)) return false;
+  await alertPolarIssue(
+    'unmapped_product',
+    'A paying customer holds a Polar product that maps to no GenReady plan. Their plan was kept.',
+    `Event: ${what}. User: ${userId}. Products: ${unmapped.join(', ')}. Set the POLAR_*_PRODUCT_ID env value and restart.`,
+  );
+  return true;
 }
 
 /**
@@ -58,7 +85,8 @@ async function reconcilePlan(userId: string, what: string): Promise<void> {
   const user = await storage.getUser(userId);
   if (user?.plan === 'internal') return;
 
-  const plan = await planInPolar(userId);
+  const { plan, unmapped } = await planInPolar(userId);
+  if (user && (await keepPlanForUnmapped(userId, user.plan, plan, unmapped, what))) return;
   if (!user) {
     if (plan !== 'free') await alertMissingAccount(userId, `${what} (${plan})`);
     return;
@@ -94,7 +122,8 @@ router.post(
       // A second checkout opens a second subscription and bills twice; plan
       // changes go through the portal. Polar is asked too, because the
       // webhook that sets user.plan can land after the customer is back here.
-      if (user.plan !== 'free' || (await planInPolar(user.id)) !== 'free') {
+      const inPolar = user.plan === 'free' ? await planInPolar(user.id) : null;
+      if (user.plan !== 'free' || inPolar?.plan !== 'free' || inPolar.unmapped.length > 0) {
         return res.status(409).json({
           code: 'ALREADY_SUBSCRIBED',
           error: 'You already have a subscription. Change plans in the billing portal.',
@@ -250,9 +279,12 @@ router.post('/sync', authenticateToken as any, async (req: AuthenticatedRequest,
   }
 
   try {
-    const expectedPlan = await planInPolar(user.id);
+    const { plan: expectedPlan, unmapped } = await planInPolar(user.id);
 
-    if (expectedPlan === user.plan) {
+    if (
+      expectedPlan === user.plan ||
+      (await keepPlanForUnmapped(user.id, user.plan, expectedPlan, unmapped, 'sync'))
+    ) {
       return res.json({ plan: user.plan, changed: false });
     }
 

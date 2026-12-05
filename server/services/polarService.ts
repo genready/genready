@@ -92,16 +92,29 @@ export interface ActiveSubscriptionLike {
  * accident produces - the most capable plan wins. A billing mistake should
  * never cost the customer access they are paying for.
  */
+/**
+ * Does this subscription still give access? past_due keeps the plan: a charge
+ * failed and Polar is still retrying. Access stops when the status becomes
+ * unpaid or the subscription ends.
+ */
+function isLive({ status }: ActiveSubscriptionLike): boolean {
+  return !status || status === 'active' || status === 'trialing' || status === 'past_due';
+}
+
+/** Product IDs of live subscriptions that map to no plan (env value missing). */
+export function unmappedLiveProducts(subscriptions: readonly ActiveSubscriptionLike[]): string[] {
+  return subscriptions
+    .filter((s) => isLive(s) && !getPlanForProductId(s.productId))
+    .map((s) => s.productId);
+}
+
 export function resolvePlanFromSubscriptions(
   subscriptions: readonly ActiveSubscriptionLike[],
 ): PlanName {
   let best: PlanName = 'free';
 
   for (const subscription of subscriptions) {
-    const { status } = subscription;
-    // past_due keeps the plan: a charge failed and Polar is still retrying.
-    // Access stops when the status becomes unpaid or the subscription ends.
-    if (status && status !== 'active' && status !== 'trialing' && status !== 'past_due') continue;
+    if (!isLive(subscription)) continue;
 
     const plan = getPlanForProductId(subscription.productId);
     if (!plan) continue;

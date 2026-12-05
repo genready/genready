@@ -591,6 +591,40 @@ describe('polar routes', () => {
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'free' });
     });
 
+    // A product created in Polar before its env value is set (or after an
+    // .env edit dropped it) maps to no plan. A live subscription to it is a
+    // paying customer: keep their plan and tell the operator.
+    it('keeps the plan and alerts when a live subscription has an unknown product', async () => {
+      storedPlan('agency');
+      holds({ productId: 'prod_not_configured', status: 'active' });
+
+      const res = await send('subscription.updated', {
+        ...customer,
+        product: { id: 'prod_not_configured' },
+        status: 'active',
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'unmapped_product',
+        expect.any(String),
+        expect.stringContaining('prod_not_configured'),
+      );
+    });
+
+    it('still raises the plan when an unknown product sits beside a known one', async () => {
+      storedPlan('free');
+      holds(
+        { productId: 'prod_not_configured', status: 'active' },
+        { productId: 'prod_pro_123', status: 'active' },
+      );
+
+      await send('subscription.created', { ...customer, product: { id: 'prod_pro_123' } });
+
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
+    });
+
     it('downgrades to free on subscription.revoked', async () => {
       storedPlan('pro');
       holds();
