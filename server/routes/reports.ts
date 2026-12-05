@@ -51,6 +51,8 @@ import {
   emptyStats,
   type PlatformStats,
 } from '../services/platformStatsService';
+import { getClientIpKey } from '../utils/clientIpKey';
+import { findScreenshotForContent } from '../workers/analysis/contentHashService';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -75,7 +77,7 @@ const anonymousAnalyzeLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: false,
-  keyGenerator: (req) => getClientIp(req),
+  keyGenerator: (req) => getClientIpKey(req),
   handler: async (req, res) => {
     await handleRateLimitViolation(req);
     res.status(429).json({
@@ -96,7 +98,7 @@ const authenticatedAnalyzeLimiter = rateLimit({
     if (authReq.user?.id) {
       return `user-${authReq.user.id}`;
     }
-    return getClientIp(req);
+    return getClientIpKey(req);
   },
   handler: async (req, res) => {
     await handleRateLimitViolation(req);
@@ -164,7 +166,7 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       });
     }
 
-    const clientIp = getClientIp(req);
+    const clientIp = getClientIpKey(req);
     const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
     const limits = getPlanLimits(effectivePlan);
 
@@ -349,7 +351,23 @@ router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, a
       return res.json({ screenshotUrl: report.screenshotUrl, cached: true });
     }
 
-    const screenshotUrl = await captureScreenshot(report.url, jobId);
+    // Reports of the same unchanged page share one screenshot and one paid
+    // capture. A cached clone is a new report id, and each one used to pay
+    // (security audit run-3). A changed page has a new hash, so it is captured.
+    const shared = report.contentHash
+      ? await findScreenshotForContent(report.url, report.contentHash)
+      : null;
+    if (shared) {
+      await storage.updateAnalysisReport(jobId, { screenshotUrl: shared });
+      emitScreenshotReady(jobId, shared);
+      return res.json({ screenshotUrl: shared, cached: true });
+    }
+
+    const screenshotUrl = await captureScreenshot(
+      report.url,
+      jobId,
+      report.contentHash ? `${report.url}|${report.contentHash}` : jobId,
+    );
     if (screenshotUrl) {
       await storage.updateAnalysisReport(jobId, { screenshotUrl });
       emitScreenshotReady(jobId, screenshotUrl);
@@ -533,7 +551,7 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
   try {
     const authReq = req as AuthenticatedRequest;
     const sessionId = req.headers['x-session-id'] as string | undefined;
-    const clientIp = getClientIp(req);
+    const clientIp = getClientIpKey(req);
 
     const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
 
@@ -741,39 +759,8 @@ router.get(
   },
 );
 
-// Get cleaned HTML from Readability
-router.get('/api/report/:jobId/cleaned-html', authenticateToken as any, async (req, res) => {
-  try {
-    const authReq = req as AuthenticatedRequest;
-    const { jobId } = req.params;
-    if (!isValidUUID(jobId)) {
-      return res.status(400).json({ message: 'Invalid report ID format' });
-    }
-
-    const userContext = authReq.user
-      ? {
-          userId: authReq.user.id,
-          role: authReq.user.role,
-        }
-      : undefined;
-
-    const report = await storage.getAnalysisReport(jobId, userContext);
-
-    if (!report) {
-      return res.status(404).json({ message: 'Analysis report not found' });
-    }
-
-    if (!report.cleanedHtml) {
-      return res.status(404).json({ message: 'Cleaned HTML not available' });
-    }
-
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(report.cleanedHtml);
-  } catch (error) {
-    console.error('Error fetching cleaned HTML:', error);
-    res.status(500).json({ message: 'Failed to fetch cleaned HTML' });
-  }
-});
+// No route serves cleanedHtml: it is a scanned page's unsanitized markup, and
+// serving it as text/html on this origin let that page run script (audit run-3).
 
 // Update AI prompt positions for a report
 router.patch('/api/report/:jobId/positions', authenticateToken as any, async (req, res) => {

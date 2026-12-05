@@ -17,12 +17,12 @@ import { storage } from '../storage';
 import { getDomain, listDomainsForUser } from '../services/domainService';
 import { resolveEffectivePlan } from '../services/usageService';
 import { normalizeDomain } from '../services/unlockService';
-import { getClientIp } from '../middleware/securityMiddleware';
 import { buildDomainArtifacts, buildReportArtifacts } from '../services/findings/reportArtifacts';
 import { findLatestCompleteRun, loadRunPages } from '../services/siteFixPlanLoader';
 import type { GeneratedArtifact } from '../services/findings/artifacts';
 import { getEntitlements } from '@shared/plans';
 import type { FixFileRow, FixFilesResponse } from '@shared/fixFiles';
+import { getClientIpKey } from '../utils/clientIpKey';
 
 const WINDOW_MS = 10 * 60 * 1000;
 const ANONYMOUS_LIMIT = 30;
@@ -39,7 +39,7 @@ function createLimiter() {
     legacyHeaders: false,
     keyGenerator: (req: Request) => {
       const user = (req as AuthenticatedRequest).user;
-      return user?.id ? `user-${user.id}` : getClientIp(req);
+      return user?.id ? `user-${user.id}` : getClientIpKey(req);
     },
     handler: (_req: Request, res: Response) => {
       res.status(429).json({ message: 'Too many requests. Try again in a few minutes.' });

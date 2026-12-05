@@ -20,6 +20,8 @@
  * everything, which only ever hands out a few extra attempts.
  */
 
+import { ipKeyGenerator } from 'express-rate-limit';
+
 export const LOCKOUT_THRESHOLD = 10;
 /** Wrong passwords allowed after a lockout expires, before the next one. */
 export const REPEAT_LOCKOUT_THRESHOLD = 5;
@@ -49,7 +51,9 @@ export interface FailureResult {
 
 /** A found account is keyed by id, so its username and email share one lock. */
 export function lockoutKey(ip: string, who: { userId: string } | { identifier: string }): string {
-  return 'userId' in who ? `${ip}|user:${who.userId}` : `${ip}|name:${who.identifier}`;
+  // One host gets a whole IPv6 /64, so its addresses share one key (audit run-3).
+  const net = ipKeyGenerator(ip, 64);
+  return 'userId' in who ? `${net}|user:${who.userId}` : `${net}|name:${who.identifier}`;
 }
 
 function accountIdOf(key: string): string | null {

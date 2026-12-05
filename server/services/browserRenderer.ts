@@ -220,6 +220,17 @@ async function forceBrowserKill(): Promise<void> {
   } catch {}
 }
 
+/** Closes a render's context. False when the close failed or timed out (hung browser). */
+async function closeContext(context: any, ms: number, label: string): Promise<boolean> {
+  if (!context) return true;
+  try {
+    await withTimeout(context.close(), ms, label);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function restartBrowser(): Promise<void> {
   await forceBrowserKill();
   await getBrowser();
@@ -312,9 +323,10 @@ async function renderInSlot(
   }
 
   // Wrap the entire render operation in an overall timeout
+  let browser: any = null;
   const renderPromise = (async (): Promise<BrowserRenderResult> => {
     try {
-      const browser = await getBrowser();
+      browser = await getBrowser();
       context = await browser.newContext({
         userAgent,
         viewport: { width: 1280, height: 800 },
@@ -389,7 +401,7 @@ async function renderInSlot(
           (async () => {
             // 1. Scroll to bottom incrementally to trigger lazy loading
             const viewportHeight = await page.evaluate(() => window.innerHeight);
-            const totalHeight = await page.evaluate(() => document.body.scrollHeight);
+            const totalHeight = await page.evaluate(() => document.body?.scrollHeight ?? 0);
             let scrolled = 0;
             let step = 0;
 
@@ -400,7 +412,7 @@ async function renderInSlot(
               await page.waitForTimeout(250);
 
               // Re-check height — page may have grown (infinite scroll)
-              const newHeight = await page.evaluate(() => document.body.scrollHeight);
+              const newHeight = await page.evaluate(() => document.body?.scrollHeight ?? 0);
               if (
                 newHeight > totalHeight &&
                 Date.now() - scrollStart < SCROLL_STABILIZE_TIMEOUT - 2000
@@ -422,7 +434,7 @@ async function renderInSlot(
             const stabilizeStart = Date.now();
             await page.evaluate(() => {
               return new Promise<void>((resolve) => {
-                let lastLength = document.body.innerText.length;
+                let lastLength = document.body?.innerText.length ?? 0;
                 let stableCount = 0;
                 const STABLE_THRESHOLD = 3; // 3 consecutive checks with no change
                 const CHECK_INTERVAL = 200; // ms between checks
@@ -433,7 +445,7 @@ async function renderInSlot(
                     resolve();
                     return;
                   }
-                  const currentLength = document.body.innerText.length;
+                  const currentLength = document.body?.innerText.length ?? 0;
                   if (currentLength === lastLength) {
                     stableCount++;
                     if (stableCount >= STABLE_THRESHOLD) {
@@ -510,28 +522,23 @@ async function renderInSlot(
         visibleText,
         timedOut: false,
         status: gotoResponse?.status(),
-        // Not a throw: the catch below force-kills the shared browser.
+        // Not a throw: the result keeps the HTTP status of the page.
         ...(tooLarge ? { error: 'RENDERED_HTML_TOO_LARGE' } : {}),
       };
     } catch (err: any) {
       const msg = err?.message || '';
       const isTimeout = msg.includes('Timeout') || msg.includes('timeout');
-      const isClosed =
-        msg.includes('Target page, context or browser has been closed') ||
-        msg.includes('Target closed') ||
-        msg.includes('Browser has been closed');
       console.warn(`[browserRenderer] Render failed for ${url}:`, msg.slice(0, 150));
 
       // Clean up context with timeout — never block on a dead browser
-      if (context) {
-        try {
-          await withTimeout(context.close(), 3000, 'context.close-cleanup');
-        } catch {}
-        context = null;
-      }
+      const contextClosed = await closeContext(context, 3000, 'context.close-cleanup');
+      context = null;
 
-      // Restart browser on crash/closed errors to avoid poisoning subsequent renders
-      if (isClosed || !isTimeout) {
+      // A page error (a page script, a missing body) closes only this
+      // render's context. The shared browser serves other users' renders and
+      // PDF exports, so restart it only when it is gone or hung, and only if
+      // no other render has restarted it already.
+      if (browser && browserInstance === browser && (!contextClosed || !browser.isConnected())) {
         console.warn('[browserRenderer] Browser appears crashed — force-killing and restarting');
         await forceBrowserKill();
       }
@@ -550,15 +557,17 @@ async function renderInSlot(
     return await withTimeout(renderPromise, RENDER_TIMEOUT_MS, `overall render of ${url}`);
   } catch (err: any) {
     // Overall timeout fired — the browser is likely hung. Force-kill everything.
-    console.error(
-      `[browserRenderer] OVERALL TIMEOUT (${RENDER_TIMEOUT_MS}ms) hit for ${url} — force-killing browser`,
-    );
-    if (context) {
-      try {
-        await withTimeout(context.close(), 2000, 'context.close-emergency');
-      } catch {}
-    }
-    await forceBrowserKill();
+    console.error(`[browserRenderer] OVERALL TIMEOUT (${RENDER_TIMEOUT_MS}ms) hit for ${url}`);
+    // Kill only a browser that is hung: no context yet (launch or newContext
+    // hung), a context that will not close, or a lost connection. And never
+    // one that another render has already replaced.
+    const hung =
+      !browser ||
+      (browserInstance === browser &&
+        (!context ||
+          !(await closeContext(context, 2000, 'context.close-emergency')) ||
+          !browser.isConnected()));
+    if (hung) await forceBrowserKill();
     return {
       html: '',
       wordCount: 0,

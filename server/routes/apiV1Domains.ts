@@ -35,6 +35,7 @@ import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPla
 import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
+import { withKeyLock } from '../utils/keyedLock';
 import {
   canStartSiteAnalysis,
   isApiCreditOverLimit,
@@ -401,8 +402,33 @@ router.post(
           { used: credits.usage.used, limit: credits.usage.limit },
         );
       }
-      const gate = await canStartSiteAnalysis({ userId: req.user!.id, plan, domainId: domain.id });
-      if (!gate.allowed) {
+      // The limit check and the run insert run under one lock, so a parallel
+      // burst cannot pass the weekly limit (security audit run-3).
+      const start = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
+        const gate = await canStartSiteAnalysis({
+          userId: req.user!.id,
+          plan,
+          domainId: domain.id,
+        });
+        if (!gate.allowed) return { gate };
+        const started = await startDiscovery(req.user!.id, domain.id, {
+          seedUrls: parsed.data.seedUrls,
+          apiKeyId: storedApiKeyId(req.apiKey),
+          // Default to auto: a caller who reached this endpoint has no dashboard
+          // session to finish the job in. An OAuth-connected app got this scope
+          // in the same click as "connect", so its runs start small unless the
+          // caller asks for more.
+          autoCuration: {
+            ...(parsed.data.curation ?? { mode: 'auto' as const }),
+            ...(req.apiKey?.kind === 'oauth' && parsed.data.curation?.maxPages === undefined
+              ? { maxPages: OAUTH_DEFAULT_SITE_PAGES }
+              : {}),
+          },
+        });
+        return { gate, started };
+      });
+      const { gate } = start;
+      if (!start.started) {
         return apiError(
           res,
           429,
@@ -413,20 +439,7 @@ router.post(
         );
       }
 
-      const { siteAnalysisId } = await startDiscovery(req.user!.id, domain.id, {
-        seedUrls: parsed.data.seedUrls,
-        apiKeyId: storedApiKeyId(req.apiKey),
-        // Default to auto: a caller who reached this endpoint has no dashboard
-        // session to finish the job in. An OAuth-connected app got this scope
-        // in the same click as "connect", so its runs start small unless the
-        // caller asks for more.
-        autoCuration: {
-          ...(parsed.data.curation ?? { mode: 'auto' as const }),
-          ...(req.apiKey?.kind === 'oauth' && parsed.data.curation?.maxPages === undefined
-            ? { maxPages: OAUTH_DEFAULT_SITE_PAGES }
-            : {}),
-        },
-      });
+      const { siteAnalysisId } = start.started;
 
       // 202, because discovery has only just started. The run curates itself
       // and begins scanning without another call.

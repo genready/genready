@@ -13,20 +13,33 @@ const { mockGetReportStatus, mockGetQueuePlace } = vi.hoisted(() => ({
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
-const { mockGetUserReports, mockGetReport } = vi.hoisted(() => ({
+const {
+  mockGetUserReports,
+  mockGetReport,
+  mockUpdateReport,
+  mockCaptureScreenshot,
+  mockFindScreenshot,
+} = vi.hoisted(() => ({
   mockGetUserReports: vi.fn(async () => ({ reports: [], total: 0 })),
   mockGetReport: vi.fn(),
+  mockUpdateReport: vi.fn(),
+  mockCaptureScreenshot: vi.fn(),
+  mockFindScreenshot: vi.fn(),
 }));
 vi.mock('../storage', () => ({
   storage: {
     getAnalysisReportStatus: mockGetReportStatus,
     getUserReports: mockGetUserReports,
     getAnalysisReport: mockGetReport,
+    updateAnalysisReport: mockUpdateReport,
   },
 }));
 vi.mock('../workers/analysisWorker', () => ({
   startAnalysisWorker: vi.fn(),
-  captureScreenshot: vi.fn(),
+  captureScreenshot: mockCaptureScreenshot,
+}));
+vi.mock('../workers/analysis/contentHashService', () => ({
+  findScreenshotForContent: mockFindScreenshot,
 }));
 vi.mock('../workers/analysis/queuePlace', () => ({ getQueuePlace: mockGetQueuePlace }));
 vi.mock('../services/ai', () => ({ aiService: {} }));
@@ -131,5 +144,71 @@ describe('GET /api/report/:jobId/events', () => {
 
     expect(res.status).toBe(400);
     expect(mockGetReport).not.toHaveBeenCalled();
+  });
+});
+
+// Security audit run-3: this route served a scanned page's unsanitized HTML
+// as text/html on the app origin. No client used it, so it is gone.
+describe('GET /api/report/:jobId/cleaned-html', () => {
+  it('does not serve scraped HTML as a document', async () => {
+    mockGetReport.mockResolvedValue({
+      id: REPORT_ID,
+      cleanedHtml: '<h1><img src=x onerror=alert(1)></h1>',
+    });
+
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}/cleaned-html`);
+
+    expect(res.status).toBe(404);
+    expect(res.text).not.toContain('onerror');
+  });
+});
+
+// Security audit run-3: a cached clone of a report without a screenshot asked
+// for a new paid capture per clone. Reports of the same unchanged page (same
+// URL and content hash) now share one screenshot and one capture.
+describe('POST /api/report/:jobId/screenshot', () => {
+  const clone = {
+    id: REPORT_ID,
+    url: 'https://a.test/',
+    contentHash: 'h1',
+    screenshotUrl: null,
+  };
+
+  it('reuses the screenshot of another report of the same unchanged page', async () => {
+    mockGetReport.mockResolvedValue(clone);
+    mockFindScreenshot.mockResolvedValue('/uploads/screenshots/source.png');
+
+    const res = await request(await app()).post(`/api/report/${REPORT_ID}/screenshot`);
+
+    expect(res.body).toEqual({ screenshotUrl: '/uploads/screenshots/source.png', cached: true });
+    expect(mockFindScreenshot).toHaveBeenCalledWith('https://a.test/', 'h1');
+    expect(mockUpdateReport).toHaveBeenCalledWith(REPORT_ID, {
+      screenshotUrl: '/uploads/screenshots/source.png',
+    });
+    expect(mockCaptureScreenshot).not.toHaveBeenCalled();
+  });
+
+  it('captures once per page content, not once per report', async () => {
+    mockGetReport.mockResolvedValue(clone);
+    mockFindScreenshot.mockResolvedValue(null);
+    mockCaptureScreenshot.mockResolvedValue(null);
+
+    await request(await app()).post(`/api/report/${REPORT_ID}/screenshot`);
+
+    expect(mockCaptureScreenshot).toHaveBeenCalledWith(
+      'https://a.test/',
+      REPORT_ID,
+      'https://a.test/|h1',
+    );
+  });
+
+  it('keys an old report without a content hash by its own id', async () => {
+    mockGetReport.mockResolvedValue({ ...clone, contentHash: null });
+    mockCaptureScreenshot.mockResolvedValue(null);
+
+    await request(await app()).post(`/api/report/${REPORT_ID}/screenshot`);
+
+    expect(mockFindScreenshot).not.toHaveBeenCalled();
+    expect(mockCaptureScreenshot).toHaveBeenCalledWith('https://a.test/', REPORT_ID, REPORT_ID);
   });
 });

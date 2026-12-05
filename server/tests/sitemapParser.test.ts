@@ -111,3 +111,30 @@ describe('extractSitemapUrls', () => {
     expect(result.entries[0].changefreq).toBe('daily');
   });
 });
+
+// Security audit run-3: each fetched sitemap may be up to 50 MiB, and the full
+// tree parse cost about 0.25 s of blocked event loop per MiB. Only a bounded
+// part is parsed, cut after a whole entry.
+describe('extractSitemapUrls on a large sitemap', () => {
+  const entry = (i: number) => `<url><loc>https://example.com/p${i}</loc></url>`;
+  const huge = () => {
+    const parts: string[] = [];
+    for (let i = 0; i < 400_000; i++) parts.push(entry(i));
+    return `<?xml version="1.0"?><urlset>${parts.join('')}</urlset>`; // about 17 MiB
+  };
+
+  it('parses in bounded time and keeps the first entries', () => {
+    const xml = huge();
+    const start = performance.now();
+    const result = extractSitemapUrls(xml);
+    expect(performance.now() - start).toBeLessThan(1500);
+    expect(result.urls[0]).toBe('https://example.com/p0');
+    expect(result.urls.length).toBeGreaterThan(10_000);
+    expect(result.urls.length).toBeLessThan(400_000);
+  });
+
+  it('keeps a small sitemap whole', () => {
+    const xml = `<urlset>${entry(1)}${entry(2)}</urlset>`;
+    expect(extractSitemapUrls(xml).urls).toHaveLength(2);
+  });
+});

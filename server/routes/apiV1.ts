@@ -64,6 +64,7 @@ import apiV1WpRouter from './apiV1Wp';
 import { buildAiView } from '../utils/aiView';
 import { issuerUrl } from './oauth';
 import { ANALYZE_SYNC_WAIT_MS } from '../config/requestTimeouts';
+import { getClientIpKey } from '../utils/clientIpKey';
 
 const router = Router();
 
@@ -125,7 +126,7 @@ const apiRateLimiter = rateLimit({
   store: new PgRateLimitStore('v1'),
   keyGenerator: (req) => {
     const apiReq = req as ApiKeyAuthenticatedRequest;
-    return apiReq.apiKey?.id || getClientIp(req);
+    return apiReq.apiKey?.id || getClientIpKey(req);
   },
   handler: (_req, res) => {
     res.setHeader('Retry-After', '60');
@@ -147,7 +148,7 @@ const pingRateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: new PgRateLimitStore('ping'),
-  keyGenerator: (req) => getClientIp(req),
+  keyGenerator: (req) => getClientIpKey(req),
   handler: (_req, res) => {
     res.setHeader('Retry-After', '60');
     apiError(res, 429, 'RATE_LIMITED', 'Too many requests. Please slow down.', {

@@ -27,6 +27,7 @@ import {
   resolveEffectivePlan,
 } from '../services/usageService';
 import { startRescan } from '../services/siteRescan';
+import { withKeyLock } from '../utils/keyedLock';
 import { buildRescanView, loadOwnedRescan } from '../services/rescanView';
 import { rescanIssueSchema } from '@shared/rescan';
 import { getSiteAnalysisPageCap, hasFeature, RESCAN_PAGE_CAP } from '@shared/plans';
@@ -250,21 +251,22 @@ router.post(
     }
 
     const plan = req.user!.plan ?? 'free';
-    const gate = await canStartSiteAnalysis({
-      userId: req.user!.id,
-      plan,
-      domainId: domain.id,
+    // The limit check and the run insert run under one lock, so a parallel
+    // burst cannot pass the weekly limit (security audit run-3).
+    const { gate, started } = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
+      const gate = await canStartSiteAnalysis({ userId: req.user!.id, plan, domainId: domain.id });
+      if (!gate.allowed) return { gate, started: null };
+      const started = await startDiscovery(req.user!.id, domain.id, {
+        seedUrls: parsed.data.seedUrls,
+      });
+      return { gate, started };
     });
-    if (!gate.allowed) {
+    if (!started) {
       return res
         .status(429)
         .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
     }
-
-    const { siteAnalysisId } = await startDiscovery(req.user!.id, domain.id, {
-      seedUrls: parsed.data.seedUrls,
-    });
-    return res.status(202).json({ siteAnalysisId });
+    return res.status(202).json({ siteAnalysisId: started.siteAnalysisId });
   },
 );
 
@@ -288,24 +290,31 @@ router.post(
 
     // A re-scan of the pages behind an issue. It has its own daily cap and
     // does not use the weekly site analysis (see canStartRescan).
-    const gate = await canStartRescan({
-      userId: req.user!.id,
-      plan: req.user!.plan ?? 'free',
-      domainId: domain.id,
-    });
-    if (!gate.allowed) {
-      return res
-        .status(gate.reason === 'run_in_progress' ? 409 : 429)
-        .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
-    }
-
-    try {
+    // Check and insert under one lock, like the weekly run above. A gate
+    // (database) error goes to the error handler; only a startRescan error
+    // (bad input) is a 400.
+    const { gate, result } = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
+      const gate = await canStartRescan({
+        userId: req.user!.id,
+        plan: req.user!.plan ?? 'free',
+        domainId: domain.id,
+      });
+      if (!gate.allowed) return { gate, result: null };
       const result = await startRescan(
         req.user!.id,
         domain.id,
         parsed.data.urls,
         parsed.data.issue ?? null,
-      );
+      ).catch((err: Error) => err);
+      return { gate, result };
+    });
+    if (!result) {
+      return res
+        .status(gate.reason === 'run_in_progress' ? 409 : 429)
+        .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
+    }
+    try {
+      if (result instanceof Error) throw result;
       await startSiteAnalysis(result.siteAnalysisId);
       return res
         .status(202)

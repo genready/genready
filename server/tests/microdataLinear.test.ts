@@ -1,18 +1,24 @@
 import { describe, it, expect } from 'vitest';
+import * as cheerio from 'cheerio';
 import { analyzeSchemaMarkup } from '../services/schemaService';
 
 // Security audit run-3: readItem searched every item's whole subtree and
 // walked up from every property, so nested items cost depth x properties on
-// the shared event loop. (Parsing very deep nesting is slow in cheerio.load
-// itself: that needs the worker-thread time limit, not this reader.)
+// the shared event loop. Parsing very deep nesting is slow in cheerio.load
+// itself (a separate issue), so the parse time of the same page is subtracted:
+// on the slower CI runner it alone pushed the total past the budget.
 const BUDGET_MS = 2000;
 const page = (body: string) => `<!doctype html><html><body>${body}</body></html>`;
 const thing = '<div itemscope itemtype="https://schema.org/Thing">';
 
+/** Time of the schema check minus the time of one parse of the same page. */
 const timed = async (html: string): Promise<number> => {
-  const start = performance.now();
+  let start = performance.now();
+  cheerio.load(html);
+  const parseMs = performance.now() - start;
+  start = performance.now();
   await analyzeSchemaMarkup('https://a.test/', html);
-  return performance.now() - start;
+  return performance.now() - start - parseMs;
 };
 
 describe('microdata reading is bounded', () => {

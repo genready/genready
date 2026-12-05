@@ -1014,3 +1014,31 @@ describe('a site that refuses our crawler and serves a browser name', () => {
     expect(refused.rawScore).toBe(open.rawScore - 15);
   });
 });
+
+// Security audit run-3: a 40 KB gzip sitemap expanded to 16 MiB, and the full
+// XML parse of it blocked the shared server for 3.6 s. The check only needs
+// the root element, so it reads a bounded part of the file.
+describe('large sitemap', () => {
+  const big = (root: string, item: string, mib: number) =>
+    `<?xml version="1.0"?><${root}>` +
+    item.repeat(Math.ceil((mib * 1024 * 1024) / item.length)) +
+    `</${root}>`;
+
+  it('checks a 16 MiB sitemap in bounded time', async () => {
+    setupDefaultMocks({
+      sitemapContent: { content: big('urlset', '<url><loc>a</loc></url>', 16), status: 'success' },
+    });
+    const start = performance.now();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(report.sitemapAnalysis.status).toBe('Pass');
+  });
+
+  it('still rejects a large file that is not a sitemap', async () => {
+    setupDefaultMocks({
+      sitemapContent: { content: big('html', '<p>x</p>', 4), status: 'success' },
+    });
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML);
+    expect(report.sitemapAnalysis.status).toBe('Fail');
+  });
+});

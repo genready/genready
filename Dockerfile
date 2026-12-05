@@ -52,6 +52,8 @@ USER genready
 
 ENV NODE_ENV=production
 ENV PORT=5000
+# The server listens on loopback by default. A container must listen on all interfaces.
+ENV HOST=0.0.0.0
 
 EXPOSE 5000
 
