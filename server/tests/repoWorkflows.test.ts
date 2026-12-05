@@ -77,3 +77,13 @@ describe('secret scan workflow', () => {
     expect(scan?.run).toMatch(/--config \.gitleaks\.toml/);
   });
 });
+
+describe('deploy workflow secrets', () => {
+  const workflow = parse(
+    readFileSync(path.resolve(process.cwd(), '.github/workflows/deploy.yml'), 'utf8'),
+  ) as { jobs: Record<string, { environment?: string; if?: string }> };
+
+  it('runs the deploy job in the production environment', () => {
+    expect(workflow.jobs.deploy.environment).toBe('production');
+  });
+});
