@@ -237,12 +237,23 @@ export const deepValidation = (req: Request, res: Response, next: NextFunction) 
   }
 };
 
-/** A route allowed to run longer than the default request timeout. `path` is matched exactly. */
+/** A route allowed to run longer than the default request timeout. `path` is matched the way Express routes it. */
 export interface TimeoutOverride {
   method: string;
   path: string;
   timeoutMs: number;
 }
+
+/**
+ * A path as Express matches it by default: case-insensitive, trailing slash
+ * optional. A loop, not /\/+$/: that regex is quadratic on a long slash run,
+ * and this runs on every request.
+ */
+const routePath = (p: string): string => {
+  let end = p.length;
+  while (end > 1 && p.charCodeAt(end - 1) === 47 /* '/' */) end--;
+  return p.slice(0, end).toLowerCase();
+};
 
 // Request timeout middleware
 export const requestTimeout = (
@@ -250,7 +261,11 @@ export const requestTimeout = (
   overrides: readonly TimeoutOverride[] = [],
 ) => {
   return (req: Request, res: Response, next: NextFunction) => {
-    const override = overrides.find((o) => o.method === req.method && o.path === req.path);
+    // Express routes case and trailing-slash variants to the same handler, so
+    // match them the same way: an exact match gave '/api/v1/analyze/' the
+    // short default and a 408 that refunded the credit (audit run-3).
+    const path = routePath(req.path);
+    const override = overrides.find((o) => o.method === req.method && routePath(o.path) === path);
     const timeout = override?.timeoutMs ?? defaultTimeout;
     const timer = setTimeout(() => {
       if (!res.headersSent) {

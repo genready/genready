@@ -238,6 +238,27 @@ describe('POST /api/v1/analyze', () => {
     expect(mockCreateReport).not.toHaveBeenCalled();
   });
 
+  // Security audit run-3: when the timeout middleware answered 408 after the
+  // scan had started, the 408 was written onto the row and refunded the credit.
+  it('keeps the credit when the request times out after the scan started', async () => {
+    const { requestTimeout } = await import('../middleware/requestLimits');
+    const { default: router } = await import('../routes/apiV1');
+    const server = express();
+    server.use(express.json());
+    server.use(requestTimeout(50));
+    server.use('/api/v1', router);
+    mockGetReport.mockResolvedValue(report('https://other.com/', { status: 'analyzing' }));
+
+    const res = await request(server)
+      .post('/api/v1/analyze')
+      .send({ url: 'https://other.com/', options: { waitForCompletion: true } });
+
+    expect(res.status).toBe(408);
+    await vi.waitFor(() =>
+      expect(finishApiUsage).toHaveBeenCalledWith('log-1', 202, expect.any(Number)),
+    );
+  });
+
   it('writes the final status onto the reserved row, not a second row', async () => {
     expect((await analyze('https://other.com/')).status).toBe(202);
 

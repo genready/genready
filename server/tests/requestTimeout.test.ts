@@ -19,6 +19,24 @@ function slowApp(defaultMs: number, overrides: Parameters<typeof requestTimeout>
 }
 
 describe('requestTimeout', () => {
+  // Security audit run-3: Express routes '/slow/' and '/Slow' to the same
+  // handler, but the override matched the exact string, so a variant got the
+  // short default, a 408, and a refunded API credit for a scan that ran.
+  it('matches a path with a long slash run fast', async () => {
+    const app = slowApp(40, [{ method: 'POST', path: '/slow', timeoutMs: 1_000 }]);
+    const start = performance.now();
+    await request(app).post(`/x${'/'.repeat(8_000)}y`);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it.each(['/slow/', '/Slow', '/SLOW/'])(
+    'gives the override to the path variant %s',
+    async (path) => {
+      const app = slowApp(40, [{ method: 'POST', path: '/slow', timeoutMs: 1_000 }]);
+      expect((await request(app).post(path)).status).toBe(200);
+    },
+  );
+
   it('answers 408 when a request outlives the default timeout', async () => {
     const res = await request(slowApp(40, [])).post('/slow');
     expect(res.status).toBe(408);

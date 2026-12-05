@@ -86,7 +86,10 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
       // POST /analyze inserted its row before the scan (reserveApiCredit).
       const reservedLogId = res.locals.apiUsageLogId as number | undefined;
       if (reservedLogId !== undefined) {
-        void finishApiUsage(reservedLogId, res.statusCode, responseTimeMs);
+        // A 408 from the timeout middleware after the scan started is not a
+        // failed scan: keep the credit (audit run-3). A failed report refunds itself.
+        const status = res.locals.scanStarted && res.statusCode === 408 ? 202 : res.statusCode;
+        void finishApiUsage(reservedLogId, status, responseTimeMs);
         return;
       }
       logApiUsage({
@@ -308,6 +311,7 @@ router.post(
 
       // Start the analysis worker
       startAnalysisWorker(report.id);
+      res.locals.scanStarted = true;
 
       // Synchronous mode: wait for completion (capped concurrency — see syncWaitSlots)
       if (options.waitForCompletion && syncWaitSlots.tryAcquire()) {
@@ -324,7 +328,7 @@ router.post(
             clientDisconnected = true;
           });
 
-          while (Date.now() - startTime < maxWaitMs && !clientDisconnected) {
+          while (Date.now() - startTime < maxWaitMs && !clientDisconnected && !res.headersSent) {
             await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
             pollIntervalMs = Math.min(pollIntervalMs * 2, 2_000); // 500 → 1000 → 2000 → 2000...
             if (clientDisconnected) break;
@@ -356,6 +360,8 @@ router.post(
               );
             }
           }
+
+          if (res.headersSent) return; // the timeout middleware answered first
 
           // Timeout — return 202 with status info
           return apiResponse(res, 202, {
