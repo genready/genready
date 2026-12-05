@@ -49,7 +49,7 @@ MCP Server (standalone, stdio transport)
 
 ## Prerequisites
 
-- **Node.js** 22+
+- **Node.js** 26
 - **PostgreSQL** (or a [Neon](https://neon.tech) serverless database)
 - **Python 3** with `trafilatura` — for the content extraction sidecar
 - **Playwright system dependencies** — for JS rendering analysis (see `.env.example` for the apt install command)
@@ -158,10 +158,10 @@ See [`.env.example`](./.env.example) for all available configuration. Key catego
 
 ## Deployment
 
-Production runs on PM2 (cluster mode) behind Caddy (auto-HTTPS):
+Production runs on PM2 (fork mode, one instance) behind Caddy (auto-HTTPS). Do not use cluster mode: the startup jobs are not cluster-safe.
 
 ```
-Internet → Caddy (HTTPS) → PM2 cluster → Node.js :5000 → Neon Postgres
+Internet → Caddy (HTTPS) → PM2 (one process) → Node.js :5000 → Neon Postgres
 ```
 
 See [`deploy/README.md`](./deploy/README.md) for the full deployment guide, including:
@@ -199,6 +199,14 @@ If you started the stack before `POSTGRES_PASSWORD` existed, the `pgdata` volume
 
 See `docker-compose.yml` for full configuration.
 
+## Contributing
+
+Read [CONTRIBUTING.md](./CONTRIBUTING.md). Report security problems as described in [SECURITY.md](./SECURITY.md), not in public issues.
+
 ## License
 
-[MIT](./LICENSE)
+- Server and web app: [GNU AGPL-3.0](./LICENSE). If you run a changed version as a network service, you must offer its source code to the users of that service.
+- MCP server (`mcp-server/`) and integrations (`integrations/`): MIT. See the `LICENSE` file in each directory.
+- Contributions: under the [CLA](./CLA.md).
+
+The GenReady name and logo are trademarks. See [TRADEMARK.md](./TRADEMARK.md).

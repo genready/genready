@@ -1,0 +1,23 @@
+# gitleaks config: the default rules plus the known placeholders in docs
+# and tests. CI (.github/workflows/secrets.yml) and the pre-commit hook use it.
+# Add a value here only when it is a documented placeholder, never a real key.
+title = "GenReady gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder API keys in docs and examples"
+regexTarget = "secret"
+regexes = [
+  '''^gr_live_YOUR_API_KEY$''',
+  '''^gr_live_\.\.\.$''',
+  '''^gr_live_invalidkey[0-9]+$''',
+]
+
+[[allowlists]]
+description = "Fixed secrets that exist only in tests"
+regexTarget = "secret"
+regexes = [
+  '''^test-secret-that-is-at-least-32-characters-long$''',
+]

@@ -1,113 +1,108 @@
 # Contributing to GenReady
 
-Thanks for contributing! Here's how to do it well.
+Thanks for your interest. Bug reports, ideas and pull requests are welcome.
 
-## Getting Started
+## Before you start
 
-**Prerequisites:** Node.js 20+, PostgreSQL (or Neon), npm
+- **Bugs and ideas:** open an issue. For a larger change, open an issue
+  first so we can agree on the approach before you write the code.
+- **Security problems:** do not open an issue. Follow [SECURITY.md](./SECURITY.md).
+- **Questions:** use GitHub Discussions.
 
-1. Fork and clone the repo
+## Contributor License Agreement
+
+Before we can merge your first pull request, you sign the
+[GenReady CLA](./CLA.md). The CLA bot posts a comment on your pull request
+with the exact text to reply. You sign once, and it covers all your later
+contributions.
+
+Why: the server is AGPL-3.0, and some future features will ship under a
+commercial license. The CLA lets us use your contribution in both. You keep
+the copyright in your work.
+
+## Development setup
+
+**Prerequisites:** Node.js 26, PostgreSQL (local, Docker or Neon),
+npm. Python 3 is optional (the content extractor sidecar).
+
+1. Fork and clone the repository.
 2. `npm install`
-3. Copy `.env.example` to `.env` and fill in your values
-4. `npm run db:push` to set up the database
-5. `npm run dev` to start developing
+3. `cp .env.example .env` and set at least `DATABASE_URL`, `JWT_SECRET`,
+   `SESSION_SECRET` and one AI provider key.
+4. `npm run db:push` creates the database schema.
+5. `npm run dev` starts the app on http://localhost:5000.
 
-See [README.md](./README.md) for full setup details.
+See [README.md](./README.md) for the architecture and the full list of
+environment variables.
 
-## Development Workflow
+## Checks
 
-1. Branch from `main` — always
-2. Use descriptive feature branches: `feat/add-report-export`, `fix/login-redirect`
-3. Commit often with small, focused commits
-4. Keep your branch up to date with `main`
+CI runs these four checks on every pull request. Run them before you push:
 
-## Commit Messages
+```bash
+npm run check          # TypeScript, app code
+npm run check:tests    # TypeScript, test code
+npm run lint:ci        # ESLint errors (warnings are known debt)
+npm run test:coverage  # Vitest with coverage thresholds
+```
 
-We use [Conventional Commits](https://www.conventionalcommits.org/):
+The pre-commit hook runs ESLint on staged files and the type check. If
+[gitleaks](https://github.com/gitleaks/gitleaks) is installed, it also
+scans the staged changes for secrets. CI always runs gitleaks.
+
+Rules for the checks:
+
+- Lint errors stay at zero. Do not turn a rule off to make an error go
+  away. Fix the code.
+- Coverage thresholds only go up. Add tests for new code.
+- Timing tests must pass on slow CI runners. Test a cap with a smaller
+  value than the real one, not with a tight time budget.
+
+## Code conventions
+
+| What                  | Where                                                  |
+| --------------------- | ------------------------------------------------------ |
+| API routes            | `server/routes/` (one Express router per domain)       |
+| Data access           | `server/repositories/` (Drizzle, no raw SQL in routes) |
+| Business logic        | `server/services/`                                     |
+| Auth and security     | `server/middleware/`                                   |
+| Server-side render    | `server/ssr/`                                          |
+| Shared types, schemas | `shared/`                                              |
+| Web app               | `client/src/` (React, wouter, TanStack Query)          |
+| MCP server            | `mcp-server/`                                          |
+| Tests                 | co-located `*.test.ts` or `server/tests/`              |
+
+- Validate input with Zod at the boundaries.
+- Never hardcode secrets. Add new settings to `.env.example`.
+- No em dashes in `client/` and `shared/` copy. The pre-commit hook
+  replaces them.
+- Public pages are rendered on the server. Code that runs during render
+  must not touch `window`, `document` or `localStorage`. Read the
+  "Server-side rendering" section in [CLAUDE.md](./CLAUDE.md) before you
+  change a public page.
+
+## Commits and pull requests
+
+Use [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```
 feat: add PDF export for reports
-fix: resolve auth redirect loop
-refactor: extract report scoring to service
-docs: update API documentation
-test: add coverage for article repository
-chore: upgrade vite to v6
+fix: keep the login redirect inside the app
+test: cover the robots.txt parser limits
 ```
 
-## Code Style
+1. Branch from `main`.
+2. Keep the pull request small and about one thing.
+3. Describe what changed, why, and how you tested it. Link the issue
+   (`Closes #123`).
+4. Wait for CI. A maintainer approves the workflow run for first-time
+   contributors.
+5. A maintainer reviews and merges. A merge to `main` deploys
+   genready.ai.
 
-ESLint and Prettier are configured. Before committing:
+## License
 
-```bash
-npm run lint:fix
-npm run format
-```
-
-To check without auto-fixing:
-
-```bash
-npm run lint
-npm run format:check
-```
-
-## Project Conventions
-
-The codebase follows a clear layered architecture:
-
-| What | Where |
-|------|-------|
-| API routes | `server/routes/` — Express Routers, one per domain |
-| Data access | `server/repositories/` — all DB queries live here |
-| Business logic | `server/services/` — orchestration between routes and repos |
-| Auth & security | `server/middleware/` |
-| Shared types/schemas | `shared/schemas/` — domain-specific schema files |
-| Frontend | `client/` — React + Vite |
-| Tests | `server/tests/` or co-located next to the code |
-| Deployment | `deploy/` |
-
-**When adding a new feature:**
-- Route → `server/routes/yourFeature.ts` (Express Router)
-- DB queries → `server/repositories/yourFeatureRepository.ts`
-- Logic → `server/services/yourFeatureService.ts`
-- Types → `shared/schemas/yourFeature.ts`
-
-## Testing
-
-We use Vitest. Write tests for new features and bug fixes.
-
-```bash
-npm test              # run all tests
-npm run test:watch    # watch mode
-npm run test:coverage # with coverage report
-```
-
-**Run `npm test` before pushing.** CI will catch failures, but save yourself the round-trip.
-
-## Pull Request Process
-
-1. Run the full quality check locally:
-   ```bash
-   npm run check    # TypeScript type check
-   npm test         # tests pass
-   npm run lint     # no lint errors
-   ```
-2. Push your branch and open a PR against `main`
-3. Write a clear PR description:
-   - **What** changed
-   - **Why** it changed
-   - **How** it works
-   - Reference related issues (`Closes #123`)
-4. Wait for CI (type check + tests) to pass
-5. Request review
-
-## Don'ts
-
-- **Don't commit `.env`** — it's in `.gitignore` for a reason
-- **Don't skip tests** — if it's worth building, it's worth testing
-- **Don't push directly to `main`** — always use a PR
-- **Don't leave `console.log` debugging in production code**
-- **Don't submit huge PRs** — break large changes into reviewable chunks
-
-## Questions?
-
-Open an issue or start a discussion. We're happy to help.
+By contributing, you agree that your contributions are licensed under the
+license of the directory you change: AGPL-3.0 for the server and web app
+([LICENSE](./LICENSE)), MIT for `mcp-server/` and `integrations/`, and
+under the terms of the [CLA](./CLA.md).

@@ -5,8 +5,11 @@
 
 set -euo pipefail
 
-BASE="http://localhost:5000/api/v1"
-API_KEY="gr_live_YOUR_API_KEY"
+MCP_DIR="$(cd "$(dirname "$0")/../mcp-server" && pwd)"
+
+BASE="${GENREADY_API_URL:-http://localhost:5000/api/v1}"
+# A key for a local test account. Create one in Settings > API keys.
+API_KEY="${GENREADY_API_KEY:?Set GENREADY_API_KEY to a local test API key}"
 AUTH="Authorization: Bearer $API_KEY"
 PASS=0
 FAIL=0
@@ -345,12 +348,12 @@ echo ""
 echo -e "${YELLOW}▶ 13. MCP Server${NC}"
 
 # Check MCP builds
-if [ -f /home/petko/genready-ai/mcp-server/dist/index.js ]; then
+if [ -f "$MCP_DIR/dist/index.js" ]; then
   TOTAL=$((TOTAL + 1)); PASS=$((PASS + 1))
   echo -e "${GREEN}✅ PASS${NC} [MCP server built] dist/index.js exists"
 else
   echo "   Building MCP server..."
-  cd /home/petko/genready-ai/mcp-server && npm run build 2>/dev/null
+  cd "$MCP_DIR" && npm run build 2>/dev/null
   if [ -f dist/index.js ]; then
     TOTAL=$((TOTAL + 1)); PASS=$((PASS + 1))
     echo -e "${GREEN}✅ PASS${NC} [MCP server built successfully]"
@@ -366,7 +369,7 @@ MCP_TOOLS='{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
 
 mcp_response=$(echo -e "$MCP_INIT\n$MCP_TOOLS" | \
   GENREADY_API_KEY="$API_KEY" GENREADY_API_URL="$BASE" \
-  timeout 5 node /home/petko/genready-ai/mcp-server/dist/index.js 2>/dev/null || echo "MCP_TIMEOUT")
+  timeout 5 node "$MCP_DIR/dist/index.js" 2>/dev/null || echo "MCP_TIMEOUT")
 
 if echo "$mcp_response" | grep -q '"tools"'; then
   TOTAL=$((TOTAL + 1)); PASS=$((PASS + 1))
@@ -396,7 +399,7 @@ else
 fi
 
 # Verify MCP without API key fails gracefully
-no_key_result=$(GENREADY_API_KEY="" timeout 3 node /home/petko/genready-ai/mcp-server/dist/index.js 2>&1 || true)
+no_key_result=$(GENREADY_API_KEY="" timeout 3 node "$MCP_DIR/dist/index.js" 2>&1 || true)
 if echo "$no_key_result" | grep -qi "required\|error\|GENREADY_API_KEY"; then
   TOTAL=$((TOTAL + 1)); PASS=$((PASS + 1))
   echo -e "${GREEN}✅ PASS${NC} [MCP rejects missing API key]"
