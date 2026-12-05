@@ -84,7 +84,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Downloadable PDF reports with score history',
     `${PLANS.pro.apiCallsPerMonth} full API/MCP calls a month`,
     'Full score history',
-    'Priority queue: your scans start first when we are busy',
+    'Priority queue: your scans start sooner when we are busy',
   ],
   agency: [
     'Everything in Pro',

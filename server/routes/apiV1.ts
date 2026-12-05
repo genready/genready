@@ -491,11 +491,7 @@ router.get(
       // The place in line is extra: without it the poll still gets the status.
       const queue =
         status === 'queued' && report.createdAt
-          ? await getQueuePlace({
-              id: report.id,
-              createdAt: report.createdAt,
-              userId: report.userId,
-            }).catch(() => undefined)
+          ? await getQueuePlace({ id: report.id }).catch(() => undefined)
           : undefined;
 
       return apiResponse(res, 200, {

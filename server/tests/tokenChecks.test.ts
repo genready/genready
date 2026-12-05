@@ -12,16 +12,34 @@ const { state, mockDb } = vi.hoisted(() => {
     selectRows: [] as unknown[],
     returningRows: [] as unknown[],
     updates: [] as { set: Record<string, unknown> }[],
+    revokedGrants: [] as string[],
   };
   const chain = (result: () => unknown) => {
     const promise = () => Promise.resolve(result());
     const c: Record<string, unknown> = {};
-    for (const k of ['from', 'where', 'limit']) c[k] = () => c;
+    for (const k of ['where', 'limit']) c[k] = () => c;
     c.then = (ok: (v: unknown) => unknown, err: (e: unknown) => unknown) => promise().then(ok, err);
     return c;
   };
+  const isRevokedGrants = (table: object) =>
+    (table as Record<symbol, string>)[Symbol.for('drizzle:Name')] === 'oauth_revoked_grants';
   const mockDb = {
-    select: () => chain(() => state.selectRows),
+    select: () => ({
+      from: (table: object) =>
+        isRevokedGrants(table)
+          ? chain(() => state.revokedGrants.map((grantId) => ({ grantId })))
+          : chain(() => state.selectRows),
+    }),
+    insert: () => ({
+      values: (rows: { grantId: string }[]) => ({
+        onConflictDoNothing: () => ({
+          returning: async () => {
+            state.revokedGrants.push(...rows.map((r) => r.grantId));
+            return rows;
+          },
+        }),
+      }),
+    }),
     update: () => ({
       set: (set: Record<string, unknown>) => {
         state.updates.push({ set });
@@ -68,6 +86,7 @@ beforeEach(() => {
   state.selectRows = [];
   state.returningRows = [];
   state.updates = [];
+  state.revokedGrants = [];
 });
 
 describe('validateAccessToken', () => {
@@ -92,6 +111,12 @@ describe('validateAccessToken', () => {
   it('refuses a token it does not know', async () => {
     expect(await validateAccessToken('tok', AUDIENCE)).toEqual({ ok: false, reason: 'unknown' });
   });
+
+  it('refuses a live token row of a revoked grant', async () => {
+    state.selectRows = [tokenRow()];
+    state.revokedGrants = ['g1'];
+    expect(await validateAccessToken('tok', AUDIENCE)).toEqual({ ok: false, reason: 'revoked' });
+  });
 });
 
 describe('consumeRefreshToken', () => {
@@ -108,6 +133,14 @@ describe('consumeRefreshToken', () => {
     state.selectRows = [tokenRow({ kind: 'refresh', revokedAt: new Date() })];
     expect(await consumeRefreshToken('ref')).toEqual({ ok: false, reason: 'revoked' });
     expect(revoked()).toBe(true);
+    expect(state.revokedGrants).toEqual(['g1']);
+  });
+
+  it('refuses a live refresh token row of a revoked grant', async () => {
+    state.selectRows = [tokenRow({ kind: 'refresh' })];
+    state.revokedGrants = ['g1'];
+    expect(await consumeRefreshToken('ref')).toEqual({ ok: false, reason: 'revoked' });
+    expect(revoked()).toBe(false);
   });
 
   it('revokes the grant when another call used the token first', async () => {

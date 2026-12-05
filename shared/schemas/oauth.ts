@@ -107,5 +107,18 @@ export const oauthTokens = pgTable(
   ],
 );
 
+/**
+ * A grant that was revoked. Revoking also marks the grant's token rows, but a
+ * refresh in flight can insert its new pair after that update, so every use
+ * of a token checks this table too (security audit run-3). A row goes when
+ * the grant has no token rows left.
+ */
+export const oauthRevokedGrants = pgTable('oauth_revoked_grants', {
+  grantId: uuid('grant_id').primaryKey(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true })
+    .notNull()
+    .default(sql`NOW()`),
+});
+
 export type OAuthAuthorizationCodeRow = typeof oauthAuthorizationCodes.$inferSelect;
 export type OAuthTokenRow = typeof oauthTokens.$inferSelect;

@@ -278,11 +278,7 @@ router.get('/api/report/:jobId/status', optionalAuthenticateToken as any, async 
     const { userId: _owner, ...status } = report;
     if (report.status !== 'queued' || !report.createdAt) return res.json(status);
     // The place in line is extra: without it the poll still gets the status.
-    const queue = await getQueuePlace({
-      id: report.id,
-      createdAt: report.createdAt,
-      userId: report.userId,
-    }).catch((err) => {
+    const queue = await getQueuePlace({ id: report.id }).catch((err) => {
       console.warn('Could not read the queue place:', err?.message);
       return undefined;
     });

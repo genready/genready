@@ -2,12 +2,12 @@ import { describe, it, expect, vi } from 'vitest';
 import { PgDialect, QueryBuilder } from 'drizzle-orm/pg-core';
 import {
   estimateStartSeconds,
-  nextQueuedReport,
-  aheadInQueue,
+  queueOrder,
+  queueOwner,
   staleQueued,
+  type QueuedScan,
   MAX_QUEUED_MINUTES,
 } from './queuePlace';
-import { PRIORITY_QUEUE_PLANS } from '@shared/plans';
 
 // A query builder with no connection: the queries render to SQL text.
 vi.mock('../../db', async () => {
@@ -35,30 +35,49 @@ describe('estimated wait before a queued scan starts', () => {
 });
 
 describe('queue order', () => {
-  it('starts priority scans first, then the oldest scan', () => {
-    const { sql, params } = (
-      nextQueuedReport() as unknown as { toSQL(): { sql: string; params: unknown[] } }
-    ).toSQL();
-    expect(sql).toContain('left join "users" on "users"."id" = "analysis_reports"."user_id"');
-    expect(sql).toMatch(
-      /order by \(CASE WHEN "users"\."plan" in \([^)]*\) THEN 1 ELSE 0 END\) desc, "analysis_reports"\."created_at"/,
-    );
-    expect(params).toEqual(expect.arrayContaining(['queued', ...PRIORITY_QUEUE_PLANS]));
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 5, 12, minute));
+  const scan = (id: string, owner: string, minute: number, priority = false): QueuedScan => ({
+    id,
+    owner,
+    priority,
+    createdAt: at(minute),
+  });
+  const ids = (scans: QueuedScan[]) => scans.map((s) => s.id);
+
+  it('takes one scan from each owner in turn, oldest first', () => {
+    const queued = [
+      scan('a1', 'A', 1),
+      scan('a2', 'A', 2),
+      scan('a3', 'A', 3),
+      scan('b1', 'B', 4),
+      scan('b2', 'B', 5),
+    ];
+    expect(ids(queueOrder(queued, new Map()))).toEqual(['a1', 'b1', 'a2', 'b2', 'a3']);
   });
 
-  it('counts a free scan behind every priority scan and older free scans', () => {
-    const createdAt = new Date('2026-11-18T19:00:00Z');
-    const { sql, params } = render(aheadInQueue({ priority: false, createdAt }));
-    expect(sql).toMatch(/\(CASE WHEN .* END\) > \$\d/);
-    expect(sql).toContain('"analysis_reports"."created_at" < $');
-    expect(params).toContain(0);
-    expect(params).toContain(createdAt.toISOString());
+  it('does not let a priority account with many scans hold the line', () => {
+    // A priority account queued 50 scans and runs 3. A free scan arrives last.
+    const queued = [
+      ...Array.from({ length: 50 }, (_, i) => scan(`p${i}`, 'P', i, true)),
+      scan('f1', 'F', 59),
+    ];
+    expect(queueOrder(queued, new Map([['P', 3]]))[0].id).toBe('f1');
   });
 
-  it('counts a priority scan behind older priority scans only', () => {
-    const { params } = render(aheadInQueue({ priority: true, createdAt: new Date() }));
-    expect(params).toContain(1);
-    expect(params).not.toContain(0);
+  it('starts a priority scan first among scans of the same turn', () => {
+    const queued = [scan('free', 'A', 1), scan('paid', 'B', 2, true)];
+    expect(ids(queueOrder(queued, new Map()))).toEqual(['paid', 'free']);
+  });
+
+  it('counts the scans an owner has running as turns already taken', () => {
+    const queued = [scan('a1', 'A', 1), scan('b1', 'B', 2), scan('b2', 'B', 3)];
+    expect(ids(queueOrder(queued, new Map([['A', 2]])))).toEqual(['b1', 'b2', 'a1']);
+  });
+
+  it('keeps scans without an account apart by session, or by scan', () => {
+    expect(queueOwner({ id: 'r1', userId: 'u1', sessionId: 's1' })).toBe('user:u1');
+    expect(queueOwner({ id: 'r1', userId: null, sessionId: 's1' })).toBe('session:s1');
+    expect(queueOwner({ id: 'r1', userId: null, sessionId: null })).toBe('report:r1');
   });
 
   it('fails queued scans older than the limit', () => {

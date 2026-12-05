@@ -3,11 +3,13 @@
  *
  * A scan waits as 'queued' when MAX_CONCURRENT_JOBS scans already run. Each
  * time a place frees, the worker starts the next scan in queue order
- * (nextQueuedReport): first the scans of plans with 'queue.priority', then
- * the rest, each group oldest first. The place in line is the count of queued
- * scans ahead of this one in that order, plus one.
+ * (nextQueuedReport). Owners take turns: the owner with the fewest scans
+ * running or ahead in line goes first, so one account that queues many scans
+ * cannot hold the line until the other scans time out (security audit run-3).
+ * Within a turn, plans with 'queue.priority' go first, then the oldest scan.
+ * The place in line is the scan's index in that order, plus one.
  */
-import { and, desc, eq, gt, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import { analysisReports } from '@shared/schemas/reports';
 import { users } from '@shared/schemas/auth';
 import { PRIORITY_QUEUE_PLANS } from '@shared/plans';
@@ -25,39 +27,93 @@ export interface QueuePlace {
 /**
  * A queued scan older than this is failed by the stale sweep. With nothing
  * else in line a queued scan starts in seconds, so one this old waits behind
- * a long line of priority scans or was left by a restart. Its owner has most
- * likely left the page.
+ * a long line or was left by a restart. Its owner has most likely left the
+ * page.
  */
 export const MAX_QUEUED_MINUTES = 30;
 export const QUEUE_TIMEOUT_MESSAGE =
   'The scan waited too long in line and did not start. Start it again.';
 
-/** 1 for a scan whose owner's plan has priority, else 0. Needs `users` left-joined on the report. */
-export const queuePriority: SQL<number> = sql<number>`(CASE WHEN ${inArray(users.plan, [
-  ...PRIORITY_QUEUE_PLANS,
-])} THEN 1 ELSE 0 END)`;
+/** Report statuses of a scan that holds an analysis place. */
+const RUNNING_STATUSES = ['processing', 'analyzing', 'analyzing_ai'];
+/** shortcut: scans past the oldest 2,000 active rows wait until older ones leave; raise it if the line ever gets this long. */
+const MAX_QUEUE_ROWS = 2_000;
 
-/** The next queued scan to start, in queue order. */
-export function nextQueuedReport() {
-  return db
-    .select({ id: analysisReports.id })
-    .from(analysisReports)
-    .leftJoin(users, eq(users.id, analysisReports.userId))
-    .where(eq(analysisReports.status, 'queued'))
-    .orderBy(desc(queuePriority), analysisReports.createdAt)
-    .limit(1);
+export interface QueuedScan {
+  id: string;
+  /** The account, or for a scan without one its session (or the scan itself). */
+  owner: string;
+  priority: boolean;
+  createdAt: Date;
 }
 
-/** Queued scans that start before a scan with this priority and creation time. */
-export function aheadInQueue(mine: { priority: boolean; createdAt: Date }): SQL {
-  const myPriority = mine.priority ? 1 : 0;
-  return and(
-    eq(analysisReports.status, 'queued'),
-    or(
-      gt(queuePriority, myPriority),
-      and(eq(queuePriority, myPriority), lt(analysisReports.createdAt, mine.createdAt)),
-    ),
-  )!;
+export function queueOwner(report: {
+  id: string;
+  userId: string | null;
+  sessionId: string | null;
+}): string {
+  if (report.userId) return `user:${report.userId}`;
+  if (report.sessionId) return `session:${report.sessionId}`;
+  return `report:${report.id}`;
+}
+
+/**
+ * Queued scans in the order they start. A scan's turn is the number of scans
+ * its owner has running plus the owner's scans ahead of it in line.
+ */
+export function queueOrder(queued: QueuedScan[], running: Map<string, number>): QueuedScan[] {
+  const byAge = [...queued].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const taken = new Map(running);
+  const turns = byAge.map((scan) => {
+    const turn = taken.get(scan.owner) ?? 0;
+    taken.set(scan.owner, turn + 1);
+    return { scan, turn };
+  });
+  return turns
+    .sort(
+      (a, b) =>
+        a.turn - b.turn ||
+        Number(b.scan.priority) - Number(a.scan.priority) ||
+        a.scan.createdAt.getTime() - b.scan.createdAt.getTime(),
+    )
+    .map(({ scan }) => scan);
+}
+
+/** The queued scans in start order, read in one query with the running ones. */
+async function queueNow(): Promise<QueuedScan[]> {
+  const rows = await db
+    .select({
+      id: analysisReports.id,
+      userId: analysisReports.userId,
+      sessionId: analysisReports.sessionId,
+      status: analysisReports.status,
+      createdAt: analysisReports.createdAt,
+      plan: users.plan,
+    })
+    .from(analysisReports)
+    .leftJoin(users, eq(users.id, analysisReports.userId))
+    .where(inArray(analysisReports.status, ['queued', ...RUNNING_STATUSES]))
+    .orderBy(analysisReports.createdAt)
+    .limit(MAX_QUEUE_ROWS);
+  const queued: QueuedScan[] = [];
+  const running = new Map<string, number>();
+  for (const row of rows) {
+    const owner = queueOwner(row);
+    if (row.status !== 'queued') running.set(owner, (running.get(owner) ?? 0) + 1);
+    else
+      queued.push({
+        id: row.id,
+        owner,
+        priority: !!row.plan && (PRIORITY_QUEUE_PLANS as readonly string[]).includes(row.plan),
+        createdAt: row.createdAt,
+      });
+  }
+  return queueOrder(queued, running);
+}
+
+/** The next queued scan to start, in queue order. */
+export async function nextQueuedReport(): Promise<{ id: string }[]> {
+  return (await queueNow()).slice(0, 1).map(({ id }) => ({ id }));
 }
 
 /** Queued scans the stale sweep fails: older than MAX_QUEUED_MINUTES. */
@@ -122,28 +178,10 @@ async function typicalScanSeconds(): Promise<number> {
   return seconds;
 }
 
-async function hasQueuePriority(userId: string | null | undefined): Promise<boolean> {
-  if (!userId) return false;
-  const [owner] = await db
-    .select({ plan: users.plan })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  return !!owner && (PRIORITY_QUEUE_PLANS as readonly string[]).includes(owner.plan);
-}
-
-export async function getQueuePlace(report: {
-  id: string;
-  createdAt: Date;
-  userId?: string | null;
-}): Promise<QueuePlace> {
-  const priority = await hasQueuePriority(report.userId);
-  const [ahead] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(analysisReports)
-    .leftJoin(users, eq(users.id, analysisReports.userId))
-    .where(aheadInQueue({ priority, createdAt: report.createdAt }));
-  const position = Number(ahead?.count ?? 0) + 1;
+export async function getQueuePlace(report: { id: string }): Promise<QueuePlace> {
+  const line = await queueNow();
+  const index = line.findIndex((scan) => scan.id === report.id);
+  const position = Math.max(index, 0) + 1;
   return {
     position,
     estimatedStartSeconds: estimateStartSeconds(
@@ -151,6 +189,6 @@ export async function getQueuePlace(report: {
       MAX_CONCURRENT_JOBS,
       await typicalScanSeconds(),
     ),
-    priority,
+    priority: line[index]?.priority ?? false,
   };
 }

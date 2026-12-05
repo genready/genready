@@ -18,11 +18,12 @@
  * theft.
  */
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
-import { and, eq, lt, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, notExists, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { domains } from '@shared/schemas/domains';
 import {
   oauthAuthorizationCodes,
+  oauthRevokedGrants,
   oauthTokens,
   type OAuthAuthorizationCodeRow,
   type OAuthTokenRow,
@@ -135,6 +136,7 @@ export async function validateAccessToken(
   if (!row.audience || row.audience !== expectedAudience) {
     return { ok: false, reason: 'wrong_audience' };
   }
+  if (await isGrantRevoked(row.grantId)) return { ok: false, reason: 'revoked' };
 
   return { ok: true, token: row, scopes: (row.scopes as string[]) ?? [] };
 }
@@ -177,6 +179,7 @@ export async function consumeRefreshToken(presented: string): Promise<RefreshRes
     return { ok: false, reason: 'revoked' };
   }
   if (row.expiresAt.getTime() <= Date.now()) return { ok: false, reason: 'expired' };
+  if (await isGrantRevoked(row.grantId)) return { ok: false, reason: 'revoked' };
 
   const revoked = await db
     .update(oauthTokens)
@@ -193,8 +196,33 @@ export async function consumeRefreshToken(presented: string): Promise<RefreshRes
   return { ok: true, row };
 }
 
+/**
+ * Record grants as revoked, before their token rows are marked. A refresh in
+ * flight can insert a new pair after the rows are marked, and the checks
+ * above still refuse it. Resolves how many grants were not revoked before.
+ */
+async function markGrantsRevoked(grantIds: string[]): Promise<number> {
+  if (grantIds.length === 0) return 0;
+  const added = await db
+    .insert(oauthRevokedGrants)
+    .values(grantIds.map((grantId) => ({ grantId })))
+    .onConflictDoNothing()
+    .returning({ grantId: oauthRevokedGrants.grantId });
+  return added.length;
+}
+
+async function isGrantRevoked(grantId: string): Promise<boolean> {
+  const [hit] = await db
+    .select({ grantId: oauthRevokedGrants.grantId })
+    .from(oauthRevokedGrants)
+    .where(eq(oauthRevokedGrants.grantId, grantId))
+    .limit(1);
+  return !!hit;
+}
+
 /** Kill every token issued from one authorization. */
 export async function revokeGrant(grantId: string): Promise<void> {
+  await markGrantsRevoked([grantId]);
   await db
     .update(oauthTokens)
     .set({ revokedAt: new Date() })
@@ -306,11 +334,22 @@ export async function listConnections(userId: string): Promise<Connection[]> {
     .from(oauthTokens)
     .where(and(eq(oauthTokens.userId, userId), sql`${oauthTokens.revokedAt} IS NULL`));
 
+  const grantIds = [...new Set(rows.map((row) => row.grantId))];
+  const revoked = new Set(
+    grantIds.length === 0
+      ? []
+      : (
+          await db
+            .select({ grantId: oauthRevokedGrants.grantId })
+            .from(oauthRevokedGrants)
+            .where(inArray(oauthRevokedGrants.grantId, grantIds))
+        ).map((row) => row.grantId),
+  );
   const now = Date.now();
   const byGrant = new Map<string, Connection>();
 
   for (const row of rows) {
-    if (row.expiresAt.getTime() <= now) continue;
+    if (row.expiresAt.getTime() <= now || revoked.has(row.grantId)) continue;
 
     const existing = byGrant.get(row.grantId);
     const connectedAt = row.createdAt.toISOString();
@@ -350,6 +389,13 @@ export async function listConnections(userId: string): Promise<Connection[]> {
  * else's connection. Returns false when there was nothing of theirs to revoke.
  */
 export async function revokeConnection(userId: string, grantId: string): Promise<boolean> {
+  const [own] = await db
+    .select({ id: oauthTokens.id })
+    .from(oauthTokens)
+    .where(and(eq(oauthTokens.userId, userId), eq(oauthTokens.grantId, grantId)))
+    .limit(1);
+  if (!own) return false;
+  const marked = await markGrantsRevoked([grantId]);
   const revoked = await db
     .update(oauthTokens)
     .set({ revokedAt: new Date() })
@@ -362,7 +408,7 @@ export async function revokeConnection(userId: string, grantId: string): Promise
     )
     .returning({ id: oauthTokens.id });
 
-  return revoked.length > 0;
+  return marked > 0 || revoked.length > 0;
 }
 
 /**
@@ -370,6 +416,12 @@ export async function revokeConnection(userId: string, grantId: string): Promise
  * owner of an account someone else may have made (googleSignIn.ts).
  */
 export async function revokeAllOAuthTokensForUser(userId: string): Promise<void> {
+  // Every grant of the user, also one in mid-rotation: its claimed refresh row is there.
+  const grants = await db
+    .selectDistinct({ grantId: oauthTokens.grantId })
+    .from(oauthTokens)
+    .where(eq(oauthTokens.userId, userId));
+  await markGrantsRevoked(grants.map((g) => g.grantId));
   await db
     .update(oauthTokens)
     .set({ revokedAt: new Date() })
@@ -380,4 +432,14 @@ export async function revokeAllOAuthTokensForUser(userId: string): Promise<void>
 export async function purgeExpiredOAuthRows(now: Date = new Date()): Promise<void> {
   await db.delete(oauthAuthorizationCodes).where(lt(oauthAuthorizationCodes.expiresAt, now));
   await db.delete(oauthTokens).where(lt(oauthTokens.expiresAt, now));
+  await db
+    .delete(oauthRevokedGrants)
+    .where(
+      notExists(
+        db
+          .select({ id: oauthTokens.id })
+          .from(oauthTokens)
+          .where(eq(oauthTokens.grantId, oauthRevokedGrants.grantId)),
+      ),
+    );
 }
