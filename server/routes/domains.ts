@@ -290,28 +290,31 @@ router.post(
 
     // A re-scan of the pages behind an issue. It has its own daily cap and
     // does not use the weekly site analysis (see canStartRescan).
-    try {
-      // Check and insert under one lock, like the weekly run above.
-      const { gate, result } = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
-        const gate = await canStartRescan({
-          userId: req.user!.id,
-          plan: req.user!.plan ?? 'free',
-          domainId: domain.id,
-        });
-        if (!gate.allowed) return { gate, result: null };
-        const result = await startRescan(
-          req.user!.id,
-          domain.id,
-          parsed.data.urls,
-          parsed.data.issue ?? null,
-        );
-        return { gate, result };
+    // Check and insert under one lock, like the weekly run above. A gate
+    // (database) error goes to the error handler; only a startRescan error
+    // (bad input) is a 400.
+    const { gate, result } = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
+      const gate = await canStartRescan({
+        userId: req.user!.id,
+        plan: req.user!.plan ?? 'free',
+        domainId: domain.id,
       });
-      if (!result) {
-        return res
-          .status(gate.reason === 'run_in_progress' ? 409 : 429)
-          .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
-      }
+      if (!gate.allowed) return { gate, result: null };
+      const result = await startRescan(
+        req.user!.id,
+        domain.id,
+        parsed.data.urls,
+        parsed.data.issue ?? null,
+      ).catch((err: Error) => err);
+      return { gate, result };
+    });
+    if (!result) {
+      return res
+        .status(gate.reason === 'run_in_progress' ? 409 : 429)
+        .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
+    }
+    try {
+      if (result instanceof Error) throw result;
       await startSiteAnalysis(result.siteAnalysisId);
       return res
         .status(202)

@@ -323,8 +323,8 @@ async function renderInSlot(
   }
 
   // Wrap the entire render operation in an overall timeout
+  let browser: any = null;
   const renderPromise = (async (): Promise<BrowserRenderResult> => {
-    let browser: any = null;
     try {
       browser = await getBrowser();
       context = await browser.newContext({
@@ -522,7 +522,7 @@ async function renderInSlot(
         visibleText,
         timedOut: false,
         status: gotoResponse?.status(),
-        // Not a throw: the catch below force-kills the shared browser.
+        // Not a throw: the result keeps the HTTP status of the page.
         ...(tooLarge ? { error: 'RENDERED_HTML_TOO_LARGE' } : {}),
       };
     } catch (err: any) {
@@ -558,7 +558,16 @@ async function renderInSlot(
   } catch (err: any) {
     // Overall timeout fired — the browser is likely hung. Force-kill everything.
     console.error(`[browserRenderer] OVERALL TIMEOUT (${RENDER_TIMEOUT_MS}ms) hit for ${url}`);
-    if (!(await closeContext(context, 2000, 'context.close-emergency'))) await forceBrowserKill();
+    // Kill only a browser that is hung: no context yet (launch or newContext
+    // hung), a context that will not close, or a lost connection. And never
+    // one that another render has already replaced.
+    const hung =
+      !browser ||
+      (browserInstance === browser &&
+        (!context ||
+          !(await closeContext(context, 2000, 'context.close-emergency')) ||
+          !browser.isConnected()));
+    if (hung) await forceBrowserKill();
     return {
       html: '',
       wordCount: 0,

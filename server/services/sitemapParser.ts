@@ -58,6 +58,11 @@ export function boundedSitemapXml(xml: string, maxChars = SITEMAP_PARSE_MAX_CHAR
 export function extractSitemapUrls(fullXml: string): SitemapParseResult {
   try {
     const xml = boundedSitemapXml(fullXml);
+    if (xml.length < fullXml.length) {
+      console.warn(
+        `[sitemapParser] Sitemap of ${fullXml.length} chars cut to ${xml.length} chars before parsing`,
+      );
+    }
     const parsed = parser.parse(xml);
     const isIndex = isSitemapIndex(xml);
 
