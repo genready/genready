@@ -81,6 +81,10 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # The server secrets (DATABASE_URL, SERVER_*) live in the `production`
+    # environment, which only the main branch may use. The repository is
+    # public: a pull request, from a fork or not, never sees them.
+    environment: production
     # This job installs and builds twice: once here, then again over SSH on the
     # server. Ten minutes was not enough for both - the 2026-09-03 deploy was
     # killed mid-`npm run build` on the server, leaving dist/ with a new client
