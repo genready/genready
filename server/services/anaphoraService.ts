@@ -1,11 +1,11 @@
-import nlp from 'compromise';
+import { MAX_NLP_TEXT, nlpChunks } from '../utils/nlpText';
 
 export interface AnaphoraAnalysis {
-  score: number;  // 1-10
+  score: number; // 1-10
   problematicParagraphs: number;
   totalParagraphs: number;
-  ratio: number;  // problematic / total
-  examples: { text: string; pronounCount: number; hasEntity: boolean }[];  // top 3 worst
+  ratio: number; // problematic / total
+  examples: { text: string; pronounCount: number; hasEntity: boolean }[]; // top 3 worst
 }
 
 /**
@@ -44,9 +44,13 @@ export function analyzeAnaphora(text: string): AnaphoraAnalysis {
 
   if (!text || text.trim().length === 0) return empty;
 
+  // Bounded like every NLP pass (audit run-3 batch 2).
+  text = text.slice(0, MAX_NLP_TEXT);
+
   // Extract the page's main named entities
-  const doc = nlp(text);
-  const topics: string[] = (doc as any).topics?.()?.out?.('array') || [];
+  const topics: string[] = nlpChunks(text).flatMap(
+    (doc) => (doc as any).topics?.()?.out?.('array') || [],
+  );
   const entitySet = new Set<string>();
   for (const t of topics) {
     const lower = t.toLowerCase().trim();
@@ -54,13 +58,13 @@ export function analyzeAnaphora(text: string): AnaphoraAnalysis {
   }
 
   // Split into paragraphs
-  const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+  const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim().length > 0);
 
   const qualifiedParagraphs: { text: string; pronounCount: number; hasEntity: boolean }[] = [];
   let problematicCount = 0;
 
   for (const para of paragraphs) {
-    const words = para.split(/\s+/).filter(w => w.length > 0);
+    const words = para.split(/\s+/).filter((w) => w.length > 0);
     if (words.length < 20) continue; // Skip very short paragraphs
 
     // Count ambiguous pronouns
@@ -91,10 +95,10 @@ export function analyzeAnaphora(text: string): AnaphoraAnalysis {
 
   // Find top 3 worst examples (highest pronoun count without entities)
   const examples = qualifiedParagraphs
-    .filter(p => p.pronounCount > 3 && !p.hasEntity)
+    .filter((p) => p.pronounCount > 3 && !p.hasEntity)
     .sort((a, b) => b.pronounCount - a.pronounCount)
     .slice(0, 3)
-    .map(p => ({
+    .map((p) => ({
       text: p.text.substring(0, 200) + (p.text.length > 200 ? '…' : ''),
       pronounCount: p.pronounCount,
       hasEntity: p.hasEntity,
@@ -105,7 +109,12 @@ export function analyzeAnaphora(text: string): AnaphoraAnalysis {
   // Score based on % of non-problematic paragraphs (higher = better)
   const goodPct = ((totalParagraphs - problematicCount) / totalParagraphs) * 100;
   const score = interpolateScore(goodPct, [
-    [0, 1], [40, 3], [60, 5], [75, 7], [90, 9], [100, 10],
+    [0, 1],
+    [40, 3],
+    [60, 5],
+    [75, 7],
+    [90, 9],
+    [100, 10],
   ]);
 
   return {

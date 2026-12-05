@@ -17,10 +17,14 @@ const MAX_MESSAGE = 500;
 const MAX_STACK = 4000;
 
 export function scrubClientErrorText(text: string): string {
-  return text
-    .replace(/(https?:\/\/[^\s?#)'"]+)[?#][^\s)'"]*/g, '$1')
-    .replace(/[^\s@()<>'"]+@[^\s@()<>'"]+\.[a-z]{2,}/gi, '[email]')
-    .replace(/\d{9,}/g, '[number]');
+  return (
+    text
+      .replace(/(https?:\/\/[^\s?#)'"]+)[?#][^\s)'"]*/g, '$1')
+      // The lookbehind starts a match only where a run starts, so the scan stays
+      // linear (audit run-3 batch 2: 8 s on 100 KB before login).
+      .replace(/(?<![^\s@()<>'"])[^\s@()<>'"]+@[^\s@()<>'"]+\.[a-z]{2,}/gi, '[email]')
+      .replace(/\d{9,}/g, '[number]')
+  );
 }
 
 /** The page the error happened on, as a path with no query or fragment. */

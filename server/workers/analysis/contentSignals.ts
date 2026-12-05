@@ -1,5 +1,5 @@
 import { loadHtml } from '../../utils/htmlDepth';
-import nlp from 'compromise';
+import { MAX_NLP_TEXT, nlpChunks } from '../../utils/nlpText';
 import { analyzeDensity } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
 import { analyzeAIText, type AITextAnalysis } from '../../services/aiTextService';
@@ -132,7 +132,8 @@ export function computeContentSignals(
       return { temporal_word_density: 0, temporal_references: 0 };
     }
 
-    let contentText = safeExtractedText;
+    // The same text the density pass counts its tokens on.
+    let contentText = safeExtractedText.slice(0, MAX_NLP_TEXT);
     const footerIdx = contentText.search(/(?:copyright|©|all rights reserved)\s*/i);
     if (footerIdx > 0 && footerIdx > contentText.length * 0.5) {
       contentText = contentText.substring(0, footerIdx);
@@ -147,8 +148,9 @@ export function computeContentSignals(
 
     let temporalRefs = 0;
     try {
-      const doc = nlp(contentText) as any;
-      temporalRefs += (doc.dates?.() || doc.match('#Date')).length;
+      for (const doc of nlpChunks(contentText) as any[]) {
+        temporalRefs += (doc.dates?.() || doc.match('#Date')).length;
+      }
     } catch {}
 
     const yearMatches = contentText.match(/\b(2024|2025|2026)\b/g);
@@ -191,16 +193,18 @@ export function computeContentSignals(
     function measureDensity(text: string): number {
       const words = text.split(/\s+/).filter((w) => w.length > 0);
       if (words.length === 0) return 0;
-      const doc = nlp(text);
-      const nouns: string[] = doc.nouns().out('array') || [];
-      const topics: string[] = (doc as any).topics?.()?.out?.('array') || [];
-      const numbers: string[] = doc.numbers().out('array') || [];
       const entitySet = new Set<string>();
-      for (const n of nouns) entitySet.add(n.toLowerCase().trim());
-      for (const t of topics) entitySet.add(t.toLowerCase().trim());
-      for (const num of numbers) entitySet.add(num.toLowerCase().trim());
+      for (const doc of nlpChunks(text)) {
+        for (const n of doc.nouns().out('array') || []) entitySet.add(n.toLowerCase().trim());
+        for (const t of (doc as any).topics?.()?.out?.('array') || [])
+          entitySet.add(t.toLowerCase().trim());
+        for (const num of doc.numbers().out('array') || []) entitySet.add(num.toLowerCase().trim());
+      }
       return entitySet.size / words.length;
     }
+
+    // All sections together read no more text than one NLP pass (audit run-3 batch 2).
+    let nlpBudget = MAX_NLP_TEXT;
 
     for (let i = 0; i < headingEls.length; i++) {
       const headingText = $fl(headingEls[i]).text().trim();
@@ -218,6 +222,8 @@ export function computeContentSignals(
 
       const words = sectionText.split(/\s+/).filter((w) => w.length > 0);
       if (words.length < 20) continue; // Skip very short sections
+      if (nlpBudget <= 0) break;
+      nlpBudget -= sectionText.length;
 
       // Split into 4 quarters
       const quarterSize = Math.ceil(words.length / 4);

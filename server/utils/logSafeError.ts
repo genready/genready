@@ -4,7 +4,9 @@
  * echo the request. So the log gets either the message with every email
  * address taken out, or only the error name and code.
  */
-const EMAIL_RE = /[^\s@<>()"',;:]+@[^\s@<>()"',;:]+/g;
+// The lookbehind starts a match only where a run starts, so the scan stays
+// linear on long error text (audit run-3 batch 2: 7.7 s on 100 KB).
+const EMAIL_RE = /(?<![^\s@<>()"',;:])[^\s@<>()"',;:]+@[^\s@<>()"',;:]+/g;
 
 export function scrubEmails(text: string): string {
   return text.replace(EMAIL_RE, '[email]');
