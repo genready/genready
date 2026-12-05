@@ -49,27 +49,38 @@ export interface RobotsRules {
   groups: Map<string, RobotsRule[]>;
 }
 
+/**
+ * Most rule entries one file stores (one entry = one rule for one agent). A
+ * group of n agent lines with m rules is n*m entries, so a hostile file under
+ * the 500 KiB cap made hundreds of millions (audit run-3). Past the cap the
+ * rest is not stored: only that site's own report reads less of its file.
+ */
+const MAX_RULE_ENTRIES = 100_000;
+
 export function parseRobots(content: string): RobotsRules {
   const groups = new Map<string, RobotsRule[]>();
-  let currentAgents: string[] = [];
+  let currentAgents = new Set<string>();
   let lastWasAgent = false;
+  let entries = 0;
 
   for (const rawLine of splitRobotsLines(content)) {
     const { field, value } = parseRobotsLine(rawLine);
     if (field === null) continue;
 
     if (field === 'user-agent') {
-      if (!lastWasAgent) currentAgents = [];
-      currentAgents.push(value.toLowerCase());
-      for (const agent of currentAgents) {
-        if (!groups.has(agent)) groups.set(agent, []);
-      }
+      if (!lastWasAgent) currentAgents = new Set();
+      const agent = value.toLowerCase();
+      currentAgents.add(agent);
+      if (!groups.has(agent)) groups.set(agent, []);
       lastWasAgent = true;
     } else if (field === 'allow' || field === 'disallow') {
       lastWasAgent = false;
       if (field === 'disallow' && value === '') continue; // empty disallow = allow all
+      const rule = { allow: field === 'allow', path: value }; // one object, shared by the group
       for (const agent of currentAgents) {
-        groups.get(agent)?.push({ allow: field === 'allow', path: value });
+        if (entries >= MAX_RULE_ENTRIES) break;
+        groups.get(agent)?.push(rule);
+        entries++;
       }
     }
     // Any other record (Sitemap, Crawl-delay, unknown) leaves the group as it is.

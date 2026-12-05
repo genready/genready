@@ -146,3 +146,26 @@ describe('rule matching', () => {
     expect(oldRuleMatches('/😀', '/😀')).toBe(false);
   });
 });
+
+describe('hostile robots.txt (security audit run-3)', () => {
+  // n user-agent lines then m rules stored a copy of every rule for every
+  // agent line: n*m objects from a file under the 500 KiB cap.
+  const agents = (n: number, prefix: string) =>
+    Array.from({ length: n }, (_, i) => `User-agent: ${prefix}${i}`).join('\n');
+  const rules = (m: number) => Array.from({ length: m }, (_, i) => `Disallow: /p${i}`).join('\n');
+
+  it('parses a many-agents, many-rules file fast and with bounded storage', () => {
+    const text = `${agents(15_000, 'a')}\n${rules(15_000)}`;
+    const start = performance.now();
+    const parsed = parseRobots(text);
+    expect(performance.now() - start).toBeLessThan(1000);
+    let stored = 0;
+    for (const group of parsed.groups.values()) stored += group.length;
+    expect(stored).toBeLessThanOrEqual(100_000);
+  });
+
+  it('stores one entry per rule when the same agent line repeats', () => {
+    const parsed = parseRobots(`${'User-agent: gptbot\n'.repeat(5_000)}${rules(3)}`);
+    expect(parsed.groups.get('gptbot')).toHaveLength(3);
+  });
+});
