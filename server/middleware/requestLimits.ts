@@ -43,15 +43,6 @@ export class RequestLimitError extends Error {
   }
 }
 
-// Memory usage tracker
-let memoryUsage: { [key: string]: number } = {};
-const MAX_MEMORY_USAGE = 100 * 1024 * 1024; // 100MB total
-
-// Clean up memory usage tracking periodically
-setInterval(() => {
-  memoryUsage = {};
-}, 60000); // Clear every minute
-
 // Deep object validation
 export const validateRequestObject = (obj: any, path: string = ''): void => {
   // Check object depth
@@ -170,13 +161,10 @@ export const requestSizeLimit = (options?: {
     rawLimit: options?.rawLimit || REQUEST_LIMITS.MAX_RAW_BODY_SIZE,
   };
 
+  // Only a per-request check. A process-wide sum of declared lengths let one
+  // client make every request answer 503 (audit run-3); the real body caps
+  // are in express.json and express.urlencoded.
   return (req: Request, res: Response, next: NextFunction) => {
-    // Track memory usage per IP
-    const clientIp = req.ip || 'unknown';
-    if (!memoryUsage[clientIp]) {
-      memoryUsage[clientIp] = 0;
-    }
-
     // Check content length header
     const contentLength = parseInt(req.headers['content-length'] || '0');
     const contentType = req.headers['content-type'] || '';
@@ -199,28 +187,6 @@ export const requestSizeLimit = (options?: {
         actual: contentLength,
       });
     }
-
-    // Update memory usage
-    memoryUsage[clientIp] += contentLength;
-
-    // Check total memory usage
-    const totalMemory = Object.values(memoryUsage).reduce((sum, size) => sum + size, 0);
-    if (totalMemory > MAX_MEMORY_USAGE) {
-      return res.status(503).json({
-        message: 'Server memory limit exceeded',
-        code: 'MEMORY_LIMIT_EXCEEDED',
-      });
-    }
-
-    // Clean up memory usage on response
-    res.on('finish', () => {
-      if (memoryUsage[clientIp]) {
-        memoryUsage[clientIp] -= contentLength;
-        if (memoryUsage[clientIp] <= 0) {
-          delete memoryUsage[clientIp];
-        }
-      }
-    });
 
     next();
   };
