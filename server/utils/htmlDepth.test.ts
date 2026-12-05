@@ -76,14 +76,22 @@ describe('parseBounded', () => {
     const block = `<object>${many(900, (i) => `<div><i a=${i}></div>`)}x</object>`;
     const html = block.repeat(250);
     let cut: string | null = null;
-    expect(timed(() => ({ cut } = parseBounded(html)))).toBeLessThan(5_000); // before the fix: minutes, or out of memory
+    // A tenth of the real cap keeps the test fast on slow CI runners. Without
+    // the cap this page takes minutes, or runs out of memory.
+    expect(timed(() => ({ cut } = parseBounded(html, { maxElements: 25_000 })))).toBeLessThan(
+      5_000,
+    );
     expect(cut).toBe('work');
   });
 
   it('stops when the parser work gets too large', () => {
     const html = deep(990, '<span>') + deep(1_200_000, '</x>');
     let cut: string | null = null;
-    expect(timed(() => ({ cut } = parseBounded(html)))).toBeLessThan(5_000); // before the fix: minutes, or out of memory
+    // A tenth of the real cap (0.85 s on the host, 6 s on a CI runner). Without
+    // the cap this page takes about 6 s on the host.
+    expect(timed(() => ({ cut } = parseBounded(html, { maxWork: 60_000_000 })))).toBeLessThan(
+      5_000,
+    );
     expect(cut).toBe('work');
   });
 

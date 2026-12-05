@@ -19,14 +19,18 @@ const timed = (fn: () => unknown): number => {
 };
 
 describe('NLP passes are bounded on hostile page text', () => {
-  it.each(hostile)('%j', (seed) => {
-    const text = seed.repeat(SIZE / seed.length);
-    expect(timed(() => analyzeDensity(text))).toBeLessThan(BUDGET_MS);
-    expect(timed(() => analyzeAnaphora(text))).toBeLessThan(BUDGET_MS);
-    expect(
-      timed(() => computeContentSignals(text, '<p>x</p>', 'https://example.test/', undefined)),
-    ).toBeLessThan(BUDGET_MS * 2);
-  });
+  it.each(hostile)(
+    '%j',
+    (seed) => {
+      const text = seed.repeat(SIZE / seed.length);
+      expect(timed(() => analyzeDensity(text))).toBeLessThan(BUDGET_MS);
+      expect(timed(() => analyzeAnaphora(text))).toBeLessThan(BUDGET_MS);
+      expect(
+        timed(() => computeContentSignals(text, '<p>x</p>', 'https://example.test/', undefined)),
+      ).toBeLessThan(BUDGET_MS * 2);
+    },
+    40_000,
+  ); // three passes in one test: CI runners are 2 to 7 times slower than the host
 });
 
 describe('word counts on long pages', () => {
