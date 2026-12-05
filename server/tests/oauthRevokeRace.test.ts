@@ -24,8 +24,8 @@ const H = vi.hoisted(() => {
     domains: [],
   };
   const state = { beforeTokenInsert: null as null | (() => Promise<void>), seq: 0 };
-  const later = <T>(run: () => T) => ({
-    then: (ok: (v: Awaited<T>) => unknown, bad?: (e: unknown) => unknown) =>
+  const later = <T>(run: () => T | Promise<T>) => ({
+    then: (ok: (v: T) => unknown, bad?: (e: unknown) => unknown) =>
       Promise.resolve().then(run).then(ok, bad),
   });
   const pick = (r: Row, proj?: Record<string, Col>) =>
