@@ -388,6 +388,32 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
     );
   });
 
+  // Security audit run-3: the weekly gate read and the run insert were
+  // separate steps, so a parallel burst saw no run and started one each.
+  it('starts one run for a parallel burst on the weekly plan', async () => {
+    let runs = 0;
+    const tick = () => new Promise((r) => setTimeout(r, 10));
+    mockCanStartSiteAnalysis.mockImplementation(async () => {
+      await tick();
+      return runs === 0 ? { allowed: true } : { allowed: false, reason: 'weekly_cap_reached' };
+    });
+    mockStartDiscovery.mockImplementation(async () => {
+      await tick();
+      runs++;
+      return { siteAnalysisId: RUN_ID };
+    });
+
+    const server = await app();
+    const statuses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        request(server).post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`).send({}),
+      ),
+    ).then((all) => all.map((r) => r.status).sort());
+
+    expect(statuses).toEqual([202, 429, 429, 429, 429]);
+    expect(runs).toBe(1);
+  });
+
   it('starts a run an agent can leave unattended', async () => {
     const res = await request(await app())
       .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
