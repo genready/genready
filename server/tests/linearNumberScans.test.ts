@@ -22,7 +22,8 @@ describe('statistics extraction is bounded on hostile pages', () => {
     commaGroups: `<p>Normal text here. 1${',000'.repeat(N / 4)}</p>`,
     distinctPercents: `<p>${Array.from({ length: 30_000 }, (_, i) => `${i}% `).join('')}</p>`,
     digitsThenSpaces: `<div>${`<p>${'1'.repeat(30)}${' '.repeat(4_900)}x</p>`.repeat(100)}</div>`,
-    wideRow: `<table><tr><th>h</th></tr><tr>${'<td>12345</td>'.repeat(20_000)}</tr></table>`,
+    // 40,000 cells: the cell lookup on a row was quadratic (4.5 s, now 0.5 s).
+    wideRow: `<table><tr><th>h</th></tr><tr>${'<td>12345</td>'.repeat(40_000)}</tr></table>`,
   };
   it.each(Object.entries(pages))('%s', async (_name, html) => {
     const $ = cheerio.load(html);
