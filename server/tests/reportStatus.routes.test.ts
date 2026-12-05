@@ -133,3 +133,19 @@ describe('GET /api/report/:jobId/events', () => {
     expect(mockGetReport).not.toHaveBeenCalled();
   });
 });
+
+// Security audit run-3: this route served a scanned page's unsanitized HTML
+// as text/html on the app origin. No client used it, so it is gone.
+describe('GET /api/report/:jobId/cleaned-html', () => {
+  it('does not serve scraped HTML as a document', async () => {
+    mockGetReport.mockResolvedValue({
+      id: REPORT_ID,
+      cleanedHtml: '<h1><img src=x onerror=alert(1)></h1>',
+    });
+
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}/cleaned-html`);
+
+    expect(res.status).toBe(404);
+    expect(res.text).not.toContain('onerror');
+  });
+});

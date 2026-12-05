@@ -741,39 +741,8 @@ router.get(
   },
 );
 
-// Get cleaned HTML from Readability
-router.get('/api/report/:jobId/cleaned-html', authenticateToken as any, async (req, res) => {
-  try {
-    const authReq = req as AuthenticatedRequest;
-    const { jobId } = req.params;
-    if (!isValidUUID(jobId)) {
-      return res.status(400).json({ message: 'Invalid report ID format' });
-    }
-
-    const userContext = authReq.user
-      ? {
-          userId: authReq.user.id,
-          role: authReq.user.role,
-        }
-      : undefined;
-
-    const report = await storage.getAnalysisReport(jobId, userContext);
-
-    if (!report) {
-      return res.status(404).json({ message: 'Analysis report not found' });
-    }
-
-    if (!report.cleanedHtml) {
-      return res.status(404).json({ message: 'Cleaned HTML not available' });
-    }
-
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.send(report.cleanedHtml);
-  } catch (error) {
-    console.error('Error fetching cleaned HTML:', error);
-    res.status(500).json({ message: 'Failed to fetch cleaned HTML' });
-  }
-});
+// No route serves cleanedHtml: it is a scanned page's unsanitized markup, and
+// serving it as text/html on this origin let that page run script (audit run-3).
 
 // Update AI prompt positions for a report
 router.patch('/api/report/:jobId/positions', authenticateToken as any, async (req, res) => {
