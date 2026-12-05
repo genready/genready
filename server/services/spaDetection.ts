@@ -4,13 +4,11 @@
 // These signals are intentionally conservative — we'd rather miss an SPA than
 // waste browser budget on a site that already serves usable HTML.
 
-const SPA_ROOT_SELECTORS = [
-  /<div[^>]*\bid\s*=\s*["']root["'][^>]*>\s*<\/div>/i,
-  /<div[^>]*\bid\s*=\s*["']app["'][^>]*>\s*<\/div>/i,
-  /<div[^>]*\bid\s*=\s*["']__next["'][^>]*>/i,
-  /<div[^>]*\bid\s*=\s*["']__nuxt["'][^>]*>/i,
-  /<div[^>]*\bid\s*=\s*["']svelte["'][^>]*>/i,
-];
+// Roots that count only when empty, and roots that count as they are. Each
+// <div> tag is read on its own: one regex with two [^>]* runs around the id
+// was quadratic on a hostile page (security audit run-3).
+const EMPTY_ROOT_IDS = /\bid\s*=\s*["'](?:root|app)["']/i;
+const ROOT_IDS = /\bid\s*=\s*["'](?:__next|__nuxt|svelte)["']/i;
 
 const FRAMEWORK_FINGERPRINTS = [
   /window\.__NEXT_DATA__/i,
@@ -25,12 +23,18 @@ const FRAMEWORK_FINGERPRINTS = [
  * empty SPA shells usually have zero.
  */
 function countAnchors(html: string): number {
-  const matches = html.match(/<a\b[^>]*\bhref\s*=/gi);
+  const matches = html.match(/<a\b[^<>]*\bhref\s*=/gi);
   return matches ? matches.length : 0;
 }
 
 function hasSpaRootShell(html: string): boolean {
-  return SPA_ROOT_SELECTORS.some((re) => re.test(html));
+  for (const m of html.matchAll(/<div\b[^<>]*>/gi)) {
+    if (ROOT_IDS.test(m[0])) return true;
+    const after = m.index + m[0].length;
+    if (EMPTY_ROOT_IDS.test(m[0]) && /^\s*<\/div>/i.test(html.slice(after, after + 200)))
+      return true;
+  }
+  return false;
 }
 
 function hasFrameworkFingerprint(html: string): boolean {

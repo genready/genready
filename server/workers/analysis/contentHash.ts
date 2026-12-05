@@ -1,3 +1,4 @@
+import { stripBlocks, stripComments } from './htmlStrip';
 import crypto from 'crypto';
 
 /**
@@ -26,17 +27,19 @@ function canonicalJsonLd(body: string): string {
 }
 
 export function computeContentHash(html: string): string {
-  const stripped = html
-    // Remove script blocks (they carry build hashes, nonces, etc.), except
-    // JSON-LD. Structured data is scored, and adding it is the fix we
-    // recommend: dropping it served the re-scan from cache, still "missing".
-    // Only the JSON body is kept, so attributes like a nonce stay ignored.
-    .replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (_m, attrs: string, body: string) =>
-      JSON_LD_TYPE.test(attrs) ? `<ld>${canonicalJsonLd(body)}</ld>` : '',
-    )
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    // Remove HTML comments
-    .replace(/<!--[\s\S]*?-->/g, '')
+  // Remove script blocks (they carry build hashes, nonces, etc.), except
+  // JSON-LD. Structured data is scored, and adding it is the fix we
+  // recommend: dropping it served the re-scan from cache, still "missing".
+  // Only the JSON body is kept, so attributes like a nonce stay ignored.
+  // Then styles and comments. All three are linear scans (audit run-3).
+  const stripped = stripComments(
+    stripBlocks(
+      stripBlocks(html, 'script', (attrs, body) =>
+        JSON_LD_TYPE.test(attrs) ? `<ld>${canonicalJsonLd(body)}</ld>` : '',
+      ),
+      'style',
+    ),
+  )
     // Remove nonce, csrf, session, token attributes
     .replace(/\s(?:nonce|csrf|data-csrf|data-token|data-session[-\w]*)="[^"]*"/gi, '')
     .replace(/\s(?:nonce|csrf|data-csrf|data-token|data-session[-\w]*)='[^']*'/gi, '')

@@ -7,6 +7,7 @@ import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
 import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
+import { openTags } from '../workers/analysis/htmlStrip';
 
 const USER_AGENT = GENREADY_BOT_USER_AGENT;
 const DEFAULT_MAX_DEPTH = 3;
@@ -34,11 +35,11 @@ export interface SpiderOptions {
 }
 
 export function hasNofollowMetaRobots(html: string): boolean {
-  const match = html.match(
-    /<meta\b[^>]*\bname\s*=\s*["']robots["'][^>]*\bcontent\s*=\s*["']([^"']+)["']/i,
-  );
-  if (!match) return false;
-  return /\b(nofollow|none)\b/i.test(match[1]);
+  // Each <meta> tag on its own: one regex across the tag was quadratic (audit run-3).
+  const tag = openTags(html, 'meta').find((t) => /\bname\s*=\s*["']robots["']/i.test(t));
+  const content = tag?.match(/\bcontent\s*=\s*["']([^"']+)["']/i);
+  if (!content) return false;
+  return /\b(nofollow|none)\b/i.test(content[1]);
 }
 
 export function hasNofollowRel(rel: string | undefined): boolean {

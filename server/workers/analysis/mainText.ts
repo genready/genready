@@ -8,6 +8,7 @@
  */
 import * as cheerio from 'cheerio';
 import { CONSENT_AND_DIALOG_SELECTORS, decodeHtmlEntities } from '../../utils/pageText';
+import { TAG } from './htmlStrip';
 
 export interface MainText {
   /** HTML of the kept region, for markdown conversion. */
@@ -44,9 +45,7 @@ const countWords = (text: string) => text.split(/\s+/).filter((w) => w.length > 
 
 /** Text with every tag as a word break, entities decoded, whitespace collapsed. */
 const textOf = (html: string) =>
-  decodeHtmlEntities(html.replace(/<[^>]+>/g, ' '))
-    .replace(/\s+/g, ' ')
-    .trim();
+  decodeHtmlEntities(html.replace(TAG, ' ')).replace(/\s+/g, ' ').trim();
 
 export function extractMainText(html: string): MainText {
   const $ = cheerio.load(html);

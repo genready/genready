@@ -127,7 +127,7 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
     workerLogger.warn({ err: error }, 'HTML to markdown conversion failed');
     // Return a simple text fallback
     return html
-      .replace(/<[^>]*>/g, ' ')
+      .replace(/<[^<>]*>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
   }
@@ -297,7 +297,7 @@ export async function extractReadableContent(
 
     // Derive plain text from structured HTML for word counting + AI analysis
     const plainText = structuredHtml
-      .replace(/<[^>]+>/g, ' ')
+      .replace(/<[^<>]+>/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 

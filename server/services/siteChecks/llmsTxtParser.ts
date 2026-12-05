@@ -83,8 +83,17 @@ export interface LlmsTxtConformance {
 }
 
 const BOM = '﻿';
-const H1 = /^#\s+(.+?)\s*$/;
-const H2 = /^##\s+(.+?)\s*$/;
+/**
+ * Heading text for `# x` (level 1) or `## x` (level 2), trimmed, or null.
+ * Not a regex: /^#\s+(.+?)\s*$/ backtracked quadratically on a long run of
+ * spaces inside the line (audit run-3).
+ */
+function headingText(line: string, level: 1 | 2): string | null {
+  const marker = level === 1 ? '#' : '##';
+  if (!line.startsWith(marker) || !/\s/.test(line.charAt(level))) return null;
+  const text = line.slice(level).trim();
+  return text === '' ? null : text;
+}
 const DEEP_HEADING = /^#{3,}\s+/;
 const BLOCKQUOTE = /^>\s?(.*)$/;
 const FENCE = /^\s*(?:```|~~~)/;
@@ -149,18 +158,18 @@ export function parseLlmsTxt(raw: string): LlmsTxtDocument {
       continue;
     }
 
-    const h1 = H1.exec(line);
-    if (h1 && title === null) {
-      title = h1[1];
+    const h1 = headingText(line, 1);
+    if (h1 !== null && title === null) {
+      title = h1;
       continue;
     }
 
-    const h2 = H2.exec(line);
-    if (h2) {
+    const h2 = headingText(line, 2);
+    if (h2 !== null) {
       if (title === null) hasContentBeforeTitle = true;
       flushSummary();
       flushDetailBlock();
-      current = { name: h2[1], links: [], strayLines: [] };
+      current = { name: h2, links: [], strayLines: [] };
       sections.push(current);
       continue;
     }
@@ -171,7 +180,7 @@ export function parseLlmsTxt(raw: string): LlmsTxtDocument {
     }
 
     // A second H1 — structurally wrong wherever it appears.
-    if (h1) {
+    if (h1 !== null) {
       hasContentBeforeTitle = true;
       continue;
     }

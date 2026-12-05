@@ -8,6 +8,7 @@ import { users } from '@shared/schemas/auth';
 import { siteReportAccess } from '../utils/siteReportAccess';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getDomainLimits } from '@shared/plans';
+import { openTags } from '../workers/analysis/htmlStrip';
 
 export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress';
 
@@ -88,7 +89,10 @@ export async function checkMeta(
   } catch (err) {
     return { ok: false, detail: `Could not load ${page} (${(err as Error).message}).` };
   }
-  const tags = html.match(/<meta[^>]*name=["']genready-site-verification["'][^>]*>/gi) ?? [];
+  // Each <meta> tag on its own: one regex across the tag was quadratic (audit run-3).
+  const tags = openTags(html, 'meta').filter((tag) =>
+    /name=["']genready-site-verification["']/i.test(tag),
+  );
   const match = new RegExp(`content=["']${escapeRegex(token)}["']`, 'i');
   if (tags.some((tag) => match.test(tag))) {
     return { ok: true, detail: `Found the meta tag on ${page}.` };

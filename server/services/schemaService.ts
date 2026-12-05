@@ -445,9 +445,66 @@ function itemType($: cheerio.CheerioAPI, element: any, format: ItemFormat): stri
   return itemtype ? itemtype.split('/').pop() || itemtype : null;
 }
 
-/** The nearest item around an element: the item its property belongs to. */
-function ownerItem($: cheerio.CheerioAPI, element: any, format: ItemFormat): any {
-  return $(element).parent().closest(ITEM_ATTRS[format].scope)[0];
+// Bounds on one page (audit run-3): items read, how deep nested items go,
+// properties read, and how much text one property value reads.
+const MAX_ITEMS = 200;
+const MAX_ITEM_DEPTH = 32;
+const MAX_PROPS_READ = 5_000;
+const MAX_VALUE_CHARS = 2_000;
+const MAX_VALUE_NODES = 2_000;
+
+interface ItemOwners {
+  /** The properties of each item, in document order. */
+  props: Map<any, any[]>;
+  /** Every item, in document order, with the item around it (or null). */
+  ownerOfItem: Map<any, any>;
+  budget: { props: number };
+}
+
+/**
+ * One top-down walk gives the owner of every property and item: the nearest
+ * item around it, the way both specs read it. A lookup per property (find the
+ * subtree, then closest() up) cost depth x properties on a hostile page.
+ */
+function itemOwners($: cheerio.CheerioAPI, format: ItemFormat): ItemOwners {
+  const { scope, prop } = ITEM_ATTRS[format];
+  const props = new Map<any, any[]>();
+  const ownerOfItem = new Map<any, any>();
+  if ($(scope).length === 0) return { props, ownerOfItem, budget: { props: 0 } };
+  const stack: Array<[any, any]> = $.root()
+    .children()
+    .toArray()
+    .reverse()
+    .map((node) => [node, null]);
+  while (stack.length > 0) {
+    const [node, owner] = stack.pop()!;
+    const $node = $(node);
+    const isItem = $node.is(scope);
+    if (isItem) ownerOfItem.set(node, owner);
+    if (owner && $node.attr(prop) !== undefined) {
+      const list = props.get(owner);
+      if (list) list.push(node);
+      else props.set(owner, [node]);
+    }
+    const next = isItem ? node : owner;
+    const kids = $node.children().toArray();
+    for (let i = kids.length - 1; i >= 0; i--) stack.push([kids[i], next]);
+  }
+  return { props, ownerOfItem, budget: { props: MAX_PROPS_READ } };
+}
+
+/** An element's trimmed text, read with a bounded walk: nested properties cannot make it quadratic. */
+function boundedText(element: any): string {
+  let text = '';
+  let nodes = 0;
+  const stack = [element];
+  while (stack.length > 0 && text.length < MAX_VALUE_CHARS && nodes++ < MAX_VALUE_NODES) {
+    const node = stack.pop();
+    if (node.type === 'text') text += node.data;
+    else if (node.children)
+      for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
+  }
+  return text.slice(0, MAX_VALUE_CHARS).trim();
 }
 
 /**
@@ -459,24 +516,26 @@ function readItem(
   $: cheerio.CheerioAPI,
   element: any,
   format: ItemFormat,
+  owners: ItemOwners,
+  depth = 0,
 ): Record<string, unknown> {
   const { scope, prop } = ITEM_ATTRS[format];
   const type = itemType($, element, format);
   const item: Record<string, unknown> = type ? { '@type': type } : {};
-  $(element)
-    .find(`[${prop}]`)
-    .each((_, p) => {
-      const $p = $(p);
-      const name = $p.attr(prop);
-      if (!name || ownerItem($, p, format) !== element) return;
-      item[name] = $p.is(scope)
-        ? readItem($, p, format)
-        : ($p.attr('content') ??
-          $p.attr('href') ??
-          $p.attr('src') ??
-          $p.attr('datetime') ??
-          ($p.text().trim() || true));
-    });
+  if (depth >= MAX_ITEM_DEPTH) return item;
+  for (const p of owners.props.get(element) ?? []) {
+    if (owners.budget.props-- <= 0) break;
+    const $p = $(p);
+    const name = $p.attr(prop);
+    if (!name) continue;
+    item[name] = $p.is(scope)
+      ? readItem($, p, format, owners, depth + 1)
+      : ($p.attr('content') ??
+        $p.attr('href') ??
+        $p.attr('src') ??
+        $p.attr('datetime') ??
+        (boundedText(p) || true));
+  }
   return item;
 }
 
@@ -485,16 +544,17 @@ function readItems(
   $: cheerio.CheerioAPI,
   format: ItemFormat,
 ): Array<{ type: string; data: Record<string, unknown> }> {
-  return $(ITEM_ATTRS[format].scope)
-    .toArray()
-    .flatMap((element) => {
-      const type = itemType($, element, format);
-      if (!type) return [];
-      const owner = ownerItem($, element, format);
-      const isProperty = $(element).attr(ITEM_ATTRS[format].prop) !== undefined;
-      if (isProperty && owner && itemType($, owner, format)) return [];
-      return [{ type, data: readItem($, element, format) }];
-    });
+  const owners = itemOwners($, format);
+  const items: Array<{ type: string; data: Record<string, unknown> }> = [];
+  for (const [element, owner] of owners.ownerOfItem) {
+    if (items.length >= MAX_ITEMS) break;
+    const type = itemType($, element, format);
+    if (!type) continue;
+    const isProperty = $(element).attr(ITEM_ATTRS[format].prop) !== undefined;
+    if (isProperty && owner && itemType($, owner, format)) continue;
+    items.push({ type, data: readItem($, element, format, owners) });
+  }
+  return items;
 }
 
 function validateItem(

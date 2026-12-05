@@ -17,6 +17,7 @@
  */
 
 import { countVisibleWords } from './visibleTextGap';
+import { markupText } from './htmlStrip';
 
 /** A short render with less than this share of the raw HTML's words did not show the page. */
 export const RENDER_MIN_SHARE_OF_STATIC_WORDS = 0.5;
@@ -50,12 +51,7 @@ export const RENDER_INCOMPLETE = 'RENDER_INCOMPLETE';
 
 /** Words in a page's markup, without script and style: the count the worker uses for the raw HTML. */
 export function rawWordCount(html: string): number {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return markupText(html)
     .split(' ')
     .filter((word) => word.length > 1).length;
 }

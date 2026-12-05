@@ -28,3 +28,16 @@ export const CONSENT_AND_DIALOG_SELECTORS = [
 export function decodeHtmlEntities(text: string): string {
   return cheerio.load(text, null, false).root().text();
 }
+
+/** Longest run of digits, dots and commas that page-text regexes see. Real numbers are far shorter. */
+const MAX_NUMBER_RUN = 30;
+
+/**
+ * Cut every run of digits, dots and commas to MAX_NUMBER_RUN characters.
+ * Number regexes in the statistics and density passes start at any digit, so
+ * an attacker's 200k-digit run made each of them quadratic (audit run-3). With
+ * short runs each start does bounded work. The cut regex itself is linear.
+ */
+export function capNumberRuns(text: string): string {
+  return text.replace(/[\d.,]{31,}/g, (run) => run.slice(0, MAX_NUMBER_RUN));
+}

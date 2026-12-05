@@ -28,6 +28,7 @@ import { createBrowserFetchGuard } from './browserFetchGuard';
 import { createRenderSlots } from './renderSlots';
 import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
 import { MAX_CONCURRENT_JOBS } from '../workers/analysis/config';
+import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 
 /**
  * tsx (npm run dev) compiles with esbuild's keepNames, which wraps named
@@ -482,8 +483,13 @@ async function renderInSlot(
       );
       // --- End scroll + DOM stabilization ---
 
-      const html = await page.content();
-      const visibleText = await readPageVisibleText(page);
+      // The rendered DOM gets the same bound as a fetched page (audit run-3):
+      // a script can build a DOM far larger than the 5 MiB static cap, and
+      // every text pass after this runs on the shared event loop.
+      const content = await page.content();
+      const tooLarge = content.length > PAGE_TEXT_MAX_BYTES;
+      const html = tooLarge ? '' : content;
+      const visibleText = tooLarge ? '' : await readPageVisibleText(page);
       const wordCount = extractWordCount(visibleText);
 
       // Close context with a timeout to avoid hanging on dead browsers
@@ -504,6 +510,8 @@ async function renderInSlot(
         visibleText,
         timedOut: false,
         status: gotoResponse?.status(),
+        // Not a throw: the catch below force-kills the shared browser.
+        ...(tooLarge ? { error: 'RENDERED_HTML_TOO_LARGE' } : {}),
       };
     } catch (err: any) {
       const msg = err?.message || '';
