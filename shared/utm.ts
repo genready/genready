@@ -1,4 +1,4 @@
-/** The campaign tags GenReady records. See docs/DISTRIBUTION-CHECKLIST.md "Attribution". */
+/** The campaign tags GenReady records. */
 export const UTM_KEYS = [
   'utm_source',
   'utm_medium',

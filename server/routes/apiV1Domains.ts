@@ -1,8 +1,6 @@
 /**
  * Site-scoped endpoints on the versioned API.
  *
- * Design: docs/superpowers/specs/2026-08-31-fix-plan-api-v1-design.md
- *
  * These live in their own module rather than in apiV1.ts because they are a
  * different resource with a different scope; apiV1.ts is already 1k lines of
  * report and webhook handling. They are mounted onto that router, so they

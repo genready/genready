@@ -3,9 +3,7 @@
 > Last updated: 2026-07-05 (pricing pivot, Phase 1)
 > Source of truth for numbers in this file: `shared/plans.ts` (limits, prices) and
 > `shared/reportSections.ts` (the paywall line). If this doc and the code disagree,
-> the code wins — fix this doc. Design rationale lives in
-> `docs/superpowers/specs/2026-07-03-pricing-pivot-design.md`; the implementation
-> plan is `docs/superpowers/plans/2026-07-03-pricing-pivot-phase1.md`.
+> the code wins — fix this doc.
 
 ## The Pivot
 

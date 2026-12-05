@@ -5,8 +5,6 @@
  * the print URL; this parses it back. Print code reads slots and never asks
  * which variant it is in, which is what keeps the GenReady and white-label
  * documents structurally identical.
- *
- * Spec: docs/superpowers/specs/2026-09-12-white-label-pdf-reports-design.md
  */
 import { createContext, useContext, type ReactNode } from 'react';
 import {

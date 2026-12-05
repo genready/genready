@@ -1,7 +1,6 @@
 /**
  * Markdown for agents: does the page send a markdown version to an AI agent?
  * `evaluateMarkdownResponse` is pure (one response in, a verdict out).
- * Spec: docs/superpowers/specs/2026-10-04-markdown-for-agents-design.md (5.1)
  */
 import {
   MD_ACCEPT_HEADER,

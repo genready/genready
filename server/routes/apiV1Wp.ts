@@ -1,7 +1,6 @@
 /**
- * WordPress plugin onboarding without an account (spec
- * docs/superpowers/specs/2026-10-16-wordpress-onboarding-v2-design.md, S11 to
- * S13). apiV1.ts mounts this router before apiKeyAuth: the routes read no API
+ * WordPress plugin onboarding without an account.
+ * apiV1.ts mounts this router before apiKeyAuth: the routes read no API
  * key and no OAuth token. Only GET /wp/scans/:scanId reads Authorization, and
  * there it holds a scan token. /api/v1/ is in CSRF_SKIP_PATHS.
  *

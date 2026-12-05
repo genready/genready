@@ -24,7 +24,7 @@ const config = require(path.resolve(process.cwd(), 'ecosystem.config.cjs'));
 
 const genready = config.apps.find((a: { name: string }) => a.name === 'genready');
 
-// Rollout steps from docs/superpowers/plans/2026-08-03-ssr-public-routes.md.
+// SSR rollout steps.
 // Advancing means moving to the next entry here and in ecosystem.config.cjs,
 // so what is live stays reviewable in a diff rather than ambient.
 const ROLLOUT_STEPS = [

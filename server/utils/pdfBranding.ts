@@ -4,8 +4,6 @@
  * Nothing else may read brandName / brandLogo / brandColor. Branding reaches
  * the rest of the system only as a ResolvedBranding, which is why the two
  * document variants cannot structurally drift.
- *
- * Spec: docs/superpowers/specs/2026-09-12-white-label-pdf-reports-design.md
  */
 import { hasFeature } from '@shared/plans';
 import {

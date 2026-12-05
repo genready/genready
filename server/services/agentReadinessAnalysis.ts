@@ -1,7 +1,6 @@
 /**
  * Agent Readiness Analysis — detects emerging agent-facing web standards.
  * Bonus-only category: detections add up to +4 to the total score, never subtract.
- * Spec: docs/superpowers/specs/2026-07-09-agent-readiness-design.md
  */
 import { loadHtml } from '../utils/htmlDepth';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';

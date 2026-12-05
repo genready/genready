@@ -1,6 +1,5 @@
 /**
  * Site-level check result types, stored in site_analyses.site_checks (JSONB).
- * Spec: docs/superpowers/specs/2026-07-19-site-health-report-design.md
  * Server computes these (server/services/siteChecks/); client renders them.
  */
 

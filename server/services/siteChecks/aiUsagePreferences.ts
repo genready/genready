@@ -3,7 +3,6 @@
  * the IETF Content-Usage rule) and lints them. Group edges follow robotsEval
  * (RFC 9309, as Google reads it), so a signal is credited to the crawlers the
  * scan credits it to. Pure: callers fetch the file.
- * Spec: docs/superpowers/specs/2026-10-04-content-signals-design.md
  */
 import { AI_BOTS } from '@shared/siteChecks';
 import {

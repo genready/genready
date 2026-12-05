@@ -2,7 +2,6 @@
  * Every user-facing string for the Markdown for agents check, in ASD-STE100.
  * Server messages, report rows, site fix text and the registry description
  * all read from here, so one review covers all of them.
- * Spec: docs/superpowers/specs/2026-10-04-markdown-for-agents-design.md (5.1, 5.2, 6.2)
  */
 import type { MarkdownForAgentsDetails, MarkdownReason, MarkdownWarning } from '../agentReadiness';
 import type { MarkdownCoverage } from '../siteChecks';
