@@ -83,3 +83,25 @@ describe('POST /api/events campaign tags', () => {
     expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({ path: '/' });
   });
 });
+
+// Security audit run-3: the anonymous beacon stored any data object up to the
+// 100 KB body limit for 12 months. Data above 2 KB is now dropped.
+describe('POST /api/events data size', () => {
+  it('drops a data object above 2 KB but keeps the event', async () => {
+    const res = await request(makeApp())
+      .post('/api/events')
+      .send({ event: 'page_view', data: { x: 'a'.repeat(95_000) } });
+
+    expect(res.status).toBe(202);
+    expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({});
+  });
+
+  it('keeps a normal data object', async () => {
+    const url = `https://example.com/${'p'.repeat(1500)}`;
+    await request(makeApp())
+      .post('/api/events')
+      .send({ event: 'scan_started', data: { url, domain: 'example.com' } });
+
+    expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({ url, domain: 'example.com' });
+  });
+});

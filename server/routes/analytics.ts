@@ -50,6 +50,14 @@ const eventsLimiter = rateLimit({
   },
 });
 
+// The beacon is anonymous and rows stay 12 months, so free-form data is kept
+// only up to 2 KB (security audit run-3). Real events send a URL or a path.
+const MAX_EVENT_DATA_BYTES = 2048;
+const capEventData = (data: unknown): unknown => {
+  if (typeof data !== 'object' || data === null) return data;
+  return Buffer.byteLength(JSON.stringify(data)) > MAX_EVENT_DATA_BYTES ? {} : data;
+};
+
 router.post(
   '/api/events',
   optionalAuthenticateToken as any,
@@ -69,7 +77,7 @@ router.post(
     if (helpCheck.kind === 'invalid') {
       return res.status(400).json({ message: 'Invalid event data' });
     }
-    const eventData = helpCheck.kind === 'valid' ? helpCheck.data : data;
+    const eventData = helpCheck.kind === 'valid' ? helpCheck.data : capEventData(data);
 
     const userAgent = req.headers['user-agent'];
     // The beacon sends the tags of the page address in the body. The query
