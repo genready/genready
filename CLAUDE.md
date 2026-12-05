@@ -40,7 +40,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 
 ## Server-side rendering
 
-Live since 2026-08-06. Every public route is rendered on the server so crawlers that do not execute JavaScript (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot) receive complete HTML. Design: `docs/superpowers/specs/2026-08-02-ssr-public-routes-design.md`.
+Live since 2026-08-06. Every public route is rendered on the server so crawlers that do not execute JavaScript (GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot) receive complete HTML. The design notes are internal. This section and `server/ssr/` are the reference.
 
 - **Controlled by `SSR_ROUTES` in `ecosystem.config.cjs`**, currently `'*'` (all routes). It is declared _after_ the dotenv spread, so the value in that file wins over `.env` and is what production runs. Deploy runs `pm2 startOrRestart ... --update-env`, so editing that line and pushing IS the rollout control. `server/tests/ecosystemConfig.test.ts` rejects any value that is not a documented rollout step or that names a route which does not exist.
 - **Which routes:** the table in `server/ssr/routes.ts`. Authenticated app routes are deliberately excluded and carry `X-Robots-Tag: noindex, nofollow` via `server/static.ts`. Never add an app route to the SSR table.

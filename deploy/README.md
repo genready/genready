@@ -3,16 +3,16 @@
 ## Architecture
 
 ```
-Internet → Caddy (auto-HTTPS) → PM2 cluster (2 instances) → Node.js :5000
+Internet → Caddy (auto-HTTPS) → PM2 (fork mode, 1 instance) → Node.js :5000
                                                               ↓
                                                          Neon Postgres
 ```
 
-## Server: <server-ip> (GenReady VPS)
+## Server (example: the GenReady VPS)
 
 - **OS:** Ubuntu 24.04, 7.6GB RAM, 75GB disk
 - **Node:** v22+ (v25.6.1 installed)
-- **Process manager:** PM2 (cluster mode, 2 instances)
+- **Process manager:** PM2 (fork mode, 1 instance; startup jobs are not cluster-safe)
 - **Reverse proxy:** Caddy (auto-HTTPS via Let's Encrypt)
 - **Database:** Neon Postgres (serverless)
 
@@ -50,12 +50,12 @@ bash deploy/deploy.sh
 
 Pushes to `main` automatically deploy. Set these GitHub repo secrets:
 
-| Secret | Value |
-|--------|-------|
-| `SERVER_HOST` | `<server-ip>` |
-| `SERVER_USER` | `petko` |
+| Secret           | Value                             |
+| ---------------- | --------------------------------- |
+| `SERVER_HOST`    | `<server-ip>`                     |
+| `SERVER_USER`    | `petko`                           |
 | `SERVER_SSH_KEY` | SSH private key with write access |
-| `SERVER_PORT` | `22` (optional) |
+| `SERVER_PORT`    | `22` (optional)                   |
 
 ## Commands
 
