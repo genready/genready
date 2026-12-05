@@ -24,7 +24,7 @@
  * boilerplate, so genuine error pages land well under that bar.
  */
 import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from './config';
-import { firstElementBody, stripBlocks } from './htmlStrip';
+import { firstElementBody, firstOpenTags, stripBlocks } from './htmlStrip';
 
 export interface ErrorDetectionResult {
   shouldFail: boolean;
@@ -420,7 +420,11 @@ export function detectPageErrors(
       pageHtml.includes('id="root"') ||
       pageHtml.includes('id="app"') ||
       pageHtml.includes('id="__next"');
-    const hasMinimalBody = /<body[^<>]*>[\s\S]{0,500}<\/body>/i.test(pageHtml);
+    // The body holds at most 500 characters. indexOf, not a regex: /<body[^>]*>[\s\S]{0,500}/
+    // cost ~1000 steps per '<body' and a hostile page repeats it (audit run-3).
+    const [body] = firstOpenTags(pageHtml, 'body', 1);
+    const bodyEnd = body ? pageHtml.toLowerCase().indexOf('</body>', body[1]) : -1;
+    const hasMinimalBody = body !== undefined && bodyEnd !== -1 && bodyEnd - body[1] <= 500;
     const hasScriptBundles =
       htmlLower.includes('bundle.js') ||
       htmlLower.includes('main.js') ||

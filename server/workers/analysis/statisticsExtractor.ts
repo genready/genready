@@ -281,7 +281,8 @@ export async function extractStatisticsFromHTML(
     let textBudget = MAX_TOTAL_TEXT;
     for (const elem of leafElements) {
       if (textBudget <= 0 || statisticsMap.size >= MAX_STATS) break;
-      const text = capNumberRuns($(elem).text().slice(0, MAX_ELEMENT_TEXT));
+      // Whitespace runs collapse too: each digit start rescanned a long \s* run.
+      const text = capNumberRuns($(elem).text().slice(0, MAX_ELEMENT_TEXT)).replace(/\s{2,}/g, ' ');
       textBudget -= text.length;
       if (!text || text.length < 10) continue;
 

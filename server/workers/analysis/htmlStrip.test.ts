@@ -22,6 +22,10 @@ const hostile = [
   '<body'.repeat(N / 4),
   '<noscript'.repeat(N / 4),
   '<b'.repeat(N / 2),
+  '<body>'.repeat(N),
+  '<noscript>'.repeat(N / 2),
+  '<a x="'.repeat(N / 3),
+  `<a x="${'<b'.repeat(N / 2)}`,
 ];
 
 const timed = (fn: () => unknown): number => {
@@ -76,6 +80,16 @@ describe('markupText', () => {
       .replace(/\s+/g, ' ')
       .trim();
     expect(markupText(html)).toBe(old);
+  });
+});
+
+describe('tags with quoted values', () => {
+  it("removes a tag whose quoted value holds '<' (Alpine, Vue, inline handlers)", () => {
+    expect(markupText('<div x-show="n < 5" onclick=\'a<b\'>Hello</div>')).toBe('Hello');
+  });
+
+  it("keeps a stray '<' in text, and the words after it", () => {
+    expect(markupText("<p>x < y's value</p><p>next</p>")).toBe("x < y's value next");
   });
 });
 

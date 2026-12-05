@@ -64,8 +64,13 @@ export function openTags(html: string, name: string): string[] {
   return html.match(new RegExp(`<${name}\\b[^<>]*>`, 'gi')) ?? [];
 }
 
-/** Tags become spaces. [^<>] stops at the next '<', so the scan is linear. */
-export const TAG = /<[^<>]+>/g;
+/**
+ * A tag, read with its quoted attribute values, so `<div x-show="n < 5">` is
+ * one tag. Outside quotes a tag cannot cross '<', and a quoted value cannot
+ * cross '>', so each scan stops at the next unquoted '<' or the next '>' and
+ * the total is linear. The old /<[^>]+>/ was quadratic on '<' with no '>'.
+ */
+export const TAG = /<(?:[^<>"']|"[^">]*"|'[^'>]*')+>/g;
 
 /** The words of a page's markup without script and style, one space apart. */
 export function markupText(html: string): string {
@@ -73,6 +78,25 @@ export function markupText(html: string): string {
     .replace(TAG, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Up to `max` places where `<tag ...>` opens: [start of the tag, index after its '>'].
+ * Real pages have a few of each; the cap keeps a page of openers linear.
+ */
+export function firstOpenTags(html: string, tag: string, max: number): Array<[number, number]> {
+  const lower = asciiLower(html);
+  const out: Array<[number, number]> = [];
+  let at = 0;
+  while (out.length < max) {
+    const start = lower.indexOf(`<${tag}`, at);
+    if (start === -1) break;
+    const gt = lower.indexOf('>', start);
+    if (gt === -1) break;
+    out.push([start, gt + 1]);
+    at = gt + 1;
+  }
+  return out;
 }
 
 /** The markup inside the first closed `<tag ...>...</tag>`, or null. Case-insensitive. */

@@ -13,6 +13,7 @@ import {
   SUBSTANTIAL_WORD_COUNT,
 } from './config';
 import type { HiddenRawText, VisibleTextGap } from './visibleTextGap';
+import { firstOpenTags } from './htmlStrip';
 
 export interface FrameworkDetection {
   hasSPAMarkers: boolean;
@@ -74,10 +75,11 @@ export function detectFramework(staticHtml: string): FrameworkDetection {
   const hasRemix = h.includes('__remix') || h.includes('data-remix-run');
   const hasWebpack = h.includes('__webpack_require__') || h.includes('webpackChunkName');
   const hasBundleOrChunk = /src=["'][^"']*(?:chunk|bundle)\.js["']/i.test(h);
-  const hasNoscript =
-    /<noscript[^<>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(
-      h,
-    );
+  // A <noscript> whose first 300 characters ask for JavaScript. Only the first
+  // 50 tags are read: a page of '<noscript' openers made the old regex slow (audit run-3).
+  const hasNoscript = firstOpenTags(h, 'noscript', 50).some(([, after]) =>
+    NOSCRIPT_ASKS_FOR_JS.test(h.slice(after, after + 330)),
+  );
   const hasSPAMarkers =
     hasNextJs ||
     hasReact ||
@@ -113,6 +115,8 @@ export function detectFramework(staticHtml: string): FrameworkDetection {
   return { hasSPAMarkers, detectedFramework };
 }
 
+const NOSCRIPT_ASKS_FOR_JS =
+  /^[\s\S]{0,300}?(?:enable javascript|javascript is required|javascript to run)/i;
 const SCRIPT_TAG = /<script\b[^<>]*>/gi;
 const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]+)/i;
 

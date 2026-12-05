@@ -470,6 +470,7 @@ function itemOwners($: cheerio.CheerioAPI, format: ItemFormat): ItemOwners {
   const { scope, prop } = ITEM_ATTRS[format];
   const props = new Map<any, any[]>();
   const ownerOfItem = new Map<any, any>();
+  if ($(scope).length === 0) return { props, ownerOfItem, budget: { props: 0 } };
   const stack: Array<[any, any]> = $.root()
     .children()
     .toArray()

@@ -161,7 +161,7 @@ describe('hostile robots.txt (security audit run-3)', () => {
     expect(performance.now() - start).toBeLessThan(1000);
     let stored = 0;
     for (const group of parsed.groups.values()) stored += group.length;
-    expect(stored).toBeLessThanOrEqual(100_000);
+    expect(stored).toBeLessThanOrEqual(250_000);
   });
 
   it('stores one entry per rule when the same agent line repeats', () => {

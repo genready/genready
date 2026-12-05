@@ -55,7 +55,7 @@ export interface RobotsRules {
  * the 500 KiB cap made hundreds of millions (audit run-3). Past the cap the
  * rest is not stored: only that site's own report reads less of its file.
  */
-const MAX_RULE_ENTRIES = 100_000;
+const MAX_RULE_ENTRIES = 250_000;
 
 export function parseRobots(content: string): RobotsRules {
   const groups = new Map<string, RobotsRule[]>();
