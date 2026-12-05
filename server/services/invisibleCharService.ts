@@ -22,7 +22,7 @@
  * gets accused of hiding a watermark.
  */
 
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../utils/htmlDepth';
 
 export type InvisibleCharCategory = 'suspicious' | 'contextual';
 
@@ -124,7 +124,7 @@ export function analyzeInvisibleChars(html: string): InvisibleCharAnalysis {
   // can be mistaken for a mid-document U+FEFF.
   const source = (html || '').replace(/^\uFEFF/, '');
 
-  const $ = cheerio.load(source);
+  const $ = loadHtml(source);
   // Script, style and template bodies are code, not prose. Odd characters in
   // there say nothing about who wrote the copy.
   $('script, style, noscript, template').remove();

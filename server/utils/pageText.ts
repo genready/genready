@@ -3,7 +3,7 @@
  * renderer's visible text and by the worker's main-text and visible-text checks,
  * so they agree on what counts as page chrome and on how text is decoded.
  */
-import * as cheerio from 'cheerio';
+import { loadHtml } from './htmlDepth';
 
 /**
  * Consent banners and dialogs: page chrome, not content. On a short page a
@@ -26,7 +26,7 @@ export const CONSENT_AND_DIALOG_SELECTORS = [
 
 /** Decodes every HTML entity in a run of text, named and numeric, the way a browser does. */
 export function decodeHtmlEntities(text: string): string {
-  return cheerio.load(text, null, false).root().text();
+  return loadHtml(text, null, false).root().text();
 }
 
 /** Longest run of digits, dots and commas that page-text regexes see. Real numbers are far shorter. */

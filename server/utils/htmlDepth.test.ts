@@ -1,0 +1,175 @@
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import * as cheerio from 'cheerio';
+import type { AnyNode } from 'domhandler';
+import { loadHtml, MAX_HTML_DEPTH, parseBounded } from './htmlDepth';
+
+// Security audit run-3 follow-up: the HTML parser behind cheerio.load and
+// JSDOM is quadratic in nesting depth (20,000 nested divs took 1.7 s, and a
+// 5 MB page allows about a million). Real pages nest fewer than 100 levels.
+const deep = (n: number, open = '<div>', close = '') => (open + close).repeat(n);
+const many = (n: number, part: (i: number) => string) =>
+  Array.from({ length: n }, (_, i) => part(i)).join('');
+
+/** Element depth of a parsed tree, html and body included (template content too). */
+function treeDepth(root: AnyNode): number {
+  let max = 0;
+  const stack: [AnyNode, number][] = [[root, 0]];
+  while (stack.length) {
+    const [node, depth] = stack.pop()!;
+    max = Math.max(max, depth);
+    if ('children' in node)
+      for (const child of node.children)
+        stack.push([child, child.type === 'tag' ? depth + 1 : depth]);
+  }
+  return max;
+}
+const timed = (fn: () => unknown) => {
+  const start = performance.now();
+  fn();
+  return performance.now() - start;
+};
+
+describe('parseBounded', () => {
+  it.each([
+    [
+      'a normal page',
+      '<html><head><title>t</title></head><body><main><p>a<p>b</main></body></html>',
+    ],
+    ['many closed siblings', deep(50_000, '<div>', '</div>')],
+    ['a long list with no closing tags', `<ul>${deep(5_000, '<li>x')}</ul>`],
+    ['an svg with many self-closed paths', `<svg>${deep(5_000, '<path d="M0"/>')}</svg>`],
+    ['tags inside a script', `<script>${deep(5_000, '<div>')}</script><p>x</p>`],
+    ['tags inside a comment', `<!--${deep(5_000, '<div>')}--><p>x</p>`],
+    // The parser closes the earlier one of these, so they do not nest.
+    ['XHTML anchors', many(1_500, (i) => `<a name="s${i}"/><p>text ${i}</p>`)],
+    ['unclosed anchors', many(1_500, (i) => `<a name="s${i}">x`)],
+    ['unclosed buttons', deep(1_500, '<button>')],
+    ['unclosed headings', deep(1_500, '<h2>')],
+    ['unclosed forms', deep(1_500, '<form>')],
+    ['exactly the limit (html and body count)', deep(MAX_HTML_DEPTH - 2)],
+  ])('reads %s to the end', (_name, html) => {
+    expect(parseBounded(html).cut).toBeNull();
+  });
+
+  it.each([
+    ['nested divs', deep(MAX_HTML_DEPTH)],
+    ['self-closed divs (the parser opens them)', deep(1_500, '<div/>')],
+    ['stray end tags the parser ignores', deep(1_500, '<div>', '</x>')],
+    ['table cells inside svg', `<svg>${deep(1_500, '<td>')}`],
+    ['void tags inside svg', `<svg>${deep(1_500, '<input>')}`],
+    ['self-closed sections in foreignObject', `<svg><foreignObject>${deep(1_500, '<section/>')}`],
+    ['self-closed sections in svg title', `<svg><title>${deep(1_500, '<section/>')}`],
+    ['formatting tags the parser reopens', `${many(1_500, (i) => `<div><i a=${i}></div>`)}x`],
+    ['nested list items', deep(1_500, '<ul><li>')],
+    ['nested tables', deep(1_500, '<table><tr><td>')],
+  ])('stops before the depth limit on %s', (_name, html) => {
+    const { document, cut } = parseBounded(html);
+    expect(cut).not.toBeNull(); // the reopened <i> tags hit the element cap first
+    expect(treeDepth(document)).toBeLessThanOrEqual(MAX_HTML_DEPTH);
+  });
+
+  it('stops when one formatting tag would reopen too many elements', () => {
+    // An <object> starts a new list of formatting elements, so the depth
+    // never passes the limit, but each <i> reopens all earlier ones.
+    const block = `<object>${many(900, (i) => `<div><i a=${i}></div>`)}x</object>`;
+    const html = block.repeat(250);
+    let cut: string | null = null;
+    // A tenth of the real cap keeps the test fast on slow CI runners. Without
+    // the cap this page takes minutes, or runs out of memory.
+    expect(timed(() => ({ cut } = parseBounded(html, { maxElements: 25_000 })))).toBeLessThan(
+      5_000,
+    );
+    expect(cut).toBe('work');
+  });
+
+  it('stops when the parser work gets too large', () => {
+    const html = deep(990, '<span>') + deep(1_200_000, '</x>');
+    let cut: string | null = null;
+    // A tenth of the real cap (0.85 s on the host, 6 s on a CI runner). Without
+    // the cap this page takes about 6 s on the host.
+    expect(timed(() => ({ cut } = parseBounded(html, { maxWork: 60_000_000 })))).toBeLessThan(
+      5_000,
+    );
+    expect(cut).toBe('work');
+  });
+
+  it('never builds a tree deeper than the limit on random tag soup', () => {
+    // Seeded so a failure repeats. Depth limit 60 keeps the real parse fast.
+    const tags = (
+      '<div>|</div>|<p>|</p>|<span>|<a>|</a>|<a href=1>|<b>|</b>|<b x=1>|<i y=2>|</i>|<font color=red>|' +
+      '<nobr>|</nobr>|<ul>|<li>|</li>|<dl>|<dd>|<table>|</table>|<tr>|<td>|</td>|<th>|<tbody>|<caption>|' +
+      '<colgroup>|<col>|<svg>|</svg>|<math>|<mi>|<mtext>|<foreignObject>|<title>|<desc>|<g>|<g/>|<div/>|' +
+      '<section/>|<button>|</button>|<form>|</form>|<h2>|</h2>|<select>|</select>|<option>|<template>|' +
+      '</template>|<object>|</object>|<marquee>|<ruby>|<rt>|<pre>|<br>|</br>|<img>|<input>|<body>|' +
+      '<frameset>|<iframe>x</iframe>|<noscript>|<annotation-xml encoding="text/html">|<mglyph>|<address>|x'
+    ).split('|');
+    let seed = 7;
+    const random = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const max = 60;
+    for (let run = 0; run < 400; run++) {
+      const vocab = Array.from(
+        { length: 1 + Math.floor(random() * 25) },
+        () => tags[Math.floor(random() * tags.length)],
+      );
+      const html = Array.from(
+        { length: 400 },
+        () => vocab[Math.floor(random() * vocab.length)],
+      ).join('');
+      const { document, cut } = parseBounded(html, { maxDepth: max });
+      expect(treeDepth(document), html).toBeLessThanOrEqual(max);
+      if (cut === null) expect(cheerio.load(document).html(), html).toBe(cheerio.load(html).html());
+      else
+        expect(
+          treeDepth(cheerio.load(cheerio.load(document).html()).root()[0]),
+          html,
+        ).toBeLessThanOrEqual(max + 2);
+    }
+  });
+});
+
+describe('loadHtml', () => {
+  it('parses a deeply nested page in bounded time, up to the cut', () => {
+    const html = `<p id="first">x</p>${deep(20_000)}<p id="last">y</p>`;
+    let $!: cheerio.CheerioAPI;
+    expect(timed(() => ($ = loadHtml(html)))).toBeLessThan(500);
+    expect($('#first').text()).toBe('x');
+    expect($('#last')).toHaveLength(0);
+  });
+
+  it('parses a normal page as cheerio.load does', () => {
+    const html = '<!doctype html><title>T</title><h1>Hi</h1><p>there<template><b>x</b></template>';
+    expect(loadHtml(html).html()).toBe(cheerio.load(html).html());
+    expect(loadHtml('<p>a</p><p>b</p>', null, false)('p')).toHaveLength(2);
+  });
+
+  it('loads a fragment of hostile markup in bounded time', () => {
+    const html = `${many(20_000, (i) => `<div><i a=${i}></div>`)}x`;
+    let $!: cheerio.CheerioAPI;
+    expect(timed(() => ($ = loadHtml(html, null, false)))).toBeLessThan(5_000); // before the fix: minutes, or out of memory
+    expect($.root().text()).toBe(''); // cut before the text
+    expect(loadHtml('  a &amp; b', null, false).root().text()).toBe('  a & b');
+  });
+});
+
+describe('scanned HTML parsing', () => {
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return ['tests', 'ssr'].includes(name) ? [] : files(path);
+      return path.endsWith('.ts') && !path.endsWith('.test.ts') ? [path] : [];
+    });
+
+  it('goes through loadHtml, not cheerio.load or new JSDOM', () => {
+    const offenders = files(join(__dirname, '..')).filter(
+      (path) =>
+        !path.endsWith('htmlDepth.ts') &&
+        (/cheerio\.load\(/.test(readFileSync(path, 'utf8')) ||
+          // JSDOM has no limits: the caller must check parseBounded first.
+          (/new JSDOM\(/.test(readFileSync(path, 'utf8')) &&
+            !/parseBounded\(/.test(readFileSync(path, 'utf8')))),
+    );
+    expect(offenders).toEqual([]);
+  });
+});

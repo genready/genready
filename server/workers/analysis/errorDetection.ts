@@ -25,6 +25,7 @@
  */
 import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from './config';
 import { firstElementBody, firstOpenTags, stripBlocks } from './htmlStrip';
+import { MAX_HTML_DEPTH, parseBounded } from '../../utils/htmlDepth';
 
 export interface ErrorDetectionResult {
   shouldFail: boolean;
@@ -54,6 +55,16 @@ const NOT_FOUND: ErrorDetectionResult = {
     'The URL may have changed or the page no longer exists',
     'Double-check the URL is correct and try again',
     'Try analyzing the main homepage instead',
+  ],
+};
+
+const TOO_DEEP: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: `This page nests its HTML elements more than ${MAX_HTML_DEPTH.toLocaleString('en-US')} levels deep, so we cannot analyze it.`,
+  errorDetails: [
+    'Real pages nest fewer than 100 levels. This depth usually comes from unclosed tags in a template',
+    'Browsers and AI crawlers can also slow down or give up on markup this deep',
+    'Close the open tags, then scan the page again',
   ],
 };
 
@@ -320,6 +331,10 @@ export function detectPageErrors(
   // ── 2. The redirect destination ───────────────────────────────────────────
   // Also server-stated: the site answered this URL by routing it to /404.
   if (redirectedToErrorPage(response)) return NOT_FOUND;
+
+  // The HTML parser costs about depth x tags, so every parse of such a page
+  // stopped at the cut. A clear reason beats a report built on part of it.
+  if (parseBounded(pageHtml).cut === 'depth') return TOO_DEEP;
 
   // ── 3. HTML heuristics, for soft errors ───────────────────────────────────
   const htmlLower = stripBlocks(stripBlocks(pageHtml, 'script'), 'style').toLowerCase();

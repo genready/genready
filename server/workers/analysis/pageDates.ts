@@ -7,6 +7,7 @@
  * it changed: JSON-LD dateModified, or the article:modified_time meta tag.
  */
 import * as cheerio from 'cheerio';
+import { loadHtml } from '../../utils/htmlDepth';
 
 export interface PageDates {
   published: string | null;
@@ -60,7 +61,7 @@ function firstMeta($: cheerio.CheerioAPI, selectors: string[]): string | null {
 
 export function findPageDates(html: string): PageDates {
   if (!html) return { published: null, modified: null };
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const nodes = jsonLdNodes($);
   const fromLd = (key: string) => {
     const v = nodes.map((n) => n[key]).find(isDate);

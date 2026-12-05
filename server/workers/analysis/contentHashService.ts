@@ -105,6 +105,9 @@ const CLONE_EXCLUDED_COLUMNS = new Set([
   'sessionId',
   'currentStage',
   'errorMessage',
+  // Per-owner state: the source row may belong to another tenant (audit run-3).
+  'domainId',
+  'aiPromptPositions',
 ]);
 
 // Build the SET clause dynamically from the Drizzle schema so new columns

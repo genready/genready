@@ -23,6 +23,16 @@ describe('cloneCachedResult', () => {
     expect(params).toEqual(['target-id', 'source-id']);
   });
 
+  // Audit run-3 (low): the source row may belong to another tenant. Its
+  // domain_id named that tenant's client in the cloner's PDF.
+  it("keeps the target row's own domain and prompt positions", async () => {
+    execute.mockResolvedValue({ rowCount: 1 });
+    await cloneCachedResult('source-id', 'target-id');
+    const { sql: text } = dialect.sqlToQuery(execute.mock.calls[0][0]);
+    expect(text).not.toContain('domain_id');
+    expect(text).not.toContain('ai_prompt_positions');
+  });
+
   it('reports a clone that happened', async () => {
     execute.mockResolvedValue({ rowCount: 1 });
     expect(await cloneCachedResult('source-id', 'target-id')).toBe(true);

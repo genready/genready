@@ -26,4 +26,14 @@ describe('finishLogout', () => {
 
     expect(queryClient.getQueryData(['/api/my-reports'])).toBeUndefined();
   });
+
+  // Security audit run-3 (low): Swagger UI on /api/docs kept an API key typed
+  // there in localStorage['authorized'], so the next user of the browser had it.
+  it('removes an API key the docs page saved', () => {
+    localStorage.setItem('authorized', '{"BearerApiKey":{"value":"gr_live_x"}}');
+
+    finishLogout(new QueryClient(), vi.fn());
+
+    expect(localStorage.getItem('authorized')).toBeNull();
+  });
 });

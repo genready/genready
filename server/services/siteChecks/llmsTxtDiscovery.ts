@@ -108,7 +108,7 @@ function fromLinkHeader(header: string, baseUrl: string): LlmsTxtDiscoveryResult
   let markdownAlternateUrl: string | null = null;
 
   for (const entry of splitLinkHeader(header)) {
-    const target = /<([^>]*)>/.exec(entry);
+    const target = /<([^<>]*)>/.exec(entry); // [^<>]: linear on '<<<<'
     if (!target) continue;
 
     const params = entry.slice(entry.indexOf('>') + 1);

@@ -27,3 +27,19 @@ describe('clientErrorPath', () => {
     expect(clientErrorPath('')).toBe('/');
   });
 });
+
+// Security audit run-3 batch 2: the report comes in before login with up to
+// 100 KB, and the email pattern restarted at every character (8 s).
+describe('scrubClientErrorText cost', () => {
+  it.each(['a', '1.', 'a@'])('is linear on %j repeated', (seed) => {
+    const start = performance.now();
+    scrubClientErrorText(seed.repeat(100_000 / seed.length));
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
+  it('still takes out an address inside other text', () => {
+    expect(scrubClientErrorText('failed for jane.doe@example.com, retry')).toBe(
+      'failed for [email], retry',
+    );
+  });
+});

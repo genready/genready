@@ -11,6 +11,7 @@
  * must never pass because we could not look.
  */
 import * as cheerio from 'cheerio';
+import { loadHtml } from '../../utils/htmlDepth';
 import type { Assertion } from '@shared/findings/contract';
 import { isAllowed, parseRobots } from '../siteChecks/robotsEval';
 import { evaluateConformance, parseLlmsTxt } from '../siteChecks/llmsTxtParser';
@@ -216,7 +217,7 @@ export function evaluateAssertion(
     return outcome(assertion.check, false, `${assertion.url} answered ${page.status}.`);
   }
 
-  const $ = cheerio.load(page.html);
+  const $ = loadHtml(page.html);
 
   switch (assertion.check) {
     case 'h1_count': {

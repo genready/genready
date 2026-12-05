@@ -52,7 +52,9 @@ export function computeContentHash(html: string): string {
     .replace(/>\s*\$[\d,.]+\s*</g, '>$0<')
     .replace(/>\s*[\d,.]+%\s*</g, '>0%<')
     // Normalize data attributes with numeric or timestamp values
-    .replace(/data-[\w-]+="[\d.,:T\-Z+]+"/gi, 'data-x="0"')
+    // Start only at a name's start: from every 'data-' inside 'data-a-data-a-...'
+    // the name ran to the end of the page (audit run-3 batch 2: 98 s on 1 MB).
+    .replace(/(?<![\w-])data-[\w-]+="[\d.,:T\-Z+]+"/gi, 'data-x="0"')
     // Collapse whitespace so minor formatting differences don't affect the hash
     .replace(/\s+/g, ' ')
     .trim();

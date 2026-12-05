@@ -58,6 +58,7 @@ import { validateApiKey } from '../services/apiKeyService';
 import { storage } from '../storage';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { db } from '../db';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
 const mockedValidateApiKey = vi.mocked(validateApiKey);
 const mockedGetUser = vi.mocked(storage.getUser);
@@ -172,6 +173,27 @@ describe('apiKeyAuth middleware', () => {
     expect(next).toHaveBeenCalled();
     expect(req.user).toEqual(mockUser);
     expect(req.apiKey).toEqual(mockKey);
+  });
+
+  // Security audit run-3 (low): ip_blocks is shared with the admin's
+  // site-wide ban. One failed key wrote is_blocked = false over a permanent
+  // ban, and a later valid key cleared any row for the IP.
+  it('never lowers a block another control set', async () => {
+    const sqlOf = (call: unknown[]) => new PgDialect().sqlToQuery(call[0] as any).sql;
+    mockedValidateApiKey.mockResolvedValue(null as any);
+    await apiKeyAuth(createMockReq({ authorization: 'Bearer gr_live_bad' }), createMockRes(), next);
+    const upsert = sqlOf(vi.mocked(db.execute).mock.calls.at(-1)!);
+    expect(upsert).toContain('is_blocked = ip_blocks.is_blocked OR');
+    expect(upsert).toMatch(
+      /blocked_until = CASE WHEN ip_blocks\.is_blocked AND ip_blocks\.blocked_until IS NULL THEN NULL/,
+    );
+
+    mockedValidateApiKey.mockResolvedValue({ id: 'key1', userId: 1, scopes: [] } as any);
+    mockedGetUser.mockResolvedValue({ id: 1 } as any);
+    await apiKeyAuth(createMockReq({ authorization: 'Bearer gr_live_ok' }), createMockRes(), next);
+    const clear = sqlOf(vi.mocked(db.execute).mock.calls.at(-1)!);
+    expect(clear).toContain('UPDATE ip_blocks');
+    expect(clear).toContain("(is_blocked = false OR blocked_reason = 'API key brute force')");
   });
 
   it('passes the bound domain of an OAuth token through to the request', async () => {

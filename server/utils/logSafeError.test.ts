@@ -34,3 +34,13 @@ describe('errorKind', () => {
     expect(errorKind('owner@example.com')).toBe('string');
   });
 });
+
+// Security audit run-3 batch 2: database errors can repeat user input, and
+// the email pattern restarted at every character (7.7 s on 100 KB).
+describe('scrubEmails cost', () => {
+  it.each(['a', 'a.', 'a@'])('is linear on %j repeated', (seed) => {
+    const start = performance.now();
+    scrubEmails(seed.repeat(100_000 / seed.length));
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});

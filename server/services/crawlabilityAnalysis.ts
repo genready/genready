@@ -3,6 +3,7 @@ import { extractableContentDeduction } from '@shared/extractableContent';
 import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
 import { crawlabilitySummary } from '@shared/scoreBands';
 import * as cheerio from 'cheerio';
+import { loadHtml } from '../utils/htmlDepth';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
@@ -179,7 +180,7 @@ export async function analyzeCrawlability(
     const httpsAnalysis = checkHttps(url);
 
     // Compute HTML-based signals synchronously (cheerio is already loaded)
-    const $ = cheerio.load(htmlContent);
+    const $ = loadHtml(htmlContent);
     const aiDirectives = analyzeAiDirectives($, extraData?.responseHeaders);
     const htmlSizeAnalysis = analyzeHtmlSize(htmlContent, $);
     const paywallDetection = detectPaywall($);

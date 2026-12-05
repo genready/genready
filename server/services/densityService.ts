@@ -1,6 +1,7 @@
 import nlp from 'compromise';
 import { pickQuickWinExamples, type QuickWinExamples } from './quickWinExamples';
 import { capNumberRuns } from '../utils/pageText';
+import { MAX_NLP_TEXT, nlpChunks } from '../utils/nlpText';
 
 export interface SentenceDensityItem {
   text: string;
@@ -925,7 +926,9 @@ function createEmptyDensityAnalysis(): DensityAnalysis {
 export function analyzeDensity(rawText: string): DensityAnalysis {
   const empty: DensityAnalysis = createEmptyDensityAnalysis();
   // Long digit runs made the unanchored number regexes quadratic (audit run-3).
-  const text = rawText && capNumberRuns(rawText);
+  // Bounded like every NLP pass (audit run-3 batch 2), so the counts below
+  // come from the same text the NLP library reads.
+  const text = rawText && capNumberRuns(rawText.slice(0, MAX_NLP_TEXT));
 
   if (!text || text.trim().length === 0) return empty;
 
@@ -933,24 +936,42 @@ export function analyzeDensity(rawText: string): DensityAnalysis {
   const totalTokens = tokens.length;
   if (totalTokens === 0) return empty;
 
-  const doc = nlp(text);
-
   // --- Sophisticated Entity Extraction ---
-
   // 1. Named entities (topics: people, places, orgs, brands)
-  const topicView = (doc as any).topics?.();
-  const topics: string[] = topicView?.out?.('array') || [];
+  // 2. Noun chunks
+  // 3. Numbers and dates
+  // Plus the claim density of each sentence. Nouns and topics never cross a
+  // sentence, so each chunk's lists split by sentence are each sentence's own.
+  const topics: string[] = [];
+  const allNouns: string[] = [];
+  const numbers: string[] = [];
+  const dates: string[] = [];
+  const sentenceData: SentenceDensityItem[] = [];
+  for (const doc of nlpChunks(text)) {
+    const topicView = (doc as any).topics?.();
+    const nounView = doc.nouns();
+    topics.push(...(topicView?.out?.('array') || []));
+    allNouns.push(...(nounView.out('array') || []));
+    numbers.push(...(doc.numbers().out('array') || []));
+    dates.push(...((doc as any).dates?.()?.out?.('array') || []));
+    const nounsBySentence = groupBySentence(nounView);
+    const topicsBySentence = groupBySentence(topicView);
+    doc.sentences().forEach((sent: any) => {
+      const n: number = sent.ptrs[0][0];
+      const analyzed = analyzeSingleSentence(
+        sent,
+        nounsBySentence.get(n) ?? [],
+        topicsBySentence.get(n) ?? [],
+      );
+      if (analyzed) sentenceData.push(analyzed);
+    });
+  }
   const topicCount = topics.length;
-
-  // 2. Noun chunks - filter out pronouns and generic nouns
-  const nounView = doc.nouns();
-  const allNouns: string[] = nounView.out('array') || [];
+  // Filter out pronouns and generic nouns
   const filteredNouns = allNouns.filter(isSpecificNoun);
   const nounChunkCount = filteredNouns.length;
 
-  // 3. Numbers, dates, percentages, currencies
-  const numbers: string[] = doc.numbers().out('array') || [];
-  const dates: string[] = (doc as any).dates?.()?.out?.('array') || [];
+  // Percentages and currencies
   const percentages = text.match(/\d+(\.\d+)?%/g) || [];
   const currencies = text.match(/[$€£¥]\d[\d,.]+|\d[\d,.]+\s*(USD|EUR|GBP|dollars|euros)/gi) || [];
 
@@ -1010,21 +1031,7 @@ export function analyzeDensity(rawText: string): DensityAnalysis {
     [30, 1],
   ]);
 
-  // Compute claim density from sentences (needed for scoring)
-  const sentenceData: SentenceDensityItem[] = [];
-  // Nouns and topics never cross a sentence, so the page's lists split by
-  // sentence are each sentence's own.
-  const nounsBySentence = groupBySentence(nounView);
-  const topicsBySentence = groupBySentence(topicView);
-  doc.sentences().forEach((sent: any) => {
-    const n: number = sent.ptrs[0][0];
-    const analyzed = analyzeSingleSentence(
-      sent,
-      nounsBySentence.get(n) ?? [],
-      topicsBySentence.get(n) ?? [],
-    );
-    if (analyzed) sentenceData.push(analyzed);
-  });
+  // Claim density from the sentences (needed for scoring)
   const claimDensity = computeClaimDensity(sentenceData);
 
   return {
@@ -1032,7 +1039,9 @@ export function analyzeDensity(rawText: string): DensityAnalysis {
     entityScore: Math.round(Math.max(1, Math.min(10, entityScore)) * 100) / 100,
     fluffPercentage: Math.round(fluffPercentage * 100) / 100,
     fluffScore: Math.round(Math.max(1, Math.min(10, fluffScore)) * 100) / 100,
-    totalTokens,
+    // The page's word count: callers divide full-page counts (links, table
+    // words) by it. The ratios above use the words the NLP read.
+    totalTokens: rawText.length > MAX_NLP_TEXT ? (rawText.match(/\S+/g)?.length ?? 0) : totalTokens,
     entityCount,
     topicCount,
     nounChunkCount,

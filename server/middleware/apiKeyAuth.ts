@@ -59,15 +59,19 @@ function recordFailure(ip: string): void {
 
   // Persist to DB (fire-and-forget)
   const blockedUntilDate = blocked ? new Date(now + BLOCK_DURATION_MS) : null;
+  // ip_blocks also holds the admin's site-wide bans: never lower a block
+  // another control set, and keep a permanent (NULL until) ban permanent.
   db.execute(
     sql`
     INSERT INTO ip_blocks (ip_address, violation_count, is_blocked, blocked_until, blocked_reason, last_violation_at, first_violation_at)
     VALUES (${ip}, ${count}, ${blocked}, ${blockedUntilDate}, ${blocked ? 'API key brute force' : null}, NOW(), NOW())
     ON CONFLICT (ip_address) DO UPDATE SET
       violation_count = ip_blocks.violation_count + 1,
-      is_blocked = ${blocked},
-      blocked_until = COALESCE(${blockedUntilDate}, ip_blocks.blocked_until),
-      blocked_reason = COALESCE(${blocked ? 'API key brute force' : null}, ip_blocks.blocked_reason),
+      is_blocked = ip_blocks.is_blocked OR ${blocked},
+      blocked_until = CASE WHEN ip_blocks.is_blocked AND ip_blocks.blocked_until IS NULL THEN NULL
+        ELSE GREATEST(${blockedUntilDate}::timestamptz, ip_blocks.blocked_until) END,
+      blocked_reason = CASE WHEN ip_blocks.is_blocked THEN ip_blocks.blocked_reason
+        ELSE COALESCE(${blocked ? 'API key brute force' : null}, ip_blocks.blocked_reason) END,
       blocked_at = ${blocked ? sql`NOW()` : sql`ip_blocks.blocked_at`},
       last_violation_at = NOW(),
       updated_at = NOW()
@@ -123,11 +127,12 @@ function clearFailures(ip: string): void {
   if (!failedAttempts.has(ip)) return;
   failedAttempts.delete(ip);
 
-  // Clear in DB (fire-and-forget)
-  db.update(ipBlocks)
-    .set({ violationCount: 0, isBlocked: false, blockedUntil: null, updatedAt: new Date() })
-    .where(eq(ipBlocks.ipAddress, ip))
-    .catch(() => {});
+  // Clear in DB (fire-and-forget). ip_blocks also holds the admin's
+  // site-wide bans: clear only this lockout's own block (audit run-3).
+  db.execute(
+    sql`UPDATE ip_blocks SET violation_count = 0, is_blocked = false, blocked_until = NULL, updated_at = NOW()
+      WHERE ip_address = ${ip} AND (is_blocked = false OR blocked_reason = 'API key brute force')`,
+  ).catch(() => {});
 }
 
 // ── Express types ───────────────────────────────────────────────────────────

@@ -22,6 +22,10 @@ const hostile = [
   `<meta${' name="robots"'.repeat(N / 14)}`,
   '<meta '.repeat(N / 6),
   `<meta${' name="genready-site-verification"'.repeat(N / 36)}`,
+  // Batch 2: attribute names that never end ('data-a-data-a-...').
+  'data-a-'.repeat(N / 7),
+  ' data-session-'.repeat(N / 14),
+  `<p data-${'a'.repeat(N)}`,
 ];
 
 const timed = async (fn: () => unknown): Promise<number> => {

@@ -382,3 +382,14 @@ describe('the options argument is optional', () => {
     expect(r.errorDetails).toEqual([]);
   });
 });
+
+// Security audit run-3 follow-up: the HTML parser is quadratic in nesting
+// depth, so a page nested deeper than 1,000 levels fails with a clear reason.
+describe('deeply nested pages', () => {
+  it('fails a page nested deeper than 1,000 levels', () => {
+    const html = `<html><body>${'<div>'.repeat(1_001)}<p>${'word '.repeat(400)}</p></body></html>`;
+    const result = detectPageErrors(200, html, 400, 2_000);
+    expect(result.shouldFail).toBe(true);
+    expect(result.errorMessage).toMatch(/1,000 levels/);
+  });
+});

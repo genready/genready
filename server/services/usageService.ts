@@ -371,10 +371,19 @@ export async function canStartSiteAnalysis(
  * hostname, not domain id: archiving and re-adding a site makes a new domain
  * row. A run that failed before it scanned a page does not count.
  */
+/**
+ * Runs of every domain row this user has for the domain's hostname. Archiving
+ * then re-adding a site makes a new domain id, so a lookup by id alone starts
+ * the limits again from zero.
+ */
+function sameSiteRuns(userId: string, domainId: string): SQL {
+  return sql`${siteAnalyses.domainId} in (select id from domains where user_id = ${userId}
+      and hostname = (select hostname from domains where id = ${domainId}))`;
+}
+
 export function weeklySiteRunConditions(userId: string, domainId: string): SQL {
   return and(
-    sql`${siteAnalyses.domainId} in (select id from domains where user_id = ${userId}
-      and hostname = (select hostname from domains where id = ${domainId}))`,
+    sameSiteRuns(userId, domainId),
     eq(siteAnalyses.kind, 'full'),
     not(and(eq(siteAnalyses.status, 'failed'), eq(siteAnalyses.completedPages, 0))!),
   ) as SQL;
@@ -401,7 +410,7 @@ export async function canStartRescan(
     .from(siteAnalyses)
     .where(
       and(
-        eq(siteAnalyses.domainId, input.domainId),
+        sameSiteRuns(input.userId, input.domainId),
         inArray(siteAnalyses.status, ACTIVE_RUN_STATUSES),
       ),
     )
@@ -415,7 +424,7 @@ export async function canStartRescan(
     .from(siteAnalyses)
     .where(
       and(
-        eq(siteAnalyses.domainId, input.domainId),
+        sameSiteRuns(input.userId, input.domainId),
         eq(siteAnalyses.kind, 'rescan'),
         gte(siteAnalyses.createdAt, startOfDay),
       ),

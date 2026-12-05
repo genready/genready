@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../utils/htmlDepth';
 import robotsParser from 'robots-parser';
 import { fetchPageText } from './siteAnalysis/fetchPageText';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
@@ -148,7 +148,7 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     if (depth >= maxDepth) return [];
     if (hasNofollowMetaRobots(html)) return [];
 
-    const $ = cheerio.load(html);
+    const $ = loadHtml(html);
     const nextItems: QueueItem[] = [];
     $('a[href]').each((_, el) => {
       if (hasNofollowRel($(el).attr('rel'))) return;

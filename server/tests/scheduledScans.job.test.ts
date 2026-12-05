@@ -13,6 +13,7 @@ const {
   mockRunAnalysisJobAndWait,
   mockSendEmail,
   mockComputeNextRunAt,
+  mockSlotIds,
 } = vi.hoisted(() => {
   const mockQuery = vi.fn();
   const mockRelease = vi.fn();
@@ -32,6 +33,8 @@ const {
     mockRunAnalysisJobAndWait: vi.fn(),
     mockSendEmail: vi.fn(),
     mockComputeNextRunAt: vi.fn().mockReturnValue(new Date('2026-07-06T00:00:00Z')),
+    // Ids of the user's schedules inside the plan's slot count, oldest first.
+    mockSlotIds: vi.fn(() => ['scan-uuid-1']),
   };
 });
 
@@ -39,7 +42,21 @@ const {
 
 vi.mock('../db', () => ({
   pool: { connect: mockPoolConnect },
-  db: { update: mockDbUpdate },
+  db: {
+    update: mockDbUpdate,
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          orderBy: () => ({
+            limit: async (n: number) =>
+              mockSlotIds()
+                .slice(0, n)
+                .map((id: string) => ({ id })),
+          }),
+        }),
+      }),
+    }),
+  },
 }));
 
 vi.mock('../storage', () => ({
@@ -122,6 +139,7 @@ describe('processScheduledScans', () => {
     mockGetAnalysisReport.mockResolvedValue({ finalScores: { overall: 82 } });
     mockSendEmail.mockResolvedValue(undefined);
     mockComputeNextRunAt.mockReturnValue(new Date('2026-07-06T00:00:00Z'));
+    mockSlotIds.mockReturnValue(['scan-uuid-1']);
   });
 
   // The plan was checked only when the schedule was created, so a customer
@@ -135,6 +153,20 @@ describe('processScheduledScans', () => {
 
     expect(mockCreateAnalysisReport).not.toHaveBeenCalled();
     expect(mockRunAnalysisJobAndWait).not.toHaveBeenCalled();
+  });
+
+  // Security audit run-3 (low): a downgrade kept every schedule running, so
+  // a Pro account (10 slots) that had Agency schedules ran all of them.
+  it('skips a schedule beyond the plan slot count, oldest schedules first', async () => {
+    mockSlotIds.mockReturnValue([
+      ...Array.from({ length: 10 }, (_, i) => `older-${i}`),
+      'scan-uuid-1',
+    ]);
+    setupRunWithRow();
+
+    await processScheduledScans();
+
+    expect(mockCreateAnalysisReport).not.toHaveBeenCalled();
   });
 
   it('skips a scan whose user no longer exists', async () => {

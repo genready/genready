@@ -7,6 +7,7 @@ import { scheduledScans } from '@shared/schemas/scheduledScans';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, eq, desc, sql } from 'drizzle-orm';
 import { validateURL } from '../utils/urlSecurity';
+import { withKeyLock } from '../utils/keyedLock';
 import {
   computeInitialNextRunAt,
   computeNextRunAt,
@@ -80,35 +81,43 @@ router.post(
       });
     }
 
-    // Check slot limit (null = unlimited)
-    if (limits.scheduledScans !== null) {
-      const [{ count }] = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(scheduledScans)
-        .where(eq(scheduledScans.userId, userId));
+    // Count and insert under one lock per user, or parallel creates all read
+    // the same count and pass the slot limit (audit run-3). One process (PM2
+    // fork) runs the server, so an in-process lock is enough.
+    const created = await withKeyLock(`scheduled-scans:${userId}`, async () => {
+      // Check slot limit (null = unlimited)
+      if (limits.scheduledScans !== null) {
+        const [{ count }] = await db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(scheduledScans)
+          .where(eq(scheduledScans.userId, userId));
 
-      if (count >= limits.scheduledScans) {
-        return res.status(402).json({
-          error: 'scheduled_scan_limit_reached',
-          used: count,
-          limit: limits.scheduledScans,
-          plan,
-        });
+        if (count >= limits.scheduledScans) {
+          res.status(402).json({
+            error: 'scheduled_scan_limit_reached',
+            used: count,
+            limit: limits.scheduledScans,
+            plan,
+          });
+          return null;
+        }
       }
-    }
 
-    const nextRunAt = computeInitialNextRunAt(cadence as Cadence);
+      const nextRunAt = computeInitialNextRunAt(cadence as Cadence);
 
-    const [created] = await db
-      .insert(scheduledScans)
-      .values({
-        userId,
-        url: urlValidation.sanitizedUrl ?? url,
-        cadence,
-        emailNotify,
-        nextRunAt,
-      })
-      .returning();
+      const [created] = await db
+        .insert(scheduledScans)
+        .values({
+          userId,
+          url: urlValidation.sanitizedUrl ?? url,
+          cadence,
+          emailNotify,
+          nextRunAt,
+        })
+        .returning();
+      return created;
+    });
+    if (!created) return;
 
     return res.status(201).json({ scheduledScan: created });
   },

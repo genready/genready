@@ -1,5 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
-import * as cheerio from 'cheerio';
+import { loadHtml, parseBounded } from '../../utils/htmlDepth';
 import TurndownService from 'turndown';
 import { JSDOM } from 'jsdom';
 import { Readability } from '@mozilla/readability';
@@ -34,7 +34,7 @@ sharedTurndownService.addRule('images', {
  * Returns a CheerioAPI instance for downstream reuse (avoids re-parsing).
  */
 export function sanitizeRawHtmlForExtractionAsCheerio(html: string): CheerioAPI {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   // Remove script and style elements (they never contain quotes/stats)
   $('script, style, noscript, iframe, svg, canvas').remove();
@@ -65,7 +65,7 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
   }
 
   try {
-    const $ = cheerio.load(html);
+    const $ = loadHtml(html);
 
     // Just ensure any remaining non-content elements are removed
     // These should be rare since Readability is thorough
@@ -182,8 +182,7 @@ export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<str
   if (typeof input === 'string' && input.trim().length === 0) return '';
 
   try {
-    const $: CheerioAPI =
-      typeof input === 'string' ? cheerio.load(input, { xmlMode: false }) : input;
+    const $: CheerioAPI = typeof input === 'string' ? loadHtml(input, { xmlMode: false }) : input;
 
     // Remove style and link elements first (most efficient)
     $('style, link[rel="stylesheet"]').remove();
@@ -321,6 +320,8 @@ export async function extractReadableContent(
   );
 
   try {
+    // JSDOM has no limits: a page the bounded parser cuts gets the tag strip.
+    if (parseBounded(html).cut) throw new Error('page too deep or too large for Readability');
     const dom = new JSDOM(html, { url });
     const document = dom.window.document;
 
@@ -417,7 +418,7 @@ export async function extractReadableContent(
  * Uses cheerio for lightweight HTML parsing
  */
 export function extractBasicContent(html: string): string {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   // Remove scripts, styles, and other non-content elements
   $('script, style, noscript, nav, header, footer, aside').remove();

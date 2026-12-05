@@ -1,5 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../../utils/htmlDepth';
 import { workerLogger } from '../../utils/logger';
 import { capNumberRuns } from '../../utils/pageText';
 
@@ -262,7 +262,7 @@ export async function extractStatisticsFromHTML(
   const statisticsMap = new Map<string, { statistic: string; context: string; type: string }>();
 
   try {
-    const $: CheerioAPI = typeof input === 'string' ? cheerio.load(input) : input;
+    const $: CheerioAPI = typeof input === 'string' ? loadHtml(input) : input;
 
     // Get only leaf-level block elements to avoid duplicates from nested elements
     const leafElements = $('p, li, td, th, caption, figcaption, h1, h2, h3, h4, h5, h6, dt, dd')

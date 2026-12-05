@@ -18,6 +18,9 @@ const STATIC_ASSET_PREFIXES = [
 ];
 
 const isStaticAssetPath = (path: string): boolean => {
+  // An /api/ route is never a static file, whatever it ends in (audit run-3:
+  // /api/v1/reports.json skipped the IP-block check).
+  if (path.toLowerCase().startsWith('/api/')) return false;
   if (STATIC_ASSET_EXTENSIONS.test(path)) return true;
   return STATIC_ASSET_PREFIXES.some((prefix) => path.startsWith(prefix));
 };

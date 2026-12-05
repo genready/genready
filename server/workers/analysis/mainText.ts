@@ -6,7 +6,7 @@
  * yardstick it is measured against, and what the content score falls back to
  * when the extractor keeps too little (see shared/extractableContent.ts).
  */
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../../utils/htmlDepth';
 import { CONSENT_AND_DIALOG_SELECTORS, decodeHtmlEntities } from '../../utils/pageText';
 import { TAG } from './htmlStrip';
 
@@ -48,7 +48,7 @@ const textOf = (html: string) =>
   decodeHtmlEntities(html.replace(TAG, ' ')).replace(/\s+/g, ' ').trim();
 
 export function extractMainText(html: string): MainText {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   $(CHROME_SELECTOR).remove();
   // Headers and footers are chrome, except an article's own: its title, byline and notes.
   $('header, footer')
