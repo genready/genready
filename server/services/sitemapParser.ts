@@ -35,8 +35,29 @@ const VALID_CHANGEFREQ: ReadonlySet<ChangeFreq> = new Set<ChangeFreq>([
   'never',
 ]);
 
-export function extractSitemapUrls(xml: string): SitemapParseResult {
+/**
+ * Most of one sitemap that is parsed: about 20,000 short entries. A full
+ * 50 MiB file blocked the shared event loop for seconds (security audit run-3).
+ */
+export const SITEMAP_PARSE_MAX_CHARS = 2 * 1024 * 1024;
+
+/**
+ * The start of a sitemap, cut after the last whole entry that fits and closed
+ * again, so the parser still reads it as a sitemap.
+ * shortcut: entries past the cut are not read; lift it when sitemap parsing moves to a worker thread.
+ */
+export function boundedSitemapXml(xml: string, maxChars = SITEMAP_PARSE_MAX_CHARS): string {
+  if (xml.length <= maxChars) return xml;
+  const [entryEnd, rootEnd] = isSitemapIndex(xml.slice(0, 64 * 1024))
+    ? ['</sitemap>', '</sitemapindex>']
+    : ['</url>', '</urlset>'];
+  const cut = xml.lastIndexOf(entryEnd, maxChars - entryEnd.length);
+  return cut < 0 ? xml.slice(0, maxChars) : xml.slice(0, cut + entryEnd.length) + rootEnd;
+}
+
+export function extractSitemapUrls(fullXml: string): SitemapParseResult {
   try {
+    const xml = boundedSitemapXml(fullXml);
     const parsed = parser.parse(xml);
     const isIndex = isSitemapIndex(xml);
 

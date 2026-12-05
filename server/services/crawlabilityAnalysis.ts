@@ -8,6 +8,7 @@ import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
+import { boundedSitemapXml } from './sitemapParser';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
 import { parseRobots, isAllowed } from './siteChecks/robotsEval';
 import { AI_BOTS } from './siteChecks/aiAccessMap';
@@ -885,7 +886,8 @@ async function analyzeSitemapAt(
 
     // Try to parse the content as XML
     try {
-      const doc = new XMLParser().parse(sitemapContent);
+      // The check needs only the root element, so a bounded part is parsed.
+      const doc = new XMLParser().parse(boundedSitemapXml(sitemapContent, 256 * 1024));
       // The parser does not validate: an SPA's HTML shell, served with 200 for
       // every path, parses too. Only these two roots are a sitemap.
       if (!doc?.urlset && !doc?.sitemapindex) {
