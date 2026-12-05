@@ -195,6 +195,8 @@ Services:
 - **db** — PostgreSQL 16 at `localhost:5432` (loopback only, password from `POSTGRES_PASSWORD`)
 - **extractor** — Python trafilatura sidecar at `localhost:5001` (loopback only)
 
+If you started the stack before `POSTGRES_PASSWORD` existed, the `pgdata` volume still has the old password `genready`. Set the new one with `docker compose exec db psql -U genready -c "ALTER USER genready PASSWORD '<new>'"`, or remove the volume (this deletes the data).
+
 See `docker-compose.yml` for full configuration.
 
 ## License
