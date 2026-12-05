@@ -14,6 +14,7 @@ import { JsonLd } from '@/components/json-ld';
 
 const AGENCY = PLANS.agency;
 const PRO = PLANS.pro;
+const AGENCY50 = PLANS.agency50;
 
 /* ─── Data ─── */
 
@@ -78,19 +79,19 @@ const FAQS = [
   },
   {
     q: 'What does white-label actually change?',
-    a: 'Your company name replaces GenReady throughout the exported PDF, so the document goes straight to the client without an intermediate rebuild step. It is on the Agency plan.',
+    a: 'Your company name replaces GenReady throughout the exported PDF, so the document goes straight to the client without an intermediate rebuild step. It is on the Agency and Agency 50 plans.',
   },
   {
     q: 'Can I drive this from my own reporting stack?',
-    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. Agency includes ${AGENCY.apiCallsPerMonth?.toLocaleString('en-US')} calls a month, Pro includes ${PRO.apiCallsPerMonth}.`,
+    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. The agent gets the same weekly site checks as the dashboard, at no extra cost. The limits of each plan are on the pricing page.`,
   },
   {
     q: 'What if I only manage a couple of sites?',
-    a: `Then Pro is the right plan: ${PRO.monitoredDomains} domains you can run a site analysis on once a week each, full recommendations, PDF export, ${PRO.apiCallsPerMonth} API calls. Agency exists for the point where you are running ${AGENCY.monitoredDomains} domains and want your own branding on the output.`,
+    a: `Then Pro is the right plan: ${PRO.monitoredDomains} sites, each checked every week, full recommendations and PDF export. Agency is for up to ${AGENCY.monitoredDomains} client sites with your own branding on the output, and Agency 50 for up to ${AGENCY50.monitoredDomains}.`,
   },
   {
     q: 'Do scans count against a quota?',
-    a: 'No. Scanning and scoring come with every plan, free included (Free has a fair-use limit of 30 scans a day; paid plans have none). What the paid plans buy is the ongoing relationship with a domain: whole-site runs, scheduled page scans, score history, fix verification, and the fix checklist that says what to do.',
+    a: `Not on paid plans: scans in the app have no limit. Free has a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day. Each site gets one full site check a week, from the dashboard or from your AI agent, and it costs the same either way. Single-page scans by your agent have a monthly allowance. The plan limits table on the pricing page shows every number. What you pay for is the fix checklist and the weekly site check that shows each fix still holds.`,
   },
 ];
 
@@ -192,7 +193,7 @@ export default function ForAgencies() {
             </m.div>
 
             <m.dl
-              className="mt-12 grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-4"
+              className="mt-12 grid grid-cols-3 gap-x-6 gap-y-6"
               initial={false}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.6, delay: 0.3 }}
@@ -200,7 +201,6 @@ export default function ForAgencies() {
               {[
                 { v: AGENCY.monitoredDomains, l: 'client domains' },
                 { v: AGENCY.siteAnalysisPageCap.toLocaleString('en-US'), l: 'pages per run' },
-                { v: AGENCY.apiCallsPerMonth?.toLocaleString('en-US'), l: 'API calls a month' },
                 { v: AGENCY.scheduledScans, l: 'scheduled page scans' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-violet-300 pl-4">
@@ -269,9 +269,11 @@ export default function ForAgencies() {
         {/* Pro vs Agency */}
         <section className="py-16 md:py-24 bg-white">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">Pro or Agency</h2>
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
+              Pro, Agency or Agency 50
+            </h2>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
-              The split is domain count and whose name is on the report.
+              Choose by the number of sites you run and whose name goes on the report.
             </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -281,14 +283,10 @@ export default function ForAgencies() {
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
-                  <li>{PRO.monitoredDomains} domains for full-site analysis</li>
-                  <li>
-                    Site analysis up to {PRO.siteAnalysisPageCap.toLocaleString('en-US')} pages a
-                    run
-                  </li>
+                  <li>{PRO.monitoredDomains} sites, each checked every week</li>
                   <li>Full recommendations and fix checklists</li>
                   <li>PDF export with score history</li>
-                  <li>{PRO.apiCallsPerMonth} full API and MCP calls a month</li>
+                  <li>Works with your AI agent (MCP and API)</li>
                 </ul>
               </div>
 
@@ -303,18 +301,16 @@ export default function ForAgencies() {
                 <p className="mt-1 text-sm text-slate-500">{AGENCY.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-700">
                   <li className="font-medium">
-                    {AGENCY.monitoredDomains} domains for full-site analysis
-                  </li>
-                  <li className="font-medium">
-                    Site analysis up to {AGENCY.siteAnalysisPageCap.toLocaleString('en-US')} pages a
-                    run
+                    {AGENCY.monitoredDomains} client sites, each checked every week
                   </li>
                   <li className="font-medium">White-label PDF export with your branding</li>
                   <li className="font-medium">
-                    {AGENCY.apiCallsPerMonth?.toLocaleString('en-US')} full API and MCP calls a
-                    month
+                    Your AI agent runs each weekly site check at no extra cost
                   </li>
-                  <li className="font-medium">{AGENCY.scheduledScans} scheduled page scans</li>
+                  <li className="font-medium">
+                    Need more? Agency 50: {AGENCY50.monitoredDomains} client sites for $
+                    {AGENCY50.monthlyPrice}/mo
+                  </li>
                 </ul>
                 <Link
                   href="/pricing"

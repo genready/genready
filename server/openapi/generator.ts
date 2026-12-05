@@ -11,6 +11,12 @@ import {
   extendZodWithOpenApi,
 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
+
+/** "Free 100, Pro 2,000, Agency 10,000, Agency 50 25,000", from the plan table. */
+const ALLOWANCES = PUBLIC_PLAN_NAMES.map(
+  (key) => `${PLANS[key].label} ${(PLANS[key].apiCallsPerMonth ?? 0).toLocaleString('en-US')}`,
+).join(', ');
 import { findingSchema } from '@shared/findings/contract';
 
 extendZodWithOpenApi(z);
@@ -118,8 +124,7 @@ const rateLimitHeaders = {
 // -- Credit headers (POST /analyze only) --
 const creditHeaders = {
   'X-Credits-Limit': {
-    description:
-      "Monthly API call allowance for this key's plan (Free 25, Pro 500, Agency 3,000). Absent entirely on unlimited plans (e.g. Internal) — do not treat a missing header as zero.",
+    description: `Monthly API call allowance for this key's plan (${ALLOWANCES}). Absent entirely on unlimited plans (e.g. Internal) — do not treat a missing header as zero.`,
     schema: { type: 'string' as const, example: '500' },
   },
   'X-Credits-Remaining': {
@@ -399,8 +404,7 @@ const UsageDataSchema = z
         remaining: z.number().int().nullable(),
       })
       .openapi({
-        description:
-          "Null `limit` and `remaining` mean unlimited. Monthly count of POST /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500, Agency 3,000; Internal unlimited). Every call counts once regardless of scope — there is no per-scope weighting or overage billing yet.",
+        description: `Null \`limit\` and \`remaining\` mean unlimited. Monthly count of POST /api/v1/analyze calls vs. the plan's allowance (${ALLOWANCES}; Internal unlimited). Every call counts once regardless of scope — there is no per-scope weighting or overage billing yet. A site analysis uses no credits.`,
       }),
   })
   .openapi('UsageData');
@@ -629,7 +633,7 @@ you can poll. Set \`options.waitForCompletion: true\` to block until the analysi
 - \`content\` — Content quality only (~15-25s)
 - \`crawlability\` — Technical crawlability only (~10-15s)
 
-Every call counts once against your monthly allowance regardless of scope (Free 25/mo, Pro 500/mo, Agency 3,000/mo — see \`GET /api/v1/usage\`). Free-tier keys get score-only responses with a \`locked\` manifest; Pro and Agency keys get full responses including recommendations and the fix checklist.
+Every call counts once against your monthly allowance regardless of scope (${ALLOWANCES} a month — see \`GET /api/v1/usage\`). Free-tier keys get score-only responses with a \`locked\` manifest; paid plans get full responses including recommendations and the fix checklist.
 
 **Degraded sync:** the server caps how many \`waitForCompletion: true\` requests it will hold open concurrently. If that capacity is full when your request arrives, it silently degrades to the async flow — you get a \`202\` with a \`message\` noting the degradation instead of a blocking \`200\`. Always poll \`statusUrl\` as a fallback rather than assuming synchronous mode is guaranteed.`,
   security: [{ [bearerAuth.name]: [] }],
@@ -861,8 +865,7 @@ registry.registerPath({
   operationId: 'getUsage',
   tags: ['Usage'],
   summary: 'Current billing period usage',
-  description:
-    "Returns usage statistics for the current billing period: web-UI report counts (unlimited under the pivot model) and monthly API call consumption against the plan's allowance (Free 25, Pro 500, Agency 3,000).",
+  description: `Returns usage statistics for the current billing period: web-UI report counts (unlimited under the pivot model) and monthly API call consumption against the plan's allowance (${ALLOWANCES}).`,
   security: [{ [bearerAuth.name]: [] }],
   responses: {
     200: {
@@ -1954,8 +1957,9 @@ export function generateOpenAPIDocument() {
 GenReady helps you understand how well your content performs in AI-powered search engines like
 ChatGPT, Perplexity, and Google AI Overviews.
 
-**Plan allowances:** Free 25 calls/mo (score-only responses, with a \`locked\` manifest listing
-withheld sections), Pro 500 calls/mo (full responses), Agency 3,000 calls/mo (full responses).
+**Plan allowances:** ${ALLOWANCES} calls a month. Free gets score-only responses, with a
+\`locked\` manifest listing withheld sections. Paid plans get full responses. A site analysis
+uses no credits.
 Every call counts once against the monthly allowance regardless of \`scope\`. See \`GET /api/v1/usage\`
 for current consumption and \`PRICING.md\` in the repo for the full plan comparison.`,
       contact: {

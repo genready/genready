@@ -123,7 +123,7 @@ export const PLANS = {
   },
   pro: {
     label: 'Pro',
-    description: 'For your own sites, up to 3.',
+    description: 'For up to 3 sites, your own or client sites.',
     monitoredDomains: 3,
     seats: 1,
     apiCallsPerMonth: 2000,
