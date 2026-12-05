@@ -82,6 +82,7 @@ vi.mock('../services/scheduledScanUtils', () => ({
 // ── Imports (after mocks) ──────────────────────────────────────────────────────
 
 import { processScheduledScans, runWithGuard } from '../jobs/scheduledScans';
+import { PLANS } from '@shared/plans';
 
 // ── Fixtures ───────────────────────────────────────────────────────────────────
 
@@ -156,10 +157,10 @@ describe('processScheduledScans', () => {
   });
 
   // Security audit run-3 (low): a downgrade kept every schedule running, so
-  // a Pro account (10 slots) that had Agency schedules ran all of them.
+  // a Pro account that had Agency schedules ran all of them.
   it('skips a schedule beyond the plan slot count, oldest schedules first', async () => {
     mockSlotIds.mockReturnValue([
-      ...Array.from({ length: 10 }, (_, i) => `older-${i}`),
+      ...Array.from({ length: PLANS.pro.scheduledScans }, (_, i) => `older-${i}`),
       'scan-uuid-1',
     ]);
     setupRunWithRow();

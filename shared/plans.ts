@@ -103,7 +103,7 @@ export const PLANS = {
     description: 'For anyone checking whether AI can read their site.',
     monitoredDomains: 1,
     seats: 1,
-    apiCallsPerMonth: 25,
+    apiCallsPerMonth: 100,
     scheduledScans: 0,
     siteAnalysesPerMonth: 0,
     siteAnalysisPageCap: 10,
@@ -114,7 +114,7 @@ export const PLANS = {
     features: [],
     display: {
       reports: 'Unlimited',
-      apiCredits: '25 / mo',
+      apiCredits: '100 / mo',
       overageReport: '-',
       overageApi: '-',
       support: 'Community',
@@ -123,11 +123,11 @@ export const PLANS = {
   },
   pro: {
     label: 'Pro',
-    description: 'For solo builders shipping their own apps.',
+    description: 'For your own sites, up to 3.',
     monitoredDomains: 3,
     seats: 1,
-    apiCallsPerMonth: 500,
-    scheduledScans: 10,
+    apiCallsPerMonth: 2000,
+    scheduledScans: 15,
     siteAnalysesPerMonth: 'weekly',
     siteAnalysisPageCap: 1000,
     historyDays: null,
@@ -137,7 +137,7 @@ export const PLANS = {
     features: PRO_FEATURES,
     display: {
       reports: 'Unlimited',
-      apiCredits: '500 / mo',
+      apiCredits: '2,000 / mo',
       overageReport: '-',
       overageApi: '-',
       support: 'Priority email',
@@ -146,21 +146,44 @@ export const PLANS = {
   },
   agency: {
     label: 'Agency',
-    description: 'For agencies and studios running client sites.',
-    monitoredDomains: 10,
+    description: 'For agencies with up to 20 client sites.',
+    monitoredDomains: 20,
     seats: 1,
-    apiCallsPerMonth: 3000,
-    scheduledScans: 30,
+    apiCallsPerMonth: 10000,
+    scheduledScans: 100,
     siteAnalysesPerMonth: 'weekly',
     siteAnalysisPageCap: 5000,
     historyDays: null,
     scansPerDayPerUser: null,
     fullReportGrantsPerMonth: 0,
-    monthlyPrice: 99,
+    monthlyPrice: 149,
     features: AGENCY_FEATURES,
     display: {
       reports: 'Unlimited',
-      apiCredits: '3,000 / mo',
+      apiCredits: '10,000 / mo',
+      overageReport: '-',
+      overageApi: '-',
+      support: 'Priority email',
+      history: 'Unlimited',
+    },
+  },
+  agency50: {
+    label: 'Agency 50',
+    description: 'For agencies with up to 50 client sites.',
+    monitoredDomains: 50,
+    seats: 1,
+    apiCallsPerMonth: 25000,
+    scheduledScans: 250,
+    siteAnalysesPerMonth: 'weekly',
+    siteAnalysisPageCap: 5000,
+    historyDays: null,
+    scansPerDayPerUser: null,
+    fullReportGrantsPerMonth: 0,
+    monthlyPrice: 299,
+    features: AGENCY_FEATURES,
+    display: {
+      reports: 'Unlimited',
+      apiCredits: '25,000 / mo',
       overageReport: '-',
       overageApi: '-',
       support: 'Priority email',
@@ -264,6 +287,31 @@ export function getEntitlements(plan: string | undefined | null): ReadonlySet<Fe
 
 export function hasFeature(plan: string | undefined | null, key: FeatureKey): boolean {
   return getEntitlements(plan).has(key);
+}
+
+/** Plans a customer pays for, cheapest first. Checkout accepts only these. */
+export const PAID_PLAN_NAMES = PUBLIC_PLAN_NAMES.filter(
+  (n) => (PLANS[n].monthlyPrice ?? 0) > 0,
+) as readonly Exclude<PlanName, 'free' | 'internal'>[];
+
+export function isPaidPlan(plan: string | null | undefined): boolean {
+  return (PAID_PLAN_NAMES as readonly string[]).includes(plan ?? '');
+}
+
+/** What each plan includes, lowest first. When two plans apply, the higher rank wins. */
+export const PLAN_RANK: Record<PlanName, number> = {
+  free: 0,
+  pro: 1,
+  agency: 2,
+  agency50: 3,
+  internal: 4,
+};
+
+/** The plan to offer when a limit is reached. null = the biggest plan; above it, contact us. */
+export function nextPlanUp(plan: string | null | undefined): PlanName | null {
+  const ladder: readonly PlanName[] = ['free', ...PAID_PLAN_NAMES];
+  const index = ladder.indexOf((plan ?? 'free') as PlanName);
+  return index === -1 ? null : (ladder[index + 1] ?? null);
 }
 
 /** Plans whose queued scans start first in each turn. Read by the scan worker's queue order. */
