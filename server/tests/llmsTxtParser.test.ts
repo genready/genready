@@ -212,3 +212,24 @@ describe('evaluateConformance', () => {
     expect(structure.markdownLinkCount).toBe(3); // the .py example link is not markdown
   });
 });
+
+describe('hostile headings (security audit run-3)', () => {
+  // A lazy capture before \s*$ backtracked quadratically on a long run of
+  // spaces inside the heading line. The file cap is 1 MiB.
+  it.each([
+    ['H1', `# a${' '.repeat(500_000)}b`],
+    ['H2', `# T\n\n## a${' '.repeat(500_000)}b`],
+  ])('%s with a long inner space run parses fast', (_level, raw) => {
+    const start = performance.now();
+    const doc = parseLlmsTxt(raw);
+    expect(performance.now() - start).toBeLessThan(500);
+    const heading = _level === 'H1' ? doc.title : doc.sections[0]?.name;
+    expect(heading?.startsWith('a')).toBe(true);
+  });
+
+  it('trims heading text like before', () => {
+    const doc = parseLlmsTxt('#   Title  \n\n##  Docs \n- [a](https://a.test/a.md)');
+    expect(doc.title).toBe('Title');
+    expect(doc.sections[0].name).toBe('Docs');
+  });
+});
