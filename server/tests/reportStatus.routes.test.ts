@@ -89,7 +89,7 @@ describe('GET /api/report/:jobId/status', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.queue).toEqual({ position: 4, estimatedStartSeconds: 24 });
-    expect(mockGetQueuePlace).toHaveBeenCalledWith({ id: REPORT_ID, createdAt });
+    expect(mockGetQueuePlace).toHaveBeenCalledWith({ id: REPORT_ID });
   });
 
   it('adds no queue place to a scan that is running', async () => {

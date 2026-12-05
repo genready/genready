@@ -77,7 +77,7 @@ describe('QueuePlace', () => {
 describe('QueuePlace priority', () => {
   it('names the priority queue for a paid plan', () => {
     const html = render(<QueuePlace position={2} estimatedStartSeconds={13} signedIn priority />);
-    expect(html).toContain('Priority queue: your plan starts before free scans');
+    expect(html).toContain('Priority queue: your scans start sooner than free scans');
   });
 
   it('says nothing about priority for a free scan', () => {

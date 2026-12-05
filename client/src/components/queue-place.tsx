@@ -96,7 +96,7 @@ export function QueuePlace({
             className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-800"
           >
             <Zap aria-hidden className="w-3.5 h-3.5" />
-            Priority queue: your plan starts before free scans
+            Priority queue: your scans start sooner than free scans
           </p>
         )}
       </div>

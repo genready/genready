@@ -17,7 +17,7 @@ export type FeatureKey =
   | 'report.pdfExport'
   | 'report.whiteLabel'
   | 'monitoring.recurring' // scheduled scans + weekly site analyses
-  | 'queue.priority' // a queued scan starts before free and anonymous scans
+  | 'queue.priority' // in each turn of the queue, a scan starts before free and anonymous scans
   | 'monitoring.trends' // Phase 3
   | 'monitoring.alerts' // Phase 3
   | 'monitoring.fixVerification' // Phase 3
@@ -266,7 +266,7 @@ export function hasFeature(plan: string | undefined | null, key: FeatureKey): bo
   return getEntitlements(plan).has(key);
 }
 
-/** Plans whose queued scans start first. Read by the scan worker's queue order. */
+/** Plans whose queued scans start first in each turn. Read by the scan worker's queue order. */
 export const PRIORITY_QUEUE_PLANS: readonly PlanName[] = PLAN_NAMES.filter((plan) =>
   hasFeature(plan, 'queue.priority'),
 );
