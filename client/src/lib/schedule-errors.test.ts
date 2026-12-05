@@ -12,15 +12,21 @@ const limitError = (plan: string, limit: number) =>
 describe('describeScheduleError', () => {
   // The 11th schedule on Pro showed a toast reading "scheduled_scan_limit_reached".
   it('names the plan limit and the way out on Pro', () => {
-    const text = describeScheduleError(limitError('pro', 10));
+    const text = describeScheduleError(limitError('pro', 15));
     expect(text).toBe(
-      'Your Pro plan includes 10 scheduled scans. Delete one to add another, or upgrade to Agency for 30.',
+      'Your Pro plan includes 15 scheduled scans. Delete one to add another, or upgrade to Agency for 100.',
     );
   });
 
-  it('offers no upgrade on Agency, the top plan', () => {
-    const text = describeScheduleError(limitError('agency', 30));
-    expect(text).toContain('Your Agency plan includes 30 scheduled scans');
+  it('offers Agency 50 on Agency', () => {
+    expect(describeScheduleError(limitError('agency', 100))).toBe(
+      'Your Agency plan includes 100 scheduled scans. Delete one to add another, or upgrade to Agency 50 for 250.',
+    );
+  });
+
+  it('offers no upgrade on Agency 50, the top plan', () => {
+    const text = describeScheduleError(limitError('agency50', 250));
+    expect(text).toContain('Your Agency 50 plan includes 250 scheduled scans');
     expect(text).not.toContain('upgrade');
   });
 

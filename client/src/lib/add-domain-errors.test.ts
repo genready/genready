@@ -5,7 +5,7 @@ describe('describeAddDomainError', () => {
   it('turns the Pro site limit into an upgrade prompt that names the limit', () => {
     const view = describeAddDomainError('domain_limit_reached', 'pro');
     expect(view.text).toBe(
-      'Your Pro plan includes 3 sites. Delete a site to add this one, or upgrade for more.',
+      'Your Pro plan includes 3 sites. Delete a site to add this one, or upgrade to Agency for 20 sites.',
     );
     expect(view.upgrade).toBe(true);
   });
@@ -18,9 +18,16 @@ describe('describeAddDomainError', () => {
     expect(view.upgrade).toBe(true);
   });
 
-  it('does not offer an upgrade on the top plan', () => {
+  it('offers Agency 50 when Agency is full', () => {
     expect(describeAddDomainError('domain_limit_reached', 'agency')).toEqual({
-      text: 'Your Agency plan includes 10 sites. Delete a site to add this one, or email kris@genready.ai to talk about more.',
+      text: 'Your Agency plan includes 20 sites. Delete a site to add this one, or upgrade to Agency 50 for 50 sites.',
+      upgrade: true,
+    });
+  });
+
+  it('does not offer an upgrade on the top plan', () => {
+    expect(describeAddDomainError('domain_limit_reached', 'agency50')).toEqual({
+      text: 'Your Agency 50 plan includes 50 sites. Delete a site to add this one, or email kris@genready.ai to talk about more.',
       upgrade: false,
     });
   });
@@ -66,9 +73,13 @@ describe('canAddSite', () => {
     expect(canAddSite('pro', 1)).toBe(true);
     expect(canAddSite('pro', 3)).toBe(false);
   });
-  it('lets Agency add up to 10 sites', () => {
-    expect(canAddSite('agency', 3)).toBe(true);
-    expect(canAddSite('agency', 10)).toBe(false);
+  it('lets Agency add up to 20 sites', () => {
+    expect(canAddSite('agency', 19)).toBe(true);
+    expect(canAddSite('agency', 20)).toBe(false);
+  });
+  it('lets Agency 50 add up to 50 sites', () => {
+    expect(canAddSite('agency50', 49)).toBe(true);
+    expect(canAddSite('agency50', 50)).toBe(false);
   });
   it('allows the click while usage is loading, so the server decides', () => {
     expect(canAddSite(undefined, 3)).toBe(true);

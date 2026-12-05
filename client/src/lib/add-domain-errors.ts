@@ -1,4 +1,4 @@
-import { getPlanLabel, getDomainLimits } from '@shared/plans';
+import { getPlanLabel, getDomainLimits, nextPlanUp } from '@shared/plans';
 
 export interface AddDomainErrorView {
   text: string;
@@ -28,15 +28,16 @@ export function describeAddDomainError(
           upgrade: true,
         };
       }
-      // Agency is the top plan: there is nothing to upgrade to.
-      if (plan === 'agency') {
+      const next = nextPlanUp(plan);
+      // The top plan: there is nothing to upgrade to.
+      if (!next) {
         return {
-          text: `Your Agency plan includes ${limit} sites. Delete a site to add this one, or email kris@genready.ai to talk about more.`,
+          text: `Your ${getPlanLabel(plan)} plan includes ${limit} sites. Delete a site to add this one, or email kris@genready.ai to talk about more.`,
           upgrade: false,
         };
       }
       return {
-        text: `Your ${getPlanLabel(plan)} plan includes ${limit} sites. Delete a site to add this one, or upgrade for more.`,
+        text: `Your ${getPlanLabel(plan)} plan includes ${limit} sites. Delete a site to add this one, or upgrade to ${getPlanLabel(next)} for ${getDomainLimits(next).monitoredDomains} sites.`,
         upgrade: true,
       };
     }

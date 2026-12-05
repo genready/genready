@@ -65,7 +65,7 @@ describe('upgrade links inside the /dashboard nest', () => {
     expect(hrefs).toEqual(['/pricing']);
   });
 
-  it('words the prompt for the plan and drops the pricing link for Agency', () => {
+  it('words the prompt for the plan and drops the pricing link on the top plan', () => {
     const text = (plan?: string) =>
       renderToString(
         <Router ssrPath="/dashboard">
@@ -78,10 +78,13 @@ describe('upgrade links inside the /dashboard nest', () => {
     expect(pro).toContain('Your Pro plan includes 3 sites.');
     expect(hrefsOf(pro)).toEqual(['/pricing']);
     const agency = text('agency');
-    expect(agency).toContain('Your Agency plan includes 10 sites.');
-    expect(agency).toContain('kris@genready.ai');
-    expect(agency).not.toContain('upgrade for more');
-    expect(hrefsOf(agency)).toEqual([]);
+    expect(agency).toContain('Your Agency plan includes 20 sites.');
+    expect(hrefsOf(agency)).toEqual(['/pricing']);
+    const top = text('agency50');
+    expect(top).toContain('Your Agency 50 plan includes 50 sites.');
+    expect(top).toContain('kris@genready.ai');
+    expect(top).not.toContain('upgrade');
+    expect(hrefsOf(top)).toEqual([]);
   });
 
   // The sidebar also mounts the prompt on the top-level /report/:jobId route,

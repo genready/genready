@@ -16,7 +16,7 @@ import {
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
 import { alertPolarIssue } from '../services/polarAlerts';
 import express from 'express';
-import type { PlanName } from '@shared/plans';
+import { PAID_PLAN_NAMES, isPaidPlan, type PlanName } from '@shared/plans';
 
 const router = Router();
 
@@ -85,8 +85,10 @@ router.post(
       // paying - minting a checkout for the zero-cost product just creates a
       // confusing empty order and a Polar subscription nobody needs.
       const { planName } = req.body as { planName?: string };
-      if (!planName || !['pro', 'agency'].includes(planName)) {
-        return res.status(400).json({ error: 'Invalid plan name. Must be pro or agency.' });
+      if (!isPaidPlan(planName)) {
+        return res
+          .status(400)
+          .json({ error: `Invalid plan name. Must be one of: ${PAID_PLAN_NAMES.join(', ')}.` });
       }
 
       // A second checkout opens a second subscription and bills twice; plan
@@ -99,7 +101,7 @@ router.post(
         });
       }
 
-      const productId = getProductIdForPlan(planName);
+      const productId = getProductIdForPlan(planName as PlanName);
       const { checkoutUrl } = await createCheckoutSession(productId, user.email, user.id);
 
       return res.json({ checkoutUrl });

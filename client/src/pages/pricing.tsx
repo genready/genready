@@ -14,7 +14,7 @@ import { Check, X, Sparkles, Shield, FileText } from 'lucide-react';
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
-import { PLANS, PUBLIC_PLAN_NAMES, RESCANS_PER_SITE_PER_DAY } from '@shared/plans';
+import { PLANS, PUBLIC_PLAN_NAMES, RESCANS_PER_SITE_PER_DAY, isPaidPlan } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { detectDisplayCurrency, formatMoney, type DisplayCurrency } from '@/lib/currency';
@@ -404,7 +404,7 @@ export default function Pricing() {
   // bills them twice. Plan changes belong in the billing portal, which prorates
   // and replaces the existing subscription.
   const currentPlan = user?.plan ?? null;
-  const isSubscriber = currentPlan === 'pro' || currentPlan === 'agency';
+  const isSubscriber = isPaidPlan(currentPlan);
 
   const handleSubscribe = async (planName: string) => {
     // If not authenticated, redirect to auth with plan info

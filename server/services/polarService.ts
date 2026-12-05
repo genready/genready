@@ -6,7 +6,7 @@
  */
 
 import { Polar } from '@polar-sh/sdk';
-import type { PlanName } from '@shared/plans';
+import { PAID_PLAN_NAMES, PLAN_RANK, type PlanName } from '@shared/plans';
 
 // ── Polar client ──────────────────────────────────────────────
 
@@ -17,39 +17,42 @@ const polar = new Polar({
 
 // ── Plan ↔ Product mapping ────────────────────────────────────
 
-/** Map plan names → Polar product IDs (env vars). */
-const PLAN_TO_PRODUCT: Record<string, string | undefined> = {
-  free: process.env.POLAR_FREE_PRODUCT_ID,
-  pro: process.env.POLAR_PRO_PRODUCT_ID,
-  agency: process.env.POLAR_AGENCY_PRODUCT_ID,
+/** The env var that holds each sold plan's Polar product ID. */
+const PRODUCT_ENV_VAR: Record<Exclude<PlanName, 'internal'>, string> = {
+  free: 'POLAR_FREE_PRODUCT_ID',
+  pro: 'POLAR_PRO_PRODUCT_ID',
+  agency: 'POLAR_AGENCY_PRODUCT_ID',
+  agency50: 'POLAR_AGENCY50_PRODUCT_ID',
 };
 
+const PLANS_WITH_PRODUCTS = Object.keys(PRODUCT_ENV_VAR) as Exclude<PlanName, 'internal'>[];
+
+/** Map plan names → Polar product IDs (env vars). */
+const PLAN_TO_PRODUCT: Record<string, string | undefined> = Object.fromEntries(
+  PLANS_WITH_PRODUCTS.map((plan) => [plan, process.env[PRODUCT_ENV_VAR[plan]]]),
+);
+
 /** Map Polar product IDs → GenReady plan names (env vars). */
-export const POLAR_PRODUCT_TO_PLAN: Record<string, PlanName> = {
-  ...(process.env.POLAR_FREE_PRODUCT_ID
-    ? { [process.env.POLAR_FREE_PRODUCT_ID]: 'free' as PlanName }
-    : {}),
-  ...(process.env.POLAR_PRO_PRODUCT_ID
-    ? { [process.env.POLAR_PRO_PRODUCT_ID]: 'pro' as PlanName }
-    : {}),
-  ...(process.env.POLAR_AGENCY_PRODUCT_ID
-    ? { [process.env.POLAR_AGENCY_PRODUCT_ID]: 'agency' as PlanName }
-    : {}),
-};
+export const POLAR_PRODUCT_TO_PLAN: Record<string, PlanName> = Object.fromEntries(
+  PLANS_WITH_PRODUCTS.flatMap((plan) => {
+    const id = process.env[PRODUCT_ENV_VAR[plan]];
+    return id ? [[id, plan]] : [];
+  }),
+);
+
+/** The env vars of paid plans that have no product ID in `env`. */
+export function missingPaidProductEnvVars(env: Record<string, string | undefined>): string[] {
+  return PAID_PLAN_NAMES.map((plan) => PRODUCT_ENV_VAR[plan]).filter((name) => !env[name]);
+}
 
 // Startup warning: paid product IDs must be configured in production so
 // checkout + webhook plan resolution work. Creating the products themselves is
-// a Polar dashboard task (see PR deploy notes).
+// a Polar dashboard task.
 if (process.env.NODE_ENV === 'production') {
-  for (const [envVar, value] of [
-    ['POLAR_PRO_PRODUCT_ID', process.env.POLAR_PRO_PRODUCT_ID],
-    ['POLAR_AGENCY_PRODUCT_ID', process.env.POLAR_AGENCY_PRODUCT_ID],
-  ] as const) {
-    if (!value) {
-      console.warn(
-        `[Polar] ${envVar} is not set — checkout and webhook plan mapping for that plan will fail until it is configured.`,
-      );
-    }
+  for (const envVar of missingPaidProductEnvVars(process.env)) {
+    console.warn(
+      `[Polar] ${envVar} is not set: checkout and webhook plan mapping for that plan fail until it is configured.`,
+    );
   }
 }
 
@@ -74,9 +77,6 @@ export function getPlanForProductId(productId: string): PlanName | undefined {
 }
 
 // ── Plan reconciliation ───────────────────────────────────────
-
-/** Plans ordered least to most capable, for picking a winner. */
-const PLAN_RANK: Record<string, number> = { free: 0, pro: 1, agency: 2 };
 
 /** The shape we need from a Polar active subscription. */
 export interface ActiveSubscriptionLike {
@@ -106,7 +106,7 @@ export function resolvePlanFromSubscriptions(
     const plan = getPlanForProductId(subscription.productId);
     if (!plan) continue;
 
-    if ((PLAN_RANK[plan] ?? 0) > (PLAN_RANK[best] ?? 0)) best = plan;
+    if (PLAN_RANK[plan] > PLAN_RANK[best]) best = plan;
   }
 
   return best;
