@@ -12,6 +12,7 @@
  * (cloned carousel slides) and the few lines of a cookie banner barely move it.
  */
 import { decodeHtmlEntities } from '../../utils/pageText';
+import { stripBlocks } from './htmlStrip';
 
 export interface VisibleTextGap {
   /** Share of visible words that sit in lines missing from the raw HTML, 0-100. */
@@ -41,8 +42,8 @@ const MEANINGFUL_WORD_LENGTH = 4;
 
 /** Inline elements, which a word can continue across: "Gen<span>Ready</span>" reads as "GenReady". */
 const INLINE_TAG =
-  /<\/?(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr)\b[^>]*>/gi;
-const ANY_TAG = /<[^>]+>/g;
+  /<\/?(?:a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr)\b[^<>]*>/gi;
+const ANY_TAG = /<[^<>]+>/g;
 /** Stands in for an inline tag: a word break in one reading of the text, removed in the other. */
 const INLINE_TAG_MARK = String.fromCharCode(0xe000); // private-use: never a letter or digit
 const INLINE_TAG_MARKS = new RegExp(INLINE_TAG_MARK, 'g');
@@ -75,9 +76,7 @@ interface TextIndex {
  */
 function staticText(staticHtml: string): TextIndex {
   const text = decodeHtmlEntities(
-    staticHtml
-      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    stripBlocks(stripBlocks(staticHtml, 'script', ' '), 'style', ' ')
       .replace(INLINE_TAG, INLINE_TAG_MARK)
       .replace(ANY_TAG, ' '),
   );

@@ -51,6 +51,7 @@ import {
 import { extractQuotesFromHTML } from './analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
+import { firstElementBody, markupText } from './analysis/htmlStrip';
 import { computeContentSignals } from './analysis/contentSignals';
 import { startPageC2paScan } from '../services/c2paService';
 import {
@@ -764,12 +765,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     }
 
     // ── Raw static text extraction ────────────────────────────────────────
-    const rawStaticText = staticHtml
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/<style[\s\S]*?<\/style>/gi, '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const rawStaticText = markupText(staticHtml);
     const rawStaticWordCount = rawStaticText.split(' ').filter((w: string) => w.length > 1).length;
     const rawStaticSnippet = rawStaticText.slice(0, 300) || '(no readable content in raw HTML)';
 
@@ -857,12 +853,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
           `[browserRenderer] Render did not show the page (${rawRenderedWordCount} words vs ${rawStaticWordCount} static) — no JS gap measured`,
         );
       } else if (renderResult.html) {
-        const rawRenderedText = renderResult.html
-          .replace(/<script[\s\S]*?<\/script>/gi, '')
-          .replace(/<style[\s\S]*?<\/style>/gi, '')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
+        const rawRenderedText = markupText(renderResult.html);
         rawRenderedWordCount = rawRenderedText
           .split(' ')
           .filter((w: string) => w.length > 1).length;
@@ -1123,14 +1114,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
       // For visibility classification: instead of re-extracting from static/cleaned HTML,
       // get plain text from each variant and use simple text-matching to classify.
-      const getPlainText = (html: string): string =>
-        html
-          .replace(/<script[\s\S]*?<\/script>/gi, '')
-          .replace(/<style[\s\S]*?<\/style>/gi, '')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .toLowerCase()
-          .trim();
+      const getPlainText = (html: string): string => markupText(html).toLowerCase();
 
       const staticText = renderedWithBrowser ? getPlainText(staticHtml) : null;
       const cleanedText = cleanedHtml ? getPlainText(cleanedHtml) : null;
@@ -1258,10 +1242,10 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
     const vectorConsensusTask = async () => {
       try {
-        const titleMatch = staticHtml.match(/<title[^>]*>([^<]+)<\/title>/i);
+        const titleMatch = staticHtml.match(/<title[^<>]*>([^<]+)<\/title>/i);
         const pageTitle = titleMatch ? titleMatch[1].trim() : '';
-        const h1Match = staticHtml.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-        const h1Text = h1Match ? h1Match[1].replace(/<[^>]+>/g, '').trim() : '';
+        const h1Body = firstElementBody(staticHtml, 'h1');
+        const h1Text = h1Body ? h1Body.replace(/<[^<>]+>/g, '').trim() : '';
         if ((!pageTitle && !h1Text) || !scoringText || scoringText.length < 100) {
           return { vector_consensus: null };
         }

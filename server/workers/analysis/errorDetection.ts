@@ -24,6 +24,7 @@
  * boilerplate, so genuine error pages land well under that bar.
  */
 import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from './config';
+import { firstElementBody, stripBlocks } from './htmlStrip';
 
 export interface ErrorDetectionResult {
   shouldFail: boolean;
@@ -141,7 +142,7 @@ const OK: ErrorDetectionResult = { shouldFail: false, errorMessage: '', errorDet
 
 function stripTags(fragment: string): string {
   return fragment
-    .replace(/<[^>]*>/g, ' ')
+    .replace(/<[^<>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .toLowerCase()
     .trim();
@@ -149,8 +150,8 @@ function stripTags(fragment: string): string {
 
 /** Text of the first <title>, lower-cased. */
 function getTitleContent(html: string): string {
-  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  return titleMatch ? stripTags(titleMatch[1]) : '';
+  const title = firstElementBody(html, 'title');
+  return title === null ? '' : stripTags(title);
 }
 
 /**
@@ -159,8 +160,8 @@ function getTitleContent(html: string): string {
  * Found</h1>`), which a `[^<]*` capture truncates to nothing.
  */
 function getH1Content(html: string): string {
-  const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-  return h1Match ? stripTags(h1Match[1]) : '';
+  const h1 = firstElementBody(html, 'h1');
+  return h1 === null ? '' : stripTags(h1);
 }
 
 /**
@@ -321,10 +322,7 @@ export function detectPageErrors(
   if (redirectedToErrorPage(response)) return NOT_FOUND;
 
   // ── 3. HTML heuristics, for soft errors ───────────────────────────────────
-  const htmlLower = pageHtml
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .toLowerCase();
+  const htmlLower = stripBlocks(stripBlocks(pageHtml, 'script'), 'style').toLowerCase();
 
   const hasMinimalContent = extractedTextLength < MIN_CONTENT_LENGTH || wordCount < MIN_WORD_COUNT;
   const hasSubstantialContent = wordCount >= SUBSTANTIAL_WORD_COUNT;
@@ -422,7 +420,7 @@ export function detectPageErrors(
       pageHtml.includes('id="root"') ||
       pageHtml.includes('id="app"') ||
       pageHtml.includes('id="__next"');
-    const hasMinimalBody = /<body[^>]*>[\s\S]{0,500}<\/body>/i.test(pageHtml);
+    const hasMinimalBody = /<body[^<>]*>[\s\S]{0,500}<\/body>/i.test(pageHtml);
     const hasScriptBundles =
       htmlLower.includes('bundle.js') ||
       htmlLower.includes('main.js') ||

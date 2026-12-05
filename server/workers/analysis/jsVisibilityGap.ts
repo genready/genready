@@ -75,7 +75,7 @@ export function detectFramework(staticHtml: string): FrameworkDetection {
   const hasWebpack = h.includes('__webpack_require__') || h.includes('webpackChunkName');
   const hasBundleOrChunk = /src=["'][^"']*(?:chunk|bundle)\.js["']/i.test(h);
   const hasNoscript =
-    /<noscript[^>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(
+    /<noscript[^<>]*>[\s\S]{0,300}(?:enable javascript|javascript is required|javascript to run)/i.test(
       h,
     );
   const hasSPAMarkers =
@@ -113,7 +113,7 @@ export function detectFramework(staticHtml: string): FrameworkDetection {
   return { hasSPAMarkers, detectedFramework };
 }
 
-const SCRIPT_TAG = /<script\b[^>]*>/gi;
+const SCRIPT_TAG = /<script\b[^<>]*>/gi;
 const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]+)/i;
 
 /** A <script> that runs code: no type, or a JavaScript or module type. JSON-LD and other data blocks don't run. */

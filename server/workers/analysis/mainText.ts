@@ -44,7 +44,7 @@ const countWords = (text: string) => text.split(/\s+/).filter((w) => w.length > 
 
 /** Text with every tag as a word break, entities decoded, whitespace collapsed. */
 const textOf = (html: string) =>
-  decodeHtmlEntities(html.replace(/<[^>]+>/g, ' '))
+  decodeHtmlEntities(html.replace(/<[^<>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
 
