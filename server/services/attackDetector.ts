@@ -1,6 +1,6 @@
-import { ipBlockService } from "./ipBlockService";
-import { securityLogger, type SecurityEventType } from "./securityLogger";
-import { randomUUID } from "crypto";
+import { ipBlockService } from './ipBlockService';
+import { securityLogger, type SecurityEventType } from './securityLogger';
+import { randomUUID } from 'crypto';
 
 interface DetectionResult {
   detected: boolean;
@@ -30,7 +30,10 @@ export interface AttackPatternData {
   updatedAt: Date;
 }
 
-export type InsertAttackPattern = Omit<AttackPatternData, 'id' | 'detectionCount' | 'lastDetectedAt' | 'createdAt' | 'updatedAt'>;
+export type InsertAttackPattern = Omit<
+  AttackPatternData,
+  'id' | 'detectionCount' | 'lastDetectedAt' | 'createdAt' | 'updatedAt'
+>;
 
 // Common attack patterns (in-memory constants)
 const DEFAULT_PATTERNS: InsertAttackPattern[] = [
@@ -42,16 +45,16 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'SQL UNION SELECT injection attempt',
     severity: 'critical',
     threatScore: 100,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'SQL_DROP_TABLE',
-    category: 'sql_injection', 
+    category: 'sql_injection',
     pattern: '\\b(DROP|drop)\\s+(TABLE|DATABASE|SCHEMA)\\b',
     description: 'SQL DROP statement injection',
     severity: 'critical',
     threatScore: 100,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'SQL_DROP_SIMPLE',
@@ -60,7 +63,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Simple DROP TABLE pattern',
     severity: 'critical',
     threatScore: 100,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'SQL_COMMENT_BYPASS',
@@ -69,7 +72,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'SQL comment injection for bypass (after quote or paren)',
     severity: 'high',
     threatScore: 80,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'SQL_TIME_BASED',
@@ -78,18 +81,20 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Time-based SQL injection',
     severity: 'high',
     threatScore: 90,
-    isActive: true
+    isActive: true,
   },
-  
+
   // XSS patterns - Made more specific to reduce false positives
   {
     name: 'XSS_SCRIPT_TAG',
     category: 'xss',
-    pattern: '<\\s*script[^>]*>.*?</\\s*script\\s*>',
+    // [^<>] and [^<] stop each attempt at the next tag, so the scan stays
+    // linear (security audit run-3: .*? rescanned the input from every start).
+    pattern: '<\\s*script[^<>]*>[^<]*</\\s*script\\s*>',
     description: 'Script tag XSS attempt',
     severity: 'critical',
     threatScore: 95,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'XSS_EVENT_HANDLER',
@@ -98,7 +103,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Event handler XSS attempt',
     severity: 'high',
     threatScore: 85,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'XSS_JAVASCRIPT_PROTOCOL',
@@ -107,7 +112,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'JavaScript protocol XSS',
     severity: 'high',
     threatScore: 85,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'XSS_DATA_URI',
@@ -116,9 +121,9 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Data URI XSS attempt',
     severity: 'high',
     threatScore: 80,
-    isActive: true
+    isActive: true,
   },
-  
+
   // Path Traversal patterns
   {
     name: 'PATH_TRAVERSAL_BASIC',
@@ -127,7 +132,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Basic path traversal attempt',
     severity: 'high',
     threatScore: 75,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'PATH_TRAVERSAL_ENCODED',
@@ -136,7 +141,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Encoded path traversal',
     severity: 'high',
     threatScore: 80,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'PATH_ETC_PASSWD',
@@ -145,9 +150,9 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Sensitive file access attempt',
     severity: 'critical',
     threatScore: 100,
-    isActive: true
+    isActive: true,
   },
-  
+
   // Command Injection patterns
   {
     name: 'CMD_INJECTION_BASIC',
@@ -156,7 +161,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Command injection attempt',
     severity: 'critical',
     threatScore: 100,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'CMD_INJECTION_BACKTICK',
@@ -165,40 +170,42 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Backtick command execution',
     severity: 'high',
     threatScore: 90,
-    isActive: true
+    isActive: true,
   },
-  
+
   // XXE patterns
   {
     name: 'XXE_DOCTYPE',
     category: 'xxe',
-    pattern: '<!DOCTYPE[^>]+\\bSYSTEM\\b',
+    pattern: '<!DOCTYPE[^<>]+\\bSYSTEM\\b',
     description: 'XXE DOCTYPE with SYSTEM',
     severity: 'high',
     threatScore: 85,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'XXE_ENTITY',
     category: 'xxe',
-    pattern: '<!ENTITY[^>]+>',
+    pattern: '<!ENTITY[^<>]+>',
     description: 'XXE ENTITY declaration',
     severity: 'high',
     threatScore: 85,
-    isActive: true
+    isActive: true,
   },
-  
+
   // LDAP Injection patterns
   {
     name: 'LDAP_INJECTION',
     category: 'ldap_injection',
-    pattern: '\\(\\|\\(.*?=.*?\\)\\)|\\(\\&\\(.*?=.*?\\)\\)',
+    // One or more (attr=value) groups; [^()] keeps each attempt inside its own
+    // parentheses, so the scan stays linear (audit run-3: .*?=.*? was cubic).
+    pattern: '\\([|&](?:\\([^()=]*=[^()]*\\))+\\)',
     description: 'LDAP injection filter bypass',
     severity: 'high',
     threatScore: 80,
-    isActive: true
+    isActive: true,
   },
-  
+
   // NoSQL Injection patterns
   {
     name: 'NOSQL_INJECTION',
@@ -207,9 +214,9 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'NoSQL operator injection',
     severity: 'high',
     threatScore: 85,
-    isActive: true
+    isActive: true,
   },
-  
+
   // CSRF patterns
   {
     name: 'CSRF_REFERRER_MISMATCH',
@@ -218,9 +225,9 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Missing or mismatched referrer',
     severity: 'medium',
     threatScore: 50,
-    isActive: true
+    isActive: true,
   },
-  
+
   // File Upload patterns
   {
     name: 'FILE_UPLOAD_PHP',
@@ -229,7 +236,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'PHP file upload attempt',
     severity: 'critical',
     threatScore: 95,
-    isActive: true
+    isActive: true,
   },
   {
     name: 'FILE_UPLOAD_EXECUTABLE',
@@ -238,8 +245,8 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
     description: 'Executable file upload',
     severity: 'high',
     threatScore: 90,
-    isActive: true
-  }
+    isActive: true,
+  },
 ];
 
 export class AttackDetector {
@@ -253,7 +260,7 @@ export class AttackDetector {
   // Load default patterns into memory
   private loadDefaultPatterns(): void {
     const now = new Date();
-    DEFAULT_PATTERNS.forEach(p => {
+    DEFAULT_PATTERNS.forEach((p) => {
       const id = randomUUID();
       this.patterns.set(id, {
         ...p,
@@ -261,22 +268,20 @@ export class AttackDetector {
         detectionCount: 0,
         lastDetectedAt: null,
         createdAt: now,
-        updatedAt: now
+        updatedAt: now,
       });
     });
   }
 
   // Detect attacks in request
-  async detectAttack(
-    requestData: {
-      path?: string;
-      query?: any;
-      body?: any;
-      headers?: any;
-      cookies?: string;
-      userAgent?: string;
-    }
-  ): Promise<DetectionResult> {
+  async detectAttack(requestData: {
+    path?: string;
+    query?: any;
+    body?: any;
+    headers?: any;
+    cookies?: string;
+    userAgent?: string;
+  }): Promise<DetectionResult> {
     const detectedPatterns: Array<{
       name: string;
       category: string;
@@ -287,16 +292,16 @@ export class AttackDetector {
 
     // Convert all data to strings for pattern matching
     const dataToCheck: string[] = [];
-    
+
     if (requestData.path) dataToCheck.push(requestData.path);
     if (requestData.query) dataToCheck.push(JSON.stringify(requestData.query));
     if (requestData.body) dataToCheck.push(JSON.stringify(requestData.body));
     if (requestData.headers) dataToCheck.push(JSON.stringify(requestData.headers));
     if (requestData.cookies) dataToCheck.push(requestData.cookies);
     if (requestData.userAgent) dataToCheck.push(requestData.userAgent);
-    
+
     const combinedData = dataToCheck.join(' ');
-    
+
     // Check each pattern
     for (const [id, pattern] of Array.from(this.patterns.entries())) {
       if (!pattern.isActive) continue;
@@ -308,9 +313,9 @@ export class AttackDetector {
             name: pattern.name,
             category: pattern.category,
             severity: pattern.severity as 'low' | 'medium' | 'high' | 'critical',
-            threatScore: pattern.threatScore
+            threatScore: pattern.threatScore,
           });
-          
+
           // Update in-memory detection count
           pattern.detectionCount++;
           pattern.lastDetectedAt = new Date();
@@ -319,58 +324,66 @@ export class AttackDetector {
         console.error(`Error checking pattern ${pattern.name}:`, error);
       }
     }
-    
+
     // Special checks
     if (requestData.headers) {
       // Check for CSRF (missing referer on state-changing requests)
-      if (requestData.headers.method && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(requestData.headers.method)) {
+      if (
+        requestData.headers.method &&
+        ['POST', 'PUT', 'DELETE', 'PATCH'].includes(requestData.headers.method)
+      ) {
         if (!requestData.headers.referer || !requestData.headers.origin) {
           // Find CSRF pattern by name
-          const csrfEntry = Array.from(this.patterns.values()).find(p => p.name === 'CSRF_REFERRER_MISMATCH');
+          const csrfEntry = Array.from(this.patterns.values()).find(
+            (p) => p.name === 'CSRF_REFERRER_MISMATCH',
+          );
           if (csrfEntry) {
             detectedPatterns.push({
               id: csrfEntry.id,
               name: csrfEntry.name,
               category: csrfEntry.category,
               severity: csrfEntry.severity as 'low' | 'medium' | 'high' | 'critical',
-              threatScore: csrfEntry.threatScore
+              threatScore: csrfEntry.threatScore,
             });
           }
         }
       }
     }
-    
+
     // Calculate total threat score
     const totalThreatScore = detectedPatterns.reduce((sum, p) => sum + p.threatScore, 0);
-    
+
     // Determine recommended action with much higher thresholds to avoid false positives
     let recommendedAction: 'allow' | 'monitor' | 'block' = 'allow';
-    
+
     // Check for critical severity patterns first
-    const criticalPatterns = detectedPatterns.filter(p => p.severity === 'critical');
-    const highPatterns = detectedPatterns.filter(p => p.severity === 'high');
-    
+    const criticalPatterns = detectedPatterns.filter((p) => p.severity === 'critical');
+    const highPatterns = detectedPatterns.filter((p) => p.severity === 'high');
+
     // Use environment variables for thresholds, with defaults
     const blockThreshold = parseInt(process.env.THREAT_SCORE_BLOCK || '300');
     const monitorThreshold = parseInt(process.env.THREAT_SCORE_MONITOR || '150');
-    
-    if (criticalPatterns.length >= 2 || 
-        (criticalPatterns.length === 1 && highPatterns.length >= 1) ||
-        totalThreatScore >= blockThreshold ||
-        highPatterns.length >= 4) {
+
+    if (
+      criticalPatterns.length >= 2 ||
+      (criticalPatterns.length === 1 && highPatterns.length >= 1) ||
+      totalThreatScore >= blockThreshold ||
+      highPatterns.length >= 4
+    ) {
       recommendedAction = 'block';
-    }
-    else if (totalThreatScore >= monitorThreshold || 
-             highPatterns.length >= 2 ||
-             criticalPatterns.length === 1) {
+    } else if (
+      totalThreatScore >= monitorThreshold ||
+      highPatterns.length >= 2 ||
+      criticalPatterns.length === 1
+    ) {
       recommendedAction = 'monitor';
     }
-    
+
     return {
       detected: detectedPatterns.length > 0,
       patterns: detectedPatterns.map(({ id: _id, ...rest }) => rest),
       totalThreatScore,
-      recommendedAction
+      recommendedAction,
     };
   }
 
@@ -383,7 +396,7 @@ export class AttackDetector {
       userAgent?: string;
       requestMethod?: string;
       requestPath?: string;
-    }
+    },
   ): Promise<void> {
     // Log to security logger
     for (const pattern of detection.patterns) {
@@ -398,24 +411,24 @@ export class AttackDetector {
         attackPattern: pattern.name,
         threatScore: pattern.threatScore,
         metadata: {
-          detectedPatterns: detection.patterns.map(p => p.name),
+          detectedPatterns: detection.patterns.map((p) => p.name),
           totalThreatScore: detection.totalThreatScore,
-          recommendedAction: detection.recommendedAction
-        }
+          recommendedAction: detection.recommendedAction,
+        },
       });
     }
-    
+
     // Record violation in IP blocking service (unless disabled via env var)
     if (detection.recommendedAction !== 'allow' && process.env.DISABLE_IP_BLOCKING !== 'true') {
       const highestSeverity = this.getHighestSeverity(detection.patterns);
       await ipBlockService.recordViolation(
         context.ipAddress,
-        `Attack detected: ${detection.patterns.map(p => p.category).join(', ')}`,
+        `Attack detected: ${detection.patterns.map((p) => p.category).join(', ')}`,
         highestSeverity,
         {
           patterns: detection.patterns,
-          threatScore: detection.totalThreatScore
-        }
+          threatScore: detection.totalThreatScore,
+        },
       );
     }
   }
@@ -431,36 +444,38 @@ export class AttackDetector {
       xxe: 'xxe_attempt',
       ldap_injection: 'ldap_injection',
       nosql_injection: 'sql_injection',
-      file_upload: 'file_upload'
+      file_upload: 'file_upload',
     };
-    
+
     return mapping[category] || 'suspicious_activity';
   }
 
   // Map attack severity to logger severity
-  private mapSeverityToLoggerSeverity(severity: 'low' | 'medium' | 'high' | 'critical'): 'info' | 'warning' | 'error' | 'critical' {
+  private mapSeverityToLoggerSeverity(
+    severity: 'low' | 'medium' | 'high' | 'critical',
+  ): 'info' | 'warning' | 'error' | 'critical' {
     const mapping: Record<string, 'info' | 'warning' | 'error' | 'critical'> = {
       low: 'info',
       medium: 'warning',
       high: 'error',
-      critical: 'critical'
+      critical: 'critical',
     };
     return mapping[severity] || 'warning';
   }
 
   // Get highest severity from patterns
   private getHighestSeverity(
-    patterns: Array<{ severity: 'low' | 'medium' | 'high' | 'critical' }>
+    patterns: Array<{ severity: 'low' | 'medium' | 'high' | 'critical' }>,
   ): 'low' | 'medium' | 'high' | 'critical' {
     const severityOrder = ['low', 'medium', 'high', 'critical'];
     let highest = 'low';
-    
+
     for (const pattern of patterns) {
       if (severityOrder.indexOf(pattern.severity) > severityOrder.indexOf(highest)) {
         highest = pattern.severity;
       }
     }
-    
+
     return highest as 'low' | 'medium' | 'high' | 'critical';
   }
 
@@ -474,7 +489,7 @@ export class AttackDetector {
       detectionCount: 0,
       lastDetectedAt: null,
       createdAt: now,
-      updatedAt: now
+      updatedAt: now,
     };
     this.patterns.set(id, newPattern);
     return newPattern;
@@ -496,25 +511,25 @@ export class AttackDetector {
     topDetectedPatterns: Array<{ name: string; count: number }>;
   }> {
     const allPatterns = Array.from(this.patterns.values());
-    
+
     const stats = {
       totalPatterns: allPatterns.length,
-      activePatterns: allPatterns.filter(p => p.isActive).length,
+      activePatterns: allPatterns.filter((p) => p.isActive).length,
       detectionsByCategory: {} as Record<string, number>,
-      topDetectedPatterns: [] as Array<{ name: string; count: number }>
+      topDetectedPatterns: [] as Array<{ name: string; count: number }>,
     };
-    
-    allPatterns.forEach(pattern => {
+
+    allPatterns.forEach((pattern) => {
       const count = pattern.detectionCount;
-      stats.detectionsByCategory[pattern.category] = 
+      stats.detectionsByCategory[pattern.category] =
         (stats.detectionsByCategory[pattern.category] || 0) + count;
     });
-    
+
     stats.topDetectedPatterns = allPatterns
-      .map(p => ({ name: p.name, count: p.detectionCount }))
+      .map((p) => ({ name: p.name, count: p.detectionCount }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
-    
+
     return stats;
   }
 }
