@@ -306,7 +306,9 @@ export async function extractStatisticsFromHTML(
         .join(', ');
 
       for (const row of rows) {
-        const cells = $(row).find('td, th').toArray();
+        // children(), not find(): find() on a row with many cells is quadratic
+        // in cheerio (40,000 cells took 4.5 s). Cells are direct children of a row.
+        const cells = $(row).children('td, th').toArray();
         let rowText: string | null = null; // read once per row, not once per cell
         for (const cell of cells) {
           if (statisticsMap.size >= MAX_STATS) break;
