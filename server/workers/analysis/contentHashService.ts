@@ -1,6 +1,6 @@
 import { db } from '../../db';
 import { analysisReports } from '@shared/schemas/reports';
-import { eq, and, gt, desc, sql } from 'drizzle-orm';
+import { eq, and, gt, desc, isNotNull, sql } from 'drizzle-orm';
 import { workerLogger } from '../../utils/logger';
 import { getTableColumns } from 'drizzle-orm';
 
@@ -57,6 +57,31 @@ export async function findCachedAnalysis(url: string, contentHash: string): Prom
     workerLogger.warn({ err }, 'Error checking for cached analysis');
     return null;
   }
+}
+
+/**
+ * The stored screenshot of a recent report of the same page content (same URL
+ * and content hash), or null. Lets cached clones share one paid capture.
+ */
+export async function findScreenshotForContent(
+  url: string,
+  contentHash: string,
+): Promise<string | null> {
+  const cacheAfter = cacheCutoff(new Date(), PROCESS_STARTED_AT, CACHE_TTL_HOURS);
+  const [row] = await db
+    .select({ screenshotUrl: analysisReports.screenshotUrl })
+    .from(analysisReports)
+    .where(
+      and(
+        eq(analysisReports.url, url),
+        eq(analysisReports.contentHash, contentHash),
+        isNotNull(analysisReports.screenshotUrl),
+        gt(analysisReports.createdAt, cacheAfter),
+      ),
+    )
+    .orderBy(desc(analysisReports.createdAt))
+    .limit(1);
+  return row?.screenshotUrl ?? null;
 }
 
 /**

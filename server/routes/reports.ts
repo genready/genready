@@ -52,6 +52,7 @@ import {
   type PlatformStats,
 } from '../services/platformStatsService';
 import { getClientIpKey } from '../utils/clientIpKey';
+import { findScreenshotForContent } from '../workers/analysis/contentHashService';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -350,7 +351,23 @@ router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, a
       return res.json({ screenshotUrl: report.screenshotUrl, cached: true });
     }
 
-    const screenshotUrl = await captureScreenshot(report.url, jobId);
+    // Reports of the same unchanged page share one screenshot and one paid
+    // capture. A cached clone is a new report id, and each one used to pay
+    // (security audit run-3). A changed page has a new hash, so it is captured.
+    const shared = report.contentHash
+      ? await findScreenshotForContent(report.url, report.contentHash)
+      : null;
+    if (shared) {
+      await storage.updateAnalysisReport(jobId, { screenshotUrl: shared });
+      emitScreenshotReady(jobId, shared);
+      return res.json({ screenshotUrl: shared, cached: true });
+    }
+
+    const screenshotUrl = await captureScreenshot(
+      report.url,
+      jobId,
+      report.contentHash ? `${report.url}|${report.contentHash}` : jobId,
+    );
     if (screenshotUrl) {
       await storage.updateAnalysisReport(jobId, { screenshotUrl });
       emitScreenshotReady(jobId, screenshotUrl);

@@ -989,7 +989,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     if (!opts.skipScreenshot) {
       workerLogger.info('Starting parallel screenshot capture...');
       const screenshotStartTime = Date.now();
-      screenshotPromise = captureScreenshot(report.url, jobId)
+      // Keyed by page content, so a clone's screenshot request joins this capture.
+      screenshotPromise = captureScreenshot(report.url, jobId, `${report.url}|${contentHash}`)
         .then(async (screenshotUrl) => {
           if (screenshotUrl) {
             await storage.updateAnalysisReport(jobId, { screenshotUrl });
