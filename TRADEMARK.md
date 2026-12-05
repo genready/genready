@@ -2,6 +2,9 @@
 
 The GenReady code is open source. The GenReady name and logo are not.
 
+The GenReady name and logo belong to Super Easy EOOD (Супер Изи ЕООД),
+Bulgaria, the company that develops GenReady.
+
 The licenses in this repository (AGPL-3.0 for the server, MIT for the
 clients) cover the code. They do not give you rights to the "GenReady" name,
 the logo, or the genready.ai domain.

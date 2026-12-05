@@ -209,4 +209,4 @@ Read [CONTRIBUTING.md](./CONTRIBUTING.md). Report security problems as described
 - MCP server (`mcp-server/`) and integrations (`integrations/`): MIT. See the `LICENSE` file in each directory.
 - Contributions: under the [CLA](./CLA.md).
 
-The GenReady name and logo are trademarks. See [TRADEMARK.md](./TRADEMARK.md).
+Copyright (c) 2026 Super Easy EOOD (Супер Изи ЕООД), Bulgaria. The GenReady name and logo are trademarks. See [TRADEMARK.md](./TRADEMARK.md).

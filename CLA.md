@@ -4,9 +4,10 @@ Based on the Apache Software Foundation Individual Contributor License
 Agreement, version 2.2.
 
 Thank you for your interest in GenReady. This agreement makes clear the
-rights you give to GenReady ("We", "Us") for the contributions you make. It
-protects you, Us, and the users of the project. You keep the copyright in
-your contributions. Read the agreement carefully before you sign it.
+rights you give to Super Easy EOOD (Супер Изи ЕООД), a company registered
+in Bulgaria that develops and operates GenReady ("We", "Us"), for the
+contributions you make. It protects you, Us, and the users of the project.
+You keep the copyright in your contributions. Read the agreement carefully before you sign it.
 
 You sign this agreement by posting the comment that the CLA bot asks for on
 your first pull request. The agreement then covers every contribution you
