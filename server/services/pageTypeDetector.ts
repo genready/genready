@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { loadHtml } from '../utils/htmlDepth';
 
 export type PageType =
   | 'homepage'
@@ -68,7 +69,7 @@ export function classifyByHtml(html: string, url: string, hostname: string): Pag
   // often declares SoftwareApplication, a posts index CollectionPage).
   if (urlFallback === 'homepage') return 'homepage';
 
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   // 1. JSON-LD schema — most reliable signal when present. Gather every
   //    block first: a page-level type in one block outranks an item type in

@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../utils/htmlDepth';
 import { aiService } from './ai';
 import { LOCAL_BUSINESS_SUBTYPES } from './googleRichResultRequirements';
 
@@ -151,7 +151,7 @@ const OG_TYPE_MAPPING: Record<string, PageType> = {
 };
 
 export function extractPageSignals(html: string, url: string): PageTypeDetectionResult['signals'] {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
 
   const title = $('title').first().text().trim();
   const h1 = $('h1').first().text().trim();
@@ -441,7 +441,7 @@ function getSchemaPageType(
   html: string,
   url: string,
 ): { type: PageType; confidence: number } | null {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const types: string[] = [];
 
   // 1. JSON-LD (highest quality signal)
@@ -504,7 +504,7 @@ function getSchemaPageType(
  * Compute structural ratios for more accurate classification.
  */
 function getStructuralMetrics(html: string, url: string) {
-  const $ = cheerio.load(html);
+  const $ = loadHtml(html);
   const origin = new URL(url).origin;
 
   const allText = $('body').text().replace(/\s+/g, ' ').trim();

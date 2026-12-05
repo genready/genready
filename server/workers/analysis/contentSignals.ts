@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../../utils/htmlDepth';
 import nlp from 'compromise';
 import { analyzeDensity } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
@@ -52,7 +52,7 @@ export function computeContentSignals(
 
   // 2. Factuality signals: body external link density
   const factualitySignals = (() => {
-    const $f = cheerio.load(pageHtml);
+    const $f = loadHtml(pageHtml);
     $f('nav, header, footer, aside').remove();
     const contentArea = $f('main, article, [role="main"]');
     const searchIn = contentArea.length > 0 ? contentArea : $f('body');
@@ -78,7 +78,7 @@ export function computeContentSignals(
 
   // 3. Structural signals: table/list density + heading hierarchy violations
   const structuralSignals = (() => {
-    const $s = cheerio.load(pageHtml);
+    const $s = loadHtml(pageHtml);
     const structuredText = $s('table, ul, ol').text();
     const structuredWords = structuredText.split(/\s+/).filter((w: string) => w.length > 0).length;
     const totalTokens = densitySignals.totalTokens || 1;
@@ -176,7 +176,7 @@ export function computeContentSignals(
 
   // 6. Front-loaded density (inverted pyramid): Q1 vs rest per section
   const frontLoadedDensity = (() => {
-    const $fl = cheerio.load(pageHtml);
+    const $fl = loadHtml(pageHtml);
     $fl('nav, header, footer, aside, script, style').remove();
 
     // Find content sections under H2/H3 headings

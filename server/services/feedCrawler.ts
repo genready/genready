@@ -1,5 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../utils/htmlDepth';
 import { fetchPageText } from './siteAnalysis/fetchPageText';
 
 // Ordered list of common locations sites publish feeds at. We try the
@@ -49,7 +49,7 @@ export async function crawlFeeds(
   // Discovery via homepage <link rel="alternate" type="application/rss+xml" href="..."> tags.
   if (homepageHtml) {
     try {
-      const $ = cheerio.load(homepageHtml);
+      const $ = loadHtml(homepageHtml);
       $('link[rel="alternate"]').each((_, el) => {
         const type = ($(el).attr('type') ?? '').toLowerCase();
         const href = $(el).attr('href');

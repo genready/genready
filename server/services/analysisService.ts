@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { loadHtml } from '../utils/htmlDepth';
 import {
   analyzeSchemaMarkup,
   performEnhancedSchemaAnalysis,
@@ -127,7 +128,7 @@ export async function performDeterministicAnalysis(
       ({ body: html } = await readBoundedBody(response, PAGE_TEXT_MAX_BYTES, Date.now() + 20_000));
     }
 
-    const $ = cheerio.load(html);
+    const $ = loadHtml(html);
 
     // Technical trust signals
     const metaDescContent = $('meta[name="description"]').attr('content') || '';
