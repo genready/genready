@@ -23,6 +23,7 @@ import { getClientIp } from '../middleware/securityMiddleware';
 import { createLoopbackApi, resolveLoopbackApiUrl } from './apiClient';
 import { registerGenReadyTools } from './tools';
 import { registerGenReadyPrompts } from './prompts';
+import { getClientIpKey } from '../utils/clientIpKey';
 
 export const MCP_SERVER_VERSION = '1.2.0';
 
@@ -55,7 +56,7 @@ function perKeyLimiter(extractKey: (req: Request) => string | null) {
     max: 60,
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => extractKey(req) || getClientIp(req),
+    keyGenerator: (req) => extractKey(req) || getClientIpKey(req),
     handler: (_req, res) => {
       res.status(429).json({ error: { message: 'Too many requests. Limit: 60 per minute.' } });
     },

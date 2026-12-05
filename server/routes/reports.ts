@@ -51,6 +51,7 @@ import {
   emptyStats,
   type PlatformStats,
 } from '../services/platformStatsService';
+import { getClientIpKey } from '../utils/clientIpKey';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isValidUUID(value: string): boolean {
@@ -75,7 +76,7 @@ const anonymousAnalyzeLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skipSuccessfulRequests: false,
-  keyGenerator: (req) => getClientIp(req),
+  keyGenerator: (req) => getClientIpKey(req),
   handler: async (req, res) => {
     await handleRateLimitViolation(req);
     res.status(429).json({
@@ -96,7 +97,7 @@ const authenticatedAnalyzeLimiter = rateLimit({
     if (authReq.user?.id) {
       return `user-${authReq.user.id}`;
     }
-    return getClientIp(req);
+    return getClientIpKey(req);
   },
   handler: async (req, res) => {
     await handleRateLimitViolation(req);
@@ -164,7 +165,7 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       });
     }
 
-    const clientIp = getClientIp(req);
+    const clientIp = getClientIpKey(req);
     const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
     const limits = getPlanLimits(effectivePlan);
 
@@ -533,7 +534,7 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
   try {
     const authReq = req as AuthenticatedRequest;
     const sessionId = req.headers['x-session-id'] as string | undefined;
-    const clientIp = getClientIp(req);
+    const clientIp = getClientIpKey(req);
 
     const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
 

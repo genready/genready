@@ -20,6 +20,7 @@ import {
   checkHelpEventData,
 } from '@shared/helpEvents';
 import { pickUtm } from '@shared/utm';
+import { getClientIpKey } from '../utils/clientIpKey';
 
 const router = Router();
 
@@ -43,7 +44,7 @@ const eventsLimiter = rateLimit({
   max: 30,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => getClientIp(req),
+  keyGenerator: (req) => getClientIpKey(req),
   handler: async (req, res) => {
     await handleRateLimitViolation(req);
     res.status(429).json({ message: 'Too many events. Please slow down.' });

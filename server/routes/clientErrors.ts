@@ -4,6 +4,7 @@ import { optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
 import { getClientIp, handleRateLimitViolation } from '../middleware/securityMiddleware';
 import { trackEvent } from '../services/analyticsService';
 import { CLIENT_ERROR_EVENT, clientErrorSchema } from '@shared/clientErrors';
+import { getClientIpKey } from '../utils/clientIpKey';
 
 const router = Router();
 
@@ -14,7 +15,7 @@ const clientErrorLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => getClientIp(req),
+  keyGenerator: (req) => getClientIpKey(req),
   handler: async (req, res) => {
     await handleRateLimitViolation(req);
     res.status(429).json({ message: 'Too many error reports.' });

@@ -5,6 +5,7 @@ import { mcpResourceUri } from '../routes/oauth';
 import { storage } from '../storage';
 import type { User } from '@shared/schemas/auth';
 import { getClientIp } from './securityMiddleware';
+import { getClientIpKey } from '../utils/clientIpKey';
 import { apiError, generateRequestId, API_ERROR_CODES } from '../utils/apiResponse';
 import { db } from '../db';
 import { ipBlocks } from '@shared/schemas/security';
@@ -225,9 +226,13 @@ export async function apiKeyAuth(
   // user (security audit run-2), so the lockout applies to real client IPs
   // only. ipBlockService exempts 'unknown' for the same reason.
   const lockoutApplies = ip !== 'unknown';
+  // Failures count per IPv6 /64, so one host cannot rotate addresses.
+  const lockKey = getClientIpKey(req);
 
   // Check brute-force block
-  const blockStatus = lockoutApplies ? await isBlocked(ip) : { blocked: false, retryAfterSec: 0 };
+  const blockStatus = lockoutApplies
+    ? await isBlocked(lockKey)
+    : { blocked: false, retryAfterSec: 0 };
   if (blockStatus.blocked) {
     res.setHeader('Retry-After', String(blockStatus.retryAfterSec));
     return apiError(
@@ -242,7 +247,7 @@ export async function apiKeyAuth(
     const validatedKey = await validateApiKey(key, ip);
 
     if (!validatedKey) {
-      if (lockoutApplies) recordFailure(ip);
+      if (lockoutApplies) recordFailure(lockKey);
       return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'Invalid or expired API key');
     }
 
@@ -253,7 +258,7 @@ export async function apiKeyAuth(
     }
 
     // Clear failures on success
-    if (lockoutApplies) clearFailures(ip);
+    if (lockoutApplies) clearFailures(lockKey);
 
     // Attach to request
     req.user = user;

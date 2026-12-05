@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { Router, type Request } from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
 
 const router = Router();
@@ -20,7 +20,8 @@ const supportLimiter = rateLimit({
   max: 5,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: supportClientKey,
+  // One host gets a whole IPv6 /64, so its addresses share one budget (audit run-3).
+  keyGenerator: (req) => ipKeyGenerator(supportClientKey(req), 64),
   skip: (req) => isLoopback(supportClientKey(req)),
   validate: { ip: false, keyGeneratorIpFallback: false },
   message: {
