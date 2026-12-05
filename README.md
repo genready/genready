@@ -36,16 +36,16 @@ MCP Server (standalone, stdio transport)
 
 ## Tech Stack
 
-| Layer | Technologies |
-|-------|-------------|
-| Frontend | React, Vite, TypeScript, TailwindCSS, Radix UI, TanStack Query |
-| Backend | Express.js, TypeScript, Drizzle ORM |
-| Database | PostgreSQL (Neon serverless) |
-| AI | Anthropic Claude, Google Gemini, Groq |
-| Browser | Playwright (headless Chromium for JS rendering analysis) |
-| Extraction | Python trafilatura sidecar service |
-| Auth | JWT, Google OAuth, Cloudflare Turnstile |
-| Deployment | PM2 (cluster mode), Caddy (auto-HTTPS), GitHub Actions CI/CD |
+| Layer      | Technologies                                                   |
+| ---------- | -------------------------------------------------------------- |
+| Frontend   | React, Vite, TypeScript, TailwindCSS, Radix UI, TanStack Query |
+| Backend    | Express.js, TypeScript, Drizzle ORM                            |
+| Database   | PostgreSQL (Neon serverless)                                   |
+| AI         | Anthropic Claude, Google Gemini, Groq                          |
+| Browser    | Playwright (headless Chromium for JS rendering analysis)       |
+| Extraction | Python trafilatura sidecar service                             |
+| Auth       | JWT, Google OAuth, Cloudflare Turnstile                        |
+| Deployment | PM2 (cluster mode), Caddy (auto-HTTPS), GitHub Actions CI/CD   |
 
 ## Prerequisites
 
@@ -101,13 +101,13 @@ The Python extraction service runs separately (managed by PM2 in production). Se
 
 ## Scripts
 
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start development server with hot reload |
-| `npm run build` | Build for production (Vite client + server bundle + prerender) |
-| `npm run start` | Start production server |
-| `npm run check` | TypeScript type checking |
-| `npm run db:push` | Push Drizzle schema changes to database |
+| Command           | Description                                                    |
+| ----------------- | -------------------------------------------------------------- |
+| `npm run dev`     | Start development server with hot reload                       |
+| `npm run build`   | Build for production (Vite client + server bundle + prerender) |
+| `npm run start`   | Start production server                                        |
+| `npm run check`   | TypeScript type checking                                       |
+| `npm run db:push` | Push Drizzle schema changes to database                        |
 
 ## Project Structure
 
@@ -145,16 +145,16 @@ The Python extraction service runs separately (managed by PM2 in production). Se
 
 See [`.env.example`](./.env.example) for all available configuration. Key categories:
 
-| Category | Variables |
-|----------|----------|
-| **Database** | `DATABASE_URL` |
-| **Auth** | `JWT_SECRET`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| **AI Providers** | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` |
-| **Email** | `RESEND_API_KEY`, `MAIL_FROM`, `APP_BASE_URL` |
-| **Extraction** | `EXTRACTOR_URL`, `EXTRACTOR_TIMEOUT_MS` |
-| **Playwright** | `PLAYWRIGHT_ENABLED`, `PLAYWRIGHT_MAX_PAGES`, `PLAYWRIGHT_TIMEOUT_MS` |
-| **Security** | Rate limiting, IP blocking, threat scoring, CORS, Turnstile |
-| **Webhooks** | `WEBHOOK_ENCRYPTION_KEY` |
+| Category         | Variables                                                                  |
+| ---------------- | -------------------------------------------------------------------------- |
+| **Database**     | `DATABASE_URL`                                                             |
+| **Auth**         | `JWT_SECRET`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| **AI Providers** | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`                      |
+| **Email**        | `RESEND_API_KEY`, `MAIL_FROM`, `APP_BASE_URL`                              |
+| **Extraction**   | `EXTRACTOR_URL`, `EXTRACTOR_TIMEOUT_MS`                                    |
+| **Playwright**   | `PLAYWRIGHT_ENABLED`, `PLAYWRIGHT_MAX_PAGES`, `PLAYWRIGHT_TIMEOUT_MS`      |
+| **Security**     | Rate limiting, IP blocking, threat scoring, CORS, Turnstile                |
+| **Webhooks**     | `WEBHOOK_ENCRYPTION_KEY`                                                   |
 
 ## Deployment
 
@@ -165,6 +165,7 @@ Internet → Caddy (HTTPS) → PM2 cluster → Node.js :5000 → Neon Postgres
 ```
 
 See [`deploy/README.md`](./deploy/README.md) for the full deployment guide, including:
+
 - First-time server setup (`deploy/setup-server.sh`)
 - Deploy script (`deploy/deploy.sh`)
 - Database backup (`deploy/backup-db.sh`)
@@ -176,7 +177,7 @@ Run the full stack locally with Docker:
 ```bash
 # Copy and configure environment
 cp .env.example .env
-# Edit .env — set JWT_SECRET, SESSION_SECRET, and at least one AI provider key
+# Edit .env — set JWT_SECRET, SESSION_SECRET, POSTGRES_PASSWORD, and at least one AI provider key
 
 # Start all services (app + PostgreSQL + extractor)
 docker compose up -d
@@ -189,9 +190,10 @@ docker compose logs -f app
 ```
 
 Services:
+
 - **app** — Node.js application at `http://localhost:5000`
-- **db** — PostgreSQL 16 at `localhost:5432`
-- **extractor** — Python trafilatura sidecar at `localhost:5001`
+- **db** — PostgreSQL 16 at `localhost:5432` (loopback only, password from `POSTGRES_PASSWORD`)
+- **extractor** — Python trafilatura sidecar at `localhost:5001` (loopback only)
 
 See `docker-compose.yml` for full configuration.
 

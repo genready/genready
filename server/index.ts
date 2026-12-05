@@ -445,7 +445,9 @@ process.on('SIGINT', () => {
     .listen(
       {
         port,
-        host: '0.0.0.0',
+        // Loopback by default: the app runs behind a reverse proxy (Caddy).
+        // The Docker image sets HOST=0.0.0.0.
+        host: process.env.HOST || '127.0.0.1',
       },
       () => {
         appLogger.info({ port }, `Server listening on port ${port}, initializing...`);

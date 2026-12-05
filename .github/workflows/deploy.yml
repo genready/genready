@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The deploy reaches the server over SSH with its own key. The GitHub token
+# only needs to read the repository (security audit run-3).
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'deploy' }}
   # Cancel only pull request runs. A deploy that is cancelled during "Deploy to
@@ -103,7 +108,9 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
       - name: Deploy to server
-        uses: appleboy/ssh-action@v1.2.0
+        # Pinned to the v1.2.0 commit: this step holds the server SSH key, and a
+        # moved tag would run new code with it.
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}

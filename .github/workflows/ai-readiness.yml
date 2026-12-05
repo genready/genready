@@ -39,7 +39,12 @@ permissions:
 jobs:
   check:
     # Only judge a deploy that succeeded; a failed deploy left the old code up.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # deploy.yml also runs on pull requests (fork ones too), where it deploys
+    # nothing, so those runs must not spend a production scan (audit run-3).
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
