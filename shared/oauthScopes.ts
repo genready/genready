@@ -6,13 +6,11 @@
  * is which scopes a connection starts with.
  *
  * A new connection gets every scope, including starting a whole-site scan.
- * That scan uses the site's weekly analysis, so an OAuth-started run defaults
- * to OAUTH_DEFAULT_SITE_PAGES pages (see apiV1Domains.ts) and the caller raises
- * it with max_pages. We used to hold the scope back for a step-up request, but
- * directory clients such as Claude never make one, which left the tool
- * permanently unusable for them. The cap bounds the spend instead.
+ * That scan uses no credits and the site's weekly analysis, the same as a run
+ * from the dashboard, so it gets the plan's page cap. We used to hold the
+ * scope back for a step-up request, but directory clients such as Claude
+ * never make one, which left the tool permanently unusable for them.
  */
-export const OAUTH_DEFAULT_SITE_PAGES = 25;
 import { API_SCOPE_IDS } from './apiScopes';
 
 /** Granted when a client first connects, without asking for anything more. */

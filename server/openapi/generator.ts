@@ -11,7 +11,7 @@ import {
   extendZodWithOpenApi,
 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
-import { PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
+import { MAX_SITE_ANALYSIS_PAGES, PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
 
 /** "Free 100, Pro 2,000, Agency 10,000, Agency 50 25,000", from the plan table. */
 const ALLOWANCES = PUBLIC_PLAN_NAMES.map(
@@ -1818,7 +1818,7 @@ registry.registerPath({
                   mode: z.literal('auto'),
                   include: z.array(z.string()).max(50).optional(),
                   exclude: z.array(z.string()).max(50).optional(),
-                  maxPages: z.number().int().min(1).max(1000).optional(),
+                  maxPages: z.number().int().min(1).max(MAX_SITE_ANALYSIS_PAGES).optional(),
                 })
                 .optional(),
             })

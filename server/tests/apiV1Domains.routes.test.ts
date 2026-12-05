@@ -374,7 +374,10 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
     expect(mockStartDiscovery).not.toHaveBeenCalled();
   });
 
-  it('starts an OAuth-connected app with a 25 page cap unless it asks for more', async () => {
+  // A site analysis uses no credits but uses the week's run, so a small
+  // default would block the full run for 7 days. With no maxPages the run
+  // gets the plan cap (applyAutoCuration), the same as the dashboard.
+  it('gives an OAuth-connected app the plan cap unless it asks for fewer pages', async () => {
     credentialKind = 'oauth';
 
     await request(await app())
@@ -383,10 +386,7 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
     expect(mockStartDiscovery).toHaveBeenLastCalledWith(
       'user-1',
       DOMAIN_ID,
-      expect.objectContaining({
-        apiKeyId: undefined,
-        autoCuration: { mode: 'auto', maxPages: 25 },
-      }),
+      expect.objectContaining({ apiKeyId: undefined, autoCuration: { mode: 'auto' } }),
     );
 
     await request(await app())
@@ -397,6 +397,18 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
       DOMAIN_ID,
       expect.objectContaining({ autoCuration: { mode: 'auto', maxPages: 200 } }),
     );
+  });
+
+  it('accepts maxPages up to the largest plan cap and refuses more', async () => {
+    const ok = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({ curation: { mode: 'auto', maxPages: 5000 } });
+    expect(ok.status).toBeLessThan(400);
+
+    const tooMany = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({ curation: { mode: 'auto', maxPages: 5001 } });
+    expect(tooMany.status).toBe(400);
   });
 
   // Security audit run-3: the weekly gate read and the run insert were

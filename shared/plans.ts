@@ -220,6 +220,11 @@ export type PlanName = keyof typeof PLANS;
 /** All valid plan names */
 export const PLAN_NAMES = Object.keys(PLANS) as PlanName[];
 
+/** The largest page cap of any plan: the most pages a caller may ask a site run for. */
+export const MAX_SITE_ANALYSIS_PAGES = Math.max(
+  ...PLAN_NAMES.map((n) => PLANS[n].siteAnalysisPageCap),
+);
+
 /** Public plans (shown on pricing page) */
 export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => n !== 'internal') as Exclude<
   PlanName,

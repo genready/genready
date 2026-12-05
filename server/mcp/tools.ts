@@ -6,6 +6,7 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { MAX_SITE_ANALYSIS_PAGES } from '@shared/plans';
 import { toolErrorMessage, type ApiRequest } from './apiClient';
 import {
   domainsStructuredContent,
@@ -535,14 +536,14 @@ export function registerGenReadyTools(
     {
       title: 'Scan a whole site',
       description:
-        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run. When connected through OAuth (for example from Claude), a run scans at most 25 pages unless you pass max_pages. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
+        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
       inputSchema: {
         domain_id: z.string().uuid().describe('Domain ID from list_domains'),
         max_pages: z
           .number()
           .int()
           .min(1)
-          .max(1000)
+          .max(MAX_SITE_ANALYSIS_PAGES)
           .optional()
           .describe('Your own ceiling on pages, below the plan cap'),
         include: z

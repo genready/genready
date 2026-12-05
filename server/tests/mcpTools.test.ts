@@ -375,6 +375,23 @@ describe('GenReady MCP tools', () => {
     expect(api).not.toHaveBeenCalled();
   });
 
+  it('accepts max_pages up to the largest plan cap', async () => {
+    api.mockResolvedValue({
+      data: { siteAnalysisId: RUN_ID, status: 'discovering', pageCapForPlan: 5000 },
+    });
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'start_site_analysis',
+      arguments: { domain_id: DOMAIN_ID, max_pages: 5000 },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(api).toHaveBeenCalledWith('POST', `/domains/${DOMAIN_ID}/site-analyses`, {
+      curation: { mode: 'auto', maxPages: 5000 },
+    });
+  });
+
   it('starts a site analysis and says what it will cost', async () => {
     api.mockResolvedValue({
       data: { siteAnalysisId: RUN_ID, status: 'discovering', pageCapForPlan: 50 },

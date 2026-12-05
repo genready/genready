@@ -20,7 +20,6 @@ import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import { storedApiKeyId } from '../services/apiKeyService';
-import { OAUTH_DEFAULT_SITE_PAGES } from '@shared/oauthScopes';
 import { apiResponse, apiError, apiRateLimited } from '../utils/apiResponse';
 import {
   ensureDomainForUser,
@@ -35,7 +34,7 @@ import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
 import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
-import { getSiteAnalysisPageCap } from '@shared/plans';
+import { MAX_SITE_ANALYSIS_PAGES, getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
 import {
   bindingAllowsDomainId,
@@ -350,7 +349,7 @@ const startSiteAnalysisSchema = z.object({
       mode: z.literal('auto'),
       include: z.array(z.string().min(1).max(2048)).max(50).optional(),
       exclude: z.array(z.string().min(1).max(2048)).max(50).optional(),
-      maxPages: z.number().int().min(1).max(1000).optional(),
+      maxPages: z.number().int().min(1).max(MAX_SITE_ANALYSIS_PAGES).optional(),
     })
     .optional(),
 });
@@ -397,15 +396,9 @@ router.post(
           seedUrls: parsed.data.seedUrls,
           apiKeyId: storedApiKeyId(req.apiKey),
           // Default to auto: a caller who reached this endpoint has no dashboard
-          // session to finish the job in. An OAuth-connected app got this scope
-          // in the same click as "connect", so its runs start small unless the
-          // caller asks for more.
-          autoCuration: {
-            ...(parsed.data.curation ?? { mode: 'auto' as const }),
-            ...(req.apiKey?.kind === 'oauth' && parsed.data.curation?.maxPages === undefined
-              ? { maxPages: OAUTH_DEFAULT_SITE_PAGES }
-              : {}),
-          },
+          // session to finish the job in. With no maxPages the run gets the
+          // plan cap, the same as a run from the dashboard.
+          autoCuration: parsed.data.curation ?? { mode: 'auto' as const },
         });
         return { gate, started };
       });
