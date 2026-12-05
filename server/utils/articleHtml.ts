@@ -78,12 +78,29 @@ const ARTICLE_ATTRS = [
   'cite',
 ];
 
+/**
+ * DOMPurify keeps '<' and '>' in an attribute value and writes them back raw.
+ * The article page and the help drawer cut the HTML with regexes, which then
+ * read an '<h2>' inside alt="..." as a heading and the rest as live markup
+ * (security audit run-3). No real alt, title, link or style needs them.
+ */
+const dropMarkupInAttribute = (_node: Element, data: { attrValue: string; keepAttr: boolean }) => {
+  if (/[<>]/.test(data.attrValue)) data.keepAttr = false;
+};
+
 export function sanitizeArticleHtml(html: string): string {
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ARTICLE_TAGS,
-    ALLOWED_ATTR: ARTICLE_ATTRS,
-    ALLOW_DATA_ATTR: false,
-  });
+  // The hook is on the shared DOMPurify instance: added and removed around
+  // this synchronous call, so other callers never see it.
+  DOMPurify.addHook('uponSanitizeAttribute', dropMarkupInAttribute);
+  try {
+    return DOMPurify.sanitize(html, {
+      ALLOWED_TAGS: ARTICLE_TAGS,
+      ALLOWED_ATTR: ARTICLE_ATTRS,
+      ALLOW_DATA_ATTR: false,
+    });
+  } finally {
+    DOMPurify.removeHook('uponSanitizeAttribute', dropMarkupInAttribute);
+  }
 }
 
 /** Clean `content` when a write includes it; leave other fields unchanged. */

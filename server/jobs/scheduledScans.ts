@@ -1,12 +1,12 @@
 import { pool, db } from '../db';
 import { scheduledScans } from '@shared/schemas/scheduledScans';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { storage } from '../storage';
 import { runAnalysisJobAndWait } from '../workers/analysisWorker';
 import { computeNextRunAt, type Cadence } from '../services/scheduledScanUtils';
 import { sendScheduledScanCompletedEmail } from '../services/emailNotifications';
 import { resolveEffectivePlan } from '../services/usageService';
-import { hasFeature } from '@shared/plans';
+import { getPlanLimits, hasFeature } from '@shared/plans';
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 const BATCH_SIZE = 20;
@@ -100,9 +100,25 @@ async function processSingleScan(row: {
     // customer who downgrades keeps the rows but not the scans. Skipping
     // (not deleting) lets the schedule run again after an upgrade.
     const user = await storage.getUser(row.user_id);
-    if (!user || !hasFeature(resolveEffectivePlan(user.plan, user.role), 'monitoring.recurring')) {
+    const plan = user ? resolveEffectivePlan(user.plan, user.role) : null;
+    if (!user || !plan || !hasFeature(plan, 'monitoring.recurring')) {
       console.log(`[scheduled-scans] Skipped ${row.id}: plan has no recurring monitoring`);
       return;
+    }
+    // A downgrade keeps the rows too: only the oldest schedules up to the
+    // plan's slot count run (audit run-3).
+    const slots = getPlanLimits(plan).scheduledScans;
+    if (slots !== null) {
+      const inSlots = await db
+        .select({ id: scheduledScans.id })
+        .from(scheduledScans)
+        .where(eq(scheduledScans.userId, row.user_id))
+        .orderBy(asc(scheduledScans.createdAt), asc(scheduledScans.id))
+        .limit(slots);
+      if (!inSlots.some((s) => s.id === row.id)) {
+        console.log(`[scheduled-scans] Skipped ${row.id}: beyond the plan's ${slots} slots`);
+        return;
+      }
     }
 
     const report = await storage.createAnalysisReport({ userId: row.user_id, url: row.url });

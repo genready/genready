@@ -50,6 +50,9 @@ export function finishLogout(
 ): void {
   queryClient.clear();
   clearSessionId();
+  // An API key typed on /api/docs (Swagger UI, same origin) before it stopped
+  // saving keys (audit run-3).
+  localStorage.removeItem('authorized');
   navigate('/');
 }
 

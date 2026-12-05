@@ -94,3 +94,23 @@ describe('article writes clean the content', () => {
     expect(h.sets[1]).not.toHaveProperty('content');
   });
 });
+
+// Security audit run-3 (low): DOMPurify keeps '<' and '>' inside an attribute
+// value and serializes them raw. The article page and the help drawer then cut
+// the HTML with regexes, found an '<h2>' or a section heading inside alt="...",
+// and rendered the rest of the value as live markup.
+describe('markup inside attribute values', () => {
+  it.each([
+    '<p><img src="/x.png" alt="<h2>x</h2><meta http-equiv=refresh content=0;url=https://evil.test>"></p>',
+    '<p><a href="/a" title="</p><h2>What it measures</h2>">a</a></p>',
+  ])('drops the attribute: %s', (html) => {
+    const out = sanitizeArticleHtml(html);
+    expect(out).not.toMatch(/<h2|<meta|&lt;h2/i);
+    expect(out.match(/<[a-z]/gi)?.length).toBe(2);
+  });
+
+  it('keeps ordinary attributes', () => {
+    const html = '<p><img src="/x.png" alt="A &amp; B" title="a=b"></p>';
+    expect(sanitizeArticleHtml(html)).toBe(html);
+  });
+});

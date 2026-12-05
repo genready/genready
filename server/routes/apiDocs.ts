@@ -1,6 +1,6 @@
-import { Router } from "express";
-import swaggerUi from "swagger-ui-express";
-import { generateOpenAPIDocument } from "../openapi/generator";
+import { Router } from 'express';
+import swaggerUi from 'swagger-ui-express';
+import { generateOpenAPIDocument } from '../openapi/generator';
 
 const router = Router();
 
@@ -16,16 +16,17 @@ function getSpec() {
 
 // Serve Swagger UI with the auto-generated spec
 router.use(
-  "/",
+  '/',
   swaggerUi.serve,
   swaggerUi.setup(null, {
-    customSiteTitle: "GenReady API Documentation",
-    customCss: ".swagger-ui .topbar { display: none }",
+    customSiteTitle: 'GenReady API Documentation',
+    customCss: '.swagger-ui .topbar { display: none }',
     swaggerOptions: {
-      persistAuthorization: true,
+      // false: a key typed here stayed in localStorage after logout (audit run-3).
+      persistAuthorization: false,
       spec: getSpec(),
     },
-  })
+  }),
 );
 
 export default router;
