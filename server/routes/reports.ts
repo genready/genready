@@ -52,6 +52,7 @@ import {
   type PlatformStats,
 } from '../services/platformStatsService';
 import { getClientIpKey } from '../utils/clientIpKey';
+import { withKeyLock } from '../utils/keyedLock';
 import { findScreenshotForContent } from '../workers/analysis/contentHashService';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -170,60 +171,72 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
     const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
     const limits = getPlanLimits(effectivePlan);
 
-    let anonScansToday = 0;
-    let userScansToday = 0;
-    if (!authReq.user) {
-      // Count first, then check. Reading the count before writing it let
-      // parallel requests all see the same count and all pass.
-      anonScansToday = (await storage.incrementAnonymousScan(anonScanKey(clientIp))) - 1;
-    } else if (limits.scansPerDayPerUser !== null) {
-      userScansToday = await countTodayNonCachedReports(authReq.user.id);
-    }
+    // Count, check and insert under one lock per user, or parallel requests
+    // all read the same count and all pass the daily cap (audit run-3). One
+    // process (PM2 fork) runs the server, so an in-process lock is enough.
+    const admit = async () => {
+      let anonScansToday = 0;
+      let userScansToday = 0;
+      if (!authReq.user) {
+        // Count first, then check. Reading the count before writing it let
+        // parallel requests all see the same count and all pass.
+        anonScansToday = (await storage.incrementAnonymousScan(anonScanKey(clientIp))) - 1;
+      } else if (limits.scansPerDayPerUser !== null) {
+        userScansToday = await countTodayNonCachedReports(authReq.user.id);
+      }
 
-    const guardrail = decideScanGuardrail({
-      isAuthenticated: Boolean(authReq.user),
-      anonScansToday,
-      userScansToday,
-      dailyCap: limits.scansPerDayPerUser,
-    });
-    if (!guardrail.allowed) {
-      return res.status(429).json({
-        message:
-          guardrail.reason === 'anon_daily_cap'
-            ? 'Daily scan limit reached for anonymous scans. Create a free account to keep scanning.'
-            : "You've hit today's fair-use scan limit. It resets at midnight UTC.",
-        code: 'SCAN_GUARDRAIL_REACHED',
-        reason: guardrail.reason,
-        resetAt: getNextUtcMidnight().toISOString(),
-        plan: effectivePlan,
+      const guardrail = decideScanGuardrail({
+        isAuthenticated: Boolean(authReq.user),
+        anonScansToday,
+        userScansToday,
+        dailyCap: limits.scansPerDayPerUser,
       });
-    }
+      if (!guardrail.allowed) {
+        res.status(429).json({
+          message:
+            guardrail.reason === 'anon_daily_cap'
+              ? 'Daily scan limit reached for anonymous scans. Create a free account to keep scanning.'
+              : "You've hit today's fair-use scan limit. It resets at midnight UTC.",
+          code: 'SCAN_GUARDRAIL_REACHED',
+          reason: guardrail.reason,
+          resetAt: getNextUtcMidnight().toISOString(),
+          plan: effectivePlan,
+        });
+        return null;
+      }
 
-    // First-full-report grant (spec §3): signed-in users only, web only.
-    let unlockResult = { unlocked: false, granted: false };
-    if (authReq.user?.id) {
-      unlockResult = await ensureUnlockForScan(
-        authReq.user.id,
-        urlValidation.sanitizedUrl || validatedData.url,
-        effectivePlan,
-      );
-    }
+      // First-full-report grant (spec §3): signed-in users only, web only.
+      let unlockResult = { unlocked: false, granted: false };
+      if (authReq.user?.id) {
+        unlockResult = await ensureUnlockForScan(
+          authReq.user.id,
+          urlValidation.sanitizedUrl || validatedData.url,
+          effectivePlan,
+        );
+      }
 
-    const reportData = {
-      ...validatedData,
-      url: urlValidation.sanitizedUrl || validatedData.url,
-      userId: authReq.user?.id,
-      sessionId: authReq.user?.id ? undefined : sessionId,
+      const reportData = {
+        ...validatedData,
+        url: urlValidation.sanitizedUrl || validatedData.url,
+        userId: authReq.user?.id,
+        sessionId: authReq.user?.id ? undefined : sessionId,
+      };
+
+      const userContext = authReq.user
+        ? {
+            userId: authReq.user.id,
+            role: authReq.user.role,
+          }
+        : undefined;
+
+      const report = await storage.createAnalysisReport(reportData, userContext);
+      return { report, unlockResult };
     };
-
-    const userContext = authReq.user
-      ? {
-          userId: authReq.user.id,
-          role: authReq.user.role,
-        }
-      : undefined;
-
-    const report = await storage.createAnalysisReport(reportData, userContext);
+    const capKey =
+      authReq.user && limits.scansPerDayPerUser !== null ? `scan-cap:${authReq.user.id}` : null;
+    const admitted = capKey ? await withKeyLock(capKey, admit) : await admit();
+    if (!admitted) return;
+    const { report, unlockResult } = admitted;
 
     startAnalysisWorker(report.id);
 
@@ -429,7 +442,10 @@ router.get(
       // already-authorized site-analysis row. getDomain() itself performs
       // no ownership check, so this reasoning is what makes the read safe,
       // not the function.
-      const domain = report.domainId ? await getDomain(report.domainId) : null;
+      // Only the report owner's own domain: rows cloned from another tenant's
+      // cached report before the audit run-3 fix carry that tenant's domain_id.
+      const linked = report.domainId ? await getDomain(report.domainId) : null;
+      const domain = linked && linked.userId === report.userId ? linked : null;
       const branding = resolveBranding({
         plan: pdfPlan,
         user: (authReq.user as any) ?? {},

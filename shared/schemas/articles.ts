@@ -72,7 +72,14 @@ export const articles = pgTable(
 
 // help_category is free text in the database so a newer deploy's category
 // cannot break an older one, but writes are held to the known set.
+// A URL/query-safe slug: lowercase letters, numbers, and single hyphens.
+// Prerender writes /<category>/<slug>.html, so '../' must never pass (audit run-3).
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SLUG_MESSAGE = 'Slug must be lowercase alphanumeric with single hyphens';
+
 const articleRefinements = {
+  slug: () => z.string().min(1).max(255).regex(SLUG_PATTERN, SLUG_MESSAGE),
+  category: () => z.enum(['blog', 'help']),
   // A refinement replaces the column's own optionality, so restate it: both
   // are optional on insert (null category, order defaults to 0).
   helpCategory: () => helpCategoryIdSchema.nullable().optional(),
@@ -93,12 +100,7 @@ export const updateArticleSchema = createInsertSchema(articles, articleRefinemen
   })
   .partial();
 
-// A URL/query-safe slug: lowercase letters, numbers, and single hyphens.
-const subcategorySlug = z
-  .string()
-  .min(1)
-  .max(80)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase alphanumeric with single hyphens');
+const subcategorySlug = z.string().min(1).max(80).regex(SLUG_PATTERN, SLUG_MESSAGE);
 
 export const insertBlogSubcategorySchema = createInsertSchema(blogSubcategories, {
   name: (schema) => schema.min(1).max(60),

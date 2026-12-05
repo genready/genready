@@ -96,7 +96,9 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
       logApiUsage({
         apiKeyId: storedApiKeyId(req.apiKey) ?? null,
         userId: req.user.id,
-        endpoint: req.path,
+        // As Express routes it (case-insensitive, optional trailing slash), so
+        // counts on the endpoint, like the daily verify cap, see every spelling.
+        endpoint: req.path.toLowerCase().replace(/(?<!\/)\/+$/, '') || '/',
         method: req.method,
         statusCode: res.statusCode,
         responseTimeMs,

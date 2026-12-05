@@ -89,22 +89,24 @@ describe('planRescanPages', () => {
   });
 });
 
+function stubRescanQueries(active: unknown[], rescansToday: number) {
+  const wheres: unknown[] = [];
+  mockDb.select
+    .mockReturnValueOnce({
+      from: () => ({
+        where: (w: unknown) => (wheres.push(w), { limit: () => Promise.resolve(active) }),
+      }),
+    })
+    .mockReturnValueOnce({
+      from: () => ({
+        where: (w: unknown) => (wheres.push(w), Promise.resolve([{ count: rescansToday }])),
+      }),
+    });
+  return wheres;
+}
+
 describe('canStartRescan', () => {
-  function stubQueries(active: unknown[], rescansToday: number) {
-    const wheres: unknown[] = [];
-    mockDb.select
-      .mockReturnValueOnce({
-        from: () => ({
-          where: (w: unknown) => (wheres.push(w), { limit: () => Promise.resolve(active) }),
-        }),
-      })
-      .mockReturnValueOnce({
-        from: () => ({
-          where: (w: unknown) => (wheres.push(w), Promise.resolve([{ count: rescansToday }])),
-        }),
-      });
-    return wheres;
-  }
+  const stubQueries = stubRescanQueries;
 
   it('is not part of the Free plan', async () => {
     const r = await canStartRescan({ userId: 'u', plan: 'free', domainId: 'd' });
@@ -127,6 +129,20 @@ describe('canStartRescan', () => {
     expect(r.reason).toBe('rescan_daily_cap_reached');
     expect(r.nextAvailable).toBeInstanceOf(Date);
   });
+});
+
+// Security audit run-3 (low): both checks looked up runs by domain id, and
+// archiving then re-adding a site makes a new domain id, so the daily cap and
+// the run-in-progress check started again from zero.
+it('canStartRescan looks up runs of every domain row with the same hostname', async () => {
+  const wheres = stubRescanQueries([], 0);
+  await canStartRescan({ userId: 'user-1', plan: 'pro', domainId: 'domain-1' });
+  for (const where of wheres) {
+    const { sql, params } = dialect.sqlToQuery(where as any);
+    expect(sql).toContain('in (select id from domains where user_id = $');
+    expect(sql).toContain('(select hostname from domains where id = $');
+    expect(params).toEqual(expect.arrayContaining(['user-1', 'domain-1']));
+  }
 });
 
 describe('canStartSiteAnalysis', () => {

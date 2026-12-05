@@ -785,3 +785,19 @@ describe('WordPress onboarding routes', () => {
     });
   });
 });
+
+// Security audit run-3 (low): Express routes '/Findings/Verify/' to the same
+// handler, but the usage log kept the path as sent, so the daily verify cap
+// (counted on '/findings/verify') missed every variant.
+describe('usage log endpoint', () => {
+  it('logs the path lower-cased and without a trailing slash', async () => {
+    vi.mocked(logApiUsage).mockClear();
+    mockGetReport.mockResolvedValue(report('https://other.com/'));
+    const res = await request(await app()).get(`/api/v1/Reports/${REPORT_ID}/`);
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(logApiUsage).toHaveBeenCalled());
+    expect(vi.mocked(logApiUsage).mock.calls[0][0]).toMatchObject({
+      endpoint: `/reports/${REPORT_ID}`,
+    });
+  });
+});

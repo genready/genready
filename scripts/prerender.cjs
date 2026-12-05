@@ -198,7 +198,11 @@ async function renderPage(context, urlPath) {
 
     // Determine file path
     const safePath = urlPath === '/' ? '/index' : urlPath;
-    const filePath = path.join(PRERENDER_DIR, safePath + '.html');
+    const filePath = path.resolve(PRERENDER_DIR, '.' + safePath + '.html');
+    // A slug is page data: never write outside the prerender folder (audit run-3).
+    if (/\.\.|[?#\\]/.test(urlPath) || !filePath.startsWith(PRERENDER_DIR + path.sep)) {
+      throw new Error(`refusing to write ${urlPath} outside ${PRERENDER_DIR}`);
+    }
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, html, 'utf-8');
 

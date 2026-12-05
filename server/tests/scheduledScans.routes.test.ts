@@ -236,6 +236,41 @@ describe('POST /api/scheduled-scans', () => {
     expect(res.body.scheduledScan.id).toBe(fakeScan.id);
   });
 
+  // Security audit run-3 (low): the count and the insert had nothing between
+  // them, so parallel creates all read the same count and passed the limit.
+  it('lets only the free slots of parallel creates through', async () => {
+    let rows = 8;
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    mockSelectImpl.mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockImplementation(async () => {
+          await tick();
+          return [{ count: rows }];
+        }),
+      }),
+    });
+    mockInsert.mockReturnValue({
+      values: vi.fn().mockReturnValue({
+        returning: vi.fn().mockImplementation(async () => {
+          await tick();
+          rows += 1;
+          return [fakeScan];
+        }),
+      }),
+    });
+
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        request(app)
+          .post('/api/scheduled-scans')
+          .send({ url: 'https://example.com/page', cadence: 'weekly' }),
+      ),
+    );
+
+    expect(results.filter((r) => r.status === 201)).toHaveLength(2);
+    expect(rows).toBe(10);
+  });
+
   it('returns 201 and skips count check when plan has null (unlimited) scheduled scans', async () => {
     // 'internal' plan has scheduledScans: null → unlimited
     mockAuthFn.mockImplementationOnce((req: any, _res: any, next: any) => {
@@ -352,9 +387,7 @@ describe('PATCH /api/scheduled-scans/:id', () => {
       }),
     });
 
-    await request(app)
-      .patch('/api/scheduled-scans/scan-uuid-1')
-      .send({ emailNotify: false });
+    await request(app).patch('/api/scheduled-scans/scan-uuid-1').send({ emailNotify: false });
 
     expect(mockComputeNextRunAt).not.toHaveBeenCalled();
   });
