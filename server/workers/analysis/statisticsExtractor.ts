@@ -1,24 +1,29 @@
-import type { CheerioAPI } from "cheerio";
-import * as cheerio from "cheerio";
-import { workerLogger } from "../../utils/logger";
+import type { CheerioAPI } from 'cheerio';
+import * as cheerio from 'cheerio';
+import { workerLogger } from '../../utils/logger';
+import { capNumberRuns } from '../../utils/pageText';
+
+// Bounds on one page (audit run-3): element text and the page total, the
+// statistics kept (each new one is checked against the earlier ones), and the
+// table rows read.
+const MAX_ELEMENT_TEXT = 5_000;
+const MAX_TOTAL_TEXT = 500_000;
+const MAX_STATS = 500;
+const MAX_TABLE_ROWS = 5_000;
 
 // Helper function to normalize statistic keys for deduplication
-function getStatKey(
-  type: string,
-  value: string,
-  qualifier: string = "",
-): string {
+function getStatKey(type: string, value: string, qualifier: string = ''): string {
   const normalizedValue = value
     .toLowerCase()
-    .replace(/[\t\n\r]+/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/[,]/g, "")
+    .replace(/[\t\n\r]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/[,]/g, '')
     .trim();
 
   const normalizedQualifier = qualifier
     .toLowerCase()
-    .replace(/\s+/g, "_")
-    .replace(/[^a-z0-9_]/g, "")
+    .replace(/\s+/g, '_')
+    .replace(/[^a-z0-9_]/g, '')
     .trim();
 
   return `${type}:${normalizedValue}:${normalizedQualifier}`;
@@ -27,9 +32,9 @@ function getStatKey(
 // Helper function to clean context text
 function cleanContext(text: string): string {
   return text
-    .replace(/[\t]+/g, " ")
-    .replace(/[\r\n]+/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/[\t]+/g, ' ')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -47,19 +52,17 @@ interface PatternCategory {
 const STAT_CATEGORIES: PatternCategory[] = [
   // 1. Percentage patterns
   {
-    type: "percentage",
-    patterns: [
-      /(\d+(?:\.\d+)?)\s*%/g,
-      /(\d+(?:\.\d+)?)\s*percent/gi,
-    ],
+    type: 'percentage',
+    patterns: [/(\d+(?:\.\d+)?)\s*%/g, /(\d+(?:\.\d+)?)\s*percent/gi],
     filter: (_match, context) => {
-      const trivialPercentage = /100\s*%\s*(guarantee|satisfaction|free|refund|money[- ]?back|secure|safe|natural|organic|pure|authentic|cotton|juice)/i;
+      const trivialPercentage =
+        /100\s*%\s*(guarantee|satisfaction|free|refund|money[- ]?back|secure|safe|natural|organic|pure|authentic|cotton|juice)/i;
       return !trivialPercentage.test(context);
     },
   },
   // 2. Growth/Change patterns
   {
-    type: "change",
+    type: 'change',
     patterns: [
       /(increased?|decreased?|grew|fell|rose|dropped|surged|plummeted)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(%|percent|times|fold|x)/gi,
       /(\d+(?:\.\d+)?)\s*(%|percent|times|fold|x)\s+(increase|decrease|growth|decline|rise|drop)/gi,
@@ -68,7 +71,7 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 3. Monetary values
   {
-    type: "monetary",
+    type: 'monetary',
     patterns: [
       /\$\s*(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*(million|billion|trillion|thousand|k|m|b)?(?:\s+(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily))?/gi,
       /(\d{1,3}(?:,\d{3})*(?:\.\d+)?)\s*(USD|EUR|GBP|dollars?|euros?|pounds?)(?:\s+(per\s+\w+(?:\s+per\s+\w+)?|\/\w+|monthly|annually|yearly|weekly|daily))?/gi,
@@ -78,13 +81,13 @@ const STAT_CATEGORIES: PatternCategory[] = [
     qualifier: (match) => {
       const fullStat = match[0].trim();
       return fullStat
-        .replace(/[\$€£]?\s*\d[\d,.]*\s*(million|billion|trillion|thousand|k|m|b)?/i, "")
+        .replace(/[\$€£]?\s*\d[\d,.]*\s*(million|billion|trillion|thousand|k|m|b)?/i, '')
         .trim();
     },
   },
   // 4. Rankings and positions
   {
-    type: "ranking",
+    type: 'ranking',
     patterns: [
       /(#|number|no\.?)\s*(\d+)\s+(?:in|among|of|worldwide|globally|nationally)/gi,
       /(top|first|second|third)\s+(\d+|three|five|ten|twenty)/gi,
@@ -94,7 +97,7 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 5. Ratios and fractions
   {
-    type: "ratio",
+    type: 'ratio',
     patterns: [
       /(\d+)\s*(?:out of|of)\s*(\d+)/gi,
       /(\d+):(\d+)\s*ratio/gi,
@@ -114,7 +117,7 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 6. Large numbers with context
   {
-    type: "count",
+    type: 'count',
     patterns: [
       /(\d{1,3}(?:,\d{3})+|\d{2,})\s+(users?|customers?|employees?|people|visitors?|downloads?|views?|clicks?|sales?|units?|items?|products?)/gi,
       /(millions?|billions?|thousands?)\s+of\s+(\w+)/gi,
@@ -123,7 +126,7 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 7. Statistical terms
   {
-    type: "statistical_measure",
+    type: 'statistical_measure',
     patterns: [
       /(average|mean|median|mode)\s+(?:of\s+)?(\$?\d+(?:\.\d+)?)/gi,
       /(\d+(?:\.\d+)?)\s+(average|mean|median)/gi,
@@ -131,19 +134,21 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 8. Time-based statistics
   {
-    type: "temporal",
+    type: 'temporal',
     patterns: [
       /(\d+)\s+(years?|months?|weeks?|days?|hours?|minutes?|seconds?)\s+(ago|later|since|before|after)/gi,
       /(since|from|between)\s+(\d{4}|\d{1,2}\/\d{1,2}\/\d{2,4})/gi,
       /(\d+)\s*-\s*year\s+(high|low|record|period|span)/gi,
     ],
     filter: (_match, context) => {
-      return /(\d+%|\$\d|\d+\s*(million|billion|thousand|users?|customers?|increase|decrease|growth|revenue|sales|profit))/i.test(context);
+      return /(\d+%|\$\d|\d+\s*(million|billion|thousand|users?|customers?|increase|decrease|growth|revenue|sales|profit))/i.test(
+        context,
+      );
     },
   },
   // 9. Scores and ratings
   {
-    type: "score",
+    type: 'score',
     patterns: [
       /(\d+(?:\.\d+)?)\s*\/\s*(\d+)\s*(stars?|points?|score)/gi,
       /(\d+(?:\.\d+)?)\s+(stars?|points?|score)/gi,
@@ -153,7 +158,7 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 10. Speed and rate metrics
   {
-    type: "speed",
+    type: 'speed',
     patterns: [
       /(\d+(?:\.\d+)?)\s*(mph|kmh|km\/h|m\/s|fps|Mbps|Gbps|KB\/s|MB\/s|GB\/s)/gi,
       /(\d+(?:\.\d+)?)\s*(miles?|kilometers?|km)\s*per\s*(hour|minute|second)/gi,
@@ -162,7 +167,7 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 11. Comparisons and multipliers
   {
-    type: "comparison",
+    type: 'comparison',
     patterns: [
       /(\d+(?:\.\d+)?)\s*x\s+(faster|slower|better|worse|more|less|higher|lower)/gi,
       /(\d+(?:\.\d+)?)\s*times\s+(faster|slower|better|worse|more|less|higher|lower)/gi,
@@ -171,7 +176,7 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 12. Distance and size metrics
   {
-    type: "distance",
+    type: 'distance',
     patterns: [
       /(\d+(?:\.\d+)?)\s*(miles?|kilometers?|km|meters?\b|feet|ft\b|inches|yards?|yd\b)/gi,
       /(\d+(?:\.\d+)?)\s*(GB|MB|KB|TB|gigabytes?|megabytes?|kilobytes?|terabytes?)/gi,
@@ -180,7 +185,7 @@ const STAT_CATEGORIES: PatternCategory[] = [
   },
   // 13. Frequency patterns
   {
-    type: "frequency",
+    type: 'frequency',
     patterns: [
       /(once|twice|thrice|\d+\s*times?)\s*(per|a|every)\s*(day|week|month|year|hour|minute)/gi,
       /\d+[\s,]*(?:times?\s+)?(daily|weekly|monthly|yearly|hourly|annually|quarterly)/gi,
@@ -199,13 +204,15 @@ function extractByPatterns(
   category: PatternCategory,
 ): void {
   const isOverlapping = (start: number, end: number): boolean =>
-    usedRanges.some(
-      (r) => (start >= r.start && start < r.end) || (end > r.start && end <= r.end),
-    );
+    usedRanges.some((r) => (start >= r.start && start < r.end) || (end > r.start && end <= r.end));
 
   for (const pattern of category.patterns) {
     let match;
     while ((match = pattern.exec(text)) !== null) {
+      if (statisticsMap.size >= MAX_STATS) {
+        pattern.lastIndex = 0;
+        return;
+      }
       const mStart = match.index!;
       const mEnd = mStart + match[0].length;
       if (isOverlapping(mStart, mEnd)) continue;
@@ -222,11 +229,11 @@ function extractByPatterns(
       if (category.filter && !category.filter(match, context)) continue;
 
       const stat = match[0].trim();
-      const qualifier = category.qualifier ? category.qualifier(match) : "";
+      const qualifier = category.qualifier ? category.qualifier(match) : '';
 
       // For monetary, use numeric portion as key value
       let keyValue = stat;
-      if (category.type === "monetary") {
+      if (category.type === 'monetary') {
         const numericMatch = stat.match(/[\$€£]?\s*\d[\d,.]*/);
         keyValue = numericMatch ? numericMatch[0] : stat;
       }
@@ -252,33 +259,30 @@ export async function extractStatisticsFromHTML(
 ): Promise<Array<{ statistic: string; context: string; type: string }>> {
   if (!input) return [];
 
-  const statisticsMap = new Map<
-    string,
-    { statistic: string; context: string; type: string }
-  >();
+  const statisticsMap = new Map<string, { statistic: string; context: string; type: string }>();
 
   try {
-    const $: CheerioAPI = typeof input === "string" ? cheerio.load(input) : input;
+    const $: CheerioAPI = typeof input === 'string' ? cheerio.load(input) : input;
 
     // Get only leaf-level block elements to avoid duplicates from nested elements
-    const leafElements = $(
-      "p, li, td, th, caption, figcaption, h1, h2, h3, h4, h5, h6, dt, dd",
-    )
+    const leafElements = $('p, li, td, th, caption, figcaption, h1, h2, h3, h4, h5, h6, dt, dd')
       .toArray()
       .filter((elem) => {
         const tagName = elem.tagName.toLowerCase();
-        if (tagName === "div" || tagName === "span") {
+        if (tagName === 'div' || tagName === 'span') {
           return (
-            $(elem).find(
-              "p, li, td, th, caption, figcaption, dt, dd, h1, h2, h3, h4, h5, h6",
-            ).length === 0
+            $(elem).find('p, li, td, th, caption, figcaption, dt, dd, h1, h2, h3, h4, h5, h6')
+              .length === 0
           );
         }
         return true;
       });
 
+    let textBudget = MAX_TOTAL_TEXT;
     for (const elem of leafElements) {
-      const text = $(elem).text();
+      if (textBudget <= 0 || statisticsMap.size >= MAX_STATS) break;
+      const text = capNumberRuns($(elem).text().slice(0, MAX_ELEMENT_TEXT));
+      textBudget -= text.length;
       if (!text || text.length < 10) continue;
 
       const usedRanges: Array<{ start: number; end: number }> = [];
@@ -289,30 +293,41 @@ export async function extractStatisticsFromHTML(
     }
 
     // Extract from tables if present
-    $("table").each((_: number, table: any) => {
-      const rows = $(table).find("tr").toArray();
+    let rowBudget = MAX_TABLE_ROWS;
+    $('table').each((_: number, table: any) => {
+      if (rowBudget <= 0 || statisticsMap.size >= MAX_STATS) return false;
+      const rows = $(table).find('tr').toArray().slice(0, rowBudget);
+      rowBudget -= rows.length;
       const headers = $(table)
-        .find("th")
+        .find('th')
         .map((_: number, th: any) => cleanContext($(th).text()))
         .get()
-        .join(", ");
+        .join(', ');
 
       for (const row of rows) {
-        const cells = $(row).find("td, th").toArray();
+        const cells = $(row).find('td, th').toArray();
+        let rowText: string | null = null; // read once per row, not once per cell
         for (const cell of cells) {
+          if (statisticsMap.size >= MAX_STATS) break;
           const cellText = cleanContext($(cell).text());
           const isJustYear = /^\d{4}$/.test(cellText.trim());
           const isJustSmallNumber = /^\d{1,2}$/.test(cellText.trim());
           const isPagination = /^(page|prev|next|\d+\s*of\s*\d+)$/i.test(cellText.trim());
-          if (cellText.match(/\d+/) && cellText.length < 100 && !isJustYear && !isJustSmallNumber && !isPagination) {
-            const rowText = cleanContext($(row).text());
+          if (
+            cellText.match(/\d+/) &&
+            cellText.length < 100 &&
+            !isJustYear &&
+            !isJustSmallNumber &&
+            !isPagination
+          ) {
+            rowText ??= cleanContext($(row).text().slice(0, MAX_ELEMENT_TEXT));
             if (rowText.length > 10) {
-              const key = getStatKey("tabular", cellText, headers);
+              const key = getStatKey('tabular', cellText, headers);
               if (!statisticsMap.has(key)) {
                 statisticsMap.set(key, {
                   statistic: cellText,
                   context: headers ? `${headers}: ${rowText}` : rowText,
-                  type: "tabular",
+                  type: 'tabular',
                 });
               }
             }
@@ -323,21 +338,33 @@ export async function extractStatisticsFromHTML(
 
     // Convert map to array and filter
     const typePriority: Record<string, number> = {
-      monetary: 15, percentage: 14, change: 13, ranking: 12, score: 11,
-      comparison: 10, statistical_measure: 9, count: 8, speed: 7,
-      ratio: 6, distance: 5, temporal: 4, frequency: 3, tabular: 2,
+      monetary: 15,
+      percentage: 14,
+      change: 13,
+      ranking: 12,
+      score: 11,
+      comparison: 10,
+      statistical_measure: 9,
+      count: 8,
+      speed: 7,
+      ratio: 6,
+      distance: 5,
+      temporal: 4,
+      frequency: 3,
+      tabular: 2,
     };
 
     return Array.from(statisticsMap.values())
-      .filter((s) => (
-        s.context.length > 20 &&
-        !s.context.match(/[{}[\]<>]/) &&
-        !s.context.match(/\.(jpg|png|gif|css|js|html)/i)
-      ))
+      .filter(
+        (s) =>
+          s.context.length > 20 &&
+          !s.context.match(/[{}[\]<>]/) &&
+          !s.context.match(/\.(jpg|png|gif|css|js|html)/i),
+      )
       .sort((a, b) => (typePriority[b.type] || 0) - (typePriority[a.type] || 0))
       .slice(0, 50);
   } catch (error) {
-    workerLogger.error({ err: error }, "Error extracting statistics");
+    workerLogger.error({ err: error }, 'Error extracting statistics');
     return [];
   }
 }

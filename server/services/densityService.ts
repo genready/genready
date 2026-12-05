@@ -1,5 +1,6 @@
 import nlp from 'compromise';
 import { pickQuickWinExamples, type QuickWinExamples } from './quickWinExamples';
+import { capNumberRuns } from '../utils/pageText';
 
 export interface SentenceDensityItem {
   text: string;
@@ -921,8 +922,10 @@ function createEmptyDensityAnalysis(): DensityAnalysis {
   };
 }
 
-export function analyzeDensity(text: string): DensityAnalysis {
+export function analyzeDensity(rawText: string): DensityAnalysis {
   const empty: DensityAnalysis = createEmptyDensityAnalysis();
+  // Long digit runs made the unanchored number regexes quadratic (audit run-3).
+  const text = rawText && capNumberRuns(rawText);
 
   if (!text || text.trim().length === 0) return empty;
 
