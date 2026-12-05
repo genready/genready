@@ -3,7 +3,6 @@
  * the scan stores, and the advice the checklist, fix plan and report show.
  * Pure, so the browser bundle can import it. The parser is
  * server/services/siteChecks/aiUsagePreferences.ts.
- * Spec: docs/superpowers/specs/2026-10-04-content-signals-design.md
  */
 
 export const SIGNAL_KEYS = ['search', 'ai-input', 'ai-train'] as const;

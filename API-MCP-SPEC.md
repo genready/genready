@@ -5,8 +5,7 @@
 **Status:** Draft — architecture and endpoint shapes below reflect what shipped. Plan
 names, credit weighting, and rate-limit tiers described in this draft predate the
 2026-07-03 pricing pivot and have been corrected in place where wrong; for the
-current source of truth on plans/allowances see `shared/plans.ts`, `PRICING.md`,
-and `docs/superpowers/specs/2026-07-03-pricing-pivot-design.md`.
+current source of truth on plans/allowances see `shared/plans.ts` and `PRICING.md`.
 
 ---
 

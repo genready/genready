@@ -6,8 +6,8 @@ import { preloadTags, readManifest } from './ssr/assetManifest';
 import { apiError, API_ERROR_CODES } from './utils/apiResponse';
 
 /**
- * Authenticated app routes that must never be indexed - the "Explicitly not
- * SSR" list in docs/superpowers/specs/2026-08-02-ssr-public-routes-design.md.
+ * Authenticated app routes that must never be indexed - the app routes
+ * that server/ssr/routes.ts leaves out on purpose.
  *
  * This is an explicit allowlist of noindex paths, NOT "everything that reaches
  * the SPA fallback". Public pages with no prerendered file (`/pricing`,

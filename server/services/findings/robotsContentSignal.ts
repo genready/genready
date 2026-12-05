@@ -3,7 +3,6 @@
  * pass already produced, and repairs broken signal lines. It never changes
  * what a crawler may read: the result is checked with robotsEval and
  * robots-parser, and discarded on any difference.
- * Spec: docs/superpowers/specs/2026-10-04-content-signals-design.md (Unit 4)
  */
 import robotsParser from 'robots-parser';
 import { SIGNAL_KEYS, type AiUsagePreferences } from '@shared/aiUsagePreferences';

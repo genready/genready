@@ -6,8 +6,6 @@
  * needs, whether a machine can confirm the fix, and whether an agent may apply
  * it unattended.
  *
- * Design: docs/superpowers/specs/2026-09-14-agent-fix-loop-design.md
- *
  * Zod-first, so the same definitions validate API output and generate the MCP
  * tool schemas. This module must stay pure: no crypto, no node built-ins, no
  * database. It is imported by the browser bundle.

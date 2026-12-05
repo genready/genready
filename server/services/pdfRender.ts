@@ -2,8 +2,6 @@
  * The single Playwright renderer behind every PDF export, so header/footer
  * chrome, the ready-flag wait, cookie forwarding, page options and caching
  * exist exactly once.
- *
- * Spec: docs/superpowers/specs/2026-09-12-white-label-pdf-reports-design.md
  */
 import { createHash } from 'crypto';
 import { getBrowser } from './browserRenderer';

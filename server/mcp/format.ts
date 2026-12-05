@@ -7,7 +7,7 @@
  * tell phrases, bot names). A hostile page could put instructions there, so
  * every such string goes through sanitizeUntrusted and the text output labels
  * it as data. The proper split between our copy and page excerpts belongs to
- * the Finding contract (docs/superpowers/specs/2026-09-14-agent-fix-loop-design.md).
+ * the Finding contract (shared/findings/contract.ts).
  */
 
 const MAX_UNTRUSTED_LENGTH = 500;

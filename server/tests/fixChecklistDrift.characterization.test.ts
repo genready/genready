@@ -12,15 +12,12 @@
  * a page failing content checks, a page failing crawlability checks, and a
  * page with missing/partial data.
  *
- * Do not "fix" a snapshot here without a corresponding line in
- * docs/superpowers/reports/checklist-consolidation-report.md explaining what
- * changed and why. Snapshots that
+ * Do not "fix" a snapshot here without a line in the commit
+ * message that explains what changed and why. Snapshots that
  * change without explanation are exactly the silent-drift risk this file
  * exists to catch.
  *
- * POST-CONSOLIDATION UPDATE (see
- * docs/superpowers/reports/checklist-consolidation-report.md for the
- * full divergence inventory and decisions): both implementations now call
+ * POST-CONSOLIDATION UPDATE: both implementations now call
  * into shared/fixChecklist.ts, so "server output" and "client output" are
  * expected to be identical from here on for every fixture. Three snapshots
  * changed when the consolidation landed, all deliberate:

@@ -6,8 +6,6 @@
  * markdown version at the same URL. Browsers never send `text/markdown`, so
  * they keep getting the SSR HTML. Like the SSR middleware, any miss or failure
  * calls next(): this can never make a page worse than the HTML it replaces.
- *
- * Spec: docs/superpowers/specs/2026-10-04-markdown-for-agents-design.md
  */
 import type { RequestHandler } from 'express';
 import type { QueryClient } from '@tanstack/react-query';

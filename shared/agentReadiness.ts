@@ -1,6 +1,6 @@
 /**
  * Types shared by the Markdown for agents check (server) and its report UI
- * (client). Spec: docs/superpowers/specs/2026-10-04-markdown-for-agents-design.md
+ * (client).
  */
 
 /** The header real AI agents send. The help article's curl uses the same value. */
