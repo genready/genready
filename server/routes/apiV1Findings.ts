@@ -47,7 +47,7 @@ const router = Router();
 const REPORT_READ = 'report:read';
 
 /**
- * Included with Pro and Agency. `monitoring.fixVerification` already existed
+ * Included with paid plans. `monitoring.fixVerification` already existed
  * as an entitlement with nothing behind it; this is what it was named for.
  */
 const VERIFY_FEATURE = 'monitoring.fixVerification' as const;
@@ -150,7 +150,7 @@ router.post(
           res,
           402,
           'UPGRADE_REQUIRED',
-          'Fix verification is included with Pro and Agency. Upgrade at https://genready.ai/pricing, or re-run analyze_website to re-check a page (that uses one credit).',
+          'Fix verification is included with paid plans. Upgrade at https://genready.ai/pricing, or re-run analyze_website to re-check a page (that uses one credit).',
         );
       }
 

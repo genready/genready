@@ -27,10 +27,10 @@ describe('plan structure after pivot', () => {
     expect(PLANS.agency50.monthlyPrice).toBe(299);
   });
 
-  it('labels: Free, Pro, Agency, Agency 50', () => {
+  it('labels: Free, Pro, Studio, Agency', () => {
     expect(PLANS.pro.label).toBe('Pro');
-    expect(PLANS.agency.label).toBe('Agency');
-    expect(PLANS.agency50.label).toBe('Agency 50');
+    expect(PLANS.agency.label).toBe('Studio');
+    expect(PLANS.agency50.label).toBe('Agency');
   });
 
   it('free: 1 domain, 30 scans/day guardrail, 3 grants, 30-day history, 100 API calls', () => {

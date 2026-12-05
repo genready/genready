@@ -140,7 +140,7 @@ export default function DomainDashboardPage() {
     if (!canExportPdf) {
       toast({
         title: 'PDF export is a Pro feature',
-        description: 'Upgrade to Pro or Agency to download branded PDF reports.',
+        description: 'Upgrade to a paid plan to download branded PDF reports.',
         action: (
           <ToastAction altText="See plans" onClick={() => setLocation('/pricing')}>
             See plans
@@ -233,7 +233,7 @@ export default function DomainDashboardPage() {
         {!latest && !readOnly && !siteAnalysisIncluded && (
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">
-              Site analysis is included with Pro and Agency
+              Site analysis is included with paid plans
             </div>
             <div className="text-sm text-slate-500 mb-4">
               Your site is added. Free accounts can verify it. Upgrade to crawl the whole site and

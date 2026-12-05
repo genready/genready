@@ -14,27 +14,25 @@ describe('describeScheduleError', () => {
   it('names the plan limit and the way out on Pro', () => {
     const text = describeScheduleError(limitError('pro', 15));
     expect(text).toBe(
-      'Your Pro plan includes 15 scheduled scans. Delete one to add another, or upgrade to Agency for 100.',
+      'Your Pro plan includes 15 scheduled scans. Delete one to add another, or upgrade to Studio for 100.',
     );
   });
 
-  it('offers Agency 50 on Agency', () => {
+  it('offers Agency on Studio', () => {
     expect(describeScheduleError(limitError('agency', 100))).toBe(
-      'Your Agency plan includes 100 scheduled scans. Delete one to add another, or upgrade to Agency 50 for 250.',
+      'Your Studio plan includes 100 scheduled scans. Delete one to add another, or upgrade to Agency for 250.',
     );
   });
 
-  it('offers no upgrade on Agency 50, the top plan', () => {
+  it('offers no upgrade on Agency, the top plan', () => {
     const text = describeScheduleError(limitError('agency50', 250));
-    expect(text).toContain('Your Agency 50 plan includes 250 scheduled scans');
+    expect(text).toContain('Your Agency plan includes 250 scheduled scans');
     expect(text).not.toContain('upgrade');
   });
 
   it('explains a plan without scheduled scans', () => {
     const err = new ApiError(403, { error: 'scheduled_scans_not_available' } as never, 'x');
-    expect(describeScheduleError(err)).toBe(
-      'Scheduled scans are part of the Pro and Agency plans.',
-    );
+    expect(describeScheduleError(err)).toBe('Scheduled scans are part of the paid plans.');
   });
 
   it('keeps a readable server message and hides unknown codes', () => {

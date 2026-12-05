@@ -116,7 +116,7 @@ const REQUIREMENTS = [
 const FAQS = [
   {
     q: 'Do I need a GenReady account?',
-    a: 'No. "Check this page" shows the score of any public page on your site, 3 times a day. A free account saves your site and your results. The fixes need GenReady Pro or Agency.',
+    a: 'No. "Check this page" shows the score of any public page on your site, 3 times a day. A free account saves your site and your results. The fixes need a paid GenReady plan.',
   },
   {
     q: 'Does it change what Google may crawl?',
@@ -340,7 +340,7 @@ export default function WordPressPlugin() {
         {/* 4. Fixes */}
         <section aria-labelledby="fixes" className="py-16 md:py-24 bg-white">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-            <SectionHeading id="fixes">Fixes with Pro and Agency</SectionHeading>
+            <SectionHeading id="fixes">Fixes with a paid plan</SectionHeading>
             <p className="text-slate-600 mb-8 max-w-2xl leading-relaxed">
               The GenReady service generates the fixes. The plugin previews, applies, serves and
               undoes them.
@@ -381,7 +381,7 @@ export default function WordPressPlugin() {
             </div>
 
             <p className="mt-8 text-[15px] text-slate-600">
-              The fixes need GenReady Pro or Agency.{' '}
+              The fixes need a paid GenReady plan.{' '}
               <Link href="/pricing" className={TEXT_LINK}>
                 See the plans
               </Link>
@@ -469,8 +469,8 @@ export default function WordPressPlugin() {
             <div className="relative rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50/60 to-white p-7 md:p-10 shadow-md">
               <SectionHeading id="agencies">For agencies</SectionHeading>
               <p className="text-slate-700 max-w-2xl leading-relaxed">
-                One GenReady account covers all your client sites. The Agency plan includes{' '}
-                {PLANS.agency.monitoredDomains} sites, and Agency 50 includes{' '}
+                One GenReady account covers all your client sites. The {PLANS.agency.label} plan
+                includes {PLANS.agency.monitoredDomains} sites, and {PLANS.agency50.label} includes{' '}
                 {PLANS.agency50.monitoredDomains}. Each site has its own connection, so a problem on
                 one site does not reach your other sites.
               </p>

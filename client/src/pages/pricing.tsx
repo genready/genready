@@ -56,8 +56,8 @@ const PLAN_META: Record<
 > = {
   free: { cta: 'Start scanning free', ctaLink: '/' },
   pro: { cta: 'Start your Pro plan' },
-  agency: { cta: 'Start Agency', popular: true, popularLabel: 'For agencies' },
-  agency50: { cta: 'Start Agency 50' },
+  agency: { cta: `Start ${PLANS.agency.label}`, popular: true, popularLabel: 'For agencies' },
+  agency50: { cta: `Start ${PLANS.agency50.label}` },
 };
 
 /**
@@ -101,7 +101,7 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Larger site checks and more scheduled page scans than Pro',
   ],
   agency50: [
-    'Everything in Agency',
+    `Everything in ${PLANS.agency.label}`,
     `${PLANS.agency50.monitoredDomains} client sites, each checked every week`,
   ],
 };
@@ -281,7 +281,7 @@ const faqs = [
   },
   {
     q: 'Is there a free trial?',
-    a: `Agency and Agency 50 start with a 14-day free trial. Free is free forever: up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want the fix checklist, weekly site checks, or more sites.`,
+    a: `${PLANS.agency.label} and ${PLANS.agency50.label} start with a 14-day free trial. Free is free forever: up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want the fix checklist, weekly site checks, or more sites.`,
   },
   {
     q: 'What do the PDF reports look like?',

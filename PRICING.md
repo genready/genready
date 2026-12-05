@@ -1,6 +1,6 @@
 # PRICING.md — GenReady Plans and Entitlements
 
-> Last updated: 2026-12-05 (Phase 1a: Agency 20 and Agency 50)
+> Last updated: 2026-12-05 (Phase 1a: plans Pro, Studio and Agency)
 > Source of truth for numbers in this file: `shared/plans.ts` (limits, prices) and
 > `shared/reportSections.ts` (the paywall line). If this doc and the code disagree,
 > the code wins — fix this doc.
@@ -26,9 +26,10 @@ a bigger scan bucket.
 
 Five plans exist in `shared/plans.ts`: `free`, `pro`, `agency`, `agency50`, and
 `internal` (staff/admin only, not sold, not shown on the pricing page). Plan
-decisions of 2026-12-05: Pro 3 sites, Agency 20, Agency 50 50.
+decisions of 2026-12-05: Pro 3 sites, Studio 20, Agency 50. Plan keys stay
+`agency` (Studio) and `agency50` (Agency); only the labels changed.
 
-|                                  | Free                                | Pro — $29/mo                 | Agency — $149/mo             | Agency 50 — $299/mo          |
+|                                  | Free                                | Pro — $29/mo                 | Studio — $149/mo             | Agency — $299/mo             |
 | -------------------------------- | ----------------------------------- | ---------------------------- | ---------------------------- | ---------------------------- |
 | Scans (scores)                   | Unlimited*                          | Unlimited*                   | Unlimited*                   | Unlimited*                   |
 | Recommendations & fixes          | First full report per domain (3/mo) | ✓                            | ✓                            | ✓                            |
@@ -52,7 +53,7 @@ the comparison table (`#fair-use`).
 \* Guardrails, not selling points — see **Guardrails** below.
 
 **Annual billing — planned, not live.** The design targets about 30% off:
-$20/mo (Pro), $104/mo (Agency), $209/mo (Agency 50) billed annually. This is **not yet purchasable**: the
+$20/mo (Pro), $104/mo (Studio), $209/mo (Agency) billed annually. This is **not yet purchasable**: the
 pricing page hides annual pricing behind the `ANNUAL_BILLING_ENABLED` flag
 (currently `false`) until the corresponding annual Polar products exist. Don't
 quote annual prices as live to customers until that flag flips and
@@ -135,8 +136,8 @@ enforced by the same entitlement engine as the web report:
   what a paid key would additionally return.
 - **Pro**: 2,000 calls/month, full responses (recommendations + fix checklist
   included).
-- **Agency**: 10,000 calls/month, full responses.
-- **Agency 50**: 25,000 calls/month, full responses.
+- **Studio**: 10,000 calls/month, full responses.
+- **Agency**: 25,000 calls/month, full responses.
 - Only `POST /analyze` (single-page scan) uses a credit. A site analysis uses the
   weekly run, not credits. Reading reports, findings and fix checks is free.
 - Every call counts once against the monthly allowance regardless of `scope`
@@ -156,7 +157,7 @@ script after changing descriptions there).
 
 Before this pricing model can take live payments:
 
-- Polar products: Pro $29/mo, Agency $149/mo (14-day trial), Agency 50
+- Polar products: Pro $29/mo, Studio $149/mo (14-day trial), Agency
   $299/mo (14-day trial).
 - Set `POLAR_PRO_PRODUCT_ID`, `POLAR_AGENCY_PRODUCT_ID` and
   `POLAR_AGENCY50_PRODUCT_ID`.

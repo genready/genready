@@ -36,7 +36,7 @@ function jsonLdOffers(): Array<{ name: string; price: string; priceCurrency: str
 
 describe('Pricing page', () => {
   it('shows a card for each public plan with its price', () => {
-    for (const name of ['Free', 'Pro', 'Agency', 'Agency 50']) expect(cards).toContain(name);
+    for (const name of ['Free', 'Pro', 'Studio', 'Agency']) expect(cards).toContain(name);
     for (const price of ['$29', '$149', '$299']) expect(cards).toContain(price);
   });
 
@@ -69,7 +69,7 @@ describe('Pricing page', () => {
 
   // D6: both agency plans start with a 14-day trial in Polar.
   it('says the agency plans start with a 14-day free trial', () => {
-    expect(html).toContain('Agency and Agency 50 start with a 14-day free trial');
+    expect(html).toContain('Studio and Agency start with a 14-day free trial');
   });
 
   it('offers every public plan in the JSON-LD at its plan price', () => {

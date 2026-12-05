@@ -24,7 +24,7 @@ export function describeScheduleError(err: unknown): string {
       return `Your ${getPlanLabel(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or upgrade to ${getPlanLabel(next)} for ${getPlanLimits(next).scheduledScans}.`;
     }
     case 'scheduled_scans_not_available':
-      return 'Scheduled scans are part of the Pro and Agency plans.';
+      return 'Scheduled scans are part of the paid plans.';
     case 'invalid_input':
       return 'Enter a full page address, such as https://example.com/pricing.';
     default:

@@ -363,7 +363,7 @@ export const STATIC_TOOLS = [
     name: 'verify_findings',
     title: 'Check whether fixes landed',
     description:
-      'Re-check findings after deploying a fix. Fetches the live page once per check, with no analysis and no credit, and answers verified, still_failing or unverifiable per finding. Use this instead of re-running analyze_website. Pass exactly one of report_id, domain_id or site_analysis_id, and optionally the finding ids to check. Included with Pro and Agency.',
+      'Re-check findings after deploying a fix. Fetches the live page once per check, with no analysis and no credit, and answers verified, still_failing or unverifiable per finding. Use this instead of re-running analyze_website. Pass exactly one of report_id, domain_id or site_analysis_id, and optionally the finding ids to check. Included with paid plans.',
     inputSchema: {
       type: 'object',
       properties: {

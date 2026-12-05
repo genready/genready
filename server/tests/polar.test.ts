@@ -216,8 +216,8 @@ describe('polarService', () => {
       ).toBe('agency');
     });
 
-    // A portal upgrade from Agency to Agency 50 can leave both active for a moment.
-    it('picks Agency 50 over Agency when both are active', () => {
+    // A portal upgrade from Studio to Agency can leave both active for a moment.
+    it('picks Agency over Studio when both are active', () => {
       expect(
         resolvePlanFromSubscriptions([
           { productId: 'prod_agency_123', status: 'active' },
@@ -309,7 +309,7 @@ describe('polar routes', () => {
       expect(res.body.error).toContain('Invalid plan name');
     });
 
-    it('creates a checkout for every paid plan, Agency 50 included', async () => {
+    it('creates a checkout for every paid plan, Agency included', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
         req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
         next();

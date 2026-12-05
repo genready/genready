@@ -70,7 +70,7 @@ export interface PlanLimits {
 
 /**
  * Re-scans: re-checking the pages behind an issue after a fix. They are
- * separate from the weekly site analysis on Pro and Agency, with their own cap.
+ * separate from the weekly site analysis on paid plans, with their own cap.
  */
 export const RESCANS_PER_SITE_PER_DAY = 10;
 export const RESCAN_PAGE_CAP = 25;
@@ -145,7 +145,7 @@ export const PLANS = {
     },
   },
   agency: {
-    label: 'Agency',
+    label: 'Studio',
     description: 'For agencies with up to 20 client sites.',
     monitoredDomains: 20,
     seats: 1,
@@ -168,7 +168,7 @@ export const PLANS = {
     },
   },
   agency50: {
-    label: 'Agency 50',
+    label: 'Agency',
     description: 'For agencies with up to 50 client sites.',
     monitoredDomains: 50,
     seats: 1,

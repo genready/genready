@@ -58,7 +58,7 @@ export async function loadOwnedDomain(
       res,
       402,
       'PLAN_REQUIRED',
-      'GenReady Pro and Agency generate this file. See https://genready.ai/pricing.',
+      'Paid GenReady plans generate this file. See https://genready.ai/pricing.',
     );
     return null;
   }

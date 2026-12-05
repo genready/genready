@@ -205,7 +205,7 @@ function checklistLines(structured: ReportStructured): string[] {
   if (fixChecklist === null || locked.includes('fixChecklist')) {
     return [
       '### Fix checklist',
-      `The fix checklist is locked on this API key's plan. It is included with Pro and Agency: ${PRICING_URL}`,
+      `The fix checklist is locked on this API key's plan. It is included with paid plans: ${PRICING_URL}`,
     ];
   }
   if (fixChecklist === undefined) return [];

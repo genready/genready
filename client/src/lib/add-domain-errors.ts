@@ -20,7 +20,7 @@ export function describeAddDomainError(
     case 'domain_limit_reached': {
       const limit = getDomainLimits(plan).monitoredDomains;
       if (!limit) {
-        return { text: 'Full-site analysis is part of the Pro and Agency plans.', upgrade: true };
+        return { text: 'Full-site analysis is part of the paid plans.', upgrade: true };
       }
       if (plan === 'free') {
         return {
@@ -63,7 +63,7 @@ export function describeAddDomainError(
 /**
  * May this account try to add another site? An unknown plan (usage still
  * loading) counts as allowed: the server enforces the limit, and a wrong
- * Free default would block Pro and Agency users.
+ * Free default would block paid users.
  */
 export function canAddSite(plan: string | null | undefined, siteCount: number): boolean {
   if (!plan) return true;

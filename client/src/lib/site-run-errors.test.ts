@@ -24,7 +24,7 @@ describe('describeSiteRunError', () => {
 
   it('tells a Free user the feature needs a paid plan', () => {
     expect(describeSiteRunError(err({ error: 'plan_does_not_include_site_analysis' }), now)).toBe(
-      'Full-site analysis is part of the Pro and Agency plans.',
+      'Full-site analysis is part of the paid plans.',
     );
   });
 

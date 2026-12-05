@@ -13,8 +13,8 @@ info:
     ChatGPT, Perplexity, and Google AI Overviews.
 
 
-    **Plan allowances:** Free 100, Pro 2,000, Agency 10,000, Agency 50 25,000
-    calls a month. Free gets score-only responses, with a
+    **Plan allowances:** Free 100, Pro 2,000, Studio 10,000, Agency 25,000 calls
+    a month. Free gets score-only responses, with a
 
     `locked` manifest listing withheld sections. Paid plans get full responses.
     A site analysis
@@ -871,8 +871,8 @@ components:
             key''s plan (or unlock grant) doesn''t include them. Free-tier keys
             get scores and check statuses only, with this manifest listing what
             a paid key would additionally return (typically
-            `["recommendations", "fixChecklist", "contentDetail"]`). Pro
-            and Agency keys receive full responses (`locked: []`). The section →
+            `["recommendations", "fixChecklist", "contentDetail"]`).
+            Paid-plan keys receive full responses (`locked: []`). The section →
             feature mapping lives in `shared/reportSections.ts`.'
           example:
             - recommendations
@@ -1171,8 +1171,8 @@ components:
             - remaining
           description: Null `limit` and `remaining` mean unlimited. Monthly count of POST
             /api/v1/analyze calls vs. the plan's allowance (Free 100, Pro 2,000,
-            Agency 10,000, Agency 50 25,000; Internal unlimited). Every call
-            counts once regardless of scope — there is no per-scope weighting or
+            Studio 10,000, Agency 25,000; Internal unlimited). Every call counts
+            once regardless of scope — there is no per-scope weighting or
             overage billing yet. A site analysis uses no credits.
       required:
         - plan
@@ -2033,8 +2033,8 @@ paths:
 
 
         Every call counts once against your monthly allowance regardless of
-        scope (Free 100, Pro 2,000, Agency 10,000, Agency 50 25,000 a month —
-        see `GET /api/v1/usage`). Free-tier keys get score-only responses with a
+        scope (Free 100, Pro 2,000, Studio 10,000, Agency 25,000 a month — see
+        `GET /api/v1/usage`). Free-tier keys get score-only responses with a
         `locked` manifest; paid plans get full responses including
         recommendations and the fix checklist.
 
@@ -2075,7 +2075,7 @@ paths:
                 example: 1710658800
             X-Credits-Limit: &a4
               description: Monthly API call allowance for this key's plan (Free 100, Pro
-                2,000, Agency 10,000, Agency 50 25,000). Absent entirely on
+                2,000, Studio 10,000, Agency 25,000). Absent entirely on
                 unlimited plans (e.g. Internal) — do not treat a missing header
                 as zero.
               schema:
@@ -2886,8 +2886,8 @@ paths:
       summary: Current billing period usage
       description: "Returns usage statistics for the current billing period: web-UI
         report counts (unlimited under the pivot model) and monthly API call
-        consumption against the plan's allowance (Free 100, Pro 2,000, Agency
-        10,000, Agency 50 25,000)."
+        consumption against the plan's allowance (Free 100, Pro 2,000, Studio
+        10,000, Agency 25,000)."
       security:
         - BearerApiKey: []
       responses:
@@ -3657,7 +3657,7 @@ paths:
         GenReady's own stored analysis; a request cannot supply URLs.
 
 
-        Included with Pro and Agency (`monitoring.fixVerification`), up to 500
+        Included with paid plans (`monitoring.fixVerification`), up to 500
         checks per user per UTC day. Does not use API credits. Requires the
         `report:read` scope.
       security:
@@ -3757,7 +3757,7 @@ paths:
                     timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: UPGRADE_REQUIRED
-                    message: Fix verification is included with Pro and Agency.
+                    message: Fix verification is included with paid plans.
         '403':
           description: The API key lacks the `report:read` scope
           content:
@@ -4017,7 +4017,7 @@ paths:
         `robots.txt` never widens crawler access.
 
 
-        Included with Pro and Agency (`report.fixArtifacts`). Does not use API
+        Included with paid plans (`report.fixArtifacts`). Does not use API
         credits. Requires the `report:read` scope.
       security:
         - BearerApiKey: []
@@ -4113,7 +4113,7 @@ paths:
                     timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: UPGRADE_REQUIRED
-                    message: Generated files are included with Pro and Agency.
+                    message: Generated files are included with paid plans.
         '403':
           description: The API key lacks the `report:read` scope
           content:
@@ -4197,9 +4197,9 @@ paths:
         nothing is returned and the answer is `422 UNSAFE_MERGE`.
 
 
-        Included with Pro and Agency (`report.fixArtifacts`). Limited to 30
-        merge calls per user per hour, shared across robots.txt, llms.txt and
-        JSON-LD. Does not use API credits. Requires the `report:read` scope.
+        Included with paid plans (`report.fixArtifacts`). Limited to 30 merge
+        calls per user per hour, shared across robots.txt, llms.txt and JSON-LD.
+        Does not use API credits. Requires the `report:read` scope.
       security:
         - BearerApiKey: []
       requestBody:
@@ -4271,7 +4271,7 @@ paths:
                     timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: PLAN_REQUIRED
-                    message: GenReady Pro and Agency generate this file. See
+                    message: Paid GenReady plans generate this file. See
                       https://genready.ai/pricing.
         '403':
           description: The API key lacks the `report:read` scope
@@ -4391,9 +4391,9 @@ paths:
         is named in `missing`.
 
 
-        Included with Pro and Agency (`report.fixArtifacts`). Limited to 30
-        merge calls per user per hour, shared across robots.txt, llms.txt and
-        JSON-LD. Does not use API credits. Requires the `report:read` scope.
+        Included with paid plans (`report.fixArtifacts`). Limited to 30 merge
+        calls per user per hour, shared across robots.txt, llms.txt and JSON-LD.
+        Does not use API credits. Requires the `report:read` scope.
       security:
         - BearerApiKey: []
       requestBody:
@@ -4465,7 +4465,7 @@ paths:
                     timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: PLAN_REQUIRED
-                    message: GenReady Pro and Agency generate this file. See
+                    message: Paid GenReady plans generate this file. See
                       https://genready.ai/pricing.
         '403':
           description: The API key lacks the `report:read` scope
@@ -4570,9 +4570,9 @@ paths:
         `existing` is `null`.
 
 
-        Included with Pro and Agency (`report.fixArtifacts`). Limited to 30
-        merge calls per user per hour, shared across robots.txt, llms.txt and
-        JSON-LD. Does not use API credits. Requires the `report:read` scope.
+        Included with paid plans (`report.fixArtifacts`). Limited to 30 merge
+        calls per user per hour, shared across robots.txt, llms.txt and JSON-LD.
+        Does not use API credits. Requires the `report:read` scope.
       security:
         - BearerApiKey: []
       requestBody:

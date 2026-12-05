@@ -15,6 +15,6 @@ const html = renderToString(
 
 describe('WordPress page', () => {
   it('states the site count of the Agency plan from the plan table', () => {
-    expect(html).toContain(`The Agency plan includes ${PLANS.agency.monitoredDomains} sites`);
+    expect(html).toContain(`The Studio plan includes ${PLANS.agency.monitoredDomains} sites`);
   });
 });

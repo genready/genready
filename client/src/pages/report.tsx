@@ -188,7 +188,7 @@ export default function Report() {
     if (!canExportPdf) {
       toast({
         title: 'PDF export is a Pro feature',
-        description: 'Upgrade to Pro or Agency to download branded PDF reports.',
+        description: 'Upgrade to a paid plan to download branded PDF reports.',
         action: (
           <ToastAction altText="See plans" onClick={() => setLocation('/pricing')}>
             See plans

@@ -85,7 +85,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
   {
     name: 'verify_findings',
     description:
-      'Re-check findings after deploying a fix. One fetch per check, no analysis and no credit, answering verified, still_failing or unverifiable. Included with Pro and Agency.',
+      'Re-check findings after deploying a fix. One fetch per check, no analysis and no credit, answering verified, still_failing or unverifiable. Included with paid plans.',
     params: [
       {
         name: 'report_id',

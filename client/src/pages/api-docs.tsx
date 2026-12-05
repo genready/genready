@@ -1189,8 +1189,8 @@ export default function ApiDocs() {
                     and optionally the <InlineCode>findingIds</InlineCode> to check. Each result is{' '}
                     <InlineCode>verified</InlineCode>, <InlineCode>still_failing</InlineCode> or{' '}
                     <InlineCode>unverifiable</InlineCode> (with a <InlineCode>reason</InlineCode>{' '}
-                    saying what would prove it). Included with Pro and Agency, up to 500 checks a
-                    day, and it uses no credits.
+                    saying what would prove it). Included with paid plans, up to 500 checks a day,
+                    and it uses no credits.
                   </p>
                   <CodeBlock
                     language="bash"
@@ -1233,8 +1233,8 @@ export default function ApiDocs() {
                     <InlineCode>reportId</InlineCode> for a page, or{' '}
                     <InlineCode>domainId</InlineCode> for a site (JSON-LD is per page). Anything
                     GenReady didn't measure comes back as a TODO for a person, never a guess, and a
-                    generated robots.txt never widens crawler access. Included with Pro and Agency,
-                    no credits.
+                    generated robots.txt never widens crawler access. Included with paid plans, no
+                    credits.
                   </p>
                   <CodeBlock
                     language="bash"

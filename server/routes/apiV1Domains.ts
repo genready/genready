@@ -409,7 +409,7 @@ router.post(
           429,
           'SITE_ANALYSIS_LIMIT',
           gate.reason === 'plan_does_not_include_site_analysis'
-            ? 'Site analysis is included with Pro and Agency. Upgrade at https://genready.ai/pricing.'
+            ? 'Site analysis is included with paid plans. Upgrade at https://genready.ai/pricing.'
             : `This domain was analyzed too recently. Next run available ${gate.nextAvailable ?? 'later'}.`,
         );
       }
