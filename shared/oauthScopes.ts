@@ -6,9 +6,9 @@
  * is which scopes a connection starts with.
  *
  * A new connection gets every scope, including starting a whole-site scan.
- * That scan costs one credit per page, so an OAuth-started run defaults to
- * OAUTH_DEFAULT_SITE_PAGES pages (see apiV1Domains.ts) and the caller raises it
- * with max_pages. We used to hold the scope back for a step-up request, but
+ * That scan uses the site's weekly analysis, so an OAuth-started run defaults
+ * to OAUTH_DEFAULT_SITE_PAGES pages (see apiV1Domains.ts) and the caller raises
+ * it with max_pages. We used to hold the scope back for a step-up request, but
  * directory clients such as Claude never make one, which left the tool
  * permanently unusable for them. The cap bounds the spend instead.
  */
@@ -50,7 +50,7 @@ export const SCOPE_CONSENT_TEXT: Record<string, string> = {
   'domain:read': 'Read your monitored domains and their site-wide fix plans.',
   'domain:write': 'Add this site to your account and verify it.',
   'site:analyze':
-    'Scan a whole site on its own. One credit per page, up to your plan limit, without asking again.',
+    'Scan a whole site on its own, once a week for each site, up to your plan limit, without asking again.',
 };
 
 /**

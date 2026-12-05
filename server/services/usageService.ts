@@ -149,22 +149,8 @@ export function billableApiCallConditions(userId: string, start: Date, end: Date
 }
 
 /**
- * Site analyses an API key started in a period. Each page they scan uses a
- * credit, as the API and the MCP tool tell the caller; runs started from the
- * dashboard are part of the plan and cost none.
- */
-export function apiSitePageConditions(userId: string, start: Date, end: Date): SQL {
-  return and(
-    eq(siteAnalyses.userId, userId),
-    isNotNull(siteAnalyses.apiKeyId),
-    gte(siteAnalyses.createdAt, start),
-    lt(siteAnalyses.createdAt, end),
-  ) as SQL;
-}
-
-/**
- * API credits used this month: successful POST /analyze calls, plus every
- * page scanned by a site analysis an API key started.
+ * API credits used this month: successful POST /analyze calls. A site
+ * analysis uses the weekly limit instead, from the dashboard or an agent.
  */
 async function countMonthlyApiCredits(userId: string): Promise<number> {
   const { start, end } = await resolveMonthBounds(userId);
@@ -173,20 +159,8 @@ async function countMonthlyApiCredits(userId: string): Promise<number> {
     .select({ count: sql<number>`count(*)::int` })
     .from(apiUsageLog)
     .where(billableApiCallConditions(userId, start, end));
-  // A run that is queued, analyzing or paused holds the pages it plans to
-  // scan, not only the ones it finished. Otherwise two runs started close
-  // together both planned against the same credits left.
-  const pages = await db
-    .select({
-      pages: sql<number>`coalesce(sum(case
-        when ${siteAnalyses.status} in ('queued', 'analyzing', 'paused')
-        then greatest(${siteAnalyses.completedPages}, ${siteAnalyses.totalPages})
-        else ${siteAnalyses.completedPages} end), 0)::int`,
-    })
-    .from(siteAnalyses)
-    .where(apiSitePageConditions(userId, start, end));
 
-  return (result[0]?.count ?? 0) + (pages[0]?.pages ?? 0);
+  return result[0]?.count ?? 0;
 }
 
 /**

@@ -390,8 +390,9 @@ describe('GenReady MCP tools', () => {
       curation: { mode: 'auto', maxPages: 25, exclude: ['*/staging/*'] },
     });
     expect(textOf(result)).toContain(RUN_ID);
-    // An agent about to spend credits should be told so.
-    expect(textOf(result)).toMatch(/one credit/i);
+    // An agent about to use the weekly analysis should be told so.
+    expect(textOf(result)).toMatch(/uses no credits/i);
+    expect(textOf(result)).toMatch(/next analysis of this site is available in 7 days/i);
   });
 
   it('marks starting a site analysis as spending, not a read', async () => {

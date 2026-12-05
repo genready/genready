@@ -535,7 +535,7 @@ export function registerGenReadyTools(
     {
       title: 'Scan a whole site',
       description:
-        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Spends one credit per page scanned, so it can cost a lot at once; the plan cap and the credits left both apply and the smaller wins. When connected through OAuth (for example from Claude), a run scans at most 25 pages unless you pass max_pages. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
+        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run. When connected through OAuth (for example from Claude), a run scans at most 25 pages unless you pass max_pages. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
       inputSchema: {
         domain_id: z.string().uuid().describe('Domain ID from list_domains'),
         max_pages: z
@@ -544,7 +544,7 @@ export function registerGenReadyTools(
           .min(1)
           .max(1000)
           .optional()
-          .describe('Your own ceiling on pages, and therefore on credits'),
+          .describe('Your own ceiling on pages, below the plan cap'),
         include: z
           .array(z.string())
           .max(50)
@@ -580,11 +580,11 @@ export function registerGenReadyTools(
               `Site analysis started: \`${started.siteAnalysisId ?? 'unknown'}\``,
               '',
               'It discovers pages, picks them itself and begins scanning. Nothing else is needed from you now.',
-              `Each page scanned uses one credit${
+              `It uses no credits${
                 started.pageCapForPlan
                   ? `, and this plan scans at most ${started.pageCapForPlan} pages`
                   : ''
-              }.`,
+              }. The next analysis of this site is available in 7 days.`,
               '',
               'Next: call get_fix_plan with this domain_id once it finishes, then fix the `apply` findings and verify them.',
             ].join('\n'),

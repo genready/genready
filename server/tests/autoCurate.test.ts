@@ -127,39 +127,17 @@ describe('planSectionCuration', () => {
 
 describe('resolveBudget', () => {
   it('spends no more than the plan allows', () => {
-    expect(resolveBudget({ planCap: 50, creditsRemaining: 1000 })).toEqual({
+    expect(resolveBudget({ requested: 100, planCap: 50 })).toEqual({
       pages: 50,
       limitedBy: 'plan',
     });
+    expect(resolveBudget({ planCap: 50 })).toEqual({ pages: 50, limitedBy: 'plan' });
   });
 
   it('honours a caller asking for less than it could have', () => {
-    expect(resolveBudget({ requested: 10, planCap: 50, creditsRemaining: 1000 })).toEqual({
+    expect(resolveBudget({ requested: 10, planCap: 50 })).toEqual({
       pages: 10,
       limitedBy: 'caller',
-    });
-  });
-
-  it('will not scan more pages than the caller has credits for', () => {
-    // One credit per page, so credits are the real ceiling.
-    expect(resolveBudget({ requested: 100, planCap: 50, creditsRemaining: 7 })).toEqual({
-      pages: 7,
-      limitedBy: 'credits',
-    });
-  });
-
-  it('stops at zero when the credits are gone', () => {
-    expect(resolveBudget({ planCap: 50, creditsRemaining: 0 }).pages).toBe(0);
-  });
-
-  it('never returns a negative budget from an overdrawn account', () => {
-    expect(resolveBudget({ planCap: 50, creditsRemaining: -5 }).pages).toBe(0);
-  });
-
-  it('falls back to the plan cap when credits are unlimited', () => {
-    expect(resolveBudget({ planCap: 50, creditsRemaining: null })).toEqual({
-      pages: 50,
-      limitedBy: 'plan',
     });
   });
 });

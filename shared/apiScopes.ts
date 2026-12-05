@@ -57,7 +57,7 @@ export const API_SCOPES: ApiScope[] = [
     id: 'site:analyze',
     label: 'Start site analyses',
     description:
-      'Let an agent scan a whole site on its own. Each page costs one credit, so one run can spend a lot at once. Off unless you ask for it.',
+      "Let an agent scan a whole site on its own. It uses the site's weekly analysis, not credits. Off unless you ask for it.",
     default: false,
   },
 ];

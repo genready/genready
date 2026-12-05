@@ -34,11 +34,7 @@ import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
-import {
-  canStartSiteAnalysis,
-  isApiCreditOverLimit,
-  resolveEffectivePlan,
-} from '../services/usageService';
+import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
 import { getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
 import {
@@ -82,9 +78,9 @@ const DOMAIN_READ = 'domain:read';
 const DOMAIN_WRITE = 'domain:write';
 
 /**
- * Starting a run spends credits, one per page, with nobody watching. That is a
- * wider grant again than reading site data, so it is its own scope and also
- * absent from DEFAULT_SCOPES.
+ * Starting a run uses the site's weekly analysis, with nobody watching. That
+ * is a wider grant again than reading site data, so it is its own scope and
+ * also absent from DEFAULT_SCOPES.
  */
 const SITE_ANALYZE = 'site:analyze';
 
@@ -388,18 +384,6 @@ router.post(
       }
 
       const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
-      // Each page uses a credit, so refuse here rather than start a run that
-      // can scan nothing. The run itself caps its pages at the credits left.
-      const credits = await isApiCreditOverLimit(plan, req.user!.id);
-      if (credits.overLimit) {
-        return apiError(
-          res,
-          402,
-          'CREDITS_EXHAUSTED',
-          'No API credits left for this billing period. A site analysis uses one credit per page scanned. Upgrade at https://genready.ai/pricing.',
-          { used: credits.usage.used, limit: credits.usage.limit },
-        );
-      }
       // The limit check and the run insert run under one lock, so a parallel
       // burst cannot pass the weekly limit (security audit run-3).
       const start = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
@@ -446,7 +430,7 @@ router.post(
         domainId: domain.id,
         status: 'discovering',
         pageCapForPlan: getSiteAnalysisPageCap(plan),
-        note: 'Each page scanned uses one API credit. Poll GET /site-analyses/:id/fix-plan, or subscribe to the finding.regressed webhook.',
+        note: 'A site analysis uses no credits. Each site gets one analysis a week, from the dashboard or from an agent. Poll GET /site-analyses/:id/fix-plan, or subscribe to the finding.regressed webhook.',
       });
     } catch (error: any) {
       console.error('API v1 start site analysis error:', error?.message || error);

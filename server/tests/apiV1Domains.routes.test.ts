@@ -345,21 +345,32 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
     mockStartDiscovery.mockResolvedValue({ siteAnalysisId: RUN_ID });
   });
 
-  // Each page uses a credit, so a key with none left gets 402 up front rather
-  // than a run that discovers the site and then scans nothing.
-  it('refuses with 402 when no credits are left', async () => {
+  // A site analysis uses the weekly limit, not credits, the same as a
+  // dashboard run. A key with no credits left still starts one.
+  it('starts a run when no credits are left', async () => {
     mockIsApiCreditOverLimit.mockResolvedValue({
       overLimit: true,
-      usage: { used: 500, limit: 500 },
+      usage: { used: 2000, limit: 2000 },
     });
 
     const res = await request(await app())
       .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
       .send({});
 
-    expect(res.status).toBe(402);
-    expect(res.body.error.code).toBe('CREDITS_EXHAUSTED');
-    expect(res.body.error.message).toMatch(/one credit per page/);
+    expect(res.status).toBe(202);
+    expect(res.body.data.note).toMatch(/uses no credits/);
+    expect(mockStartDiscovery).toHaveBeenCalled();
+  });
+
+  it('refuses a second run in the same week with 429', async () => {
+    mockCanStartSiteAnalysis.mockResolvedValue({ allowed: false, reason: 'weekly_cap_reached' });
+
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('SITE_ANALYSIS_LIMIT');
     expect(mockStartDiscovery).not.toHaveBeenCalled();
   });
 
