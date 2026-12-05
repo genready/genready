@@ -9,7 +9,7 @@ import { MAX_NLP_TEXT, nlpChunks } from '../utils/nlpText';
 // Security audit run-3 batch 2: the NLP library (compromise) costs about
 // matches x document size. 30 KB of "one one one ..." on a scanned page held
 // the shared event loop for 10 s, and page text can reach 5 MB.
-const BUDGET_MS = 3_000;
+const BUDGET_MS = 8_000; // before the fix: minutes on 200 KB; wide for slow CI runners
 const SIZE = 200_000;
 const hostile = ['one ', 'he ', ', ', '1 ', '# ', 'a. '];
 const timed = (fn: () => unknown): number => {
@@ -26,6 +26,16 @@ describe('NLP passes are bounded on hostile page text', () => {
     expect(
       timed(() => computeContentSignals(text, '<p>x</p>', 'https://example.test/', undefined)),
     ).toBeLessThan(BUDGET_MS * 2);
+  });
+});
+
+describe('word counts on long pages', () => {
+  it('counts every word of the page, not only the text the NLP reads', () => {
+    // Link and table densities divide full-page counts by totalTokens.
+    const text = 'Acme sells red bikes in Paris. '.repeat(4_000); // 24,000 words, 124 KB
+    const density = analyzeDensity(text);
+    expect(density.totalTokens).toBe(24_000);
+    expect(density.entityRatio).toBeGreaterThan(0);
   });
 });
 

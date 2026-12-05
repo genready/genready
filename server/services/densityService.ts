@@ -1039,7 +1039,9 @@ export function analyzeDensity(rawText: string): DensityAnalysis {
     entityScore: Math.round(Math.max(1, Math.min(10, entityScore)) * 100) / 100,
     fluffPercentage: Math.round(fluffPercentage * 100) / 100,
     fluffScore: Math.round(Math.max(1, Math.min(10, fluffScore)) * 100) / 100,
-    totalTokens,
+    // The page's word count: callers divide full-page counts (links, table
+    // words) by it. The ratios above use the words the NLP read.
+    totalTokens: rawText.length > MAX_NLP_TEXT ? (rawText.match(/\S+/g)?.length ?? 0) : totalTokens,
     entityCount,
     topicCount,
     nounChunkCount,

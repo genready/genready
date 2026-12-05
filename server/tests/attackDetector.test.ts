@@ -554,6 +554,19 @@ describe('AttackDetector', () => {
 // runs its regexes on every request before login, over up to 600 KB of body.
 // The LDAP, script-tag and DOCTYPE/ENTITY patterns rescanned the rest of the
 // input from every start, so one crafted request held the shared event loop.
+describe('AttackDetector still finds the canonical payloads', () => {
+  it.each([
+    ['XXE_DOCTYPE', '<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><foo>&xxe;</foo>'],
+    ['XSS_SCRIPT_TAG', '<script>for(i=0;i<9;i++){alert(i)}</script>'],
+    ['XSS_SCRIPT_TAG', '<script>document.write("<img src=x>")</script>'],
+    ['LDAP_INJECTION', '(|(uid=a(b)=*))'],
+    ['LDAP_INJECTION', '(&(uid=admin)(password=*))'],
+  ])('%s in %s', async (name, payload) => {
+    const result = await new AttackDetector().detectAttack(req({ body: { x: payload } }));
+    expect(result.patterns.map((p) => p.name)).toContain(name);
+  });
+});
+
 describe('AttackDetector cost on hostile input', () => {
   const N = 100_000;
   it.each([
@@ -565,6 +578,10 @@ describe('AttackDetector cost on hostile input', () => {
     ['ENTITY with no >', '<!ENTITY x'.repeat(N / 10)],
     ['event handlers with no call', 'onclick="'.repeat(N / 9)],
     ['comment starts', '/*'.repeat(N / 2)],
+    ['script tags with a long body', `<script>${'x'.repeat(5_000)}`.repeat(N / 5_008)],
+    ['script tags back to back', '<script>x<'.repeat(N / 10)],
+    ['DOCTYPE starts with SYSTEM far away', `${'<!DOCTYPE a'.repeat(N / 12)}SYSTEM`],
+    ['LDAP starts with a long value', '(|(a='.repeat(N / 5)],
   ])('%s', async (_name, payload) => {
     const detector = new AttackDetector();
     const start = performance.now();

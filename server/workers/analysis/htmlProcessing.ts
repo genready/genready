@@ -1,5 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
-import { cutDeepHtml, loadHtml } from '../../utils/htmlDepth';
+import { loadHtml, parseBounded } from '../../utils/htmlDepth';
 import TurndownService from 'turndown';
 import { JSDOM } from 'jsdom';
 import { Readability } from '@mozilla/readability';
@@ -320,7 +320,9 @@ export async function extractReadableContent(
   );
 
   try {
-    const dom = new JSDOM(cutDeepHtml(html), { url });
+    // JSDOM has no limits: a page the bounded parser cuts gets the tag strip.
+    if (parseBounded(html).cut) throw new Error('page too deep or too large for Readability');
+    const dom = new JSDOM(html, { url });
     const document = dom.window.document;
 
     const reader = new Readability(document, {

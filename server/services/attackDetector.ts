@@ -88,9 +88,9 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   {
     name: 'XSS_SCRIPT_TAG',
     category: 'xss',
-    // [^<>] and [^<] stop each attempt at the next tag, so the scan stays
+    // Bounded quantifiers cap the cost of each start, so the scan stays
     // linear (security audit run-3: .*? rescanned the input from every start).
-    pattern: '<\\s*script[^<>]*>[^<]*</\\s*script\\s*>',
+    pattern: '<\\s*script[^<>]{0,512}>[\\s\\S]{0,2048}?</\\s*script\\s*>',
     description: 'Script tag XSS attempt',
     severity: 'critical',
     threatScore: 95,
@@ -177,7 +177,7 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   {
     name: 'XXE_DOCTYPE',
     category: 'xxe',
-    pattern: '<!DOCTYPE[^<>]+\\bSYSTEM\\b',
+    pattern: '<!DOCTYPE[^>]{1,1024}?\\bSYSTEM\\b',
     description: 'XXE DOCTYPE with SYSTEM',
     severity: 'high',
     threatScore: 85,
@@ -197,9 +197,9 @@ const DEFAULT_PATTERNS: InsertAttackPattern[] = [
   {
     name: 'LDAP_INJECTION',
     category: 'ldap_injection',
-    // One or more (attr=value) groups; [^()] keeps each attempt inside its own
-    // parentheses, so the scan stays linear (audit run-3: .*?=.*? was cubic).
-    pattern: '\\([|&](?:\\([^()=]*=[^()]*\\))+\\)',
+    // Bounded, so each start costs at most a few hundred steps (audit run-3:
+    // .*?=.*? was cubic).
+    pattern: '\\([|&]\\([^=()]{0,256}=.{0,256}?\\)\\)',
     description: 'LDAP injection filter bypass',
     severity: 'high',
     threatScore: 80,
