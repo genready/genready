@@ -283,11 +283,11 @@ describe('botsForReport', () => {
       },
     });
     expect(bots.some((b) => /\s/.test(b))).toBe(false);
-    expect(bots).toHaveLength(7);
+    expect(bots).toHaveLength(6);
   });
 
   it('falls back to the default list on old reports', () => {
-    expect(botsForReport({})).toContain('GPTBot');
+    expect(botsForReport({})).toContain('OAI-SearchBot');
   });
 });
 

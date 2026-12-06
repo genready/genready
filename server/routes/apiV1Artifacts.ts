@@ -18,7 +18,7 @@ import { apiResponse, apiError } from '../utils/apiResponse';
 import { storage } from '../storage';
 import { getDomain } from '../services/domainService';
 import { findLatestCompleteRun, loadRunPages } from '../services/siteFixPlanLoader';
-import { AI_CRAWLERS, type GeneratedArtifact } from '../services/findings/artifacts';
+import { FIX_CRAWLERS, type GeneratedArtifact } from '../services/findings/artifacts';
 import {
   botsForReport,
   buildJsonLdArtifact,
@@ -137,7 +137,7 @@ router.get(
         const origin = `https://${domain.hostname}`;
 
         if (kind === 'robots_txt') {
-          artifact = await buildRobotsArtifact(origin, AI_CRAWLERS, 'api');
+          artifact = await buildRobotsArtifact(origin, FIX_CRAWLERS, 'api');
         } else if (kind === 'jsonld') {
           return apiError(
             res,

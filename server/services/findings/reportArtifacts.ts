@@ -13,7 +13,7 @@ import { pageTypeGroupName } from '../sectionClusterer';
 import { schemaTypeFor } from '@shared/schemaTypes';
 import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import {
-  AI_CRAWLERS,
+  FIX_CRAWLERS,
   generateJsonLd,
   type JsonLdInput,
   generateLlmsTxt,
@@ -274,11 +274,11 @@ export function flaggedBotsForReport(report: any): string[] {
   return flagged;
 }
 
-/** The default AI crawlers plus every crawler this scan found blocked. */
+/** The crawlers a fix opens the site to, plus every search bot this scan found blocked. */
 export function botsForReport(report: any): string[] {
-  const seen = new Set<string>(AI_CRAWLERS.map((b) => b.toLowerCase()));
+  const seen = new Set<string>(FIX_CRAWLERS.map((b) => b.toLowerCase()));
   const extra = flaggedBotsForReport(report).filter((b) => !seen.has(b.toLowerCase()));
-  return [...AI_CRAWLERS, ...extra];
+  return [...FIX_CRAWLERS, ...extra];
 }
 
 function firstH1(report: any): string | undefined {
@@ -442,6 +442,6 @@ export async function buildDomainArtifacts(
   pages: { url: string; pageType: string; title: string | null }[] | null,
   mode: ArtifactMode,
 ): Promise<{ robots: GeneratedArtifact; llms: GeneratedArtifact | null }> {
-  const robots = await buildRobotsArtifact(`https://${hostname}`, AI_CRAWLERS, mode);
+  const robots = await buildRobotsArtifact(`https://${hostname}`, FIX_CRAWLERS, mode);
   return { robots, llms: pages ? buildSiteLlmsArtifact(hostname, pages) : null };
 }

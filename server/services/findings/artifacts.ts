@@ -24,17 +24,17 @@ import {
 } from '../siteChecks/robotsEval';
 import { isSignalField } from '../siteChecks/aiUsagePreferences';
 import { applyContentSignal } from './robotsContentSignal';
+import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
 
-/** The crawlers the analyzer scores against. */
-export const AI_CRAWLERS = [
-  'GPTBot',
-  'OAI-SearchBot',
-  'ChatGPT-User',
-  'ClaudeBot',
-  'Claude-User',
-  'PerplexityBot',
-  'Google-Extended',
-] as const;
+/**
+ * The crawlers a fix opens the site to: the AI search bots the score checks.
+ * Training crawlers (GPTBot, ClaudeBot, Google-Extended, ...) are left as the
+ * owner set them. Blocking one is a choice about training, not a problem.
+ */
+export const FIX_CRAWLERS: readonly string[] = AI_SEARCH_BOTS;
+
+/** Every AI crawler, search and training. The robots guard lets a fix touch only these. */
+export const AI_CRAWLERS: readonly string[] = AI_BOTS;
 
 export interface GeneratedArtifact {
   kind: 'robots_txt' | 'llms_txt' | 'jsonld';
@@ -331,7 +331,7 @@ const MAX_NAMED_BOTS = 5;
 export function nameBots(names: readonly string[]): string {
   if (names.length <= MAX_NAMED_BOTS) return names.join(', ');
   const rest = names.length - MAX_NAMED_BOTS;
-  return `${names.slice(0, MAX_NAMED_BOTS).join(', ')} and ${rest} more AI crawlers`;
+  return `${names.slice(0, MAX_NAMED_BOTS).join(', ')} and ${rest} more AI crawler${rest === 1 ? '' : 's'}`;
 }
 
 const NO_SITE_WIDE_BLOCKS = 'No site-wide AI crawler blocks to remove.';
@@ -341,7 +341,7 @@ function plural(count: number, one: string, many: string): string {
 }
 
 export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
-  const bots = input.bots ?? AI_CRAWLERS;
+  const bots = input.bots ?? FIX_CRAWLERS;
   const notes: string[] = [];
 
   // Google skips a byte order mark only at the very start of the file. Moved
