@@ -8,8 +8,8 @@
  * problem on every page sharing it.
  *
  * The selection functions are pure and take the budget as a number. Working
- * out that budget - plan cap, caller's maxPages, credits actually left - is
- * the caller's job, so the policy stays testable without a database.
+ * out that budget - the plan cap and the caller's maxPages - is the caller's
+ * job, so the policy stays testable without a database.
  */
 import type { SectionSnapshot } from '@shared/sections';
 import type { ClassifiedUrl, SectionSelection } from '../siteAnalysisService';
@@ -20,7 +20,7 @@ export interface AutoCurationConfig {
   include?: string[];
   /** Never scan URLs matching one of these. Applied after include. */
   exclude?: string[];
-  /** Caller's own ceiling. The plan cap and remaining credits still apply. */
+  /** Caller's own ceiling. The plan cap still applies. */
   maxPages?: number;
 }
 

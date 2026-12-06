@@ -752,6 +752,15 @@ describe('POST /api/v1/domains', () => {
     expect(res.body.error.details).toEqual({ plan: 'free' });
   });
 
+  it('names the plan by its label, not its key', async () => {
+    mockEnsure.mockResolvedValue({ ok: false, reason: 'limit_reached', plan: 'agency' });
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'b.com' });
+    expect(res.body.error.message).toContain('Your Studio plan');
+    expect(res.body.error.details).toEqual({ plan: 'agency' });
+  });
+
   it('says another account holds the site', async () => {
     mockEnsure.mockResolvedValue({ ok: false, reason: 'verified_elsewhere' });
     const res = await request(await app())

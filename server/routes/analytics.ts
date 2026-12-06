@@ -1,7 +1,7 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { and, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
-import { PAID_PLAN_NAMES } from '@shared/plans';
+import { PAID_PLAN_NAMES, countUsersByPlan } from '@shared/plans';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
 import { users } from '@shared/schemas/auth';
@@ -220,10 +220,7 @@ router.get(
           ),
       ]);
 
-      const planDistribution = { free: 0, pro: 0, agency: 0 } as Record<string, number>;
-      for (const row of planRows)
-        if (row.plan in planDistribution)
-          planDistribution[row.plan as keyof typeof planDistribution] = row.count;
+      const planDistribution = countUsersByPlan(planRows);
 
       const authMethodSplit = { google: 0, password: 0 };
       for (const row of authMethodRows) {

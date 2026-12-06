@@ -13,6 +13,7 @@ import {
   PLAN_RANK,
   isPaidPlan,
   nextPlanUp,
+  countUsersByPlan,
 } from '@shared/plans';
 
 describe('plan structure after pivot', () => {
@@ -176,6 +177,28 @@ describe('full report grants', () => {
     expect(getPlanLimits('pro').fullReportGrantsPerMonth).toBe(0);
     expect(getPlanLimits('agency').fullReportGrantsPerMonth).toBe(0);
     expect(getPlanLimits('internal').fullReportGrantsPerMonth).toBe(0);
+  });
+});
+
+// The admin card shows one bar per public plan. A plan missing from the
+// count drops out of the chart without an error.
+describe('countUsersByPlan', () => {
+  it('counts every public plan, with 0 for a plan nobody holds', () => {
+    expect(
+      countUsersByPlan([
+        { plan: 'agency50', count: 2 },
+        { plan: 'pro', count: 5 },
+      ]),
+    ).toEqual({ free: 0, pro: 5, agency: 0, agency50: 2 });
+  });
+
+  it('leaves out internal and unknown plan keys', () => {
+    expect(
+      countUsersByPlan([
+        { plan: 'internal', count: 3 },
+        { plan: 'legacy', count: 1 },
+      ]),
+    ).toEqual({ free: 0, pro: 0, agency: 0, agency50: 0 });
   });
 });
 

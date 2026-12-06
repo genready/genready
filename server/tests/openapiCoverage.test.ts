@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import YAML from 'yaml';
 import { generateOpenAPIDocument } from '../openapi/generator';
+import { PLANS } from '@shared/plans';
 
 /**
  * The public API reference is generated from server/openapi/generator.ts and
@@ -99,6 +100,13 @@ describe('OpenAPI document', () => {
 
   it('keeps the WordPress plugin routes out of the reference', () => {
     expect(Object.keys(doc.paths ?? {}).filter((p) => p.startsWith('/api/v1/wp/'))).toEqual([]);
+  });
+
+  // The 402 example quotes the Free allowance. It must follow the plan table.
+  it('quotes the Free API allowance in the credits example', () => {
+    const text = JSON.stringify(doc);
+    expect(text).toContain(`all ${PLANS.free.apiCallsPerMonth} API credits`);
+    expect(text).not.toContain('all 25 API credits');
   });
 
   it('matches the committed openapi.yaml', () => {

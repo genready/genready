@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { getPlanLabel } from '@shared/plans';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AuthGuard } from '@/components/auth-guard';
 import { useAuth, useLogout } from '@/hooks/use-auth';
@@ -2544,7 +2545,10 @@ function AnalyticsTab() {
   });
 
   const pieData = overview
-    ? Object.entries(overview.planDistribution || {}).map(([name, value]) => ({ name, value }))
+    ? Object.entries(overview.planDistribution || {}).map(([plan, value]) => ({
+        name: getPlanLabel(plan),
+        value,
+      }))
     : [];
   const domainData = overview?.topDomains || [];
 
