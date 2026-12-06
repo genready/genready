@@ -29,11 +29,6 @@ vi.mock('../services/usageService', async (importOriginal) => ({
     return h.rows;
   },
 }));
-vi.mock('../services/unlockService', () => ({
-  isUnlockedForUser: vi.fn(),
-  ensureUnlockForScan: vi.fn(async () => ({ unlocked: false, granted: false })),
-  countGrantsThisMonth: vi.fn(),
-}));
 vi.mock('../utils/urlSecurity', () => ({
   validateURL: async (url: string) => ({ isValid: true, sanitizedUrl: url }),
   logSuspiciousURL: vi.fn(),

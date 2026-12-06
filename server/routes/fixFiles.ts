@@ -6,7 +6,7 @@
  *   GET /api/domains/:id/fix-files     the domain's owner
  *
  * Everyone gets the summary lines. File contents and notes go only to plans
- * with `report.fixArtifacts`; free unlock grants never count. The API route
+ * with `report.fixArtifacts`; being signed in never counts. The API route
  * (/api/v1/artifacts) shares the generators through reportArtifacts.ts.
  */
 import { Router, type Request, type Response } from 'express';

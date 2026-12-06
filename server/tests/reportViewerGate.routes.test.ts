@@ -1,0 +1,127 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+/**
+ * GET /api/report/:jobId gates the fix checklist on sign-in, not on a monthly
+ * per-domain grant. Fix files and PDF stay paid. GET /api/usage no longer
+ * reports grants.
+ */
+
+const { viewer, mockGetReport } = vi.hoisted(() => ({
+  viewer: { user: null as null | { id: string; role: string; plan: string } },
+  mockGetReport: vi.fn(),
+}));
+
+vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../storage', () => ({
+  storage: {
+    getAnalysisReport: mockGetReport,
+    updateAnalysisReport: vi.fn(),
+    getAnonymousScanCount: vi.fn(async () => 0),
+  },
+}));
+vi.mock('../services/usageService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/usageService')>()),
+  resolveEffectivePlan: (plan?: string | null) => plan || 'free',
+  getFullUsage: vi.fn(async () => ({
+    apiCredits: { used: 0, limit: 0, remaining: 0, isUnlimited: false },
+  })),
+  getMonthPeriod: vi.fn(async () => ({ periodStart: '2026-12-01', periodEnd: '2026-12-31' })),
+  countTodayNonCachedReports: vi.fn(async () => 4),
+}));
+vi.mock('../workers/analysisWorker', () => ({
+  startAnalysisWorker: vi.fn(),
+  captureScreenshot: vi.fn(),
+}));
+vi.mock('../workers/analysis/contentHashService', () => ({
+  findScreenshotForContent: vi.fn(),
+}));
+vi.mock('../workers/analysis/queuePlace', () => ({ getQueuePlace: vi.fn() }));
+vi.mock('../services/ai', () => ({ aiService: {} }));
+vi.mock('../services/pdfRender', () => ({ renderPdf: vi.fn() }));
+vi.mock('../auth', () => ({
+  authenticateToken: (_req: any, _res: any, next: any) => next(),
+  optionalAuthenticateToken: (req: any, _res: any, next: any) => {
+    if (viewer.user) req.user = viewer.user;
+    next();
+  },
+  requireAdmin: (_req: any, _res: any, next: any) => next(),
+}));
+
+const REPORT_ID = '33333333-3333-4333-8333-333333333333';
+
+const baseReport = {
+  id: REPORT_ID,
+  url: 'https://example.com/',
+  status: 'complete',
+  finalScores: { overall: 72 },
+  deterministicData: {},
+  llmData: { recommendations: ['do x'] },
+};
+
+async function app() {
+  const { default: router } = await import('../routes/reports');
+  const server = express();
+  server.use(express.json());
+  server.use(router);
+  return server;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  viewer.user = null;
+  mockGetReport.mockResolvedValue({ ...baseReport, userId: 'owner-1', sessionId: null });
+});
+
+describe('GET /api/report/:jobId viewer gate', () => {
+  it('opens the fix checklist for a signed-in Free viewer, keeps fix files and PDF locked', async () => {
+    viewer.user = { id: 'user-1', role: 'user', plan: 'free' };
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.status).toBe(200);
+    expect(res.body.meta.locked).not.toContain('fixChecklist');
+    expect(res.body.meta.locked).toContain('fixFiles');
+    expect(res.body.meta.locked).toContain('pdfExport');
+  });
+
+  it('locks the fix checklist for an anonymous viewer', async () => {
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.status).toBe(200);
+    expect(res.body.meta.locked).toContain('fixChecklist');
+  });
+
+  it('opens the fix checklist for the owner of a report that came from a session transfer', async () => {
+    viewer.user = { id: 'user-1', role: 'user', plan: 'free' };
+    mockGetReport.mockResolvedValue({
+      ...baseReport,
+      userId: 'user-1',
+      sessionId: 'anon-session-1',
+    });
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.status).toBe(200);
+    expect(res.body.meta.locked).not.toContain('fixChecklist');
+  });
+
+  it('has no fullReportGrant key in meta', async () => {
+    viewer.user = { id: 'user-1', role: 'user', plan: 'free' };
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.body.meta).not.toHaveProperty('fullReportGrant');
+    expect(Object.keys(res.body.meta)).toEqual(['locked']);
+  });
+});
+
+describe('GET /api/usage', () => {
+  it('has no fullReportGrants key for a Free user', async () => {
+    viewer.user = { id: 'user-1', role: 'user', plan: 'free' };
+    const res = await request(await app()).get('/api/usage');
+    expect(res.status).toBe(200);
+    expect(res.body.scansToday).toBe(4);
+    expect(res.body).not.toHaveProperty('fullReportGrants');
+  });
+
+  it('has no fullReportGrants key for an anonymous viewer', async () => {
+    const res = await request(await app()).get('/api/usage');
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('fullReportGrants');
+  });
+});
