@@ -231,17 +231,25 @@ export function generateContentItems(
       citationScore,
       CONTENT_METRIC_TIER['Outbound Citation Density'] ?? 2,
     )!;
-    const extLinks =
-      det?.structural_analysis?.link_analysis?.external_links ??
-      det?.factuality_signals?.body_external_links ??
-      0;
+    // Count what the report row and the score count: source links in the
+    // content. Navigation and footer links are not citations. A report from
+    // before the content count was measured falls back to the whole page.
+    const bodyLinks: number | undefined = det?.factuality_signals?.body_external_links;
+    const inContent = bodyLinks != null;
+    const links: number = inContent
+      ? bodyLinks
+      : (det?.structural_analysis?.link_analysis?.external_links ?? 0);
+    const plural = links !== 1 ? 's' : '';
     const wordCount = det?.helpful_content_signals?.word_count;
-    const linkContext = wordCount ? ` in ${wordCount.toLocaleString()} words` : '';
+    const words = wordCount ? wordCount.toLocaleString() : null;
+    const problem = inContent
+      ? `Only ${links} source link${plural} in the content${words ? ` (${words} words)` : ''}.`
+      : `Only ${links} outbound link${plural}${words ? ` in ${words} words` : ''}.`;
     items.push({
       severity: sev,
       category: 'content',
       metric: 'Links to Sources',
-      problem: `Only ${extLinks} outbound link${extLinks !== 1 ? 's' : ''}${linkContext}.`,
+      problem,
       fix: 'Add 3–5 citations to authoritative sources. Link to studies, official documentation, or industry reports that support your claims.',
     });
   }
