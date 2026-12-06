@@ -151,7 +151,16 @@ jobs:
             git merge --ff-only origin/main
             npm ci --production=false
             npm run build
-            npx drizzle-kit push
+            # drizzle-kit push exits 0 even when it fails to load the schema
+            # (2026-12-05 to 12-06: a test file in shared/schemas/ broke every
+            # push, and a restart into code that needed a new column took
+            # sign-in down). Stop before the restart when it prints an error;
+            # the old process keeps running on the old schema.
+            npx drizzle-kit push 2>&1 | tee /tmp/drizzle-push.log
+            if grep -q "^Error" /tmp/drizzle-push.log; then
+              echo "Refusing to restart: drizzle-kit push failed. See the log above."
+              exit 1
+            fi
             # Non-interactive SSH shells don't source ~/.bashrc, which is
             # where pm2 (npm install -g pm2) gets put on PATH via
             # ~/.npm-global/bin. Add it explicitly so the reload/start below

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { insertArticleSchema, updateArticleSchema } from './articles';
+import { insertArticleSchema, updateArticleSchema } from './schemas/articles';
 
 // Security audit run-3 (low): scripts/prerender.cjs writes /<category>/<slug>.html,
 // so a slug or category with '../' wrote files outside dist/prerendered.
