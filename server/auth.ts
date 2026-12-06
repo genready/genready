@@ -29,6 +29,7 @@ import { isUnclaimed } from './services/wpOnboarding/unclaimed';
 import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/userClaims';
 import { resolveGoogleSignIn } from './services/googleSignIn';
 import { recordSignup, signupRequest } from './services/signupAttribution';
+import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -188,6 +189,17 @@ const GOOGLE_STATE_COOKIE_OPTIONS = {
   path: '/auth/google',
 };
 
+// The sign-in page's marketing box, carried from /auth/google to the callback.
+const GOOGLE_MARKETING_COOKIE = 'g-marketing';
+
+// Marketing consent in the register body. registerUserSchema strips unknown
+// keys, so the box is validated here: a non-boolean is a 400, not a silent no.
+const registerConsentSchema = z.object({
+  marketingConsent: z
+    .boolean({ invalid_type_error: 'marketingConsent must be true or false' })
+    .optional(),
+});
+
 function googleStateMatches(fromQuery: unknown, fromCookie: unknown): boolean {
   if (typeof fromQuery !== 'string' || typeof fromCookie !== 'string' || !fromCookie) return false;
   const a = Buffer.from(fromQuery);
@@ -284,6 +296,16 @@ export function setupAuth(app: Express) {
       ...GOOGLE_STATE_COOKIE_OPTIONS,
       maxAge: 10 * 60 * 1000,
     });
+    // Consent is asked on the sign-in page, before Google. The callback keeps
+    // it only for a new account.
+    if (req.query.marketing === '1') {
+      res.cookie(GOOGLE_MARKETING_COOKIE, '1', {
+        ...GOOGLE_STATE_COOKIE_OPTIONS,
+        maxAge: 10 * 60 * 1000,
+      });
+    } else {
+      res.clearCookie(GOOGLE_MARKETING_COOKIE, GOOGLE_STATE_COOKIE_OPTIONS);
+    }
     passport.authenticate('google', { scope: ['profile', 'email'], state })(req, res, next);
   });
 
@@ -291,6 +313,9 @@ export function setupAuth(app: Express) {
   app.get('/auth/google/callback', (req: Request, res: Response, next: NextFunction) => {
     const expectedState = req.cookies?.[GOOGLE_STATE_COOKIE];
     res.clearCookie(GOOGLE_STATE_COOKIE, GOOGLE_STATE_COOKIE_OPTIONS);
+    // Read once and always clear, whatever the outcome.
+    const marketingChosen = req.cookies?.[GOOGLE_MARKETING_COOKIE] === '1';
+    res.clearCookie(GOOGLE_MARKETING_COOKIE, GOOGLE_STATE_COOKIE_OPTIONS);
     if (!googleStateMatches(req.query.state, expectedState)) {
       return res.redirect('/auth/login');
     }
@@ -314,7 +339,17 @@ export function setupAuth(app: Express) {
         if (info?.isNew) {
           void recordSignup({ userId: user.id, method: 'google', ...signupRequest(req) });
         }
-        void finishGoogleSignIn(req, res, user);
+        void (async () => {
+          // Consent only for a new account. Signing in again never changes it.
+          if (info?.isNew && marketingChosen) {
+            try {
+              await storage.updateUser(user.id, marketingConsentColumns(true));
+            } catch (consentError) {
+              console.error('Failed to store marketing consent (Google signup):', consentError);
+            }
+          }
+          await finishGoogleSignIn(req, res, user);
+        })();
       },
     )(req, res, next);
   });
@@ -360,6 +395,7 @@ export function setupAuth(app: Express) {
         }
       }
 
+      const { marketingConsent } = registerConsentSchema.parse(req.body);
       const userData = registerUserSchema.parse(req.body);
       const username = normalizeUsername(userData.username);
 
@@ -388,6 +424,7 @@ export function setupAuth(app: Express) {
         email: userData.email,
         name: userData.username, // Use username as display name
         role,
+        ...(marketingConsent ? marketingConsentColumns(true) : {}),
       });
       void recordSignup({ userId: user.id, method: 'password', ...signupRequest(req) });
 
@@ -425,7 +462,8 @@ export function setupAuth(app: Express) {
       }
 
       // Return user without password
-      const { password, ...userResponse } = user;
+      const { password, ...userRecord } = user;
+      const userResponse = withMarketingConsentFlag(userRecord);
       res.json({ user: userResponse, message: 'Registration successful', transferredReports });
     } catch (error) {
       console.error('Registration error:', error);
@@ -557,7 +595,8 @@ export function setupAuth(app: Express) {
       res.cookie('sessionId', newSessionId, SESSION_COOKIE_OPTIONS);
 
       // Return user without password
-      const { password, ...userResponse } = user;
+      const { password, ...userRecord } = user;
+      const userResponse = withMarketingConsentFlag(userRecord);
       res.json({ user: userResponse, message: 'Login successful', transferredReports });
     } catch (error) {
       console.error('Login error:', error);
@@ -577,9 +616,9 @@ export function setupAuth(app: Express) {
       return res.json(null);
     }
     // Return user without password, but include hasPassword flag
-    const { password, ...userWithoutPassword } = user;
+    const { password, ...userRecord } = user;
     res.json({
-      ...userWithoutPassword,
+      ...withMarketingConsentFlag(userRecord),
       hasPassword: !!password,
     });
   });

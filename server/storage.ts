@@ -13,6 +13,7 @@ import {
   type PasswordResetToken,
   type InsertPasswordResetToken,
 } from '@shared/schemas/auth';
+import type { MarketingConsentColumns } from '@shared/marketingConsent';
 import {
   analysisReports,
   deletedScanTombstones,
@@ -47,6 +48,9 @@ import { deletedScanTombstoneFor, startOfUtcDay } from './services/scanTombstone
 import { revokeAllApiKeysForUser } from './services/apiKeyService';
 import { revokeAllOAuthTokensForUser } from './services/oauth/tokens';
 import { withSanitizedContent } from './utils/articleHtml';
+
+/** What createUserWithPassword takes: the register fields, the display name and optional consent. */
+export type NewPasswordUser = RegisterUser & { name: string } & Partial<MarketingConsentColumns>;
 
 // Helper function to convert snake_case keys to camelCase
 // This is needed because raw SQL queries return snake_case column names,
@@ -83,7 +87,7 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   getUserByGoogleId(googleId: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
-  createUserWithPassword(user: RegisterUser): Promise<User>;
+  createUserWithPassword(user: NewPasswordUser): Promise<User>;
   updateUser(id: string, updates: Partial<User>): Promise<User>;
 
   // Session methods
@@ -290,7 +294,7 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async createUserWithPassword(userData: RegisterUser & { name: string }): Promise<User> {
+  async createUserWithPassword(userData: NewPasswordUser): Promise<User> {
     const [user] = await db
       .insert(users)
       .values({
@@ -299,6 +303,8 @@ export class DatabaseStorage implements IStorage {
         email: userData.email,
         name: userData.name,
         role: userData.role || 'user',
+        marketingConsentAt: userData.marketingConsentAt ?? null,
+        marketingConsentText: userData.marketingConsentText ?? null,
       })
       .returning();
     return user;

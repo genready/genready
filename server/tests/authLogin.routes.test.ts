@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import bcrypt from 'bcrypt';
 import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
+import { MARKETING_CONSENT_TEXT } from '@shared/marketingConsent';
 
 // Login and registration hardening:
 // 1. CAPTCHA runs before any credential check, so the response to a
@@ -194,6 +195,62 @@ describe('case-insensitive usernames', () => {
     expect(storageMock.createUserWithPassword).toHaveBeenCalledWith(
       expect.objectContaining({ username: 'newuser', name: 'NewUser' }),
     );
+  });
+
+  describe('marketing consent', () => {
+    const body = (extra: Record<string, unknown> = {}) => ({
+      username: 'NewUser',
+      email: 'new@example.com',
+      password: PASSWORD,
+      turnstileToken: 'valid-token',
+      ...extra,
+    });
+
+    it('stores the time and the consent text when the box is checked', async () => {
+      const app = await makeApp();
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send(body({ marketingConsent: true }));
+
+      expect(res.status).toBe(200);
+      const arg = storageMock.createUserWithPassword.mock.calls[0][0];
+      expect(arg.marketingConsentAt).toBeInstanceOf(Date);
+      expect(arg.marketingConsentText).toBe(MARKETING_CONSENT_TEXT);
+    });
+
+    it.each([
+      ['omitted', {}],
+      ['false', { marketingConsent: false }],
+    ])('stores no consent when the box is %s', async (_n, extra) => {
+      const app = await makeApp();
+      const res = await request(app).post('/api/auth/register').send(body(extra));
+
+      expect(res.status).toBe(200);
+      const arg = storageMock.createUserWithPassword.mock.calls[0][0];
+      expect(arg.marketingConsentAt ?? null).toBeNull();
+      expect(arg.marketingConsentText ?? null).toBeNull();
+    });
+
+    it.each([['yes'], [1], [null]])('answers 400 when marketingConsent is %j', async (value) => {
+      const app = await makeApp();
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send(body({ marketingConsent: value }));
+
+      expect(res.status).toBe(400);
+      expect(storageMock.createUserWithPassword).not.toHaveBeenCalled();
+    });
+
+    it('returns a boolean to the client, not the consent time or text', async () => {
+      const app = await makeApp();
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send(body({ marketingConsent: true }));
+
+      expect(res.body.user.marketingConsent).toBe(true);
+      expect(res.body.user).not.toHaveProperty('marketingConsentAt');
+      expect(res.body.user).not.toHaveProperty('marketingConsentText');
+    });
   });
 
   it('records the signup with the visitor address, for channel attribution', async () => {

@@ -3,6 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { postLoginPath } from '@shared/post-login';
+import { MARKETING_CONSENT_TEXT } from '@shared/marketingConsent';
 
 const h = vi.hoisted(() => ({
   profile: null as any,
@@ -394,5 +395,108 @@ describe('Google sign-in state (login CSRF)', () => {
     const res = await callback();
     expect(authCookie(res)).toBe(true);
     expect(stateCookie(res)).toMatch(/g-oauth-state=;/);
+  });
+});
+
+// Marketing consent (GDPR). The box on the sign-in page sends marketing=1 to
+// the start route, which keeps it in a cookie for the callback. Only a new
+// account takes consent from it: a sign-in of an existing account changes nothing.
+describe('Google sign-in and marketing consent', () => {
+  const setCookies = (res: request.Response) =>
+    ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+  const marketingCookie = (res: request.Response) =>
+    setCookies(res).find((c) => c.startsWith('g-marketing='));
+  const callbackWith = async (cookie?: string) =>
+    request(await makeApp())
+      .get(`/auth/google/callback?code=x&state=${STATE}`)
+      .set('Cookie', [`g-oauth-state=${STATE}`, ...(cookie ? [cookie] : [])]);
+  const newUserSetup = () => {
+    h.profile = profile({ email_verified: true });
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.storage.createUser.mockResolvedValue({ ...unclaimed, id: 'u-new', createdVia: null });
+    h.storage.updateUser.mockResolvedValue({ ...unclaimed, id: 'u-new' });
+  };
+
+  describe('start route', () => {
+    beforeEach(() => {
+      h.profile = 'denied';
+    });
+
+    it('keeps the choice in a short-lived httpOnly cookie when marketing=1', async () => {
+      const res = await request(await makeApp()).get('/auth/google?marketing=1');
+      const cookie = marketingCookie(res);
+      expect(cookie).toMatch(/^g-marketing=1;/);
+      expect(cookie).toMatch(/Path=\/auth\/google/);
+      expect(cookie).toMatch(/HttpOnly/);
+      expect(cookie).toMatch(/SameSite=Lax/);
+      expect(cookie).toMatch(/Max-Age=600/);
+    });
+
+    it.each(['/auth/google', '/auth/google?marketing=0', '/auth/google?marketing=true'])(
+      'clears the cookie for %s',
+      async (url) => {
+        const res = await request(await makeApp()).get(url);
+        expect(marketingCookie(res)).toMatch(/^g-marketing=;/);
+      },
+    );
+  });
+
+  it('stores consent for a new user when the cookie is 1', async () => {
+    newUserSetup();
+    const res = await callbackWith('g-marketing=1');
+    expect(authCookie(res)).toBe(true);
+    expect(h.storage.updateUser).toHaveBeenCalledTimes(1);
+    const [id, patch] = h.storage.updateUser.mock.calls[0];
+    expect(id).toBe('u-new');
+    expect(patch.marketingConsentAt).toBeInstanceOf(Date);
+    expect(patch.marketingConsentText).toBe(MARKETING_CONSENT_TEXT);
+    expect(marketingCookie(res)).toMatch(/^g-marketing=;/);
+  });
+
+  it.each([
+    ['no cookie', undefined],
+    ['cookie 0', 'g-marketing=0'],
+    ['cookie yes', 'g-marketing=yes'],
+  ])('stores no consent for a new user with %s', async (_n, cookie) => {
+    newUserSetup();
+    const res = await callbackWith(cookie);
+    expect(authCookie(res)).toBe(true);
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
+    expect(marketingCookie(res)).toMatch(/^g-marketing=;/);
+  });
+
+  it('does not change consent of an existing user linked by Google ID, and clears the cookie', async () => {
+    h.profile = profile({ email_verified: true });
+    h.storage.getUserByGoogleId.mockResolvedValue({
+      ...unclaimed,
+      googleId: 'g-123',
+      createdVia: null,
+    });
+    const res = await callbackWith('g-marketing=1');
+    expect(authCookie(res)).toBe(true);
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
+    expect(marketingCookie(res)).toMatch(/^g-marketing=;/);
+  });
+
+  it('does not set consent when Google links an existing account by email', async () => {
+    h.profile = profile({ email_verified: true });
+    const preMade = { ...unclaimed, createdVia: null, password: 'hash' };
+    h.storage.getUserByEmail.mockResolvedValue(preMade);
+    h.storage.updateUser.mockResolvedValue({ ...preMade, password: null, googleId: 'g-123' });
+    const res = await callbackWith('g-marketing=1');
+    expect(authCookie(res)).toBe(true);
+    for (const [, patch] of h.storage.updateUser.mock.calls) {
+      expect(patch).not.toHaveProperty('marketingConsentAt');
+    }
+    expect(marketingCookie(res)).toMatch(/^g-marketing=;/);
+  });
+
+  it('clears the cookie when the state does not match', async () => {
+    const res = await request(await makeApp())
+      .get('/auth/google/callback?code=x&state=wrong')
+      .set('Cookie', [`g-oauth-state=${STATE}`, 'g-marketing=1']);
+    expect(res.headers.location).toBe('/auth/login');
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
+    expect(marketingCookie(res)).toMatch(/^g-marketing=;/);
   });
 });
