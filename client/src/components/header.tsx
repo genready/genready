@@ -441,7 +441,11 @@ export function Header({
           </div>
         </div>
       </div>
-      <SignupPromptDialog open={showSignupPrompt} onOpenChange={setShowSignupPrompt} />
+      <SignupPromptDialog
+        open={showSignupPrompt}
+        onOpenChange={setShowSignupPrompt}
+        reason="header_signup"
+      />
     </header>
   );
 }

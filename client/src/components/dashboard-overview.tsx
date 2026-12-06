@@ -127,12 +127,6 @@ export function DashboardOverview() {
                 ? `${usage.scansToday} / ${usage.dailyCap} scans used today`
                 : 'Unlimited scans'}
             </span>
-            {usage.fullReportGrants.cap > 0 && (
-              <span className="text-sm text-slate-400">
-                · {usage.fullReportGrants.usedThisMonth} / {usage.fullReportGrants.cap} free fix
-                checklists this month
-              </span>
-            )}
           </div>
           {usage.dailyCap != null && (
             <Link

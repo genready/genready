@@ -293,7 +293,7 @@ const ReportSchema = z
       .optional()
       .openapi({
         description:
-          'Report section IDs withheld from this response because the API key\'s plan (or unlock grant) doesn\'t include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key would additionally return (typically `["recommendations", "fixChecklist", "contentDetail"]`). Paid-plan keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.',
+          'Report section IDs withheld from this response because the API key\'s plan doesn\'t include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key would additionally return (typically `["recommendations", "fixChecklist", "contentDetail"]`). Paid-plan keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.',
         example: ['recommendations', 'fixChecklist', 'contentDetail'],
       }),
     aiView: z

@@ -1,9 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
-
-// combineEntitlements pulls in entitlementService -> unlockService -> ../db,
-// which throws without DATABASE_URL. Mock it before importing (see
-// entitlementService.test.ts for the same pattern).
-vi.mock('../db', () => ({ db: {}, pool: {} }));
+import { describe, it, expect } from 'vitest';
 
 import { serializeReportForViewer } from '../services/reportSerializer';
 import { getEntitlements } from '@shared/plans';
@@ -45,7 +40,7 @@ describe('serializeReportForViewer', () => {
   it('anonymous/free viewer is locked out of the checklist, fix files and pdf', () => {
     const out = serializeReportForViewer(rawReport, new Set());
     expect([...out.meta.locked].sort()).toEqual(['fixChecklist', 'fixFiles', 'pdfExport']);
-    expect(out.meta.fullReportGrant).toBe(false);
+    expect(out.meta).not.toHaveProperty('fullReportGrant');
   });
 
   it('pro viewer is locked out of nothing', () => {
@@ -81,18 +76,5 @@ describe('serializeReportForViewer', () => {
     serializeReportForViewer(ownedReport, new Set());
     expect(ownedReport.sessionId).toBe('a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4');
     expect(ownedReport.userId).toBe('user-0000-1111');
-  });
-
-  it('passes through the fullReportGrant meta flag', () => {
-    const grantedOut = serializeReportForViewer(rawReport, new Set(), { fullReportGrant: true });
-    expect(grantedOut.meta.fullReportGrant).toBe(true);
-
-    const ungrantedOut = serializeReportForViewer(rawReport, new Set(), {
-      fullReportGrant: false,
-    });
-    expect(ungrantedOut.meta.fullReportGrant).toBe(false);
-
-    const omittedOut = serializeReportForViewer(rawReport, new Set());
-    expect(omittedOut.meta.fullReportGrant).toBe(false);
   });
 });

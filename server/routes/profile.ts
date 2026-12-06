@@ -2,6 +2,7 @@ import { Router, type Response, type NextFunction } from 'express';
 import { storage } from '../storage';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { z } from 'zod';
+import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
 import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
 import { hasFeature } from '@shared/plans';
 import { resolveEffectivePlan } from '../services/usageService';
@@ -36,8 +37,27 @@ function requireWhiteLabel(req: any, res: Response, next: NextFunction) {
 
 function sanitizeUser(user: any) {
   const { password, ...rest } = user;
-  return { ...rest, hasPassword: !!password };
+  return { ...withMarketingConsentFlag(rest), hasPassword: !!password };
 }
+
+// Marketing consent (GDPR): store the time and the exact text, or clear both.
+// The person must be signed in. CSRF covers this route like the other profile routes.
+const marketingConsentSchema = z.object({ consent: z.boolean() });
+
+router.put('/api/profile/marketing-consent', authenticateToken as any, async (req, res) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const { consent } = marketingConsentSchema.parse(req.body);
+    await storage.updateUser(authReq.user!.id, marketingConsentColumns(consent));
+    res.json({ consent });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: 'consent must be true or false' });
+    }
+    console.error('Error updating marketing consent:', error);
+    res.status(500).json({ message: 'Failed to update marketing consent' });
+  }
+});
 
 // Upload avatar
 router.post(
@@ -62,7 +82,8 @@ router.post(
 
       const updatedUser = await storage.updateUser(authReq.user!.id, { avatar: avatarUrl });
 
-      const { password, ...userResponse } = updatedUser;
+      const { password, ...userRecord } = updatedUser;
+      const userResponse = withMarketingConsentFlag(userRecord);
       res.json({
         message: 'Avatar uploaded successfully',
         user: {

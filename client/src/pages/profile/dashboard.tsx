@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
-import { Loader2, BarChart3, Zap, Calendar, Gift, ArrowUpRight } from 'lucide-react';
+import { Loader2, BarChart3, Zap, Calendar, ArrowUpRight } from 'lucide-react';
 import { PLANS, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
 
@@ -147,7 +147,7 @@ export default function ProfileDashboard() {
         </div>
       )}
 
-      {/* Period & Full Report Grants */}
+      {/* Billing period */}
       {usage && (
         <Card>
           <CardContent className="pt-6">
@@ -158,15 +158,6 @@ export default function ProfileDashboard() {
                   Period: {usage.periodStart} - {usage.periodEnd}
                 </span>
               </div>
-              {usage.fullReportGrants.cap > 0 && (
-                <div className="flex items-center gap-2 text-sm text-emerald-700">
-                  <Gift className="h-4 w-4" />
-                  <span>
-                    {usage.fullReportGrants.usedThisMonth} / {usage.fullReportGrants.cap} free full
-                    reports used this month
-                  </span>
-                </div>
-              )}
             </div>
           </CardContent>
         </Card>

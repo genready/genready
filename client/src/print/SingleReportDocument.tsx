@@ -83,8 +83,7 @@ export default function SingleReportDocument() {
     domain = report?.url ?? '';
   }
 
-  const reportMeta = (report as any)?.meta as
-    { locked?: ReportSectionId[]; fullReportGrant?: boolean } | undefined;
+  const reportMeta = (report as any)?.meta as { locked?: ReportSectionId[] } | undefined;
   const locked = new Set<ReportSectionId>(reportMeta?.locked ?? []);
 
   return (

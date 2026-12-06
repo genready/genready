@@ -91,7 +91,7 @@ const FAQS = [
   },
   {
     q: 'Do scans count against a quota?',
-    a: `Not on paid plans: scans in the app have no limit. Free has a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day. Each site gets one full site check a week, from the dashboard or from your AI agent, and it costs the same either way. Single-page scans by your agent have a monthly allowance. The plan limits table on the pricing page shows every number. What you pay for is the fix checklist and the weekly site check that shows each fix still holds.`,
+    a: `Not on paid plans: scans in the app have no limit. Free has a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day. Each site gets one full site check a week, from the dashboard or from your AI agent, and it costs the same either way. Single-page scans by your agent have a monthly allowance. The plan limits table on the pricing page shows every number. What you pay for is the weekly site check that shows each fix still holds, and the ready-to-commit fix files.`,
   },
 ];
 
@@ -284,7 +284,7 @@ export default function ForAgencies() {
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
                   <li>{PRO.monitoredDomains} sites, each checked every week</li>
-                  <li>Full recommendations and fix checklists</li>
+                  <li>Ready-to-commit fix files</li>
                   <li>PDF export with score history</li>
                   <li>Works with your AI agent (MCP and API)</li>
                 </ul>

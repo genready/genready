@@ -3,6 +3,7 @@ import type { User } from '@shared/schemas/auth';
 import { storage } from '../storage';
 import { claimWithGoogle, findUnclaimedByEmail } from '../repositories/userClaims';
 import { isUnclaimed } from './wpOnboarding/unclaimed';
+import { marketingConsentColumns } from '@shared/marketingConsent';
 
 export type GoogleProfileInput = Pick<Profile, 'id' | 'displayName' | 'emails' | 'photos'> & {
   _json?: { email_verified?: boolean };
@@ -43,8 +44,13 @@ export async function resolveGoogleSignIn(profile: GoogleProfileInput): Promise<
     // Password sign-up never verifies the email, so whoever made this
     // account may not own the address (pre-hijack, security audit run-1).
     // Google has now proved ownership: end every way in the maker could have
-    // kept. The owner can set a new password with "Forgot password".
-    const user = await storage.updateUser(byEmail.id, { googleId, password: null });
+    // kept, and any marketing consent they recorded for that address. The
+    // owner can set a new password with "Forgot password".
+    const user = await storage.updateUser(byEmail.id, {
+      googleId,
+      password: null,
+      ...marketingConsentColumns(false),
+    });
     await storage.deleteSessionsByUserId(byEmail.id);
     await storage.invalidatePasswordResetTokensForUser(byEmail.id);
     await storage.revokeApiCredentialsForUser(byEmail.id);

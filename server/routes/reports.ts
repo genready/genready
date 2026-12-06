@@ -26,7 +26,6 @@ import { handleRateLimitViolation, getClientIp } from '../middleware/securityMid
 import { pdfExportLimiter } from '../middleware/pdfRateLimit';
 import { createHash } from 'crypto';
 import {
-  getEntitlements,
   hasFeature,
   getPlanLimits,
   historyRetentionCutoff,
@@ -34,11 +33,6 @@ import {
 } from '@shared/plans';
 import { decideScanGuardrail, getNextUtcMidnight } from '../services/scanGuardrails';
 import { combineEntitlements } from '../services/entitlementService';
-import {
-  isUnlockedForUser,
-  ensureUnlockForScan,
-  countGrantsThisMonth,
-} from '../services/unlockService';
 import { serializeReportForViewer } from '../services/reportSerializer';
 import { pdfExportFilename } from '../utils/pdfFilename';
 import { sweepPdfCache } from '../utils/pdfCache';
@@ -205,16 +199,6 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
         return null;
       }
 
-      // First-full-report grant (spec §3): signed-in users only, web only.
-      let unlockResult = { unlocked: false, granted: false };
-      if (authReq.user?.id) {
-        unlockResult = await ensureUnlockForScan(
-          authReq.user.id,
-          urlValidation.sanitizedUrl || validatedData.url,
-          effectivePlan,
-        );
-      }
-
       const reportData = {
         ...validatedData,
         url: urlValidation.sanitizedUrl || validatedData.url,
@@ -230,17 +214,17 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
         : undefined;
 
       const report = await storage.createAnalysisReport(reportData, userContext);
-      return { report, unlockResult };
+      return { report };
     };
     const capKey =
       authReq.user && limits.scansPerDayPerUser !== null ? `scan-cap:${authReq.user.id}` : null;
     const admitted = capKey ? await withKeyLock(capKey, admit) : await admit();
     if (!admitted) return;
-    const { report, unlockResult } = admitted;
+    const { report } = admitted;
 
     startAnalysisWorker(report.id);
 
-    res.json({ jobId: report.id, fullReportGrant: unlockResult.granted });
+    res.json({ jobId: report.id });
   } catch (error) {
     console.error('Error creating analysis job:', error);
 
@@ -326,13 +310,9 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
     const { cleanedHtml, ...lightReport } = report as any;
 
     const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
-    const unlocked = authReq.user?.id
-      ? await isUnlockedForUser(authReq.user.id, report.url)
-      : false;
-    const entitlements = combineEntitlements(effectivePlan, unlocked);
-    const fullReportGrant = unlocked && !getEntitlements(effectivePlan).has('report.fixChecklist');
+    const entitlements = combineEntitlements(effectivePlan, Boolean(authReq.user?.id));
 
-    return res.json(serializeReportForViewer(lightReport, entitlements, { fullReportGrant }));
+    return res.json(serializeReportForViewer(lightReport, entitlements));
   } catch (error) {
     console.error('Error fetching analysis report:', error);
     res.status(500).json({ message: 'Failed to fetch analysis report' });
@@ -599,12 +579,12 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
         scansToday: anonUsed,
         dailyCap: anonLimit,
         resetAt,
+        // Compat for tabs on the previous client build; remove after 2026-12-20.
         fullReportGrants: { usedThisMonth: 0, cap: 0 },
       });
     }
 
     const userScansToday = await countTodayNonCachedReports(authReq.user.id);
-    const fullReportGrantsUsedThisMonth = await countGrantsThisMonth(authReq.user.id);
 
     // Daily fair-use cap comes straight from the plan (the per-user
     // monthly_scan_limit override is intentionally unwired — see the note in
@@ -652,10 +632,8 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       scansToday: userScansToday,
       dailyCap,
       resetAt,
-      fullReportGrants: {
-        usedThisMonth: fullReportGrantsUsedThisMonth,
-        cap: limits.fullReportGrantsPerMonth,
-      },
+      // Compat for tabs on the previous client build; remove after 2026-12-20.
+      fullReportGrants: { usedThisMonth: 0, cap: 0 },
     });
   } catch (error) {
     console.error('Error fetching usage:', error);

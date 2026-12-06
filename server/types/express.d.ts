@@ -20,6 +20,8 @@ declare namespace Express {
     lastShareRewardAt: Date | null;
     createdVia: string | null;
     claimedAt: Date | null;
+    marketingConsentAt: Date | null;
+    marketingConsentText: string | null;
     createdAt: Date;
     updatedAt: Date;
   }

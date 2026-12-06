@@ -81,13 +81,12 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'JavaScript rendering gap: what AI crawlers never receive',
     'Agent Readiness checks',
     `${PLANS.free.monitoredDomains} site you can add and verify`,
-    `${PLANS.free.fullReportGrantsPerMonth} fix checklists a month`,
+    'Fix checklist on every scan',
     'Works with your AI agent (scores only)',
   ],
   pro: [
     'Everything in Free',
     `${PLANS.pro.monitoredDomains} sites, each checked every week`,
-    'Fix checklist on every scan, ready for your coding agent',
     'Ready-to-commit robots.txt, llms.txt and JSON-LD',
     'Each weekly check shows which fixes worked and which still hold',
     'PDF reports with score history',
@@ -170,8 +169,8 @@ const comparisonData: FeatureGroup[] = [
       },
       { label: "What AI crawlers can't see (JS rendering gap)", values: perPlan(() => true) },
       {
-        label: 'Fix-checklist recommendations',
-        values: perPlan((p) => (p.monthlyPrice ? 'Unlimited' : `${p.fullReportGrantsPerMonth}/mo`)),
+        label: 'Fix checklist',
+        values: perPlan(() => 'Every scan'),
       },
       {
         label: 'Score history',
@@ -247,7 +246,7 @@ const comparisonData: FeatureGroup[] = [
 const faqs = [
   {
     q: "What's the difference between a free scan and a full report?",
-    a: "Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. Free includes 3 fix checklists a month. Paid plans include one on every scan.",
+    a: "Every scan gives you your complete AI-readiness score and every sub-metric behind it, for free. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. A free account gets one on every scan.",
   },
   {
     q: 'What are fix files?',
@@ -259,7 +258,7 @@ const faqs = [
   },
   {
     q: 'Is the JavaScript rendering check on the free plan?',
-    a: 'Yes, on every scan including anonymous ones. We load your page as the raw HTML a crawler receives and again in a headless browser that runs your JavaScript, then report the gap as a percentage and name the framework. Free shows you the number; paid plans add the fix checklist for which pages to prioritize.',
+    a: 'Yes, on every scan including anonymous ones. We load your page as the raw HTML a crawler receives and again in a headless browser that runs your JavaScript, then report the gap as a percentage and name the framework. Anonymous scans show you the number. A free account adds the fix checklist.',
   },
   {
     q: 'What is the Site Health Report?',
@@ -281,7 +280,7 @@ const faqs = [
   },
   {
     q: 'Is there a free trial?',
-    a: `${PLANS.agency.label} and ${PLANS.agency50.label} start with a 14-day free trial. Free is free forever: up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want the fix checklist, weekly site checks, or more sites.`,
+    a: `${PLANS.agency.label} and ${PLANS.agency50.label} start with a 14-day free trial. Free is free forever: up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want weekly site checks, fix files, or more sites.`,
   },
   {
     q: 'What do the PDF reports look like?',
@@ -305,7 +304,7 @@ const PAID_OFFER_TIERS = PUBLIC_PLAN_NAMES.map((key) => {
     price: String(p.monthlyPrice),
     description: p.monthlyPrice
       ? `${sites}, each checked every week. ${p.description}`
-      : `Single page scans with full scores, ${sites}, ${p.fullReportGrantsPerMonth} fix checklists a month`,
+      : `Single page scans with full scores, ${sites}, fix checklist on every scan`,
   };
 });
 
@@ -315,7 +314,7 @@ function PricingJsonLd() {
     '@type': 'Product',
     name: 'GenReady AI Readiness Analyzer',
     description:
-      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for fix recommendations and monitoring across ChatGPT, Perplexity, and Google AI Overviews.",
+      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for weekly site checks, fix files and higher API limits across ChatGPT, Perplexity, and Google AI Overviews.",
     url: 'https://genready.ai/pricing',
     brand: { '@type': 'Brand', name: 'GenReady' },
     // Polar sells each plan at the same number in both currencies, so both are
@@ -459,7 +458,7 @@ export default function Pricing() {
     trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
-      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for fix recommendations, monitoring, and higher API limits.`,
+      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for weekly site checks, fix files and higher API limits.`,
       path: '/pricing',
     });
   }, []);
@@ -479,7 +478,7 @@ export default function Pricing() {
           <p className="text-lg text-slate-500 max-w-2xl mx-auto">
             Scanning and scores are free, forever: up to {PLANS.free.scansPerDayPerUser} scans a day
             on Free, with no limit on paid plans. Paid plans cover 3 to 50 sites, and each site gets
-            the fix checklist and a weekly check. Add GenReady to your AI agent. It runs the
+            a weekly check and ready-to-commit fix files. Add GenReady to your AI agent. It runs the
             analysis and the fixes.
           </p>
         </div>

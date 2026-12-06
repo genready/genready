@@ -12,7 +12,7 @@
  */
 export type FeatureKey =
   | 'report.recommendations' // suggestions, action items, "why" detail
-  | 'report.fixChecklist' // the fix checklist; free accounts get it through monthly unlock grants
+  | 'report.fixChecklist' // the fix checklist; signed-in users get it on the web report
   | 'report.fixArtifacts' // ready-to-commit robots.txt / llms.txt / JSON-LD; Pro and up, never granted
   | 'report.pdfExport'
   | 'report.whiteLabel'
@@ -64,8 +64,6 @@ export interface PlanLimits {
   historyDays: number | null;
   /** Abuse guardrail: max scans/day for a signed-in user. null = no daily guardrail (paid/internal). */
   scansPerDayPerUser: number | null;
-  /** Monthly first-full-report unlock grants per domain. Paid plans hold the entitlement outright, so this is 0 for them. */
-  fullReportGrantsPerMonth: number;
 }
 
 /**
@@ -76,7 +74,7 @@ export const RESCANS_PER_SITE_PER_DAY = 10;
 export const RESCAN_PAGE_CAP = 25;
 
 /** Abuse guardrail: max scans/day/IP for unauthenticated (anonymous) users. */
-export const ANON_SCANS_PER_DAY_PER_IP = 5;
+export const ANON_SCANS_PER_DAY_PER_IP = 3;
 
 export interface PlanConfig extends PlanLimits {
   label: string;
@@ -109,7 +107,6 @@ export const PLANS = {
     siteAnalysisPageCap: 10,
     historyDays: 30,
     scansPerDayPerUser: 30,
-    fullReportGrantsPerMonth: 3,
     monthlyPrice: 0,
     features: [],
     display: {
@@ -132,7 +129,6 @@ export const PLANS = {
     siteAnalysisPageCap: 1000,
     historyDays: null,
     scansPerDayPerUser: null,
-    fullReportGrantsPerMonth: 0,
     monthlyPrice: 29,
     features: PRO_FEATURES,
     display: {
@@ -155,7 +151,6 @@ export const PLANS = {
     siteAnalysisPageCap: 5000,
     historyDays: null,
     scansPerDayPerUser: null,
-    fullReportGrantsPerMonth: 0,
     monthlyPrice: 149,
     features: AGENCY_FEATURES,
     display: {
@@ -178,7 +173,6 @@ export const PLANS = {
     siteAnalysisPageCap: 5000,
     historyDays: null,
     scansPerDayPerUser: null,
-    fullReportGrantsPerMonth: 0,
     monthlyPrice: 299,
     features: AGENCY_FEATURES,
     display: {
@@ -201,7 +195,6 @@ export const PLANS = {
     siteAnalysisPageCap: 5000,
     historyDays: null,
     scansPerDayPerUser: null,
-    fullReportGrantsPerMonth: 0,
     monthlyPrice: null,
     features: AGENCY_FEATURES,
     display: {
@@ -252,7 +245,6 @@ export function getPlanLimits(plan: string | undefined | null): PlanLimits {
     siteAnalysisPageCap: source.siteAnalysisPageCap,
     historyDays: source.historyDays,
     scansPerDayPerUser: source.scansPerDayPerUser,
-    fullReportGrantsPerMonth: source.fullReportGrantsPerMonth,
   };
 }
 

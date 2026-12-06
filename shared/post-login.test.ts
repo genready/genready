@@ -76,6 +76,26 @@ describe('googleAuthPath', () => {
   });
 });
 
+describe('googleAuthPath marketing consent', () => {
+  it('adds marketing=1 when the box is checked', () => {
+    expect(googleAuthPath({ marketing: true })).toBe('/auth/google?marketing=1');
+  });
+
+  it('adds marketing=1 next to the return path', () => {
+    expect(googleAuthPath({ returnTo: '/report/abc', marketing: true })).toBe(
+      '/auth/google?returnTo=%2Freport%2Fabc&marketing=1',
+    );
+  });
+
+  it('adds nothing when the box is unchecked or missing', () => {
+    expect(googleAuthPath({ marketing: false })).toBe('/auth/google');
+    expect(googleAuthPath({ returnTo: '/report/abc', marketing: false })).toBe(
+      '/auth/google?returnTo=%2Freport%2Fabc',
+    );
+    expect(googleAuthPath({})).not.toContain('marketing');
+  });
+});
+
 describe('OAuth return path', () => {
   const back = '/oauth/authorize?client_id=https%3A%2F%2Fa.example%2Fc&state=x';
   it('keeps the authorize URL after password sign-in', () => {
