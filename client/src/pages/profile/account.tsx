@@ -1,4 +1,5 @@
 import { useId, useRef } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useAvatarUpload } from '@/hooks/use-avatar-upload';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,6 +8,9 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
+import { useToast } from '@/hooks/use-toast';
+import { apiRequest } from '@/lib/queryClient';
 import { Camera, Mail, User, Shield, Key, Loader2, LucideIcon } from 'lucide-react';
 import { SiGoogle as GoogleIcon } from 'react-icons/si';
 import { DeleteAccountSection } from '@/components/delete-account-section';
@@ -28,6 +32,69 @@ function ProfileField({ icon: Icon, label, value, testId }: ProfileFieldProps) {
       </Label>
       <Input id={id} value={value} disabled className="bg-slate-50" data-testid={testId} />
     </div>
+  );
+}
+
+/**
+ * Marketing email choice. Reads the saved value from the user query. While a
+ * save runs, the switch shows the value being saved; if the save fails, the
+ * mutation clears and the switch falls back to the saved value.
+ */
+function MarketingConsentSwitch({ consent }: { consent: boolean }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const mutation = useMutation({
+    mutationFn: async (next: boolean) => {
+      const response = await apiRequest('/api/profile/marketing-consent', 'PUT', {
+        consent: next,
+      });
+      return (await response.json()) as { consent: boolean };
+    },
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] });
+      toast({
+        title: result.consent ? 'Subscribed' : 'Unsubscribed',
+        description: result.consent
+          ? 'You will get product news and offers by email.'
+          : 'We deleted your marketing consent record. You will get no marketing email.',
+      });
+    },
+    onError: () => {
+      toast({
+        title: 'Could not save your choice',
+        description: 'Your setting did not change. Try again.',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const checked = mutation.isPending ? !!mutation.variables : consent;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Email preferences</CardTitle>
+        <CardDescription>
+          We send marketing email only if you agree. You can change this at any time.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor={id} className="cursor-pointer text-slate-700">
+            Product news and offers
+          </Label>
+          <Switch
+            id={id}
+            checked={checked}
+            disabled={mutation.isPending}
+            onCheckedChange={(next) => mutation.mutate(next)}
+            data-testid="switch-marketing-consent"
+          />
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -139,6 +206,7 @@ export default function ProfileAccount() {
           </div>
         </CardContent>
       </Card>
+      {user && <MarketingConsentSwitch consent={!!user.marketingConsent} />}
       {user && user.role !== 'admin' && (
         <DeleteAccountSection email={user.email} hasPassword={!!user.hasPassword} />
       )}

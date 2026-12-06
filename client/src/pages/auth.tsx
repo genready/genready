@@ -14,6 +14,7 @@ import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 import { trackEvent } from '@/lib/analytics';
 import { authQueryMessage } from '@/lib/auth-query-message';
+import { MarketingConsentCheckbox } from '@/components/marketing-consent-checkbox';
 import { googleAuthPath, needsFullPageLoad, postLoginPath } from '@shared/post-login';
 
 interface RegisterData {
@@ -21,6 +22,7 @@ interface RegisterData {
   password: string;
   email: string;
   turnstileToken?: string;
+  marketingConsent?: boolean;
 }
 
 interface LoginData {
@@ -118,6 +120,9 @@ export default function AuthPage() {
     username: prefillEmail,
     password: '',
   });
+
+  // One box above both sign-up options. Unchecked by default.
+  const [marketingConsent, setMarketingConsent] = useState(false);
 
   const [registerErrors, setRegisterErrors] = useState<FieldErrors>({});
   const [loginErrors, setLoginErrors] = useState<FieldErrors>({});
@@ -236,6 +241,7 @@ export default function AuthPage() {
     registerMutation.mutate({
       ...registerData,
       turnstileToken: registerTurnstileToken || undefined,
+      marketingConsent,
     });
   };
 
@@ -465,6 +471,13 @@ export default function AuthPage() {
                   />
                 )}
 
+                <MarketingConsentCheckbox
+                  id="register-marketing-consent"
+                  checked={marketingConsent}
+                  onCheckedChange={setMarketingConsent}
+                  disabled={registerMutation.isPending}
+                />
+
                 <Button
                   className="w-full h-12 text-base"
                   onClick={() => {
@@ -472,6 +485,7 @@ export default function AuthPage() {
                     window.location.href = googleAuthPath({
                       returnTo: params.get('returnTo'),
                       plan: params.get('plan'),
+                      marketing: marketingConsent,
                     });
                   }}
                 >

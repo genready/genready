@@ -57,6 +57,13 @@ describe('SignupPromptDialog', () => {
     expect(trackEvent).toHaveBeenCalledWith('signup_gate_shown', { reason: 'header_signup' });
   });
 
+  it('shows the unchecked marketing consent box', () => {
+    const html = render(true);
+    expect(html).toContain('Email me product news and offers from GenReady.');
+    expect(html).toContain('type="checkbox"');
+    expect(html).not.toContain('checked=""');
+  });
+
   it('sends nothing while it is closed', () => {
     render(false);
     expect(trackEvent).not.toHaveBeenCalled();

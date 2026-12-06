@@ -67,3 +67,26 @@ describe('Privacy policy: WordPress plugin', () => {
     );
   });
 });
+
+describe('Privacy policy: marketing email', () => {
+  const section = html.slice(
+    html.indexOf('id="marketing-email"'),
+    html.indexOf('3. How we use your data'),
+  );
+
+  it('has an anchored section with the consent record, basis and withdrawal', () => {
+    expect(html).toContain('id="marketing-email"');
+    expect(section).toContain('Art. 6(1)(a)');
+    expect(section).toContain('account page');
+    expect(section).toContain('We send no marketing email without your consent.');
+  });
+
+  it('points to the section from the legal basis list', () => {
+    const basis = html.slice(html.indexOf('4. Legal basis'), html.indexOf('5. Third-party'));
+    expect(basis).toContain('href="#marketing-email"');
+  });
+
+  it('shows the new date', () => {
+    expect(html).toContain('Last updated: December 6, 2026');
+  });
+});

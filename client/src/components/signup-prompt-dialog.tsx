@@ -6,11 +6,13 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { Sparkles } from 'lucide-react';
 import { PLANS, ANON_SCANS_PER_DAY_PER_IP } from '@shared/plans';
 import { trackEvent } from '@/lib/analytics';
+import { MarketingConsentCheckbox } from '@/components/marketing-consent-checkbox';
+import { googleAuthPath } from '@shared/post-login';
 
 interface SignupPromptDialogProps {
   open: boolean;
@@ -29,6 +31,9 @@ export function SignupPromptDialog({
   // An account adds the fix checklist on every scan and a higher daily scan
   // allowance than the anonymous cap, for a concrete before/after incentive.
   const moreScans = PLANS.free.scansPerDayPerUser ?? 30;
+  // Unchecked by default. Only the Google link uses it here; the email link
+  // opens the register page, which has its own box.
+  const [marketingConsent, setMarketingConsent] = useState(false);
   useEffect(() => {
     if (open) trackEvent('signup_gate_shown', { reason });
   }, [open, reason]);
@@ -53,14 +58,19 @@ export function SignupPromptDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 mt-4">
+          <MarketingConsentCheckbox
+            id="signup-dialog-marketing-consent"
+            checked={marketingConsent}
+            onCheckedChange={setMarketingConsent}
+          />
           <Button
             className="w-full"
             size="lg"
             onClick={() => {
-              const returnUrl = encodeURIComponent(
-                window.location.pathname + window.location.search,
-              );
-              window.location.href = `/auth/google?returnTo=${returnUrl}`;
+              window.location.href = googleAuthPath({
+                returnTo: window.location.pathname + window.location.search,
+                marketing: marketingConsent,
+              });
             }}
           >
             <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
