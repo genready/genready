@@ -549,7 +549,7 @@ describe('generateRobotsTxt keeps training crawlers as the owner set them', () =
   it('leaves a GPTBot and ClaudeBot block in place', () => {
     const current =
       'User-agent: GPTBot\nDisallow: /\n\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n';
-    const artifact = generateRobotsTxt({ current, sitemapUrl: null });
+    const artifact = generateRobotsTxt({ current });
     const rules = parseRobots(artifact.content);
     expect(isAllowed(rules, 'GPTBot', '/')).toBe(false);
     expect(isAllowed(rules, 'ClaudeBot', '/')).toBe(false);
@@ -557,10 +557,7 @@ describe('generateRobotsTxt keeps training crawlers as the owner set them', () =
   });
 
   it('opens a fully blocked site to the search bots only', () => {
-    const artifact = generateRobotsTxt({
-      current: 'User-agent: *\nDisallow: /\n',
-      sitemapUrl: null,
-    });
+    const artifact = generateRobotsTxt({ current: 'User-agent: *\nDisallow: /\n' });
     const rules = parseRobots(artifact.content);
     expect(isAllowed(rules, 'OAI-SearchBot', '/')).toBe(true);
     expect(isAllowed(rules, 'Claude-SearchBot', '/')).toBe(true);
