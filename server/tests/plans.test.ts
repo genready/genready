@@ -13,6 +13,7 @@ import {
   PLAN_RANK,
   isPaidPlan,
   nextPlanUp,
+  plansWithFeature,
   countUsersByPlan,
 } from '@shared/plans';
 
@@ -320,5 +321,15 @@ describe('paid plan helpers', () => {
     expect(nextPlanUp('agency50')).toBeNull();
     expect(nextPlanUp('internal')).toBeNull();
     expect(nextPlanUp(null)).toBe('pro');
+  });
+});
+
+describe('plansWithFeature', () => {
+  it('lists the public plans that include white-label, cheapest first', () => {
+    expect(plansWithFeature('report.whiteLabel')).toEqual(['agency', 'agency50']);
+  });
+
+  it('never lists internal', () => {
+    expect(plansWithFeature('report.fixArtifacts')).not.toContain('internal');
   });
 });
