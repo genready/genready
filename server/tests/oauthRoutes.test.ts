@@ -746,8 +746,10 @@ describe('WordPress refusal pages', () => {
   it('offers an upgrade below the top plan and contact on the top plan', async () => {
     expect((await approve('limit_reached', 'agency')).text).not.toContain('kris@genready.ai');
     expect((await approve('limit_reached', 'agency50')).text).toContain(
-      'Contact us at kris@genready.ai for more sites.',
+      'or contact us at kris@genready.ai for more sites.',
     );
+    // The top plan has nothing to upgrade to.
+    expect((await approve('limit_reached', 'agency50')).text).not.toContain('upgrade');
   });
 
   it('links back when the site address is not valid', async () => {

@@ -226,10 +226,8 @@ export const MAX_SITE_ANALYSIS_PAGES = Math.max(
 );
 
 /** Public plans (shown on pricing page) */
-export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => n !== 'internal') as Exclude<
-  PlanName,
-  'internal'
->[];
+export type PublicPlanName = Exclude<PlanName, 'internal'>;
+export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => n !== 'internal') as PublicPlanName[];
 
 /**
  * History-retention cutoff for a plan. Free retains 30 days; paid/internal
@@ -301,6 +299,23 @@ export const PAID_PLAN_NAMES = PUBLIC_PLAN_NAMES.filter(
 
 export function isPaidPlan(plan: string | null | undefined): boolean {
   return (PAID_PLAN_NAMES as readonly string[]).includes(plan ?? '');
+}
+
+/**
+ * Users per public plan, for the admin chart. Every public plan gets a key,
+ * also with 0 users. internal and unknown keys are left out.
+ */
+export function countUsersByPlan(
+  rows: readonly { plan: string; count: number }[],
+): Record<PublicPlanName, number> {
+  const counts = Object.fromEntries(PUBLIC_PLAN_NAMES.map((n) => [n, 0])) as Record<
+    PublicPlanName,
+    number
+  >;
+  for (const row of rows) {
+    if (row.plan in counts) counts[row.plan as PublicPlanName] = row.count;
+  }
+  return counts;
 }
 
 /** What each plan includes, lowest first. When two plans apply, the higher rank wins. */

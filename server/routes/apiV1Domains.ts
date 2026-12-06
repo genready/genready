@@ -34,7 +34,7 @@ import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
 import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
-import { MAX_SITE_ANALYSIS_PAGES, getSiteAnalysisPageCap } from '@shared/plans';
+import { MAX_SITE_ANALYSIS_PAGES, getPlanLabel, getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
 import {
   bindingAllowsDomainId,
@@ -168,7 +168,7 @@ router.post(
             res,
             402,
             'DOMAIN_LIMIT_REACHED',
-            `Your ${result.plan} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
+            `Your ${getPlanLabel(result.plan)} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
             { plan: result.plan },
           );
         }

@@ -597,12 +597,14 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
         );
       }
       if (ensured.reason === 'limit_reached') {
-        const more = nextPlanUp(plan) ? '' : ' Contact us at kris@genready.ai for more sites.';
+        const next = nextPlanUp(plan)
+          ? 'or upgrade at https://genready.ai/pricing.'
+          : 'or contact us at kris@genready.ai for more sites.';
         return renderError(
           res,
           402,
           'Your plan has no free site slot',
-          `Remove a site in GenReady, or upgrade at https://genready.ai/pricing.${more}`,
+          `Remove a site in GenReady, ${next}`,
           wordpressRefusalLinks(payload.clientId, 'domain', { pricing: true }),
         );
       }

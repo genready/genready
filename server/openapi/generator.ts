@@ -663,7 +663,7 @@ Every call counts once against your monthly allowance regardless of scope (${ALL
         'application/json': {
           schema: errorEnvelope(
             'CREDITS_EXHAUSTED',
-            'You have used all 25 API credits for this billing period. They reset on 2026-11-04. For more, upgrade at https://genready.ai/pricing.',
+            `You have used all ${PLANS.free.apiCallsPerMonth} API credits for this billing period. They reset on 2026-11-04. For more, upgrade at https://genready.ai/pricing.`,
           ),
         },
       },

@@ -2184,8 +2184,8 @@ paths:
                     timestamp: 2026-01-01T00:00:00.000Z
                   error:
                     code: CREDITS_EXHAUSTED
-                    message: You have used all 25 API credits for this billing period. They reset on
-                      2026-11-04. For more, upgrade at
+                    message: You have used all 100 API credits for this billing period. They reset
+                      on 2026-11-04. For more, upgrade at
                       https://genready.ai/pricing.
         '429':
           description: Rate limit exceeded

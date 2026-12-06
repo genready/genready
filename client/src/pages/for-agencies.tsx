@@ -199,9 +199,9 @@ export default function ForAgencies() {
               transition={{ duration: 0.6, delay: 0.3 }}
             >
               {[
-                { v: AGENCY.monitoredDomains, l: 'client domains' },
-                { v: AGENCY.siteAnalysisPageCap.toLocaleString('en-US'), l: 'pages per run' },
-                { v: AGENCY.scheduledScans, l: 'scheduled page scans' },
+                { v: AGENCY.monitoredDomains, l: `client sites on ${AGENCY.label}` },
+                { v: AGENCY50.monitoredDomains, l: `client sites on ${AGENCY50.label}` },
+                { v: 'Weekly', l: 'check of every site' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-violet-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">

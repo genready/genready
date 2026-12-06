@@ -459,7 +459,7 @@ export default function Pricing() {
     trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
-      description: `Scan any page for free and see your AI-readiness score in 30 seconds. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for fix recommendations, monitoring, and higher API limits.`,
+      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for fix recommendations, monitoring, and higher API limits.`,
       path: '/pricing',
     });
   }, []);
