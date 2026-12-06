@@ -284,6 +284,11 @@ export function hasFeature(plan: string | undefined | null, key: FeatureKey): bo
   return getEntitlements(plan).has(key);
 }
 
+/** Public plans that include a feature, cheapest first. For upsell copy. */
+export function plansWithFeature(key: FeatureKey): PublicPlanName[] {
+  return PUBLIC_PLAN_NAMES.filter((n) => hasFeature(n, key));
+}
+
 /** Plans a customer pays for, cheapest first. Checkout accepts only these. */
 export const PAID_PLAN_NAMES = PUBLIC_PLAN_NAMES.filter(
   (n) => (PLANS[n].monthlyPrice ?? 0) > 0,

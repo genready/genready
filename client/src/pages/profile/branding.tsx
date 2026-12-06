@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { Link } from 'wouter';
 import { useAuth } from '@/hooks/use-auth';
-import { hasFeature } from '@shared/plans';
+import { getPlanLabel, hasFeature, plansWithFeature } from '@shared/plans';
 import { DEFAULT_ACCENT } from '@shared/printBranding';
 import { useBrandNameSave, useBrandLogoUpload, useBrandLogoRemove } from '@/hooks/use-branding';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,6 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Loader2, ImagePlus, Trash2, Lock } from 'lucide-react';
+
+// "Studio and Agency": the plans that include white-label, by their labels.
+const WHITE_LABEL_PLANS = new Intl.ListFormat('en-US', { type: 'conjunction' }).format(
+  plansWithFeature('report.whiteLabel').map(getPlanLabel),
+);
 
 export default function ProfileBranding() {
   const { user } = useAuth();
@@ -44,14 +49,16 @@ export default function ProfileBranding() {
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
               <Lock className="h-5 w-5 text-slate-500" />
             </div>
-            <p className="font-semibold text-slate-900">Available on the Agency plan</p>
+            <p className="font-semibold text-slate-900">
+              Available on the {WHITE_LABEL_PLANS} plans
+            </p>
             <p className="mt-1 max-w-sm text-sm text-slate-500">
               Replace GenReady branding with your own company name and logo on every PDF report you
               hand to clients.
             </p>
             <Button asChild className="mt-4">
               <Link href="/pricing" data-testid="button-branding-upgrade">
-                Upgrade to Agency
+                See plans
               </Link>
             </Button>
           </div>
