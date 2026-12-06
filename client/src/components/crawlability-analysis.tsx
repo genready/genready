@@ -342,6 +342,10 @@ export function CrawlabilityAnalysis({
   }
 
   // 2. Bot Access Rules (robots.txt + llm.txt combined)
+  // Training crawlers blocked by the owner's choice. They do not lower the score.
+  const trainingBlocked = Array.isArray(report.robotsAnalysis.blockedTrainingAgents)
+    ? report.robotsAnalysis.blockedTrainingAgents
+    : [];
   const botAccessStatus = toBadge(
     report.robotsAnalysis.status === 'Fail' || report.llmTxtAnalysis.status === 'Fail'
       ? 'Fail'
@@ -670,7 +674,9 @@ export function CrawlabilityAnalysis({
               rawValue={
                 report.robotsAnalysis.blockedGenerativeAgents.length > 0
                   ? `${report.robotsAnalysis.blockedGenerativeAgents.length} of ${aiAgentsChecked(report.robotsAnalysis)} blocked`
-                  : 'All allowed'
+                  : trainingBlocked.length > 0
+                    ? `Search bots allowed, ${trainingBlocked.length} training crawler${trainingBlocked.length === 1 ? '' : 's'} blocked`
+                    : 'All allowed'
               }
               rawValueNote={llmsTxtNote(report.llmTxtAnalysis)}
             >
@@ -685,6 +691,15 @@ export function CrawlabilityAnalysis({
                   {report.robotsAnalysis.blockedGenerativeAgents.join(', ')}
                 </p>
               )}
+              {trainingBlocked.length > 0 && (
+                <p className="text-xs text-slate-600 mt-1">
+                  <strong>Blocked training crawlers:</strong> {trainingBlocked.join(', ')}. This
+                  keeps your content out of model training. It does not stop AI search from citing
+                  this page.
+                  {trainingBlocked.some((bot) => bot.toLowerCase() === 'google-extended') &&
+                    ' Google-Extended also controls whether Gemini apps can use the page to ground their answers.'}
+                </p>
+              )}
 
               <SubCheckLabel status={report.llmTxtAnalysis.status}>llms.txt</SubCheckLabel>
               <p className="text-xs text-slate-600">{report.llmTxtAnalysis.message}</p>
@@ -694,7 +709,10 @@ export function CrawlabilityAnalysis({
 
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
-                <Tip>Ensure robots.txt allows GPTBot, ClaudeBot, and PerplexityBot</Tip>
+                <Tip>
+                  Ensure robots.txt allows the AI search bots: OAI-SearchBot, ChatGPT-User,
+                  Claude-SearchBot and PerplexityBot
+                </Tip>
                 <Tip>Consider adding an llms.txt file to guide AI agents</Tip>
                 <Tip>Review blocked user agents regularly as new AI crawlers emerge</Tip>
               </ul>

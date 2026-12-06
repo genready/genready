@@ -224,3 +224,28 @@ describe('Meta Tags Restrictions row', () => {
     expect(render({ data })).toContain('title="Fail"');
   });
 });
+
+// Blocking a training crawler is the owner's choice and does not lower the
+// score. The row must still say so, and its tips must not ask to undo it.
+describe('AI Access Rules row: training crawlers blocked, search bots allowed', () => {
+  const trainingBlocked = {
+    ...REPORT,
+    robotsAnalysis: {
+      ...(REPORT as any).robotsAnalysis,
+      blockedGenerativeAgents: [],
+      blockedTrainingAgents: ['GPTBot', 'ClaudeBot'],
+    },
+  } as unknown as Props['data'];
+
+  it('says the search bots are allowed and how many training crawlers are blocked', () => {
+    const html = render({ data: trainingBlocked });
+    expect(html).not.toContain('All allowed');
+    expect(html).toContain('Search bots allowed, 2 training crawlers blocked');
+  });
+
+  it('names the blocked training crawlers and does not tell the owner to allow them', () => {
+    const html = render({ data: trainingBlocked });
+    expect(html).toContain('GPTBot, ClaudeBot');
+    expect(html).not.toContain('Ensure robots.txt allows GPTBot');
+  });
+});

@@ -78,7 +78,7 @@ describe('GET /artifacts/:kind', () => {
     mockFetcher.mockResolvedValue({
       status: 200,
       finalUrl: 'https://example.com/robots.txt',
-      body: 'User-agent: GPTBot\nDisallow: /',
+      body: 'User-agent: OAI-SearchBot\nDisallow: /',
     });
   });
 
