@@ -1,4 +1,4 @@
-import { getPlanLabel, getDomainLimits } from '@shared/plans';
+import { getPlanLabel, getDomainLimits, nextPlanUp } from '@shared/plans';
 
 export interface AddDomainErrorView {
   text: string;
@@ -20,7 +20,7 @@ export function describeAddDomainError(
     case 'domain_limit_reached': {
       const limit = getDomainLimits(plan).monitoredDomains;
       if (!limit) {
-        return { text: 'Full-site analysis is part of the Pro and Agency plans.', upgrade: true };
+        return { text: 'Full-site analysis is part of the paid plans.', upgrade: true };
       }
       if (plan === 'free') {
         return {
@@ -28,15 +28,16 @@ export function describeAddDomainError(
           upgrade: true,
         };
       }
-      // Agency is the top plan: there is nothing to upgrade to.
-      if (plan === 'agency') {
+      const next = nextPlanUp(plan);
+      // The top plan: there is nothing to upgrade to.
+      if (!next) {
         return {
-          text: `Your Agency plan includes ${limit} sites. Delete a site to add this one, or email kris@genready.ai to talk about more.`,
+          text: `Your ${getPlanLabel(plan)} plan includes ${limit} sites. Delete a site to add this one, or email kris@genready.ai to talk about more.`,
           upgrade: false,
         };
       }
       return {
-        text: `Your ${getPlanLabel(plan)} plan includes ${limit} sites. Delete a site to add this one, or upgrade for more.`,
+        text: `Your ${getPlanLabel(plan)} plan includes ${limit} sites. Delete a site to add this one, or upgrade to ${getPlanLabel(next)} for ${getDomainLimits(next).monitoredDomains} sites.`,
         upgrade: true,
       };
     }
@@ -62,7 +63,7 @@ export function describeAddDomainError(
 /**
  * May this account try to add another site? An unknown plan (usage still
  * loading) counts as allowed: the server enforces the limit, and a wrong
- * Free default would block Pro and Agency users.
+ * Free default would block paid users.
  */
 export function canAddSite(plan: string | null | undefined, siteCount: number): boolean {
   if (!plan) return true;

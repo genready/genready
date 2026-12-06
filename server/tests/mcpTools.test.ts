@@ -375,6 +375,23 @@ describe('GenReady MCP tools', () => {
     expect(api).not.toHaveBeenCalled();
   });
 
+  it('accepts max_pages up to the largest plan cap', async () => {
+    api.mockResolvedValue({
+      data: { siteAnalysisId: RUN_ID, status: 'discovering', pageCapForPlan: 5000 },
+    });
+    const client = await connect(api as unknown as ApiRequest);
+
+    const result: any = await client.callTool({
+      name: 'start_site_analysis',
+      arguments: { domain_id: DOMAIN_ID, max_pages: 5000 },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(api).toHaveBeenCalledWith('POST', `/domains/${DOMAIN_ID}/site-analyses`, {
+      curation: { mode: 'auto', maxPages: 5000 },
+    });
+  });
+
   it('starts a site analysis and says what it will cost', async () => {
     api.mockResolvedValue({
       data: { siteAnalysisId: RUN_ID, status: 'discovering', pageCapForPlan: 50 },
@@ -390,8 +407,9 @@ describe('GenReady MCP tools', () => {
       curation: { mode: 'auto', maxPages: 25, exclude: ['*/staging/*'] },
     });
     expect(textOf(result)).toContain(RUN_ID);
-    // An agent about to spend credits should be told so.
-    expect(textOf(result)).toMatch(/one credit/i);
+    // An agent about to use the weekly analysis should be told so.
+    expect(textOf(result)).toMatch(/uses no credits/i);
+    expect(textOf(result)).toMatch(/next analysis of this site is available in 7 days/i);
   });
 
   it('marks starting a site analysis as spending, not a read', async () => {

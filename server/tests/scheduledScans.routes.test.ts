@@ -56,6 +56,9 @@ vi.mock('../services/scheduledScanUtils', () => ({
 // ── Imports (after mocks) ──────────────────────────────────────────────────────
 
 import express from 'express';
+import { PLANS } from '@shared/plans';
+
+const PRO_SLOTS = PLANS.pro.scheduledScans;
 import request from 'supertest';
 
 // ── App factory ────────────────────────────────────────────────────────────────
@@ -197,10 +200,10 @@ describe('POST /api/scheduled-scans', () => {
   });
 
   it('returns 402 with scheduled_scan_limit_reached when count >= plan limit', async () => {
-    // pro plan has 10 scheduled scan slots; count = 10 means limit reached
+    // count = the pro plan's slot count means the limit is reached
     mockSelectImpl.mockReturnValue({
       from: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue([{ count: 10 }]),
+        where: vi.fn().mockResolvedValue([{ count: PRO_SLOTS }]),
       }),
     });
 
@@ -210,12 +213,12 @@ describe('POST /api/scheduled-scans', () => {
 
     expect(res.status).toBe(402);
     expect(res.body.error).toBe('scheduled_scan_limit_reached');
-    expect(res.body.used).toBe(10);
-    expect(res.body.limit).toBe(10);
+    expect(res.body.used).toBe(PRO_SLOTS);
+    expect(res.body.limit).toBe(PRO_SLOTS);
   });
 
   it('returns 201 with scheduledScan on success when count < limit', async () => {
-    // count = 0 is under the pro plan limit of 10
+    // count = 0 is under the pro plan limit
     mockSelectImpl.mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue([{ count: 0 }]),
@@ -239,7 +242,7 @@ describe('POST /api/scheduled-scans', () => {
   // Security audit run-3 (low): the count and the insert had nothing between
   // them, so parallel creates all read the same count and passed the limit.
   it('lets only the free slots of parallel creates through', async () => {
-    let rows = 8;
+    let rows = PRO_SLOTS - 2;
     const tick = () => new Promise((r) => setTimeout(r, 5));
     mockSelectImpl.mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -268,7 +271,7 @@ describe('POST /api/scheduled-scans', () => {
     );
 
     expect(results.filter((r) => r.status === 201)).toHaveLength(2);
-    expect(rows).toBe(10);
+    expect(rows).toBe(PRO_SLOTS);
   });
 
   it('returns 201 and skips count check when plan has null (unlimited) scheduled scans', async () => {

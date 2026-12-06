@@ -1,6 +1,6 @@
 # PRICING.md — GenReady Plans and Entitlements
 
-> Last updated: 2026-07-05 (pricing pivot, Phase 1)
+> Last updated: 2026-12-05 (Phase 1a: plans Pro, Studio and Agency)
 > Source of truth for numbers in this file: `shared/plans.ts` (limits, prices) and
 > `shared/reportSections.ts` (the paywall line). If this doc and the code disagree,
 > the code wins — fix this doc.
@@ -24,33 +24,40 @@ a bigger scan bucket.
 
 ## Plans
 
-Four plans exist in `shared/plans.ts`: `free`, `pro`, `agency`, and `internal`
-(staff/admin only, not sold, not shown on the pricing page).
+Five plans exist in `shared/plans.ts`: `free`, `pro`, `agency`, `agency50`, and
+`internal` (staff/admin only, not sold, not shown on the pricing page). Plan
+decisions of 2026-12-05: Pro 3 sites, Studio 20, Agency 50. Plan keys stay
+`agency` (Studio) and `agency50` (Agency); only the labels changed.
 
-|                                  | Free                                | Pro — $29/mo                 | Agency — $99/mo              |
-| -------------------------------- | ----------------------------------- | ---------------------------- | ---------------------------- |
-| Scans (scores)                   | Unlimited*                          | Unlimited*                   | Unlimited*                   |
-| Recommendations & fixes          | First full report per domain (3/mo) | ✓                            | ✓                            |
-| Monitored domains                | 0                                   | 3                            | 10                           |
-| Seats                            | 1                                   | 1                            | 1 (team accounts not built)  |
-| Recurring analysis               | —                                   | Weekly per domain            | Weekly per domain            |
-| Scheduled scan slots             | 0                                   | 10                           | 30                           |
-| Trends, alerts, fix verification | —                                   | ✓                            | ✓                            |
-| PDF export                       | — (403)                             | ✓                            | ✓ (white-label)              |
-| API/MCP calls/month              | 25 (score-only)                     | 500 (full)                   | 3,000 (full)                 |
-| Site analysis page cap           | 10                                  | 1,000                        | 5,000                        |
-| Report history                   | 30 days                             | Unlimited (while subscribed) | Unlimited (while subscribed) |
-| Support                          | Community                           | Priority email               | Priority email               |
+|                                  | Free                                | Pro — $29/mo                 | Studio — $149/mo             | Agency — $299/mo             |
+| -------------------------------- | ----------------------------------- | ---------------------------- | ---------------------------- | ---------------------------- |
+| Scans (scores)                   | Unlimited*                          | Unlimited*                   | Unlimited*                   | Unlimited*                   |
+| Recommendations & fixes          | First full report per domain (3/mo) | ✓                            | ✓                            | ✓                            |
+| Monitored domains                | 1                                   | 3                            | 20                           | 50                           |
+| Seats                            | 1                                   | 1                            | 1 (team accounts not built)  | 1 (team accounts not built)  |
+| Site analysis                    | —                                   | Weekly per domain            | Weekly per domain            | Weekly per domain            |
+| Scheduled scan slots             | 0                                   | 15                           | 100                          | 250                          |
+| Trends, alerts, fix verification | —                                   | ✓                            | ✓                            | ✓                            |
+| PDF export                       | — (403)                             | ✓                            | ✓ (white-label)              | ✓ (white-label)              |
+| API/MCP single-page scans/month  | 100 (score-only)                    | 2,000 (full)                 | 10,000 (full)                | 25,000 (full)                |
+| Site analysis page cap           | 10                                  | 1,000                        | 5,000                        | 5,000                        |
+| Report history                   | 30 days                             | Unlimited (while subscribed) | Unlimited (while subscribed) | Unlimited (while subscribed) |
+| Support                          | Community                           | Priority email               | Priority email               | Priority email               |
+
+A site analysis uses the site's weekly run, from the dashboard or from an
+agent (API or MCP). It uses no API credits.
+
+The pricing page cards show sites and features only. The exact limits are in
+the comparison table (`#fair-use`).
 
 \* Guardrails, not selling points — see **Guardrails** below.
 
-**Annual billing — planned, not live.** The design targets $20/mo (Pro) and
-$69/mo (Agency) billed annually, ~30% off. This is **not yet purchasable**: the
+**Annual billing — planned, not live.** The design targets about 30% off:
+$20/mo (Pro), $104/mo (Studio), $209/mo (Agency) billed annually. This is **not yet purchasable**: the
 pricing page hides annual pricing behind the `ANNUAL_BILLING_ENABLED` flag
 (currently `false`) until the corresponding annual Polar products exist. Don't
 quote annual prices as live to customers until that flag flips and
-`POLAR_PRO_PRODUCT_ID` / `POLAR_AGENCY_PRODUCT_ID` cover both monthly and annual
-SKUs.
+annual Polar products exist for each paid plan.
 
 **Add-ons — designed, not built (post-Phase-1):** extra monitored domains,
 API overage packs, citation tracking. None of these exist yet; don't sell them.
@@ -122,19 +129,22 @@ part of the report paywall line.
 
 ## API and MCP
 
-No separate developer plan — API/MCP access is a dimension of the three tiers,
+No separate developer plan — API/MCP access is a dimension of the plans,
 enforced by the same entitlement engine as the web report:
 
-- **Free**: 25 calls/month, score-only responses with a `locked` manifest listing
+- **Free**: 100 calls/month, score-only responses with a `locked` manifest listing
   what a paid key would additionally return.
-- **Pro**: 500 calls/month, full responses (recommendations + fix checklist
+- **Pro**: 2,000 calls/month, full responses (recommendations + fix checklist
   included).
-- **Agency**: 3,000 calls/month, full responses.
+- **Studio**: 10,000 calls/month, full responses.
+- **Agency**: 25,000 calls/month, full responses.
+- Only `POST /analyze` (single-page scan) uses a credit. A site analysis uses the
+  weekly run, not credits. Reading reports, findings and fix checks is free.
 - Every call counts once against the monthly allowance regardless of `scope`
   (`full` / `content` / `crawlability`) — there is no per-scope credit weighting.
   When the allowance is exhausted: `402 CREDITS_EXHAUSTED`.
-- Rate limiting is flat and not plan-tiered: 60 requests/min per API key
-  (`server/routes/apiV1.ts`).
+- Rate limits follow the plan: 60 requests/min on Free, 120 on Pro, 300 on the
+  agency plans (`server/utils/apiRateTiers.ts`).
 - Overage packs are designed (§4 of the pivot spec) but **not implemented** —
   there's currently no way to buy extra calls mid-period.
 
@@ -147,10 +157,10 @@ script after changing descriptions there).
 
 Before this pricing model can take live payments:
 
-- Create Polar products for Pro ($29/mo, $20/mo-annual) and Agency ($99/mo,
-  $69/mo-annual).
-- Set `POLAR_PRO_PRODUCT_ID` and `POLAR_AGENCY_PRODUCT_ID`; remove the old
-  starter/business product env vars.
+- Polar products: Pro $29/mo, Studio $149/mo (14-day trial), Agency
+  $299/mo (14-day trial).
+- Set `POLAR_PRO_PRODUCT_ID`, `POLAR_AGENCY_PRODUCT_ID` and
+  `POLAR_AGENCY50_PRODUCT_ID`.
 - Apply migration 0007.
 - Flip `ANNUAL_BILLING_ENABLED` once the annual products exist.
 

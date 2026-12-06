@@ -25,7 +25,7 @@ export function describeSiteRunError(error: unknown, now: Date = new Date()): st
     return 'An analysis of this site is running. Re-scan when it finishes.';
   }
   if (code === 'plan_does_not_include_site_analysis') {
-    return 'Full-site analysis is part of the Pro and Agency plans.';
+    return 'Full-site analysis is part of the paid plans.';
   }
   return 'The analysis did not start. Try again in a moment.';
 }

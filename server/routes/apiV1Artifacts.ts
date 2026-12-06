@@ -89,7 +89,7 @@ router.get(
           res,
           402,
           'UPGRADE_REQUIRED',
-          'Generated files are included with Pro and Agency. Upgrade at https://genready.ai/pricing.',
+          'Generated files are included with paid plans. Upgrade at https://genready.ai/pricing.',
         );
       }
 

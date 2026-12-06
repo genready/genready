@@ -70,7 +70,7 @@ describe('ApiKeyScopes', () => {
   it('explains what a scope covers rather than only naming it', async () => {
     const html = await render([]);
     expect(html).toContain('site-wide fix plans');
-    expect(html).toContain('one credit');
+    expect(html).toContain('weekly analysis, not credits');
   });
 
   it('says so when a key would be granted nothing at all', async () => {

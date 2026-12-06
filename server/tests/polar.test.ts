@@ -6,6 +6,7 @@ vi.hoisted(() => {
   process.env.POLAR_FREE_PRODUCT_ID = 'prod_free_123';
   process.env.POLAR_PRO_PRODUCT_ID = 'prod_pro_123';
   process.env.POLAR_AGENCY_PRODUCT_ID = 'prod_agency_123';
+  process.env.POLAR_AGENCY50_PRODUCT_ID = 'prod_agency50_123';
   process.env.POLAR_WEBHOOK_SECRET = 'whsec_test_secret';
   process.env.APP_BASE_URL = 'https://test.genready.ai';
 });
@@ -92,6 +93,7 @@ import {
   getCustomerByExternalId,
   createCustomerPortalSession,
   resolvePlanFromSubscriptions,
+  missingPaidProductEnvVars,
 } from '../services/polarService';
 import { storage } from '../storage';
 import express from 'express';
@@ -132,6 +134,10 @@ describe('polarService', () => {
       expect(getProductIdForPlan('agency')).toBe('prod_agency_123');
     });
 
+    it('returns correct product ID for agency50 plan', () => {
+      expect(getProductIdForPlan('agency50')).toBe('prod_agency50_123');
+    });
+
     it('throws for unknown plan name', () => {
       expect(() => getProductIdForPlan('enterprise')).toThrow(
         'No Polar product ID configured for plan "enterprise"',
@@ -159,6 +165,10 @@ describe('polarService', () => {
 
     it('returns agency for the agency product ID', () => {
       expect(getPlanForProductId('prod_agency_123')).toBe('agency');
+    });
+
+    it('returns agency50 for the agency50 product ID', () => {
+      expect(getPlanForProductId('prod_agency50_123')).toBe('agency50');
     });
 
     it('returns undefined for unknown product ID', () => {
@@ -206,10 +216,33 @@ describe('polarService', () => {
       ).toBe('agency');
     });
 
+    // A portal upgrade from Studio to Agency can leave both active for a moment.
+    it('picks Agency over Studio when both are active', () => {
+      expect(
+        resolvePlanFromSubscriptions([
+          { productId: 'prod_agency_123', status: 'active' },
+          { productId: 'prod_agency50_123', status: 'active' },
+        ]),
+      ).toBe('agency50');
+    });
+
     it('ignores products that map to no plan', () => {
       expect(
         resolvePlanFromSubscriptions([{ productId: 'prod_unknown_999', status: 'active' }]),
       ).toBe('free');
+    });
+  });
+
+  describe('missingPaidProductEnvVars', () => {
+    it('names every paid plan whose product ID is not set', () => {
+      expect(
+        missingPaidProductEnvVars({ POLAR_PRO_PRODUCT_ID: 'a', POLAR_AGENCY_PRODUCT_ID: 'b' }),
+      ).toEqual(['POLAR_AGENCY50_PRODUCT_ID']);
+      expect(missingPaidProductEnvVars({})).toEqual([
+        'POLAR_PRO_PRODUCT_ID',
+        'POLAR_AGENCY_PRODUCT_ID',
+        'POLAR_AGENCY50_PRODUCT_ID',
+      ]);
     });
   });
 
@@ -274,6 +307,36 @@ describe('polar routes', () => {
 
       expect(res.status).toBe(400);
       expect(res.body.error).toContain('Invalid plan name');
+    });
+
+    it('creates a checkout for every paid plan, Agency included', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      mockGetStateExternal.mockResolvedValue({ activeSubscriptions: [] });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'agency50' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
+      expect(mockCheckoutsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ products: ['prod_agency50_123'] }),
+      );
+    });
+
+    it('rejects checkout for the internal plan', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'internal' });
+
+      expect(res.status).toBe(400);
+      expect(mockCheckoutsCreate).not.toHaveBeenCalled();
     });
 
     it('returns 400 for retired plan names (starter/business)', async () => {
@@ -526,6 +589,40 @@ describe('polar routes', () => {
 
       expect(res.status).toBe(200);
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'free' });
+    });
+
+    // A product created in Polar before its env value is set (or after an
+    // .env edit dropped it) maps to no plan. A live subscription to it is a
+    // paying customer: keep their plan and tell the operator.
+    it('keeps the plan and alerts when a live subscription has an unknown product', async () => {
+      storedPlan('agency');
+      holds({ productId: 'prod_not_configured', status: 'active' });
+
+      const res = await send('subscription.updated', {
+        ...customer,
+        product: { id: 'prod_not_configured' },
+        status: 'active',
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).not.toHaveBeenCalled();
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'unmapped_product',
+        expect.any(String),
+        expect.stringContaining('prod_not_configured'),
+      );
+    });
+
+    it('still raises the plan when an unknown product sits beside a known one', async () => {
+      storedPlan('free');
+      holds(
+        { productId: 'prod_not_configured', status: 'active' },
+        { productId: 'prod_pro_123', status: 'active' },
+      );
+
+      await send('subscription.created', { ...customer, product: { id: 'prod_pro_123' } });
+
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
     });
 
     it('downgrades to free on subscription.revoked', async () => {

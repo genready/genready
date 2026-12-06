@@ -363,7 +363,7 @@ export const STATIC_TOOLS = [
     name: 'verify_findings',
     title: 'Check whether fixes landed',
     description:
-      'Re-check findings after deploying a fix. Fetches the live page once per check, with no analysis and no credit, and answers verified, still_failing or unverifiable per finding. Use this instead of re-running analyze_website. Pass exactly one of report_id, domain_id or site_analysis_id, and optionally the finding ids to check. Included with Pro and Agency.',
+      'Re-check findings after deploying a fix. Fetches the live page once per check, with no analysis and no credit, and answers verified, still_failing or unverifiable per finding. Use this instead of re-running analyze_website. Pass exactly one of report_id, domain_id or site_analysis_id, and optionally the finding ids to check. Included with paid plans.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -600,7 +600,7 @@ export const STATIC_TOOLS = [
     name: 'start_site_analysis',
     title: 'Scan a whole site',
     description:
-      'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Spends one credit per page scanned, so it can cost a lot at once; the plan cap and the credits left both apply and the smaller wins. When connected through OAuth (for example from Claude), a run scans at most 25 pages unless you pass max_pages. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
+      'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -612,8 +612,8 @@ export const STATIC_TOOLS = [
         max_pages: {
           type: 'integer',
           minimum: 1,
-          maximum: 1000,
-          description: 'Your own ceiling on pages, and therefore on credits',
+          maximum: 5000,
+          description: 'Your own ceiling on pages, below the plan cap',
         },
         include: {
           type: 'array',

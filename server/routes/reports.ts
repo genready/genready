@@ -422,7 +422,7 @@ router.get(
       const pdfPlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
       if (!hasFeature(pdfPlan, 'report.pdfExport')) {
         return res.status(403).json({
-          message: 'PDF export is available on Pro and Agency plans.',
+          message: 'PDF export is available on paid plans.',
           code: 'FEATURE_LOCKED',
           feature: 'report.pdfExport',
         });

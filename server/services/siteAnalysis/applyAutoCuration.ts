@@ -5,19 +5,15 @@
  * the API started carries an auto-curation config instead, and this applies it
  * the moment discovery finishes.
  *
- * The budget is the interesting part. A site analysis costs one credit per
- * page it scans, so the number of pages is the number of credits an agent is
- * about to spend on the caller's behalf. Three ceilings apply and the smallest
- * wins: what the caller asked for, what the plan allows, and what is actually
- * left in the billing period. Running out mid-scan would bill for a scan
- * nobody can read, so a run with no credits fails before it starts, saying so.
+ * The budget: what the caller asked for or the plan's page cap, whichever is
+ * smaller. A site analysis uses the site's weekly analysis, not credits, the
+ * same as a dashboard run.
  */
 import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { getSiteAnalysisPageCap } from '@shared/plans';
 import { storage } from '../../storage';
-import { getMonthlyApiCreditUsage } from '../usageService';
 import { submitCuration, submitSectionCuration, type ClassifiedUrl } from '../siteAnalysisService';
 import { planFlatCuration, planSectionCuration, type AutoCurationConfig } from './autoCurate';
 import type { SectionSnapshot } from '@shared/sections';
@@ -27,23 +23,14 @@ const NO_MATCH = 'Auto-curation matched no pages. Check your include and exclude
 export interface AutoCurationBudget {
   pages: number;
   /** Which ceiling bound the budget, for the message when it is zero. */
-  limitedBy: 'caller' | 'plan' | 'credits';
+  limitedBy: 'caller' | 'plan';
 }
 
-/** The smallest of the three ceilings, and which one bound it. */
-export function resolveBudget(input: {
-  requested?: number;
-  planCap: number;
-  creditsRemaining: number | null;
-}): AutoCurationBudget {
-  const credits = input.creditsRemaining ?? Number.POSITIVE_INFINITY;
+/** The smaller of the two ceilings, and which one bound it. */
+export function resolveBudget(input: { requested?: number; planCap: number }): AutoCurationBudget {
   const requested = input.requested ?? Number.POSITIVE_INFINITY;
-  const pages = Math.max(0, Math.min(requested, input.planCap, credits));
-
-  const limitedBy: AutoCurationBudget['limitedBy'] =
-    pages === credits ? 'credits' : pages === input.planCap ? 'plan' : 'caller';
-
-  return { pages, limitedBy };
+  const pages = Math.max(0, Math.min(requested, input.planCap));
+  return { pages, limitedBy: pages === input.planCap ? 'plan' : 'caller' };
 }
 
 async function fail(siteAnalysisId: string, message: string): Promise<void> {
@@ -71,21 +58,7 @@ export async function applyAutoCuration(siteAnalysisId: string): Promise<void> {
   const user = await storage.getUser(row.userId);
   const plan = user?.plan ?? 'free';
   const planCap = getSiteAnalysisPageCap(plan);
-  const credits = await getMonthlyApiCreditUsage(plan, row.userId);
-
-  const budget = resolveBudget({
-    requested: config.maxPages,
-    planCap,
-    creditsRemaining: credits.isUnlimited ? null : credits.remaining,
-  });
-
-  if (budget.pages <= 0) {
-    await fail(
-      siteAnalysisId,
-      'No API credits left for this billing period, so no pages were scanned. Credits reset at the start of the next period, or upgrade at https://genready.ai/pricing.',
-    );
-    return;
-  }
+  const budget = resolveBudget({ requested: config.maxPages, planCap });
 
   const sections = (row.sections as SectionSnapshot[] | null) ?? [];
   const discovered = (row.discoveredUrls as ClassifiedUrl[] | null) ?? [];

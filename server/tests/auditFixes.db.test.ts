@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { PLANS } from '@shared/plans';
 
 /**
  * The SQL of the audit fixes that the mocked suites cannot prove: the
@@ -13,6 +14,8 @@ import { randomBytes } from 'node:crypto';
  */
 const RUN = process.env.WP_DB_TESTS === '1';
 const TIMEOUT_MS = 60_000;
+/** The Free plan's monthly API credits, from the plan table. */
+const FREE_CREDITS = PLANS.free.apiCallsPerMonth;
 const run = randomBytes(4).toString('hex');
 const email = (n: string) => `audit-db-${run}-${n}@example.com`;
 const host = (n: string) => `audit-db-${run}-${n}.example.com`;
@@ -87,11 +90,10 @@ describe.skipIf(!RUN)('audit fixes on a real database', { timeout: TIMEOUT_MS },
     return (rows[0] as { id: string }).id;
   };
   const usedCredits = async (userId: string, apiKeyId: string, n: number) => {
-    for (let i = 0; i < n; i++) {
-      await m.db.execute(m.sql`
-        INSERT INTO api_usage_log (user_id, api_key_id, endpoint, method, status_code, response_time_ms)
-        VALUES (${userId}, ${apiKeyId}, '/analyze', 'POST', 200, 10)`);
-    }
+    // One statement: the Free allowance is 100 rows, too many round trips one by one.
+    await m.db.execute(m.sql`
+      INSERT INTO api_usage_log (user_id, api_key_id, endpoint, method, status_code, response_time_ms)
+      SELECT ${userId}, ${apiKeyId}, '/analyze', 'POST', 200, 10 FROM generate_series(1, ${n})`);
   };
 
   const report = async (owner: { userId?: string; sessionId?: string }) => {
@@ -122,8 +124,8 @@ describe.skipIf(!RUN)('audit fixes on a real database', { timeout: TIMEOUT_MS },
   it('lets no more API requests pass than the credits left, also in parallel', async () => {
     const userId = await user('credits');
     const apiKeyId = await apiKey(userId);
-    // Free plan: 25 credits. Use 23, so 2 are left.
-    await usedCredits(userId, apiKeyId, 23);
+    // Use all but 2 of the Free plan's credits.
+    await usedCredits(userId, apiKeyId, FREE_CREDITS - 2);
 
     const results = await Promise.all(
       Array.from({ length: 6 }, () => m.usage.reserveApiCredit('free', { userId, apiKeyId })),
@@ -135,34 +137,40 @@ describe.skipIf(!RUN)('audit fixes on a real database', { timeout: TIMEOUT_MS },
       m.sql`SELECT count(*)::int AS n FROM api_usage_log WHERE user_id = ${userId}`,
     );
     // Refused requests delete their row: only the passed ones stay.
-    expect((rows[0] as { n: number }).n).toBe(23 + passed);
+    expect((rows[0] as { n: number }).n).toBe(FREE_CREDITS - 2 + passed);
   });
 
   it('passes the request that takes the last credit and refuses the next one', async () => {
     const userId = await user('last');
     const apiKeyId = await apiKey(userId);
-    await usedCredits(userId, apiKeyId, 24);
+    await usedCredits(userId, apiKeyId, FREE_CREDITS - 1);
 
     const last = await m.usage.reserveApiCredit('free', { userId, apiKeyId });
     const next = await m.usage.reserveApiCredit('free', { userId, apiKeyId });
 
-    expect(last).toMatchObject({ reserved: true, usage: { used: 24, limit: 25 } });
-    expect(next).toEqual({ reserved: false, logId: null, usage: { used: 25, limit: 25 } });
+    expect(last).toMatchObject({
+      reserved: true,
+      usage: { used: FREE_CREDITS - 1, limit: FREE_CREDITS },
+    });
+    expect(next).toEqual({
+      reserved: false,
+      logId: null,
+      usage: { used: FREE_CREDITS, limit: FREE_CREDITS },
+    });
   });
 
   it('is over the API credit limit at the limit, not one credit later', async () => {
     const userId = await user('limit');
     const apiKeyId = await apiKey(userId);
-    // Free plan: 25 credits.
-    await usedCredits(userId, apiKeyId, 24);
+    await usedCredits(userId, apiKeyId, FREE_CREDITS - 1);
     expect(await m.usage.isApiCreditOverLimit('free', userId)).toEqual({
       overLimit: false,
-      usage: { used: 24, limit: 25 },
+      usage: { used: FREE_CREDITS - 1, limit: FREE_CREDITS },
     });
     await usedCredits(userId, apiKeyId, 1);
     expect(await m.usage.isApiCreditOverLimit('free', userId)).toMatchObject({
       overLimit: true,
-      usage: { used: 25, limit: 25 },
+      usage: { used: FREE_CREDITS, limit: FREE_CREDITS },
     });
   });
 

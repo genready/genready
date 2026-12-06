@@ -1,4 +1,4 @@
-import { getPlanLabel, getPlanLimits } from '@shared/plans';
+import { getPlanLabel, getPlanLimits, nextPlanUp } from '@shared/plans';
 import { ApiError } from './queryClient';
 
 /**
@@ -16,15 +16,15 @@ export function describeScheduleError(err: unknown): string {
       const plan = typeof body.plan === 'string' ? body.plan : null;
       const limit =
         typeof body.limit === 'number' ? body.limit : getPlanLimits(plan).scheduledScans;
-      // Agency is the top plan: there is nothing to upgrade to.
-      if (plan === 'agency') {
-        return `Your Agency plan includes ${limit} scheduled scans. Delete one to add another, or email kris@genready.ai to talk about more.`;
+      const next = nextPlanUp(plan);
+      // The top plan: there is nothing to upgrade to.
+      if (!next) {
+        return `Your ${getPlanLabel(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or email kris@genready.ai to talk about more.`;
       }
-      const agency = getPlanLimits('agency').scheduledScans;
-      return `Your ${getPlanLabel(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or upgrade to Agency for ${agency}.`;
+      return `Your ${getPlanLabel(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or upgrade to ${getPlanLabel(next)} for ${getPlanLimits(next).scheduledScans}.`;
     }
     case 'scheduled_scans_not_available':
-      return 'Scheduled scans are part of the Pro and Agency plans.';
+      return 'Scheduled scans are part of the paid plans.';
     case 'invalid_input':
       return 'Enter a full page address, such as https://example.com/pricing.';
     default:

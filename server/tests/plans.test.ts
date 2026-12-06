@@ -8,43 +8,73 @@ import {
   getEntitlements,
   hasFeature,
   PRIORITY_QUEUE_PLANS,
+  PLAN_NAMES,
+  PAID_PLAN_NAMES,
+  PLAN_RANK,
+  isPaidPlan,
+  nextPlanUp,
 } from '@shared/plans';
 
 describe('plan structure after pivot', () => {
-  it('exactly free, pro, agency are public', () => {
-    expect([...PUBLIC_PLAN_NAMES].sort()).toEqual(['agency', 'free', 'pro']);
+  it('exactly free, pro, agency, agency50 are public', () => {
+    expect([...PUBLIC_PLAN_NAMES].sort()).toEqual(['agency', 'agency50', 'free', 'pro']);
   });
 
-  it('free: 1 domain, 30 scans/day guardrail, 3 grants, 30-day history, 25 API calls', () => {
+  it('prices: free 0, pro 29, agency 149, agency50 299', () => {
+    expect(PLANS.free.monthlyPrice).toBe(0);
+    expect(PLANS.pro.monthlyPrice).toBe(29);
+    expect(PLANS.agency.monthlyPrice).toBe(149);
+    expect(PLANS.agency50.monthlyPrice).toBe(299);
+  });
+
+  it('labels: Free, Pro, Studio, Agency', () => {
+    expect(PLANS.pro.label).toBe('Pro');
+    expect(PLANS.agency.label).toBe('Studio');
+    expect(PLANS.agency50.label).toBe('Agency');
+  });
+
+  it('free: 1 domain, 30 scans/day guardrail, 3 grants, 30-day history, 100 API calls', () => {
     const l = getPlanLimits('free');
     expect(l.monitoredDomains).toBe(1);
     expect(l.scansPerDayPerUser).toBe(30);
     expect(l.fullReportGrantsPerMonth).toBe(3);
     expect(l.historyDays).toBe(30);
-    expect(l.apiCallsPerMonth).toBe(25);
+    expect(l.apiCallsPerMonth).toBe(100);
     expect(l.siteAnalysisPageCap).toBe(10);
   });
 
-  it('pro: 3 domains, weekly site analyses, 10 scheduled scans, 500 API, no guardrail', () => {
+  it('pro: 3 domains, weekly site analyses, 15 scheduled scans, 2000 API, no guardrail', () => {
     const l = getPlanLimits('pro');
     expect(l.monitoredDomains).toBe(3);
     expect(l.siteAnalysesPerMonth).toBe('weekly');
-    expect(l.scheduledScans).toBe(10);
-    expect(l.apiCallsPerMonth).toBe(500);
+    expect(l.scheduledScans).toBe(15);
+    expect(l.apiCallsPerMonth).toBe(2000);
     expect(l.scansPerDayPerUser).toBeNull();
     expect(l.historyDays).toBeNull();
     expect(l.siteAnalysisPageCap).toBe(1000);
     expect(l.fullReportGrantsPerMonth).toBe(0);
   });
 
-  it('agency: 10 domains, 1 seat, 30 scheduled scans, 3000 API', () => {
+  it('agency: 20 domains, 1 seat, 100 scheduled scans, 10000 API', () => {
     const l = getPlanLimits('agency');
-    expect(l.monitoredDomains).toBe(10);
+    expect(l.monitoredDomains).toBe(20);
     expect(l.seats).toBe(1);
-    expect(l.scheduledScans).toBe(30);
-    expect(l.apiCallsPerMonth).toBe(3000);
+    expect(l.scheduledScans).toBe(100);
+    expect(l.apiCallsPerMonth).toBe(10000);
     expect(l.siteAnalysisPageCap).toBe(5000);
     expect(l.historyDays).toBeNull();
+  });
+
+  it('agency50: 50 domains, 1 seat, 250 scheduled scans, 25000 API, agency features', () => {
+    const l = getPlanLimits('agency50');
+    expect(l.monitoredDomains).toBe(50);
+    expect(l.seats).toBe(1);
+    expect(l.scheduledScans).toBe(250);
+    expect(l.apiCallsPerMonth).toBe(25000);
+    expect(l.siteAnalysisPageCap).toBe(5000);
+    expect(l.siteAnalysesPerMonth).toBe('weekly');
+    expect(l.historyDays).toBeNull();
+    expect([...getEntitlements('agency50')].sort()).toEqual([...getEntitlements('agency')].sort());
   });
 
   it('internal: unlimited domains, biggest page cap, no guardrail', () => {
@@ -80,8 +110,8 @@ describe('plan domain limits', () => {
     expect(getDomainLimits('pro').siteAnalysesPerMonth).toBe('weekly');
   });
 
-  it('agency plan allows 10 domains and weekly site analyses', () => {
-    expect(getDomainLimits('agency').monitoredDomains).toBe(10);
+  it('agency plan allows 20 domains and weekly site analyses', () => {
+    expect(getDomainLimits('agency').monitoredDomains).toBe(20);
     expect(getDomainLimits('agency').siteAnalysesPerMonth).toBe('weekly');
   });
 
@@ -117,11 +147,11 @@ describe('plan scheduledScans limits', () => {
   it('free plan has 0 scheduled scan slots', () => {
     expect(getPlanLimits('free').scheduledScans).toBe(0);
   });
-  it('pro plan has 10 scheduled scan slots', () => {
-    expect(getPlanLimits('pro').scheduledScans).toBe(10);
-  });
-  it('agency plan has 30 scheduled scan slots', () => {
-    expect(getPlanLimits('agency').scheduledScans).toBe(30);
+  it('every paid plan has 5 scheduled scan slots per site', () => {
+    for (const plan of PAID_PLAN_NAMES) {
+      const l = getPlanLimits(plan);
+      expect(l.scheduledScans).toBe((l.monitoredDomains ?? 0) * 5);
+    }
   });
   it('internal plan has unlimited scheduled scan slots', () => {
     expect(getPlanLimits('internal').scheduledScans).toBe(null);
@@ -150,10 +180,11 @@ describe('full report grants', () => {
 });
 
 describe('API allowances', () => {
-  it('API allowances follow the pivot: free 25, pro 500, agency 3000', () => {
-    expect(getPlanLimits('free').apiCallsPerMonth).toBe(25);
-    expect(getPlanLimits('pro').apiCallsPerMonth).toBe(500);
-    expect(getPlanLimits('agency').apiCallsPerMonth).toBe(3000);
+  it('API allowances: free 100, pro 2000, agency 10000, agency50 25000', () => {
+    expect(getPlanLimits('free').apiCallsPerMonth).toBe(100);
+    expect(getPlanLimits('pro').apiCallsPerMonth).toBe(2000);
+    expect(getPlanLimits('agency').apiCallsPerMonth).toBe(10000);
+    expect(getPlanLimits('agency50').apiCallsPerMonth).toBe(25000);
   });
 });
 
@@ -161,7 +192,7 @@ describe('seats', () => {
   // There is no team, organization or invite entity yet, so no plan can
   // honestly carry more than one seat. Raise these when team accounts ship.
   it('every plan has exactly 1 seat until team accounts exist', () => {
-    for (const plan of ['free', 'pro', 'agency', 'internal'] as const) {
+    for (const plan of PLAN_NAMES) {
       expect(getPlanLimits(plan).seats).toBe(1);
     }
   });
@@ -202,7 +233,7 @@ describe('feature entitlements', () => {
     expect(hasFeature('free', 'queue.priority')).toBe(false);
     expect(hasFeature('pro', 'queue.priority')).toBe(true);
     expect(hasFeature('agency', 'queue.priority')).toBe(true);
-    expect([...PRIORITY_QUEUE_PLANS].sort()).toEqual(['agency', 'internal', 'pro']);
+    expect([...PRIORITY_QUEUE_PLANS].sort()).toEqual(['agency', 'agency50', 'internal', 'pro']);
   });
 
   it('internal plan has every feature a customer can buy', () => {
@@ -215,7 +246,7 @@ describe('feature entitlements', () => {
   // would let an entitlement check (or a pricing row derived from it) promise
   // something the product cannot do.
   it('no plan grants a feature that is not built yet', () => {
-    for (const plan of ['free', 'pro', 'agency', 'internal'] as const) {
+    for (const plan of PLAN_NAMES) {
       for (const key of [
         'analytics.aiBots',
         'tracking.citations',
@@ -237,5 +268,34 @@ describe('PLANS shape', () => {
     for (const key of Object.keys(PLANS) as (keyof typeof PLANS)[]) {
       expect(PLANS[key].display.reports).toBe('Unlimited');
     }
+  });
+});
+
+describe('paid plan helpers', () => {
+  it('PAID_PLAN_NAMES lists the plans a customer can buy, cheapest first', () => {
+    expect(PAID_PLAN_NAMES).toEqual(['pro', 'agency', 'agency50']);
+  });
+
+  it('isPaidPlan is true only for plans a customer pays for', () => {
+    expect(isPaidPlan('pro')).toBe(true);
+    expect(isPaidPlan('agency50')).toBe(true);
+    expect(isPaidPlan('free')).toBe(false);
+    expect(isPaidPlan('internal')).toBe(false);
+    expect(isPaidPlan(null)).toBe(false);
+    expect(isPaidPlan(undefined)).toBe(false);
+    expect(isPaidPlan('business')).toBe(false);
+  });
+
+  it('PLAN_RANK orders plans by what they include', () => {
+    expect(PLAN_RANK).toEqual({ free: 0, pro: 1, agency: 2, agency50: 3, internal: 4 });
+  });
+
+  it('nextPlanUp gives the upgrade path and stops at the biggest plan', () => {
+    expect(nextPlanUp('free')).toBe('pro');
+    expect(nextPlanUp('pro')).toBe('agency');
+    expect(nextPlanUp('agency')).toBe('agency50');
+    expect(nextPlanUp('agency50')).toBeNull();
+    expect(nextPlanUp('internal')).toBeNull();
+    expect(nextPlanUp(null)).toBe('pro');
   });
 });

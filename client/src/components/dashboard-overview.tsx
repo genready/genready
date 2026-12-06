@@ -201,8 +201,8 @@ export function DashboardOverview() {
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">No domains registered</div>
             <div className="text-sm text-slate-500">
-              Add your site to verify it. Pro and Agency can also run a full site analysis and get
-              an AI readiness score for the entire site.
+              Add your site to verify it. Paid plans can also run a full site analysis and get an AI
+              readiness score for the entire site.
             </div>
           </div>
         )}

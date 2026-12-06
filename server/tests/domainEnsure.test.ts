@@ -112,6 +112,21 @@ describe('ensureDomainForUser', () => {
     expect(h.db.insert).not.toHaveBeenCalled();
   });
 
+  // A downgrade can leave more sites than the new plan allows. They stay;
+  // only a new site is refused.
+  it('keeps the sites of an account over its limit and refuses a new one', async () => {
+    h.state.selectQueue = [
+      [
+        { id: 'd1', hostname: 'a.com' },
+        { id: 'd2', hostname: 'b.com' },
+      ],
+    ];
+    const r = await ensureDomainForUser({ userId: 'u1', plan: 'free', hostname: 'c.com' });
+    expect(r).toEqual({ ok: false, reason: 'limit_reached', plan: 'free' });
+    expect(h.db.insert).not.toHaveBeenCalled();
+    expect(h.state.updates).toEqual([]);
+  });
+
   it('refuses a site another account verified', async () => {
     h.state.selectQueue = [[], [{ userId: 'someone-else' }]];
     const r = await ensureDomainForUser({ userId: 'u1', plan: 'pro', hostname: 'c.com' });

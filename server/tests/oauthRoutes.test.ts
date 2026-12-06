@@ -611,8 +611,9 @@ describe('WordPress refusal pages', () => {
     } as Parameters<typeof signConsent>[0]);
   }
 
-  async function approve(reason: string) {
+  async function approve(reason: string, plan = 'pro') {
     signedIn();
+    mockGetUser.mockResolvedValue({ id: 'u1', email: 'owner@example.com', plan });
     mockEnsureDomain.mockResolvedValue({ ok: false, reason });
     return request(app())
       .post('/oauth/authorize')
@@ -740,6 +741,13 @@ describe('WordPress refusal pages', () => {
     const res = await approve('limit_reached');
     expect(res.status).toBe(402);
     expect(hrefs(res.text)).toEqual([BACK, DOMAIN_HELP, PRICING]);
+  });
+
+  it('offers an upgrade below the top plan and contact on the top plan', async () => {
+    expect((await approve('limit_reached', 'agency')).text).not.toContain('kris@genready.ai');
+    expect((await approve('limit_reached', 'agency50')).text).toContain(
+      'Contact us at kris@genready.ai for more sites.',
+    );
   });
 
   it('links back when the site address is not valid', async () => {

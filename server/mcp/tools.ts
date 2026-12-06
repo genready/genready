@@ -6,6 +6,7 @@
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { MAX_SITE_ANALYSIS_PAGES } from '@shared/plans';
 import { toolErrorMessage, type ApiRequest } from './apiClient';
 import {
   domainsStructuredContent,
@@ -393,7 +394,7 @@ export function registerGenReadyTools(
     {
       title: 'Check whether fixes landed',
       description:
-        'Re-check findings after deploying a fix. Fetches the live page once per check, with no analysis and no credit, and answers verified, still_failing or unverifiable per finding. Use this instead of re-running analyze_website. Pass exactly one of report_id, domain_id or site_analysis_id, and optionally the finding ids to check. Included with Pro and Agency.',
+        'Re-check findings after deploying a fix. Fetches the live page once per check, with no analysis and no credit, and answers verified, still_failing or unverifiable per finding. Use this instead of re-running analyze_website. Pass exactly one of report_id, domain_id or site_analysis_id, and optionally the finding ids to check. Included with paid plans.',
       inputSchema: {
         report_id: z.string().uuid().optional().describe('Report ID whose findings to re-check'),
         domain_id: z.string().uuid().optional().describe('Domain ID, for its latest site analysis'),
@@ -535,16 +536,16 @@ export function registerGenReadyTools(
     {
       title: 'Scan a whole site',
       description:
-        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Spends one credit per page scanned, so it can cost a lot at once; the plan cap and the credits left both apply and the smaller wins. When connected through OAuth (for example from Claude), a run scans at most 25 pages unless you pass max_pages. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
+        'Start a site-wide analysis and let it pick its own pages: the homepage first, then the sections covering the most pages, since a template problem there repeats across the site. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent, and the plan caps the pages of a run. Returns immediately. Over an API key it requires the Start site analyses (site:analyze) scope.',
       inputSchema: {
         domain_id: z.string().uuid().describe('Domain ID from list_domains'),
         max_pages: z
           .number()
           .int()
           .min(1)
-          .max(1000)
+          .max(MAX_SITE_ANALYSIS_PAGES)
           .optional()
-          .describe('Your own ceiling on pages, and therefore on credits'),
+          .describe('Your own ceiling on pages, below the plan cap'),
         include: z
           .array(z.string())
           .max(50)
@@ -580,11 +581,11 @@ export function registerGenReadyTools(
               `Site analysis started: \`${started.siteAnalysisId ?? 'unknown'}\``,
               '',
               'It discovers pages, picks them itself and begins scanning. Nothing else is needed from you now.',
-              `Each page scanned uses one credit${
+              `It uses no credits${
                 started.pageCapForPlan
                   ? `, and this plan scans at most ${started.pageCapForPlan} pages`
                   : ''
-              }.`,
+              }. The next analysis of this site is available in 7 days.`,
               '',
               'Next: call get_fix_plan with this domain_id once it finishes, then fix the `apply` findings and verify them.',
             ].join('\n'),

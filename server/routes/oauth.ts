@@ -48,6 +48,7 @@ import {
   siteHostOf,
 } from '../services/oauth/wordpressClient';
 import { looksLikeWordPressClientId, wordpressAdminUrl } from '../services/oauth/refusalLinks';
+import { nextPlanUp } from '@shared/plans';
 import {
   SUPPORTED_CODE_CHALLENGE_METHODS,
   isValidCodeChallenge,
@@ -596,7 +597,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
         );
       }
       if (ensured.reason === 'limit_reached') {
-        const more = plan === 'agency' ? ' Contact us at kris@genready.ai for more sites.' : '';
+        const more = nextPlanUp(plan) ? '' : ' Contact us at kris@genready.ai for more sites.';
         return renderError(
           res,
           402,

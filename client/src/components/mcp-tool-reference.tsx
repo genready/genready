@@ -85,7 +85,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
   {
     name: 'verify_findings',
     description:
-      'Re-check findings after deploying a fix. One fetch per check, no analysis and no credit, answering verified, still_failing or unverifiable. Included with Pro and Agency.',
+      'Re-check findings after deploying a fix. One fetch per check, no analysis and no credit, answering verified, still_failing or unverifiable. Included with paid plans.',
     params: [
       {
         name: 'report_id',
@@ -175,7 +175,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
   {
     name: 'start_site_analysis',
     description:
-      'Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. Uses one credit per page scanned, so one run can spend a lot at once. When connected through OAuth (for example from Claude), a run scans at most 25 pages unless you pass max_pages. Over an API key it requires the Start site analyses (site:analyze) scope.',
+      'Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent. Over an API key it requires the Start site analyses (site:analyze) scope.',
     params: [
       {
         name: 'domain_id',
@@ -187,7 +187,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
         name: 'max_pages',
         type: 'number',
         required: false,
-        description: 'Your own ceiling on pages, and therefore on credits',
+        description: 'Your own ceiling on pages, below the plan cap',
       },
       {
         name: 'include',

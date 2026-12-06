@@ -11,6 +11,12 @@ import {
   extendZodWithOpenApi,
 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { MAX_SITE_ANALYSIS_PAGES, PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
+
+/** "Free 100, Pro 2,000, Studio 10,000, Agency 25,000", from the plan table. */
+const ALLOWANCES = PUBLIC_PLAN_NAMES.map(
+  (key) => `${PLANS[key].label} ${(PLANS[key].apiCallsPerMonth ?? 0).toLocaleString('en-US')}`,
+).join(', ');
 import { findingSchema } from '@shared/findings/contract';
 
 extendZodWithOpenApi(z);
@@ -118,8 +124,7 @@ const rateLimitHeaders = {
 // -- Credit headers (POST /analyze only) --
 const creditHeaders = {
   'X-Credits-Limit': {
-    description:
-      "Monthly API call allowance for this key's plan (Free 25, Pro 500, Agency 3,000). Absent entirely on unlimited plans (e.g. Internal) — do not treat a missing header as zero.",
+    description: `Monthly API call allowance for this key's plan (${ALLOWANCES}). Absent entirely on unlimited plans (e.g. Internal) — do not treat a missing header as zero.`,
     schema: { type: 'string' as const, example: '500' },
   },
   'X-Credits-Remaining': {
@@ -288,7 +293,7 @@ const ReportSchema = z
       .optional()
       .openapi({
         description:
-          'Report section IDs withheld from this response because the API key\'s plan (or unlock grant) doesn\'t include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key would additionally return (typically `["recommendations", "fixChecklist", "contentDetail"]`). Pro and Agency keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.',
+          'Report section IDs withheld from this response because the API key\'s plan (or unlock grant) doesn\'t include them. Free-tier keys get scores and check statuses only, with this manifest listing what a paid key would additionally return (typically `["recommendations", "fixChecklist", "contentDetail"]`). Paid-plan keys receive full responses (`locked: []`). The section → feature mapping lives in `shared/reportSections.ts`.',
         example: ['recommendations', 'fixChecklist', 'contentDetail'],
       }),
     aiView: z
@@ -399,8 +404,7 @@ const UsageDataSchema = z
         remaining: z.number().int().nullable(),
       })
       .openapi({
-        description:
-          "Null `limit` and `remaining` mean unlimited. Monthly count of POST /api/v1/analyze calls vs. the plan's allowance (Free 25, Pro 500, Agency 3,000; Internal unlimited). Every call counts once regardless of scope — there is no per-scope weighting or overage billing yet.",
+        description: `Null \`limit\` and \`remaining\` mean unlimited. Monthly count of POST /api/v1/analyze calls vs. the plan's allowance (${ALLOWANCES}; Internal unlimited). Every call counts once regardless of scope — there is no per-scope weighting or overage billing yet. A site analysis uses no credits.`,
       }),
   })
   .openapi('UsageData');
@@ -629,7 +633,7 @@ you can poll. Set \`options.waitForCompletion: true\` to block until the analysi
 - \`content\` — Content quality only (~15-25s)
 - \`crawlability\` — Technical crawlability only (~10-15s)
 
-Every call counts once against your monthly allowance regardless of scope (Free 25/mo, Pro 500/mo, Agency 3,000/mo — see \`GET /api/v1/usage\`). Free-tier keys get score-only responses with a \`locked\` manifest; Pro and Agency keys get full responses including recommendations and the fix checklist.
+Every call counts once against your monthly allowance regardless of scope (${ALLOWANCES} a month — see \`GET /api/v1/usage\`). Free-tier keys get score-only responses with a \`locked\` manifest; paid plans get full responses including recommendations and the fix checklist.
 
 **Degraded sync:** the server caps how many \`waitForCompletion: true\` requests it will hold open concurrently. If that capacity is full when your request arrives, it silently degrades to the async flow — you get a \`202\` with a \`message\` noting the degradation instead of a blocking \`200\`. Always poll \`statusUrl\` as a fallback rather than assuming synchronous mode is guaranteed.`,
   security: [{ [bearerAuth.name]: [] }],
@@ -861,8 +865,7 @@ registry.registerPath({
   operationId: 'getUsage',
   tags: ['Usage'],
   summary: 'Current billing period usage',
-  description:
-    "Returns usage statistics for the current billing period: web-UI report counts (unlimited under the pivot model) and monthly API call consumption against the plan's allowance (Free 25, Pro 500, Agency 3,000).",
+  description: `Returns usage statistics for the current billing period: web-UI report counts (unlimited under the pivot model) and monthly API call consumption against the plan's allowance (${ALLOWANCES}).`,
   security: [{ [bearerAuth.name]: [] }],
   responses: {
     200: {
@@ -1139,7 +1142,7 @@ registry.registerPath({
   summary: 'Check whether fixes landed',
   description: `Re-checks findings against the live site with one fetch each, instead of a paid re-scan. Name exactly one of \`reportId\`, \`domainId\` or \`siteAnalysisId\`. The findings and what to fetch are derived from GenReady's own stored analysis; a request cannot supply URLs.
 
-Included with Pro and Agency (\`monitoring.fixVerification\`), up to 500 checks per user per UTC day. Does not use API credits. Requires the \`report:read\` scope.`,
+Included with paid plans (\`monitoring.fixVerification\`), up to 500 checks per user per UTC day. Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -1181,7 +1184,7 @@ Included with Pro and Agency (\`monitoring.fixVerification\`), up to 500 checks 
     },
     400: commonErrorResponses[400],
     401: commonErrorResponses[401],
-    402: upgradeRequired('Fix verification is included with Pro and Agency.'),
+    402: upgradeRequired('Fix verification is included with paid plans.'),
     403: missingScope('report:read'),
     404: notFound('No such report or domain'),
     429: {
@@ -1257,7 +1260,7 @@ registry.registerPath({
   summary: 'Get a file to commit',
   description: `Generates a \`robots.txt\`, \`llms.txt\` or JSON-LD block from what GenReady measured. Pass \`reportId\` (page) or \`domainId\` (site; not for \`jsonld\`, which is per page). Anything that was not measured comes back as a TODO for a person, never a guess (\`needsHumanInput\`), and a generated \`robots.txt\` never widens crawler access.
 
-Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
+Included with paid plans (\`report.fixArtifacts\`). Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     params: z.object({ kind: z.enum(['robots_txt', 'llms_txt', 'jsonld']) }),
@@ -1310,7 +1313,7 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Does not use API credits
       },
     },
     401: commonErrorResponses[401],
-    402: upgradeRequired('Generated files are included with Pro and Agency.'),
+    402: upgradeRequired('Generated files are included with paid plans.'),
     403: missingScope('report:read'),
     404: notFound('Report not found'),
     429: commonErrorResponses[429],
@@ -1326,7 +1329,7 @@ registry.registerPath({
   summary: 'Merge GenReady changes into the robots.txt a site serves now',
   description: `Send the \`robots.txt\` the site serves now. GenReady builds the fixed file with the same generator as \`getArtifact\`, checks that access for non-AI crawlers is unchanged in two parsers (\`robotsEval\`, \`robots-parser\`), and returns the new file, a unified diff and the checks. If a check fails, or the file is too large or complex to check, nothing is returned and the answer is \`422 UNSAFE_MERGE\`.
 
-Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
+Included with paid plans (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -1401,7 +1404,7 @@ Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge call
         'application/json': {
           schema: errorEnvelope(
             'PLAN_REQUIRED',
-            'GenReady Pro and Agency generate this file. See https://genready.ai/pricing.',
+            'Paid GenReady plans generate this file. See https://genready.ai/pricing.',
           ),
         },
       },
@@ -1433,7 +1436,7 @@ const planRequired402 = {
     'application/json': {
       schema: errorEnvelope(
         'PLAN_REQUIRED',
-        'GenReady Pro and Agency generate this file. See https://genready.ai/pricing.',
+        'Paid GenReady plans generate this file. See https://genready.ai/pricing.',
       ),
     },
   },
@@ -1447,7 +1450,7 @@ registry.registerPath({
   summary: 'Build llms.txt from the pages and posts of a WordPress site',
   description: `Send the site name, tagline and page list that WordPress knows. GenReady builds \`llms.txt\` from them with the same generator as \`getArtifact\`. No site analysis is needed. Pages on another host and non-http(s) URLs are dropped. An empty tagline or an empty page list comes back as a TODO and is named in \`missing\`.
 
-Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
+Included with paid plans (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -1524,7 +1527,7 @@ registry.registerPath({
 
 \`existing\` says what structured data the scan found on the page: the schema types present and the properties still missing for rich-result eligibility. It is \`null\` when the report has no structured-data measurement. A client should not add its own block when \`type\` is already in \`existing.types\`, and should not apply the node when \`existing\` is \`null\`.
 
-Included with Pro and Agency (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
+Included with paid plans (\`report.fixArtifacts\`). Limited to 30 merge calls per user per hour, shared across robots.txt, llms.txt and JSON-LD. Does not use API credits. Requires the \`report:read\` scope.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     body: {
@@ -1800,7 +1803,7 @@ registry.registerPath({
   summary: 'Scan a whole site',
   description: `Starts a site analysis of a verified domain. It discovers pages, curates them automatically (homepage first, then the highest-impact pages, utility pages last) and scans them without another call.
 
-**Each page scanned uses one API credit.** A run scans at most as many pages as you have credits left, and none when you have none (402). Cap the run with \`curation.maxPages\`. Requires the \`site:analyze\` scope, which is off by default. Subscribe to \`finding.regressed\` or poll \`GET /api/v1/site-analyses/{id}/fix-plan\` for results.`,
+**A site analysis uses no API credits.** Each site gets one analysis a week, from the dashboard or from the API (429 for a second run). The plan caps the pages of a run. Cap it lower with \`curation.maxPages\`. Requires the \`site:analyze\` scope, which is off by default. Subscribe to \`finding.regressed\` or poll \`GET /api/v1/site-analyses/{id}/fix-plan\` for results.`,
   security: [{ [bearerAuth.name]: [] }],
   request: {
     params: z.object({ id: z.string().uuid() }),
@@ -1815,7 +1818,7 @@ registry.registerPath({
                   mode: z.literal('auto'),
                   include: z.array(z.string()).max(50).optional(),
                   exclude: z.array(z.string()).max(50).optional(),
-                  maxPages: z.number().int().min(1).max(1000).optional(),
+                  maxPages: z.number().int().min(1).max(MAX_SITE_ANALYSIS_PAGES).optional(),
                 })
                 .optional(),
             })
@@ -1843,17 +1846,6 @@ registry.registerPath({
     },
     400: commonErrorResponses[400],
     401: commonErrorResponses[401],
-    402: {
-      description: 'No API credits left this billing period',
-      content: {
-        'application/json': {
-          schema: errorEnvelope(
-            'CREDITS_EXHAUSTED',
-            'No API credits left for this billing period. A site analysis uses one credit per page scanned. Upgrade at https://genready.ai/pricing.',
-          ),
-        },
-      },
-    },
     403: missingScope('site:analyze'),
     404: notFound('Domain not found'),
     429: {
@@ -1965,8 +1957,9 @@ export function generateOpenAPIDocument() {
 GenReady helps you understand how well your content performs in AI-powered search engines like
 ChatGPT, Perplexity, and Google AI Overviews.
 
-**Plan allowances:** Free 25 calls/mo (score-only responses, with a \`locked\` manifest listing
-withheld sections), Pro 500 calls/mo (full responses), Agency 3,000 calls/mo (full responses).
+**Plan allowances:** ${ALLOWANCES} calls a month. Free gets score-only responses, with a
+\`locked\` manifest listing withheld sections. Paid plans get full responses. A site analysis
+uses no credits.
 Every call counts once against the monthly allowance regardless of \`scope\`. See \`GET /api/v1/usage\`
 for current consumption and \`PRICING.md\` in the repo for the full plan comparison.`,
       contact: {
