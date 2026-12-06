@@ -20,7 +20,7 @@ exports[`fix checklist golden output > fixture: content-failing page > server ou
     "category": "content",
     "fix": "Add 3–5 citations to authoritative sources. Link to studies, official documentation, or industry reports that support your claims.",
     "metric": "Links to Sources",
-    "problem": "Only 0 outbound links in 1,200 words.",
+    "problem": "Only 0 source links in the content (1,200 words).",
     "severity": "high",
   },
   {

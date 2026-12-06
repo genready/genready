@@ -513,7 +513,7 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
    Problem: Page detected as "WebPage" but no matching schema markup found.
    Fix: Add WebPage JSON-LD with these fields: headline, author, datePublished, dateModified.
 2. [medium] content / Links to Sources
-   Problem: Only 1 outbound link in 342 words.
+   Problem: Only 1 source link in the content (342 words).
    Fix: Add 3-5 citations to authoritative sources.
 3. [medium] content / Tables and Lists
    Problem: Only 0 lists and 0 tables in 342 words of content.

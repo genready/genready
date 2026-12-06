@@ -597,7 +597,7 @@ export default function ApiDocs() {
         "severity": "high",
         "category": "content",
         "metric": "Links to Sources",
-        "problem": "Only 1 outbound link in 1,850 words.",
+        "problem": "Only 1 source link in the content (1,850 words).",
         "fix": "Add 3-5 citations to authoritative sources."
       }
     ],
