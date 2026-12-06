@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { ANON_SCANS_PER_DAY_PER_IP } from '@shared/plans';
 
 /**
  * Visitors without an account get ANON_SCANS_PER_DAY_PER_IP scans a day.
@@ -61,23 +62,24 @@ describe('POST /api/analyze anonymous daily cap', () => {
   it('counts every User-Agent from one IP together', async () => {
     const server = await app();
     const statuses: number[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < ANON_SCANS_PER_DAY_PER_IP + 1; i++) {
       const res = await request(server)
         .post('/api/analyze')
         .set('User-Agent', `bot-${i}`)
         .send({ url: 'https://example.com/' });
       statuses.push(res.status);
     }
-    expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(statuses).toEqual([...Array(ANON_SCANS_PER_DAY_PER_IP).fill(200), 429]);
   });
 
-  it('lets only 5 of 8 parallel requests through', async () => {
+  it('lets only 3 of 8 parallel requests through', async () => {
     const server = await app();
     const results = await Promise.all(
       Array.from({ length: 8 }, () =>
         request(server).post('/api/analyze').send({ url: 'https://example.com/' }),
       ),
     );
-    expect(results.filter((r) => r.status === 200)).toHaveLength(5);
+    expect(ANON_SCANS_PER_DAY_PER_IP).toBe(3);
+    expect(results.filter((r) => r.status === 200)).toHaveLength(ANON_SCANS_PER_DAY_PER_IP);
   });
 });

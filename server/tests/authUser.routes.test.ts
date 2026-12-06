@@ -107,4 +107,30 @@ describe('GET /api/auth/user', () => {
     expect(res.body).toMatchObject({ id: USER.id, email: USER.email, hasPassword: true });
     expect(res.body).not.toHaveProperty('password');
   });
+
+  it('returns marketingConsent true when consent is stored, without the time or text', async () => {
+    storageMock.getUser.mockResolvedValue({
+      ...USER,
+      marketingConsentAt: new Date(),
+      marketingConsentText: 'Email me product news and offers from GenReady.',
+    });
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    expect(res.body.marketingConsent).toBe(true);
+    expect(res.body).not.toHaveProperty('marketingConsentAt');
+    expect(res.body).not.toHaveProperty('marketingConsentText');
+  });
+
+  it('returns marketingConsent false when no consent is stored', async () => {
+    storageMock.getUser.mockResolvedValue({ ...USER, marketingConsentAt: null });
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    expect(res.body.marketingConsent).toBe(false);
+  });
 });

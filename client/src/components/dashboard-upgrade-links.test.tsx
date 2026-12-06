@@ -12,7 +12,6 @@ vi.mock('@/hooks/use-usage', () => ({
       plan: 'free',
       scansToday: 0,
       dailyCap: 3,
-      fullReportGrants: { cap: 0, usedThisMonth: 0 },
     },
   }),
 }));

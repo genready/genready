@@ -21,13 +21,13 @@ import { ShareLinkButton } from '@/components/share-link-button';
 import { useLazyScreenshot } from '@/hooks/use-lazy-screenshot';
 import { toDisplayUrl, toDisplayHostname } from '@/lib/url-display';
 import { draftForReport, type UrlDraft } from '@/lib/url-draft';
-import { Download, Gift, X } from 'lucide-react';
+import { Download } from 'lucide-react';
 
 import { useToast } from '@/hooks/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { useAuth } from '@/hooks/use-auth';
 import { useUsage } from '@/hooks/use-usage';
-import { DEFAULT_CHECKLIST_TEASER, lockedChecklistTeaser } from '@/lib/fix-checklist-lock';
+import { ANON_CHECKLIST_TEASER, DEFAULT_CHECKLIST_TEASER } from '@/lib/fix-checklist-lock';
 import { useReportScores } from '@/hooks/use-report-scores';
 import { LockedSection } from '@/components/locked-section';
 import type { ReportSectionId } from '@shared/reportSections';
@@ -73,7 +73,6 @@ export default function Report() {
     resetAt?: string | null;
     plan?: string;
   }>({});
-  const [grantBannerDismissed, setGrantBannerDismissed] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin, user } = useAuth();
@@ -341,18 +340,8 @@ export default function Report() {
 
   const helpReportData = report ? buildHelpReportData(report) : undefined;
 
-  const reportMeta = (report as any)?.meta as
-    { locked?: ReportSectionId[]; fullReportGrant?: boolean } | undefined;
+  const reportMeta = (report as any)?.meta as { locked?: ReportSectionId[] } | undefined;
   const locked = new Set<ReportSectionId>(reportMeta?.locked ?? []);
-  const showGrantBanner = Boolean(reportMeta?.fullReportGrant) && !grantBannerDismissed;
-  const grantBannerHostname = (() => {
-    try {
-      return toDisplayHostname(new URL(report.url).hostname);
-    } catch {
-      return report.url;
-    }
-  })();
-  const fullReportGrantCap = usage?.fullReportGrants?.cap ?? 3; // fallback matches PLANS.free.fullReportGrantsPerMonth
 
   return (
     <HelpPanelProvider reportData={helpReportData}>
@@ -479,34 +468,6 @@ export default function Report() {
               </div>
             ) : isComplete ? (
               <>
-                {showGrantBanner && (
-                  <div
-                    className="mb-6 flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50/70 p-4 sm:items-center"
-                    data-testid="banner-full-report-grant"
-                  >
-                    <Gift className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 sm:mt-0" aria-hidden />
-                    <p className="flex-1 text-sm text-blue-900">
-                      You've unlocked the fix checklist for{' '}
-                      <span className="font-semibold">{grantBannerHostname}</span>. You get{' '}
-                      {fullReportGrantCap} free per month.{' '}
-                      <Link href="/pricing" className="font-medium underline hover:no-underline">
-                        Subscribe
-                      </Link>{' '}
-                      for unlimited fix checklists, ready-to-commit fix files and automatic
-                      monitoring.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setGrantBannerDismissed(true)}
-                      className="shrink-0 rounded-md p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-600"
-                      aria-label="Dismiss"
-                      data-testid="button-dismiss-grant-banner"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-
                 {renderAIPromptResults('top')}
 
                 <div className="print-hide bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 p-6 md:p-8 mb-10">
@@ -789,9 +750,7 @@ export default function Report() {
                           sectionId="fixChecklist"
                           title="Fix checklist"
                           teaser={
-                            isAuthenticated
-                              ? lockedChecklistTeaser(usage)
-                              : DEFAULT_CHECKLIST_TEASER
+                            isAuthenticated ? DEFAULT_CHECKLIST_TEASER : ANON_CHECKLIST_TEASER
                           }
                           isAuthenticated={Boolean(isAuthenticated)}
                         />
@@ -844,8 +803,9 @@ export default function Report() {
                                 Want to keep going?
                               </h3>
                               <p className="text-sm text-slate-500">
-                                {getScanCounterState(usage).label}. Create a free account to unlock{' '}
-                                {PLANS.free.scansPerDayPerUser} scans a day.
+                                {getScanCounterState(usage).label}. Create a free account for the
+                                fix checklist on every scan and {PLANS.free.scansPerDayPerUser}{' '}
+                                scans a day.
                               </p>
                             </div>
                             <Button

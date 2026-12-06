@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: November 21, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: December 6, 2026</p>
         </div>
       </div>
 
@@ -221,6 +221,22 @@ export default function Privacy() {
               about site visitors.
             </p>
 
+            <h3 id="marketing-email">2.8 Marketing email</h3>
+            <p>
+              At sign-up you can tick one box: "Email me product news and offers from GenReady." The
+              box starts unchecked. If you tick it, we store that you agreed, when you agreed, and
+              the exact sentence you agreed to. If you leave it unchecked, we store nothing.
+            </p>
+            <p>
+              The legal basis is your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time.
+              Turn off the "Product news and offers" switch on the account page and we remove the
+              record.
+            </p>
+            <p>
+              We send no marketing email without your consent. No email provider receives your
+              address for marketing yet. If that changes, we will name the provider in section 5.
+            </p>
+
             <h2>3. How we use your data</h2>
             <p>We use your personal data to:</p>
             <ul>
@@ -269,7 +285,9 @@ export default function Privacy() {
               </li>
               <li>
                 <strong>Consent</strong> (Art. 6(1)(a)) - where you voluntarily provide data, such
-                as when submitting a support ticket
+                as when submitting a support ticket, and when you tick the box for marketing email
+                (section <a href="#marketing-email">2.8</a>). You can withdraw that consent on the
+                account page.
               </li>
             </ul>
 

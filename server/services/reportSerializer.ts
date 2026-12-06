@@ -31,13 +31,11 @@ const OWNER_FIELDS = ['userId', 'sessionId'] as const;
 
 export interface SerializedReportMeta {
   locked: ReportSectionId[];
-  fullReportGrant: boolean;
 }
 
 export function serializeReportForViewer(
   report: Record<string, any>,
   entitlements: ReadonlySet<FeatureKey>,
-  opts?: { fullReportGrant?: boolean },
 ): Record<string, any> & { meta: SerializedReportMeta } {
   const locked = getLockedSections(entitlements);
   const out: Record<string, any> = { ...report };
@@ -54,6 +52,6 @@ export function serializeReportForViewer(
 
   return {
     ...out,
-    meta: { locked, fullReportGrant: opts?.fullReportGrant ?? false },
+    meta: { locked },
   };
 }

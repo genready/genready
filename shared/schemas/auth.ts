@@ -42,6 +42,10 @@ export const users = pgTable(
     createdVia: varchar('created_via', { length: 32 }),
     /** When the owner of a plugin-made account set a password or signed in with Google. */
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    /** When the person ticked the marketing box. Null means no consent. */
+    marketingConsentAt: timestamp('marketing_consent_at', { withTimezone: true }),
+    /** The exact text shown next to the box at that moment (MARKETING_CONSENT_TEXT). */
+    marketingConsentText: varchar('marketing_consent_text', { length: 200 }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`NOW()`),

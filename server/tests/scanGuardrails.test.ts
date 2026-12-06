@@ -2,21 +2,21 @@ import { describe, it, expect } from 'vitest';
 import { decideScanGuardrail, getNextUtcMidnight } from '../services/scanGuardrails';
 
 describe('decideScanGuardrail', () => {
-  it('anonymous under cap → allowed', () => {
+  it('anonymous with 2 scans today (cap 3) → allowed', () => {
     expect(
       decideScanGuardrail({
         isAuthenticated: false,
-        anonScansToday: 4,
+        anonScansToday: 2,
         userScansToday: 0,
         dailyCap: null,
       }),
     ).toEqual({ allowed: true });
   });
-  it('anonymous at cap → blocked', () => {
+  it('anonymous with 3 scans today (cap 3) → blocked with anon_daily_cap', () => {
     expect(
       decideScanGuardrail({
         isAuthenticated: false,
-        anonScansToday: 5,
+        anonScansToday: 3,
         userScansToday: 0,
         dailyCap: null,
       }),

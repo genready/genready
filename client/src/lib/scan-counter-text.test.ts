@@ -19,7 +19,6 @@ function makeUsage(overrides: Partial<UsageData> = {}): UsageData {
     scansToday: 0,
     dailyCap: 30,
     resetAt: '2026-07-06T00:00:00.000Z',
-    fullReportGrants: { usedThisMonth: 0, cap: 3 },
     ...overrides,
   };
 }

@@ -15,6 +15,8 @@ export interface User {
   brandLogo?: string | null;
   brandColor?: string | null;
   hasPassword?: boolean;
+  /** True when the user agreed to marketing email. */
+  marketingConsent?: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;
 }

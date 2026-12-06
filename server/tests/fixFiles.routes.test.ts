@@ -9,8 +9,6 @@ const {
   mockFindLatestCompleteRun,
   mockLoadRunPages,
   mockFetcher,
-  mockIsUnlockedForUser,
-  mockEnsureUnlockForScan,
   viewer,
 } = vi.hoisted(() => ({
   mockGetAnalysisReport: vi.fn(),
@@ -19,8 +17,6 @@ const {
   mockFindLatestCompleteRun: vi.fn(),
   mockLoadRunPages: vi.fn(),
   mockFetcher: vi.fn(),
-  mockIsUnlockedForUser: vi.fn(),
-  mockEnsureUnlockForScan: vi.fn(),
   viewer: { user: null as null | { id: string; role: string; plan: string } },
 }));
 
@@ -37,15 +33,6 @@ vi.mock('../services/siteFixPlanLoader', () => ({
 vi.mock('../services/findings/verifyService', () => ({ defaultFetcher: mockFetcher }));
 vi.mock('../services/usageService', () => ({
   resolveEffectivePlan: (plan?: string | null) => plan || 'free',
-}));
-// Every viewer holds a free full-report unlock grant for every site, so the
-// tests below prove a grant never opens the files (spec decision 1).
-vi.mock('../services/unlockService', async () => ({
-  ...(await vi.importActual<typeof import('../services/unlockService')>(
-    '../services/unlockService',
-  )),
-  isUnlockedForUser: mockIsUnlockedForUser,
-  ensureUnlockForScan: mockEnsureUnlockForScan,
 }));
 vi.mock('../middleware/securityMiddleware', () => ({ getClientIp: () => '203.0.113.7' }));
 vi.mock('../auth', () => ({
@@ -111,8 +98,6 @@ beforeEach(() => {
   mockGetAnalysisReport.mockResolvedValue(REPORT);
   mockListDomainsForUser.mockResolvedValue([]);
   mockFetcher.mockResolvedValue({ status: 200, finalUrl: '', body: ROBOTS });
-  mockIsUnlockedForUser.mockResolvedValue(true);
-  mockEnsureUnlockForScan.mockResolvedValue({ unlocked: true, granted: true });
 });
 
 describe('GET /api/report/:jobId/fix-files', () => {
@@ -143,7 +128,7 @@ describe('GET /api/report/:jobId/fix-files', () => {
     expect(res.body.files.every((f: any) => f.content === null)).toBe(true);
   });
 
-  it('keeps files locked for a free viewer holding an unlock grant (spec decision 1)', async () => {
+  it('keeps files locked for a signed-in free viewer, though the fix checklist is open (spec decision 1)', async () => {
     viewer.user = FREE;
     const res = await request(makeApp()).get(`/api/report/${REPORT_ID}/fix-files`);
 

@@ -29,20 +29,20 @@ Five plans exist in `shared/plans.ts`: `free`, `pro`, `agency`, `agency50`, and
 decisions of 2026-12-05: Pro 3 sites, Studio 20, Agency 50. Plan keys stay
 `agency` (Studio) and `agency50` (Agency); only the labels changed.
 
-|                                  | Free                                | Pro — $29/mo                 | Studio — $149/mo             | Agency — $299/mo             |
-| -------------------------------- | ----------------------------------- | ---------------------------- | ---------------------------- | ---------------------------- |
-| Scans (scores)                   | Unlimited*                          | Unlimited*                   | Unlimited*                   | Unlimited*                   |
-| Recommendations & fixes          | First full report per domain (3/mo) | ✓                            | ✓                            | ✓                            |
-| Monitored domains                | 1                                   | 3                            | 20                           | 50                           |
-| Seats                            | 1                                   | 1                            | 1 (team accounts not built)  | 1 (team accounts not built)  |
-| Site analysis                    | —                                   | Weekly per domain            | Weekly per domain            | Weekly per domain            |
-| Scheduled scan slots             | 0                                   | 15                           | 100                          | 250                          |
-| Trends, alerts, fix verification | —                                   | ✓                            | ✓                            | ✓                            |
-| PDF export                       | — (403)                             | ✓                            | ✓ (white-label)              | ✓ (white-label)              |
-| API/MCP single-page scans/month  | 100 (score-only)                    | 2,000 (full)                 | 10,000 (full)                | 25,000 (full)                |
-| Site analysis page cap           | 10                                  | 1,000                        | 5,000                        | 5,000                        |
-| Report history                   | 30 days                             | Unlimited (while subscribed) | Unlimited (while subscribed) | Unlimited (while subscribed) |
-| Support                          | Community                           | Priority email               | Priority email               | Priority email               |
+|                                  | Free                  | Pro — $29/mo                 | Studio — $149/mo             | Agency — $299/mo             |
+| -------------------------------- | --------------------- | ---------------------------- | ---------------------------- | ---------------------------- |
+| Scans (scores)                   | Unlimited*            | Unlimited*                   | Unlimited*                   | Unlimited*                   |
+| Fix checklist (web report)       | Every scan, signed in | ✓                            | ✓                            | ✓                            |
+| Monitored domains                | 1                     | 3                            | 20                           | 50                           |
+| Seats                            | 1                     | 1                            | 1 (team accounts not built)  | 1 (team accounts not built)  |
+| Site analysis                    | —                     | Weekly per domain            | Weekly per domain            | Weekly per domain            |
+| Scheduled scan slots             | 0                     | 15                           | 100                          | 250                          |
+| Trends, alerts, fix verification | —                     | ✓                            | ✓                            | ✓                            |
+| PDF export                       | — (403)               | ✓                            | ✓ (white-label)              | ✓ (white-label)              |
+| API/MCP single-page scans/month  | 100 (score-only)      | 2,000 (full)                 | 10,000 (full)                | 25,000 (full)                |
+| Site analysis page cap           | 10                    | 1,000                        | 5,000                        | 5,000                        |
+| Report history                   | 30 days               | Unlimited (while subscribed) | Unlimited (while subscribed) | Unlimited (while subscribed) |
+| Support                          | Community             | Priority email               | Priority email               | Priority email               |
 
 A site analysis uses the site's weekly run, from the dashboard or from an
 agent (API or MCP). It uses no API credits.
@@ -93,17 +93,17 @@ entitlement logic (`server/utils/apiResponseGating.ts`), returning a top-level
 `locked` array on report responses — see `API-MCP-SPEC.md` for the response shape.
 Locked data never reaches the client on any surface.
 
-### First full report (conversion hook)
+### Fix checklist (conversion hook)
 
-- Anonymous scan → scores only, plus a signup CTA on the locked sections.
-- On signup, a user gets **one fully unlocked report per domain**, capped at
-  **3 domain grants per account per month** (`fullReportGrantsPerMonth` on the
-  free plan; 0 on paid plans, which hold the entitlement outright).
-- Grants are tracked per (user, registrable domain) in `report_unlocks`
-  (`server/services/unlockService.ts`). Re-scanning the same domain after the
-  grant reverts to scores-only with locked sections.
-- This is web-only. API/MCP keys are gated purely by plan — no unlock grants over
-  the API (see `API-MCP-SPEC.md` §4).
+- Anonymous scan: scores only, plus a signup CTA on the locked fix checklist.
+  Anonymous visitors get 3 scans a day per IP.
+- Every signed-in account, Free included, gets the fix checklist on every scan
+  of the web report. There is no monthly grant count and no per-domain unlock.
+- The fix files and PDF export stay paid.
+- This is web-only. API/MCP keys are gated purely by plan
+  (`server/utils/apiResponseGating.ts`, see `API-MCP-SPEC.md` §4).
+- The table `full_report_unlocks` stays in the schema. The code no longer reads
+  or writes it.
 
 ## Guardrails (not pricing tiers)
 
@@ -112,7 +112,7 @@ from real usage rather than sold as plan features:
 
 | Guardrail                        | Value              | Source                                           |
 | -------------------------------- | ------------------ | ------------------------------------------------ |
-| Anonymous scans/day/IP           | 5                  | `ANON_SCANS_PER_DAY_PER_IP` in `shared/plans.ts` |
+| Anonymous scans/day/IP           | 3                  | `ANON_SCANS_PER_DAY_PER_IP` in `shared/plans.ts` |
 | Signed-in free scans/day/user    | 30                 | `PLANS.free.scansPerDayPerUser`                  |
 | Paid plans (pro/agency/internal) | No daily guardrail | `scansPerDayPerUser: null`                       |
 

@@ -60,8 +60,19 @@ export function postLoginPath({ returnTo, plan, role }: PostLoginInput): string 
  * that the server keeps in a short-lived cookie. Without it, a visitor who
  * picked a plan on /pricing and chose Google landed on the dashboard instead
  * of checkout.
+ *
+ * `marketing: true` adds `marketing=1`: the visitor ticked the marketing
+ * consent box. The server uses it only for a new Google user.
  */
-export function googleAuthPath({ returnTo, plan }: Omit<PostLoginInput, 'role'>): string {
-  if (!isSafeReturnPath(returnTo)) return '/auth/google';
-  return `/auth/google?returnTo=${encodeURIComponent(postLoginPath({ returnTo, plan }))}`;
+export function googleAuthPath({
+  returnTo,
+  plan,
+  marketing,
+}: Omit<PostLoginInput, 'role'> & { marketing?: boolean }): string {
+  const params: string[] = [];
+  if (isSafeReturnPath(returnTo)) {
+    params.push(`returnTo=${encodeURIComponent(postLoginPath({ returnTo, plan }))}`);
+  }
+  if (marketing) params.push('marketing=1');
+  return params.length ? `/auth/google?${params.join('&')}` : '/auth/google';
 }
