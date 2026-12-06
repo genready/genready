@@ -20,7 +20,10 @@ describe('extractReadableContent fallback', () => {
     const html = `${Array.from({ length: 20_000 }, (_, i) => `<div><i a=${i}></div>`).join('')}x`;
     const start = performance.now();
     const result = await extractReadableContent(html, 'https://example.test/');
-    expect(performance.now() - start).toBeLessThan(8_000); // before the fix: worker crash after 216 s
+    // Before the fix the worker crashed after 216 s. A CI runner took 8.1 s
+    // on 2026-12-06, so the budget leaves room for a slow runner and still
+    // catches the hang.
+    expect(performance.now() - start).toBeLessThan(30_000);
     expect(result._extractionMethod).toBe('basic-fallback');
-  });
+  }, 60_000);
 });
