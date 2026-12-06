@@ -19,7 +19,7 @@ describe('generateRobotsTxt', () => {
 
   it('unblocks an AI crawler that was explicitly disallowed', () => {
     const current = [
-      'User-agent: GPTBot',
+      'User-agent: OAI-SearchBot',
       'Disallow: /',
       '',
       'User-agent: *',
@@ -29,10 +29,10 @@ describe('generateRobotsTxt', () => {
     const artifact = generateRobotsTxt({ current });
     const rules = parseRobots(artifact.content);
 
-    expect(isAllowed(rules, 'GPTBot', '/pricing')).toBe(true);
+    expect(isAllowed(rules, 'OAI-SearchBot', '/pricing')).toBe(true);
     // Everything that was not about AI crawlers survives untouched.
     expect(isAllowed(rules, 'SomeOtherBot', '/admin')).toBe(false);
-    expect(artifact.notes.join(' ')).toContain('GPTBot');
+    expect(artifact.notes.join(' ')).toContain('OAI-SearchBot');
   });
 
   it('adds explicit AI groups rather than opening a blanket disallow to everyone', () => {
@@ -41,8 +41,8 @@ describe('generateRobotsTxt', () => {
     const artifact = generateRobotsTxt({ current });
     const rules = parseRobots(artifact.content);
 
-    expect(isAllowed(rules, 'GPTBot', '/')).toBe(true);
-    expect(isAllowed(rules, 'ClaudeBot', '/')).toBe(true);
+    expect(isAllowed(rules, 'OAI-SearchBot', '/')).toBe(true);
+    expect(isAllowed(rules, 'Claude-SearchBot', '/')).toBe(true);
     // The wildcard group is left exactly as the owner wrote it.
     expect(isAllowed(rules, 'RandomScraper', '/')).toBe(false);
     expect(artifact.content).toContain('User-agent: *');
@@ -88,7 +88,7 @@ describe('generateRobotsTxt', () => {
 
   it('summarises what it changed without quoting the file', () => {
     const current = [
-      'User-agent: GPTBot',
+      'User-agent: OAI-SearchBot',
       'Disallow: /',
       '',
       'User-agent: *',
@@ -98,7 +98,7 @@ describe('generateRobotsTxt', () => {
     const artifact = generateRobotsTxt({ current, sitemapUrl: SITEMAP });
 
     expect(artifact.summary).toEqual([
-      'Unblocks GPTBot',
+      'Unblocks OAI-SearchBot',
       'Adds your sitemap',
       'Your other rules stay exactly as written',
     ]);
@@ -126,7 +126,7 @@ describe('generateRobotsTxt', () => {
   it('names at most five crawlers and counts the rest', () => {
     const artifact = generateRobotsTxt({ current: 'User-agent: *\nDisallow: /' });
     expect(artifact.summary[0]).toBe(
-      'Unblocks GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User and 2 more AI crawlers',
+      'Unblocks OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot and 1 more AI crawler',
     );
   });
 
@@ -163,38 +163,38 @@ describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', 
   }
 
   it('moves an AI crawler out of a site-wide block it shares with another crawler', () => {
-    const current = 'User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /';
+    const current = 'User-agent: OAI-SearchBot\nUser-agent: Googlebot\nDisallow: /';
     const artifact = generateRobotsTxt({ current });
     const rules = parseRobots(artifact.content);
 
-    expect(isAllowed(rules, 'GPTBot', '/')).toBe(true);
-    expect(artifact.summary[0]).toBe('Unblocks GPTBot');
+    expect(isAllowed(rules, 'OAI-SearchBot', '/')).toBe(true);
+    expect(artifact.summary[0]).toBe('Unblocks OAI-SearchBot');
     expectSameAccess(current, artifact.content, ['Googlebot', 'Bingbot']);
   });
 
   it('lets an AI crawler read the scanned page when a shared group blocks its section', () => {
-    const current = 'User-agent: GPTBot\nUser-agent: Googlebot\nDisallow: /blog/';
+    const current = 'User-agent: OAI-SearchBot\nUser-agent: Googlebot\nDisallow: /blog/';
     const artifact = generateRobotsTxt({ current, pagePath: '/blog/post' });
     const rules = parseRobots(artifact.content);
 
-    expect(isAllowed(rules, 'GPTBot', '/blog/post')).toBe(true);
-    expect(isAllowed(rules, 'GPTBot', '/blog/other')).toBe(false);
+    expect(isAllowed(rules, 'OAI-SearchBot', '/blog/post')).toBe(true);
+    expect(isAllowed(rules, 'OAI-SearchBot', '/blog/other')).toBe(false);
     expect(artifact.summary).toContain(
-      'Lets GPTBot read this page. Their other blocked paths stay blocked.',
+      'Lets OAI-SearchBot read this page. Their other blocked paths stay blocked.',
     );
     expectSameAccess(current, artifact.content, ['Googlebot', 'Bingbot']);
   });
 
   it('opens only the scanned page in an AI-only group with path-scoped blocks', () => {
-    const current = 'User-agent: GPTBot\nDisallow: /blog/\nDisallow: /private/';
+    const current = 'User-agent: OAI-SearchBot\nDisallow: /blog/\nDisallow: /private/';
     const artifact = generateRobotsTxt({ current, pagePath: '/blog/post' });
     const rules = parseRobots(artifact.content);
 
     expect(artifact.changed).toBe(true);
     expect(artifact.content).toContain('Allow: /blog/post$');
-    expect(isAllowed(rules, 'GPTBot', '/blog/post')).toBe(true);
-    expect(isAllowed(rules, 'GPTBot', '/blog/other')).toBe(false);
-    expect(isAllowed(rules, 'GPTBot', '/private/x')).toBe(false);
+    expect(isAllowed(rules, 'OAI-SearchBot', '/blog/post')).toBe(true);
+    expect(isAllowed(rules, 'OAI-SearchBot', '/blog/other')).toBe(false);
+    expect(isAllowed(rules, 'OAI-SearchBot', '/private/x')).toBe(false);
     expectSameAccess(current, artifact.content, ['Googlebot', 'Bingbot']);
   });
 
@@ -233,11 +233,11 @@ describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', 
 
   it('treats the user-agent spellings Google accepts as other crawlers in the group', () => {
     for (const current of [
-      'Useragent: Googlebot\nUser-agent: GPTBot\nDisallow: /page',
-      'User-agent Googlebot\nUser-agent: GPTBot\nDisallow: /',
+      'Useragent: Googlebot\nUser-agent: OAI-SearchBot\nDisallow: /page',
+      'User-agent Googlebot\nUser-agent: OAI-SearchBot\nDisallow: /',
     ]) {
       const artifact = generateRobotsTxt({ current, pagePath: '/page' });
-      expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/page')).toBe(true);
+      expect(isAllowed(parseRobots(artifact.content), 'OAI-SearchBot', '/page')).toBe(true);
       expectSameAccess(current, artifact.content, ['Googlebot']);
     }
   });
@@ -261,9 +261,9 @@ describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', 
   });
 
   it('still splits a group whose user-agent lines are separated only by comments', () => {
-    const current = 'User-agent: Googlebot\n# AI\nUser-agent: GPTBot\nDisallow: /';
+    const current = 'User-agent: Googlebot\n# AI\nUser-agent: OAI-SearchBot\nDisallow: /';
     const artifact = generateRobotsTxt({ current });
-    expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/')).toBe(true);
+    expect(isAllowed(parseRobots(artifact.content), 'OAI-SearchBot', '/')).toBe(true);
     expectSameAccess(current, artifact.content, ['Googlebot']);
   });
 
@@ -276,7 +276,8 @@ describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', 
   });
 
   it('adds the page rule only where it is needed', () => {
-    const current = 'User-agent: GPTBot\nDisallow: /blog/\n\nUser-agent: GPTBot\nDisallow: /x';
+    const current =
+      'User-agent: OAI-SearchBot\nDisallow: /blog/\n\nUser-agent: OAI-SearchBot\nDisallow: /x';
     const artifact = generateRobotsTxt({ current, pagePath: '/blog/p' });
     expect(artifact.content.match(/Allow: \/blog\/p\$/g)).toHaveLength(1);
   });
@@ -539,5 +540,30 @@ describe('generateRobotsTxt review fixes', () => {
     expect(a.content).toBe(
       'User-agent: Googlebot\nDisallow: /\nContent-Signal: ai-train=no\n\nUser-agent: GPTBot\nAllow: /\nContent-Signal: ai-train=no\n',
     );
+  });
+});
+
+// Blocking a training crawler (GPTBot, ClaudeBot) is a choice about training.
+// The fix file must not undo it: it only opens the site to the AI search bots.
+describe('generateRobotsTxt keeps training crawlers as the owner set them', () => {
+  it('leaves a GPTBot and ClaudeBot block in place', () => {
+    const current =
+      'User-agent: GPTBot\nDisallow: /\n\nUser-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n';
+    const artifact = generateRobotsTxt({ current, sitemapUrl: null });
+    const rules = parseRobots(artifact.content);
+    expect(isAllowed(rules, 'GPTBot', '/')).toBe(false);
+    expect(isAllowed(rules, 'ClaudeBot', '/')).toBe(false);
+    expect(artifact.accessChanged).toBe(false);
+  });
+
+  it('opens a fully blocked site to the search bots only', () => {
+    const artifact = generateRobotsTxt({
+      current: 'User-agent: *\nDisallow: /\n',
+      sitemapUrl: null,
+    });
+    const rules = parseRobots(artifact.content);
+    expect(isAllowed(rules, 'OAI-SearchBot', '/')).toBe(true);
+    expect(isAllowed(rules, 'Claude-SearchBot', '/')).toBe(true);
+    expect(isAllowed(rules, 'GPTBot', '/')).toBe(false);
   });
 });
