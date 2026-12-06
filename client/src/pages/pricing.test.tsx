@@ -80,4 +80,30 @@ describe('Pricing page', () => {
       expect(offer?.price).toBe(String(PLANS[key].monthlyPrice));
     }
   });
+
+  // E2: a signed-in Free user gets the fix checklist on every scan, so the
+  // monthly "3 fix checklists" wording must be gone from the page.
+  it('says Free gets the fix checklist on every scan, with no monthly count', () => {
+    const freeCard = cards.slice(cards.indexOf('Fix checklist on every scan') - 1);
+    expect(cards).toContain('Fix checklist on every scan');
+    expect(freeCard.length).toBeGreaterThan(0);
+    expect(html).not.toContain('fix checklists a month');
+    expect(html).not.toContain('3 fix checklists');
+  });
+
+  it('shows the same fix checklist value for Free and Pro in the comparison table', () => {
+    const rowAt = html.indexOf('>Fix checklist<');
+    expect(rowAt).toBeGreaterThan(0);
+    const rowEnd = html.indexOf('</tr>', rowAt);
+    const row = html.slice(rowAt, rowEnd);
+    // One "Every scan" cell for each of the four public plans.
+    expect(row.split('Every scan').length - 1).toBe(PUBLIC_PLAN_NAMES.length);
+    expect(row).not.toContain('/mo');
+  });
+
+  it('describes the Free tier in the JSON-LD without a monthly checklist count', () => {
+    const free = jsonLdOffers().find((o: any) => o.name === 'Free') as any;
+    expect(free.description).toContain('fix checklist on every scan');
+    expect(free.description).not.toContain('a month');
+  });
 });

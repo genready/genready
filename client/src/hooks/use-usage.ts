@@ -7,11 +7,6 @@ export interface UsageInfo {
   isUnlimited: boolean;
 }
 
-export interface FullReportGrants {
-  usedThisMonth: number;
-  cap: number;
-}
-
 export interface UsageData {
   used: number;
   limit: number | null;
@@ -42,8 +37,6 @@ export interface UsageData {
   dailyCap: number | null;
   /** ISO timestamp of the next daily-guardrail reset (always midnight UTC). */
   resetAt: string;
-  /** First-full-report grants: unlock a locked report's full detail once per domain, capped monthly. */
-  fullReportGrants: FullReportGrants;
 }
 
 export function useUsage() {

@@ -14,6 +14,7 @@ import {
   isPaidPlan,
   nextPlanUp,
   countUsersByPlan,
+  ANON_SCANS_PER_DAY_PER_IP,
 } from '@shared/plans';
 
 describe('plan structure after pivot', () => {
@@ -34,11 +35,10 @@ describe('plan structure after pivot', () => {
     expect(PLANS.agency50.label).toBe('Agency');
   });
 
-  it('free: 1 domain, 30 scans/day guardrail, 3 grants, 30-day history, 100 API calls', () => {
+  it('free: 1 domain, 30 scans/day guardrail, 30-day history, 100 API calls', () => {
     const l = getPlanLimits('free');
     expect(l.monitoredDomains).toBe(1);
     expect(l.scansPerDayPerUser).toBe(30);
-    expect(l.fullReportGrantsPerMonth).toBe(3);
     expect(l.historyDays).toBe(30);
     expect(l.apiCallsPerMonth).toBe(100);
     expect(l.siteAnalysisPageCap).toBe(10);
@@ -53,7 +53,6 @@ describe('plan structure after pivot', () => {
     expect(l.scansPerDayPerUser).toBeNull();
     expect(l.historyDays).toBeNull();
     expect(l.siteAnalysisPageCap).toBe(1000);
-    expect(l.fullReportGrantsPerMonth).toBe(0);
   });
 
   it('agency: 20 domains, 1 seat, 100 scheduled scans, 10000 API', () => {
@@ -171,12 +170,16 @@ describe('history retention', () => {
   });
 });
 
-describe('full report grants', () => {
-  it('free grants 3 first-full-report unlocks/month; paid plans hold the entitlement outright', () => {
-    expect(getPlanLimits('free').fullReportGrantsPerMonth).toBe(3);
-    expect(getPlanLimits('pro').fullReportGrantsPerMonth).toBe(0);
-    expect(getPlanLimits('agency').fullReportGrantsPerMonth).toBe(0);
-    expect(getPlanLimits('internal').fullReportGrantsPerMonth).toBe(0);
+describe('anonymous limit and fix checklist grants', () => {
+  it('anonymous visitors get 3 scans a day per IP', () => {
+    expect(ANON_SCANS_PER_DAY_PER_IP).toBe(3);
+  });
+
+  it('no plan carries a monthly fix checklist grant count', () => {
+    for (const name of PLAN_NAMES) {
+      expect(PLANS[name]).not.toHaveProperty('fullReportGrantsPerMonth');
+      expect(getPlanLimits(name)).not.toHaveProperty('fullReportGrantsPerMonth');
+    }
   });
 });
 

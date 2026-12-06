@@ -1,0 +1,61 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
+import { Router } from 'wouter';
+
+const trackEvent = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics', () => ({ trackEvent }));
+// renderToString never runs effects. Run them inline so the open event is seen.
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react')>();
+  return { ...actual, useEffect: (fn: () => void) => void fn() };
+});
+// Radix portals render nothing on the server; flatten the dialog so the
+// body text shows up in the markup.
+vi.mock('@/components/ui/dialog', () => {
+  const Pass = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
+  return {
+    Dialog: ({ open, children }: { open: boolean; children?: ReactNode }) =>
+      open ? <div>{children}</div> : null,
+    DialogContent: Pass,
+    DialogHeader: Pass,
+    DialogTitle: Pass,
+    DialogDescription: Pass,
+  };
+});
+
+import { SignupPromptDialog } from './signup-prompt-dialog';
+
+function render(open: boolean, reason?: 'anon_daily_cap' | 'header_signup'): string {
+  return renderToString(
+    <Router ssrPath="/">
+      <SignupPromptDialog open={open} onOpenChange={() => {}} reason={reason} />
+    </Router>,
+  ).replace(/<!-- -->/g, '');
+}
+
+describe('SignupPromptDialog', () => {
+  beforeEach(() => trackEvent.mockClear());
+
+  it('says what an account adds: the fix checklist and 30 scans a day', () => {
+    const html = render(true);
+    expect(html).toContain('3</span> scans a day');
+    expect(html).toContain('fix checklist on every scan');
+    expect(html).toContain('30 scans a day');
+  });
+
+  it('sends signup_gate_shown with the reason when it opens', () => {
+    render(true);
+    expect(trackEvent).toHaveBeenCalledWith('signup_gate_shown', { reason: 'anon_daily_cap' });
+  });
+
+  it('sends the reason the caller gives', () => {
+    render(true, 'header_signup');
+    expect(trackEvent).toHaveBeenCalledWith('signup_gate_shown', { reason: 'header_signup' });
+  });
+
+  it('sends nothing while it is closed', () => {
+    render(false);
+    expect(trackEvent).not.toHaveBeenCalled();
+  });
+});

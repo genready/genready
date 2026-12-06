@@ -6,21 +6,32 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { useEffect } from 'react';
 import { Link } from 'wouter';
 import { Sparkles } from 'lucide-react';
 import { PLANS, ANON_SCANS_PER_DAY_PER_IP } from '@shared/plans';
+import { trackEvent } from '@/lib/analytics';
 
 interface SignupPromptDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Why the dialog opened. Sent with the signup_gate_shown event. */
+  reason?: SignupGateReason;
 }
 
-export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogProps) {
-  // Free accounts get unlimited scans (subject to a generous daily fair-use
-  // cap), so we advertise the daily allowance the signup unlocks - framed
-  // against the anonymous daily cap that just got hit, for a concrete
-  // before/after incentive.
+export type SignupGateReason = 'anon_daily_cap' | 'header_signup';
+
+export function SignupPromptDialog({
+  open,
+  onOpenChange,
+  reason = 'anon_daily_cap',
+}: SignupPromptDialogProps) {
+  // An account adds the fix checklist on every scan and a higher daily scan
+  // allowance than the anonymous cap, for a concrete before/after incentive.
   const moreScans = PLANS.free.scansPerDayPerUser ?? 30;
+  useEffect(() => {
+    if (open) trackEvent('signup_gate_shown', { reason });
+  }, [open, reason]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -28,11 +39,13 @@ export function SignupPromptDialog({ open, onOpenChange }: SignupPromptDialogPro
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50">
             <Sparkles className="h-6 w-6 text-blue-600" />
           </div>
-          <DialogTitle className="text-xl">Get {moreScans} more free scans</DialogTitle>
+          <DialogTitle className="text-xl">Create a free account</DialogTitle>
           <DialogDescription className="text-base mt-2">
-            Anonymous scans are capped at {ANON_SCANS_PER_DAY_PER_IP} a day. Create a free account
-            to unlock <span className="font-semibold text-slate-900">{moreScans} scans a day</span>{' '}
-            instead. Need more?{' '}
+            Without an account you get{' '}
+            <span className="font-semibold text-slate-900">{ANON_SCANS_PER_DAY_PER_IP}</span> scans
+            a day. A free account adds the fix checklist on every scan and{' '}
+            <span className="font-semibold text-slate-900">{moreScans} scans a day</span>. Need
+            more?{' '}
             <Link href="/pricing" className="text-blue-600 hover:underline">
               See plans
             </Link>

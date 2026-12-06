@@ -93,17 +93,17 @@ entitlement logic (`server/utils/apiResponseGating.ts`), returning a top-level
 `locked` array on report responses — see `API-MCP-SPEC.md` for the response shape.
 Locked data never reaches the client on any surface.
 
-### First full report (conversion hook)
+### Fix checklist (conversion hook)
 
-- Anonymous scan → scores only, plus a signup CTA on the locked sections.
-- On signup, a user gets **one fully unlocked report per domain**, capped at
-  **3 domain grants per account per month** (`fullReportGrantsPerMonth` on the
-  free plan; 0 on paid plans, which hold the entitlement outright).
-- Grants are tracked per (user, registrable domain) in `report_unlocks`
-  (`server/services/unlockService.ts`). Re-scanning the same domain after the
-  grant reverts to scores-only with locked sections.
-- This is web-only. API/MCP keys are gated purely by plan — no unlock grants over
-  the API (see `API-MCP-SPEC.md` §4).
+- Anonymous scan: scores only, plus a signup CTA on the locked fix checklist.
+  Anonymous visitors get 3 scans a day per IP.
+- Every signed-in account, Free included, gets the fix checklist on every scan
+  of the web report. There is no monthly grant count and no per-domain unlock.
+- The fix files and PDF export stay paid.
+- This is web-only. API/MCP keys are gated purely by plan
+  (`server/utils/apiResponseGating.ts`, see `API-MCP-SPEC.md` §4).
+- The table `full_report_unlocks` stays in the schema. The code no longer reads
+  or writes it.
 
 ## Guardrails (not pricing tiers)
 
@@ -112,7 +112,7 @@ from real usage rather than sold as plan features:
 
 | Guardrail                        | Value              | Source                                           |
 | -------------------------------- | ------------------ | ------------------------------------------------ |
-| Anonymous scans/day/IP           | 5                  | `ANON_SCANS_PER_DAY_PER_IP` in `shared/plans.ts` |
+| Anonymous scans/day/IP           | 3                  | `ANON_SCANS_PER_DAY_PER_IP` in `shared/plans.ts` |
 | Signed-in free scans/day/user    | 30                 | `PLANS.free.scansPerDayPerUser`                  |
 | Paid plans (pro/agency/internal) | No daily guardrail | `scansPerDayPerUser: null`                       |
 
