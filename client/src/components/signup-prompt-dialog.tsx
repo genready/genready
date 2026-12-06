@@ -41,11 +41,11 @@ export function SignupPromptDialog({
           </div>
           <DialogTitle className="text-xl">Create a free account</DialogTitle>
           <DialogDescription className="text-base mt-2">
-            Without an account you get{' '}
+            A free account gives you the fix checklist on every scan and{' '}
+            <span className="font-semibold text-slate-900">{moreScans}</span> scans a day. Without
+            an account, you get scores only and{' '}
             <span className="font-semibold text-slate-900">{ANON_SCANS_PER_DAY_PER_IP}</span> scans
-            a day. A free account adds the fix checklist on every scan and{' '}
-            <span className="font-semibold text-slate-900">{moreScans} scans a day</span>. Need
-            more?{' '}
+            a day. Looking for weekly site checks?{' '}
             <Link href="/pricing" className="text-blue-600 hover:underline">
               See plans
             </Link>

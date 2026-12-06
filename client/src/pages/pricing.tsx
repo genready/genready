@@ -246,7 +246,7 @@ const comparisonData: FeatureGroup[] = [
 const faqs = [
   {
     q: "What's the difference between a free scan and a full report?",
-    a: "Every scan, on any plan, gives you your complete AI-readiness score and every sub-metric behind it, for free, with no limit. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. Every signed-in account gets one on every scan.",
+    a: "Every scan gives you your complete AI-readiness score and every sub-metric behind it, for free. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. A free account gets one on every scan.",
   },
   {
     q: 'What are fix files?',
@@ -258,7 +258,7 @@ const faqs = [
   },
   {
     q: 'Is the JavaScript rendering check on the free plan?',
-    a: 'Yes, on every scan including anonymous ones. We load your page as the raw HTML a crawler receives and again in a headless browser that runs your JavaScript, then report the gap as a percentage and name the framework. Free shows you the number, and a free account adds the fix checklist.',
+    a: 'Yes, on every scan including anonymous ones. We load your page as the raw HTML a crawler receives and again in a headless browser that runs your JavaScript, then report the gap as a percentage and name the framework. Anonymous scans show you the number. A free account adds the fix checklist.',
   },
   {
     q: 'What is the Site Health Report?',
@@ -314,7 +314,7 @@ function PricingJsonLd() {
     '@type': 'Product',
     name: 'GenReady AI Readiness Analyzer',
     description:
-      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for fix recommendations and monitoring across ChatGPT, Perplexity, and Google AI Overviews.",
+      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for weekly site checks, fix files and higher API limits across ChatGPT, Perplexity, and Google AI Overviews.",
     url: 'https://genready.ai/pricing',
     brand: { '@type': 'Brand', name: 'GenReady' },
     // Polar sells each plan at the same number in both currencies, so both are
@@ -458,7 +458,7 @@ export default function Pricing() {
     trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
-      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for fix recommendations, monitoring, and higher API limits.`,
+      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for weekly site checks, fix files and higher API limits.`,
       path: '/pricing',
     });
   }, []);

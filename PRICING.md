@@ -29,20 +29,20 @@ Five plans exist in `shared/plans.ts`: `free`, `pro`, `agency`, `agency50`, and
 decisions of 2026-12-05: Pro 3 sites, Studio 20, Agency 50. Plan keys stay
 `agency` (Studio) and `agency50` (Agency); only the labels changed.
 
-|                                  | Free                                | Pro — $29/mo                 | Studio — $149/mo             | Agency — $299/mo             |
-| -------------------------------- | ----------------------------------- | ---------------------------- | ---------------------------- | ---------------------------- |
-| Scans (scores)                   | Unlimited*                          | Unlimited*                   | Unlimited*                   | Unlimited*                   |
-| Recommendations & fixes          | First full report per domain (3/mo) | ✓                            | ✓                            | ✓                            |
-| Monitored domains                | 1                                   | 3                            | 20                           | 50                           |
-| Seats                            | 1                                   | 1                            | 1 (team accounts not built)  | 1 (team accounts not built)  |
-| Site analysis                    | —                                   | Weekly per domain            | Weekly per domain            | Weekly per domain            |
-| Scheduled scan slots             | 0                                   | 15                           | 100                          | 250                          |
-| Trends, alerts, fix verification | —                                   | ✓                            | ✓                            | ✓                            |
-| PDF export                       | — (403)                             | ✓                            | ✓ (white-label)              | ✓ (white-label)              |
-| API/MCP single-page scans/month  | 100 (score-only)                    | 2,000 (full)                 | 10,000 (full)                | 25,000 (full)                |
-| Site analysis page cap           | 10                                  | 1,000                        | 5,000                        | 5,000                        |
-| Report history                   | 30 days                             | Unlimited (while subscribed) | Unlimited (while subscribed) | Unlimited (while subscribed) |
-| Support                          | Community                           | Priority email               | Priority email               | Priority email               |
+|                                  | Free                  | Pro — $29/mo                 | Studio — $149/mo             | Agency — $299/mo             |
+| -------------------------------- | --------------------- | ---------------------------- | ---------------------------- | ---------------------------- |
+| Scans (scores)                   | Unlimited*            | Unlimited*                   | Unlimited*                   | Unlimited*                   |
+| Fix checklist (web report)       | Every scan, signed in | ✓                            | ✓                            | ✓                            |
+| Monitored domains                | 1                     | 3                            | 20                           | 50                           |
+| Seats                            | 1                     | 1                            | 1 (team accounts not built)  | 1 (team accounts not built)  |
+| Site analysis                    | —                     | Weekly per domain            | Weekly per domain            | Weekly per domain            |
+| Scheduled scan slots             | 0                     | 15                           | 100                          | 250                          |
+| Trends, alerts, fix verification | —                     | ✓                            | ✓                            | ✓                            |
+| PDF export                       | — (403)               | ✓                            | ✓ (white-label)              | ✓ (white-label)              |
+| API/MCP single-page scans/month  | 100 (score-only)      | 2,000 (full)                 | 10,000 (full)                | 25,000 (full)                |
+| Site analysis page cap           | 10                    | 1,000                        | 5,000                        | 5,000                        |
+| Report history                   | 30 days               | Unlimited (while subscribed) | Unlimited (while subscribed) | Unlimited (while subscribed) |
+| Support                          | Community             | Priority email               | Priority email               | Priority email               |
 
 A site analysis uses the site's weekly run, from the dashboard or from an
 agent (API or MCP). It uses no API credits.

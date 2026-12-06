@@ -7,7 +7,7 @@ import { ANON_CHECKLIST_TEASER, DEFAULT_CHECKLIST_TEASER } from './fix-checklist
 describe('fix checklist teasers', () => {
   it('tells an anonymous visitor that a free account gives the checklist on every scan', () => {
     expect(ANON_CHECKLIST_TEASER).toBe(
-      'Create a free account to get the fix checklist for every scan.',
+      'Create a free account to get the fix checklist on every scan.',
     );
   });
 

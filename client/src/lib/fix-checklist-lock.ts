@@ -6,4 +6,4 @@ export const DEFAULT_CHECKLIST_TEASER =
  * users get the checklist on every scan, so they never see a locked one.
  */
 export const ANON_CHECKLIST_TEASER =
-  'Create a free account to get the fix checklist for every scan.';
+  'Create a free account to get the fix checklist on every scan.';

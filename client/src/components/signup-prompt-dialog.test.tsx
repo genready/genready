@@ -41,7 +41,10 @@ describe('SignupPromptDialog', () => {
     const html = render(true);
     expect(html).toContain('3</span> scans a day');
     expect(html).toContain('fix checklist on every scan');
-    expect(html).toContain('30 scans a day');
+    expect(html).toContain('30</span> scans a day');
+    expect(html).toContain('scores only');
+    expect(html).toContain('Looking for weekly site checks?');
+    expect(html).toContain('See plans');
   });
 
   it('sends signup_gate_shown with the reason when it opens', () => {

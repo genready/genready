@@ -803,9 +803,9 @@ export default function Report() {
                                 Want to keep going?
                               </h3>
                               <p className="text-sm text-slate-500">
-                                {getScanCounterState(usage).label}. A free account adds the fix
-                                checklist on every scan and {PLANS.free.scansPerDayPerUser} scans a
-                                day.
+                                {getScanCounterState(usage).label}. Create a free account for the
+                                fix checklist on every scan and {PLANS.free.scansPerDayPerUser}{' '}
+                                scans a day.
                               </p>
                             </div>
                             <Button

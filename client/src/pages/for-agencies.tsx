@@ -284,7 +284,7 @@ export default function ForAgencies() {
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
                   <li>{PRO.monitoredDomains} sites, each checked every week</li>
-                  <li>Full recommendations and fix checklists</li>
+                  <li>Ready-to-commit fix files</li>
                   <li>PDF export with score history</li>
                   <li>Works with your AI agent (MCP and API)</li>
                 </ul>
