@@ -9,7 +9,9 @@ import { measureVisibleText } from './visibleTextGap';
 // quadratic (security audit run-3): '<' with no '>', unclosed '<script', and
 // '<h1' or '<title' with no closing tag. 200k repeats took seconds to minutes
 // on the single shared event loop. Linear code finishes in a few ms.
-const BUDGET_MS = 500;
+// The budget leaves room for a slow CI runner with coverage on: one case took
+// 670 ms there (run 47586349015). The quadratic case it guards takes seconds.
+const BUDGET_MS = 1500;
 const N = 200_000;
 const hostile = [
   '<'.repeat(N),
