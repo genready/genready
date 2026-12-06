@@ -78,6 +78,8 @@ describe('Privacy policy: marketing email', () => {
     expect(html).toContain('id="marketing-email"');
     expect(section).toContain('Art. 6(1)(a)');
     expect(section).toContain('account page');
+    expect(section).toMatch(/we remove\s+the\s+record/);
+    expect(section).not.toMatch(/delete\s+the\s+record/);
     expect(section).toContain('We send no marketing email without your consent.');
   });
 

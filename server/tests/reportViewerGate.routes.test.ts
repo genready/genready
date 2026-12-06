@@ -111,17 +111,17 @@ describe('GET /api/report/:jobId viewer gate', () => {
 });
 
 describe('GET /api/usage', () => {
-  it('has no fullReportGrants key for a Free user', async () => {
+  it('returns the zero fullReportGrants compat value for a Free user', async () => {
     viewer.user = { id: 'user-1', role: 'user', plan: 'free' };
     const res = await request(await app()).get('/api/usage');
     expect(res.status).toBe(200);
     expect(res.body.scansToday).toBe(4);
-    expect(res.body).not.toHaveProperty('fullReportGrants');
+    expect(res.body.fullReportGrants).toEqual({ usedThisMonth: 0, cap: 0 });
   });
 
-  it('has no fullReportGrants key for an anonymous viewer', async () => {
+  it('returns the zero fullReportGrants compat value for an anonymous viewer', async () => {
     const res = await request(await app()).get('/api/usage');
     expect(res.status).toBe(200);
-    expect(res.body).not.toHaveProperty('fullReportGrants');
+    expect(res.body.fullReportGrants).toEqual({ usedThisMonth: 0, cap: 0 });
   });
 });

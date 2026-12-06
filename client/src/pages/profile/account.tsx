@@ -58,7 +58,7 @@ function MarketingConsentSwitch({ consent }: { consent: boolean }) {
         title: result.consent ? 'Subscribed' : 'Unsubscribed',
         description: result.consent
           ? 'You will get product news and offers by email.'
-          : 'We deleted your marketing consent record. You will get no marketing email.',
+          : 'We removed your marketing consent record. You will get no marketing email.',
       });
     },
     onError: () => {

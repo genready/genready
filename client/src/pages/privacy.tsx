@@ -229,7 +229,7 @@ export default function Privacy() {
             </p>
             <p>
               The legal basis is your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time.
-              Turn off the "Product news and offers" switch on the account page and we delete the
+              Turn off the "Product news and offers" switch on the account page and we remove the
               record.
             </p>
             <p>

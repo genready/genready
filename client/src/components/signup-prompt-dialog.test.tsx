@@ -64,6 +64,22 @@ describe('SignupPromptDialog', () => {
     expect(html).not.toContain('checked=""');
   });
 
+  it('puts the consent box right above the Google button, before the email link', () => {
+    const html = render(true);
+    const box = html.indexOf('Email me product news and offers from GenReady.');
+    const google = html.indexOf('Sign up with Google');
+    const email = html.indexOf('register with email');
+    expect(box).toBeGreaterThan(-1);
+    expect(box).toBeLessThan(google);
+    expect(google).toBeLessThan(email);
+  });
+
+  it('sends the email link to the register page, which has its own consent box', () => {
+    const html = render(true);
+    expect(html).toMatch(/href="\/auth\/register"[^>]*>register with email/);
+    expect(html).not.toContain('href="/auth/login"');
+  });
+
   it('sends nothing while it is closed', () => {
     render(false);
     expect(trackEvent).not.toHaveBeenCalled();

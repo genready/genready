@@ -204,9 +204,19 @@ describe('Google sign-in that links an existing account by email', () => {
 
   it('removes the password that was set before the link', async () => {
     await callback();
+    expect(h.storage.updateUser).toHaveBeenCalledWith(
+      'u-wp',
+      expect.objectContaining({ googleId: 'g-123', password: null }),
+    );
+  });
+
+  it('clears the marketing consent the account maker may have recorded', async () => {
+    await callback();
     expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', {
       googleId: 'g-123',
       password: null,
+      marketingConsentAt: null,
+      marketingConsentText: null,
     });
   });
 
@@ -244,6 +254,8 @@ describe('Google sign-in, unchanged paths', () => {
     expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', {
       googleId: 'g-123',
       password: null,
+      marketingConsentAt: null,
+      marketingConsentText: null,
     });
     expect(authCookie(res)).toBe(true);
   });
@@ -277,6 +289,8 @@ describe('Google sign-in, unchanged paths', () => {
     expect(h.storage.updateUser).toHaveBeenCalledWith('u-wp', {
       googleId: 'g-123',
       password: null,
+      marketingConsentAt: null,
+      marketingConsentText: null,
     });
     expect(authCookie(res)).toBe(true);
   });
@@ -486,7 +500,9 @@ describe('Google sign-in and marketing consent', () => {
     const res = await callbackWith('g-marketing=1');
     expect(authCookie(res)).toBe(true);
     for (const [, patch] of h.storage.updateUser.mock.calls) {
-      expect(patch).not.toHaveProperty('marketingConsentAt');
+      // The takeover clears consent; the cookie never sets it.
+      expect(patch.marketingConsentAt ?? null).toBeNull();
+      expect(patch.marketingConsentText ?? null).toBeNull();
     }
     expect(marketingCookie(res)).toMatch(/^g-marketing=;/);
   });
