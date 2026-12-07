@@ -121,7 +121,7 @@ export default function AuthPage() {
     password: '',
   });
 
-  // One box above both sign-up options. Unchecked by default.
+  // One box, above Create Account; Google sign-up reads it too. Unchecked by default.
   const [marketingConsent, setMarketingConsent] = useState(false);
 
   const [registerErrors, setRegisterErrors] = useState<FieldErrors>({});
@@ -471,13 +471,6 @@ export default function AuthPage() {
                   />
                 )}
 
-                <MarketingConsentCheckbox
-                  id="register-marketing-consent"
-                  checked={marketingConsent}
-                  onCheckedChange={setMarketingConsent}
-                  disabled={registerMutation.isPending}
-                />
-
                 <Button
                   className="w-full h-12 text-base"
                   onClick={() => {
@@ -612,6 +605,15 @@ export default function AuthPage() {
                       />
                     </div>
                   )}
+
+                  {/* Right above the button, where an email sign-up sees it. Google
+                      sign-up above reads the same choice. */}
+                  <MarketingConsentCheckbox
+                    id="register-marketing-consent"
+                    checked={marketingConsent}
+                    onCheckedChange={setMarketingConsent}
+                    disabled={registerMutation.isPending}
+                  />
 
                   <Button
                     type="submit"
