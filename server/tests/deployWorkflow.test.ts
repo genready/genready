@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 
@@ -40,5 +40,41 @@ describe('deploy workflow concurrency', () => {
 
   it('puts every deploy in one group, so deploys queue one after another', () => {
     expect(workflow.concurrency.group).toMatch(/\|\|\s*'deploy'\s*}}$/);
+  });
+});
+
+// 2026-12-06: `shared/schemas/articles.test.ts` sat inside the Drizzle schema
+// glob. `drizzle-kit push` loaded it, threw "Vitest cannot be imported in a
+// CommonJS module", and still exited 0. From 2026-12-05 no deploy applied the
+// schema: migrations 0026 and 0027 never reached production, and the restart
+// into code that read `users.marketing_consent_at` broke every user lookup.
+describe('deploy schema push', () => {
+  const schemaDir = path.resolve(process.cwd(), 'shared/schemas');
+  const deployScript = (
+    parse(readFileSync(path.resolve(process.cwd(), '.github/workflows/deploy.yml'), 'utf8')) as {
+      jobs: { deploy: { steps: { name?: string; with?: { script?: string } }[] } };
+    }
+  ).jobs.deploy.steps.find((s) => s.name === 'Deploy to server')?.with?.script;
+
+  it('the Drizzle schema glob is shared/schemas/*.ts', () => {
+    const config = readFileSync(path.resolve(process.cwd(), 'drizzle.config.ts'), 'utf8');
+    expect(config).toContain("schema: './shared/schemas/*.ts'");
+  });
+
+  it('no test file sits in the schema folder, so drizzle-kit never loads vitest', () => {
+    const tests = readdirSync(schemaDir).filter((f) => /\.(test|spec)\.ts$/.test(f));
+    expect(tests).toEqual([]);
+  });
+
+  it('stops the deploy before the restart when the schema push prints an error', () => {
+    expect(deployScript).toBeDefined();
+    const script = deployScript as string;
+    const push = script.indexOf('npx drizzle-kit push');
+    const guard = script.indexOf('grep -q "^Error" /tmp/drizzle-push.log');
+    const restart = script.indexOf('pm2 startOrRestart');
+    expect(push).toBeGreaterThan(-1);
+    expect(guard).toBeGreaterThan(push);
+    expect(restart).toBeGreaterThan(guard);
+    expect(script.slice(guard, restart)).toContain('exit 1');
   });
 });
