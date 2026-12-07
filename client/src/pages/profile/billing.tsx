@@ -7,8 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
-import { CreditCard, ExternalLink, Loader2 } from 'lucide-react';
-import { PLANS, type PlanName } from '@shared/plans';
+import { ArrowUpRight, CreditCard, ExternalLink, Loader2 } from 'lucide-react';
+import { PLANS, nextPlanUp, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
 
 export default function ProfileBilling() {
@@ -39,6 +39,9 @@ export default function ProfileBilling() {
   const planKey = (user?.plan as PlanName) || 'free';
   const planConfig = PLANS[planKey] || PLANS.free;
   const isPaid = planKey !== 'free';
+  // A plan change happens in the Polar portal. Free accounts buy on /pricing.
+  const upgradeKey = isPaid ? nextPlanUp(planKey) : null;
+  const upgrade = upgradeKey ? PLANS[upgradeKey] : null;
 
   return (
     <Card>
@@ -61,6 +64,27 @@ export default function ProfileBilling() {
             {isPaid && planConfig.monthlyPrice != null ? `$${planConfig.monthlyPrice}/mo` : 'Free'}
           </Badge>
         </div>
+
+        {upgrade && (
+          <div className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-medium text-slate-900">Need more sites?</p>
+              <p className="text-sm text-slate-500">
+                {upgrade.label} gives you {upgrade.monitoredDomains} client sites for $
+                {upgrade.monthlyPrice}/mo. In the billing portal, choose Change plan.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              onClick={openPortal}
+              disabled={portalLoading}
+              data-testid="button-upgrade-plan"
+            >
+              <ArrowUpRight className="mr-2 h-4 w-4" />
+              Upgrade to {upgrade.label}
+            </Button>
+          </div>
+        )}
 
         <div className="flex gap-3">
           {isPaid ? (
