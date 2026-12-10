@@ -88,6 +88,21 @@ describe('apiRequest CSRF stale-token retry', () => {
   });
 });
 
+// connected-apps.tsx called apiRequest('DELETE', url): the arguments were
+// swapped and `method: string` let it compile, so Disconnect sent a request
+// to the path "DELETE" and never revoked anything. The method is now a list
+// of HTTP verbs, so a swapped call fails `npm run check:tests`.
+describe('apiRequest argument order', () => {
+  it('rejects a swapped (method, url) call at compile time', async () => {
+    const { apiRequest } = await import('./queryClient');
+    const typeOnly = () => {
+      // @ts-expect-error the method goes second: apiRequest(url, method)
+      void apiRequest('DELETE', '/api/oauth/connections/x');
+    };
+    expect(typeof typeOnly).toBe('function');
+  });
+});
+
 describe('createQueryClient', () => {
   it('returns a fresh instance every call', () => {
     expect(createQueryClient()).not.toBe(createQueryClient());
