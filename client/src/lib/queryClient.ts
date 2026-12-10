@@ -155,9 +155,12 @@ export async function fetchWithCsrf(url: string, init: RequestInit = {}): Promis
   });
 }
 
+/** A verb, not a string: a swapped apiRequest('DELETE', url) must not compile. */
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
 export async function apiRequest(
   url: string,
-  method: string,
+  method: HttpMethod,
   data?: unknown | undefined,
 ): Promise<Response> {
   const body = data ? JSON.stringify(data) : undefined;

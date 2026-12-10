@@ -121,7 +121,7 @@ export default function ConnectedApps() {
 
   const revoke = useMutation({
     mutationFn: async (grantId: string) => {
-      await apiRequest('DELETE', `/api/oauth/connections/${grantId}`);
+      await apiRequest(`/api/oauth/connections/${grantId}`, 'DELETE');
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/oauth/connections'] });
