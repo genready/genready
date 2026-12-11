@@ -249,10 +249,15 @@ const sameTime = (a: Date | null, b: Date | null) =>
 
 /**
  * Write the fetched days and the link timestamps in one transaction. The
- * link row is locked first and must still be on the property (and history
- * marker) the context was read with. A refresh, callback or disconnect can
- * move the link while Google answers, and writing the old property_id then
- * would undo that move. Returns false when the link changed: nothing is written.
+ * link must still be on the property (and history marker) the context was
+ * read with. A refresh, callback or disconnect can move the link while
+ * Google answers, and writing the old property_id then would undo that move.
+ * Returns false when the link changed or its property is gone: nothing is written.
+ *
+ * Lock order: the property row first (FOR KEY SHARE, the lock the daily
+ * rows' foreign key check takes anyway), then the link row (FOR UPDATE). A
+ * property delete locks the property first and then cascades to the link,
+ * so both sides take the locks in the same order and cannot deadlock.
  */
 async function writeDays(
   link: LinkContext,
@@ -261,6 +266,13 @@ async function writeDays(
   now: Date,
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
+    const [property] = await tx
+      .select({ id: searchConsoleProperties.id })
+      .from(searchConsoleProperties)
+      .where(eq(searchConsoleProperties.id, link.propertyId))
+      .for('key share')
+      .limit(1);
+    if (!property) return false;
     const [locked] = await tx
       .select({ historyLoadedAt: searchConsoleDomainLinks.historyLoadedAt })
       .from(searchConsoleDomainLinks)

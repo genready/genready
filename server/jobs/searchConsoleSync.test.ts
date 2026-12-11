@@ -36,6 +36,7 @@ vi.mock('../services/searchConsole/connections', () => ({
   refreshProperties: h.refreshProperties,
 }));
 
+import { eq } from 'drizzle-orm';
 import { fakeDb } from '../tests/helpers/fakeDrizzle';
 import { users } from '@shared/schemas/auth';
 import { domains } from '@shared/schemas/domains';
@@ -349,6 +350,27 @@ describe('syncDomainLink: errors', () => {
     expect(l.lastError).toBeNull();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(s.linkId));
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining(s.host));
+    warn.mockRestore();
+  });
+
+  it('writes nothing when the property was deleted during the fetches', async () => {
+    const loadedAt = new Date('2026-12-01T04:00:00Z');
+    const syncedAt = new Date('2026-12-09T04:00:00Z');
+    const s = seed({ historyLoadedAt: loadedAt, lastSyncedAt: syncedAt });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.queryAnalytics.mockImplementation(async () => {
+      // A refresh deletes the property while Google answers (no cascade in this fake).
+      await fakeDb.db.delete(properties).where(eq(properties.id, s.prop.id as string));
+      return [{ keys: ['2026-12-06'], clicks: 3, impressions: 30 }];
+    });
+
+    await syncDomainLink(s.linkId, NOW);
+
+    expect(dailyRows(s.domainId)).toEqual([]);
+    const l = linkRow(s.linkId);
+    expect(l.historyLoadedAt).toEqual(loadedAt);
+    expect(l.lastSyncedAt).toEqual(syncedAt);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(s.linkId));
     warn.mockRestore();
   });
 
