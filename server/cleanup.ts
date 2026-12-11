@@ -147,16 +147,23 @@ export async function runCleanup(): Promise<void> {
     await purgeOldAnalyticsEvents();
     // Their own try: a missing Search Console table (or any failure there)
     // must not stop the rest of the hourly cleanup. The plan pass runs first,
-    // so the purge sees fresh marks.
+    // so the purge sees fresh marks. If the plan pass fails, a stale mark may
+    // belong to an owner who is paid again, so that run skips the purge.
+    let planPassOk = true;
     try {
       await markLostSearchConsoleHistory();
     } catch (err) {
+      planPassOk = false;
       console.warn('[cleanup] Search Console history mark failed:', (err as Error)?.name);
     }
-    try {
-      await purgeLostSearchConsoleHistory();
-    } catch (err) {
-      console.warn('[cleanup] Search Console history purge failed:', (err as Error)?.name);
+    if (planPassOk) {
+      try {
+        await purgeLostSearchConsoleHistory();
+      } catch (err) {
+        console.warn('[cleanup] Search Console history purge failed:', (err as Error)?.name);
+      }
+    } else {
+      console.warn('[cleanup] Search Console history purge skipped: the plan pass failed');
     }
 
     // Purge expired rate-limit windows (rows are worthless after reset_at)
