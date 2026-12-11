@@ -190,9 +190,28 @@ describe('getDailySeries', () => {
     expect(series.map((r) => r.webClicks)).toEqual([5, 6]);
   });
 
-  it('is empty when nothing is stored', async () => {
-    seedAll();
+  it('is empty when nothing is stored and no full load ran', async () => {
+    seedAll({ historyLoadedAt: null });
     expect(await getDailySeries(domainId, '16m', NOW)).toEqual([]);
+  });
+
+  it('gives every covered day as 0 after a full load that stored nothing (no traffic)', async () => {
+    seedAll();
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(series).toHaveLength(28);
+    expect(series[0]).toEqual({ date: '2026-11-10', aiClicks: 0, aiImpressions: 0, webClicks: 0 });
+    expect(series.every((r) => r.aiClicks === 0 && r.webClicks === 0)).toBe(true);
+    // The fix dialog says 0 for the same days.
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-24T08:00:00Z'),
+    });
+    const impact = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(impact.after).toEqual({
+      ai: { clicks: 0, impressions: 0 },
+      web: { clicks: 0, impressions: 0 },
+    });
   });
 
   it('starts at the range start when older rows exist, ends at the range end', async () => {
@@ -865,7 +884,7 @@ describe('getDailyHistory', () => {
   });
 
   it('has no markers when nothing is stored', async () => {
-    seedAll();
+    seedAll({ historyLoadedAt: null });
     seedFinding();
     expect(await getDailyHistory(domainId, '28d', NOW)).toEqual({ series: [], markers: [] });
   });

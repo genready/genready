@@ -190,7 +190,9 @@ const inSpan = (span: DaySpan | null, date: string): boolean =>
  * One row per covered day of the range (see `coverage`). Days outside both
  * spans are left out, so the chart never draws a zero for data that was
  * never stored. A day outside the AI span has null AI numbers (unknown,
- * drawn as a gap). Inside it a day with no row is 0. Nothing stored: no rows.
+ * drawn as a gap). Inside it a day with no row is 0. After a full load
+ * without any row (no traffic) every covered day is 0, as in the fix dialog.
+ * Nothing stored and no full load: no rows.
  */
 export async function getDailySeries(
   domainId: string,
@@ -199,7 +201,6 @@ export async function getDailySeries(
 ): Promise<SeriesRow[]> {
   const bounds = seriesRange(range, now);
   const [rows, state] = await Promise.all([loadDaily(domainId), loadHistoryState(domainId)]);
-  if (rows.length === 0) return [];
 
   const webSpan = coverage(rows, 'overall', state);
   const aiSpan = coverage(rows, 'generativeAi', state);

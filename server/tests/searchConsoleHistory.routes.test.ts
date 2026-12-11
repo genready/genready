@@ -260,7 +260,10 @@ describe('GET /api/domains/:id/search-console/daily', () => {
   it('defaults the range to 28d', async () => {
     const res = await getDaily(seedLinked());
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ status: 'ok', series: [], markers: [] });
+    expect(res.body.data.status).toBe('ok');
+    // A loaded history without rows: 28 covered days, each 0.
+    expect(res.body.data.series).toHaveLength(28);
+    expect(res.body.data.markers).toEqual([]);
   });
 
   it('answers status error, never 500, when the database fails', async () => {
