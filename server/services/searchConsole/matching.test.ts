@@ -321,3 +321,13 @@ describe('pageUrlFilter', () => {
     expect(pageUrlFilter('not a url.')).toBe('^not a url\\.$');
   });
 });
+
+describe('chooseLinks tie-break between accounts', () => {
+  it('picks the same property whatever the row order, on the lower property id', () => {
+    const domains = [{ id: 'd1', hostname: 'example.com' }];
+    const a = { id: 'p-aaa', siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' };
+    const b = { id: 'p-bbb', siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' };
+    expect(chooseLinks(domains, [a, b])[0].propertyId).toBe('p-aaa');
+    expect(chooseLinks(domains, [b, a])[0].propertyId).toBe('p-aaa');
+  });
+});

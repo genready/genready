@@ -1,9 +1,10 @@
-import { and, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { decryptSecret, encryptSecret } from '../../lib/crypto';
 import { domains } from '@shared/schemas/domains';
 import {
   searchConsoleConnections,
+  searchConsoleDaily,
   searchConsoleDomainLinks,
   searchConsoleProperties,
 } from '@shared/schemas/searchConsole';
@@ -138,6 +139,28 @@ async function syncConnectionProperties(userId: string, connectionId: string): P
   const now = new Date();
   // One row per siteUrl. An account holds few properties, so one upsert each.
   const unique = [...new Map(sites.map((s) => [s.siteUrl, s])).values()];
+  if (unique.length === 0) {
+    // An empty answer for an account that had properties is more likely a
+    // Google glitch than a real change. Deleting would cascade to the links
+    // and the stored history, which cannot be loaded back for free. Keep them.
+    const [stored] = await db
+      .select({ id: searchConsoleProperties.id })
+      .from(searchConsoleProperties)
+      .where(eq(searchConsoleProperties.connectionId, connectionId))
+      .limit(1);
+    if (stored) {
+      console.warn(`[search-console] Google listed no property for ${connectionId}, kept stored`);
+      await db
+        .update(searchConsoleConnections)
+        .set({
+          lastError:
+            'Google listed no Search Console property for this account. GenReady kept the stored ones and tries again later.',
+          updatedAt: now,
+        })
+        .where(eq(searchConsoleConnections.id, connectionId));
+      return;
+    }
+  }
   for (const site of unique) {
     await db
       .insert(searchConsoleProperties)
@@ -153,17 +176,17 @@ async function syncConnectionProperties(userId: string, connectionId: string): P
         set: { permissionLevel: site.permissionLevel, updatedAt: now },
       });
   }
-  await db.delete(searchConsoleProperties).where(
-    unique.length > 0
-      ? and(
-          eq(searchConsoleProperties.connectionId, connectionId),
-          notInArray(
-            searchConsoleProperties.siteUrl,
-            unique.map((s) => s.siteUrl),
-          ),
-        )
-      : eq(searchConsoleProperties.connectionId, connectionId),
-  );
+  if (unique.length > 0) {
+    await db.delete(searchConsoleProperties).where(
+      and(
+        eq(searchConsoleProperties.connectionId, connectionId),
+        notInArray(
+          searchConsoleProperties.siteUrl,
+          unique.map((s) => s.siteUrl),
+        ),
+      ),
+    );
+  }
   await db
     .update(searchConsoleConnections)
     .set({ lastError: null, updatedAt: now })
@@ -175,25 +198,29 @@ async function activeProperties(
   userId: string,
   exceptConnectionId?: string,
 ): Promise<{ id: string; siteUrl: string; permissionLevel: string }[]> {
-  return db
-    .select({
-      id: searchConsoleProperties.id,
-      siteUrl: searchConsoleProperties.siteUrl,
-      permissionLevel: searchConsoleProperties.permissionLevel,
-    })
-    .from(searchConsoleProperties)
-    .innerJoin(
-      searchConsoleConnections,
-      eq(searchConsoleProperties.connectionId, searchConsoleConnections.id),
-    )
-    .where(
-      and(
-        eq(searchConsoleProperties.userId, userId),
-        eq(searchConsoleConnections.userId, userId),
-        eq(searchConsoleConnections.status, 'active'),
-        exceptConnectionId ? ne(searchConsoleConnections.id, exceptConnectionId) : undefined,
-      ),
-    );
+  return (
+    db
+      .select({
+        id: searchConsoleProperties.id,
+        siteUrl: searchConsoleProperties.siteUrl,
+        permissionLevel: searchConsoleProperties.permissionLevel,
+      })
+      .from(searchConsoleProperties)
+      .innerJoin(
+        searchConsoleConnections,
+        eq(searchConsoleProperties.connectionId, searchConsoleConnections.id),
+      )
+      .where(
+        and(
+          eq(searchConsoleProperties.userId, userId),
+          eq(searchConsoleConnections.userId, userId),
+          eq(searchConsoleConnections.status, 'active'),
+          exceptConnectionId ? ne(searchConsoleConnections.id, exceptConnectionId) : undefined,
+        ),
+      )
+      // A stable order, so ties in chooseLinks always fall the same way.
+      .orderBy(asc(searchConsoleProperties.id))
+  );
 }
 
 function track(userId: string, eventType: string, eventData: Record<string, unknown>): void {
@@ -247,22 +274,43 @@ async function recomputeLinks(
     }
     if (current.propertyId === link.propertyId && current.filtered === link.filtered) continue;
     const propertyChanged = current.propertyId !== link.propertyId;
-    await db
-      .update(searchConsoleDomainLinks)
-      .set({
-        propertyId: link.propertyId,
-        filtered: link.filtered,
-        updatedAt: now,
-        // History loaded from another property does not count for the new one.
-        ...(propertyChanged ? { historyLoadedAt: null } : {}),
-      })
-      .where(eq(searchConsoleDomainLinks.id, current.id));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(searchConsoleDomainLinks)
+        .set({
+          propertyId: link.propertyId,
+          filtered: link.filtered,
+          updatedAt: now,
+          // History loaded from another property does not count for the new one.
+          ...(propertyChanged ? { historyLoadedAt: null } : {}),
+        })
+        .where(eq(searchConsoleDomainLinks.id, current.id));
+      // Its rows came from the old property: delete them, the next sync loads the new one.
+      if (propertyChanged) {
+        await tx.delete(searchConsoleDaily).where(eq(searchConsoleDaily.domainId, link.domainId));
+      }
+    });
   }
 
+  // The 90-day purge finds daily rows only through a link, so the rows of a
+  // dropped link (archived domain, revoked or lost property) go with it.
   const keep = new Set(desired.map((l) => l.domainId));
-  const stale = existing.filter((l) => !keep.has(l.domainId)).map((l) => l.id);
+  const stale = existing.filter((l) => !keep.has(l.domainId));
   if (stale.length > 0) {
-    await db.delete(searchConsoleDomainLinks).where(inArray(searchConsoleDomainLinks.id, stale));
+    await db.transaction(async (tx) => {
+      await tx.delete(searchConsoleDomainLinks).where(
+        inArray(
+          searchConsoleDomainLinks.id,
+          stale.map((l) => l.id),
+        ),
+      );
+      await tx.delete(searchConsoleDaily).where(
+        inArray(
+          searchConsoleDaily.domainId,
+          stale.map((l) => l.domainId),
+        ),
+      );
+    });
   }
   return desired.length;
 }

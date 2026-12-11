@@ -805,6 +805,91 @@ describe('refreshProperties', () => {
     ).toHaveLength(0);
   });
 
+  function seedDaily(domainId: unknown, propertyId: unknown, date = '2026-12-01') {
+    fakeDb.seed(daily, { domainId, propertyId, date, scope: 'overall', clicks: 1, impressions: 2 });
+  }
+
+  it('deletes the daily rows of a link it drops (archived domain), keeps the others', async () => {
+    const live = seedDomain();
+    const archived = seedDomain({ hostname: 'old.com', archivedAt: new Date() });
+    const conn = seedConnection();
+    const prop = seedProperty(String(conn.id));
+    const oldProp = seedProperty(String(conn.id), { siteUrl: 'https://old.com/' });
+    fakeDb.seed(links, { domainId: live.id, propertyId: prop.id, filtered: false });
+    fakeDb.seed(links, { domainId: archived.id, propertyId: oldProp.id, filtered: false });
+    seedDaily(live.id, prop.id);
+    seedDaily(archived.id, oldProp.id);
+    h.listSites.mockResolvedValue([
+      { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+      { siteUrl: 'https://old.com/', permissionLevel: 'siteOwner' },
+    ]);
+
+    await refreshProperties(user);
+
+    expect(fakeDb.rows(links).map((l) => l.domainId)).toEqual([live.id]);
+    expect(fakeDb.rows(daily).map((r) => r.domainId)).toEqual([live.id]);
+  });
+
+  it('deletes the daily rows of a link whose only connection is revoked', async () => {
+    const domain = seedDomain();
+    const conn = seedConnection({ status: 'revoked' });
+    const prop = seedProperty(String(conn.id));
+    fakeDb.seed(links, { domainId: domain.id, propertyId: prop.id, filtered: false });
+    seedDaily(domain.id, prop.id);
+
+    await refreshProperties(user);
+
+    expect(fakeDb.rows(links)).toHaveLength(0);
+    expect(fakeDb.rows(daily)).toHaveLength(0);
+  });
+
+  it('deletes the daily rows of a link that moves to another property', async () => {
+    const domain = seedDomain();
+    const conn = seedConnection();
+    const wide = seedProperty(String(conn.id), { permissionLevel: 'siteFullUser' });
+    fakeDb.seed(links, {
+      domainId: domain.id,
+      propertyId: wide.id,
+      filtered: false,
+      historyLoadedAt: new Date(),
+    });
+    seedDaily(domain.id, wide.id);
+    h.listSites.mockResolvedValue([
+      { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteFullUser' },
+      { siteUrl: 'https://example.com/', permissionLevel: 'siteFullUser' },
+    ]);
+
+    await refreshProperties(user);
+
+    expect(fakeDb.rows(links)[0].propertyId).not.toBe(wide.id);
+    expect(fakeDb.rows(daily)).toHaveLength(0);
+  });
+
+  it('keeps stored properties, links and history when Google lists no property', async () => {
+    const domain = seedDomain();
+    const conn = seedConnection();
+    const prop = seedProperty(String(conn.id));
+    fakeDb.seed(links, { domainId: domain.id, propertyId: prop.id, filtered: false });
+    seedDaily(domain.id, prop.id);
+    h.listSites.mockResolvedValue([]);
+
+    await refreshProperties(user);
+
+    expect(fakeDb.rows(properties).map((p) => p.id)).toEqual([prop.id]);
+    expect(fakeDb.rows(links)).toHaveLength(1);
+    expect(fakeDb.rows(daily)).toHaveLength(1);
+    const stored = fakeDb.rows(connections).find((c) => c.id === conn.id)!;
+    expect(stored.lastError).toEqual(expect.any(String));
+    expect(stored.status).toBe('active');
+  });
+
+  it('accepts an empty list when the connection has no stored property', async () => {
+    const conn = seedConnection({ lastError: 'old' });
+    h.listSites.mockResolvedValue([]);
+    await refreshProperties(user);
+    expect(fakeDb.rows(connections).find((c) => c.id === conn.id)!.lastError).toBeNull();
+  });
+
   it('recomputes filtered when a sibling subdomain is added', async () => {
     const root = seedDomain();
     const conn = seedConnection();

@@ -114,14 +114,18 @@ interface Candidate {
   rank: number;
 }
 
-/** Keep one property per siteUrl: the higher permission, the first on a tie. */
+/**
+ * Keep one property per siteUrl: the higher permission, the lower property
+ * id on a tie. Two accounts can list the same siteUrl with the same
+ * permission, and the row order of a query is not stable: the id keeps the
+ * link from flipping between them (which would reload the history).
+ */
 function dedupeBySiteUrl(properties: readonly MatchProperty[]): MatchProperty[] {
   const best = new Map<string, MatchProperty>();
   for (const p of properties) {
     const current = best.get(p.siteUrl);
-    if (!current || rankOf(p.permissionLevel) > rankOf(current.permissionLevel)) {
-      best.set(p.siteUrl, p);
-    }
+    const diff = current ? rankOf(p.permissionLevel) - rankOf(current.permissionLevel) : 1;
+    if (!current || diff > 0 || (diff === 0 && p.id < current.id)) best.set(p.siteUrl, p);
   }
   return [...best.values()];
 }
