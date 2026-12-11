@@ -11,7 +11,8 @@ const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const SITES_URL = 'https://www.googleapis.com/webmasters/v3/sites';
-const SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly openid email';
+export const WEBMASTERS_READONLY_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
+const SCOPE = `${WEBMASTERS_READONLY_SCOPE} openid email`;
 const TIMEOUT_MS = 10_000;
 
 // Values come from the result of scripts/gsc-probe.ts and must be updated from it.
@@ -136,6 +137,8 @@ const idTokenPayloadSchema = z.object({ sub: z.string(), email: z.string() });
 const exchangeResponseSchema = z.object({
   refresh_token: z.string().optional(),
   id_token: z.string().optional(),
+  /** Space-separated scopes the user actually granted. A user can untick one. */
+  scope: z.string().optional(),
 });
 
 function decodeIdToken(idToken: string): { sub: string; email: string } {
@@ -155,7 +158,7 @@ function decodeIdToken(idToken: string): { sub: string; email: string } {
 export async function exchangeCode(
   code: string,
   redirectUri: string,
-): Promise<{ refreshToken: string; sub: string; email: string }> {
+): Promise<{ refreshToken: string; sub: string; email: string; scope?: string }> {
   const res = await postForm(TOKEN_URL, {
     code,
     grant_type: 'authorization_code',
@@ -169,7 +172,7 @@ export async function exchangeCode(
   // signature is not checked here.
   if (!body.id_token) throw malformed();
   const { sub, email } = decodeIdToken(body.id_token);
-  return { refreshToken: body.refresh_token, sub, email };
+  return { refreshToken: body.refresh_token, sub, email, scope: body.scope };
 }
 
 const accessTokenResponseSchema = z.object({ access_token: z.string() });

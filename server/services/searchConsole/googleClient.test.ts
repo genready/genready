@@ -102,7 +102,12 @@ describe('exchangeCode', () => {
       }),
     );
     const out = await exchangeCode('the-code', 'https://genready.ai/cb');
-    expect(out).toEqual({ refreshToken: REFRESH, sub: 'google-sub-1', email: 'a@example.com' });
+    expect(out).toEqual({
+      refreshToken: REFRESH,
+      sub: 'google-sub-1',
+      email: 'a@example.com',
+      scope: undefined,
+    });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://oauth2.googleapis.com/token');
     expect(init.method).toBe('POST');
@@ -113,6 +118,19 @@ describe('exchangeCode', () => {
     expect(body.get('client_id')).toBe('client-id');
     expect(body.get('client_secret')).toBe('client-secret');
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('returns the granted scope string so the caller can check it', async () => {
+    const scope = 'openid https://www.googleapis.com/auth/webmasters.readonly email';
+    fetchMock.mockResolvedValue(
+      json({
+        refresh_token: REFRESH,
+        scope,
+        id_token: idToken({ sub: 's', email: 'a@example.com' }),
+      }),
+    );
+    const out = await exchangeCode('c', 'https://x/cb');
+    expect(out.scope).toBe(scope);
   });
 
   it('throws a plain Error when Google returns no refresh token', async () => {

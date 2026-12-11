@@ -11,6 +11,7 @@ import webhooksRouter from './routes/webhooks';
 import reportsRouter from './routes/reports';
 import fixFilesRouter from './routes/fixFiles';
 import domainsRouter from './routes/domains';
+import searchConsoleRouter from './routes/searchConsole';
 import settingsRouter from './routes/settings';
 import articlesRouter from './routes/articles';
 import blogSubcategoriesRouter from './routes/blogSubcategories';
@@ -118,6 +119,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(fixFilesRouter);
   app.use(reportsRouter);
   app.use(domainsRouter);
+  app.use(searchConsoleRouter);
   app.use(settingsRouter);
   app.use(articlesRouter);
   app.use(blogSubcategoriesRouter);
