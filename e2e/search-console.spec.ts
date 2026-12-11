@@ -185,10 +185,10 @@ test.describe('Search Console UI', () => {
     await expect(section).toContainText(
       'Google AI answers, last 28 days: 3,412 impressions, 128 clicks',
     );
-    await expect(section.getByRole('img')).toHaveAttribute(
-      'aria-label',
-      /Last 28 days: .* Google AI impressions/,
-    );
+    const chart = section.getByRole('img', { name: /Last 28 days: .* Google AI impressions/ });
+    await expect(chart).toBeVisible();
+    await expect(chart).toHaveCount(1);
+    await expect(chart.locator('svg.recharts-surface')).toHaveAttribute('aria-hidden', 'true');
     await expect(section.getByRole('button', { name: '28 days' })).toHaveAttribute(
       'aria-pressed',
       'true',

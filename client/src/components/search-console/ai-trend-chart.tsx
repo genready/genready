@@ -154,6 +154,7 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
         <ResponsiveContainer width="100%" height={260}>
           <LineChart
             data={series}
+            aria-hidden
             margin={{ top: 8, right: 0, left: -12, bottom: 0 }}
             onClick={(state) => {
               const m = state?.activeLabel ? byDate.get(String(state.activeLabel)) : undefined;
