@@ -261,12 +261,12 @@ function joinPages(
  * so this tells "Reconnect" apart from "no property matches". It reads the
  * stored properties only, never Google. A failure answers null.
  */
-async function revokedMatch(userId: string, domainId: string): Promise<string | null> {
+export async function revokedMatch(userId: string, domainId: string): Promise<string | null> {
   try {
     const [domain] = await db
       .select({ id: domains.id, hostname: domains.hostname })
       .from(domains)
-      .where(and(eq(domains.id, domainId), eq(domains.userId, userId)))
+      .where(and(eq(domains.id, domainId), eq(domains.userId, userId), isNull(domains.archivedAt)))
       .limit(1);
     if (!domain) return null;
     const props = await db

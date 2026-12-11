@@ -58,7 +58,7 @@ import {
 } from '@shared/schemas/searchConsole';
 import { encryptSecret } from '../lib/crypto';
 import { GoogleApiError } from '../services/searchConsole/googleClient';
-import { clearSummaryCache } from '../services/searchConsole/liveData';
+import { clearSummaryCache, revokedMatch } from '../services/searchConsole/liveData';
 import searchConsoleRouter from '../routes/searchConsole';
 import domainsRouter from '../routes/domains';
 
@@ -250,6 +250,18 @@ describe('GET /api/domains/:id/search-console/summary', () => {
       seedRevoked({ userId: randomUUID() });
       const res = await get(id);
       expect(res.body.data.status).toBe('no_property');
+    });
+
+    it('revokedMatch finds nothing for an archived domain', async () => {
+      const live = unlinkedDomain();
+      const archived = fakeDb.seed(domains, {
+        userId: user,
+        hostname: 'old.example.com',
+        archivedAt: new Date(),
+      });
+      seedRevoked();
+      expect(await revokedMatch(user, live)).toBe('sc-domain:example.com');
+      expect(await revokedMatch(user, archived.id as string)).toBeNull();
     });
 
     it('answers no_property, never 500, when the revoked lookup fails', async () => {
