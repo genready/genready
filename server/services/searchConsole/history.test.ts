@@ -381,6 +381,37 @@ describe('getFixImpact, site level', () => {
     expect(out.before.ai).toEqual({ clicks: 0, impressions: 0 });
   });
 
+  it('says the AI numbers cover the whole property for a filtered link', async () => {
+    seedAll();
+    h.caps.pageFilterWithAi = false;
+    fakeDb.rows(links)[0].filtered = true;
+    seedDay('2026-11-20', 'generativeAi', 3, 30);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-10T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out).toMatchObject({
+      status: 'ok',
+      property: 'sc-domain:example.com',
+      aiScopeWholeProperty: true,
+    });
+  });
+
+  it('has no whole-property note when Google filters AI answers by page', async () => {
+    seedAll();
+    h.caps.pageFilterWithAi = true;
+    fakeDb.rows(links)[0].filtered = true;
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-10T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.aiScopeWholeProperty).toBeUndefined();
+  });
+
   it('is not_available when the domain has no linked property', async () => {
     seedAll({ link: false });
     const f = seedFinding({ scopeLevel: 'site', primaryUrl: null });

@@ -97,6 +97,24 @@ describe('AiTrendChart', () => {
     expect(paths.map(moves)).toEqual([2, 1, 2]);
   });
 
+  it('notes when the AI numbers cover the whole property', async () => {
+    stubFetch({
+      [`${DAILY}?range=28d`]: ok({
+        ...withMarkers,
+        property: 'sc-domain:example.com',
+        aiScopeWholeProperty: true,
+      }),
+    });
+    await render(<AiTrendChart domainId={DOMAIN} />);
+    expect(pageText()).toContain('AI numbers cover the whole property sc-domain:example.com.');
+  });
+
+  it('has no whole-property note otherwise', async () => {
+    stubFetch({ [`${DAILY}?range=28d`]: ok(withMarkers) });
+    await render(<AiTrendChart domainId={DOMAIN} />);
+    expect(pageText()).not.toContain('cover the whole property');
+  });
+
   it('exposes the pressed range and loads the range that is chosen', async () => {
     const fetchMock = stubFetch({
       [`${DAILY}?range=28d`]: ok(withMarkers),

@@ -131,6 +131,19 @@ describe('GoogleSearchSection states', () => {
   });
 });
 
+describe('GoogleSearchSection with web traffic but no AI numbers', () => {
+  it('shows the totals and the pages section, not No data yet', async () => {
+    await show(
+      routes({ ...okSummary, ai: { clicks: 0, impressions: 0 }, pages: [], hasWebTraffic: true }),
+    );
+    const text = pageText();
+    // The section heading is followed by the totals, not by "No data yet."
+    expect(text).not.toContain('Google SearchNo data yet.');
+    expect(text).toContain('Google AI answers, last 28 days: 0 impressions, 0 clicks');
+    expect(text).toContain('No page with traffic has open issues.');
+  });
+});
+
 describe('GoogleSearchSection data', () => {
   it('shows the 28-day AI totals', async () => {
     await show(routes(okSummary));

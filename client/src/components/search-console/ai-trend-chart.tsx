@@ -19,7 +19,14 @@ import {
   YAxis,
 } from 'recharts';
 import { isPlanRequired, useSearchConsoleDaily } from '@/hooks/use-search-console';
-import { COPY, formatCount, formatDay, formatMonth, plural } from '@/lib/search-console';
+import {
+  COPY,
+  formatCount,
+  formatDay,
+  formatMonth,
+  plural,
+  propertyNote,
+} from '@/lib/search-console';
 import type { FixMarker, SeriesRange, SeriesRow } from '@shared/searchConsoleTypes';
 import { FixImpactDialog } from './fix-impact-dialog';
 import { SearchConsoleUpgradeCard } from './search-console-upgrade-card';
@@ -230,6 +237,15 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
         <RangeButtons range={range} onChange={setRange} />
       </div>
       {body}
+      {data?.status === 'ok' &&
+        propertyNote(
+          { property: data.property, aiScopeWholeProperty: data.aiScopeWholeProperty },
+          '',
+        ).map((n) => (
+          <p key={n} className="mt-2 text-xs text-slate-500">
+            {n}
+          </p>
+        ))}
       {markers.length > 0 && !isLoading && (
         <div className="mt-3">
           <h3 className="text-xs font-medium text-slate-500">Fixes verified in this range</h3>

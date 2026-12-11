@@ -19,6 +19,7 @@ import {
   formatRuleName,
   pagePath,
   plural,
+  propertyNote,
 } from '@/lib/search-console';
 import type { FixImpact, FixMarker, Totals } from '@shared/searchConsoleTypes';
 
@@ -96,13 +97,21 @@ function ImpactBody({ domainId, fix }: { domainId: string; fix: Fix }) {
     );
   }
   const soFar = daysAfterText(data.daysAfter);
+  // The same note the 28-day totals show for a filtered property.
+  const notes = propertyNote(
+    { property: data.property, aiScopeWholeProperty: data.aiScopeWholeProperty },
+    '',
+  );
   return (
     <div>
       <ImpactTable impact={data} />
-      {(reason || soFar) && (
+      {(reason || soFar || notes.length > 0) && (
         <div className="mt-1.5 space-y-0.5 text-xs text-slate-500">
           {soFar && <p>{soFar}</p>}
           {reason && <p>{reason}</p>}
+          {notes.map((n) => (
+            <p key={n}>{n}</p>
+          ))}
         </div>
       )}
     </div>

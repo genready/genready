@@ -90,7 +90,7 @@ let user: string;
 let domainId: string;
 let propertyId: string;
 
-function seedLinked(over: { userId?: string; archivedAt?: Date | null } = {}) {
+function seedLinked(over: { userId?: string; archivedAt?: Date | null; filtered?: boolean } = {}) {
   const owner = over.userId ?? user;
   const d = fakeDb.seed(domains, {
     userId: owner,
@@ -108,7 +108,7 @@ function seedLinked(over: { userId?: string; archivedAt?: Date | null } = {}) {
   fakeDb.seed(links, {
     domainId: d.id,
     propertyId: p.id,
-    filtered: false,
+    filtered: over.filtered ?? false,
     historyLoadedAt: new Date('2026-06-01T00:00:00Z'),
   });
   domainId = d.id as string;
@@ -182,6 +182,22 @@ describe('GET /api/domains/:id/search-console/daily', () => {
 
   it('is a 401 when signed out', async () => {
     expect((await getDaily(seedLinked(), '', null)).status).toBe(401);
+  });
+
+  it('says the AI numbers cover the whole property for a filtered link (no AI page filter)', async () => {
+    const id = seedLinked({ filtered: true });
+    const res = await getDaily(id, '?range=28d');
+    expect(res.body.data).toMatchObject({
+      status: 'ok',
+      property: 'sc-domain:example.com',
+      aiScopeWholeProperty: true,
+    });
+  });
+
+  it('has no whole-property note for a link that is not filtered', async () => {
+    const id = seedLinked();
+    const res = await getDaily(id, '?range=28d');
+    expect(res.body.data.aiScopeWholeProperty).toBeUndefined();
   });
 
   it('answers series and markers for a paid user', async () => {

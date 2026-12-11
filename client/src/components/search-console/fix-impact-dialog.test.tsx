@@ -89,6 +89,13 @@ describe('FixImpactDialog', () => {
     expect(text).toContain('61 clicks, 2,300 impressions');
   });
 
+  it('notes when the AI numbers cover the whole property', async () => {
+    await open(
+      ok({ ...full, level: 'site', property: 'sc-domain:example.com', aiScopeWholeProperty: true }),
+    );
+    expect(pageText()).toContain('AI numbers cover the whole property sc-domain:example.com.');
+  });
+
   it('explains missing AI numbers for a single page', async () => {
     await open(ok({ ...full, reason: 'ai_page_unsupported' }));
     expect(pageText()).toContain('Google does not give AI numbers for a single page.');

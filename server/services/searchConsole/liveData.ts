@@ -280,6 +280,10 @@ export async function getSummary(
           impressions: google.ai.reduce((sum, r) => sum + r.impressions, 0),
         },
         pages: joinPages(google.pages, known),
+        // Pages may be empty only because none with traffic has open issues.
+        ...(google.pages.some((r) => r.clicks > 0 || r.impressions > 0)
+          ? { hasWebTraffic: true }
+          : {}),
         ...(known.any ? {} : { noFindings: true }),
       };
     } catch (err) {

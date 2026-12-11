@@ -52,6 +52,7 @@ import {
   assertDomainOwned,
   getDailyHistory,
   getFixImpact,
+  wholePropertyNote,
   type FixImpact,
 } from '../services/searchConsole/history';
 import { hasFeature } from '@shared/plans';
@@ -363,10 +364,13 @@ router.get(
       );
     }
     try {
-      await assertDomainOwned(req.user!.id, req.params.id);
+      const target = await assertDomainOwned(req.user!.id, req.params.id);
       if (!hasHistory(req)) return planRequired(res);
       const data = await getDailyHistory(req.params.id, range.data);
-      return res.json({ success: true, data: { status: 'ok', ...data } });
+      return res.json({
+        success: true,
+        data: { status: 'ok', ...data, ...wholePropertyNote(target) },
+      });
     } catch (err) {
       if (err instanceof DomainNotFoundError) return notFound();
       console.error(`[search-console] daily route failed: ${errorLabel(err)}`);

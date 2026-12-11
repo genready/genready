@@ -74,9 +74,23 @@ export function seriesRange(
   return { start: isoDay(end - (RANGE_DAYS[range] - 1) * DAY_MS), end: isoDay(end) };
 }
 
-/** Throws DomainNotFoundError unless the domain is the user's and not archived. */
-export async function assertDomainOwned(userId: string, domainId: string): Promise<void> {
-  await loadTarget(userId, domainId);
+/** Throws DomainNotFoundError unless the domain is the user's and not archived. Returns its link. */
+export async function assertDomainOwned(
+  userId: string,
+  domainId: string,
+): Promise<Target | 'no_property'> {
+  return loadTarget(userId, domainId);
+}
+
+/**
+ * A filtered link while Google cannot filter AI answers by page: the stored
+ * AI rows are the whole property's. The UI says so, as the 28-day totals do.
+ */
+export function wholePropertyNote(
+  target: Target | 'no_property',
+): { property: string; aiScopeWholeProperty: true } | Record<string, never> {
+  if (target === 'no_property' || !target.filtered || GSC_CAPABILITIES.pageFilterWithAi) return {};
+  return { property: target.siteUrl, aiScopeWholeProperty: true };
 }
 
 /**
@@ -489,7 +503,8 @@ export async function getFixImpact(
     }
     const numbers = await siteTotals(domainId, before, after, want);
     const siteReason = incomplete ? ({ reason: 'history_incomplete' } as const) : reason;
-    return result({ status: 'ok', ...siteReason, ...base }, numbers);
+    const note = want.before.ai || want.after.ai ? wholePropertyNote(link) : {};
+    return { ...result({ status: 'ok', ...siteReason, ...base }, numbers), ...note };
   } catch (err) {
     if (!(err instanceof GrantRevokedError)) {
       console.warn(`[search-console] fix impact failed: ${errorLabel(err)}`);

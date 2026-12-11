@@ -76,9 +76,15 @@ function Totals({ summary, hostname }: { summary: SearchConsoleSummary; hostname
   );
 }
 
+/** Nothing at all from Google. Web traffic on pages without open issues is still data. */
 function hasNoData(summary: SearchConsoleSummary): boolean {
   const ai = summary.ai ?? { clicks: 0, impressions: 0 };
-  return ai.clicks === 0 && ai.impressions === 0 && (summary.pages ?? []).length === 0;
+  return (
+    ai.clicks === 0 &&
+    ai.impressions === 0 &&
+    (summary.pages ?? []).length === 0 &&
+    summary.hasWebTraffic !== true
+  );
 }
 
 export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionProps) {

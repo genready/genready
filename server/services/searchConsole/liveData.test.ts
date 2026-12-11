@@ -179,6 +179,22 @@ describe('getSummary', () => {
       ]);
     });
 
+    it('flags web traffic even when no page with traffic has open issues', async () => {
+      seedAll();
+      seedFinding({ primaryUrl: 'https://example.com/a', status: 'fixed' });
+      google([], [{ keys: ['https://example.com/a'], clicks: 5, impressions: 50 }]);
+      const out = await getSummary(USER, domainId, NOW);
+      expect(out.pages).toEqual([]);
+      expect(out.hasWebTraffic).toBe(true);
+    });
+
+    it('does not flag web traffic when Google has no page rows', async () => {
+      seedAll();
+      google([], []);
+      const out = await getSummary(USER, domainId, NOW);
+      expect(out.hasWebTraffic).toBeUndefined();
+    });
+
     it('joins by normalized URL (tracking params, trailing slash, hash, case, www, scheme)', async () => {
       seedAll();
       seedFinding({ primaryUrl: 'https://www.Example.com/guide/?utm_source=x#top' });

@@ -31,6 +31,8 @@ export interface SearchConsoleSummary {
   ai?: { clicks: number; impressions: number };
   pages?: SearchConsolePage[];
   noFindings?: boolean;
+  /** Google reported web traffic on some page, even when `pages` (open issues only) is empty. */
+  hasWebTraffic?: boolean;
 }
 
 export type SeriesRange = '28d' | '3m' | '16m';
@@ -53,6 +55,9 @@ export interface SearchConsoleDaily {
   status: 'ok' | 'error';
   series: SeriesRow[];
   markers: FixMarker[];
+  /** Set with aiScopeWholeProperty: the AI numbers are the whole property's, not only this site's. */
+  property?: string;
+  aiScopeWholeProperty?: boolean;
 }
 
 export interface Totals {
@@ -70,4 +75,7 @@ export interface FixImpact {
   daysAfter: number;
   before: { ai: Totals | null; web: Totals | null };
   after: { ai: Totals | null; web: Totals | null };
+  /** Set with aiScopeWholeProperty: the AI numbers are the whole property's, not only this site's. */
+  property?: string;
+  aiScopeWholeProperty?: boolean;
 }
