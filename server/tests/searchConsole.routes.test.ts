@@ -438,7 +438,9 @@ describe('GET /api/search-console/connections', () => {
       siteUrl: 'https://unrelated.net/',
       permissionLevel: 'siteFullUser',
     });
-    fakeDb.seed(links, { domainId: domain.id, propertyId: linked.id, filtered: false });
+    const blog = seedDomain({ hostname: 'blog.example.com' });
+    fakeDb.seed(links, { domainId: domain.id, propertyId: linked.id, filtered: true });
+    fakeDb.seed(links, { domainId: blog.id, propertyId: linked.id, filtered: true });
     const otherUser = randomUUID();
     fakeDb.seed(connections, {
       userId: otherUser,
@@ -461,13 +463,21 @@ describe('GET /api/search-console/connections', () => {
           googleEmail: 'owner@example.com',
           status: 'active',
           properties: expect.arrayContaining([
-            { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner', domainId: domain.id },
-            { siteUrl: 'https://unrelated.net/', permissionLevel: 'siteFullUser', domainId: null },
+            {
+              siteUrl: 'sc-domain:example.com',
+              permissionLevel: 'siteOwner',
+              domainIds: expect.arrayContaining([domain.id, blog.id]),
+            },
+            { siteUrl: 'https://unrelated.net/', permissionLevel: 'siteFullUser', domainIds: [] },
           ]),
         },
       ],
     });
     expect(res.body.data[0].properties).toHaveLength(2);
+    const wide = res.body.data[0].properties.find(
+      (p: { siteUrl: string }) => p.siteUrl === 'sc-domain:example.com',
+    );
+    expect(wide.domainIds).toHaveLength(2);
     const text = JSON.stringify(res.body);
     expect(text).not.toContain('refreshTokenEnc');
     expect(text).not.toContain(String(conn.refreshTokenEnc));
@@ -547,6 +557,60 @@ describe('DELETE /api/search-console/connections/:id', () => {
     expect(fakeDb.rows(properties).every((p) => p.connectionId === other.id)).toBe(true);
     expect(fakeDb.rows(links)).toHaveLength(0);
     expect(fakeDb.rows(daily)).toHaveLength(0);
+  });
+
+  describe('when another account holds a connection to the same Google account', () => {
+    function seedShared(status: string) {
+      const conn = seedConnection({ googleSub: 'shared-sub' });
+      fakeDb.seed(connections, {
+        userId: randomUUID(),
+        googleSub: 'shared-sub',
+        googleEmail: 'owner@example.com',
+        refreshTokenEnc: encryptSecret('theirs', 'SEARCH_CONSOLE_TOKEN_KEY'),
+        status,
+      });
+      return conn;
+    }
+
+    it('keeps the grant at Google when that connection is active', async () => {
+      const conn = seedShared('active');
+      const scOnly = seedDomain({
+        verificationStatus: 'verified',
+        verificationMethod: 'search_console',
+        verifiedAt: new Date(),
+      });
+      const res = await request(makeApp())
+        .delete(`/api/search-console/connections/${conn.id}`)
+        .set('x-test-user', user);
+      expect(res.status).toBe(200);
+      // Revoking would end the other account's access too: one grant per Google account.
+      expect(h.revokeToken).not.toHaveBeenCalled();
+      expect(fakeDb.rows(connections).map((c) => c.userId)).not.toContain(user);
+      expect(fakeDb.rows(connections)).toHaveLength(1);
+      expect(fakeDb.rows(domains).find((d) => d.id === scOnly.id)!.verificationStatus).toBe(
+        'failed',
+      );
+    });
+
+    it('revokes when that connection is already revoked', async () => {
+      const conn = seedShared('revoked');
+      const res = await request(makeApp())
+        .delete(`/api/search-console/connections/${conn.id}`)
+        .set('x-test-user', user);
+      expect(res.status).toBe(200);
+      expect(h.revokeToken).toHaveBeenCalledWith('stored-refresh');
+    });
+  });
+
+  it('revokes when no other connection has the same Google account', async () => {
+    const conn = seedConnection({ googleSub: 'unique-sub' });
+    seedConnection({ userId: randomUUID(), googleSub: 'another-sub' });
+    const res = await request(makeApp())
+      .delete(`/api/search-console/connections/${conn.id}`)
+      .set('x-test-user', user);
+    expect(res.status).toBe(200);
+    expect(h.revokeToken).toHaveBeenCalledTimes(1);
+    expect(h.revokeToken).toHaveBeenCalledWith('stored-refresh');
   });
 
   it('still disconnects when the stored token cannot be decrypted', async () => {

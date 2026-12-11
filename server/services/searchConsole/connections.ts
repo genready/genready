@@ -31,7 +31,8 @@ export interface ConnectionView {
   id: string;
   googleEmail: string;
   status: string;
-  properties: { siteUrl: string; permissionLevel: string; domainId: string | null }[];
+  /** `domainIds` is empty when no monitored domain uses the property yet. */
+  properties: { siteUrl: string; permissionLevel: string; domainIds: string[] }[];
 }
 
 /** Error class and Google status only. A message could echo request data. */
@@ -348,10 +349,10 @@ export async function listConnections(userId: string): Promise<ConnectionView[]>
     .from(searchConsoleDomainLinks)
     .innerJoin(domains, eq(searchConsoleDomainLinks.domainId, domains.id))
     .where(eq(domains.userId, userId));
-  // A domain property can serve several domains. The list shows the first one.
-  const domainOf = new Map<string, string>();
+  // A domain property can serve several domains, so each property lists all of them.
+  const domainsOf = new Map<string, string[]>();
   for (const l of linkRows) {
-    if (!domainOf.has(l.propertyId)) domainOf.set(l.propertyId, l.domainId);
+    domainsOf.set(l.propertyId, [...(domainsOf.get(l.propertyId) ?? []), l.domainId]);
   }
 
   return rows.map((c) => ({
@@ -363,14 +364,16 @@ export async function listConnections(userId: string): Promise<ConnectionView[]>
       .map((p) => ({
         siteUrl: p.siteUrl,
         permissionLevel: p.permissionLevel,
-        domainId: domainOf.get(p.id) ?? null,
+        domainIds: domainsOf.get(p.id) ?? [],
       })),
   }));
 }
 
 /**
  * Remove a connection of the user. Revokes the token at Google (best
- * effort), marks as failed the Search Console verified domains that no
+ * effort) unless another active connection, of any user, holds the same
+ * Google account: Google keeps one grant per account and client, so a
+ * revoke would end that connection too. Then marks as failed the Search Console verified domains that no
  * other active connection of the user still proves, then deletes the
  * connection. The delete cascades to its properties, links and daily rows.
  * Throws ConnectionNotFoundError for an unknown id or another user's one.
@@ -381,16 +384,32 @@ export async function disconnect(userId: string, connectionId: string): Promise<
     eq(searchConsoleConnections.userId, userId),
   );
   const [connection] = await db
-    .select({ refreshTokenEnc: searchConsoleConnections.refreshTokenEnc })
+    .select({
+      googleSub: searchConsoleConnections.googleSub,
+      refreshTokenEnc: searchConsoleConnections.refreshTokenEnc,
+    })
     .from(searchConsoleConnections)
     .where(ownConnection)
     .limit(1);
   if (!connection) throw new ConnectionNotFoundError();
 
-  try {
-    await revokeToken(decryptSecret(connection.refreshTokenEnc, 'SEARCH_CONSOLE_TOKEN_KEY'));
-  } catch (err) {
-    console.warn(`[search-console] revoke skipped for ${connectionId}: ${errorLabel(err)}`);
+  const [sharedGrant] = await db
+    .select({ id: searchConsoleConnections.id })
+    .from(searchConsoleConnections)
+    .where(
+      and(
+        eq(searchConsoleConnections.googleSub, connection.googleSub),
+        eq(searchConsoleConnections.status, 'active'),
+        ne(searchConsoleConnections.id, connectionId),
+      ),
+    )
+    .limit(1);
+  if (!sharedGrant) {
+    try {
+      await revokeToken(decryptSecret(connection.refreshTokenEnc, 'SEARCH_CONSOLE_TOKEN_KEY'));
+    } catch (err) {
+      console.warn(`[search-console] revoke skipped for ${connectionId}: ${errorLabel(err)}`);
+    }
   }
 
   const remaining = await activeProperties(userId, connectionId);
