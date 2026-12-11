@@ -28,7 +28,7 @@ import {
   GrantRevokedError,
   queryAnalytics,
 } from './googleClient';
-import { hostPageFilter } from './matching';
+import { chooseLinks, hostPageFilter } from './matching';
 import type { SearchConsolePage, SearchConsoleSummary } from '@shared/searchConsoleTypes';
 
 export type { SearchConsolePage, SearchConsoleSummary };
@@ -254,6 +254,47 @@ function joinPages(
     .slice(0, MAX_PAGES);
 }
 
+/**
+ * A domain without a link: the siteUrl of a property that a revoked
+ * connection of the user stored and that would match the domain, else null.
+ * A refresh drops the links of a revoked connection (only active ones count),
+ * so this tells "Reconnect" apart from "no property matches". It reads the
+ * stored properties only, never Google. A failure answers null.
+ */
+async function revokedMatch(userId: string, domainId: string): Promise<string | null> {
+  try {
+    const [domain] = await db
+      .select({ id: domains.id, hostname: domains.hostname })
+      .from(domains)
+      .where(and(eq(domains.id, domainId), eq(domains.userId, userId)))
+      .limit(1);
+    if (!domain) return null;
+    const props = await db
+      .select({
+        id: searchConsoleProperties.id,
+        siteUrl: searchConsoleProperties.siteUrl,
+        permissionLevel: searchConsoleProperties.permissionLevel,
+      })
+      .from(searchConsoleProperties)
+      .innerJoin(
+        searchConsoleConnections,
+        eq(searchConsoleProperties.connectionId, searchConsoleConnections.id),
+      )
+      .where(
+        and(
+          eq(searchConsoleProperties.userId, userId),
+          eq(searchConsoleConnections.userId, userId),
+          eq(searchConsoleConnections.status, 'revoked'),
+        ),
+      );
+    const [link] = chooseLinks([domain], props);
+    return link ? (props.find((p) => p.id === link.propertyId)?.siteUrl ?? null) : null;
+  } catch (err) {
+    console.warn(`[search-console] revoked property lookup failed: ${errorLabel(err)}`);
+    return null;
+  }
+}
+
 export async function getSummary(
   userId: string,
   domainId: string,
@@ -262,7 +303,10 @@ export async function getSummary(
   const range = summaryRange(now);
   try {
     const target = await loadTarget(userId, domainId);
-    if (target === 'no_property') return { status: 'no_property', range };
+    if (target === 'no_property') {
+      const property = await revokedMatch(userId, domainId);
+      return property ? { status: 'revoked', property, range } : { status: 'no_property', range };
+    }
 
     const base = { property: target.siteUrl, filtered: target.filtered, range };
     if (target.connectionStatus === 'revoked') return { status: 'revoked', ...base };

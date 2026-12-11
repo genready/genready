@@ -192,6 +192,82 @@ describe('GET /api/domains/:id/search-console/summary', () => {
     expect(res.body.data.range).toBeDefined();
   });
 
+  describe('when the domain has no link but a revoked connection holds a matching property', () => {
+    function seedRevoked(
+      over: { userId?: string; siteUrl?: string; permissionLevel?: string } = {},
+    ) {
+      const owner = over.userId ?? user;
+      const c = fakeDb.seed(connections, {
+        userId: owner,
+        googleSub: `sub-${randomUUID()}`,
+        googleEmail: 'old@example.com',
+        refreshTokenEnc: encryptSecret('old-refresh', 'SEARCH_CONSOLE_TOKEN_KEY'),
+        status: 'revoked',
+      });
+      fakeDb.seed(properties, {
+        connectionId: c.id,
+        userId: owner,
+        siteUrl: over.siteUrl ?? 'sc-domain:example.com',
+        permissionLevel: over.permissionLevel ?? 'siteOwner',
+      });
+    }
+    const unlinkedDomain = () =>
+      fakeDb.seed(domains, { userId: user, hostname: 'blog.example.com', archivedAt: null })
+        .id as string;
+
+    it('answers revoked (Reconnect) with the property, without a Google call', async () => {
+      const id = unlinkedDomain();
+      seedRevoked();
+      const res = await get(id);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toMatchObject({
+        status: 'revoked',
+        property: 'sc-domain:example.com',
+      });
+      expect(res.body.data.range).toBeDefined();
+      expect(h.getAccessToken).not.toHaveBeenCalled();
+      expect(h.queryAnalytics).not.toHaveBeenCalled();
+    });
+
+    it('an active link wins over a revoked match', async () => {
+      const id = seedLinked();
+      seedRevoked();
+      const res = await get(id);
+      expect(res.body.data.status).toBe('ok');
+    });
+
+    it('stays no_property when the revoked property does not match the domain', async () => {
+      const id = unlinkedDomain();
+      seedRevoked({ siteUrl: 'sc-domain:other.com' });
+      seedRevoked({ siteUrl: 'https://example.com/' }); // a URL prefix of the parent host only
+      const res = await get(id);
+      expect(res.body.data.status).toBe('no_property');
+    });
+
+    it('stays no_property for an unverified-user property or another user', async () => {
+      const id = unlinkedDomain();
+      seedRevoked({ permissionLevel: 'siteUnverifiedUser' });
+      seedRevoked({ userId: randomUUID() });
+      const res = await get(id);
+      expect(res.body.data.status).toBe('no_property');
+    });
+
+    it('answers no_property, never 500, when the revoked lookup fails', async () => {
+      const id = unlinkedDomain();
+      seedRevoked();
+      // The ownership check does two selects and passes; the next select throws.
+      const original = fakeDb.db.select.bind(fakeDb.db);
+      let calls = 0;
+      vi.spyOn(fakeDb.db, 'select').mockImplementation(((...args: unknown[]) => {
+        if (calls++ < 2) return (original as any)(...args);
+        throw new TypeError('db down');
+      }) as any);
+      const res = await get(id);
+      expect(res.status).toBe(200);
+      expect(res.body.data.status).toBe('no_property');
+    });
+  });
+
   it("is a 404 JSON envelope for another user's domain", async () => {
     const id = seedLinked({ userId: randomUUID() });
     const res = await get(id);
