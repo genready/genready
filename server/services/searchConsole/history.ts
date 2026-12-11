@@ -9,10 +9,10 @@
  * getFixImpact does not throw for anything Google or the database can do
  * once the finding is found. The two not-found errors are for the route.
  */
-import { and, eq, gte, isNotNull, lte } from 'drizzle-orm';
+import { and, eq, gte, isNotNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { findings } from '@shared/schemas/findings';
-import { searchConsoleDaily } from '@shared/schemas/searchConsole';
+import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/searchConsole';
 import { ownerKeyForDomain } from '../findings/store';
 import { ttlCache } from './cache';
 import { withAccessToken } from './connections';
@@ -39,6 +39,7 @@ export class FindingNotFoundError extends Error {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Also the sync job's lag: a sync stores the days up to 3 days before it ran. */
 const FINAL_DATA_LAG_DAYS = 3;
 const WINDOW_DAYS = 28;
 const RANGE_DAYS: Record<SeriesRange, number> = { '28d': 28, '3m': 90, '16m': 486 };
@@ -93,22 +94,31 @@ export function wholePropertyNote(
   return { property: target.siteUrl, aiScopeWholeProperty: true };
 }
 
-/**
- * One row per day inside the stored span only: from the earliest stored day
- * (or the range start, if later) to the latest stored day (or the range end,
- * if earlier). Days outside it are left out, so the chart never draws a zero
- * for data that was never stored. Inside the span a day with no web row is
- * 0. The AI numbers have their own span: from the first stored AI day (never
- * before 2026-05-18, when Google starts AI data) to the last one. A day
- * outside it is null (unknown, drawn as a gap), a day inside it with no row is 0.
- */
-export async function getDailySeries(
-  domainId: string,
-  range: SeriesRange,
-  now: Date = new Date(),
-): Promise<SeriesRow[]> {
-  const bounds = seriesRange(range, now);
-  const rows = await db
+type Scope = 'overall' | 'generativeAi';
+
+interface DailyRow {
+  date: string;
+  scope: string;
+  clicks: number;
+  impressions: number;
+}
+
+interface DaySpan {
+  start: string;
+  end: string;
+}
+
+/** What a domain link knows about its stored history. */
+interface HistoryState {
+  historyLoadedAt: Date | null;
+  lastSyncedAt: Date | null;
+}
+
+const NO_HISTORY: HistoryState = Object.freeze({ historyLoadedAt: null, lastSyncedAt: null });
+
+/** Every stored daily row of a domain: at most 486 days in two scopes. */
+async function loadDaily(domainId: string): Promise<DailyRow[]> {
+  return db
     .select({
       date: searchConsoleDaily.date,
       scope: searchConsoleDaily.scope,
@@ -117,21 +127,90 @@ export async function getDailySeries(
     })
     .from(searchConsoleDaily)
     .where(eq(searchConsoleDaily.domainId, domainId));
+}
+
+async function loadHistoryState(domainId: string): Promise<HistoryState> {
+  const [link] = await db
+    .select({
+      historyLoadedAt: searchConsoleDomainLinks.historyLoadedAt,
+      lastSyncedAt: searchConsoleDomainLinks.lastSyncedAt,
+    })
+    .from(searchConsoleDomainLinks)
+    .where(eq(searchConsoleDomainLinks.domainId, domainId))
+    .limit(1);
+  return link ?? NO_HISTORY;
+}
+
+/** First day of 16 months before `d` (UTC), the start of the sync job's first load. */
+function firstLoadStart(d: Date): string {
+  return isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - HISTORY_MONTHS, d.getUTCDate()));
+}
+
+/** The first and the last stored day of one scope. AI rows before 2026-05-18 do not count. */
+function storedSpan(rows: DailyRow[], scope: Scope): DaySpan | null {
+  let start: string | null = null;
+  let end: string | null = null;
+  for (const row of rows) {
+    if (row.scope !== scope || (scope === 'generativeAi' && row.date < AI_DATA_START)) continue;
+    if (start === null || row.date < start) start = row.date;
+    if (end === null || row.date > end) end = row.date;
+  }
+  return start !== null && end !== null ? { start, end } : null;
+}
+
+/**
+ * The one rule for which days of a scope the stored history covers. The
+ * chart and the site-level before/after both use it. Inside the span a day
+ * without a row is 0 (Google leaves out days without traffic). Outside it the
+ * day is unknown: null on the chart, a null window in the before/after.
+ *
+ * After the first full load (historyLoadedAt set): from the first day of that
+ * load (for AI never before 2026-05-18, the sync job's floors) to the last
+ * synced day (3 days before lastSyncedAt), widened to any stored row outside
+ * it. Before it: from the first to the last stored row.
+ */
+function coverage(rows: DailyRow[], scope: Scope, state: HistoryState): DaySpan | null {
+  const stored = storedSpan(rows, scope);
+  if (!state.historyLoadedAt) return stored;
+  const loadStart = firstLoadStart(new Date(state.historyLoadedAt));
+  const start = scope === 'generativeAi' && loadStart < AI_DATA_START ? AI_DATA_START : loadStart;
+  const synced = utcMidnight(new Date(state.lastSyncedAt ?? state.historyLoadedAt));
+  const end = isoDay(synced - FINAL_DATA_LAG_DAYS * DAY_MS);
+  if (!stored) return start <= end ? { start, end } : null;
+  return {
+    start: stored.start < start ? stored.start : start,
+    end: stored.end > end ? stored.end : end,
+  };
+}
+
+const inSpan = (span: DaySpan | null, date: string): boolean =>
+  span !== null && date >= span.start && date <= span.end;
+
+/**
+ * One row per covered day of the range (see `coverage`). Days outside both
+ * spans are left out, so the chart never draws a zero for data that was
+ * never stored. A day outside the AI span has null AI numbers (unknown,
+ * drawn as a gap). Inside it a day with no row is 0. Nothing stored: no rows.
+ */
+export async function getDailySeries(
+  domainId: string,
+  range: SeriesRange,
+  now: Date = new Date(),
+): Promise<SeriesRow[]> {
+  const bounds = seriesRange(range, now);
+  const [rows, state] = await Promise.all([loadDaily(domainId), loadHistoryState(domainId)]);
   if (rows.length === 0) return [];
 
-  let earliest = rows[0].date;
-  let latest = rows[0].date;
-  let aiFirst: string | null = null;
-  let aiLast: string | null = null;
+  const webSpan = coverage(rows, 'overall', state);
+  const aiSpan = coverage(rows, 'generativeAi', state);
+  const spans = [webSpan, aiSpan].filter((x): x is DaySpan => x !== null);
+  if (spans.length === 0) return [];
+  const first = spans.reduce((a, x) => (x.start < a ? x.start : a), spans[0].start);
+  const last = spans.reduce((a, x) => (x.end > a ? x.end : a), spans[0].end);
+
   const web = new Map<string, number>();
   const ai = new Map<string, Totals>();
   for (const row of rows) {
-    if (row.date < earliest) earliest = row.date;
-    if (row.date > latest) latest = row.date;
-    if (row.scope === 'generativeAi' && row.date >= AI_DATA_START) {
-      if (!aiFirst || row.date < aiFirst) aiFirst = row.date;
-      if (!aiLast || row.date > aiLast) aiLast = row.date;
-    }
     if (row.date < bounds.start || row.date > bounds.end) continue;
     if (row.scope === 'generativeAi') {
       ai.set(row.date, addTotals(ai.get(row.date) ?? ZERO, row.clicks, row.impressions));
@@ -140,13 +219,12 @@ export async function getDailySeries(
     }
   }
 
-  const from = earliest > bounds.start ? earliest : bounds.start;
-  const to = latest < bounds.end ? latest : bounds.end;
+  const from = first > bounds.start ? first : bounds.start;
+  const to = last < bounds.end ? last : bounds.end;
   const series: SeriesRow[] = [];
   for (let ms = dayMs(from); ms <= dayMs(to); ms += DAY_MS) {
     const date = isoDay(ms);
-    const inAiSpan = aiFirst !== null && aiLast !== null && date >= aiFirst && date <= aiLast;
-    const aiDay = inAiSpan ? (ai.get(date) ?? ZERO) : null;
+    const aiDay = inSpan(aiSpan, date) ? (ai.get(date) ?? ZERO) : null;
     series.push({
       date,
       aiClicks: aiDay ? aiDay.clicks : null,
@@ -237,85 +315,17 @@ interface Coverage {
   after: { ai: boolean; web: boolean };
 }
 
-/** First day of 16 months before `d` (UTC), the start of the sync job's first load. */
-function firstLoadStart(d: Date): string {
-  return isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - HISTORY_MONTHS, d.getUTCDate()));
-}
-
-/**
- * Does the stored history of one scope cover the days from `start` on? Yes
- * when the first full load reached back that far (Google leaves out days
- * without traffic, so the first stored row can be later than that). Else yes
- * only when a row on or before `start` is stored.
- */
-async function covers(
-  domainId: string,
-  scope: 'overall' | 'generativeAi',
-  loadFloor: string | null,
-  start: string,
-): Promise<boolean> {
-  if (loadFloor && start >= loadFloor) return true;
-  const [row] = await db
-    .select({ date: searchConsoleDaily.date })
-    .from(searchConsoleDaily)
-    .where(
-      and(
-        eq(searchConsoleDaily.domainId, domainId),
-        eq(searchConsoleDaily.scope, scope),
-        lte(searchConsoleDaily.date, start),
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
-}
-
-async function siteCoverage(
-  domainId: string,
-  historyLoadedAt: Date | null,
-  before: Window,
-  after: Window | null,
-): Promise<Coverage> {
-  const webFloor = historyLoadedAt ? firstLoadStart(new Date(historyLoadedAt)) : null;
-  let aiFloor: string | null = null;
-  if (webFloor) aiFloor = webFloor > AI_DATA_START ? webFloor : AI_DATA_START;
-  const side = async (win: Window) => {
-    const [web, ai] = await Promise.all([
-      covers(domainId, 'overall', webFloor, win.start),
-      covers(domainId, 'generativeAi', aiFloor, win.start),
-    ]);
-    return { ai, web };
-  };
-  const b = await side(before);
-  if (!after) return { before: b, after: { ai: false, web: false } };
-  // The after window starts later, so a covered before side covers it too.
-  const a = b.web && b.ai ? { ...b } : await side(after);
-  return { before: b, after: a };
-}
+/** A window counts as covered when its first day is inside the span. */
+const coversFrom = (span: DaySpan | null, win: Window): boolean =>
+  span !== null && span.start <= win.start;
 
 /** Site level: sums of the stored daily rows. No Google call. A side or scope not wanted is null. */
-async function siteTotals(
-  domainId: string,
+function siteTotals(
+  rows: DailyRow[],
   before: Window,
   after: Window | null,
   want: Coverage,
-): Promise<Pick<FixImpact, 'before' | 'after'>> {
-  const last = after ? after.end : before.end;
-  const rows = await db
-    .select({
-      date: searchConsoleDaily.date,
-      scope: searchConsoleDaily.scope,
-      clicks: searchConsoleDaily.clicks,
-      impressions: searchConsoleDaily.impressions,
-    })
-    .from(searchConsoleDaily)
-    .where(
-      and(
-        eq(searchConsoleDaily.domainId, domainId),
-        gte(searchConsoleDaily.date, before.start),
-        lte(searchConsoleDaily.date, last),
-      ),
-    );
-
+): Pick<FixImpact, 'before' | 'after'> {
   const sums = {
     before: { ai: ZERO, web: ZERO },
     after: { ai: ZERO, web: ZERO },
@@ -343,6 +353,61 @@ async function siteTotals(
         }
       : { ...NO_NUMBERS },
   };
+}
+
+/**
+ * Site level, from the stored rows and the shared coverage rule. The after
+ * window ends at the last covered day: a day the sync has not stored yet is
+ * unknown, not 0, so it is not counted (daysAfter counts the stored days).
+ */
+async function siteImpact(
+  domainId: string,
+  link: Target,
+  level: FixImpact['level'],
+  before: Window,
+  fullAfter: Window | null,
+): Promise<FixImpact> {
+  const rows = await loadDaily(domainId);
+  const state: HistoryState = {
+    historyLoadedAt: link.historyLoadedAt,
+    lastSyncedAt: link.lastSyncedAt,
+  };
+  const webSpan = coverage(rows, 'overall', state);
+  const aiSpan = coverage(rows, 'generativeAi', state);
+
+  let after = fullAfter;
+  if (after && webSpan && after.end > webSpan.end) {
+    after = webSpan.end >= after.start ? { start: after.start, end: webSpan.end } : null;
+  }
+  const daysAfter = after ? Math.round((dayMs(after.end) - dayMs(after.start)) / DAY_MS) + 1 : 0;
+  const base = { level, daysAfter } as const;
+
+  const beforeAiMissing = before.start < AI_DATA_START;
+  const wantAfterAi = after !== null && after.start >= AI_DATA_START;
+  const covered: Coverage = {
+    before: { web: coversFrom(webSpan, before), ai: coversFrom(aiSpan, before) },
+    after: after
+      ? { web: coversFrom(webSpan, after), ai: coversFrom(aiSpan, after) }
+      : { web: false, ai: false },
+  };
+  // A side or scope the stored history does not cover is null, never a 0.
+  const want: Coverage = {
+    before: { web: covered.before.web, ai: !beforeAiMissing && covered.before.ai },
+    after: { web: after !== null && covered.after.web, ai: wantAfterAi && covered.after.ai },
+  };
+  const incomplete =
+    !covered.before.web ||
+    (!beforeAiMissing && !covered.before.ai) ||
+    (after !== null && (!covered.after.web || (wantAfterAi && !covered.after.ai)));
+  const anyNumber = want.before.web || want.before.ai || want.after.web || want.after.ai;
+  if (!anyNumber) {
+    return result({ status: 'not_available', reason: 'history_incomplete', ...base });
+  }
+  const numbers = siteTotals(rows, before, after, want);
+  const reason = beforeAiMissing ? ({ reason: 'before_ai_data' } as const) : {};
+  const siteReason = incomplete ? ({ reason: 'history_incomplete' } as const) : reason;
+  const note = want.before.ai || want.after.ai ? wholePropertyNote(link) : {};
+  return { ...result({ status: 'ok', ...siteReason, ...base }, numbers), ...note };
 }
 
 /**
@@ -487,24 +552,7 @@ export async function getFixImpact(
         : ({ reason: 'ai_page_unsupported' } as const);
       return result({ status: 'ok', ...pageReason, ...base }, numbers);
     }
-    // A side the stored history does not cover is null, never a 0.
-    const covered = await siteCoverage(domainId, link.historyLoadedAt, before, after);
-    const want: Coverage = {
-      before: { web: covered.before.web, ai: !beforeAiMissing && covered.before.ai },
-      after: { web: after !== null && covered.after.web, ai: wantAfterAi && covered.after.ai },
-    };
-    const incomplete =
-      !covered.before.web ||
-      (!beforeAiMissing && !covered.before.ai) ||
-      (after !== null && (!covered.after.web || (wantAfterAi && !covered.after.ai)));
-    const anyNumber = want.before.web || want.before.ai || want.after.web || want.after.ai;
-    if (!anyNumber) {
-      return result({ status: 'not_available', reason: 'history_incomplete', ...base });
-    }
-    const numbers = await siteTotals(domainId, before, after, want);
-    const siteReason = incomplete ? ({ reason: 'history_incomplete' } as const) : reason;
-    const note = want.before.ai || want.after.ai ? wholePropertyNote(link) : {};
-    return { ...result({ status: 'ok', ...siteReason, ...base }, numbers), ...note };
+    return await siteImpact(domainId, link, level, before, after);
   } catch (err) {
     if (!(err instanceof GrantRevokedError)) {
       console.warn(`[search-console] fix impact failed: ${errorLabel(err)}`);

@@ -101,6 +101,8 @@ export interface Target {
   hostname: string;
   /** When the first full history load ran (the sync job), null before it. */
   historyLoadedAt: Date | null;
+  /** When the sync job last stored days for the link, null before the first sync. */
+  lastSyncedAt: Date | null;
 }
 
 export async function loadTarget(
@@ -120,6 +122,7 @@ export async function loadTarget(
       siteUrl: searchConsoleProperties.siteUrl,
       filtered: searchConsoleDomainLinks.filtered,
       historyLoadedAt: searchConsoleDomainLinks.historyLoadedAt,
+      lastSyncedAt: searchConsoleDomainLinks.lastSyncedAt,
       connectionId: searchConsoleConnections.id,
       connectionStatus: searchConsoleConnections.status,
     })

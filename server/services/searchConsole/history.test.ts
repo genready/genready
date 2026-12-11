@@ -53,8 +53,17 @@ const USER = randomUUID();
 let domainId: string;
 let propertyId: string;
 
+/** The default link: first load on 2026-06-01, last sync at NOW (last synced day 2026-12-07). */
+const LOADED_AT = new Date('2026-06-01T00:00:00Z');
+const SYNCED_AT = new Date('2026-12-10T04:00:00Z');
+
 function seedAll(
-  opts: { link?: boolean; connectionStatus?: string; historyLoadedAt?: Date | null } = {},
+  opts: {
+    link?: boolean;
+    connectionStatus?: string;
+    historyLoadedAt?: Date | null;
+    lastSyncedAt?: Date | null;
+  } = {},
 ) {
   const d = fakeDb.seed(domains, { userId: USER, hostname: 'example.com', archivedAt: null });
   const c = fakeDb.seed(connections, { userId: USER, status: opts.connectionStatus ?? 'active' });
@@ -70,10 +79,13 @@ function seedAll(
       propertyId: p.id,
       filtered: false,
       // The first 16-month load: overall covered from 2025-02-01, AI from 2026-05-18.
-      historyLoadedAt:
-        opts.historyLoadedAt === undefined
-          ? new Date('2026-06-01T00:00:00Z')
-          : opts.historyLoadedAt,
+      historyLoadedAt: opts.historyLoadedAt === undefined ? LOADED_AT : opts.historyLoadedAt,
+      lastSyncedAt:
+        opts.lastSyncedAt !== undefined
+          ? opts.lastSyncedAt
+          : opts.historyLoadedAt === null
+            ? null
+            : SYNCED_AT,
     });
   domainId = d.id as string;
   propertyId = p.id as string;
@@ -114,8 +126,10 @@ describe('seriesRange', () => {
 });
 
 describe('getDailySeries', () => {
+  // historyLoadedAt null (no full load yet): the stored rows alone say what is
+  // known, from the first to the last stored row.
   it('fills missing days with 0 inside the stored range only', async () => {
-    seedAll();
+    seedAll({ historyLoadedAt: null });
     seedDay('2026-12-01', 'generativeAi', 2, 20);
     seedDay('2026-12-01', 'overall', 5);
     seedDay('2026-12-04', 'overall', 7);
@@ -138,7 +152,7 @@ describe('getDailySeries', () => {
   });
 
   it('fills a missing day with AI 0 inside the stored AI span', async () => {
-    seedAll();
+    seedAll({ historyLoadedAt: null });
     seedDay('2026-12-01', 'generativeAi', 2, 20);
     seedDay('2026-12-03', 'generativeAi', 1, 10);
     seedDay('2026-12-01', 'overall', 5);
@@ -164,7 +178,7 @@ describe('getDailySeries', () => {
   });
 
   it('gives null AI numbers when no AI row is stored (the AI fetch failed)', async () => {
-    seedAll();
+    seedAll({ historyLoadedAt: null });
     seedDay('2026-12-01', 'overall', 5);
     seedDay('2026-12-02', 'overall', 6);
     const series = await getDailySeries(domainId, '28d', NOW);
@@ -192,7 +206,7 @@ describe('getDailySeries', () => {
   });
 
   it('ignores the rows of other domains', async () => {
-    seedAll();
+    seedAll({ historyLoadedAt: null });
     seedDay('2026-12-01', 'overall', 5);
     fakeDb.seed(daily, {
       domainId: randomUUID(),
@@ -204,6 +218,190 @@ describe('getDailySeries', () => {
     });
     const series = await getDailySeries(domainId, '28d', NOW);
     expect(series.map((r) => r.date)).toEqual(['2026-12-01']);
+  });
+});
+
+/** The series rows from `start` to `end`, by date. */
+function daysOf<T extends { date: string }>(series: T[], start: string, end: string): T[] {
+  return series.filter((r) => r.date >= start && r.date <= end);
+}
+
+describe('getDailySeries after the first full load', () => {
+  it('gives 0, not null, on the days Google left out of a small site (sparse AI rows)', async () => {
+    seedAll();
+    seedDay('2026-11-20', 'overall', 3);
+    seedDay('2026-11-20', 'generativeAi', 1, 12);
+    const series = await getDailySeries(domainId, '28d', NOW);
+    // The whole range is covered: 2025-02-01 (first load) to 2026-12-07 (last synced day).
+    expect(series).toHaveLength(28);
+    expect(series[0].date).toBe('2026-11-10');
+    expect(series[27].date).toBe('2026-12-07');
+    for (const row of series) {
+      expect(row.aiClicks).not.toBeNull();
+      expect(row.aiImpressions).not.toBeNull();
+    }
+    const byDate = new Map(series.map((r) => [r.date, r]));
+    expect(byDate.get('2026-11-20')).toEqual({
+      date: '2026-11-20',
+      aiClicks: 1,
+      aiImpressions: 12,
+      webClicks: 3,
+    });
+    expect(byDate.get('2026-11-10')).toEqual({
+      date: '2026-11-10',
+      aiClicks: 0,
+      aiImpressions: 0,
+      webClicks: 0,
+    });
+    expect(byDate.get('2026-12-07')).toMatchObject({ aiClicks: 0, aiImpressions: 0 });
+  });
+
+  it('keeps the AI numbers null before 2026-05-18 and 0 from that day on', async () => {
+    seedAll();
+    seedDay('2026-03-01', 'overall', 4);
+    seedDay('2026-07-01', 'generativeAi', 2, 20);
+    const series = await getDailySeries(domainId, '16m', NOW);
+    expect(series[0].date).toBe('2025-08-09');
+    const byDate = new Map(series.map((r) => [r.date, r]));
+    expect(byDate.get('2025-08-09')).toMatchObject({ aiClicks: null, webClicks: 0 });
+    expect(byDate.get('2026-05-17')).toMatchObject({ aiClicks: null, aiImpressions: null });
+    expect(byDate.get('2026-05-18')).toMatchObject({ aiClicks: 0, aiImpressions: 0 });
+    expect(byDate.get('2026-07-01')).toMatchObject({ aiClicks: 2, aiImpressions: 20 });
+    expect(byDate.get('2026-12-07')).toMatchObject({ aiClicks: 0, aiImpressions: 0 });
+    expect(daysOf(series, '2025-08-09', '2026-05-17').every((r) => r.aiClicks === null)).toBe(true);
+    expect(daysOf(series, '2026-05-18', '2026-12-07').every((r) => r.aiClicks !== null)).toBe(true);
+  });
+
+  it('ends at the last synced day: the days after it are not stored yet', async () => {
+    // Synced on 2026-12-08: the last synced day is 2026-12-05.
+    seedAll({ lastSyncedAt: new Date('2026-12-08T04:00:00Z') });
+    seedDay('2026-11-20', 'overall', 3);
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(series[0].date).toBe('2026-11-10');
+    expect(series[series.length - 1].date).toBe('2026-12-05');
+    expect(series.every((r) => r.aiClicks === 0)).toBe(true);
+  });
+
+  it('still shows a stored row after the last synced day', async () => {
+    seedAll({ lastSyncedAt: new Date('2026-12-08T04:00:00Z') });
+    seedDay('2026-12-06', 'overall', 5);
+    seedDay('2026-12-06', 'generativeAi', 1, 10);
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(series[series.length - 1]).toEqual({
+      date: '2026-12-06',
+      aiClicks: 1,
+      aiImpressions: 10,
+      webClicks: 5,
+    });
+  });
+
+  it('covers the whole 16-month range after a first load this month', async () => {
+    // Loaded on 2026-12-01: the first load starts 2025-08-01, before the range start 2025-08-09.
+    seedAll({ historyLoadedAt: new Date('2026-12-01T04:00:00Z') });
+    seedDay('2026-11-20', 'overall', 3);
+    const series = await getDailySeries(domainId, '16m', NOW);
+    expect(series[0]).toEqual({
+      date: '2025-08-09',
+      aiClicks: null,
+      aiImpressions: null,
+      webClicks: 0,
+    });
+    expect(series[series.length - 1].date).toBe('2026-12-07');
+  });
+});
+
+describe('getDailySeries and getFixImpact agree', () => {
+  /** Sum the chart days of one window. Null when one day is unknown (null or not in the series). */
+  function chartSum(
+    series: Awaited<ReturnType<typeof getDailySeries>>,
+    win: { start: string; end: string },
+    scope: 'ai' | 'web',
+  ) {
+    const byDate = new Map(series.map((r) => [r.date, r]));
+    let clicks = 0;
+    let impressions = 0;
+    for (
+      let ms = Date.parse(`${win.start}T00:00:00Z`);
+      ms <= Date.parse(`${win.end}T00:00:00Z`);
+      ms += 86_400_000
+    ) {
+      const row = byDate.get(new Date(ms).toISOString().slice(0, 10));
+      if (!row) return null;
+      if (scope === 'ai') {
+        if (row.aiClicks === null || row.aiImpressions === null) return null;
+        clicks += row.aiClicks;
+        impressions += row.aiImpressions;
+      } else {
+        clicks += row.webClicks;
+      }
+    }
+    return scope === 'ai' ? { clicks, impressions } : { clicks };
+  }
+
+  it('on a small site with sparse rows: the same 0 days, the same sums', async () => {
+    seedAll();
+    seedDay('2026-10-20', 'overall', 2, 20);
+    seedDay('2026-10-20', 'generativeAi', 1, 10);
+    seedDay('2026-11-25', 'overall', 4, 40);
+    seedDay('2026-11-25', 'generativeAi', 2, 30);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-10T08:00:00Z'),
+    });
+    const impact = await getFixImpact(USER, domainId, f.id as string, NOW);
+    const series = await getDailySeries(domainId, '3m', NOW);
+    const before = { start: '2026-10-13', end: '2026-11-09' };
+    const after = { start: '2026-11-10', end: '2026-12-07' };
+
+    expect(impact.status).toBe('ok');
+    expect(impact.reason).toBeUndefined();
+    expect(chartSum(series, before, 'ai')).toEqual(impact.before.ai);
+    expect(chartSum(series, after, 'ai')).toEqual(impact.after.ai);
+    expect(chartSum(series, before, 'web')).toEqual({ clicks: impact.before.web?.clicks });
+    expect(chartSum(series, after, 'web')).toEqual({ clicks: impact.after.web?.clicks });
+    expect(impact.before.ai).toEqual({ clicks: 1, impressions: 10 });
+    expect(impact.after.ai).toEqual({ clicks: 2, impressions: 30 });
+  });
+
+  it('ends the after window at the last synced day, as the chart does', async () => {
+    // Synced on 2026-12-09: the last synced day is 2026-12-06, so 7 days after a fix on 2026-11-30.
+    seedAll({ lastSyncedAt: new Date('2026-12-09T04:00:00Z') });
+    seedDay('2026-12-02', 'generativeAi', 3, 30);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-30T08:00:00Z'),
+    });
+    const impact = await getFixImpact(USER, domainId, f.id as string, NOW);
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(impact.daysAfter).toBe(7);
+    expect(series[series.length - 1].date).toBe('2026-12-06');
+    expect(chartSum(series, { start: '2026-11-30', end: '2026-12-06' }, 'ai')).toEqual(
+      impact.after.ai,
+    );
+    expect(impact.after.ai).toEqual({ clicks: 3, impressions: 30 });
+  });
+
+  it('before the first full load: an uncovered window is null in both', async () => {
+    seedAll({ historyLoadedAt: null });
+    seedDay('2026-11-01', 'overall', 5, 50);
+    seedDay('2026-11-01', 'generativeAi', 1, 10);
+    seedDay('2026-12-07', 'overall', 7, 70);
+    seedDay('2026-12-07', 'generativeAi', 2, 20);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-10T08:00:00Z'),
+    });
+    const impact = await getFixImpact(USER, domainId, f.id as string, NOW);
+    const series = await getDailySeries(domainId, '3m', NOW);
+    const before = { start: '2026-10-13', end: '2026-11-09' };
+    const after = { start: '2026-11-10', end: '2026-12-07' };
+    expect(impact.before).toEqual({ ai: null, web: null });
+    expect(chartSum(series, before, 'ai')).toBeNull();
+    expect(chartSum(series, after, 'ai')).toEqual(impact.after.ai);
+    expect(impact.after.ai).toEqual({ clicks: 2, impressions: 20 });
   });
 });
 
@@ -603,7 +801,7 @@ describe('getFixImpact, page level', () => {
 
 describe('getDailyHistory', () => {
   it('keeps only the markers inside the series span', async () => {
-    seedAll();
+    seedAll({ historyLoadedAt: null });
     seedDay('2026-12-01', 'overall', 5);
     seedDay('2026-12-04', 'overall', 7);
     const inside = seedFinding({ lastVerifiedAt: new Date('2026-12-02T10:00:00Z') });
