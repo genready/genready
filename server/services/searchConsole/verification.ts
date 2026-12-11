@@ -21,19 +21,30 @@ function isUniqueViolation(err: unknown): boolean {
 
 /**
  * Does one of the domain owner's active Google connections hold siteOwner
- * on a property that covers this hostname? Asks Google live. Never throws.
+ * on a property that covers this hostname? Asks Google live. Never throws:
+ * a failing connections query is a GenReady-side fault and comes back transient.
  * The detail is shown to the user, so it holds no token and no raw error text.
  */
 export async function checkSearchConsoleOwnership(domain: Domain): Promise<Check> {
-  const connections = await db
-    .select({ id: searchConsoleConnections.id })
-    .from(searchConsoleConnections)
-    .where(
-      and(
-        eq(searchConsoleConnections.userId, domain.userId),
-        eq(searchConsoleConnections.status, 'active'),
-      ),
-    );
+  let connections: { id: string }[];
+  try {
+    connections = await db
+      .select({ id: searchConsoleConnections.id })
+      .from(searchConsoleConnections)
+      .where(
+        and(
+          eq(searchConsoleConnections.userId, domain.userId),
+          eq(searchConsoleConnections.status, 'active'),
+        ),
+      );
+  } catch (err) {
+    console.warn(`[search-console] connections query failed: ${(err as Error)?.name}`);
+    return {
+      ok: false,
+      transient: true,
+      detail: 'Ownership could not be checked right now. Try again later.',
+    };
+  }
   if (connections.length === 0) {
     return {
       ok: false,
@@ -131,7 +142,7 @@ export async function autoVerify(userId: string): Promise<number> {
     if (!properties.some((p) => provesOwnership(domain.hostname, p))) continue;
     const now = new Date();
     try {
-      await db
+      const updated = await db
         .update(domains)
         .set({
           verificationStatus: 'verified',
@@ -139,8 +150,9 @@ export async function autoVerify(userId: string): Promise<number> {
           verifiedAt: now,
           lastVerificationCheck: now,
         })
-        .where(and(eq(domains.id, domain.id), ne(domains.verificationStatus, 'verified')));
-      verified++;
+        .where(and(eq(domains.id, domain.id), ne(domains.verificationStatus, 'verified')))
+        .returning({ id: domains.id });
+      verified += updated.length;
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
       // Another account already holds this hostname as verified (uq_domains_verified_hostname).

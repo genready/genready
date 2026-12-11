@@ -13,6 +13,13 @@ import { checkSearchConsoleOwnership } from './searchConsole/verification';
 
 export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress' | 'search_console';
 
+/**
+ * A Search Console check that fails for a reason on the provider or GenReady
+ * side keeps the domain verified for this many days after its last good check.
+ * After that the proof counts as lost.
+ */
+export const SEARCH_CONSOLE_TRANSIENT_GRACE_DAYS = 21;
+
 export type Fetcher = (url: string) => Promise<string>;
 
 export function generateVerificationToken(): string {
@@ -429,6 +436,15 @@ function isUniqueViolation(err: unknown): boolean {
   return e?.code === '23505' || e?.cause?.code === '23505';
 }
 
+/** True while a verified domain's last good check is newer than the grace period. */
+function withinTransientGrace(domain: Domain): boolean {
+  if (domain.verificationStatus !== 'verified') return false;
+  const last = domain.lastVerificationCheck ?? domain.verifiedAt;
+  if (!last) return false;
+  const ageMs = Date.now() - new Date(last).getTime();
+  return ageMs < SEARCH_CONSOLE_TRANSIENT_GRACE_DAYS * 24 * 3600 * 1000;
+}
+
 export async function runVerification(
   domain: Domain,
   method: VerificationMethod,
@@ -446,7 +462,7 @@ export async function runVerification(
 
   // A provider outage proves nothing. Leave the row as it is so the recheck
   // can try again and the owner is not told verification was lost.
-  if (!check.ok && check.transient) {
+  if (!check.ok && check.transient && withinTransientGrace(domain)) {
     return { status: 'failed', detail: check.detail, transient: true };
   }
 

@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   withAccessToken: vi.fn(),
   listSites: vi.fn(),
   ne: vi.fn(),
+  selectError: null as Error | null,
 }));
 
 /** A query builder: every method returns it, awaiting it takes the next queued result. */
@@ -16,7 +17,8 @@ function builder(): any {
     {
       get(_t, prop) {
         if (prop === 'then') {
-          return (res: (v: unknown) => void) => res(h.selects.shift() ?? []);
+          return (res: (v: unknown) => void, rej: (e: unknown) => void) =>
+            h.selectError ? rej(h.selectError) : res(h.selects.shift() ?? []);
         }
         return () => b;
       },
@@ -31,7 +33,7 @@ vi.mock('../../db', () => ({
     update: () => ({
       set: (v: unknown) => {
         h.updateSet(v);
-        return { where: h.updateWhere };
+        return { where: (...a: unknown[]) => ({ returning: () => h.updateWhere(...a) }) };
       },
     }),
   },
@@ -77,7 +79,8 @@ function uniqueViolation() {
 
 beforeEach(() => {
   h.selects.length = 0;
-  h.updateWhere.mockReset().mockResolvedValue(undefined);
+  h.selectError = null;
+  h.updateWhere.mockReset().mockResolvedValue([{ id: 'row' }]);
   h.updateSet.mockReset();
   h.withAccessToken.mockReset().mockImplementation(async (_id, fn) => fn('access-token'));
   h.listSites.mockReset();
@@ -129,11 +132,40 @@ describe('runVerification with search_console', () => {
   });
 });
 
+const DAY = 24 * 3600 * 1000;
+/** A domain that is verified and was last checked `days` ago. */
+const verifiedDomain = (days: number) =>
+  ({
+    ...domain,
+    verificationStatus: 'verified',
+    verificationMethod: 'search_console',
+    lastVerificationCheck: new Date(Date.now() - days * DAY),
+  }) as any;
+
 describe('Google outage during a check', () => {
+  it('keeps a domain verified 20 days after its last good check', async () => {
+    h.selects.push([{ id: 'c1' }]);
+    h.withAccessToken.mockRejectedValue(new GoogleApiError(503, 'unavailable'));
+    const result = await runVerification(verifiedDomain(20), 'search_console');
+    expect(result).toMatchObject({ status: 'failed', transient: true });
+    expect(h.updateSet).not.toHaveBeenCalled();
+  });
+
+  it('treats the proof as lost 22 days after its last good check', async () => {
+    h.selects.push([{ id: 'c1' }]);
+    h.withAccessToken.mockRejectedValue(new GoogleApiError(503, 'unavailable'));
+    const result = await runVerification(verifiedDomain(22), 'search_console');
+    expect(result.status).toBe('failed');
+    expect(result.transient).toBeUndefined();
+    expect(h.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ verificationStatus: 'failed' }),
+    );
+  });
+
   it('is transient and leaves the domain row alone', async () => {
     h.selects.push([{ id: 'c1' }]);
     h.withAccessToken.mockRejectedValue(new GoogleApiError(503, 'unavailable'));
-    const result = await runVerification(domain, 'search_console');
+    const result = await runVerification(verifiedDomain(1), 'search_console');
     expect(result).toMatchObject({ status: 'failed', transient: true });
     expect(result.detail).toMatch(/could not be reached/i);
     expect(h.updateSet).not.toHaveBeenCalled();
@@ -165,7 +197,7 @@ describe('Google outage during a check', () => {
     h.withAccessToken.mockRejectedValue(
       new Error('SEARCH_CONSOLE_TOKEN_KEY must be a 64-char hex string'),
     );
-    const result = await runVerification(domain, 'search_console');
+    const result = await runVerification(verifiedDomain(1), 'search_console');
     expect(result).toMatchObject({ status: 'failed', transient: true });
     expect(result.detail).not.toContain('SEARCH_CONSOLE_TOKEN_KEY');
     expect(h.updateSet).not.toHaveBeenCalled();
@@ -186,6 +218,13 @@ describe('Google outage during a check', () => {
 });
 
 describe('checkSearchConsoleOwnership', () => {
+  it('does not throw when the connections query fails, and calls it transient', async () => {
+    h.selectError = new Error('db down');
+    const r = await checkSearchConsoleOwnership(domain);
+    h.selectError = null;
+    expect(r).toMatchObject({ ok: false, transient: true });
+  });
+
   it('proves a subdomain through a parent sc-domain property', async () => {
     h.selects.push([{ id: 'c1' }]);
     h.listSites.mockResolvedValue([
@@ -274,9 +313,15 @@ describe('autoVerify', () => {
   it('skips a hostname verified by another account and does not throw', async () => {
     const other = { ...domain, id: 'd2', hostname: 'blog.example.com' };
     h.selects.push(props, [domain, other]);
-    h.updateWhere.mockRejectedValueOnce(uniqueViolation()).mockResolvedValueOnce(undefined);
+    h.updateWhere.mockRejectedValueOnce(uniqueViolation()).mockResolvedValueOnce([{ id: 'd2' }]);
     await expect(autoVerify('u1')).resolves.toBe(1);
     expect(h.updateSet).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not count a domain the guard filtered out', async () => {
+    h.selects.push(props, [domain]);
+    h.updateWhere.mockResolvedValueOnce([]);
+    expect(await autoVerify('u1')).toBe(0);
   });
 
   it('rethrows any other database error', async () => {
