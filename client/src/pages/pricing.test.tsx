@@ -108,3 +108,20 @@ describe('Pricing page', () => {
     expect(free.description).not.toContain('a month');
   });
 });
+
+describe('Pricing page: Search Console', () => {
+  it('lists Google AI totals for Free and history with fix before/after for paid plans', () => {
+    expect(cards).toContain('Google AI totals (28 days)');
+    expect(cards).toContain('Search Console history and fix before/after');
+  });
+
+  it('shows one comparison row: Free gets the totals, every paid plan the history', () => {
+    const at = html.indexOf('Google numbers on the domain dashboard');
+    expect(at).toBeGreaterThan(0);
+    const row = html.slice(at, html.indexOf('</tr>', at));
+    expect(row.split('Google AI totals (28 days)').length - 1).toBe(1);
+    expect(row.split('Search Console history and fix before/after').length - 1).toBe(
+      PUBLIC_PLAN_NAMES.length - 1,
+    );
+  });
+});
