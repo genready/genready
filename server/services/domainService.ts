@@ -41,6 +41,8 @@ export function normalizeHostname(input: string): string {
 export interface VerificationCheck {
   ok: boolean;
   detail: string;
+  /** The check could not run (a provider outage). The old state is kept. */
+  transient?: boolean;
 }
 
 const DNS_DELAY_HINT = 'DNS changes can take up to an hour to appear.';
@@ -430,7 +432,7 @@ function isUniqueViolation(err: unknown): boolean {
 export async function runVerification(
   domain: Domain,
   method: VerificationMethod,
-): Promise<{ status: 'verified' | 'failed'; detail: string }> {
+): Promise<{ status: 'verified' | 'failed'; detail: string; transient?: boolean }> {
   const check =
     method === 'dns'
       ? await checkDns(domain.hostname, domain.verificationToken)
@@ -441,6 +443,12 @@ export async function runVerification(
           : method === 'search_console'
             ? await checkSearchConsoleOwnership(domain)
             : await checkFile(domain.hostname, domain.verificationToken);
+
+  // A provider outage proves nothing. Leave the row as it is so the recheck
+  // can try again and the owner is not told verification was lost.
+  if (!check.ok && check.transient) {
+    return { status: 'failed', detail: check.detail, transient: true };
+  }
 
   const now = new Date();
   if (check.ok) {

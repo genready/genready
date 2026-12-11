@@ -27,7 +27,11 @@ export async function recheckVerifications(): Promise<void> {
     if (!d.verificationMethod) continue;
     try {
       const result = await runVerification(d, d.verificationMethod as VerificationMethod);
-      if (result.status === 'failed') {
+      if (result.status === 'failed' && result.transient) {
+        console.warn(
+          `[verification-recheck] ${d.hostname} could not be rechecked, keeping it verified: ${result.detail}`,
+        );
+      } else if (result.status === 'failed') {
         console.warn(`[verification-recheck] ${d.hostname} failed recheck: ${result.detail}`);
         // Tell the owner. The domain is now unverified, which they would
         // otherwise only discover by opening it.

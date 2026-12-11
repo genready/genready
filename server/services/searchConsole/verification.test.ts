@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   updateSet: vi.fn(),
   withAccessToken: vi.fn(),
   listSites: vi.fn(),
+  ne: vi.fn(),
 }));
 
 /** A query builder: every method returns it, awaiting it takes the next queued result. */
@@ -35,6 +36,16 @@ vi.mock('../../db', () => ({
     }),
   },
 }));
+vi.mock('drizzle-orm', async () => {
+  const actual = await vi.importActual<typeof import('drizzle-orm')>('drizzle-orm');
+  return {
+    ...actual,
+    ne: (...args: Parameters<typeof actual.ne>) => {
+      h.ne(...args);
+      return actual.ne(...args);
+    },
+  };
+});
 vi.mock('./connections', () => ({ withAccessToken: h.withAccessToken }));
 vi.mock('./googleClient', async () => {
   const actual = await vi.importActual<typeof import('./googleClient')>('./googleClient');
@@ -44,6 +55,7 @@ vi.mock('./googleClient', async () => {
 vi.mock('../authoritativeTxt', () => ({ resolveTxtAuthoritative: async () => [] }));
 
 import { runVerification } from '../domainService';
+import { domains } from '@shared/schemas/domains';
 import { autoVerify, checkSearchConsoleOwnership } from './verification';
 import { GoogleApiError, GrantRevokedError } from './googleClient';
 
@@ -69,6 +81,7 @@ beforeEach(() => {
   h.updateSet.mockReset();
   h.withAccessToken.mockReset().mockImplementation(async (_id, fn) => fn('access-token'));
   h.listSites.mockReset();
+  h.ne.mockReset();
 });
 
 describe('runVerification with search_console', () => {
@@ -113,6 +126,44 @@ describe('runVerification with search_console', () => {
     const result = await runVerification(domain, 'search_console');
     expect(result.status).toBe('failed');
     expect(h.withAccessToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('Google outage during a check', () => {
+  it('is transient and leaves the domain row alone', async () => {
+    h.selects.push([{ id: 'c1' }]);
+    h.withAccessToken.mockRejectedValue(new GoogleApiError(503, 'unavailable'));
+    const result = await runVerification(domain, 'search_console');
+    expect(result).toMatchObject({ status: 'failed', transient: true });
+    expect(result.detail).toMatch(/could not be reached/i);
+    expect(h.updateSet).not.toHaveBeenCalled();
+  });
+
+  it('is not transient when the grant is revoked', async () => {
+    h.selects.push([{ id: 'c1' }]);
+    h.withAccessToken.mockRejectedValue(new GrantRevokedError());
+    const check = await checkSearchConsoleOwnership(domain);
+    expect(check.transient).toBeUndefined();
+    h.selects.push([{ id: 'c1' }]);
+    const result = await runVerification(domain, 'search_console');
+    expect(result.status).toBe('failed');
+    expect(h.updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ verificationStatus: 'failed' }),
+    );
+  });
+
+  it('is transient when another connection is revoked and one has a Google error', async () => {
+    h.selects.push([{ id: 'c1' }, { id: 'c2' }]);
+    h.withAccessToken
+      .mockRejectedValueOnce(new GrantRevokedError())
+      .mockRejectedValueOnce(new GoogleApiError(0, 'timeout'));
+    expect((await checkSearchConsoleOwnership(domain)).transient).toBe(true);
+  });
+
+  it('is not transient for an unexpected non-Google error', async () => {
+    h.selects.push([{ id: 'c1' }]);
+    h.withAccessToken.mockRejectedValue(new Error('decrypt failed'));
+    expect((await checkSearchConsoleOwnership(domain)).transient).toBeUndefined();
   });
 });
 
@@ -177,6 +228,12 @@ describe('autoVerify', () => {
       }),
     );
     expect(h.listSites).not.toHaveBeenCalled();
+  });
+
+  it('guards the update so a domain verified meanwhile keeps its method', async () => {
+    h.selects.push(props, [domain]);
+    await autoVerify('u1');
+    expect(h.ne).toHaveBeenCalledWith(domains.verificationStatus, 'verified');
   });
 
   it('leaves a dns-verified domain on dns', async () => {

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { db } from '../../db';
 import { domains, type Domain } from '@shared/schemas/domains';
 import { searchConsoleConnections, searchConsoleProperties } from '@shared/schemas/searchConsole';
@@ -9,6 +9,8 @@ import { provesOwnership } from './matching';
 interface Check {
   ok: boolean;
   detail: string;
+  /** Google failed, so a proof may exist that we could not see. Not a lost proof. */
+  transient?: boolean;
 }
 
 /** Postgres unique_violation, whether Drizzle wraps it or not. */
@@ -42,6 +44,7 @@ export async function checkSearchConsoleOwnership(domain: Domain): Promise<Check
 
   let revoked = 0;
   let unreachable = 0;
+  let otherErrors = 0;
   for (const { id } of connections) {
     try {
       const sites = await withAccessToken(id, (token) => listSites(token));
@@ -50,7 +53,8 @@ export async function checkSearchConsoleOwnership(domain: Domain): Promise<Check
       }
     } catch (err) {
       if (err instanceof GrantRevokedError) revoked++;
-      else unreachable++;
+      else if (err instanceof GoogleApiError) unreachable++;
+      else otherErrors++;
       // Log the error class and status only. The message could echo request data.
       console.warn(
         `[search-console] ownership check failed for connection ${id}: ${
@@ -61,11 +65,18 @@ export async function checkSearchConsoleOwnership(domain: Domain): Promise<Check
   }
 
   // A Google error means a proof may exist that we could not see. Say so,
-  // so it is not read as "you are not the owner".
+  // and flag it, so the recheck does not read it as "you are not the owner".
   if (unreachable > 0) {
     return {
       ok: false,
+      transient: true,
       detail: 'Google could not be reached, so ownership is not confirmed. Try again later.',
+    };
+  }
+  if (otherErrors > 0) {
+    return {
+      ok: false,
+      detail: 'Ownership could not be checked. Disconnect and connect your Google account again.',
     };
   }
   if (revoked === connections.length) {
@@ -124,7 +135,7 @@ export async function autoVerify(userId: string): Promise<number> {
           verifiedAt: now,
           lastVerificationCheck: now,
         })
-        .where(eq(domains.id, domain.id));
+        .where(and(eq(domains.id, domain.id), ne(domains.verificationStatus, 'verified')));
       verified++;
     } catch (err) {
       if (!isUniqueViolation(err)) throw err;
