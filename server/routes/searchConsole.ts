@@ -5,6 +5,7 @@
  *   GET    /api/search-console/callback           302 back to the domains page
  *   GET    /api/search-console/connections        the user's connections
  *   DELETE /api/search-console/connections/:id    disconnect one
+ *   GET    /api/domains/:id/search-console/summary    the 28-day view of one domain
  *
  * Every route answers 404 when Search Console is not configured (self-host),
  * checked before auth so the feature does not show to anyone. The OAuth
@@ -15,6 +16,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { apiError, apiRateLimited, API_ERROR_CODES } from '../utils/apiResponse';
@@ -36,10 +38,12 @@ import {
   refreshProperties,
   saveConnection,
 } from '../services/searchConsole/connections';
+import { DomainNotFoundError, getSummary, summaryRange } from '../services/searchConsole/liveData';
 
 const router = Router();
 
 const BASE = '/api/search-console';
+const SUMMARY_PATH = '/api/domains/:id/search-console/summary';
 const DOMAINS_PAGE = '/dashboard/domains';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -94,10 +98,12 @@ function errorLabel(err: unknown): string {
   return err instanceof GoogleApiError ? `GoogleApiError ${err.status}` : (err as Error)?.name;
 }
 
-router.use(BASE, (_req: Request, res: Response, next: NextFunction) => {
+function notConfiguredGuard(_req: Request, res: Response, next: NextFunction) {
   if (isSearchConsoleConfigured()) return next();
   return apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'There is no API endpoint at this path.');
-});
+}
+
+router.use(BASE, notConfiguredGuard);
 
 router.get(
   `${BASE}/connect`,
@@ -210,6 +216,30 @@ router.delete(
       if (err instanceof ConnectionNotFoundError) return notFound();
       console.error(`[search-console] disconnect failed: ${errorLabel(err)}`);
       return apiError(res, 500, API_ERROR_CODES.INTERNAL_ERROR, 'Could not disconnect.');
+    }
+  },
+);
+
+/**
+ * Mounted after the domains router in server/routes.ts. It owns only this one
+ * longer path, which no domains route matches, so neither shadows the other.
+ * Always answers 200 with a status, except 404 for a domain that is not the
+ * caller's: a Google or database failure is `status: 'error'`, never a 500.
+ */
+router.get(
+  SUMMARY_PATH,
+  notConfiguredGuard,
+  authenticateToken as never,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const notFound = () => apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
+    if (!z.string().uuid().safeParse(req.params.id).success) return notFound();
+    try {
+      const data = await getSummary(req.user!.id, req.params.id);
+      return res.json({ success: true, data });
+    } catch (err) {
+      if (err instanceof DomainNotFoundError) return notFound();
+      console.warn(`[search-console] summary route failed: ${errorLabel(err)}`);
+      return res.json({ success: true, data: { status: 'error', range: summaryRange() } });
     }
   },
 );
