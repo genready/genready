@@ -73,7 +73,7 @@ import {
 import { encryptSecret, decryptSecret } from '../lib/crypto';
 import { GoogleApiError, GrantRevokedError } from '../services/searchConsole/googleClient';
 import { refreshProperties } from '../services/searchConsole/connections';
-import searchConsoleRouter from '../routes/searchConsole';
+import searchConsoleRouter, { stateCookieValue } from '../routes/searchConsole';
 import domainsRouter from '../routes/domains';
 
 const GSC_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
@@ -148,10 +148,10 @@ function seedProperty(connectionId: string, over: Record<string, unknown> = {}) 
   });
 }
 
-/** A callback request whose state matches the cookie. */
+/** A callback request whose state matches the cookie, bound to the signed-in user. */
 function callback(query: Record<string, string>, opts: { state?: string; cookie?: string } = {}) {
   const state = opts.state ?? 'good-state';
-  const cookie = opts.cookie ?? state;
+  const cookie = opts.cookie ?? stateCookieValue(state, user);
   return request(makeApp())
     .get('/api/search-console/callback')
     .query({ state, ...query })
@@ -259,7 +259,9 @@ describe('GET /api/search-console/connect', () => {
     expect(Buffer.from(state, 'base64url')).toHaveLength(32);
 
     const cookie = cookies(res).find((c) => c.startsWith('gsc_state='))!;
-    expect(cookie).toContain(`gsc_state=${state};`);
+    // The cookie binds the state to this user: state.mac
+    expect(cookie).toContain(`gsc_state=${stateCookieValue(state, user)};`);
+    expect(stateCookieValue(state, user)).toMatch(new RegExp(`^${state}\\.[A-Za-z0-9_-]{43}$`));
     expect(cookie).toContain('Max-Age=600');
     expect(cookie).toContain('Path=/api/search-console');
     expect(cookie).toContain('HttpOnly');
@@ -306,6 +308,46 @@ describe('GET /api/search-console/callback', () => {
     expect(h.exchangeCode).not.toHaveBeenCalled();
     expect(fakeDb.rows(connections)).toHaveLength(0);
     expectClearedCookie(res);
+  });
+
+  it('refuses the callback when another user signed in after the connect (A to B swap)', async () => {
+    grant();
+    const userA = user;
+    const start = await request(makeApp())
+      .get('/api/search-console/connect')
+      .set('x-test-user', userA);
+    const state = new URL(start.headers.location).searchParams.get('state')!;
+    const cookieA = cookies(start)
+      .find((c) => c.startsWith('gsc_state='))!
+      .split(';')[0]
+      .slice('gsc_state='.length);
+
+    const userB = randomUUID();
+    const res = await request(makeApp())
+      .get('/api/search-console/callback')
+      .query({ state, code: 'c' })
+      .set('x-test-user', userB)
+      .set('Cookie', `gsc_state=${cookieA}`);
+
+    expect(location(res).searchParams.get('gsc')).toBe('error');
+    expect(location(res).searchParams.get('reason')).toBe('state');
+    expect(h.exchangeCode).not.toHaveBeenCalled();
+    expect(fakeDb.rows(connections)).toHaveLength(0);
+    expectClearedCookie(res);
+  });
+
+  it('refuses a cookie whose state matches but whose binding is forged', async () => {
+    grant();
+    const res = await callback({ code: 'c' }, { cookie: `good-state.${'A'.repeat(43)}` });
+    expect(location(res).searchParams.get('reason')).toBe('state');
+    expect(h.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bare state cookie without a binding', async () => {
+    grant();
+    const res = await callback({ code: 'c' }, { cookie: 'good-state' });
+    expect(location(res).searchParams.get('reason')).toBe('state');
+    expect(h.exchangeCode).not.toHaveBeenCalled();
   });
 
   it('refuses a callback without the state cookie', async () => {

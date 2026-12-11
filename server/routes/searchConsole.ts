@@ -9,6 +9,10 @@
  *   GET    /api/domains/:id/search-console/daily      daily series and fix markers (paid)
  *   GET    /api/domains/:id/search-console/fixes/:findingId   before/after of one fix (paid)
  *
+ * The state cookie carries `state.mac`, where mac is an HMAC of the state and
+ * the user id: a callback finished under another signed-in user (a shared
+ * browser) is refused and stores nothing.
+ *
  * Every route answers 404 when Search Console is not configured (self-host)
  * or switched off (SEARCH_CONSOLE_ENABLED is not "1", code
  * SEARCH_CONSOLE_DISABLED), checked before auth so the feature does not show
@@ -21,7 +25,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { randomBytes, timingSafeEqual } from 'crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { apiError, apiRateLimited, API_ERROR_CODES } from '../utils/apiResponse';
 import { publicAppUrl } from '../utils/publicAppUrl';
@@ -107,12 +111,35 @@ function redirectUri(): string {
   return `${publicAppUrl()}${BASE}/callback`;
 }
 
-/** Timing-safe, as googleStateMatches in server/auth.ts. */
-function stateMatches(fromQuery: unknown, fromCookie: unknown): boolean {
-  if (typeof fromQuery !== 'string' || typeof fromCookie !== 'string' || !fromCookie) return false;
-  const a = Buffer.from(fromQuery);
-  const b = Buffer.from(fromCookie);
+function stateMac(state: string, userId: string): string {
+  // The token key is set whenever these routes run (notConfiguredGuard).
+  const key = process.env.SEARCH_CONSOLE_TOKEN_KEY ?? '';
+  return createHmac('sha256', key).update(`gsc-oauth-state:${state}:${userId}`).digest('base64url');
+}
+
+/** The gsc_state cookie value: the state bound to the user who started. Exported for tests. */
+export function stateCookieValue(state: string, userId: string): string {
+  return `${state}.${stateMac(state, userId)}`;
+}
+
+function safeEqual(x: string, y: string): boolean {
+  const a = Buffer.from(x);
+  const b = Buffer.from(y);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Timing-safe, as googleStateMatches in server/auth.ts. The query state must
+ * equal the cookie's state, and the cookie's mac must be the one for the
+ * user who is signed in now.
+ */
+function stateMatches(fromQuery: unknown, fromCookie: unknown, userId: string): boolean {
+  if (typeof fromQuery !== 'string' || typeof fromCookie !== 'string' || !fromCookie) return false;
+  const dot = fromCookie.lastIndexOf('.');
+  if (dot <= 0) return false;
+  const state = fromCookie.slice(0, dot);
+  const mac = fromCookie.slice(dot + 1);
+  return safeEqual(fromQuery, state) && safeEqual(mac, stateMac(state, userId));
 }
 
 function fail(res: Response, reason?: FailReason): void {
@@ -148,9 +175,12 @@ router.get(
   `${BASE}/connect`,
   authenticateToken as never,
   oauthLimiter,
-  (_req: Request, res: Response) => {
+  (req: AuthenticatedRequest, res: Response) => {
     const state = randomBytes(32).toString('base64url');
-    res.cookie(STATE_COOKIE, state, { ...STATE_COOKIE_OPTIONS, maxAge: STATE_MAX_AGE_MS });
+    res.cookie(STATE_COOKIE, stateCookieValue(state, req.user!.id), {
+      ...STATE_COOKIE_OPTIONS,
+      maxAge: STATE_MAX_AGE_MS,
+    });
     res.redirect(buildAuthUrl(state, redirectUri()));
   },
 );
@@ -168,7 +198,9 @@ router.get(
   authenticateToken as never,
   oauthLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
-    if (!stateMatches(req.query.state, res.locals.gscState)) return fail(res, 'state');
+    if (!stateMatches(req.query.state, res.locals.gscState, req.user!.id)) {
+      return fail(res, 'state');
+    }
     // The user pressed Cancel, or Google refused. Its error text stays out of the URL.
     if (req.query.error !== undefined) return fail(res, 'denied');
     const code = req.query.code;
