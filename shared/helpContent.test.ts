@@ -84,3 +84,34 @@ describe('links into the help center', () => {
     expect(dead).toEqual([]);
   });
 });
+
+describe('Connect Google Search Console article', () => {
+  const article = allArticles.find((a) => a.slug === 'connect-google-search-console');
+  const text = article?.content ?? '';
+
+  it('is in the Using GenReady category', () => {
+    expect(article?.title).toBe('Connect Google Search Console');
+    expect(article?.helpCategory).toBe('using-genready');
+  });
+
+  it('covers connect, plans, verification, disconnect and the error messages', () => {
+    for (const part of [
+      'Connect Google Search Console</strong>',
+      'Google AI impressions',
+      'Owner',
+      'Disconnect</strong>',
+      'Google Search Console is not configured.',
+      'Could not load Google data. Try again later.',
+    ]) {
+      expect(text).toContain(part);
+    }
+  });
+
+  it('links only to help articles that exist, and uses no em dash', () => {
+    const dead = [...text.matchAll(/href="\/help\/([a-z0-9-]+)"/g)]
+      .map((m) => m[1])
+      .filter((slug) => !seedSlugs.has(slug));
+    expect(dead).toEqual([]);
+    expect(text).not.toContain('-');
+  });
+});
