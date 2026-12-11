@@ -319,6 +319,10 @@ interface Coverage {
 const coversFrom = (span: DaySpan | null, win: Window): boolean =>
   span !== null && span.start <= win.start;
 
+/** A window counts as covered when all its days are inside the span. */
+const coversWhole = (span: DaySpan | null, win: Window): boolean =>
+  span !== null && span.start <= win.start && span.end >= win.end;
+
 /** Site level: sums of the stored daily rows. No Google call. A side or scope not wanted is null. */
 function siteTotals(
   rows: DailyRow[],
@@ -387,7 +391,8 @@ async function siteImpact(
   const covered: Coverage = {
     before: { web: coversFrom(webSpan, before), ai: coversFrom(aiSpan, before) },
     after: after
-      ? { web: coversFrom(webSpan, after), ai: coversFrom(aiSpan, after) }
+      ? // Each scope has its own end: a sync can store the web rows and fail on AI.
+        { web: coversWhole(webSpan, after), ai: coversWhole(aiSpan, after) }
       : { web: false, ai: false },
   };
   // A side or scope the stored history does not cover is null, never a 0.

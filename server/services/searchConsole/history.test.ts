@@ -403,6 +403,33 @@ describe('getDailySeries and getFixImpact agree', () => {
     expect(chartSum(series, after, 'ai')).toEqual(impact.after.ai);
     expect(impact.after.ai).toEqual({ clicks: 2, impressions: 20 });
   });
+
+  it('gives null AI after numbers when a sync stored the web rows and failed on AI', async () => {
+    // Synced on 2026-12-08 (last synced day 2026-12-05). The next sync stored the overall
+    // row of 2026-12-06 and failed on AI, so lastSyncedAt did not move.
+    seedAll({ lastSyncedAt: new Date('2026-12-08T04:00:00Z') });
+    seedDay('2026-12-06', 'overall', 4, 40);
+    seedDay('2026-11-25', 'generativeAi', 2, 20);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-20T08:00:00Z'),
+    });
+    const impact = await getFixImpact(USER, domainId, f.id as string, NOW);
+    const series = await getDailySeries(domainId, '28d', NOW);
+    // 2026-12-06 has web data but no AI data: AI null on the chart, so no AI sum either.
+    expect(series.find((r) => r.date === '2026-12-06')).toMatchObject({
+      aiClicks: null,
+      webClicks: 4,
+    });
+    expect(impact.status).toBe('ok');
+    expect(impact.reason).toBe('history_incomplete');
+    expect(impact.daysAfter).toBe(17);
+    expect(impact.after.web).toEqual({ clicks: 4, impressions: 40 });
+    expect(impact.after.ai).toBeNull();
+    expect(chartSum(series, { start: '2026-11-20', end: '2026-12-06' }, 'ai')).toBeNull();
+    expect(impact.before.ai).toEqual({ clicks: 0, impressions: 0 });
+  });
 });
 
 describe('getFixMarkers', () => {
