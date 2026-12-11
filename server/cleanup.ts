@@ -2,8 +2,12 @@ import { db } from './db';
 import { sessions, passwordResetTokens } from '@shared/schemas/auth';
 import { appEvents } from '@shared/schemas/analytics';
 import { ANALYTICS_RETENTION_DAYS } from './services/analyticsPrivacy';
-import { lt, lte, eq, or, sql, and, isNotNull, inArray } from 'drizzle-orm';
+import { users } from '@shared/schemas/auth';
+import { domains } from '@shared/schemas/domains';
+import { lt, lte, eq, or, sql, and, isNull, inArray } from 'drizzle-orm';
 import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/searchConsole';
+import { hasFeature } from '@shared/plans';
+import { resolveEffectivePlan } from './services/usageService';
 import { storage } from './storage';
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Run every hour
@@ -39,9 +43,62 @@ export async function purgeOldAnalyticsEvents(now: Date = new Date()): Promise<v
 }
 
 /**
+ * Sets `historyLostAt` on every Search Console link whose owner lacks the
+ * `searchConsole.history` feature, and clears it for owners who have it.
+ * Covers all links: archived domains and revoked connections too. It makes no
+ * Google call and ignores SEARCH_CONSOLE_ENABLED, so the 90-day clock runs
+ * with the feature off. A mark that is already set keeps its first date.
+ */
+export async function markLostSearchConsoleHistory(
+  now: Date = new Date(),
+): Promise<{ marked: number; cleared: number }> {
+  const all = await db
+    .select({
+      linkId: searchConsoleDomainLinks.id,
+      historyLostAt: searchConsoleDomainLinks.historyLostAt,
+      plan: users.plan,
+      role: users.role,
+    })
+    .from(searchConsoleDomainLinks)
+    .innerJoin(domains, eq(domains.id, searchConsoleDomainLinks.domainId))
+    .innerJoin(users, eq(users.id, domains.userId));
+  const mark: string[] = [];
+  const clear: string[] = [];
+  for (const link of all) {
+    const has = hasFeature(
+      resolveEffectivePlan(link.plan, link.role ?? undefined),
+      'searchConsole.history',
+    );
+    if (!has && !link.historyLostAt) mark.push(link.linkId);
+    else if (has && link.historyLostAt) clear.push(link.linkId);
+  }
+  if (mark.length > 0) {
+    await db
+      .update(searchConsoleDomainLinks)
+      .set({ historyLostAt: now, updatedAt: now })
+      .where(
+        and(
+          inArray(searchConsoleDomainLinks.id, mark),
+          isNull(searchConsoleDomainLinks.historyLostAt),
+        ),
+      );
+  }
+  if (clear.length > 0) {
+    await db
+      .update(searchConsoleDomainLinks)
+      .set({ historyLostAt: null, updatedAt: now })
+      .where(inArray(searchConsoleDomainLinks.id, clear));
+  }
+  return { marked: mark.length, cleared: clear.length };
+}
+
+/**
  * Search Console daily rows of links whose owner lost the paid feature 90 or
- * more days ago. The link's `historyLoadedAt` goes back to null, so an
- * upgrade later loads the full history again. Returns the number of links.
+ * more days ago. It does not matter whether the first load finished: a load
+ * that failed partway leaves rows too. The link's `historyLoadedAt` and
+ * `lastSyncedAt` go back to null, so an upgrade later loads the full history
+ * again. Returns the number of links that had something to purge, so a link
+ * purged earlier does not count again.
  */
 export async function purgeLostSearchConsoleHistory(now: Date = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - SEARCH_CONSOLE_HISTORY_GRACE_DAYS * 24 * 60 * 60 * 1000);
@@ -49,31 +106,36 @@ export async function purgeLostSearchConsoleHistory(now: Date = new Date()): Pro
     .select({
       id: searchConsoleDomainLinks.id,
       domainId: searchConsoleDomainLinks.domainId,
+      historyLoadedAt: searchConsoleDomainLinks.historyLoadedAt,
+      lastSyncedAt: searchConsoleDomainLinks.lastSyncedAt,
     })
     .from(searchConsoleDomainLinks)
-    .where(
-      and(
-        lte(searchConsoleDomainLinks.historyLostAt, cutoff),
-        isNotNull(searchConsoleDomainLinks.historyLoadedAt),
-      ),
-    );
+    .where(lte(searchConsoleDomainLinks.historyLostAt, cutoff));
   if (expired.length === 0) return 0;
-  await db.delete(searchConsoleDaily).where(
-    inArray(
-      searchConsoleDaily.domainId,
-      expired.map((l) => l.domainId),
-    ),
+  const deleted = await db
+    .delete(searchConsoleDaily)
+    .where(
+      inArray(
+        searchConsoleDaily.domainId,
+        expired.map((l) => l.domainId),
+      ),
+    )
+    .returning({ domainId: searchConsoleDaily.domainId });
+  const hadRows = new Set(deleted.map((r) => r.domainId));
+  const touched = expired.filter(
+    (l) => l.historyLoadedAt || l.lastSyncedAt || hadRows.has(l.domainId),
   );
+  if (touched.length === 0) return 0;
   await db
     .update(searchConsoleDomainLinks)
-    .set({ historyLoadedAt: null, updatedAt: now })
+    .set({ historyLoadedAt: null, lastSyncedAt: null, updatedAt: now })
     .where(
       inArray(
         searchConsoleDomainLinks.id,
-        expired.map((l) => l.id),
+        touched.map((l) => l.id),
       ),
     );
-  return expired.length;
+  return touched.length;
 }
 
 /** One hourly run. Exported for tests. */
@@ -83,8 +145,14 @@ export async function runCleanup(): Promise<void> {
     const tokensRemoved = await cleanupExpiredPasswordResetTokens();
     const securityLogsRemoved = await storage.deleteOldSecurityLogs(SECURITY_LOG_RETENTION_DAYS);
     await purgeOldAnalyticsEvents();
-    // Its own try: a missing Search Console table (or any failure there)
-    // must not stop the rest of the hourly cleanup.
+    // Their own try: a missing Search Console table (or any failure there)
+    // must not stop the rest of the hourly cleanup. The plan pass runs first,
+    // so the purge sees fresh marks.
+    try {
+      await markLostSearchConsoleHistory();
+    } catch (err) {
+      console.warn('[cleanup] Search Console history mark failed:', (err as Error)?.name);
+    }
     try {
       await purgeLostSearchConsoleHistory();
     } catch (err) {

@@ -5,12 +5,12 @@
  * `searchConsole.history` feature gets its daily totals stored: the whole
  * 16 months on the first run, the last 7 days (or the gap since the last
  * sync) afterwards. One link's error is written on the link and never stops
- * the others. Owners who lose the feature keep their rows; the cleanup in
- * server/cleanup.ts deletes them 90 days after `historyLostAt`.
+ * the others. Owners who lose the feature keep their rows; the hourly cleanup
+ * in server/cleanup.ts sets `historyLostAt` and deletes them 90 days later.
  *
  * PM2 runs one instance, so the "ran today" marker lives in memory.
  */
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { users } from '@shared/schemas/auth';
 import { domains } from '@shared/schemas/domains';
@@ -73,7 +73,6 @@ interface LinkContext {
   connectionStatus: string;
   filtered: boolean;
   historyLoadedAt: Date | null;
-  historyLostAt: Date | null;
   lastSyncedAt: Date | null;
   plan: string | null;
   role: string | null;
@@ -89,7 +88,6 @@ const contextFields = {
   connectionStatus: searchConsoleConnections.status,
   filtered: searchConsoleDomainLinks.filtered,
   historyLoadedAt: searchConsoleDomainLinks.historyLoadedAt,
-  historyLostAt: searchConsoleDomainLinks.historyLostAt,
   lastSyncedAt: searchConsoleDomainLinks.lastSyncedAt,
   plan: users.plan,
   role: users.role,
@@ -318,8 +316,8 @@ const sameUtcDay = (a: Date, b: Date) => isoDay(a) === isoDay(b);
 
 /**
  * Refresh the links of every user once, then sync each link of an owner with
- * the feature, one at a time. Marks `historyLostAt` on links of owners
- * without the feature and clears it for owners who have it again. Never throws.
+ * the feature, one at a time. It does not touch `historyLostAt`: the hourly
+ * cleanup owns that. Never throws.
  */
 export async function runDailySearchConsoleSync(
   now: Date,
@@ -332,26 +330,8 @@ export async function runDailySearchConsoleSync(
     for (const link of all) {
       try {
         const plan = resolveEffectivePlan(link.plan, link.role ?? undefined);
-        if (!hasFeature(plan, 'searchConsole.history')) {
-          if (!link.historyLostAt) {
-            await db
-              .update(searchConsoleDomainLinks)
-              .set({ historyLostAt: now, updatedAt: now })
-              .where(
-                and(
-                  eq(searchConsoleDomainLinks.id, link.linkId),
-                  isNull(searchConsoleDomainLinks.historyLostAt),
-                ),
-              );
-          }
-          continue;
-        }
-        if (link.historyLostAt) {
-          await db
-            .update(searchConsoleDomainLinks)
-            .set({ historyLostAt: null, updatedAt: now })
-            .where(eq(searchConsoleDomainLinks.id, link.linkId));
-        }
+        // Owners without the feature are skipped. The hourly cleanup marks and clears historyLostAt.
+        if (!hasFeature(plan, 'searchConsole.history')) continue;
         if (link.connectionStatus !== 'active') continue;
         // A restart after 04:00 starts the job again: do not repeat a link that synced today.
         if (link.lastSyncedAt && sameUtcDay(link.lastSyncedAt, now)) continue;

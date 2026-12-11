@@ -357,12 +357,12 @@ describe('runDailySearchConsoleSync', () => {
     expect(dailyRows(a.domainId)).toHaveLength(0);
   });
 
-  it('skips a free owner, sets historyLostAt and does not call Google', async () => {
+  it('skips a free owner without a Google call and leaves historyLostAt to the hourly cleanup', async () => {
     const s = seed({ plan: 'free' });
     const out = await runDailySearchConsoleSync(NOW);
     expect(out).toEqual({ synced: 0, failed: 0 });
     expect(h.queryAnalytics).not.toHaveBeenCalled();
-    expect(linkRow(s.linkId).historyLostAt).toEqual(NOW);
+    expect(linkRow(s.linkId).historyLostAt).toBeNull();
   });
 
   it('keeps an existing historyLostAt of a free owner', async () => {
@@ -372,7 +372,7 @@ describe('runDailySearchConsoleSync', () => {
     expect(linkRow(s.linkId).historyLostAt).toEqual(earlier);
   });
 
-  it('clears historyLostAt when the owner has the feature again and syncs the gap', async () => {
+  it('syncs the gap when the owner has the feature again and leaves historyLostAt to the cleanup', async () => {
     const s = seed({
       plan: 'pro',
       historyLostAt: new Date('2026-11-20T00:00:00Z'),
@@ -380,7 +380,7 @@ describe('runDailySearchConsoleSync', () => {
       lastSyncedAt: new Date('2026-11-19T04:00:00Z'),
     });
     await runDailySearchConsoleSync(NOW);
-    expect(linkRow(s.linkId).historyLostAt).toBeNull();
+    expect(linkRow(s.linkId).historyLostAt).toEqual(new Date('2026-11-20T00:00:00Z'));
     expect(byScope('overall')[0].startDate).toBe('2026-11-12');
   });
 

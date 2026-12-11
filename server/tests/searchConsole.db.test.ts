@@ -235,6 +235,71 @@ describe.skipIf(!RUN)('Search Console on a real database', { timeout: TIMEOUT_MS
     expect(l.history_loaded_at).toBeNull();
   });
 
+  it('marks and purges lost history over all links: archived domain, revoked connection, partial first load', async () => {
+    const plan = async (n: string, plan: string) => {
+      const [row] = await rows<{ id: string }>(
+        m.sql`INSERT INTO users (email, name, plan) VALUES (${email(n)}, ${n}, ${plan}) RETURNING id`,
+      );
+      return row.id;
+    };
+    const linked = async (u: string, n: string, d: string) => {
+      const id = await m.connections.saveConnection(u, {
+        refreshToken: 'r',
+        sub: `sub-${run}-${n}`,
+        email: `${n}@example.com`,
+      });
+      g.listSites.mockResolvedValue([
+        { siteUrl: `sc-domain:${host(n)}`, permissionLevel: 'siteOwner' },
+      ]);
+      await m.connections.refreshProperties(u);
+      return { connectionId: id, linkId: (await linkOf(d)).id };
+    };
+    const lostAtOf = async (domainId: string) =>
+      (
+        await rows<{ history_lost_at: Date | null }>(
+          m.sql`SELECT history_lost_at FROM search_console_domain_links WHERE domain_id = ${domainId}`,
+        )
+      )[0].history_lost_at;
+
+    const free = await plan('mfree', 'free');
+    const dFree = await domain(free, host('mfree'));
+    const a = await linked(free, 'mfree', dFree);
+    googleDays(['2026-12-01']);
+    await m.sync.syncDomainLink(a.linkId, new Date('2026-12-10T05:00:00Z'));
+    expect(await dailyCount(dFree)).toBe(2);
+    // The first load failed partway: rows are stored, the load never finished.
+    await m.db.execute(m.sql`
+      UPDATE search_console_domain_links SET history_loaded_at = NULL WHERE id = ${a.linkId}`);
+    await m.db.execute(m.sql`UPDATE domains SET archived_at = NOW() WHERE id = ${dFree}`);
+    await m.db.execute(m.sql`
+      UPDATE search_console_connections SET status = 'revoked' WHERE id = ${a.connectionId}`);
+
+    const pro = await plan('mpro', 'pro');
+    const dPro = await domain(pro, host('mpro'));
+    const b = await linked(pro, 'mpro', dPro);
+    await m.db.execute(m.sql`
+      UPDATE search_console_domain_links SET history_lost_at = NOW() WHERE id = ${b.linkId}`);
+
+    // The plan pass reaches the archived domain and the revoked connection, and clears the paid owner.
+    await m.cleanup.markLostSearchConsoleHistory(new Date());
+    expect(await lostAtOf(dFree)).not.toBeNull();
+    expect(await lostAtOf(dPro)).toBeNull();
+
+    // 90 days later the purge deletes the partial first load too.
+    await m.db.execute(m.sql`
+      UPDATE search_console_domain_links SET history_lost_at = '2000-01-01T00:00:00Z'
+      WHERE id = ${a.linkId}`);
+    expect(await m.cleanup.purgeLostSearchConsoleHistory(new Date('2000-04-01T00:00:00Z'))).toBe(1);
+    expect(await dailyCount(dFree)).toBe(0);
+    const [l] = await rows<{ history_loaded_at: Date | null; last_synced_at: Date | null }>(
+      m.sql`SELECT history_loaded_at, last_synced_at FROM search_console_domain_links
+            WHERE id = ${a.linkId}`,
+    );
+    expect(l).toEqual({ history_loaded_at: null, last_synced_at: null });
+    // A second run finds nothing to purge.
+    expect(await m.cleanup.purgeLostSearchConsoleHistory(new Date('2000-04-01T00:00:00Z'))).toBe(0);
+  });
+
   it('deletes the daily rows with the link when the domain is archived', async () => {
     const u = await user('archive');
     const d = await domain(u, host('archive'));

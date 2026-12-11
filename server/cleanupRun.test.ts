@@ -37,7 +37,10 @@ describe('runCleanup', () => {
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining('[cleanup] Removed 1 expired sessions'),
     );
-    expect(warn.mock.calls.flat().join(' ')).toContain('Search Console');
+    // Both Search Console steps fail on their own and neither stops the other.
+    const warned = warn.mock.calls.flat().join(' ');
+    expect(warned).toContain('Search Console history mark failed');
+    expect(warned).toContain('Search Console history purge failed');
     warn.mockRestore();
     log.mockRestore();
   });
