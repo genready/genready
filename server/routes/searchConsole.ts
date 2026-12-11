@@ -87,6 +87,22 @@ const oauthLimiter = rateLimit({
     apiRateLimited(req, res, 'Too many Search Console connection attempts. Try again later.', 900),
 });
 
+/**
+ * The data routes (connections, summary, daily, fix): keyed on the user, so
+ * it runs after authenticateToken. A dashboard load makes a handful of
+ * requests, so 120 in 15 minutes is far above normal use.
+ */
+const dataLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).user!.id,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  validate: { trustProxy: false },
+  handler: (req, res) =>
+    apiRateLimited(req, res, 'Too many Search Console requests. Try again later.', 900),
+});
+
 function redirectUri(): string {
   return `${publicAppUrl()}${BASE}/callback`;
 }
@@ -209,16 +225,26 @@ router.get(
   },
 );
 
+/**
+ * The domain dashboard reads this, so it never answers 500: a failure is a
+ * 503 JSON error envelope, which the client shows as "Could not load".
+ */
 router.get(
   `${BASE}/connections`,
   authenticateToken as never,
+  dataLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const data = await listConnections(req.user!.id);
       return res.json({ success: true, data });
     } catch (err) {
       console.error(`[search-console] listing connections failed: ${errorLabel(err)}`);
-      return apiError(res, 500, API_ERROR_CODES.INTERNAL_ERROR, 'Could not load connections.');
+      return apiError(
+        res,
+        503,
+        'SERVICE_UNAVAILABLE',
+        'Could not load connections. Try again later.',
+      );
     }
   },
 );
@@ -226,6 +252,7 @@ router.get(
 router.delete(
   `${BASE}/connections/:id`,
   authenticateToken as never,
+  dataLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const { id } = req.params;
     // Also the answer for another user's connection: a 403 would confirm the id exists.
@@ -253,6 +280,7 @@ router.get(
   SUMMARY_PATH,
   notConfiguredGuard,
   authenticateToken as never,
+  dataLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const notFound = () => apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
     if (!z.string().uuid().safeParse(req.params.id).success) return notFound();
@@ -289,6 +317,7 @@ router.get(
   DAILY_PATH,
   notConfiguredGuard,
   authenticateToken as never,
+  dataLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const notFound = () => apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
     if (!z.string().uuid().safeParse(req.params.id).success) return notFound();
@@ -319,6 +348,7 @@ router.get(
   FIX_PATH,
   notConfiguredGuard,
   authenticateToken as never,
+  dataLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const ids = z
       .object({ id: z.string().uuid(), findingId: z.string().uuid() })

@@ -534,6 +534,33 @@ describe('GET /api/search-console/connections', () => {
   });
 });
 
+describe('GET /api/search-console/connections limits and failures', () => {
+  it('limits a user to 120 requests in 15 minutes, with a JSON 429', async () => {
+    const app = makeApp();
+    const call = () => request(app).get('/api/search-console/connections').set('x-test-user', user);
+    for (let i = 0; i < 120; i++) expect((await call()).status).toBe(200);
+    const limited = await call();
+    expect(limited.status).toBe(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('never answers 500 when the database fails: a 503 JSON error envelope', async () => {
+    const spy = vi.spyOn(fakeDb.db, 'select').mockImplementation(() => {
+      throw new Error('connection terminated');
+    });
+    try {
+      const res = await request(makeApp())
+        .get('/api/search-console/connections')
+        .set('x-test-user', user);
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
+      expect(JSON.stringify(res.body)).not.toContain('connection terminated');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
 describe('DELETE /api/search-console/connections/:id', () => {
   it("is a 404 for another user's connection and leaves it alone", async () => {
     const theirs = fakeDb.seed(connections, {

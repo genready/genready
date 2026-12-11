@@ -146,6 +146,20 @@ describe('GET /api/domains/:id/search-console/summary', () => {
     }
   });
 
+  it('limits a user to 120 data requests in 15 minutes, with a JSON 429', async () => {
+    const id = seedLinked();
+    const app = makeApp();
+    const call = (who: string) =>
+      request(app).get(`/api/domains/${id}/search-console/summary`).set('x-test-user', who);
+    for (let i = 0; i < 120; i++) expect((await call(user)).status).not.toBe(429);
+    const limited = await call(user);
+    expect(limited.status).toBe(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+    expect(limited.body.error.details.retryAfterSeconds).toEqual(expect.any(Number));
+    // The limit is per user.
+    expect((await call(randomUUID())).status).not.toBe(429);
+  });
+
   it('is a 401 when signed out', async () => {
     const res = await get(seedLinked(), null);
     expect(res.status).toBe(401);

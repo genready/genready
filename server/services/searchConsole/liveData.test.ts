@@ -310,15 +310,35 @@ describe('getSummary', () => {
       expect(aiCall()[2].pageRegex).toBe(hostPageFilter('example.com'));
     });
 
-    it('does not cache errors', async () => {
+    it('does not cache a GenReady-side error', async () => {
       seedAll();
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      h.queryAnalytics.mockRejectedValue(new GoogleApiError(500, 'boom'));
+      h.queryAnalytics.mockRejectedValue(new TypeError('boom'));
       const failed = await getSummary(USER, domainId, NOW);
       expect(failed.status).toBe('error');
       google([], []);
       const ok = await getSummary(USER, domainId, NOW);
       expect(ok.status).toBe('ok');
+    });
+
+    it('remembers a Google error for 5 minutes and does not ask Google again meanwhile', async () => {
+      seedAll();
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const t0 = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(t0);
+      h.queryAnalytics.mockRejectedValue(new GoogleApiError(500, 'boom'));
+      expect((await getSummary(USER, domainId, NOW)).status).toBe('error');
+      const calls = h.queryAnalytics.mock.calls.length;
+      google([], []);
+
+      clock.mockReturnValue(t0 + 4 * 60 * 1000);
+      expect((await getSummary(USER, domainId, NOW)).status).toBe('error');
+      expect(h.queryAnalytics.mock.calls.length).toBe(calls);
+      expect(h.withAccessToken).toHaveBeenCalledTimes(1);
+
+      clock.mockReturnValue(t0 + 6 * 60 * 1000);
+      expect((await getSummary(USER, domainId, NOW)).status).toBe('ok');
+      clock.mockRestore();
     });
   });
 

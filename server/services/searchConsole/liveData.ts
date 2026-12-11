@@ -4,8 +4,9 @@
  * Two Google answers: AI-answer totals (scope generativeAi, no dimensions)
  * and the pages with traffic (scope overall, dimension page). Both are cached
  * in-process for 12 hours. The join with GenReady's findings is not cached,
- * so a fixed finding shows at once. Errors and revoked results are never
- * cached. getSummary does not throw for anything Google or the database can
+ * so a fixed finding shows at once. A Google error is remembered for 5
+ * minutes, so reloads do not hammer a failing API. Revoked results and
+ * GenReady-side errors are never cached. getSummary does not throw for anything Google or the database can
  * do. The one exception is DomainNotFoundError, which the route maps to 404.
  */
 import { and, eq, isNull } from 'drizzle-orm';
@@ -54,9 +55,13 @@ const RANGE_DAYS = 28;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const answers = ttlCache<AnalyticsRow[]>(CACHE_MAX_ENTRIES, CACHE_TTL_MS);
+/** Google failed for this view a moment ago: answer `error` without asking again. */
+const ERROR_TTL_MS = 5 * 60 * 1000;
+const recentErrors = ttlCache<true>(CACHE_MAX_ENTRIES, ERROR_TTL_MS);
 
 export function clearSummaryCache(): void {
   answers.clear();
+  recentErrors.clear();
 }
 
 function isoDay(ms: number): string {
@@ -259,6 +264,10 @@ export async function getSummary(
     const base = { property: target.siteUrl, filtered: target.filtered, range };
     if (target.connectionStatus === 'revoked') return { status: 'revoked', ...base };
 
+    const errorKey = [target.propertyId, target.filtered ? target.hostname : '*', range.end].join(
+      '|',
+    );
+    if (recentErrors.get(errorKey)) return { status: 'error', range };
     try {
       const google = await loadAnswers(target, range);
       const known = await loadFindings(userId, domainId);
@@ -275,6 +284,7 @@ export async function getSummary(
       };
     } catch (err) {
       if (err instanceof GrantRevokedError) return { status: 'revoked', ...base };
+      if (err instanceof GoogleApiError) recentErrors.set(errorKey, true);
       throw err;
     }
   } catch (err) {
