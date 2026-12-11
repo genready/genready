@@ -6,13 +6,12 @@ import { describe, it, expect, vi } from 'vitest';
 const h = vi.hoisted(() => ({ execute: vi.fn(), deleteOldSecurityLogs: vi.fn() }));
 
 vi.mock('./db', () => {
-  const deleted = { where: () => ({ returning: async () => [{ id: 'x' }] }) };
+  // delete(t).where(p) is awaited as is, or with .returning().
+  const where = () => Object.assign(Promise.resolve(), { returning: async () => [{ id: 'x' }] });
   return {
     pool: {},
     db: {
-      delete: () => ({
-        where: (...a: unknown[]) => Object.assign(Promise.resolve(), deleted.where(...a)),
-      }),
+      delete: () => ({ where }),
       select: () => {
         throw new Error('relation "search_console_domain_links" does not exist');
       },
