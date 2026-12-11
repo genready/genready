@@ -201,6 +201,85 @@ describe.skipIf(!RUN)('Search Console on a real database', { timeout: TIMEOUT_MS
     ]);
   });
 
+  /** Two accounts of one user list the same siteUrl. Returns the link's copy and the spare one. */
+  const twoCopies = async (n: string) => {
+    const u = await user(n);
+    const d = await domain(u, host(n));
+    const c1 = await m.connections.saveConnection(u, {
+      refreshToken: 'r',
+      sub: `sub-${run}-${n}1`,
+      email: 'a@example.com',
+    });
+    const c2 = await m.connections.saveConnection(u, {
+      refreshToken: 'r',
+      sub: `sub-${run}-${n}2`,
+      email: 'b@example.com',
+    });
+    g.listSites.mockResolvedValue([
+      { siteUrl: `sc-domain:${host(n)}`, permissionLevel: 'siteOwner' },
+    ]);
+    await m.connections.refreshProperties(u);
+    const link = await linkOf(d);
+    const [p1] = await propertiesOf(c1);
+    const [p2] = await propertiesOf(c2);
+    const inUse = link.property_id;
+    const spare = inUse === p1.id ? p2.id : p1.id;
+    const usedConnection = inUse === p1.id ? c1 : c2;
+    googleDays(['2026-12-01', '2026-12-02']);
+    await m.sync.syncDomainLink(link.id, new Date('2026-12-10T05:00:00Z'));
+    expect(await dailyCount(d)).toBe(4);
+    return { u, d, inUse, spare, usedConnection };
+  };
+  const dailyProperties = async (domainId: string) =>
+    (
+      await rows<{ property_id: string }>(
+        m.sql`SELECT DISTINCT property_id FROM search_console_daily WHERE domain_id = ${domainId}`,
+      )
+    ).map((r) => r.property_id);
+  const linkHistory = async (domainId: string) =>
+    (
+      await rows<{
+        property_id: string;
+        history_loaded_at: Date | null;
+        last_synced_at: Date | null;
+      }>(
+        m.sql`SELECT property_id, history_loaded_at, last_synced_at
+              FROM search_console_domain_links WHERE domain_id = ${domainId}`,
+      )
+    )[0];
+
+  it('keeps the rows when the link moves to another copy of the same siteUrl (revoke)', async () => {
+    const s = await twoCopies('samesite');
+    const before = await linkHistory(s.d);
+    expect(before.history_loaded_at).not.toBeNull();
+
+    await m.db.execute(m.sql`
+      UPDATE search_console_connections SET status = 'revoked' WHERE id = ${s.usedConnection}`);
+    await m.connections.refreshProperties(s.u);
+
+    const after = await linkHistory(s.d);
+    expect(after).toEqual({
+      property_id: s.spare,
+      history_loaded_at: before.history_loaded_at,
+      last_synced_at: before.last_synced_at,
+    });
+    expect(await dailyCount(s.d)).toBe(4);
+    expect(await dailyProperties(s.d)).toEqual([s.spare]);
+
+    // daily.property_id cascades on property delete: the moved rows no longer hang off the old copy.
+    await m.db.execute(m.sql`DELETE FROM search_console_properties WHERE id = ${s.inUse}`);
+    expect(await dailyCount(s.d)).toBe(4);
+    expect((await linkHistory(s.d)).property_id).toBe(s.spare);
+  });
+
+  it('keeps the rows when the connection in use is disconnected and another copy remains', async () => {
+    const s = await twoCopies('samedisc');
+    await m.connections.disconnect(s.u, s.usedConnection);
+    expect((await linkHistory(s.d)).property_id).toBe(s.spare);
+    expect(await dailyCount(s.d)).toBe(4);
+    expect(await dailyProperties(s.d)).toEqual([s.spare]);
+  });
+
   it('purges the history of a link lost 90 days ago, and only that', async () => {
     const u = await user('purge');
     const lost = await domain(u, host('lost'));
