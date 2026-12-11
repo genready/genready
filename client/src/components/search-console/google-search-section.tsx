@@ -12,13 +12,14 @@ import { RefreshCw } from 'lucide-react';
 import { hasFeature } from '@shared/plans';
 import { useAuth } from '@/hooks/use-auth';
 import {
+  isDisabled,
   isNotConfigured,
   useSearchConsoleConnections,
   useSearchConsoleSummary,
 } from '@/hooks/use-search-console';
 import { COPY, formatCount, propertyNote, startGoogleConnect } from '@/lib/search-console';
 import type { SearchConsoleSummary } from '@shared/searchConsoleTypes';
-import { ConnectButton } from './connections-panel';
+import { ConnectButton, NotConfiguredText } from './connections-panel';
 import { AiTrendChart } from './ai-trend-chart';
 import { SearchConsoleUpgradeCard } from './search-console-upgrade-card';
 import { SearchConsolePagesTable } from './search-console-pages-table';
@@ -87,6 +88,9 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
   const connected = (connections.data?.length ?? 0) > 0;
   const summaryQuery = useSearchConsoleSummary(domainId, connected);
 
+  // Switched off on the server (SEARCH_CONSOLE_ENABLED): no section at all.
+  if (isDisabled(connections.error) || isDisabled(summaryQuery.error)) return null;
+
   if (connections.isLoading || (connected && summaryQuery.isLoading)) {
     return (
       <Shell>
@@ -99,7 +103,7 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
   if (error) {
     return (
       <Shell>
-        <Message>{isNotConfigured(error) ? COPY.notConfigured : COPY.loadError}</Message>
+        <Message>{isNotConfigured(error) ? <NotConfiguredText /> : COPY.loadError}</Message>
       </Shell>
     );
   }

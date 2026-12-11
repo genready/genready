@@ -2,7 +2,9 @@
  * TanStack Query hooks for the Search Console routes (server/routes/searchConsole.ts).
  *
  * Every route answers 404 when Search Console is not configured on the
- * server: `isNotConfigured` tells the UI to say so. The daily series and the
+ * server: `isNotConfigured` tells the UI to say so. A 404 with the code
+ * SEARCH_CONSOLE_DISABLED means the server switched the feature off:
+ * `isDisabled` tells the UI to render nothing. The daily series and the
  * fix before/after answer 403 PLAN_REQUIRED for free plans: `isPlanRequired`.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,14 +25,24 @@ async function getData<T>(url: string): Promise<T> {
   return body.data;
 }
 
+function errorCode(err: ApiError): string | undefined {
+  const { error, code } = err.body;
+  return code ?? (typeof error === 'object' ? error?.code : undefined);
+}
+
+/** The server has Search Console configured but switched off (SEARCH_CONSOLE_ENABLED). */
+export function isDisabled(err: unknown): boolean {
+  return (
+    err instanceof ApiError && err.status === 404 && errorCode(err) === 'SEARCH_CONSOLE_DISABLED'
+  );
+}
+
 export function isNotConfigured(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 404;
+  return err instanceof ApiError && err.status === 404 && !isDisabled(err);
 }
 
 export function isPlanRequired(err: unknown): boolean {
-  if (!(err instanceof ApiError) || err.status !== 403) return false;
-  const { error, code } = err.body;
-  return code === 'PLAN_REQUIRED' || (typeof error === 'object' && error?.code === 'PLAN_REQUIRED');
+  return err instanceof ApiError && err.status === 403 && errorCode(err) === 'PLAN_REQUIRED';
 }
 
 export const searchConsoleKeys = {
@@ -83,7 +95,13 @@ export function useDisconnectSearchConsole() {
   return useMutation({
     mutationFn: (connectionId: string) =>
       apiRequest(`/api/search-console/connections/${connectionId}`, 'DELETE'),
-    // Every domain's summary depends on the connection, so drop them all.
-    onSuccess: () => qc.invalidateQueries({ queryKey: searchConsoleKeys.all }),
+    // Every domain's summary depends on the connection, so drop them all. A
+    // site verified only through this account is unverified now: reload the
+    // domains list too.
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: searchConsoleKeys.all }),
+        qc.invalidateQueries({ queryKey: ['domains'] }),
+      ]),
   });
 }

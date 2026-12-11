@@ -9,8 +9,10 @@
  *   GET    /api/domains/:id/search-console/daily      daily series and fix markers (paid)
  *   GET    /api/domains/:id/search-console/fixes/:findingId   before/after of one fix (paid)
  *
- * Every route answers 404 when Search Console is not configured (self-host),
- * checked before auth so the feature does not show to anyone. The OAuth
+ * Every route answers 404 when Search Console is not configured (self-host)
+ * or switched off (SEARCH_CONSOLE_ENABLED is not "1", code
+ * SEARCH_CONSOLE_DISABLED), checked before auth so the feature does not show
+ * to anyone. The OAuth
  * state lives in a short-lived cookie of the browser that started, the same
  * pattern as Google sign-in in server/auth.ts, so a callback link from
  * anyone else is refused. No token and no Google error text ever goes into
@@ -29,8 +31,8 @@ import {
   WEBMASTERS_READONLY_SCOPE,
   buildAuthUrl,
   exchangeCode,
-  isSearchConsoleConfigured,
   revokeToken,
+  searchConsoleState,
 } from '../services/searchConsole/googleClient';
 import {
   ConnectionNotFoundError,
@@ -111,8 +113,16 @@ function errorLabel(err: unknown): string {
   return err instanceof GoogleApiError ? `GoogleApiError ${err.status}` : (err as Error)?.name;
 }
 
+/** The 404 code when Search Console is configured but SEARCH_CONSOLE_ENABLED is not "1". */
+export const SEARCH_CONSOLE_DISABLED = 'SEARCH_CONSOLE_DISABLED';
+
 function notConfiguredGuard(_req: Request, res: Response, next: NextFunction) {
-  if (isSearchConsoleConfigured()) return next();
+  const state = searchConsoleState();
+  if (state === 'enabled') return next();
+  if (state === 'disabled') {
+    // The client hides every Search Console panel on this code.
+    return apiError(res, 404, SEARCH_CONSOLE_DISABLED, 'Search Console is turned off.');
+  }
   return apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'There is no API endpoint at this path.');
 }
 

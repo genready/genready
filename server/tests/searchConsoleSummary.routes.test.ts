@@ -66,6 +66,7 @@ const ENV = {
   GOOGLE_CLIENT_ID: 'client-id',
   GOOGLE_CLIENT_SECRET: 'client-secret',
   SEARCH_CONSOLE_TOKEN_KEY: 'a'.repeat(64),
+  SEARCH_CONSOLE_ENABLED: '1',
   PUBLIC_APP_URL: 'https://app.test',
 };
 
@@ -133,6 +134,15 @@ describe('GET /api/domains/:id/search-console/summary', () => {
     for (const res of [await get(id), await get(id, null)]) {
       expect(res.status).toBe(404);
       expect(res.body.error.code).toBe('NOT_FOUND');
+    }
+  });
+
+  it('is a 404 SEARCH_CONSOLE_DISABLED when the kill switch is off, before auth', async () => {
+    const id = seedLinked();
+    delete process.env.SEARCH_CONSOLE_ENABLED;
+    for (const res of [await get(id), await get(id, null)]) {
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('SEARCH_CONSOLE_DISABLED');
     }
   });
 

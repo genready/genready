@@ -72,6 +72,7 @@ const ENV = {
   GOOGLE_CLIENT_ID: 'client-id',
   GOOGLE_CLIENT_SECRET: 'client-secret',
   SEARCH_CONSOLE_TOKEN_KEY: 'a'.repeat(64),
+  SEARCH_CONSOLE_ENABLED: '1',
   PUBLIC_APP_URL: 'https://app.test',
 };
 
@@ -160,6 +161,16 @@ describe('GET /api/domains/:id/search-console/daily', () => {
     for (const res of [await getDaily(id), await getDaily(id, '', null)]) {
       expect(res.status).toBe(404);
       expect(res.body.error.code).toBe('NOT_FOUND');
+    }
+  });
+
+  it('daily and fix routes are a 404 SEARCH_CONSOLE_DISABLED when the switch is off', async () => {
+    const id = seedLinked();
+    delete process.env.SEARCH_CONSOLE_ENABLED;
+    const fid = '44444444-4444-4444-8444-444444444444';
+    for (const res of [await getDaily(id), await getDaily(id, '', null), await getFix(id, fid)]) {
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('SEARCH_CONSOLE_DISABLED');
     }
   });
 

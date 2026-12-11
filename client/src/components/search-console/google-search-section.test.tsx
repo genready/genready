@@ -8,6 +8,7 @@ import type {
 import {
   buttonByName,
   cleanup,
+  disabled,
   notFound,
   ok,
   pageText,
@@ -86,6 +87,21 @@ describe('GoogleSearchSection states', () => {
     await show({ '/api/search-console/connections': notFound, [SUMMARY]: notFound });
     expect(pageText()).toContain('Google Search Console is not configured.');
     expect(buttonByName('Connect Google Search Console')).toBeUndefined();
+  });
+
+  it('links the not configured state to the help article', async () => {
+    await show({ '/api/search-console/connections': notFound, [SUMMARY]: notFound });
+    expect(document.querySelector('a[href="/help/connect-google-search-console"]')).not.toBeNull();
+  });
+
+  it('renders nothing when the server switched Search Console off', async () => {
+    const fetchMock = await show({
+      '/api/search-console/connections': disabled,
+      [SUMMARY]: disabled,
+    });
+    expect(document.querySelector('#google-search-heading')).toBeNull();
+    expect(pageText()).toBe('');
+    expect(requestedPaths(fetchMock)).not.toContain(SUMMARY);
   });
 
   it('offers Connect when the account has no connection', async () => {

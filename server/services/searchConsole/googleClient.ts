@@ -40,12 +40,29 @@ export class GrantRevokedError extends Error {
   }
 }
 
-export function isSearchConsoleConfigured(): boolean {
-  return Boolean(
+/**
+ * - `not_configured`: a Google variable or the token key is missing (self-host).
+ * - `disabled`: configured, but the kill switch SEARCH_CONSOLE_ENABLED is not "1".
+ * - `enabled`: configured and switched on.
+ */
+export type SearchConsoleState = 'enabled' | 'disabled' | 'not_configured';
+
+export function searchConsoleState(): SearchConsoleState {
+  const configured = Boolean(
     process.env.GOOGLE_CLIENT_ID &&
     process.env.GOOGLE_CLIENT_SECRET &&
     process.env.SEARCH_CONSOLE_TOKEN_KEY,
   );
+  if (!configured) return 'not_configured';
+  return process.env.SEARCH_CONSOLE_ENABLED === '1' ? 'enabled' : 'disabled';
+}
+
+/**
+ * True only when Search Console is configured AND switched on. Every route,
+ * the sync job, the link refresh and Search Console verification check this.
+ */
+export function isSearchConsoleConfigured(): boolean {
+  return searchConsoleState() === 'enabled';
 }
 
 function clientCredentials(): { client_id: string; client_secret: string } {

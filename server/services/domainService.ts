@@ -10,6 +10,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getDomainLimits } from '@shared/plans';
 import { openTags } from '../workers/analysis/htmlStrip';
 import { checkSearchConsoleOwnership } from './searchConsole/verification';
+import { isSearchConsoleConfigured } from './searchConsole/googleClient';
 
 export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress' | 'search_console';
 
@@ -449,6 +450,16 @@ export async function runVerification(
   domain: Domain,
   method: VerificationMethod,
 ): Promise<{ status: 'verified' | 'failed'; detail: string; transient?: boolean }> {
+  // Search Console switched off (SEARCH_CONSOLE_ENABLED) or not configured:
+  // the check is not available, which is not a lost proof. No Google call,
+  // and the row stays as it is, also past the transient grace.
+  if (method === 'search_console' && !isSearchConsoleConfigured()) {
+    return {
+      status: 'failed',
+      transient: true,
+      detail: 'Verification through Google Search Console is not available right now.',
+    };
+  }
   const check =
     method === 'dns'
       ? await checkDns(domain.hostname, domain.verificationToken)

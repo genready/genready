@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
   selects: [] as unknown[][],
@@ -77,7 +77,19 @@ function uniqueViolation() {
   });
 }
 
+const ENV = {
+  GOOGLE_CLIENT_ID: 'client-id',
+  GOOGLE_CLIENT_SECRET: 'client-secret',
+  SEARCH_CONSOLE_TOKEN_KEY: 'a'.repeat(64),
+  SEARCH_CONSOLE_ENABLED: '1',
+};
+
+afterEach(() => {
+  for (const k of Object.keys(ENV)) delete process.env[k];
+});
+
 beforeEach(() => {
+  Object.assign(process.env, ENV);
   h.selects.length = 0;
   h.selectError = null;
   h.updateWhere.mockReset().mockResolvedValue([{ id: 'row' }]);
@@ -129,6 +141,27 @@ describe('runVerification with search_console', () => {
     const result = await runVerification(domain, 'search_console');
     expect(result.status).toBe('failed');
     expect(h.withAccessToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('runVerification with search_console while Search Console is off', () => {
+  it.each([
+    ['the kill switch is off', 'SEARCH_CONSOLE_ENABLED'],
+    ['Search Console is not configured', 'GOOGLE_CLIENT_ID'],
+  ])('%s: no Google call, transient, row untouched, also past the grace', async (_l, key) => {
+    delete process.env[key];
+    h.selects.push([{ id: 'c1' }]);
+    const old = {
+      ...domain,
+      verificationStatus: 'verified',
+      verificationMethod: 'search_console',
+      lastVerificationCheck: new Date(Date.now() - 60 * 24 * 3600 * 1000),
+    } as any;
+    const result = await runVerification(old, 'search_console');
+    expect(result).toMatchObject({ status: 'failed', transient: true });
+    expect(result.detail).toMatch(/not available/i);
+    expect(h.withAccessToken).not.toHaveBeenCalled();
+    expect(h.updateSet).not.toHaveBeenCalled();
   });
 });
 

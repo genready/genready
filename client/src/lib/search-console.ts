@@ -7,6 +7,7 @@ import { RULES } from '@shared/findings/rules';
 import type { FixImpact, SearchConsoleSummary } from '@shared/searchConsoleTypes';
 
 export const CONNECT_URL = '/api/search-console/connect';
+export const HELP_URL = '/help/connect-google-search-console';
 
 export const COPY = {
   notConfigured: 'Google Search Console is not configured.',

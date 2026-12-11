@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
+import { useQuery } from '@tanstack/react-query';
 import type { ConnectionView } from '@shared/searchConsoleTypes';
 import {
   buttonByName,
   cleanup,
   click,
+  disabled,
   notFound,
   ok,
   pageText,
@@ -53,6 +55,20 @@ describe('ConnectionsPanel', () => {
     expect(buttonByName('Connect Google Search Console')).toBeUndefined();
   });
 
+  it('links the not configured state to the help article', async () => {
+    stubFetch({ '/api/search-console/connections': notFound });
+    await render(<ConnectionsPanel />);
+    const link = document.querySelector('a[href="/help/connect-google-search-console"]');
+    expect(link).not.toBeNull();
+  });
+
+  it('renders nothing when the server switched Search Console off', async () => {
+    stubFetch({ '/api/search-console/connections': disabled });
+    const host = await render(<ConnectionsPanel />);
+    expect(host.innerHTML).toBe('');
+    expect(pageText()).not.toContain('Search Console');
+  });
+
   it('offers Connect when there is no connection, and sends the browser to Google', async () => {
     stubFetch({ '/api/search-console/connections': ok([]) });
     await render(<ConnectionsPanel />);
@@ -89,6 +105,33 @@ describe('ConnectionsPanel', () => {
     await click(buttonByName('Disconnect'));
     const del = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
     expect(String(del?.[0])).toBe(`/api/search-console/connections/${active.id}`);
+  });
+
+  it('reloads the domains list after a disconnect (a site may be unverified now)', async () => {
+    const fetchMock = stubFetch({
+      '/api/search-console/connections': ok([active]),
+      [`/api/search-console/connections/${active.id}`]: { body: { success: true } },
+      '/api/csrf-token': { body: { csrfToken: 't' } },
+      '/api/domains': { body: { domains: [] } },
+    });
+    function DomainsReader() {
+      useQuery({
+        queryKey: ['domains'],
+        queryFn: async () => (await fetch('/api/domains')).json(),
+      });
+      return null;
+    }
+    await render(
+      <>
+        <DomainsReader />
+        <ConnectionsPanel />
+      </>,
+    );
+    const domainsCalls = () => requestedPaths(fetchMock).filter((p) => p === '/api/domains').length;
+    expect(domainsCalls()).toBe(1);
+    await click(buttonByName('Disconnect owner@example.com'));
+    await click(buttonByName('Disconnect'));
+    expect(domainsCalls()).toBe(2);
   });
 
   it('lists the properties no site uses yet, with Add as domain', async () => {

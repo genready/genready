@@ -25,6 +25,15 @@ export const notFound: Reply = {
   body: { success: false, error: { code: 'NOT_FOUND', message: 'There is no API endpoint.' } },
 };
 
+/** Configured on the server but switched off with SEARCH_CONSOLE_ENABLED. */
+export const disabled: Reply = {
+  status: 404,
+  body: {
+    success: false,
+    error: { code: 'SEARCH_CONSOLE_DISABLED', message: 'Search Console is turned off.' },
+  },
+};
+
 export const planRequired: Reply = {
   status: 403,
   body: { success: false, error: { code: 'PLAN_REQUIRED', message: 'Paid plans only.' } },

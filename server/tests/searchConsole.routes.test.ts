@@ -83,6 +83,7 @@ const ENV = {
   GOOGLE_CLIENT_ID: 'client-id',
   GOOGLE_CLIENT_SECRET: 'client-secret',
   SEARCH_CONSOLE_TOKEN_KEY: KEY,
+  SEARCH_CONSOLE_ENABLED: '1',
   PUBLIC_APP_URL: 'https://app.test',
 };
 
@@ -208,6 +209,31 @@ describe('when Search Console is not configured', () => {
       expect(res.status).toBe(404);
       expect(res.body.error.code).toBe('NOT_FOUND');
     }
+  });
+});
+
+describe('when the SEARCH_CONSOLE_ENABLED kill switch is off', () => {
+  it.each(ROUTES)(
+    '%s %s is a 404 SEARCH_CONSOLE_DISABLED, signed in or not',
+    async (method, path) => {
+      delete process.env.SEARCH_CONSOLE_ENABLED;
+      const app = makeApp();
+      const signedIn = await (request(app) as any)[method](path).set('x-test-user', user);
+      const signedOut = await (request(app) as any)[method](path);
+      for (const res of [signedIn, signedOut]) {
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('SEARCH_CONSOLE_DISABLED');
+      }
+    },
+  );
+
+  it('a value other than "1" is off too', async () => {
+    process.env.SEARCH_CONSOLE_ENABLED = 'true';
+    const res = await request(makeApp())
+      .get('/api/search-console/connections')
+      .set('x-test-user', user);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('SEARCH_CONSOLE_DISABLED');
   });
 });
 

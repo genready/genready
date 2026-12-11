@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import {
+  isDisabled,
   isNotConfigured,
   searchConsoleKeys,
   useDisconnectSearchConsole,
@@ -29,6 +30,7 @@ import {
 } from '@/hooks/use-search-console';
 import {
   COPY,
+  HELP_URL,
   callbackToast,
   plural,
   startGoogleConnect,
@@ -60,6 +62,21 @@ function useCallbackToast(): void {
 
 const buttonBase =
   'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:opacity-50';
+
+/** "Not configured", with a link to the help article that explains the setup. */
+export function NotConfiguredText() {
+  return (
+    <>
+      {COPY.notConfigured}{' '}
+      <a
+        href={HELP_URL}
+        className="font-medium text-blue-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      >
+        How to connect it
+      </a>
+    </>
+  );
+}
 
 export function ConnectButton({ label = COPY.connect }: { label?: string }) {
   return (
@@ -136,7 +153,8 @@ export function ConnectionsPanel() {
   const disconnect = useDisconnectSearchConsole();
   const [confirm, setConfirm] = useState<ConnectionView | null>(null);
 
-  if (isLoading) return null;
+  // Switched off on the server (SEARCH_CONSOLE_ENABLED): show nothing at all.
+  if (isLoading || isDisabled(error)) return null;
 
   const heading = (
     <h2 id="gsc-heading" className="text-lg font-semibold text-slate-900">
@@ -149,7 +167,7 @@ export function ConnectionsPanel() {
       <section aria-labelledby="gsc-heading" className="mt-10">
         {heading}
         <p className="mt-2 text-sm text-slate-500">
-          {isNotConfigured(error) ? COPY.notConfigured : COPY.loadError}
+          {isNotConfigured(error) ? <NotConfiguredText /> : COPY.loadError}
         </p>
       </section>
     );

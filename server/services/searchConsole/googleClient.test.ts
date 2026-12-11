@@ -7,6 +7,7 @@ import {
   exchangeCode,
   getAccessToken,
   isSearchConsoleConfigured,
+  searchConsoleState,
   listSites,
   queryAnalytics,
   revokeToken,
@@ -39,7 +40,8 @@ const ENV_KEYS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SEARCH_CONSOLE_TO
 const savedEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
-  for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
+  for (const k of [...ENV_KEYS, 'SEARCH_CONSOLE_ENABLED']) savedEnv[k] = process.env[k];
+  process.env.SEARCH_CONSOLE_ENABLED = '1';
   process.env.GOOGLE_CLIENT_ID = 'client-id';
   process.env.GOOGLE_CLIENT_SECRET = 'client-secret';
   process.env.SEARCH_CONSOLE_TOKEN_KEY = 'token-key';
@@ -48,7 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const k of ENV_KEYS) {
+  for (const k of [...ENV_KEYS, 'SEARCH_CONSOLE_ENABLED']) {
     if (savedEnv[k] === undefined) delete process.env[k];
     else process.env[k] = savedEnv[k];
   }
@@ -56,13 +58,31 @@ afterEach(() => {
 });
 
 describe('isSearchConsoleConfigured', () => {
-  it('is true when all three variables are set', () => {
+  it('is true when all three variables are set and SEARCH_CONSOLE_ENABLED is 1', () => {
     expect(isSearchConsoleConfigured()).toBe(true);
+    expect(searchConsoleState()).toBe('enabled');
   });
 
   it.each(ENV_KEYS)('is false when %s is missing', (key) => {
     delete process.env[key];
     expect(isSearchConsoleConfigured()).toBe(false);
+    expect(searchConsoleState()).toBe('not_configured');
+  });
+
+  it.each([undefined, '', '0', 'true', 'yes'])(
+    'is false (disabled) when SEARCH_CONSOLE_ENABLED is %s',
+    (value) => {
+      if (value === undefined) delete process.env.SEARCH_CONSOLE_ENABLED;
+      else process.env.SEARCH_CONSOLE_ENABLED = value;
+      expect(isSearchConsoleConfigured()).toBe(false);
+      expect(searchConsoleState()).toBe('disabled');
+    },
+  );
+
+  it('is not_configured, not disabled, when config is missing and the switch is off', () => {
+    delete process.env.SEARCH_CONSOLE_ENABLED;
+    delete process.env.GOOGLE_CLIENT_ID;
+    expect(searchConsoleState()).toBe('not_configured');
   });
 });
 
