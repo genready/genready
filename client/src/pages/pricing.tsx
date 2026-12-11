@@ -78,7 +78,6 @@ const ANNUAL_MONTHLY_PRICE: Record<string, number> = {
 const PLAN_BULLETS: Record<string, string[]> = {
   free: [
     'Single page scans with full scores',
-    'Google AI totals (28 days)',
     'JavaScript rendering gap: what AI crawlers never receive',
     'Agent Readiness checks',
     `${PLANS.free.monitoredDomains} site you can add and verify`,
@@ -90,7 +89,6 @@ const PLAN_BULLETS: Record<string, string[]> = {
     `${PLANS.pro.monitoredDomains} sites, each checked every week`,
     'Ready-to-commit robots.txt, llms.txt and JSON-LD',
     'Each weekly check shows which fixes worked and which still hold',
-    'Search Console history and fix before/after',
     'PDF reports with score history',
     'Works with your AI agent (MCP and API)',
     'Priority queue: your scans start sooner when we are busy',
@@ -216,19 +214,6 @@ const comparisonData: FeatureGroup[] = [
       'UCP',
       'x402',
     ].map((label) => ({ label, values: perPlan(() => true) })),
-  },
-  {
-    category: 'Google Search Console',
-    rows: [
-      {
-        label: 'Google numbers on the domain dashboard',
-        values: PUBLIC_PLAN_NAMES.map((key) =>
-          hasFeature(key, 'searchConsole.history')
-            ? 'Search Console history and fix before/after'
-            : 'Google AI totals (28 days)',
-        ),
-      },
-    ],
   },
   {
     category: 'PDF Reports',
