@@ -1,0 +1,253 @@
+/**
+ * The daily Google numbers of a domain (paid plans): AI clicks, web clicks
+ * and AI impressions (right axis), with one dashed line on each day a fix
+ * was verified. Clicking such a day, on the chart or in the list under it,
+ * opens the before and after of that day's fixes.
+ *
+ * The server sends only the markers inside the series, so every marker has
+ * a day on the x axis.
+ */
+import { useMemo, useState } from 'react';
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { isPlanRequired, useSearchConsoleDaily } from '@/hooks/use-search-console';
+import { COPY, formatCount, formatDay, formatMonth, plural } from '@/lib/search-console';
+import type { FixMarker, SeriesRange, SeriesRow } from '@shared/searchConsoleTypes';
+import { FixImpactDialog } from './fix-impact-dialog';
+import { SearchConsoleUpgradeCard } from './search-console-upgrade-card';
+
+const RANGES: { value: SeriesRange; label: string; span: string }[] = [
+  { value: '28d', label: '28 days', span: 'Last 28 days' },
+  { value: '3m', label: '3 months', span: 'Last 3 months' },
+  { value: '16m', label: '16 months', span: 'Last 16 months' },
+];
+
+const LINES = [
+  { key: 'aiClicks', label: 'AI clicks', color: '#4f46e5', axis: 'left' },
+  { key: 'webClicks', label: 'Web clicks', color: '#94a3b8', axis: 'left' },
+  { key: 'aiImpressions', label: 'AI impressions (right axis)', color: '#a5b4fc', axis: 'right' },
+] as const;
+
+const MARKER_COLOR = '#f59e0b';
+const TICK = { fontSize: 12, fill: '#94a3b8' };
+
+function summaryLabel(span: string, series: SeriesRow[], markers: FixMarker[]): string {
+  const sum = (k: keyof Omit<SeriesRow, 'date'>) => series.reduce((s, r) => s + r[k], 0);
+  const fixes = markers.length
+    ? ` Fixes verified on ${plural(markers.length, 'day', 'days')}.`
+    : '';
+  return (
+    `${span}: ${formatCount(sum('aiImpressions'))} Google AI impressions, ` +
+    `${formatCount(sum('aiClicks'))} AI clicks, ${formatCount(sum('webClicks'))} web clicks.${fixes}`
+  );
+}
+
+interface TipProps {
+  active?: boolean;
+  label?: string;
+  payload?: { dataKey: string; value: number; color: string; name: string }[];
+  markers: Map<string, FixMarker>;
+}
+
+function ChartTip({ active, label, payload, markers }: TipProps) {
+  if (!active || !payload?.length || !label) return null;
+  const marker = markers.get(label);
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-lg">
+      <div className="mb-1 text-xs font-medium text-slate-500">{formatDay(label)}</div>
+      {payload.map((p) => (
+        <div key={p.dataKey} className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
+          <span className="text-slate-600">{p.name}</span>
+          <span className="ml-auto pl-3 font-semibold tabular-nums text-slate-900">
+            {formatCount(p.value)}
+          </span>
+        </div>
+      ))}
+      {marker && (
+        <div className="mt-1 border-t border-slate-100 pt-1 text-xs font-medium text-amber-700">
+          {plural(marker.fixes.length, 'fix', 'fixes')} verified. Click to compare.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RangeButtons({
+  range,
+  onChange,
+}: {
+  range: SeriesRange;
+  onChange: (r: SeriesRange) => void;
+}) {
+  return (
+    <div className="inline-flex rounded-lg bg-slate-100 p-0.5" role="group" aria-label="Date range">
+      {RANGES.map((r) => (
+        <button
+          key={r.value}
+          type="button"
+          aria-pressed={range === r.value}
+          onClick={() => onChange(r.value)}
+          className="rounded-md px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm"
+        >
+          {r.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Legend() {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+      {LINES.map((l) => (
+        <li key={l.key} className="inline-flex items-center gap-1.5">
+          <span className="h-0.5 w-4 rounded" style={{ backgroundColor: l.color }} aria-hidden />
+          {l.label}
+        </li>
+      ))}
+      <li className="inline-flex items-center gap-1.5">
+        <span
+          className="h-3 border-l-2 border-dashed"
+          style={{ borderColor: MARKER_COLOR }}
+          aria-hidden
+        />
+        Fix verified
+      </li>
+    </ul>
+  );
+}
+
+export function AiTrendChart({ domainId }: { domainId: string }) {
+  const [range, setRange] = useState<SeriesRange>('28d');
+  const [openMarker, setOpenMarker] = useState<FixMarker | null>(null);
+  const { data, error, isLoading, isPlaceholderData } = useSearchConsoleDaily(domainId, range);
+  const markers = useMemo(() => data?.markers ?? [], [data]);
+  const byDate = useMemo(() => new Map(markers.map((m) => [m.date, m])), [markers]);
+
+  if (isPlanRequired(error)) return <SearchConsoleUpgradeCard domainId={domainId} />;
+
+  const span = RANGES.find((r) => r.value === range)?.span ?? '';
+  const series = data?.series ?? [];
+  let body;
+  if (isLoading) {
+    body = <p className="py-10 text-center text-sm text-slate-500">Loading the daily numbers...</p>;
+  } else if (error || data?.status === 'error') {
+    body = <p className="py-10 text-center text-sm text-slate-500">{COPY.loadError}</p>;
+  } else if (series.length === 0) {
+    body = <p className="py-10 text-center text-sm text-slate-500">{COPY.noData}</p>;
+  } else {
+    body = (
+      <div
+        role="img"
+        aria-label={summaryLabel(span, series, markers)}
+        className={`transition-opacity ${isPlaceholderData ? 'opacity-50' : ''}`}
+      >
+        <ResponsiveContainer width="100%" height={260}>
+          <LineChart
+            data={series}
+            margin={{ top: 8, right: 0, left: -12, bottom: 0 }}
+            onClick={(state) => {
+              const m = state?.activeLabel ? byDate.get(String(state.activeLabel)) : undefined;
+              if (m) setOpenMarker(m);
+            }}
+          >
+            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+            <XAxis
+              dataKey="date"
+              tickFormatter={(d: string) =>
+                range === '16m' ? formatMonth(d) : formatDay(d, false)
+              }
+              tick={TICK}
+              axisLine={{ stroke: '#e2e8f0' }}
+              tickLine={false}
+              minTickGap={24}
+            />
+            <YAxis
+              yAxisId="left"
+              tick={TICK}
+              axisLine={false}
+              tickLine={false}
+              allowDecimals={false}
+            />
+            <YAxis
+              yAxisId="right"
+              orientation="right"
+              tick={TICK}
+              axisLine={false}
+              tickLine={false}
+              allowDecimals={false}
+            />
+            <Tooltip content={<ChartTip markers={byDate} />} cursor={{ stroke: '#cbd5e1' }} />
+            {markers.map((m) => (
+              <ReferenceLine
+                key={m.date}
+                x={m.date}
+                yAxisId="left"
+                stroke={MARKER_COLOR}
+                strokeWidth={1.5}
+                strokeDasharray="4 3"
+              />
+            ))}
+            {LINES.map((l) => (
+              <Line
+                key={l.key}
+                yAxisId={l.axis}
+                type="monotone"
+                dataKey={l.key}
+                name={l.label.replace(' (right axis)', '')}
+                stroke={l.color}
+                strokeWidth={l.key === 'aiClicks' ? 2.5 : 2}
+                dot={false}
+                activeDot={{ r: 4 }}
+                isAnimationActive={false}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Legend />
+        <RangeButtons range={range} onChange={setRange} />
+      </div>
+      {body}
+      {markers.length > 0 && !isLoading && (
+        <div className="mt-3">
+          <h3 className="text-xs font-medium text-slate-500">Fixes verified in this range</h3>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {markers.map((m) => (
+              <li key={m.date}>
+                <button
+                  type="button"
+                  data-testid="gsc-marker"
+                  onClick={() => setOpenMarker(m)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:border-amber-300 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  {formatDay(m.date)}: {plural(m.fixes.length, 'fix', 'fixes')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <FixImpactDialog
+        domainId={domainId}
+        marker={openMarker}
+        onOpenChange={(open) => !open && setOpenMarker(null)}
+      />
+    </div>
+  );
+}

@@ -17,6 +17,7 @@ import {
   revokeToken,
 } from './googleClient';
 import { chooseLinks, provesOwnership } from './matching';
+import type { ConnectionView } from '@shared/searchConsoleTypes';
 import { autoVerify } from './verification';
 
 /** The connection does not exist or belongs to another user. */
@@ -27,13 +28,7 @@ export class ConnectionNotFoundError extends Error {
   }
 }
 
-export interface ConnectionView {
-  id: string;
-  googleEmail: string;
-  status: string;
-  /** `domainIds` is empty when no monitored domain uses the property yet. */
-  properties: { siteUrl: string; permissionLevel: string; domainIds: string[] }[];
-}
+export type { ConnectionView };
 
 /** Error class and Google status only. A message could echo request data. */
 function errorLabel(err: unknown): string {

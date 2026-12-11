@@ -28,25 +28,9 @@ import {
   queryAnalytics,
 } from './googleClient';
 import { hostPageFilter } from './matching';
+import type { SearchConsolePage, SearchConsoleSummary } from '@shared/searchConsoleTypes';
 
-export interface SearchConsolePage {
-  url: string;
-  clicks: number;
-  impressions: number;
-  openIssues: number;
-  reportId?: string;
-}
-
-export interface SearchConsoleSummary {
-  status: 'ok' | 'no_property' | 'revoked' | 'error';
-  property?: string;
-  filtered?: boolean;
-  aiScopeWholeProperty?: boolean;
-  range: { start: string; end: string };
-  ai?: { clicks: number; impressions: number };
-  pages?: SearchConsolePage[];
-  noFindings?: boolean;
-}
+export type { SearchConsolePage, SearchConsoleSummary };
 
 export class DomainNotFoundError extends Error {
   constructor() {

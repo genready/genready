@@ -7,6 +7,7 @@ import { DomainUpgradePrompt } from '../components/domain-upgrade-prompt';
 import { canAddSite } from '@/lib/add-domain-errors';
 import { useUsage } from '@/hooks/use-usage';
 import { WordPressBadge, WordPressSubtitle } from '../components/wordpress-site-label';
+import { ConnectionsPanel } from '../components/search-console/connections-panel';
 import type { Domain } from '../lib/api-domains';
 
 export default function DomainsPage() {
@@ -96,6 +97,8 @@ export default function DomainsPage() {
           </div>
         ))}
       </div>
+
+      <ConnectionsPanel />
 
       <AddDomainModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={handleAdded} />
       <DomainUpgradePrompt

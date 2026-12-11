@@ -19,37 +19,17 @@ import { withAccessToken } from './connections';
 import { GSC_CAPABILITIES, GrantRevokedError, queryAnalytics } from './googleClient';
 import { DomainNotFoundError, errorLabel, loadTarget, type Target } from './liveData';
 import { pageUrlFilter } from './matching';
+import type {
+  FixImpact,
+  FixMarker,
+  SeriesRange,
+  SeriesRow,
+  Totals,
+} from '@shared/searchConsoleTypes';
 
 export { DomainNotFoundError };
 
-export type SeriesRange = '28d' | '3m' | '16m';
-
-export interface SeriesRow {
-  date: string;
-  aiClicks: number;
-  aiImpressions: number;
-  webClicks: number;
-}
-
-export interface FixMarker {
-  date: string;
-  fixes: { findingId: string; ruleId: string; primaryUrl: string | null }[];
-}
-
-export interface Totals {
-  clicks: number;
-  impressions: number;
-}
-
-export interface FixImpact {
-  status: 'ok' | 'not_available' | 'error';
-  reason?: 'before_ai_data' | 'outside_window' | 'ai_page_unsupported';
-  level: 'page' | 'site';
-  /** Final days in the after window: at most 28, 0 when no final day has passed. */
-  daysAfter: number;
-  before: { ai: Totals | null; web: Totals | null };
-  after: { ai: Totals | null; web: Totals | null };
-}
+export type { FixImpact, FixMarker, SeriesRange, SeriesRow, Totals };
 
 export class FindingNotFoundError extends Error {
   constructor() {
