@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 const h = vi.hoisted(() => ({
   queryAnalytics: vi.fn(),
   withAccessToken: vi.fn(),
-  caps: { dateWithAi: true, pageWithAi: false, pageFilterWithAi: true },
+  caps: { dateWithAi: true, pageWithAi: true, pageFilterWithAi: true },
 }));
 
 vi.mock('drizzle-orm', async () => ({

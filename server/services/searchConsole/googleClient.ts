@@ -15,11 +15,12 @@ export const WEBMASTERS_READONLY_SCOPE = 'https://www.googleapis.com/auth/webmas
 const SCOPE = `${WEBMASTERS_READONLY_SCOPE} openid email`;
 const TIMEOUT_MS = 10_000;
 
-// Values come from the result of scripts/gsc-probe.ts and must be updated from it.
+// The result of scripts/gsc-probe.ts on 2026-12-11 (sc-domain:genready.ai, web type, generativeAi scope):
+// date, page, and the page includingRegex filter all answer 200. Update from the probe if Google changes.
 export const GSC_CAPABILITIES = {
   dateWithAi: true,
-  pageWithAi: false,
-  pageFilterWithAi: false,
+  pageWithAi: true,
+  pageFilterWithAi: true,
 } as const;
 
 /** Google answered with a non-2xx status, or did not answer (status 0: timeout or network error). */

@@ -357,7 +357,7 @@ async function pageNumbers(
   wantBeforeAi: boolean,
   wantAfterAi: boolean,
 ): Promise<Pick<FixImpact, 'before' | 'after'>> {
-  // Google cannot filter the AI scope by page unless the probe says so.
+  // Google can filter the AI scope by page only if the probe says so (it does since 2026-12-11).
   // Read at call time: the probe result decides, and tests flip it.
   const aiByPage = GSC_CAPABILITIES.pageFilterWithAi;
   const pageRegex = pageUrlFilter(pageUrl);

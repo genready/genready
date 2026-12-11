@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 const h = vi.hoisted(() => ({
   queryAnalytics: vi.fn(),
   withAccessToken: vi.fn(),
-  caps: { dateWithAi: true, pageWithAi: false, pageFilterWithAi: false },
+  caps: { dateWithAi: true, pageWithAi: true, pageFilterWithAi: true },
 }));
 
 vi.mock('drizzle-orm', async () => ({
@@ -72,7 +72,7 @@ function seedFinding(over: Record<string, unknown> = {}) {
 beforeEach(() => {
   fakeDb.reset();
   clearSummaryCache();
-  h.caps.pageFilterWithAi = false;
+  h.caps.pageFilterWithAi = true;
   h.queryAnalytics.mockReset();
   h.withAccessToken.mockReset().mockImplementation(async (_id: string, fn: any) => fn('token'));
 });

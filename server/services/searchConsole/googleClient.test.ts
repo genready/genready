@@ -94,6 +94,14 @@ describe('GSC_CAPABILITIES', () => {
       'pageWithAi',
     ]);
   });
+
+  it('holds the result of the 2026-12-11 probe on sc-domain:genready.ai', () => {
+    expect(GSC_CAPABILITIES).toEqual({
+      dateWithAi: true,
+      pageWithAi: true,
+      pageFilterWithAi: true,
+    });
+  });
 });
 
 describe('buildAuthUrl', () => {

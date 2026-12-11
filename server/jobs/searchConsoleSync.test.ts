@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
   withAccessToken: vi.fn(),
   refreshProperties: vi.fn(),
   configured: true,
-  caps: { dateWithAi: true, pageWithAi: false, pageFilterWithAi: false },
+  caps: { dateWithAi: true, pageWithAi: true, pageFilterWithAi: true },
 }));
 
 vi.mock('drizzle-orm', async () => ({
@@ -64,7 +64,7 @@ beforeEach(() => {
   SYNC_PAUSES.betweenDaysMs = 0;
   h.configured = true;
   h.caps.dateWithAi = true;
-  h.caps.pageFilterWithAi = false;
+  h.caps.pageFilterWithAi = true;
   h.queryAnalytics.mockReset().mockResolvedValue([]);
   h.withAccessToken.mockReset().mockImplementation(async (_id: string, fn: any) => fn('token'));
   h.refreshProperties.mockReset().mockResolvedValue({ properties: 0, linked: 0, verified: 0 });

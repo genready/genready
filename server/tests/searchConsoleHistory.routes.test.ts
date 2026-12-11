@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 const h = vi.hoisted(() => ({
   queryAnalytics: vi.fn(),
   withAccessToken: vi.fn(),
+  pageFilterWithAi: true,
 }));
 
 vi.mock('drizzle-orm', async () => ({
@@ -34,7 +35,17 @@ vi.mock('../services/searchConsole/googleClient', async () => {
   const actual = await vi.importActual<typeof import('../services/searchConsole/googleClient')>(
     '../services/searchConsole/googleClient',
   );
-  return { ...actual, queryAnalytics: h.queryAnalytics };
+  return {
+    ...actual,
+    queryAnalytics: h.queryAnalytics,
+    // The probe result, with a switch for the branch where Google cannot filter AI by page.
+    GSC_CAPABILITIES: {
+      ...actual.GSC_CAPABILITIES,
+      get pageFilterWithAi() {
+        return h.pageFilterWithAi;
+      },
+    },
+  };
 });
 vi.mock('../services/searchConsole/connections', async () => {
   const actual = await vi.importActual<typeof import('../services/searchConsole/connections')>(
@@ -149,6 +160,7 @@ beforeEach(() => {
   fakeDb.reset();
   clearFixImpactCache();
   user = randomUUID();
+  h.pageFilterWithAi = true;
   h.queryAnalytics.mockReset().mockResolvedValue([]);
   h.withAccessToken.mockReset().mockImplementation(async (_id: string, fn: any) => fn('token'));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -184,7 +196,15 @@ describe('GET /api/domains/:id/search-console/daily', () => {
     expect((await getDaily(seedLinked(), '', null)).status).toBe(401);
   });
 
+  it('has no whole-property note for a filtered link when Google filters AI answers by page', async () => {
+    const id = seedLinked({ filtered: true });
+    const res = await getDaily(id, '?range=28d');
+    expect(res.body.data.status).toBe('ok');
+    expect(res.body.data.aiScopeWholeProperty).toBeUndefined();
+  });
+
   it('says the AI numbers cover the whole property for a filtered link (no AI page filter)', async () => {
+    h.pageFilterWithAi = false;
     const id = seedLinked({ filtered: true });
     const res = await getDaily(id, '?range=28d');
     expect(res.body.data).toMatchObject({
