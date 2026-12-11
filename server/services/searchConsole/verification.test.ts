@@ -160,9 +160,27 @@ describe('Google outage during a check', () => {
     expect((await checkSearchConsoleOwnership(domain)).transient).toBe(true);
   });
 
-  it('is not transient for an unexpected non-Google error', async () => {
+  it('is transient for a decrypt failure and leaves the domain row alone', async () => {
     h.selects.push([{ id: 'c1' }]);
-    h.withAccessToken.mockRejectedValue(new Error('decrypt failed'));
+    h.withAccessToken.mockRejectedValue(
+      new Error('SEARCH_CONSOLE_TOKEN_KEY must be a 64-char hex string'),
+    );
+    const result = await runVerification(domain, 'search_console');
+    expect(result).toMatchObject({ status: 'failed', transient: true });
+    expect(result.detail).not.toContain('SEARCH_CONSOLE_TOKEN_KEY');
+    expect(h.updateSet).not.toHaveBeenCalled();
+  });
+
+  it('is not transient when a clean listSites finds no proving site', async () => {
+    h.selects.push([{ id: 'c1' }]);
+    h.listSites.mockResolvedValue([
+      { siteUrl: 'sc-domain:other.com', permissionLevel: 'siteOwner' },
+    ]);
+    expect((await checkSearchConsoleOwnership(domain)).transient).toBeUndefined();
+  });
+
+  it('is not transient without an active connection', async () => {
+    h.selects.push([]);
     expect((await checkSearchConsoleOwnership(domain)).transient).toBeUndefined();
   });
 });

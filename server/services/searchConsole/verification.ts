@@ -73,10 +73,14 @@ export async function checkSearchConsoleOwnership(domain: Domain): Promise<Check
       detail: 'Google could not be reached, so ownership is not confirmed. Try again later.',
     };
   }
+  // A GenReady-side fault (wrong or missing token key, Search Console not
+  // configured, decrypt failure) is not a lost proof either. Without this, a
+  // bad key would unverify every Search Console domain at the next recheck.
   if (otherErrors > 0) {
     return {
       ok: false,
-      detail: 'Ownership could not be checked. Disconnect and connect your Google account again.',
+      transient: true,
+      detail: 'Ownership could not be checked right now. Try again later.',
     };
   }
   if (revoked === connections.length) {
