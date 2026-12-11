@@ -326,6 +326,29 @@ describe('GET /api/search-console/callback', () => {
     expect(res.headers.location).not.toContain('refresh-secret-1');
   });
 
+  describe('when an active connection already holds the same Google account', () => {
+    // Google keeps one grant per account and client: a revoke would end that connection.
+    it.each([
+      ['this user', () => user],
+      ['another user', () => randomUUID()],
+    ])('keeps the grant at Google when %s holds it', async (_label, owner) => {
+      const existing = seedConnection({ userId: owner(), googleSub: 'google-sub-1' });
+      grant({ scope: 'openid https://www.googleapis.com/auth/userinfo.email' });
+      const res = await callback({ code: 'c' });
+      expect(location(res).searchParams.get('reason')).toBe('scope');
+      expect(h.revokeToken).not.toHaveBeenCalled();
+      expect(fakeDb.rows(connections)).toEqual([existing]);
+      expect(existing.status).toBe('active');
+    });
+
+    it('revokes when that connection is already revoked', async () => {
+      seedConnection({ userId: randomUUID(), googleSub: 'google-sub-1', status: 'revoked' });
+      grant({ scope: 'openid https://www.googleapis.com/auth/userinfo.email' });
+      await callback({ code: 'c' });
+      expect(h.revokeToken).toHaveBeenCalledWith('refresh-secret-1');
+    });
+  });
+
   it('treats a missing scope string as not granted', async () => {
     grant({ scope: undefined });
     const res = await callback({ code: 'c' });

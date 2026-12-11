@@ -31,6 +31,7 @@ import {
 import {
   ConnectionNotFoundError,
   disconnect,
+  hasActiveGrant,
   listConnections,
   refreshProperties,
   saveConnection,
@@ -137,8 +138,14 @@ router.get(
     }
 
     // Google's consent screen lets the user untick the Search Console scope.
+    // Revoking ends the whole grant for this Google account, so keep it when
+    // an active connection (this user's or another's) still relies on it.
     if (!hasSearchConsoleScope(grant.scope)) {
-      await revokeToken(grant.refreshToken);
+      try {
+        if (!(await hasActiveGrant(grant.sub))) await revokeToken(grant.refreshToken);
+      } catch (err) {
+        console.warn(`[search-console] scope-rejection revoke check failed: ${errorLabel(err)}`);
+      }
       return fail(res, 'scope');
     }
 

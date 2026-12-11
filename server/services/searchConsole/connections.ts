@@ -370,6 +370,30 @@ export async function listConnections(userId: string): Promise<ConnectionView[]>
 }
 
 /**
+ * True when an active connection of any user, other than `exceptConnectionId`,
+ * holds this Google account. Google keeps one grant per account and client,
+ * so revoking any token of that account would end that connection too.
+ * Returns only a yes or no: no data of another user leaves this function.
+ */
+export async function hasActiveGrant(
+  googleSub: string,
+  exceptConnectionId?: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: searchConsoleConnections.id })
+    .from(searchConsoleConnections)
+    .where(
+      and(
+        eq(searchConsoleConnections.googleSub, googleSub),
+        eq(searchConsoleConnections.status, 'active'),
+        exceptConnectionId ? ne(searchConsoleConnections.id, exceptConnectionId) : undefined,
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
  * Remove a connection of the user. Revokes the token at Google (best
  * effort) unless another active connection, of any user, holds the same
  * Google account: Google keeps one grant per account and client, so a
@@ -393,18 +417,7 @@ export async function disconnect(userId: string, connectionId: string): Promise<
     .limit(1);
   if (!connection) throw new ConnectionNotFoundError();
 
-  const [sharedGrant] = await db
-    .select({ id: searchConsoleConnections.id })
-    .from(searchConsoleConnections)
-    .where(
-      and(
-        eq(searchConsoleConnections.googleSub, connection.googleSub),
-        eq(searchConsoleConnections.status, 'active'),
-        ne(searchConsoleConnections.id, connectionId),
-      ),
-    )
-    .limit(1);
-  if (!sharedGrant) {
+  if (!(await hasActiveGrant(connection.googleSub, connectionId))) {
     try {
       await revokeToken(decryptSecret(connection.refreshTokenEnc, 'SEARCH_CONSOLE_TOKEN_KEY'));
     } catch (err) {
