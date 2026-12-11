@@ -120,6 +120,24 @@ describe('GoogleSearchSection states', () => {
     expect(buttonByName('Reconnect Google Search Console')).toBeDefined();
   });
 
+  it('offers Reconnect, not No property, when only a revoked connection matches', async () => {
+    const revoked: ConnectionView = {
+      ...connection,
+      status: 'revoked',
+      // After a property refresh the revoked connection has no links left.
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner', domainIds: [] },
+      ],
+    };
+    await show({
+      ...routes({ status: 'revoked', property: 'sc-domain:example.com', range }),
+      '/api/search-console/connections': ok([revoked]),
+    });
+    expect(buttonByName('Reconnect Google Search Console')).toBeDefined();
+    expect(pageText()).toContain('Google access for sc-domain:example.com ended.');
+    expect(pageText()).not.toContain('No Search Console property matches this domain.');
+  });
+
   it('says when Google data could not be loaded', async () => {
     await show(routes({ status: 'error', range }));
     expect(pageText()).toContain('Could not load Google data. Try again later.');

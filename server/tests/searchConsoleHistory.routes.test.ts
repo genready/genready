@@ -115,12 +115,13 @@ function seedLinked(over: { userId?: string; archivedAt?: Date | null; filtered?
     siteUrl: 'sc-domain:example.com',
     permissionLevel: 'siteOwner',
   });
-  // A link whose first 16-month load ran (the site before/after needs it).
+  // A link whose first 16-month load ran (the site before/after needs it) and that synced today.
   fakeDb.seed(links, {
     domainId: d.id,
     propertyId: p.id,
     filtered: over.filtered ?? false,
     historyLoadedAt: new Date('2026-06-01T00:00:00Z'),
+    lastSyncedAt: new Date(),
   });
   domainId = d.id as string;
   propertyId = p.id as string;
@@ -237,10 +238,17 @@ describe('GET /api/domains/:id/search-console/daily', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.status).toBe('ok');
-    expect(res.body.data.series).toEqual([
-      // No AI row is stored, so the AI numbers are unknown (null), not 0.
-      { date: yesterday, aiClicks: null, aiImpressions: null, webClicks: 7 },
-    ]);
+    // The loaded history covers the whole range: a day without a row is 0, not null.
+    const series = res.body.data.series as { date: string }[];
+    expect(series).toHaveLength(90);
+    expect(series[89].date).toBe(new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10));
+    expect(series.find((r) => r.date === yesterday)).toEqual({
+      date: yesterday,
+      aiClicks: 0,
+      aiImpressions: 0,
+      webClicks: 7,
+    });
+    expect(series.every((r: any) => r.aiClicks === 0 && r.aiImpressions === 0)).toBe(true);
     expect(res.body.data.markers).toHaveLength(1);
     expect(res.body.data.markers[0].fixes[0]).toEqual({
       findingId: f.id,
@@ -252,7 +260,10 @@ describe('GET /api/domains/:id/search-console/daily', () => {
   it('defaults the range to 28d', async () => {
     const res = await getDaily(seedLinked());
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ status: 'ok', series: [], markers: [] });
+    expect(res.body.data.status).toBe('ok');
+    // A loaded history without rows: 28 covered days, each 0.
+    expect(res.body.data.series).toHaveLength(28);
+    expect(res.body.data.markers).toEqual([]);
   });
 
   it('answers status error, never 500, when the database fails', async () => {

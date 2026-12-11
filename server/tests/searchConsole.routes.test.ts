@@ -62,6 +62,7 @@ vi.mock('../services/domainService', () => ({
   getOwnedSiteAnalysis: vi.fn(),
 }));
 
+import { eq } from 'drizzle-orm';
 import { fakeDb } from './helpers/fakeDrizzle';
 import { domains } from '@shared/schemas/domains';
 import {
@@ -932,6 +933,153 @@ describe('refreshProperties', () => {
 
     expect(fakeDb.rows(links)[0].propertyId).not.toBe(wide.id);
     expect(fakeDb.rows(daily)).toHaveLength(0);
+  });
+
+  describe('when two connections list the same siteUrl', () => {
+    const loadedAt = new Date('2026-06-01T00:00:00Z');
+    const syncedAt = new Date('2026-12-10T04:00:00Z');
+
+    /** Two accounts with a copy of the same property. The link uses the lower id (the tie-break). */
+    function seedTwoCopies() {
+      const domain = seedDomain();
+      const a = seedConnection();
+      const b = seedConnection();
+      const pa = seedProperty(String(a.id));
+      const pb = seedProperty(String(b.id));
+      const [inUse, spare] = String(pa.id) < String(pb.id) ? [pa, pb] : [pb, pa];
+      const used = inUse === pa ? a : b;
+      fakeDb.seed(links, {
+        domainId: domain.id,
+        propertyId: inUse.id,
+        filtered: false,
+        historyLoadedAt: loadedAt,
+        lastSyncedAt: syncedAt,
+      });
+      seedDaily(domain.id, inUse.id, '2025-03-01');
+      seedDaily(domain.id, inUse.id, '2026-12-01');
+      h.listSites.mockResolvedValue([
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+      ]);
+      return { domain, used, inUse, spare };
+    }
+
+    it('keeps the rows and the history when the connection in use is revoked', async () => {
+      const s = seedTwoCopies();
+      fakeDb.rows(connections).find((c) => c.id === s.used.id)!.status = 'revoked';
+
+      await refreshProperties(user);
+
+      expect(fakeDb.rows(links)).toEqual([
+        expect.objectContaining({
+          domainId: s.domain.id,
+          propertyId: s.spare.id,
+          historyLoadedAt: loadedAt,
+          lastSyncedAt: syncedAt,
+        }),
+      ]);
+      expect(fakeDb.rows(daily).map((r) => [r.date, r.propertyId])).toEqual([
+        ['2025-03-01', s.spare.id],
+        ['2026-12-01', s.spare.id],
+      ]);
+
+      // The old copy goes later (cascade on property delete): the moved rows stay.
+      await fakeDb.db.delete(properties).where(eq(properties.id, String(s.inUse.id)));
+      expect(fakeDb.rows(daily)).toHaveLength(2);
+      expect(fakeDb.rows(links)).toHaveLength(1);
+    });
+
+    it('keeps the rows and the history when the connection in use is disconnected', async () => {
+      const s = seedTwoCopies();
+
+      const res = await request(makeApp())
+        .delete(`/api/search-console/connections/${s.used.id}`)
+        .set('x-test-user', user);
+
+      expect(res.status).toBe(200);
+      expect(fakeDb.rows(properties).map((p) => p.id)).toEqual([s.spare.id]);
+      expect(fakeDb.rows(links)).toEqual([
+        expect.objectContaining({
+          propertyId: s.spare.id,
+          historyLoadedAt: loadedAt,
+          lastSyncedAt: syncedAt,
+        }),
+      ]);
+      expect(fakeDb.rows(daily).map((r) => r.propertyId)).toEqual([s.spare.id, s.spare.id]);
+    });
+
+    it('keeps the rows and the history when the account in use stops listing the property', async () => {
+      const s = seedTwoCopies();
+      // Each connection gets its own token, so Google can answer per account.
+      const refreshOf = (c: Record<string, unknown>) =>
+        decryptSecret(String(c.refreshTokenEnc), 'SEARCH_CONSOLE_TOKEN_KEY');
+      const usedRow = fakeDb.rows(connections).find((c) => c.id === s.used.id)!;
+      usedRow.refreshTokenEnc = encryptSecret('used-refresh', 'SEARCH_CONSOLE_TOKEN_KEY');
+      expect(refreshOf(usedRow)).toBe('used-refresh');
+      h.getAccessToken.mockImplementation(async (refresh: string) => `access-${refresh}`);
+      h.listSites.mockImplementation(async (token: string) =>
+        token === 'access-used-refresh'
+          ? [{ siteUrl: 'https://other.com/', permissionLevel: 'siteOwner' }]
+          : [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' }],
+      );
+
+      await refreshProperties(user);
+
+      expect(fakeDb.rows(properties).some((p) => p.id === s.inUse.id)).toBe(false);
+      expect(fakeDb.rows(links)).toEqual([
+        expect.objectContaining({
+          domainId: s.domain.id,
+          propertyId: s.spare.id,
+          historyLoadedAt: loadedAt,
+          lastSyncedAt: syncedAt,
+        }),
+      ]);
+      expect(fakeDb.rows(daily).map((r) => [r.date, r.propertyId])).toEqual([
+        ['2025-03-01', s.spare.id],
+        ['2026-12-01', s.spare.id],
+      ]);
+    });
+
+    it('does not move a link that changed since it was read, and keeps its rows', async () => {
+      const s = seedTwoCopies();
+      fakeDb.rows(connections).find((c) => c.id === s.used.id)!.status = 'revoked';
+      const third = seedProperty(String(s.spare.connectionId), {
+        siteUrl: 'https://unrelated.com/',
+      });
+      const warn = vi.mocked(console.warn);
+      // Another request moves the link between the read and the move.
+      vi.spyOn(fakeDb.db, 'transaction').mockImplementationOnce((async (fn: any) => {
+        fakeDb.rows(links)[0].propertyId = third.id;
+        return fn(fakeDb.db);
+      }) as any);
+
+      await refreshProperties(user);
+
+      expect(fakeDb.rows(links)).toEqual([
+        expect.objectContaining({
+          propertyId: third.id,
+          historyLoadedAt: loadedAt,
+          lastSyncedAt: syncedAt,
+        }),
+      ]);
+      expect(fakeDb.rows(daily).map((r) => r.propertyId)).toEqual([s.inUse.id, s.inUse.id]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('moved'));
+    });
+
+    it('still deletes the rows when the link moves to a different siteUrl', async () => {
+      const s = seedTwoCopies();
+      fakeDb.rows(connections).find((c) => c.id === s.used.id)!.status = 'revoked';
+      fakeDb.rows(properties).find((p) => p.id === s.spare.id)!.siteUrl = 'https://example.com/';
+      h.listSites.mockResolvedValue([
+        { siteUrl: 'https://example.com/', permissionLevel: 'siteOwner' },
+      ]);
+
+      await refreshProperties(user);
+
+      expect(fakeDb.rows(links)).toEqual([
+        expect.objectContaining({ propertyId: s.spare.id, historyLoadedAt: null }),
+      ]);
+      expect(fakeDb.rows(daily)).toHaveLength(0);
+    });
   });
 
   it('keeps stored properties, links and history when Google lists no property', async () => {

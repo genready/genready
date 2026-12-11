@@ -11,7 +11,7 @@
  *   vi.mock('../db', async () => ({ db: (await import('./helpers/fakeDrizzle')).fakeDb.db }));
  *
  * The mocked operators (eq, and, ...) return predicates that only this fake
- * understands. Supported: select(fields?).from().innerJoin().where().limit(),
+ * understands. Supported: select(fields?).from().innerJoin().where().limit().for() (no lock),
  * insert().values().onConflictDoUpdate()/onConflictDoNothing().returning(),
  * update().set().where().returning(), delete().where().returning(),
  * transaction(). Unique constraints and ON DELETE CASCADE are declared with
@@ -227,6 +227,7 @@ export class FakeDb {
           where: (p: unknown) => ((where = p), q),
           limit: (n: number) => ((limit = n), q),
           orderBy: () => q,
+          for: () => q,
         });
         return q;
       },

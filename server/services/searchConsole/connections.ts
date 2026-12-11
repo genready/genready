@@ -17,7 +17,7 @@ import {
   listSites,
   revokeToken,
 } from './googleClient';
-import { chooseLinks, provesOwnership } from './matching';
+import { chooseLinks, provesOwnership, type DomainLink } from './matching';
 import type { ConnectionView } from '@shared/searchConsoleTypes';
 import { autoVerify } from './verification';
 
@@ -177,15 +177,16 @@ async function syncConnectionProperties(userId: string, connectionId: string): P
       });
   }
   if (unique.length > 0) {
-    await db.delete(searchConsoleProperties).where(
-      and(
-        eq(searchConsoleProperties.connectionId, connectionId),
-        notInArray(
-          searchConsoleProperties.siteUrl,
-          unique.map((s) => s.siteUrl),
-        ),
+    const notListed = and(
+      eq(searchConsoleProperties.connectionId, connectionId),
+      notInArray(
+        searchConsoleProperties.siteUrl,
+        unique.map((s) => s.siteUrl),
       ),
     );
+    // The delete cascades to links and daily rows: move links to another account's copy first.
+    await keepLinksOfDroppedProperties(userId, connectionId, notListed);
+    await db.delete(searchConsoleProperties).where(notListed);
   }
   await db
     .update(searchConsoleConnections)
@@ -197,7 +198,7 @@ async function syncConnectionProperties(userId: string, connectionId: string): P
 async function activeProperties(
   userId: string,
   exceptConnectionId?: string,
-): Promise<{ id: string; siteUrl: string; permissionLevel: string }[]> {
+): Promise<StoredProperty[]> {
   return (
     db
       .select({
@@ -229,32 +230,172 @@ function track(userId: string, eventType: string, eventData: Record<string, unkn
   );
 }
 
+type StoredProperty = { id: string; siteUrl: string; permissionLevel: string };
+
+interface CurrentLink {
+  id: string;
+  domainId: string;
+  propertyId: string;
+  filtered: boolean;
+  /** The siteUrl of the property the link uses now. */
+  siteUrl: string;
+}
+
+/** The user's links with the siteUrl of their property, optionally only those of one connection. */
+function currentLinks(userId: string, connectionId?: string): Promise<CurrentLink[]> {
+  return db
+    .select({
+      id: searchConsoleDomainLinks.id,
+      domainId: searchConsoleDomainLinks.domainId,
+      propertyId: searchConsoleDomainLinks.propertyId,
+      filtered: searchConsoleDomainLinks.filtered,
+      siteUrl: searchConsoleProperties.siteUrl,
+    })
+    .from(searchConsoleDomainLinks)
+    .innerJoin(domains, eq(searchConsoleDomainLinks.domainId, domains.id))
+    .innerJoin(
+      searchConsoleProperties,
+      eq(searchConsoleDomainLinks.propertyId, searchConsoleProperties.id),
+    )
+    .where(
+      and(
+        eq(domains.userId, userId),
+        connectionId ? eq(searchConsoleProperties.connectionId, connectionId) : undefined,
+      ),
+    );
+}
+
+/** Thrown inside moveLink's transaction to roll it back. Never leaves moveLink. */
+class LinkChangedError extends Error {
+  constructor() {
+    super('Search Console link changed');
+    this.name = 'LinkChangedError';
+  }
+}
+
+/**
+ * Point a link at its new property (or new `filtered`), in one transaction.
+ * A move to another copy of the same Google property (same siteUrl, another
+ * connection of the user) keeps the stored rows and the history: the rows
+ * take the new property_id, so the cascade on a later delete of the old
+ * property row does not take them. A move to a different property deletes
+ * the rows and resets historyLoadedAt: the next sync loads the new one.
+ *
+ * The link row is updated first, and only while it is still on the property
+ * it was read with. That also locks it until the commit, as the sync job
+ * locks it before its writes. When another request changed it meanwhile,
+ * nothing is written and the link is left as that request set it.
+ */
+async function moveLink(
+  current: CurrentLink,
+  link: DomainLink,
+  newSiteUrl: string | undefined,
+  now: Date,
+): Promise<void> {
+  const propertyChanged = current.propertyId !== link.propertyId;
+  const sameSite = propertyChanged && newSiteUrl === current.siteUrl;
+  try {
+    await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(searchConsoleDomainLinks)
+        .set({
+          propertyId: link.propertyId,
+          filtered: link.filtered,
+          updatedAt: now,
+          // History loaded from another property does not count for the new one.
+          ...(propertyChanged && !sameSite ? { historyLoadedAt: null } : {}),
+        })
+        .where(
+          and(
+            eq(searchConsoleDomainLinks.id, current.id),
+            eq(searchConsoleDomainLinks.propertyId, current.propertyId),
+          ),
+        )
+        .returning({ id: searchConsoleDomainLinks.id });
+      if (updated.length === 0) throw new LinkChangedError();
+      if (sameSite) {
+        await tx
+          .update(searchConsoleDaily)
+          .set({ propertyId: link.propertyId })
+          .where(eq(searchConsoleDaily.domainId, link.domainId));
+      } else if (propertyChanged) {
+        await tx.delete(searchConsoleDaily).where(eq(searchConsoleDaily.domainId, link.domainId));
+      }
+    });
+  } catch (err) {
+    if (!(err instanceof LinkChangedError)) throw err;
+    console.warn(`[search-console] link ${current.id} moved by another request, left as it is`);
+  }
+}
+
+function ownedDomains(userId: string): Promise<{ id: string; hostname: string }[]> {
+  return db
+    .select({ id: domains.id, hostname: domains.hostname })
+    .from(domains)
+    .where(and(eq(domains.userId, userId), isNull(domains.archivedAt)));
+}
+
+/**
+ * Before properties go (a disconnect, or an account that stops listing a
+ * property): move each leaving link whose best match among the remaining
+ * properties is a copy of the same Google property (same siteUrl), so the
+ * delete cascade does not take the stored rows. Other links are left to the
+ * cascade, as before.
+ */
+async function keepSameSiteLinks(
+  userId: string,
+  leaving: CurrentLink[],
+  remaining: StoredProperty[],
+): Promise<void> {
+  if (leaving.length === 0) return;
+  const desired = new Map(
+    chooseLinks(await ownedDomains(userId), remaining).map((l) => [l.domainId, l]),
+  );
+  const siteUrlOf = new Map(remaining.map((p) => [p.id, p.siteUrl]));
+  const now = new Date();
+  for (const current of leaving) {
+    const link = desired.get(current.domainId);
+    if (link && siteUrlOf.get(link.propertyId) === current.siteUrl) {
+      await moveLink(current, link, current.siteUrl, now);
+    }
+  }
+}
+
+/**
+ * Before a connection's properties that Google no longer lists are deleted:
+ * a link to one of them moves to another active connection's copy of the
+ * same siteUrl, with its rows and history.
+ */
+async function keepLinksOfDroppedProperties(
+  userId: string,
+  connectionId: string,
+  notListed: ReturnType<typeof and>,
+): Promise<void> {
+  const dropped = await db
+    .select({ id: searchConsoleProperties.id })
+    .from(searchConsoleProperties)
+    .where(notListed);
+  if (dropped.length === 0) return;
+  const droppedIds = new Set(dropped.map((p) => p.id));
+  const leaving = (await currentLinks(userId, connectionId)).filter((l) =>
+    droppedIds.has(l.propertyId),
+  );
+  if (leaving.length === 0) return;
+  const remaining = (await activeProperties(userId)).filter((p) => !droppedIds.has(p.id));
+  await keepSameSiteLinks(userId, leaving, remaining);
+}
+
 /**
  * Recompute every link of the user's non-archived domains. chooseLinks gets
  * the full domain list because `filtered` depends on sibling subdomains.
  * Inserts new links, updates changed ones, deletes the ones that no longer
  * match. Returns the number of linked domains.
  */
-async function recomputeLinks(
-  userId: string,
-  props: { id: string; siteUrl: string; permissionLevel: string }[],
-): Promise<number> {
-  const owned = await db
-    .select({ id: domains.id, hostname: domains.hostname })
-    .from(domains)
-    .where(and(eq(domains.userId, userId), isNull(domains.archivedAt)));
-  const desired = chooseLinks(owned, props);
+async function recomputeLinks(userId: string, props: StoredProperty[]): Promise<number> {
+  const desired = chooseLinks(await ownedDomains(userId), props);
+  const siteUrlOf = new Map(props.map((p) => [p.id, p.siteUrl]));
 
-  const existing = await db
-    .select({
-      id: searchConsoleDomainLinks.id,
-      domainId: searchConsoleDomainLinks.domainId,
-      propertyId: searchConsoleDomainLinks.propertyId,
-      filtered: searchConsoleDomainLinks.filtered,
-    })
-    .from(searchConsoleDomainLinks)
-    .innerJoin(domains, eq(searchConsoleDomainLinks.domainId, domains.id))
-    .where(eq(domains.userId, userId));
+  const existing = await currentLinks(userId);
   const byDomain = new Map(existing.map((l) => [l.domainId, l]));
   const now = new Date();
 
@@ -273,23 +414,7 @@ async function recomputeLinks(
       continue;
     }
     if (current.propertyId === link.propertyId && current.filtered === link.filtered) continue;
-    const propertyChanged = current.propertyId !== link.propertyId;
-    await db.transaction(async (tx) => {
-      await tx
-        .update(searchConsoleDomainLinks)
-        .set({
-          propertyId: link.propertyId,
-          filtered: link.filtered,
-          updatedAt: now,
-          // History loaded from another property does not count for the new one.
-          ...(propertyChanged ? { historyLoadedAt: null } : {}),
-        })
-        .where(eq(searchConsoleDomainLinks.id, current.id));
-      // Its rows came from the old property: delete them, the next sync loads the new one.
-      if (propertyChanged) {
-        await tx.delete(searchConsoleDaily).where(eq(searchConsoleDaily.domainId, link.domainId));
-      }
-    });
+    await moveLink(current, link, siteUrlOf.get(link.propertyId), now);
   }
 
   // The 90-day purge finds daily rows only through a link, so the rows of a
@@ -442,7 +567,9 @@ export async function hasActiveGrant(
  * Google account: Google keeps one grant per account and client, so a
  * revoke would end that connection too. Then marks as failed the Search Console verified domains that no
  * other active connection of the user still proves, then deletes the
- * connection. The delete cascades to its properties, links and daily rows.
+ * connection. A link that another active connection's copy of the same
+ * property can take moves there first, with its rows and history. The delete
+ * cascades to the other properties, links and daily rows of the connection.
  * Throws ConnectionNotFoundError for an unknown id or another user's one.
  */
 export async function disconnect(userId: string, connectionId: string): Promise<void> {
@@ -490,5 +617,7 @@ export async function disconnect(userId: string, connectionId: string): Promise<
       .where(and(eq(domains.userId, userId), inArray(domains.id, unproved)));
   }
 
+  // Another account of the user with the same property keeps the stored history.
+  await keepSameSiteLinks(userId, await currentLinks(userId, connectionId), remaining);
   await db.delete(searchConsoleConnections).where(ownConnection);
 }

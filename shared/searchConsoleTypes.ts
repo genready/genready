@@ -39,7 +39,7 @@ export type SeriesRange = '28d' | '3m' | '16m';
 
 export interface SeriesRow {
   date: string;
-  /** Null when no AI data is stored for the day (before 2026-05-18, or outside the stored AI days). */
+  /** Null when the AI numbers of the day are unknown: before 2026-05-18, or outside the days the stored history covers. A covered day without traffic is 0. */
   aiClicks: number | null;
   aiImpressions: number | null;
   webClicks: number;
@@ -71,7 +71,7 @@ export interface FixImpact {
   /** history_incomplete: the stored history does not cover a window yet (its numbers are null). */
   reason?: 'before_ai_data' | 'outside_window' | 'ai_page_unsupported' | 'history_incomplete';
   level: 'page' | 'site';
-  /** Final days in the after window: at most 28, 0 when no final day has passed. */
+  /** Final days in the after window: at most 28, 0 when no final day has passed. Site level: only the days the stored history covers. */
   daysAfter: number;
   before: { ai: Totals | null; web: Totals | null };
   after: { ai: Totals | null; web: Totals | null };
