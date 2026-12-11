@@ -169,7 +169,8 @@ describe('GET /api/domains/:id/search-console/daily', () => {
 
   it('answers series and markers for a paid user', async () => {
     const id = seedLinked();
-    const yesterday = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
+    const fiveDaysAgo = Date.now() - 5 * 86_400_000;
+    const yesterday = new Date(fiveDaysAgo).toISOString().slice(0, 10);
     fakeDb.seed(daily, {
       domainId: id,
       propertyId,
@@ -178,10 +179,11 @@ describe('GET /api/domains/:id/search-console/daily', () => {
       clicks: 7,
       impressions: 70,
     });
-    const f = seedFinding();
+    const f = seedFinding({ lastVerifiedAt: new Date(fiveDaysAgo) });
     const res = await getDaily(id, '?range=3m');
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
+    expect(res.body.data.status).toBe('ok');
     expect(res.body.data.series).toEqual([
       { date: yesterday, aiClicks: 0, aiImpressions: 0, webClicks: 7 },
     ]);
@@ -196,7 +198,25 @@ describe('GET /api/domains/:id/search-console/daily', () => {
   it('defaults the range to 28d', async () => {
     const res = await getDaily(seedLinked());
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ series: [], markers: [] });
+    expect(res.body.data).toEqual({ status: 'ok', series: [], markers: [] });
+  });
+
+  it('answers status error, never 500, when the database fails', async () => {
+    const id = seedLinked();
+    // The ownership check does two selects and passes; the next select throws.
+    const original = fakeDb.db.select.bind(fakeDb.db);
+    let calls = 0;
+    vi.spyOn(fakeDb.db, 'select').mockImplementation(((...args: unknown[]) => {
+      if (calls++ < 2) return (original as any)(...args);
+      throw new TypeError('db down');
+    }) as any);
+    const res = await getDaily(id);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      success: true,
+      data: { status: 'error', series: [], markers: [] },
+    });
+    expect(console.error).toHaveBeenCalledWith(expect.not.stringContaining('db down'));
   });
 
   it('is a 400 JSON envelope for a bad range', async () => {

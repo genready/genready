@@ -18,6 +18,7 @@ import { ttlCache } from './cache';
 import { withAccessToken } from './connections';
 import { GSC_CAPABILITIES, GrantRevokedError, queryAnalytics } from './googleClient';
 import { DomainNotFoundError, errorLabel, loadTarget, type Target } from './liveData';
+import { pageUrlFilter } from './matching';
 
 export { DomainNotFoundError };
 
@@ -42,7 +43,7 @@ export interface Totals {
 
 export interface FixImpact {
   status: 'ok' | 'not_available' | 'error';
-  reason?: 'before_ai_data' | 'outside_window';
+  reason?: 'before_ai_data' | 'outside_window' | 'ai_page_unsupported';
   level: 'page' | 'site';
   /** Final days in the after window: at most 28, 0 when no final day has passed. */
   daysAfter: number;
@@ -145,6 +146,23 @@ export async function getDailySeries(
     series.push(byDay.get(date) ?? { date, aiClicks: 0, aiImpressions: 0, webClicks: 0 });
   }
   return series;
+}
+
+/**
+ * The series and the markers on its days. A marker outside the days the
+ * series covers has no place on the chart, so it is left out.
+ */
+export async function getDailyHistory(
+  domainId: string,
+  range: SeriesRange,
+  now: Date = new Date(),
+): Promise<{ series: SeriesRow[]; markers: FixMarker[] }> {
+  const series = await getDailySeries(domainId, range, now);
+  if (series.length === 0) return { series, markers: [] };
+  const first = series[0].date;
+  const last = series[series.length - 1].date;
+  const markers = (await getFixMarkers(domainId, first)).filter((m) => m.date <= last);
+  return { series, markers };
 }
 
 /**
@@ -258,7 +276,10 @@ async function siteTotals(
   };
 }
 
-/** Page level: live queries with a page filter, cached per window and scope. */
+/**
+ * Page level: live queries with a page regex (http/https, www and a trailing
+ * slash all match), cached per window and scope.
+ */
 async function pageNumbers(
   target: Target,
   pageUrl: string,
@@ -268,7 +289,9 @@ async function pageNumbers(
   wantAfterAi: boolean,
 ): Promise<Pick<FixImpact, 'before' | 'after'>> {
   // Google cannot filter the AI scope by page unless the probe says so.
+  // Read at call time: the probe result decides, and tests flip it.
   const aiByPage = GSC_CAPABILITIES.pageFilterWithAi;
+  const pageRegex = pageUrlFilter(pageUrl);
   const jobs: { side: 'before' | 'after'; key: 'ai' | 'web'; win: Window; cacheKey: string }[] = [];
   const add = (side: 'before' | 'after', key: 'ai' | 'web', win: Window) =>
     jobs.push({
@@ -277,7 +300,7 @@ async function pageNumbers(
       win,
       cacheKey: [
         target.propertyId,
-        pageUrl,
+        pageRegex,
         win.start,
         win.end,
         key === 'ai' ? 'generativeAi' : 'overall',
@@ -303,7 +326,7 @@ async function pageNumbers(
           startDate: job.win.start,
           endDate: job.win.end,
           scope: job.key === 'ai' ? 'generativeAi' : 'overall',
-          pageEquals: pageUrl,
+          pageRegex,
         });
         const total = rows.reduce((t, r) => addTotals(t, r.clicks, r.impressions), {
           clicks: 0,
@@ -390,7 +413,10 @@ export async function getFixImpact(
         !beforeAiMissing,
         wantAfterAi,
       );
-      return result({ status: 'ok', ...reason, ...base }, numbers);
+      const pageReason = GSC_CAPABILITIES.pageFilterWithAi
+        ? reason
+        : ({ reason: 'ai_page_unsupported' } as const);
+      return result({ status: 'ok', ...pageReason, ...base }, numbers);
     }
     const numbers = await siteTotals(domainId, before, after, !beforeAiMissing, wantAfterAi);
     return result({ status: 'ok', ...reason, ...base }, numbers);

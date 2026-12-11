@@ -44,10 +44,8 @@ import { DomainNotFoundError, getSummary, summaryRange } from '../services/searc
 import {
   FindingNotFoundError,
   assertDomainOwned,
-  getDailySeries,
+  getDailyHistory,
   getFixImpact,
-  getFixMarkers,
-  seriesRange,
   type FixImpact,
 } from '../services/searchConsole/history';
 import { hasFeature } from '@shared/plans';
@@ -296,13 +294,12 @@ router.get(
     try {
       await assertDomainOwned(req.user!.id, req.params.id);
       if (!hasHistory(req)) return planRequired(res);
-      const series = await getDailySeries(req.params.id, range.data);
-      const markers = await getFixMarkers(req.params.id, seriesRange(range.data).start);
-      return res.json({ success: true, data: { series, markers } });
+      const data = await getDailyHistory(req.params.id, range.data);
+      return res.json({ success: true, data: { status: 'ok', ...data } });
     } catch (err) {
       if (err instanceof DomainNotFoundError) return notFound();
       console.error(`[search-console] daily route failed: ${errorLabel(err)}`);
-      return apiError(res, 500, API_ERROR_CODES.INTERNAL_ERROR, 'Could not load the history.');
+      return res.json({ success: true, data: { status: 'error', series: [], markers: [] } });
     }
   },
 );

@@ -3,6 +3,7 @@ import {
   PERMISSION_RANK,
   chooseLinks,
   hostPageFilter,
+  pageUrlFilter,
   normalizePropertyHost,
   provesOwnership,
 } from './matching';
@@ -266,5 +267,57 @@ describe('provesOwnership', () => {
 describe('hostPageFilter', () => {
   it('escapes the host into an anchored regex', () => {
     expect(hostPageFilter('a.b.com')).toBe('^https?://(www\\.)?a\\.b\\.com/');
+  });
+});
+
+describe('pageUrlFilter', () => {
+  const matches = (filter: string, url: string) => new RegExp(filter).test(url);
+
+  it('matches http, https, www and a trailing slash of one page', () => {
+    const f = pageUrlFilter('https://www.Example.com/blog/post/');
+    for (const url of [
+      'https://example.com/blog/post',
+      'https://example.com/blog/post/',
+      'http://example.com/blog/post',
+      'https://www.example.com/blog/post/',
+      'http://www.example.com/blog/post',
+    ]) {
+      expect(matches(f, url)).toBe(true);
+    }
+  });
+
+  it('does not match other pages, other hosts or longer paths', () => {
+    const f = pageUrlFilter('https://example.com/blog/post');
+    for (const url of [
+      'https://example.com/blog/post2',
+      'https://example.com/blog/post/more',
+      'https://example.com/blog',
+      'https://sub.example.com/blog/post',
+      'https://exampleXcom/blog/post',
+      'https://example.com/blog/post?x=1',
+    ]) {
+      expect(matches(f, url)).toBe(false);
+    }
+  });
+
+  it('turns the home page into the host with an optional slash', () => {
+    const f = pageUrlFilter('https://example.com/');
+    expect(f).toBe('^https?://(www\\.)?example\\.com/?$');
+    expect(matches(f, 'https://example.com')).toBe(true);
+    expect(matches(f, 'https://example.com/')).toBe(true);
+    expect(matches(f, 'https://example.com/a')).toBe(false);
+  });
+
+  it('escapes regex characters in the path and keeps the query as is', () => {
+    const f = pageUrlFilter('https://example.com/a+b(1)/c.html?q=1&r=2#top');
+    expect(f).toContain('a\\+b\\(1\\)/c\\.html');
+    expect(matches(f, 'https://example.com/a+b(1)/c.html?q=1&r=2')).toBe(true);
+    expect(matches(f, 'https://example.com/aab(1)/c.html?q=1&r=2')).toBe(false);
+    expect(matches(f, 'https://example.com/a+b(1)/c.html?q=1&r=3')).toBe(false);
+    expect(matches(f, 'https://example.com/a+b(1)/cXhtml?q=1&r=2')).toBe(false);
+  });
+
+  it('matches a text that is not a URL whole', () => {
+    expect(pageUrlFilter('not a url.')).toBe('^not a url\\.$');
   });
 });

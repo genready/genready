@@ -75,6 +75,25 @@ export function hostPageFilter(host: string): string {
   return `^https?://(www\\.)?${escaped}/`;
 }
 
+const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * An anchored regex for one page that matches its http/https, www and
+ * trailing-slash variants. The query string stays, escaped as is. The hash is
+ * dropped (Google never reports it). Text that is not a URL is matched whole.
+ */
+export function pageUrlFilter(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return `^${escapeRegex(url.trim())}$`;
+  }
+  const host = cleanHost(parsed.hostname).replace(/^www\./, '');
+  const path = parsed.pathname.replace(/\/+$/, '');
+  return `^https?://(www\\.)?${escapeRegex(host)}${escapeRegex(path)}/?${escapeRegex(parsed.search)}$`;
+}
+
 export function provesOwnership(
   domainHost: string,
   property: { siteUrl: string; permissionLevel: string },

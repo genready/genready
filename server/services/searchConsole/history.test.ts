@@ -36,9 +36,11 @@ import {
 } from '@shared/schemas/searchConsole';
 import { GoogleApiError, GrantRevokedError } from './googleClient';
 import { DomainNotFoundError } from './liveData';
+import { pageUrlFilter } from './matching';
 import {
   FindingNotFoundError,
   clearFixImpactCache,
+  getDailyHistory,
   getDailySeries,
   getFixImpact,
   getFixMarkers,
@@ -328,7 +330,8 @@ describe('getFixImpact, page level', () => {
     expect(h.withAccessToken).toHaveBeenCalledTimes(1);
     const calls = h.queryAnalytics.mock.calls.map((c) => c[2]);
     for (const q of calls) {
-      expect(q.pageEquals).toBe('https://example.com/a');
+      expect(q.pageRegex).toBe(pageUrlFilter('https://example.com/a'));
+      expect(q.pageEquals).toBeUndefined();
       expect(q.dimensions).toBeUndefined();
     }
     expect(calls.map((q) => [q.scope, q.startDate, q.endDate].join('|')).sort()).toEqual(
@@ -339,6 +342,19 @@ describe('getFixImpact, page level', () => {
         'overall|2026-11-20|2026-12-07',
       ].sort(),
     );
+  });
+
+  it('reads the capability flag at call time', async () => {
+    seedAll();
+    answer();
+    const f = seedFinding();
+    h.caps.pageFilterWithAi = false;
+    const off = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(off.reason).toBe('ai_page_unsupported');
+    h.caps.pageFilterWithAi = true;
+    const on = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(on.reason).toBeUndefined();
+    expect(on.before.ai).toEqual({ clicks: 1, impressions: 10 });
   });
 
   it('serves a second call from the cache', async () => {
@@ -361,6 +377,7 @@ describe('getFixImpact, page level', () => {
     const f = seedFinding();
     const out = await getFixImpact(USER, domainId, f.id as string, NOW);
     expect(out.status).toBe('ok');
+    expect(out.reason).toBe('ai_page_unsupported');
     expect(out.before.ai).toBeNull();
     expect(out.after.ai).toBeNull();
     expect(out.before.web).toEqual({ clicks: 10, impressions: 100 });
@@ -429,5 +446,32 @@ describe('getFixImpact, page level', () => {
     expect(out.after).toEqual({ ai: null, web: null });
     expect(out.before.web).not.toBeNull();
     expect(h.queryAnalytics.mock.calls.every((c) => c[2].endDate <= '2026-12-08')).toBe(true);
+  });
+});
+
+describe('getDailyHistory', () => {
+  it('keeps only the markers inside the series span', async () => {
+    seedAll();
+    seedDay('2026-12-01', 'overall', 5);
+    seedDay('2026-12-04', 'overall', 7);
+    const inside = seedFinding({ lastVerifiedAt: new Date('2026-12-02T10:00:00Z') });
+    seedFinding({ lastVerifiedAt: new Date('2026-11-20T10:00:00Z') }); // before the span
+    seedFinding({ lastVerifiedAt: new Date('2026-12-05T10:00:00Z') }); // after the span
+    seedFinding({ lastVerifiedAt: new Date('2026-12-09T10:00:00Z') }); // after the last final day
+    const out = await getDailyHistory(domainId, '28d', NOW);
+    expect(out.series.map((r) => r.date)).toEqual([
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+    ]);
+    expect(out.markers.map((m) => m.date)).toEqual(['2026-12-02']);
+    expect(out.markers[0].fixes[0].findingId).toBe(inside.id);
+  });
+
+  it('has no markers when nothing is stored', async () => {
+    seedAll();
+    seedFinding();
+    expect(await getDailyHistory(domainId, '28d', NOW)).toEqual({ series: [], markers: [] });
   });
 });
