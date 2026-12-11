@@ -89,6 +89,58 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 6, 2026');
+    expect(html).toContain('Last updated: December 11, 2026');
+  });
+});
+
+describe('Privacy policy: Google Search Console data', () => {
+  const section = html.slice(
+    html.indexOf('id="google-search-console"'),
+    html.indexOf('3. How we use your data'),
+  );
+
+  it('has an anchored section', () => {
+    expect(html).toContain('id="google-search-console"');
+    expect(section).toContain('Google Search Console data');
+  });
+
+  it('says what is read, what is stored, how long and how to delete', () => {
+    expect(section).toContain('clicks and impressions');
+    expect(section).toContain('paid plan');
+    expect(section).toContain('90 days');
+    expect(section).toContain('Disconnect');
+    expect(section).toContain('Domains page');
+    expect(section).toContain('encrypted');
+  });
+
+  it('carries the Limited Use sentence word for word', () => {
+    const text = section
+      .replace(/<[^>]+>/g, '')
+      .replace(/&#x27;/g, "'")
+      .replace(/\s+/g, ' ');
+    expect(text).toContain(
+      "GenReady's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
+    );
+  });
+
+  it('links the Google API Services User Data Policy', () => {
+    expect(section).toMatch(
+      /<a [^>]*href="https:\/\/developers\.google\.com\/terms\/api-services-user-data-policy"[^>]*>Google API Services User Data Policy<\/a>/,
+    );
+  });
+
+  it('says what the first sync on a paid plan loads', () => {
+    const text = section.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    expect(text).toContain('up to 16 months of past days');
+  });
+
+  it('lists the Search Console API in section 5', () => {
+    expect(thirdParties).toContain('Google (Search Console API)');
+  });
+
+  it('promises the deletion in Data retention', () => {
+    const retention = html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights'));
+    expect(retention).toContain('Search Console');
+    expect(retention).toContain('90 days');
   });
 });

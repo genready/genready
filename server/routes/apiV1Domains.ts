@@ -33,6 +33,7 @@ import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
+import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
 import { MAX_SITE_ANALYSIS_PAGES, getPlanLabel, getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
@@ -182,6 +183,8 @@ router.post(
         }
         return apiError(res, 400, 'VALIDATION_ERROR', 'That hostname is not valid.');
       }
+      // Link a new domain to a Search Console property at once. Fire and forget.
+      if (result.created) refreshAfterDomainAdded(req.user!.id);
       // The token is the secret the owner puts on the site to prove control.
       // Only the caller that just added the site gets it; listings never do.
       return apiResponse(res, result.created ? 201 : 200, {

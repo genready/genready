@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: December 6, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: December 11, 2026</p>
         </div>
       </div>
 
@@ -237,6 +237,78 @@ export default function Privacy() {
               address for marketing yet. If that changes, we will name the provider in section 5.
             </p>
 
+            <h3 id="google-search-console">2.9 Google Search Console data</h3>
+            <p>
+              You can connect a Google account so that GenReady reads Search Console data for your
+              sites. This is optional. We read nothing until you click Connect Google Search Console
+              on the Domains page and allow access on Google&apos;s consent screen.
+            </p>
+            <p>
+              We ask for read-only access to Search Console, plus your Google email address and
+              account ID. We cannot change anything in your Search Console.
+            </p>
+            <p>What we read:</p>
+            <ul>
+              <li>
+                The list of your Search Console properties, with your permission level on each one
+              </li>
+              <li>
+                Clicks and impressions per day and per page for Google web search, in total and for
+                Google AI features (Google reports AI data from May 18, 2026)
+              </li>
+            </ul>
+            <p>What we store:</p>
+            <ul>
+              <li>
+                The email address of the connected Google account. We show it on the Domains page,
+                so you can see which account is connected.
+              </li>
+              <li>
+                The Google account ID, and a refresh token that lets us read your data later. We
+                store the token encrypted at rest. We never show it and never write it to logs.
+              </li>
+              <li>
+                The numbers for the last 28 days. We keep them in server memory for up to 12 hours
+                and do not write them to our database.
+              </li>
+              <li>
+                On a paid plan, the daily clicks and impressions of each domain. The first time we
+                load them, we read up to 16 months of past days (Google AI data only from May 18,
+                2026). After that, a daily job reads the last 7 days again. We use these totals for
+                the history chart and for the before and after view of your fixes. Free accounts
+                have no stored history.
+              </li>
+            </ul>
+            <p>
+              The permission level also lets you verify a domain. If you own a property that matches
+              a domain you added, you can verify that domain through Search Console.
+            </p>
+            <p>
+              <strong>How long we keep it.</strong> We keep the connection and the stored daily
+              numbers until you disconnect or delete your account. If you lose the paid plan
+              feature, we delete the stored history 90 days later.
+            </p>
+            <p>
+              <strong>How to delete it.</strong> Click Disconnect next to the Google account on the
+              Domains page. We then delete the connection, the properties and the stored daily
+              numbers. We also revoke the token at Google, unless another active connection of yours
+              uses the same Google permission. You can also remove GenReady in your Google account
+              settings, or email us (see section 8).
+            </p>
+            <p>
+              We show this data only to you in GenReady. We do not sell it, use it for advertising,
+              or share it with other parties. GenReady&apos;s use and transfer to any other app of
+              information received from Google APIs will adhere to the{' '}
+              <a
+                href="https://developers.google.com/terms/api-services-user-data-policy"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Google API Services User Data Policy
+              </a>
+              , including the Limited Use requirements.
+            </p>
+
             <h2>3. How we use your data</h2>
             <p>We use your personal data to:</p>
             <ul>
@@ -325,6 +397,18 @@ export default function Privacy() {
                 </tr>
                 <tr>
                   <td>
+                    <strong>Google (Search Console API)</strong>
+                  </td>
+                  <td>
+                    Search Console numbers and property list, only after you connect an account
+                  </td>
+                  <td>
+                    Your Google access token and the site address of each property we request. We
+                    send no scan data.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
                     <strong>Cloudflare</strong>
                   </td>
                   <td>Bot protection (Turnstile CAPTCHA) and delivery of our analytics script</td>
@@ -404,6 +488,11 @@ export default function Privacy() {
             </p>
             <p>
               Product analytics (section 2.5) are kept for 12 months and then deleted automatically.
+            </p>
+            <p>
+              Google Search Console data (section 2.9) is kept until you disconnect the Google
+              account or delete your account. If you lose the paid plan feature, we delete the
+              stored daily numbers 90 days later.
             </p>
             <p>
               Security logs (IP-based rate limiting data) are retained for up to 90 days and then

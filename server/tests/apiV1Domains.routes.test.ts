@@ -24,6 +24,7 @@ const {
   mockEnsure,
   mockRunVerification,
   mockLiveCheck,
+  mockRefreshAfterAdd,
 } = vi.hoisted(() => ({
   mockFindLatestCompleteRun: vi.fn(),
   mockLoadFixPlanForRun: vi.fn(),
@@ -35,6 +36,11 @@ const {
   mockEnsure: vi.fn(),
   mockRunVerification: vi.fn(),
   mockLiveCheck: vi.fn(),
+  mockRefreshAfterAdd: vi.fn(),
+}));
+
+vi.mock('../services/searchConsole/connections', () => ({
+  refreshAfterDomainAdded: mockRefreshAfterAdd,
 }));
 
 /** Mimics a drizzle query builder: chainable, and awaitable to `result`. */
@@ -732,6 +738,7 @@ describe('POST /api/v1/domains', () => {
     expect(mockEnsure).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'user-1', hostname: 'example.com' }),
     );
+    expect(mockRefreshAfterAdd).toHaveBeenCalledWith('user-1');
   });
 
   it('returns 200 for a site already in the account', async () => {
@@ -740,6 +747,7 @@ describe('POST /api/v1/domains', () => {
       .post('/api/v1/domains')
       .send({ hostname: 'example.com' });
     expect(res.status).toBe(200);
+    expect(mockRefreshAfterAdd).not.toHaveBeenCalled();
   });
 
   it('says the plan is full', async () => {

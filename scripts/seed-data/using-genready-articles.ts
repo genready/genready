@@ -146,4 +146,73 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>Add a GenReady scan of your homepage to your deploy pipeline and fail the build if the score drops sharply. You find out about a regression before your visitors or an AI crawler do.</p>
 </div>`,
   },
+  {
+    title: 'Connect Google Search Console',
+    slug: 'connect-google-search-console',
+    helpCategory: 'using-genready',
+    helpOrder: 40,
+    metricKey: 'connect-google-search-console',
+    excerpt:
+      'Connect Google Search Console to see how often Google shows your site in AI answers, and to verify a domain you own.',
+    content: `
+<h2>What the connection does</h2>
+<p>GenReady reads clicks and impressions from your Search Console account. You see how often Google shows your site in AI answers and in web search. GenReady can also use the connection to verify a domain.</p>
+<p>The access is read-only. GenReady cannot change anything in Search Console.</p>
+
+<h2>Connect your Google account</h2>
+<ol>
+<li>Open the <a href="/domains">Domains</a> page.</li>
+<li>Click <strong>Connect Google Search Console</strong>.</li>
+<li>Pick the Google account that owns your Search Console properties.</li>
+<li>Allow read access to your Search Console data.</li>
+<li>Wait until Google sends you back to GenReady.</li>
+</ol>
+<p>The Domains page now lists the Search Console properties of that account. A property that matches one of your domains links to that domain automatically. A property that matches no domain stays in a separate list.</p>
+<p>If you do not allow access to Search Console data, GenReady shows the error "Could not connect Google Search Console". Click the button again and allow access.</p>
+
+<h2>What you see on the domain dashboard</h2>
+<p>Open a domain. The <strong>Google Search</strong> section is above the issues.</p>
+<table>
+<thead><tr><th>Plan</th><th>What you see</th></tr></thead>
+<tbody>
+<tr><td>Free</td><td>Totals for the last 28 days: Google AI impressions and Google AI clicks.</td></tr>
+<tr><td>Paid</td><td>The same totals, a daily chart of AI clicks, AI impressions and web clicks, and a before and after view for each fix. The view compares the 28 days before the fix with the days after it.</td></tr>
+</tbody>
+</table>
+<p>On a paid plan, GenReady stores the daily totals of each domain. A daily job reads the last 7 days again. See the <a href="/pricing">pricing page</a> for the plans that include this.</p>
+<p>The 28-day totals can be up to 12 hours old. Google reports AI data from 18 May 2026. Earlier days show no AI numbers.</p>
+
+<h2>Verify a domain through Search Console</h2>
+<p>You do not need a DNS record, a meta tag or a file. GenReady verifies a domain for you when your Google account is the Owner of a matching property.</p>
+<ol>
+<li>Add the domain on the <a href="/domains">Domains</a> page.</li>
+<li>Connect the Google account that owns the matching property.</li>
+<li>Look at the domain on the Domains page. Its status is verified.</li>
+</ol>
+<p>Only the Owner permission level counts. A user with a lower level, for example Full user, cannot verify the domain. Ask the Owner of the property to connect, or use a different method. See <a href="/help/adding-and-verifying-your-domain">Adding and Verifying Your Domain</a>.</p>
+<p>Keep the Google account connected and keep Owner access. GenReady checks the access again from time to time.</p>
+<p>A property that matches none of your domains appears in the list <strong>Not monitored yet</strong>. Click <strong>Add as domain</strong> to add it.</p>
+
+<h2>Disconnect Google</h2>
+<ol>
+<li>Open the <a href="/domains">Domains</a> page.</li>
+<li>Find the Google account in the Search Console list.</li>
+<li>Click <strong>Disconnect</strong>.</li>
+<li>Confirm in the dialog.</li>
+</ol>
+<p>GenReady deletes the connection, the property list and the stored daily numbers. GenReady also revokes its access at Google. If another connection of yours uses the same Google permission, GenReady keeps that permission active.</p>
+<p>Your domains and their reports stay. A domain that you verified only through this account is no longer verified. Verify it again with a different method.</p>
+<p>If your paid plan ends, GenReady deletes the stored daily numbers after 90 days.</p>
+
+<h2>Messages you can see</h2>
+<table>
+<thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>Google Search Console is not configured.</td><td>GenReady has no Google connection set up on its side. There is no <strong>Connect</strong> button.</td><td>You cannot fix this. Contact <a href="/support">support</a>.</td></tr>
+<tr><td>Could not load Google data. Try again later.</td><td>Google did not return the numbers.</td><td>Wait a few minutes. Reload the page.</td></tr>
+<tr><td>The <strong>Reconnect</strong> button</td><td>Google access for the account ended. You removed it at Google, or Google ended it.</td><td>Click <strong>Reconnect</strong> and allow access again.</td></tr>
+<tr><td>No Search Console property matches this domain.</td><td>The connected account has no property for this domain.</td><td>Add the site in Search Console. Or connect the account that has it.</td></tr>
+</tbody>
+</table>`,
+  },
 ];

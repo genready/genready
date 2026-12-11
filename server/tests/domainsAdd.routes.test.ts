@@ -4,7 +4,10 @@ import request from 'supertest';
 
 // Mock '../auth' directly (the real module boots the live app) and the
 // service layer, so only the route's mapping of results to responses runs.
-const { mockEnsure } = vi.hoisted(() => ({ mockEnsure: vi.fn() }));
+const { mockEnsure, mockRefreshAfterAdd } = vi.hoisted(() => ({
+  mockEnsure: vi.fn(),
+  mockRefreshAfterAdd: vi.fn(),
+}));
 
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
@@ -26,6 +29,10 @@ vi.mock('../services/domainService', () => ({
   getOwnedSiteAnalysis: vi.fn(),
 }));
 
+vi.mock('../services/searchConsole/connections', () => ({
+  refreshAfterDomainAdded: mockRefreshAfterAdd,
+}));
+
 import domainsRouter from '../routes/domains';
 
 function makeApp() {
@@ -39,6 +46,7 @@ describe('POST /api/domains', () => {
   let errorSpy: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     mockEnsure.mockReset();
+    mockRefreshAfterAdd.mockReset();
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   });
   afterEach(() => errorSpy.mockRestore());
@@ -59,6 +67,7 @@ describe('POST /api/domains', () => {
       hostname: 'example.com',
       displayName: 'Ex',
     });
+    expect(mockRefreshAfterAdd).toHaveBeenCalledWith('u1');
   });
 
   it('409 domain_already_added with the existing id', async () => {
@@ -66,6 +75,7 @@ describe('POST /api/domains', () => {
     const res = await post();
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: 'domain_already_added', domainId: 'd1' });
+    expect(mockRefreshAfterAdd).not.toHaveBeenCalled();
   });
 
   it('402 domain_limit_reached with the plan', async () => {

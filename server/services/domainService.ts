@@ -9,8 +9,17 @@ import { siteReportAccess } from '../utils/siteReportAccess';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getDomainLimits } from '@shared/plans';
 import { openTags } from '../workers/analysis/htmlStrip';
+import { checkSearchConsoleOwnership } from './searchConsole/verification';
+import { isSearchConsoleConfigured } from './searchConsole/googleClient';
 
-export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress';
+export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress' | 'search_console';
+
+/**
+ * A Search Console check that fails for a reason on the provider or GenReady
+ * side keeps the domain verified for this many days after its last good check.
+ * After that the proof counts as lost.
+ */
+export const SEARCH_CONSOLE_TRANSIENT_GRACE_DAYS = 21;
 
 export type Fetcher = (url: string) => Promise<string>;
 
@@ -40,6 +49,8 @@ export function normalizeHostname(input: string): string {
 export interface VerificationCheck {
   ok: boolean;
   detail: string;
+  /** The check could not run (a provider outage). The old state is kept. */
+  transient?: boolean;
 }
 
 const DNS_DELAY_HINT = 'DNS changes can take up to an hour to appear.';
@@ -426,10 +437,29 @@ function isUniqueViolation(err: unknown): boolean {
   return e?.code === '23505' || e?.cause?.code === '23505';
 }
 
+/** True while a verified domain's last good check is newer than the grace period. */
+function withinTransientGrace(domain: Domain): boolean {
+  if (domain.verificationStatus !== 'verified') return false;
+  const last = domain.lastVerificationCheck ?? domain.verifiedAt;
+  if (!last) return false;
+  const ageMs = Date.now() - new Date(last).getTime();
+  return ageMs < SEARCH_CONSOLE_TRANSIENT_GRACE_DAYS * 24 * 3600 * 1000;
+}
+
 export async function runVerification(
   domain: Domain,
   method: VerificationMethod,
-): Promise<{ status: 'verified' | 'failed'; detail: string }> {
+): Promise<{ status: 'verified' | 'failed'; detail: string; transient?: boolean }> {
+  // Search Console switched off (SEARCH_CONSOLE_ENABLED) or not configured:
+  // the check is not available, which is not a lost proof. No Google call,
+  // and the row stays as it is, also past the transient grace.
+  if (method === 'search_console' && !isSearchConsoleConfigured()) {
+    return {
+      status: 'failed',
+      transient: true,
+      detail: 'Verification through Google Search Console is not available right now.',
+    };
+  }
   const check =
     method === 'dns'
       ? await checkDns(domain.hostname, domain.verificationToken)
@@ -437,7 +467,15 @@ export async function runVerification(
         ? await checkMeta(domain.hostname, domain.verificationToken)
         : method === 'wordpress'
           ? await checkPluginMeta(domain.hostname, domain.verificationToken)
-          : await checkFile(domain.hostname, domain.verificationToken);
+          : method === 'search_console'
+            ? await checkSearchConsoleOwnership(domain)
+            : await checkFile(domain.hostname, domain.verificationToken);
+
+  // A provider outage proves nothing. Leave the row as it is so the recheck
+  // can try again and the owner is not told verification was lost.
+  if (!check.ok && check.transient && withinTransientGrace(domain)) {
+    return { status: 'failed', detail: check.detail, transient: true };
+  }
 
   const now = new Date();
   if (check.ok) {

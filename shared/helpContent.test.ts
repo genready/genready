@@ -84,3 +84,48 @@ describe('links into the help center', () => {
     expect(dead).toEqual([]);
   });
 });
+
+// Built from the code point, so no em dash literal is in this file for the pre-commit fixer to rewrite.
+const hasEmDash = (text: string) => text.includes(String.fromCharCode(0x2014));
+
+describe('Connect Google Search Console article', () => {
+  const article = allArticles.find((a) => a.slug === 'connect-google-search-console');
+  const text = article?.content ?? '';
+
+  it('is in the Using GenReady category', () => {
+    expect(article?.title).toBe('Connect Google Search Console');
+    expect(article?.helpCategory).toBe('using-genready');
+  });
+
+  it('covers connect, plans, verification, disconnect and the error messages', () => {
+    for (const part of [
+      'Connect Google Search Console</strong>',
+      'Google AI impressions',
+      'Owner',
+      'Disconnect</strong>',
+      'Google Search Console is not configured.',
+      'Could not load Google data. Try again later.',
+    ]) {
+      expect(text).toContain(part);
+    }
+  });
+
+  it('does not list web clicks in the Free row', () => {
+    const free = text.slice(text.indexOf('<tr><td>Free</td>'), text.indexOf('<tr><td>Paid</td>'));
+    expect(free).toContain('Google AI impressions and Google AI clicks');
+    expect(free).not.toContain('web clicks');
+  });
+
+  it('detects an em dash', () => {
+    expect(hasEmDash(`a ${String.fromCharCode(0x2014)} b`)).toBe(true);
+    expect(hasEmDash('a - b')).toBe(false);
+  });
+
+  it('links only to help articles that exist, and uses no em dash', () => {
+    const dead = [...text.matchAll(/href="\/help\/([a-z0-9-]+)"/g)]
+      .map((m) => m[1])
+      .filter((slug) => !seedSlugs.has(slug));
+    expect(dead).toEqual([]);
+    expect(hasEmDash(text)).toBe(false);
+  });
+});

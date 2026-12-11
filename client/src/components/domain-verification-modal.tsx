@@ -20,14 +20,15 @@ interface Props {
 
 type Method = 'dns' | 'meta' | 'file';
 
-/** How a site can be verified: the 3 tabs, or the WordPress plugin. */
-type VerifiedMethod = Method | 'wordpress';
+/** How a site can be verified: the 3 tabs, the WordPress plugin, or Search Console. */
+type VerifiedMethod = Method | 'wordpress' | 'search_console';
 
 const METHOD_LABEL: Record<VerifiedMethod, string> = {
   meta: 'an HTML meta tag',
   dns: 'a DNS TXT record',
   file: 'a file in /.well-known',
   wordpress: 'the GenReady WordPress plugin',
+  search_console: 'Google Search Console',
 };
 
 const KEEP_IT: Record<VerifiedMethod, string> = {
@@ -35,6 +36,7 @@ const KEEP_IT: Record<VerifiedMethod, string> = {
   dns: 'Keep the TXT record in your DNS.',
   file: 'Keep the file on your server.',
   wordpress: 'Keep the GenReady plugin active. It adds the meta tag to your homepage.',
+  search_console: 'Keep your Google account connected and keep Owner access to the property.',
 };
 
 export function DomainVerificationModal({ domain, open, onClose }: Props) {

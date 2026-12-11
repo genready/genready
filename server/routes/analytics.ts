@@ -35,6 +35,7 @@ const ALLOWED_EVENTS = new Set([
   'report_shared',
   'plan_viewed',
   'recommendation_clicked',
+  'search_console_upgrade_prompt_seen',
   HELP_SEARCH_EVENT,
   HELP_SEARCH_CLICK_EVENT,
   HELP_FEEDBACK_EVENT,

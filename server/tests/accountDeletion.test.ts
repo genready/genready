@@ -2,6 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { getTableName } from 'drizzle-orm';
+import { getTableConfig } from 'drizzle-orm/pg-core';
+import { domains } from '@shared/schemas/domains';
+import {
+  searchConsoleConnections,
+  searchConsoleDaily,
+  searchConsoleDomainLinks,
+  searchConsoleProperties,
+} from '@shared/schemas/searchConsole';
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({ storage: {} }));
@@ -274,5 +283,32 @@ describe('removeCachedPdfsForUser', () => {
     await expect(
       removeCachedPdfsForUser(USER_ID, path.join(dir, 'missing')),
     ).resolves.toBeUndefined();
+  });
+});
+
+// Account deletion removes the users row and relies on ON DELETE CASCADE.
+// Every Search Console table must reach the user through a cascading chain,
+// or a deleted account leaves Google tokens and traffic data behind.
+describe('Search Console tables cascade on account deletion', () => {
+  const cascadesTo = (table: Parameters<typeof getTableConfig>[0], target: string) =>
+    getTableConfig(table).foreignKeys.some(
+      (fk) => getTableName(fk.reference().foreignTable) === target && fk.onDelete === 'cascade',
+    );
+
+  it('connections and properties cascade from users', () => {
+    expect(cascadesTo(searchConsoleConnections, 'users')).toBe(true);
+    expect(cascadesTo(searchConsoleProperties, 'users')).toBe(true);
+    expect(cascadesTo(searchConsoleProperties, 'search_console_connections')).toBe(true);
+  });
+
+  it('domain links and daily rows cascade from domains and properties', () => {
+    for (const table of [searchConsoleDomainLinks, searchConsoleDaily]) {
+      expect(cascadesTo(table, 'domains'), getTableName(table)).toBe(true);
+      expect(cascadesTo(table, 'search_console_properties'), getTableName(table)).toBe(true);
+    }
+  });
+
+  it('domains cascade from users, closing the chain', () => {
+    expect(cascadesTo(domains, 'users')).toBe(true);
   });
 });

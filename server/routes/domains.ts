@@ -28,6 +28,7 @@ import {
 } from '../services/usageService';
 import { startRescan } from '../services/siteRescan';
 import { withKeyLock } from '../utils/keyedLock';
+import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { buildRescanView, loadOwnedRescan } from '../services/rescanView';
 import { rescanIssueSchema } from '@shared/rescan';
 import { getSiteAnalysisPageCap, hasFeature, RESCAN_PAGE_CAP } from '@shared/plans';
@@ -122,6 +123,8 @@ router.post(
       if (!result.created) {
         return res.status(409).json({ error: 'domain_already_added', domainId: result.domain.id });
       }
+      // Link the new domain to a Search Console property at once. Fire and forget.
+      refreshAfterDomainAdded(req.user!.id);
       return res.status(201).json({ domain: result.domain });
     } catch (err) {
       // Hostname validation is answered above as invalid_hostname, so what

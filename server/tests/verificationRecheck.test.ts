@@ -47,6 +47,23 @@ describe('recheckVerifications', () => {
     });
   });
 
+  it('keeps a Search Console domain verified and sends no email on a transient Google failure', async () => {
+    rows.push({ ...domain, verificationMethod: 'search_console' });
+    runVerification.mockResolvedValue({
+      status: 'failed',
+      detail: 'Google could not be reached.',
+      transient: true,
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await recheckVerifications();
+
+    expect(sendVerificationLostEmail).not.toHaveBeenCalled();
+    expect(getUser).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('example.com'));
+    warn.mockRestore();
+  });
+
   it('sends no email to an unclaimed account that the WordPress plugin made', async () => {
     rows.push(domain);
     getUser.mockResolvedValue({

@@ -493,6 +493,10 @@ process.on('SIGINT', () => {
   const { startScheduledScansJob } = await import('./jobs/scheduledScans');
   startScheduledScansJob();
 
+  // Daily Search Console history for paid plans (does nothing when Google is not configured)
+  const { startSearchConsoleSyncJob } = await import('./jobs/searchConsoleSync');
+  startSearchConsoleSyncJob();
+
   // Resume site analyses orphaned by a previous process restart (PM2 fork
   // mode, single instance, so this runs exactly once per boot).
   try {

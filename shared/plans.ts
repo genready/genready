@@ -18,6 +18,7 @@ export type FeatureKey =
   | 'report.whiteLabel'
   | 'monitoring.recurring' // scheduled scans + weekly site analyses
   | 'queue.priority' // in each turn of the queue, a scan starts before free and anonymous scans
+  | 'searchConsole.history' // daily Search Console totals are stored per domain for the chart and before/after
   | 'monitoring.trends' // Phase 3
   | 'monitoring.alerts' // Phase 3
   | 'monitoring.fixVerification' // Phase 3
@@ -40,6 +41,7 @@ const PRO_FEATURES: readonly FeatureKey[] = [
   'monitoring.fixVerification',
   'api.fullResponse',
   'queue.priority',
+  'searchConsole.history',
 ];
 
 const AGENCY_FEATURES: readonly FeatureKey[] = [...PRO_FEATURES, 'report.whiteLabel'];

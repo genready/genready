@@ -263,6 +263,14 @@ describe('feature entitlements', () => {
     expect([...PRIORITY_QUEUE_PLANS].sort()).toEqual(['agency', 'agency50', 'internal', 'pro']);
   });
 
+  it('daily Search Console history is a paid feature, free does not have it', () => {
+    expect(hasFeature('free', 'searchConsole.history')).toBe(false);
+    expect(hasFeature('pro', 'searchConsole.history')).toBe(true);
+    expect(hasFeature('agency', 'searchConsole.history')).toBe(true);
+    expect(hasFeature('agency50', 'searchConsole.history')).toBe(true);
+    expect(hasFeature('internal', 'searchConsole.history')).toBe(true);
+  });
+
   it('internal plan has every feature a customer can buy', () => {
     for (const key of getEntitlements('agency')) {
       expect(hasFeature('internal', key)).toBe(true);

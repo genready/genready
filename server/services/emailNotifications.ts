@@ -1,8 +1,5 @@
 import { sendTransactionalEmail } from '../auth';
-
-function publicAppUrl(): string {
-  return process.env.PUBLIC_APP_URL ?? 'https://genready.ai';
-}
+import { publicAppUrl } from '../utils/publicAppUrl';
 
 /** Escape a value for an HTML email body. */
 function safe(s: string): string {

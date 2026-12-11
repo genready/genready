@@ -1,0 +1,494 @@
+import { and, asc, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm';
+import { db } from '../../db';
+import { decryptSecret, encryptSecret } from '../../lib/crypto';
+import { domains } from '@shared/schemas/domains';
+import {
+  searchConsoleConnections,
+  searchConsoleDaily,
+  searchConsoleDomainLinks,
+  searchConsoleProperties,
+} from '@shared/schemas/searchConsole';
+import { trackEvent } from '../analyticsService';
+import {
+  GoogleApiError,
+  GrantRevokedError,
+  getAccessToken,
+  isSearchConsoleConfigured,
+  listSites,
+  revokeToken,
+} from './googleClient';
+import { chooseLinks, provesOwnership } from './matching';
+import type { ConnectionView } from '@shared/searchConsoleTypes';
+import { autoVerify } from './verification';
+
+/** The connection does not exist or belongs to another user. */
+export class ConnectionNotFoundError extends Error {
+  constructor() {
+    super('Search Console connection not found');
+    this.name = 'ConnectionNotFoundError';
+  }
+}
+
+export type { ConnectionView };
+
+/** Error class and Google status only. A message could echo request data. */
+function errorLabel(err: unknown): string {
+  return err instanceof GoogleApiError ? `GoogleApiError ${err.status}` : (err as Error)?.name;
+}
+
+/**
+ * Run `fn` with a fresh access token for a connection. When Google reports
+ * the grant revoked, mark the connection revoked and rethrow so the caller
+ * can react. Errors never carry the token: only fixed text is stored.
+ */
+export async function withAccessToken<T>(
+  connectionId: string,
+  fn: (token: string) => Promise<T>,
+): Promise<T> {
+  const [connection] = await db
+    .select()
+    .from(searchConsoleConnections)
+    .where(eq(searchConsoleConnections.id, connectionId))
+    .limit(1);
+  if (!connection) throw new Error('Search Console connection not found');
+
+  try {
+    const refreshToken = decryptSecret(connection.refreshTokenEnc, 'SEARCH_CONSOLE_TOKEN_KEY');
+    const accessToken = await getAccessToken(refreshToken);
+    return await fn(accessToken);
+  } catch (err) {
+    if (err instanceof GrantRevokedError) {
+      await db
+        .update(searchConsoleConnections)
+        .set({
+          status: 'revoked',
+          lastError: 'Google access was revoked or expired.',
+          updatedAt: new Date(),
+        })
+        .where(eq(searchConsoleConnections.id, connectionId));
+    }
+    throw err;
+  }
+}
+
+/**
+ * Store a Google account for the user, or update it when the same Google
+ * account (same subject id) is connected again. The email is a display
+ * label only: accounts are matched on (userId, googleSub), never on email.
+ */
+export async function saveConnection(
+  userId: string,
+  t: { refreshToken: string; sub: string; email: string },
+): Promise<string> {
+  const now = new Date();
+  const refreshTokenEnc = encryptSecret(t.refreshToken, 'SEARCH_CONSOLE_TOKEN_KEY');
+  const [row] = await db
+    .insert(searchConsoleConnections)
+    .values({
+      userId,
+      googleSub: t.sub,
+      googleEmail: t.email,
+      refreshTokenEnc,
+      status: 'active',
+      lastError: null,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [searchConsoleConnections.userId, searchConsoleConnections.googleSub],
+      set: {
+        googleEmail: t.email,
+        refreshTokenEnc,
+        status: 'active',
+        lastError: null,
+        updatedAt: now,
+      },
+    })
+    .returning({ id: searchConsoleConnections.id });
+  return row.id;
+}
+
+/**
+ * Ask Google for one connection's properties and store them. A Google or
+ * token failure is recorded on the connection and does not throw, so the
+ * other connections still sync. The stored properties stay as they were.
+ */
+async function syncConnectionProperties(userId: string, connectionId: string): Promise<void> {
+  let sites: { siteUrl: string; permissionLevel: string }[];
+  try {
+    sites = await withAccessToken(connectionId, (token) => listSites(token));
+  } catch (err) {
+    console.warn(
+      `[search-console] listing properties failed for ${connectionId}: ${errorLabel(err)}`,
+    );
+    // withAccessToken already marked a revoked grant and wrote its own text.
+    if (!(err instanceof GrantRevokedError)) {
+      await db
+        .update(searchConsoleConnections)
+        .set({
+          lastError:
+            err instanceof GoogleApiError
+              ? 'Google could not list your Search Console properties. GenReady tries again later.'
+              : 'Your Search Console properties could not be loaded. GenReady tries again later.',
+          updatedAt: new Date(),
+        })
+        .where(eq(searchConsoleConnections.id, connectionId));
+    }
+    return;
+  }
+
+  const now = new Date();
+  // One row per siteUrl. An account holds few properties, so one upsert each.
+  const unique = [...new Map(sites.map((s) => [s.siteUrl, s])).values()];
+  if (unique.length === 0) {
+    // An empty answer for an account that had properties is more likely a
+    // Google glitch than a real change. Deleting would cascade to the links
+    // and the stored history, which cannot be loaded back for free. Keep them.
+    const [stored] = await db
+      .select({ id: searchConsoleProperties.id })
+      .from(searchConsoleProperties)
+      .where(eq(searchConsoleProperties.connectionId, connectionId))
+      .limit(1);
+    if (stored) {
+      console.warn(`[search-console] Google listed no property for ${connectionId}, kept stored`);
+      await db
+        .update(searchConsoleConnections)
+        .set({
+          lastError:
+            'Google listed no Search Console property for this account. GenReady kept the stored ones and tries again later.',
+          updatedAt: now,
+        })
+        .where(eq(searchConsoleConnections.id, connectionId));
+      return;
+    }
+  }
+  for (const site of unique) {
+    await db
+      .insert(searchConsoleProperties)
+      .values({
+        connectionId,
+        userId,
+        siteUrl: site.siteUrl,
+        permissionLevel: site.permissionLevel,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [searchConsoleProperties.connectionId, searchConsoleProperties.siteUrl],
+        set: { permissionLevel: site.permissionLevel, updatedAt: now },
+      });
+  }
+  if (unique.length > 0) {
+    await db.delete(searchConsoleProperties).where(
+      and(
+        eq(searchConsoleProperties.connectionId, connectionId),
+        notInArray(
+          searchConsoleProperties.siteUrl,
+          unique.map((s) => s.siteUrl),
+        ),
+      ),
+    );
+  }
+  await db
+    .update(searchConsoleConnections)
+    .set({ lastError: null, updatedAt: now })
+    .where(eq(searchConsoleConnections.id, connectionId));
+}
+
+/** The stored properties of the user's active connections, optionally without one. */
+async function activeProperties(
+  userId: string,
+  exceptConnectionId?: string,
+): Promise<{ id: string; siteUrl: string; permissionLevel: string }[]> {
+  return (
+    db
+      .select({
+        id: searchConsoleProperties.id,
+        siteUrl: searchConsoleProperties.siteUrl,
+        permissionLevel: searchConsoleProperties.permissionLevel,
+      })
+      .from(searchConsoleProperties)
+      .innerJoin(
+        searchConsoleConnections,
+        eq(searchConsoleProperties.connectionId, searchConsoleConnections.id),
+      )
+      .where(
+        and(
+          eq(searchConsoleProperties.userId, userId),
+          eq(searchConsoleConnections.userId, userId),
+          eq(searchConsoleConnections.status, 'active'),
+          exceptConnectionId ? ne(searchConsoleConnections.id, exceptConnectionId) : undefined,
+        ),
+      )
+      // A stable order, so ties in chooseLinks always fall the same way.
+      .orderBy(asc(searchConsoleProperties.id))
+  );
+}
+
+function track(userId: string, eventType: string, eventData: Record<string, unknown>): void {
+  trackEvent({ userId, eventType, eventData }).catch((err) =>
+    console.warn(`[search-console] trackEvent ${eventType} failed: ${(err as Error)?.name}`),
+  );
+}
+
+/**
+ * Recompute every link of the user's non-archived domains. chooseLinks gets
+ * the full domain list because `filtered` depends on sibling subdomains.
+ * Inserts new links, updates changed ones, deletes the ones that no longer
+ * match. Returns the number of linked domains.
+ */
+async function recomputeLinks(
+  userId: string,
+  props: { id: string; siteUrl: string; permissionLevel: string }[],
+): Promise<number> {
+  const owned = await db
+    .select({ id: domains.id, hostname: domains.hostname })
+    .from(domains)
+    .where(and(eq(domains.userId, userId), isNull(domains.archivedAt)));
+  const desired = chooseLinks(owned, props);
+
+  const existing = await db
+    .select({
+      id: searchConsoleDomainLinks.id,
+      domainId: searchConsoleDomainLinks.domainId,
+      propertyId: searchConsoleDomainLinks.propertyId,
+      filtered: searchConsoleDomainLinks.filtered,
+    })
+    .from(searchConsoleDomainLinks)
+    .innerJoin(domains, eq(searchConsoleDomainLinks.domainId, domains.id))
+    .where(eq(domains.userId, userId));
+  const byDomain = new Map(existing.map((l) => [l.domainId, l]));
+  const now = new Date();
+
+  for (const link of desired) {
+    const current = byDomain.get(link.domainId);
+    if (!current) {
+      // A concurrent refresh may have linked it a moment ago: that is fine.
+      const inserted = await db
+        .insert(searchConsoleDomainLinks)
+        .values({ ...link, updatedAt: now })
+        .onConflictDoNothing({ target: searchConsoleDomainLinks.domainId })
+        .returning({ id: searchConsoleDomainLinks.id });
+      if (inserted.length > 0) {
+        track(userId, 'search_console_property_matched', { filtered: link.filtered });
+      }
+      continue;
+    }
+    if (current.propertyId === link.propertyId && current.filtered === link.filtered) continue;
+    const propertyChanged = current.propertyId !== link.propertyId;
+    await db.transaction(async (tx) => {
+      await tx
+        .update(searchConsoleDomainLinks)
+        .set({
+          propertyId: link.propertyId,
+          filtered: link.filtered,
+          updatedAt: now,
+          // History loaded from another property does not count for the new one.
+          ...(propertyChanged ? { historyLoadedAt: null } : {}),
+        })
+        .where(eq(searchConsoleDomainLinks.id, current.id));
+      // Its rows came from the old property: delete them, the next sync loads the new one.
+      if (propertyChanged) {
+        await tx.delete(searchConsoleDaily).where(eq(searchConsoleDaily.domainId, link.domainId));
+      }
+    });
+  }
+
+  // The 90-day purge finds daily rows only through a link, so the rows of a
+  // dropped link (archived domain, revoked or lost property) go with it.
+  const keep = new Set(desired.map((l) => l.domainId));
+  const stale = existing.filter((l) => !keep.has(l.domainId));
+  if (stale.length > 0) {
+    await db.transaction(async (tx) => {
+      await tx.delete(searchConsoleDomainLinks).where(
+        inArray(
+          searchConsoleDomainLinks.id,
+          stale.map((l) => l.id),
+        ),
+      );
+      await tx.delete(searchConsoleDaily).where(
+        inArray(
+          searchConsoleDaily.domainId,
+          stale.map((l) => l.domainId),
+        ),
+      );
+    });
+  }
+  return desired.length;
+}
+
+/**
+ * List the properties of every active connection, store them, recompute the
+ * user's domain links and verify the domains a property proves. A failing
+ * connection keeps its stored properties and records `lastError`.
+ */
+export async function refreshProperties(
+  userId: string,
+): Promise<{ properties: number; linked: number; verified: number }> {
+  const active = await db
+    .select({ id: searchConsoleConnections.id })
+    .from(searchConsoleConnections)
+    .where(
+      and(
+        eq(searchConsoleConnections.userId, userId),
+        eq(searchConsoleConnections.status, 'active'),
+      ),
+    );
+  for (const { id } of active) await syncConnectionProperties(userId, id);
+
+  const props = await activeProperties(userId);
+  const linked = await recomputeLinks(userId, props);
+  const verified = await autoVerify(userId);
+  return { properties: props.length, linked, verified };
+}
+
+/**
+ * After a domain is added: link it at once when the user has an active
+ * connection. Fire and forget. It never delays or fails the caller.
+ */
+export function refreshAfterDomainAdded(userId: string): void {
+  if (!isSearchConsoleConfigured()) return;
+  void (async () => {
+    const [connection] = await db
+      .select({ id: searchConsoleConnections.id })
+      .from(searchConsoleConnections)
+      .where(
+        and(
+          eq(searchConsoleConnections.userId, userId),
+          eq(searchConsoleConnections.status, 'active'),
+        ),
+      )
+      .limit(1);
+    if (connection) await refreshProperties(userId);
+  })().catch((err) =>
+    console.warn(`[search-console] refresh after domain add failed: ${errorLabel(err)}`),
+  );
+}
+
+/** The user's connections with their properties. Never includes the token. */
+export async function listConnections(userId: string): Promise<ConnectionView[]> {
+  const rows = await db
+    .select({
+      id: searchConsoleConnections.id,
+      googleEmail: searchConsoleConnections.googleEmail,
+      status: searchConsoleConnections.status,
+    })
+    .from(searchConsoleConnections)
+    .where(eq(searchConsoleConnections.userId, userId));
+  if (rows.length === 0) return [];
+
+  const props = await db
+    .select({
+      id: searchConsoleProperties.id,
+      connectionId: searchConsoleProperties.connectionId,
+      siteUrl: searchConsoleProperties.siteUrl,
+      permissionLevel: searchConsoleProperties.permissionLevel,
+    })
+    .from(searchConsoleProperties)
+    .where(eq(searchConsoleProperties.userId, userId));
+  const linkRows = await db
+    .select({
+      propertyId: searchConsoleDomainLinks.propertyId,
+      domainId: searchConsoleDomainLinks.domainId,
+    })
+    .from(searchConsoleDomainLinks)
+    .innerJoin(domains, eq(searchConsoleDomainLinks.domainId, domains.id))
+    .where(eq(domains.userId, userId));
+  // A domain property can serve several domains, so each property lists all of them.
+  const domainsOf = new Map<string, string[]>();
+  for (const l of linkRows) {
+    domainsOf.set(l.propertyId, [...(domainsOf.get(l.propertyId) ?? []), l.domainId]);
+  }
+
+  return rows.map((c) => ({
+    id: c.id,
+    googleEmail: c.googleEmail,
+    status: c.status,
+    properties: props
+      .filter((p) => p.connectionId === c.id)
+      .map((p) => ({
+        siteUrl: p.siteUrl,
+        permissionLevel: p.permissionLevel,
+        domainIds: domainsOf.get(p.id) ?? [],
+      })),
+  }));
+}
+
+/**
+ * True when an active connection of any user, other than `exceptConnectionId`,
+ * holds this Google account. Google keeps one grant per account and client,
+ * so revoking any token of that account would end that connection too.
+ * Returns only a yes or no: no data of another user leaves this function.
+ */
+export async function hasActiveGrant(
+  googleSub: string,
+  exceptConnectionId?: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: searchConsoleConnections.id })
+    .from(searchConsoleConnections)
+    .where(
+      and(
+        eq(searchConsoleConnections.googleSub, googleSub),
+        eq(searchConsoleConnections.status, 'active'),
+        exceptConnectionId ? ne(searchConsoleConnections.id, exceptConnectionId) : undefined,
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
+ * Remove a connection of the user. Revokes the token at Google (best
+ * effort) unless another active connection, of any user, holds the same
+ * Google account: Google keeps one grant per account and client, so a
+ * revoke would end that connection too. Then marks as failed the Search Console verified domains that no
+ * other active connection of the user still proves, then deletes the
+ * connection. The delete cascades to its properties, links and daily rows.
+ * Throws ConnectionNotFoundError for an unknown id or another user's one.
+ */
+export async function disconnect(userId: string, connectionId: string): Promise<void> {
+  const ownConnection = and(
+    eq(searchConsoleConnections.id, connectionId),
+    eq(searchConsoleConnections.userId, userId),
+  );
+  const [connection] = await db
+    .select({
+      googleSub: searchConsoleConnections.googleSub,
+      refreshTokenEnc: searchConsoleConnections.refreshTokenEnc,
+    })
+    .from(searchConsoleConnections)
+    .where(ownConnection)
+    .limit(1);
+  if (!connection) throw new ConnectionNotFoundError();
+
+  if (!(await hasActiveGrant(connection.googleSub, connectionId))) {
+    try {
+      await revokeToken(decryptSecret(connection.refreshTokenEnc, 'SEARCH_CONSOLE_TOKEN_KEY'));
+    } catch (err) {
+      console.warn(`[search-console] revoke skipped for ${connectionId}: ${errorLabel(err)}`);
+    }
+  }
+
+  const remaining = await activeProperties(userId, connectionId);
+  const scVerified = await db
+    .select({ id: domains.id, hostname: domains.hostname })
+    .from(domains)
+    .where(
+      and(
+        eq(domains.userId, userId),
+        eq(domains.verificationStatus, 'verified'),
+        eq(domains.verificationMethod, 'search_console'),
+      ),
+    );
+  const unproved = scVerified
+    .filter((d) => !remaining.some((p) => provesOwnership(d.hostname, p)))
+    .map((d) => d.id);
+  if (unproved.length > 0) {
+    // The same fields runVerification writes when a check fails. No email.
+    await db
+      .update(domains)
+      .set({ verificationStatus: 'failed', lastVerificationCheck: new Date() })
+      .where(and(eq(domains.userId, userId), inArray(domains.id, unproved)));
+  }
+
+  await db.delete(searchConsoleConnections).where(ownConnection);
+}
