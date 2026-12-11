@@ -510,16 +510,34 @@ describe('getFixImpact, site level', () => {
 
   it('has no after numbers when no final day has passed since the fix', async () => {
     seedAll();
+    // Verified 2026-12-08: the before window ends 2026-12-07, the last synced day.
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-12-08T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(out.reason).toBeUndefined();
+    expect(out.daysAfter).toBe(0);
+    expect(out.after).toEqual({ ai: null, web: null });
+    expect(out.before.web).toEqual({ clicks: 0, impressions: 0 });
+  });
+
+  it('gives null, not 0, for a before window that ends after the last synced day', async () => {
+    seedAll();
+    seedDay('2026-11-20', 'overall', 3, 30);
+    seedDay('2026-11-20', 'generativeAi', 1, 10);
+    // Verified yesterday: the before window (2026-11-11..2026-12-08) ends after 2026-12-07.
     const f = seedFinding({
       scopeLevel: 'site',
       primaryUrl: null,
       lastVerifiedAt: new Date('2026-12-09T08:00:00Z'),
     });
     const out = await getFixImpact(USER, domainId, f.id as string, NOW);
-    expect(out.status).toBe('ok');
-    expect(out.daysAfter).toBe(0);
+    expect(out).toMatchObject({ status: 'not_available', reason: 'history_incomplete' });
+    expect(out.before).toEqual({ ai: null, web: null });
     expect(out.after).toEqual({ ai: null, web: null });
-    expect(out.before.web).toEqual({ clicks: 0, impressions: 0 });
   });
 
   it('drops the before AI numbers when the window starts before 2026-05-18', async () => {

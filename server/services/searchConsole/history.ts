@@ -315,11 +315,10 @@ interface Coverage {
   after: { ai: boolean; web: boolean };
 }
 
-/** A window counts as covered when its first day is inside the span. */
-const coversFrom = (span: DaySpan | null, win: Window): boolean =>
-  span !== null && span.start <= win.start;
-
-/** A window counts as covered when all its days are inside the span. */
+/**
+ * A window counts as covered when all its days are inside the span. Else it
+ * is null with history_incomplete: a day the sync has not stored is unknown.
+ */
 const coversWhole = (span: DaySpan | null, win: Window): boolean =>
   span !== null && span.start <= win.start && span.end >= win.end;
 
@@ -389,7 +388,7 @@ async function siteImpact(
   const beforeAiMissing = before.start < AI_DATA_START;
   const wantAfterAi = after !== null && after.start >= AI_DATA_START;
   const covered: Coverage = {
-    before: { web: coversFrom(webSpan, before), ai: coversFrom(aiSpan, before) },
+    before: { web: coversWhole(webSpan, before), ai: coversWhole(aiSpan, before) },
     after: after
       ? // Each scope has its own end: a sync can store the web rows and fail on AI.
         { web: coversWhole(webSpan, after), ai: coversWhole(aiSpan, after) }
