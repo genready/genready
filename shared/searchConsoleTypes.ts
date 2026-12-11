@@ -63,7 +63,8 @@ export interface Totals {
 /** GET /api/domains/:id/search-console/fixes/:findingId (paid plans). */
 export interface FixImpact {
   status: 'ok' | 'not_available' | 'error';
-  reason?: 'before_ai_data' | 'outside_window' | 'ai_page_unsupported';
+  /** history_incomplete: the stored history does not cover a window yet (its numbers are null). */
+  reason?: 'before_ai_data' | 'outside_window' | 'ai_page_unsupported' | 'history_incomplete';
   level: 'page' | 'site';
   /** Final days in the after window: at most 28, 0 when no final day has passed. */
   daysAfter: number;

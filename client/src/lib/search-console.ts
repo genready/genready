@@ -111,6 +111,8 @@ export function fixReasonText(reason: FixImpact['reason']): string | null {
       return 'Page numbers are not available for fixes older than 16 months.';
     case 'ai_page_unsupported':
       return 'Google does not give AI numbers for a single page.';
+    case 'history_incomplete':
+      return 'GenReady has not stored Google data for the whole window yet.';
     default:
       return null;
   }

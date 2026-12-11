@@ -104,7 +104,13 @@ function seedLinked(over: { userId?: string; archivedAt?: Date | null } = {}) {
     siteUrl: 'sc-domain:example.com',
     permissionLevel: 'siteOwner',
   });
-  fakeDb.seed(links, { domainId: d.id, propertyId: p.id, filtered: false });
+  // A link whose first 16-month load ran (the site before/after needs it).
+  fakeDb.seed(links, {
+    domainId: d.id,
+    propertyId: p.id,
+    filtered: false,
+    historyLoadedAt: new Date('2026-06-01T00:00:00Z'),
+  });
   domainId = d.id as string;
   propertyId = p.id as string;
   return domainId;
@@ -196,7 +202,8 @@ describe('GET /api/domains/:id/search-console/daily', () => {
     expect(res.body.success).toBe(true);
     expect(res.body.data.status).toBe('ok');
     expect(res.body.data.series).toEqual([
-      { date: yesterday, aiClicks: 0, aiImpressions: 0, webClicks: 7 },
+      // No AI row is stored, so the AI numbers are unknown (null), not 0.
+      { date: yesterday, aiClicks: null, aiImpressions: null, webClicks: 7 },
     ]);
     expect(res.body.data.markers).toHaveLength(1);
     expect(res.body.data.markers[0].fixes[0]).toEqual({

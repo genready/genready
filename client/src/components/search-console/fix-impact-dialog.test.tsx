@@ -74,6 +74,21 @@ describe('FixImpactDialog', () => {
     expect(pageText()).toContain('Not available');
   });
 
+  it('shows not available for a side the stored history does not cover', async () => {
+    await open(
+      ok({
+        ...full,
+        level: 'site',
+        reason: 'history_incomplete',
+        before: { ai: null, web: null },
+      }),
+    );
+    const text = pageText();
+    expect(text).toContain('Not available');
+    expect(text).toContain('GenReady has not stored Google data for the whole window yet.');
+    expect(text).toContain('61 clicks, 2,300 impressions');
+  });
+
   it('explains missing AI numbers for a single page', async () => {
     await open(ok({ ...full, reason: 'ai_page_unsupported' }));
     expect(pageText()).toContain('Google does not give AI numbers for a single page.');

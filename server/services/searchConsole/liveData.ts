@@ -94,6 +94,8 @@ export interface Target {
   connectionId: string;
   connectionStatus: string;
   hostname: string;
+  /** When the first full history load ran (the sync job), null before it. */
+  historyLoadedAt: Date | null;
 }
 
 export async function loadTarget(
@@ -112,6 +114,7 @@ export async function loadTarget(
       propertyId: searchConsoleProperties.id,
       siteUrl: searchConsoleProperties.siteUrl,
       filtered: searchConsoleDomainLinks.filtered,
+      historyLoadedAt: searchConsoleDomainLinks.historyLoadedAt,
       connectionId: searchConsoleConnections.id,
       connectionStatus: searchConsoleConnections.status,
     })

@@ -99,6 +99,9 @@ describe('fixReasonText', () => {
     expect(fixReasonText('ai_page_unsupported')).toBe(
       'Google does not give AI numbers for a single page.',
     );
+    expect(fixReasonText('history_incomplete')).toBe(
+      'GenReady has not stored Google data for the whole window yet.',
+    );
     expect(fixReasonText(undefined)).toBeNull();
   });
 });

@@ -217,13 +217,73 @@ function result(
   };
 }
 
-/** Site level: sums of the stored daily rows. No Google call. */
+/** Which sides and scopes of a site-level before/after the stored history covers. */
+interface Coverage {
+  before: { ai: boolean; web: boolean };
+  after: { ai: boolean; web: boolean };
+}
+
+/** First day of 16 months before `d` (UTC), the start of the sync job's first load. */
+function firstLoadStart(d: Date): string {
+  return isoDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - HISTORY_MONTHS, d.getUTCDate()));
+}
+
+/**
+ * Does the stored history of one scope cover the days from `start` on? Yes
+ * when the first full load reached back that far (Google leaves out days
+ * without traffic, so the first stored row can be later than that). Else yes
+ * only when a row on or before `start` is stored.
+ */
+async function covers(
+  domainId: string,
+  scope: 'overall' | 'generativeAi',
+  loadFloor: string | null,
+  start: string,
+): Promise<boolean> {
+  if (loadFloor && start >= loadFloor) return true;
+  const [row] = await db
+    .select({ date: searchConsoleDaily.date })
+    .from(searchConsoleDaily)
+    .where(
+      and(
+        eq(searchConsoleDaily.domainId, domainId),
+        eq(searchConsoleDaily.scope, scope),
+        lte(searchConsoleDaily.date, start),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+async function siteCoverage(
+  domainId: string,
+  historyLoadedAt: Date | null,
+  before: Window,
+  after: Window | null,
+): Promise<Coverage> {
+  const webFloor = historyLoadedAt ? firstLoadStart(new Date(historyLoadedAt)) : null;
+  let aiFloor: string | null = null;
+  if (webFloor) aiFloor = webFloor > AI_DATA_START ? webFloor : AI_DATA_START;
+  const side = async (win: Window) => {
+    const [web, ai] = await Promise.all([
+      covers(domainId, 'overall', webFloor, win.start),
+      covers(domainId, 'generativeAi', aiFloor, win.start),
+    ]);
+    return { ai, web };
+  };
+  const b = await side(before);
+  if (!after) return { before: b, after: { ai: false, web: false } };
+  // The after window starts later, so a covered before side covers it too.
+  const a = b.web && b.ai ? { ...b } : await side(after);
+  return { before: b, after: a };
+}
+
+/** Site level: sums of the stored daily rows. No Google call. A side or scope not wanted is null. */
 async function siteTotals(
   domainId: string,
   before: Window,
   after: Window | null,
-  wantBeforeAi: boolean,
-  wantAfterAi: boolean,
+  want: Coverage,
 ): Promise<Pick<FixImpact, 'before' | 'after'>> {
   const last = after ? after.end : before.end;
   const rows = await db
@@ -242,10 +302,9 @@ async function siteTotals(
       ),
     );
 
-  const zero = (): Totals => ({ clicks: 0, impressions: 0 });
   const sums = {
-    before: { ai: zero(), web: zero() },
-    after: { ai: zero(), web: zero() },
+    before: { ai: ZERO, web: ZERO },
+    after: { ai: ZERO, web: ZERO },
   };
   for (const row of rows) {
     const side =
@@ -259,9 +318,15 @@ async function siteTotals(
     if (key) side[key] = addTotals(side[key], row.clicks, row.impressions);
   }
   return {
-    before: { ai: wantBeforeAi ? sums.before.ai : null, web: sums.before.web },
+    before: {
+      ai: want.before.ai ? sums.before.ai : null,
+      web: want.before.web ? sums.before.web : null,
+    },
     after: after
-      ? { ai: wantAfterAi ? sums.after.ai : null, web: sums.after.web }
+      ? {
+          ai: want.after.ai ? sums.after.ai : null,
+          web: want.after.web ? sums.after.web : null,
+        }
       : { ...NO_NUMBERS },
   };
 }
@@ -408,8 +473,23 @@ export async function getFixImpact(
         : ({ reason: 'ai_page_unsupported' } as const);
       return result({ status: 'ok', ...pageReason, ...base }, numbers);
     }
-    const numbers = await siteTotals(domainId, before, after, !beforeAiMissing, wantAfterAi);
-    return result({ status: 'ok', ...reason, ...base }, numbers);
+    // A side the stored history does not cover is null, never a 0.
+    const covered = await siteCoverage(domainId, link.historyLoadedAt, before, after);
+    const want: Coverage = {
+      before: { web: covered.before.web, ai: !beforeAiMissing && covered.before.ai },
+      after: { web: after !== null && covered.after.web, ai: wantAfterAi && covered.after.ai },
+    };
+    const incomplete =
+      !covered.before.web ||
+      (!beforeAiMissing && !covered.before.ai) ||
+      (after !== null && (!covered.after.web || (wantAfterAi && !covered.after.ai)));
+    const anyNumber = want.before.web || want.before.ai || want.after.web || want.after.ai;
+    if (!anyNumber) {
+      return result({ status: 'not_available', reason: 'history_incomplete', ...base });
+    }
+    const numbers = await siteTotals(domainId, before, after, want);
+    const siteReason = incomplete ? ({ reason: 'history_incomplete' } as const) : reason;
+    return result({ status: 'ok', ...siteReason, ...base }, numbers);
   } catch (err) {
     if (!(err instanceof GrantRevokedError)) {
       console.warn(`[search-console] fix impact failed: ${errorLabel(err)}`);

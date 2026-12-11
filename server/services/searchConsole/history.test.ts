@@ -53,7 +53,9 @@ const USER = randomUUID();
 let domainId: string;
 let propertyId: string;
 
-function seedAll(opts: { link?: boolean; connectionStatus?: string } = {}) {
+function seedAll(
+  opts: { link?: boolean; connectionStatus?: string; historyLoadedAt?: Date | null } = {},
+) {
   const d = fakeDb.seed(domains, { userId: USER, hostname: 'example.com', archivedAt: null });
   const c = fakeDb.seed(connections, { userId: USER, status: opts.connectionStatus ?? 'active' });
   const p = fakeDb.seed(properties, {
@@ -63,7 +65,16 @@ function seedAll(opts: { link?: boolean; connectionStatus?: string } = {}) {
     permissionLevel: 'siteOwner',
   });
   if (opts.link !== false)
-    fakeDb.seed(links, { domainId: d.id, propertyId: p.id, filtered: false });
+    fakeDb.seed(links, {
+      domainId: d.id,
+      propertyId: p.id,
+      filtered: false,
+      // The first 16-month load: overall covered from 2025-02-01, AI from 2026-05-18.
+      historyLoadedAt:
+        opts.historyLoadedAt === undefined
+          ? new Date('2026-06-01T00:00:00Z')
+          : opts.historyLoadedAt,
+    });
   domainId = d.id as string;
   propertyId = p.id as string;
 }
@@ -303,6 +314,71 @@ describe('getFixImpact, site level', () => {
     expect(out.before.web).toEqual({ clicks: 3, impressions: 30 });
     expect(out.after.ai).toEqual({ clicks: 6, impressions: 60 });
     expect(out.after.web).toEqual({ clicks: 9, impressions: 90 });
+  });
+
+  it('is not_available history_incomplete when no history is stored yet', async () => {
+    seedAll({ historyLoadedAt: null });
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-10T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out).toMatchObject({ status: 'not_available', reason: 'history_incomplete' });
+    expect(out.before).toEqual({ ai: null, web: null });
+    expect(out.after).toEqual({ ai: null, web: null });
+  });
+
+  it('gives null, not 0, for a window that starts before the first stored day', async () => {
+    seedAll({ historyLoadedAt: null });
+    // Stored only from 2026-11-01: the before window (2026-10-13..) is not covered.
+    seedDay('2026-11-01', 'overall', 5, 50);
+    seedDay('2026-11-01', 'generativeAi', 1, 10);
+    seedDay('2026-11-12', 'overall', 7, 70);
+    seedDay('2026-11-12', 'generativeAi', 2, 20);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-10T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(out.reason).toBe('history_incomplete');
+    expect(out.before).toEqual({ ai: null, web: null });
+    expect(out.after).toEqual({
+      web: { clicks: 7, impressions: 70 },
+      ai: { clicks: 2, impressions: 20 },
+    });
+  });
+
+  it('gives null for a window before the first 16-month load', async () => {
+    // Loaded on 2026-07-01: overall covered from 2025-03-01 only.
+    seedAll({ historyLoadedAt: new Date('2026-07-01T00:00:00Z') });
+    seedDay('2025-03-01', 'overall', 4, 40);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2025-03-01T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(out.reason).toBe('history_incomplete');
+    expect(out.before.web).toBeNull();
+    expect(out.after.web).toEqual({ clicks: 4, impressions: 40 });
+  });
+
+  it('a loaded history counts days Google left out (no traffic) as 0', async () => {
+    seedAll();
+    seedDay('2026-11-20', 'overall', 3, 30);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-10T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.reason).toBeUndefined();
+    expect(out.before.web).toEqual({ clicks: 0, impressions: 0 });
+    expect(out.before.ai).toEqual({ clicks: 0, impressions: 0 });
   });
 
   it('is not_available when the domain has no linked property', async () => {
