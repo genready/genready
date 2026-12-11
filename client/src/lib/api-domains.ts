@@ -11,7 +11,7 @@ export interface Domain {
   displayName: string | null;
   clientName: string | null;
   verificationStatus: 'unverified' | 'verified' | 'failed';
-  verificationMethod: 'dns' | 'meta' | 'file' | 'wordpress' | null;
+  verificationMethod: 'dns' | 'meta' | 'file' | 'wordpress' | 'search_console' | null;
   verificationToken: string;
   verifiedAt: string | null;
   createdAt: string;

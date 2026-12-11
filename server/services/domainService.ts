@@ -9,8 +9,9 @@ import { siteReportAccess } from '../utils/siteReportAccess';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { getDomainLimits } from '@shared/plans';
 import { openTags } from '../workers/analysis/htmlStrip';
+import { checkSearchConsoleOwnership } from './searchConsole/verification';
 
-export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress';
+export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress' | 'search_console';
 
 export type Fetcher = (url: string) => Promise<string>;
 
@@ -437,7 +438,9 @@ export async function runVerification(
         ? await checkMeta(domain.hostname, domain.verificationToken)
         : method === 'wordpress'
           ? await checkPluginMeta(domain.hostname, domain.verificationToken)
-          : await checkFile(domain.hostname, domain.verificationToken);
+          : method === 'search_console'
+            ? await checkSearchConsoleOwnership(domain)
+            : await checkFile(domain.hostname, domain.verificationToken);
 
   const now = new Date();
   if (check.ok) {

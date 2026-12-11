@@ -57,6 +57,15 @@ describe('DomainVerificationModal', () => {
     expect(html).not.toContain('Verify now');
   });
 
+  it('says a Search Console verified site was verified with Google Search Console', () => {
+    verify.data = undefined;
+    const html = render(
+      domain({ verificationStatus: 'verified', verificationMethod: 'search_console' }),
+    );
+    expect(html).toContain('Verified with Google Search Console.');
+    expect(html).not.toContain('undefined');
+  });
+
   it('says a plugin-verified site was verified by the WordPress plugin', () => {
     verify.data = undefined;
     const html = render(
