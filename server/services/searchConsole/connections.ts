@@ -265,13 +265,26 @@ function currentLinks(userId: string, connectionId?: string): Promise<CurrentLin
     );
 }
 
+/** Thrown inside moveLink's transaction to roll it back. Never leaves moveLink. */
+class LinkChangedError extends Error {
+  constructor() {
+    super('Search Console link changed');
+    this.name = 'LinkChangedError';
+  }
+}
+
 /**
  * Point a link at its new property (or new `filtered`), in one transaction.
  * A move to another copy of the same Google property (same siteUrl, another
  * connection of the user) keeps the stored rows and the history: the rows
- * take the new property_id first, because daily.property_id cascades when
- * the old property row is deleted. A move to a different property deletes
+ * take the new property_id, so the cascade on a later delete of the old
+ * property row does not take them. A move to a different property deletes
  * the rows and resets historyLoadedAt: the next sync loads the new one.
+ *
+ * The link row is updated first, and only while it is still on the property
+ * it was read with. That also locks it until the commit, as the sync job
+ * locks it before its writes. When another request changed it meanwhile,
+ * nothing is written and the link is left as that request set it.
  */
 async function moveLink(
   current: CurrentLink,
@@ -281,27 +294,38 @@ async function moveLink(
 ): Promise<void> {
   const propertyChanged = current.propertyId !== link.propertyId;
   const sameSite = propertyChanged && newSiteUrl === current.siteUrl;
-  await db.transaction(async (tx) => {
-    if (sameSite) {
-      await tx
-        .update(searchConsoleDaily)
-        .set({ propertyId: link.propertyId })
-        .where(eq(searchConsoleDaily.domainId, link.domainId));
-    }
-    await tx
-      .update(searchConsoleDomainLinks)
-      .set({
-        propertyId: link.propertyId,
-        filtered: link.filtered,
-        updatedAt: now,
-        // History loaded from another property does not count for the new one.
-        ...(propertyChanged && !sameSite ? { historyLoadedAt: null } : {}),
-      })
-      .where(eq(searchConsoleDomainLinks.id, current.id));
-    if (propertyChanged && !sameSite) {
-      await tx.delete(searchConsoleDaily).where(eq(searchConsoleDaily.domainId, link.domainId));
-    }
-  });
+  try {
+    await db.transaction(async (tx) => {
+      const updated = await tx
+        .update(searchConsoleDomainLinks)
+        .set({
+          propertyId: link.propertyId,
+          filtered: link.filtered,
+          updatedAt: now,
+          // History loaded from another property does not count for the new one.
+          ...(propertyChanged && !sameSite ? { historyLoadedAt: null } : {}),
+        })
+        .where(
+          and(
+            eq(searchConsoleDomainLinks.id, current.id),
+            eq(searchConsoleDomainLinks.propertyId, current.propertyId),
+          ),
+        )
+        .returning({ id: searchConsoleDomainLinks.id });
+      if (updated.length === 0) throw new LinkChangedError();
+      if (sameSite) {
+        await tx
+          .update(searchConsoleDaily)
+          .set({ propertyId: link.propertyId })
+          .where(eq(searchConsoleDaily.domainId, link.domainId));
+      } else if (propertyChanged) {
+        await tx.delete(searchConsoleDaily).where(eq(searchConsoleDaily.domainId, link.domainId));
+      }
+    });
+  } catch (err) {
+    if (!(err instanceof LinkChangedError)) throw err;
+    console.warn(`[search-console] link ${current.id} moved by another request, left as it is`);
+  }
 }
 
 function ownedDomains(userId: string): Promise<{ id: string; hostname: string }[]> {

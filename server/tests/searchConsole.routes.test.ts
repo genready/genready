@@ -1039,6 +1039,32 @@ describe('refreshProperties', () => {
       ]);
     });
 
+    it('does not move a link that changed since it was read, and keeps its rows', async () => {
+      const s = seedTwoCopies();
+      fakeDb.rows(connections).find((c) => c.id === s.used.id)!.status = 'revoked';
+      const third = seedProperty(String(s.spare.connectionId), {
+        siteUrl: 'https://unrelated.com/',
+      });
+      const warn = vi.mocked(console.warn);
+      // Another request moves the link between the read and the move.
+      vi.spyOn(fakeDb.db, 'transaction').mockImplementationOnce((async (fn: any) => {
+        fakeDb.rows(links)[0].propertyId = third.id;
+        return fn(fakeDb.db);
+      }) as any);
+
+      await refreshProperties(user);
+
+      expect(fakeDb.rows(links)).toEqual([
+        expect.objectContaining({
+          propertyId: third.id,
+          historyLoadedAt: loadedAt,
+          lastSyncedAt: syncedAt,
+        }),
+      ]);
+      expect(fakeDb.rows(daily).map((r) => r.propertyId)).toEqual([s.inUse.id, s.inUse.id]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('moved'));
+    });
+
     it('still deletes the rows when the link moves to a different siteUrl', async () => {
       const s = seedTwoCopies();
       fakeDb.rows(connections).find((c) => c.id === s.used.id)!.status = 'revoked';

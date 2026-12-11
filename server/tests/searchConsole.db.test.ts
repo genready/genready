@@ -310,6 +310,33 @@ describe.skipIf(!RUN)('Search Console on a real database', { timeout: TIMEOUT_MS
     expect(await dailyProperties(s.d)).toEqual([s.spare]);
   });
 
+  it('a sync with a stale context does not undo a move that ran during its fetches', async () => {
+    const s = await twoCopies('race');
+    const before = await linkHistory(s.d);
+    let moved = false;
+    g.queryAnalytics.mockImplementation(async () => {
+      if (!moved) {
+        moved = true;
+        // A refresh during the sync: the account in use is revoked, the link moves.
+        await m.db.execute(m.sql`
+          UPDATE search_console_connections SET status = 'revoked' WHERE id = ${s.usedConnection}`);
+        await m.connections.refreshProperties(s.u);
+      }
+      return [{ keys: ['2026-12-03'], clicks: 9, impressions: 90 }];
+    });
+
+    // The next day's sync read the link (old property) before the move.
+    await m.sync.syncDomainLink((await linkOf(s.d)).id, new Date('2026-12-11T05:00:00Z'));
+
+    expect(moved).toBe(true);
+    expect(await linkHistory(s.d)).toEqual({ ...before, property_id: s.spare });
+    // No row went back onto the old copy, and no new day was written.
+    expect(await dailyProperties(s.d)).toEqual([s.spare]);
+    expect(await dailyCount(s.d)).toBe(4);
+    await m.db.execute(m.sql`DELETE FROM search_console_properties WHERE id = ${s.inUse}`);
+    expect(await dailyCount(s.d)).toBe(4);
+  });
+
   it('purges the history of a link lost 90 days ago, and only that', async () => {
     const u = await user('purge');
     const lost = await domain(u, host('lost'));

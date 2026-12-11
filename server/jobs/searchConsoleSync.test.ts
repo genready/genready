@@ -322,6 +322,47 @@ describe('syncDomainLink: Google without date plus AI', () => {
 });
 
 describe('syncDomainLink: errors', () => {
+  it('writes nothing when the link moved to another property during the fetches', async () => {
+    const loadedAt = new Date('2026-12-01T04:00:00Z');
+    const syncedAt = new Date('2026-12-09T04:00:00Z');
+    const s = seed({ historyLoadedAt: loadedAt, lastSyncedAt: syncedAt });
+    const other = fakeDb.seed(properties, {
+      connectionId: s.conn.id,
+      userId: s.user.id,
+      siteUrl: `https://${s.host}/`,
+      permissionLevel: 'siteOwner',
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    h.queryAnalytics.mockImplementation(async () => {
+      // A property refresh moves the link while Google answers.
+      linkRow(s.linkId).propertyId = other.id;
+      return [{ keys: ['2026-12-06'], clicks: 3, impressions: 30 }];
+    });
+
+    await syncDomainLink(s.linkId, NOW);
+
+    expect(dailyRows(s.domainId)).toEqual([]);
+    const l = linkRow(s.linkId);
+    expect(l.propertyId).toBe(other.id);
+    expect(l.historyLoadedAt).toEqual(loadedAt);
+    expect(l.lastSyncedAt).toEqual(syncedAt);
+    expect(l.lastError).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(s.linkId));
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining(s.host));
+    warn.mockRestore();
+  });
+
+  it('fetches both scopes before it writes: an AI failure stores no overall rows', async () => {
+    const s = seed();
+    h.queryAnalytics.mockImplementation(async (_t: string, _s: string, q: any) => {
+      if (q.scope === 'generativeAi') throw new GoogleApiError(429, 'quota');
+      return [{ keys: ['2026-12-05'], clicks: 1, impressions: 2 }];
+    });
+    await syncDomainLink(s.linkId, NOW);
+    expect(dailyRows(s.domainId)).toEqual([]);
+    expect(linkRow(s.linkId).lastError).toBe('GoogleApiError 429');
+  });
+
   it('a 429 writes lastError without a token, keeps the old history marker and does not throw', async () => {
     const s = seed();
     h.queryAnalytics.mockRejectedValue(new GoogleApiError(429, 'Quota exceeded for token abc123'));

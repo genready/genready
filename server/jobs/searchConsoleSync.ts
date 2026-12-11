@@ -10,7 +10,7 @@
  *
  * PM2 runs one instance, so the "ran today" marker lives in memory.
  */
-import { eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { users } from '@shared/schemas/auth';
 import { domains } from '@shared/schemas/domains';
@@ -159,7 +159,14 @@ function toTotals(rows: { keys: string[]; clicks: number; impressions: number }[
 
 const excluded = (name: string) => sql`excluded.${sql.identifier(name)}`;
 
-async function upsertDays(link: LinkContext, scope: Scope, days: DayTotals[]): Promise<void> {
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function upsertDays(
+  tx: Tx,
+  link: LinkContext,
+  scope: Scope,
+  days: DayTotals[],
+): Promise<void> {
   for (let i = 0; i < days.length; i += UPSERT_CHUNK) {
     const chunk = days.slice(i, i + UPSERT_CHUNK).map((d) => ({
       domainId: link.domainId,
@@ -169,7 +176,7 @@ async function upsertDays(link: LinkContext, scope: Scope, days: DayTotals[]): P
       clicks: d.clicks,
       impressions: d.impressions,
     }));
-    await db
+    await tx
       .insert(searchConsoleDaily)
       .values(chunk)
       .onConflictDoUpdate({
@@ -230,14 +237,69 @@ async function fetchAiDays(
   return out;
 }
 
-/** Sync one link. Returns false when it failed (the error is written on the link). */
-async function syncLink(link: LinkContext, now: Date): Promise<boolean> {
+/** This link, still on the property and history the context was read with. */
+const sameLink = (link: LinkContext) =>
+  and(
+    eq(searchConsoleDomainLinks.id, link.linkId),
+    eq(searchConsoleDomainLinks.propertyId, link.propertyId),
+  );
+
+const sameTime = (a: Date | null, b: Date | null) =>
+  (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
+
+/**
+ * Write the fetched days and the link timestamps in one transaction. The
+ * link row is locked first and must still be on the property (and history
+ * marker) the context was read with. A refresh, callback or disconnect can
+ * move the link while Google answers, and writing the old property_id then
+ * would undo that move. Returns false when the link changed: nothing is written.
+ */
+async function writeDays(
+  link: LinkContext,
+  overall: DayTotals[],
+  ai: DayTotals[],
+  now: Date,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [locked] = await tx
+      .select({ historyLoadedAt: searchConsoleDomainLinks.historyLoadedAt })
+      .from(searchConsoleDomainLinks)
+      .where(sameLink(link))
+      .for('update')
+      .limit(1);
+    if (!locked || !sameTime(locked.historyLoadedAt, link.historyLoadedAt)) return false;
+    await upsertDays(tx, link, 'overall', overall);
+    await upsertDays(tx, link, 'generativeAi', ai);
+    await tx
+      .update(searchConsoleDomainLinks)
+      .set({
+        historyLoadedAt: link.historyLoadedAt ?? now,
+        lastSyncedAt: now,
+        lastError: null,
+        updatedAt: now,
+      })
+      .where(sameLink(link));
+    return true;
+  });
+}
+
+type SyncResult = 'synced' | 'failed' | 'moved';
+
+/**
+ * Sync one link. Google first, with no lock held, then one transaction for
+ * the writes. An error is written on the link. A link that moved or lost its
+ * history during the fetches is skipped: the next run syncs it as it is then.
+ */
+async function syncLink(link: LinkContext, now: Date): Promise<SyncResult> {
   const win = syncWindow(link, now);
   const overallRegex = link.filtered ? hostPageFilter(link.hostname) : undefined;
   const aiRegex =
     link.filtered && GSC_CAPABILITIES.pageFilterWithAi ? hostPageFilter(link.hostname) : undefined;
+  let written: boolean;
   try {
-    await withAccessToken(link.connectionId, async (token) => {
+    const fetched = await withAccessToken(link.connectionId, async (token) => {
+      let overall: DayTotals[] = [];
+      let ai: DayTotals[] = [];
       if (win.overall.start <= win.overall.end) {
         const rows = await queryAnalytics(token, link.siteUrl, {
           startDate: win.overall.start,
@@ -246,34 +308,31 @@ async function syncLink(link: LinkContext, now: Date): Promise<boolean> {
           dimensions: ['date'],
           pageRegex: overallRegex,
         });
-        await upsertDays(link, 'overall', toTotals(rows));
+        overall = toTotals(rows);
       }
       if (win.ai.start <= win.ai.end) {
-        await upsertDays(link, 'generativeAi', await fetchAiDays(token, link, win.ai, aiRegex));
+        ai = await fetchAiDays(token, link, win.ai, aiRegex);
       }
+      return { overall, ai };
     });
+    written = await writeDays(link, fetched.overall, fetched.ai, now);
   } catch (err) {
     console.error(`[search-console-sync] Link ${link.linkId} failed: ${errorLabel(err)}`);
     try {
       await db
         .update(searchConsoleDomainLinks)
         .set({ lastError: errorLabel(err), updatedAt: now })
-        .where(eq(searchConsoleDomainLinks.id, link.linkId));
+        .where(sameLink(link));
     } catch {
       // The link keeps its old state; the next run tries again.
     }
-    return false;
+    return 'failed';
   }
-  await db
-    .update(searchConsoleDomainLinks)
-    .set({
-      historyLoadedAt: link.historyLoadedAt ?? now,
-      lastSyncedAt: now,
-      lastError: null,
-      updatedAt: now,
-    })
-    .where(eq(searchConsoleDomainLinks.id, link.linkId));
-  return true;
+  if (!written) {
+    console.warn(`[search-console-sync] Link ${link.linkId} changed during the sync, skipped`);
+    return 'moved';
+  }
+  return 'synced';
 }
 
 /**
@@ -337,8 +396,9 @@ export async function runDailySearchConsoleSync(
         if (link.lastSyncedAt && sameUtcDay(link.lastSyncedAt, now)) continue;
         if (!first) await sleep(SYNC_PAUSES.betweenLinksMs);
         first = false;
-        if (await syncLink(link, now)) result.synced++;
-        else result.failed++;
+        const outcome = await syncLink(link, now);
+        if (outcome === 'synced') result.synced++;
+        else if (outcome === 'failed') result.failed++;
       } catch (err) {
         result.failed++;
         console.error(`[search-console-sync] Link ${link.linkId} failed: ${errorLabel(err)}`);
