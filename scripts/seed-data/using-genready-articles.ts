@@ -175,8 +175,8 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <table>
 <thead><tr><th>Plan</th><th>What you see</th></tr></thead>
 <tbody>
-<tr><td>Free</td><td>Totals for the last 28 days: Google AI impressions, Google AI clicks and web clicks.</td></tr>
-<tr><td>Paid</td><td>The same totals, a daily chart, and a before and after view for each fix. The view compares the 28 days before the fix with the days after it.</td></tr>
+<tr><td>Free</td><td>Totals for the last 28 days: Google AI impressions and Google AI clicks.</td></tr>
+<tr><td>Paid</td><td>The same totals, a daily chart of AI clicks, AI impressions and web clicks, and a before and after view for each fix. The view compares the 28 days before the fix with the days after it.</td></tr>
 </tbody>
 </table>
 <p>On a paid plan, GenReady stores the daily totals of each domain. A daily job reads the last 7 days again. See the <a href="/pricing">pricing page</a> for the plans that include this.</p>

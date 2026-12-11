@@ -129,6 +129,11 @@ describe('Privacy policy: Google Search Console data', () => {
     );
   });
 
+  it('says what the first sync on a paid plan loads', () => {
+    const text = section.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+    expect(text).toContain('up to 16 months of past days');
+  });
+
   it('lists the Search Console API in section 5', () => {
     expect(thirdParties).toContain('Google (Search Console API)');
   });

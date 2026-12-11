@@ -272,9 +272,11 @@ export default function Privacy() {
                 and do not write them to our database.
               </li>
               <li>
-                On a paid plan, the daily clicks and impressions of each domain. A daily job reads
-                the last 7 days again. We use these totals for the history chart and for the before
-                and after view of your fixes. Free accounts have no stored history.
+                On a paid plan, the daily clicks and impressions of each domain. The first time we
+                load them, we read up to 16 months of past days (Google AI data only from May 18,
+                2026). After that, a daily job reads the last 7 days again. We use these totals for
+                the history chart and for the before and after view of your fixes. Free accounts
+                have no stored history.
               </li>
             </ul>
             <p>
