@@ -27,6 +27,13 @@ function idToken(payload: unknown): string {
   return `${b64({ alg: 'RS256' })}.${b64(payload)}.sig`;
 }
 
+function expectMalformed(err: unknown, secret?: string): void {
+  expect(err).toBeInstanceOf(GoogleApiError);
+  expect((err as GoogleApiError).status).toBe(502);
+  expect((err as GoogleApiError).message).toBe('Unexpected response from Google');
+  if (secret) expect((err as GoogleApiError).message).not.toContain(secret);
+}
+
 let fetchMock: ReturnType<typeof vi.fn>;
 const ENV_KEYS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SEARCH_CONSOLE_TOKEN_KEY'] as const;
 const savedEnv: Record<string, string | undefined> = {};
@@ -120,12 +127,26 @@ describe('exchangeCode', () => {
 
   it('rejects an id_token without an email', async () => {
     fetchMock.mockResolvedValue(json({ refresh_token: REFRESH, id_token: idToken({ sub: 's' }) }));
-    await expect(exchangeCode('c', 'https://x/cb')).rejects.toThrow();
+    const err = await exchangeCode('c', 'https://x/cb').catch((e) => e);
+    expectMalformed(err, REFRESH);
   });
 
   it('rejects a malformed id_token', async () => {
     fetchMock.mockResolvedValue(json({ refresh_token: REFRESH, id_token: 'not-a-jwt' }));
-    await expect(exchangeCode('c', 'https://x/cb')).rejects.toThrow();
+    const err = await exchangeCode('c', 'https://x/cb').catch((e) => e);
+    expectMalformed(err, REFRESH);
+  });
+
+  it('throws GoogleApiError 502 when the response has no id_token', async () => {
+    fetchMock.mockResolvedValue(json({ refresh_token: REFRESH }));
+    const err = await exchangeCode('c', 'https://x/cb').catch((e) => e);
+    expectMalformed(err, REFRESH);
+  });
+
+  it('throws GoogleApiError 502 when a 2xx body is not JSON', async () => {
+    fetchMock.mockResolvedValue(new Response('<html>oops</html>', { status: 200 }));
+    const err = await exchangeCode('c', 'https://x/cb').catch((e) => e);
+    expectMalformed(err);
   });
 
   it('throws GoogleApiError with the status on a failed exchange', async () => {
@@ -145,6 +166,12 @@ describe('getAccessToken', () => {
     const body = new URLSearchParams(init.body as string);
     expect(body.get('grant_type')).toBe('refresh_token');
     expect(body.get('refresh_token')).toBe(REFRESH);
+  });
+
+  it('throws GoogleApiError 502 when access_token is missing', async () => {
+    fetchMock.mockResolvedValue(json({ expires_in: 3599 }));
+    const err = await getAccessToken(REFRESH).catch((e) => e);
+    expectMalformed(err, REFRESH);
   });
 
   it('throws GrantRevokedError on invalid_grant', async () => {
@@ -204,6 +231,12 @@ describe('listSites', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://www.googleapis.com/webmasters/v3/sites');
     expect(init.headers.Authorization).toBe(`Bearer ${ACCESS}`);
+  });
+
+  it('throws GoogleApiError 502 on a malformed 2xx body', async () => {
+    fetchMock.mockResolvedValue(json({ siteEntry: [{ siteUrl: 42 }] }));
+    const err = await listSites(ACCESS).catch((e) => e);
+    expectMalformed(err, ACCESS);
   });
 
   it('returns [] when siteEntry is missing', async () => {
@@ -294,6 +327,12 @@ describe('queryAnalytics', () => {
     expect(sentBody().dimensionFilterGroups).toEqual([
       { filters: [{ dimension: 'page', operator: 'equals', expression: 'https://a.com/x' }] },
     ]);
+  });
+
+  it('throws GoogleApiError 502 on a malformed 2xx body', async () => {
+    fetchMock.mockResolvedValue(json({ rows: [{ keys: ['x'], clicks: 'many', impressions: 1 }] }));
+    const err = await queryAnalytics(ACCESS, 's', base).catch((e) => e);
+    expectMalformed(err, ACCESS);
   });
 
   it('throws GoogleApiError with status 429', async () => {

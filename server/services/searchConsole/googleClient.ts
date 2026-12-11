@@ -106,6 +106,23 @@ async function failure(res: Response): Promise<GoogleApiError> {
   );
 }
 
+/** A 2xx body that is not JSON or does not match the schema. No raw body in the message. */
+function malformed(): GoogleApiError {
+  return new GoogleApiError(502, 'Unexpected response from Google');
+}
+
+async function parseBody<S extends z.ZodTypeAny>(res: Response, schema: S): Promise<z.infer<S>> {
+  let raw: unknown;
+  try {
+    raw = await res.json();
+  } catch {
+    throw malformed();
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw malformed();
+  return parsed.data;
+}
+
 async function postForm(url: string, form: Record<string, string>): Promise<Response> {
   return send(url, {
     method: 'POST',
@@ -118,20 +135,20 @@ const idTokenPayloadSchema = z.object({ sub: z.string(), email: z.string() });
 
 const exchangeResponseSchema = z.object({
   refresh_token: z.string().optional(),
-  id_token: z.string(),
+  id_token: z.string().optional(),
 });
 
 function decodeIdToken(idToken: string): { sub: string; email: string } {
   const segment = idToken.split('.')[1];
-  if (!segment) throw new Error('Google returned a malformed id_token');
+  if (!segment) throw malformed();
   let payload: unknown;
   try {
     payload = JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
   } catch {
-    throw new Error('Google returned a malformed id_token');
+    throw malformed();
   }
   const parsed = idTokenPayloadSchema.safeParse(payload);
-  if (!parsed.success) throw new Error('Google id_token is missing sub or email');
+  if (!parsed.success) throw malformed();
   return parsed.data;
 }
 
@@ -146,10 +163,11 @@ export async function exchangeCode(
     ...clientCredentials(),
   });
   if (!res.ok) throw await failure(res);
-  const body = exchangeResponseSchema.parse(await res.json());
+  const body = await parseBody(res, exchangeResponseSchema);
   if (!body.refresh_token) throw new Error('Google returned no refresh token');
   // The id_token comes straight from Google's token endpoint over TLS, so the
   // signature is not checked here.
+  if (!body.id_token) throw malformed();
   const { sub, email } = decodeIdToken(body.id_token);
   return { refreshToken: body.refresh_token, sub, email };
 }
@@ -167,7 +185,7 @@ export async function getAccessToken(refreshToken: string): Promise<string> {
     if (code === 'invalid_grant') throw new GrantRevokedError();
     throw await failure(res);
   }
-  return accessTokenResponseSchema.parse(await res.json()).access_token;
+  return (await parseBody(res, accessTokenResponseSchema)).access_token;
 }
 
 const sitesResponseSchema = z.object({
@@ -179,7 +197,7 @@ export async function listSites(
 ): Promise<{ siteUrl: string; permissionLevel: string }[]> {
   const res = await send(SITES_URL, { headers: { Authorization: `Bearer ${accessToken}` } });
   if (!res.ok) throw await failure(res);
-  const body = sitesResponseSchema.parse(await res.json());
+  const body = await parseBody(res, sitesResponseSchema);
   return (body.siteEntry ?? []).map(({ siteUrl, permissionLevel }) => ({
     siteUrl,
     permissionLevel,
@@ -239,7 +257,7 @@ export async function queryAnalytics(
     body: JSON.stringify(body),
   });
   if (!res.ok) throw await failure(res);
-  const parsed = analyticsResponseSchema.parse(await res.json());
+  const parsed = await parseBody(res, analyticsResponseSchema);
   return (parsed.rows ?? []).map(({ keys, clicks, impressions }) => ({
     keys,
     clicks,
