@@ -1007,6 +1007,38 @@ describe('refreshProperties', () => {
       expect(fakeDb.rows(daily).map((r) => r.propertyId)).toEqual([s.spare.id, s.spare.id]);
     });
 
+    it('keeps the rows and the history when the account in use stops listing the property', async () => {
+      const s = seedTwoCopies();
+      // Each connection gets its own token, so Google can answer per account.
+      const refreshOf = (c: Record<string, unknown>) =>
+        decryptSecret(String(c.refreshTokenEnc), 'SEARCH_CONSOLE_TOKEN_KEY');
+      const usedRow = fakeDb.rows(connections).find((c) => c.id === s.used.id)!;
+      usedRow.refreshTokenEnc = encryptSecret('used-refresh', 'SEARCH_CONSOLE_TOKEN_KEY');
+      expect(refreshOf(usedRow)).toBe('used-refresh');
+      h.getAccessToken.mockImplementation(async (refresh: string) => `access-${refresh}`);
+      h.listSites.mockImplementation(async (token: string) =>
+        token === 'access-used-refresh'
+          ? [{ siteUrl: 'https://other.com/', permissionLevel: 'siteOwner' }]
+          : [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' }],
+      );
+
+      await refreshProperties(user);
+
+      expect(fakeDb.rows(properties).some((p) => p.id === s.inUse.id)).toBe(false);
+      expect(fakeDb.rows(links)).toEqual([
+        expect.objectContaining({
+          domainId: s.domain.id,
+          propertyId: s.spare.id,
+          historyLoadedAt: loadedAt,
+          lastSyncedAt: syncedAt,
+        }),
+      ]);
+      expect(fakeDb.rows(daily).map((r) => [r.date, r.propertyId])).toEqual([
+        ['2025-03-01', s.spare.id],
+        ['2026-12-01', s.spare.id],
+      ]);
+    });
+
     it('still deletes the rows when the link moves to a different siteUrl', async () => {
       const s = seedTwoCopies();
       fakeDb.rows(connections).find((c) => c.id === s.used.id)!.status = 'revoked';

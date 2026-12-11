@@ -21,7 +21,7 @@ const host = (n: string) => `sc-db-${run}-${n}.example.com`;
 const g = vi.hoisted(() => ({
   listSites: vi.fn(),
   queryAnalytics: vi.fn(),
-  getAccessToken: vi.fn(async () => 'access-token'),
+  getAccessToken: vi.fn(async (_refresh: string) => 'access-token'),
   revokeToken: vi.fn(async () => undefined),
 }));
 
@@ -206,12 +206,12 @@ describe.skipIf(!RUN)('Search Console on a real database', { timeout: TIMEOUT_MS
     const u = await user(n);
     const d = await domain(u, host(n));
     const c1 = await m.connections.saveConnection(u, {
-      refreshToken: 'r',
+      refreshToken: `r-${n}1`,
       sub: `sub-${run}-${n}1`,
       email: 'a@example.com',
     });
     const c2 = await m.connections.saveConnection(u, {
-      refreshToken: 'r',
+      refreshToken: `r-${n}2`,
       sub: `sub-${run}-${n}2`,
       email: 'b@example.com',
     });
@@ -225,10 +225,11 @@ describe.skipIf(!RUN)('Search Console on a real database', { timeout: TIMEOUT_MS
     const inUse = link.property_id;
     const spare = inUse === p1.id ? p2.id : p1.id;
     const usedConnection = inUse === p1.id ? c1 : c2;
+    const usedRefresh = inUse === p1.id ? `r-${n}1` : `r-${n}2`;
     googleDays(['2026-12-01', '2026-12-02']);
     await m.sync.syncDomainLink(link.id, new Date('2026-12-10T05:00:00Z'));
     expect(await dailyCount(d)).toBe(4);
-    return { u, d, inUse, spare, usedConnection };
+    return { u, d, inUse, spare, usedConnection, usedRefresh };
   };
   const dailyProperties = async (domainId: string) =>
     (
@@ -276,6 +277,35 @@ describe.skipIf(!RUN)('Search Console on a real database', { timeout: TIMEOUT_MS
     const s = await twoCopies('samedisc');
     await m.connections.disconnect(s.u, s.usedConnection);
     expect((await linkHistory(s.d)).property_id).toBe(s.spare);
+    expect(await dailyCount(s.d)).toBe(4);
+    expect(await dailyProperties(s.d)).toEqual([s.spare]);
+  });
+
+  it('keeps the rows when the account in use stops listing the shared property', async () => {
+    const s = await twoCopies('samedrop');
+    const before = await linkHistory(s.d);
+    // Google answers per account: the account in use now lists another site only.
+    g.getAccessToken.mockImplementation(async (refresh: string) => `access-${refresh}`);
+    g.listSites.mockImplementation(async (token: string) =>
+      token === `access-${s.usedRefresh}`
+        ? [{ siteUrl: `https://${host('samedrop-other')}/`, permissionLevel: 'siteOwner' }]
+        : [{ siteUrl: `sc-domain:${host('samedrop')}`, permissionLevel: 'siteOwner' }],
+    );
+    try {
+      await m.connections.refreshProperties(s.u);
+    } finally {
+      g.getAccessToken.mockImplementation(async () => 'access-token');
+      g.listSites.mockReset();
+    }
+
+    expect(
+      await count(m.sql`SELECT count(*) AS n FROM search_console_properties WHERE id = ${s.inUse}`),
+    ).toBe(0);
+    expect(await linkHistory(s.d)).toEqual({
+      property_id: s.spare,
+      history_loaded_at: before.history_loaded_at,
+      last_synced_at: before.last_synced_at,
+    });
     expect(await dailyCount(s.d)).toBe(4);
     expect(await dailyProperties(s.d)).toEqual([s.spare]);
   });

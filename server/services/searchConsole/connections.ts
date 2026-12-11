@@ -177,15 +177,16 @@ async function syncConnectionProperties(userId: string, connectionId: string): P
       });
   }
   if (unique.length > 0) {
-    await db.delete(searchConsoleProperties).where(
-      and(
-        eq(searchConsoleProperties.connectionId, connectionId),
-        notInArray(
-          searchConsoleProperties.siteUrl,
-          unique.map((s) => s.siteUrl),
-        ),
+    const notListed = and(
+      eq(searchConsoleProperties.connectionId, connectionId),
+      notInArray(
+        searchConsoleProperties.siteUrl,
+        unique.map((s) => s.siteUrl),
       ),
     );
+    // The delete cascades to links and daily rows: move links to another account's copy first.
+    await keepLinksOfDroppedProperties(userId, connectionId, notListed);
+    await db.delete(searchConsoleProperties).where(notListed);
   }
   await db
     .update(searchConsoleConnections)
@@ -311,17 +312,17 @@ function ownedDomains(userId: string): Promise<{ id: string; hostname: string }[
 }
 
 /**
- * Before a connection goes: move each of its links whose best match among
- * the remaining properties is a copy of the same Google property (same
- * siteUrl), so the delete cascade does not take the stored rows. Other links
- * are left to the cascade, as before.
+ * Before properties go (a disconnect, or an account that stops listing a
+ * property): move each leaving link whose best match among the remaining
+ * properties is a copy of the same Google property (same siteUrl), so the
+ * delete cascade does not take the stored rows. Other links are left to the
+ * cascade, as before.
  */
 async function keepSameSiteLinks(
   userId: string,
-  connectionId: string,
+  leaving: CurrentLink[],
   remaining: StoredProperty[],
 ): Promise<void> {
-  const leaving = await currentLinks(userId, connectionId);
   if (leaving.length === 0) return;
   const desired = new Map(
     chooseLinks(await ownedDomains(userId), remaining).map((l) => [l.domainId, l]),
@@ -334,6 +335,30 @@ async function keepSameSiteLinks(
       await moveLink(current, link, current.siteUrl, now);
     }
   }
+}
+
+/**
+ * Before a connection's properties that Google no longer lists are deleted:
+ * a link to one of them moves to another active connection's copy of the
+ * same siteUrl, with its rows and history.
+ */
+async function keepLinksOfDroppedProperties(
+  userId: string,
+  connectionId: string,
+  notListed: ReturnType<typeof and>,
+): Promise<void> {
+  const dropped = await db
+    .select({ id: searchConsoleProperties.id })
+    .from(searchConsoleProperties)
+    .where(notListed);
+  if (dropped.length === 0) return;
+  const droppedIds = new Set(dropped.map((p) => p.id));
+  const leaving = (await currentLinks(userId, connectionId)).filter((l) =>
+    droppedIds.has(l.propertyId),
+  );
+  if (leaving.length === 0) return;
+  const remaining = (await activeProperties(userId)).filter((p) => !droppedIds.has(p.id));
+  await keepSameSiteLinks(userId, leaving, remaining);
 }
 
 /**
@@ -569,6 +594,6 @@ export async function disconnect(userId: string, connectionId: string): Promise<
   }
 
   // Another account of the user with the same property keeps the stored history.
-  await keepSameSiteLinks(userId, connectionId, remaining);
+  await keepSameSiteLinks(userId, await currentLinks(userId, connectionId), remaining);
   await db.delete(searchConsoleConnections).where(ownConnection);
 }
