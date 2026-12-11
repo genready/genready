@@ -191,6 +191,26 @@ describe('chooseLinks', () => {
     expect(links).toEqual([{ domainId: 'd1', propertyId: 'p2', filtered: false }]);
   });
 
+  it('does not link a siteUnverifiedUser-only property', () => {
+    expect(
+      chooseLinks(
+        [dom('d1', 'example.com')],
+        [prop('p1', 'https://example.com/', 'siteUnverifiedUser')],
+      ),
+    ).toEqual([]);
+  });
+
+  it('links the sc-domain when the prefix property is unverified', () => {
+    const links = chooseLinks(
+      [dom('d1', 'example.com')],
+      [
+        prop('p1', 'https://example.com/', 'siteUnverifiedUser'),
+        prop('p2', 'sc-domain:example.com', 'siteFullUser'),
+      ],
+    );
+    expect(links).toEqual([{ domainId: 'd1', propertyId: 'p2', filtered: false }]);
+  });
+
   it('skips properties that match no domain and domains that match no property', () => {
     expect(
       chooseLinks(

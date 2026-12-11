@@ -135,6 +135,9 @@ export function chooseLinks(
 ): DomainLink[] {
   const candidates: Candidate[] = [];
   for (const property of dedupeBySiteUrl(properties)) {
+    // Google answers 403 on searchAnalytics for unverified users, so a link
+    // to such a property could never load data.
+    if (property.permissionLevel === 'siteUnverifiedUser') continue;
     const normalized = normalizePropertyHost(property.siteUrl);
     if (normalized) {
       candidates.push({ property, ...normalized, rank: rankOf(property.permissionLevel) });
