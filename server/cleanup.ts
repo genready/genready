@@ -2,11 +2,13 @@ import { db } from './db';
 import { sessions, passwordResetTokens } from '@shared/schemas/auth';
 import { appEvents } from '@shared/schemas/analytics';
 import { ANALYTICS_RETENTION_DAYS } from './services/analyticsPrivacy';
-import { lt, eq, or, sql } from 'drizzle-orm';
+import { lt, lte, eq, or, sql, and, isNotNull, inArray } from 'drizzle-orm';
+import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/searchConsole';
 import { storage } from './storage';
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Run every hour
 const SECURITY_LOG_RETENTION_DAYS = 90;
+const SEARCH_CONSOLE_HISTORY_GRACE_DAYS = 90;
 const STALE_REPORT_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 async function cleanupExpiredSessions(): Promise<number> {
@@ -36,12 +38,51 @@ export async function purgeOldAnalyticsEvents(now: Date = new Date()): Promise<v
   await db.delete(appEvents).where(lt(appEvents.createdAt, cutoff));
 }
 
+/**
+ * Search Console daily rows of links whose owner lost the paid feature 90 or
+ * more days ago. The link's `historyLoadedAt` goes back to null, so an
+ * upgrade later loads the full history again. Returns the number of links.
+ */
+export async function purgeLostSearchConsoleHistory(now: Date = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - SEARCH_CONSOLE_HISTORY_GRACE_DAYS * 24 * 60 * 60 * 1000);
+  const expired = await db
+    .select({
+      id: searchConsoleDomainLinks.id,
+      domainId: searchConsoleDomainLinks.domainId,
+    })
+    .from(searchConsoleDomainLinks)
+    .where(
+      and(
+        lte(searchConsoleDomainLinks.historyLostAt, cutoff),
+        isNotNull(searchConsoleDomainLinks.historyLoadedAt),
+      ),
+    );
+  if (expired.length === 0) return 0;
+  await db.delete(searchConsoleDaily).where(
+    inArray(
+      searchConsoleDaily.domainId,
+      expired.map((l) => l.domainId),
+    ),
+  );
+  await db
+    .update(searchConsoleDomainLinks)
+    .set({ historyLoadedAt: null, updatedAt: now })
+    .where(
+      inArray(
+        searchConsoleDomainLinks.id,
+        expired.map((l) => l.id),
+      ),
+    );
+  return expired.length;
+}
+
 async function runCleanup() {
   try {
     const sessionsRemoved = await cleanupExpiredSessions();
     const tokensRemoved = await cleanupExpiredPasswordResetTokens();
     const securityLogsRemoved = await storage.deleteOldSecurityLogs(SECURITY_LOG_RETENTION_DAYS);
     await purgeOldAnalyticsEvents();
+    await purgeLostSearchConsoleHistory();
 
     // Purge expired rate-limit windows (rows are worthless after reset_at)
     await db

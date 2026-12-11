@@ -70,6 +70,18 @@ function same(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
+function compare(
+  ctx: Ctx,
+  a: unknown,
+  b: unknown,
+  fn: (x: number | string, y: number | string) => boolean,
+): boolean {
+  const x = valueOf(ctx, a);
+  const y = valueOf(ctx, b);
+  if (x == null || y == null) return false;
+  return fn(x as number | string, y as number | string);
+}
+
 export const fakeOperators = {
   eq: (a: unknown, b: unknown) => pred((c) => same(valueOf(c, a), valueOf(c, b))),
   ne: (a: unknown, b: unknown) => pred((c) => !same(valueOf(c, a), valueOf(c, b))),
@@ -78,9 +90,44 @@ export const fakeOperators = {
   inArray: (a: unknown, list: unknown[]) => pred((c) => list.some((v) => same(valueOf(c, a), v))),
   notInArray: (a: unknown, list: unknown[]) =>
     pred((c) => !list.some((v) => same(valueOf(c, a), v))),
+  // SQL comparison: a null on either side is never true.
+  lt: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x < y)),
+  lte: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x <= y)),
+  gt: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x > y)),
+  gte: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x >= y)),
   and: (...ps: unknown[]) => pred((c) => ps.every((p) => p === undefined || test(p, c))),
   or: (...ps: unknown[]) => pred((c) => ps.some((p) => p !== undefined && test(p, c))),
 };
+
+/** The text of an sql`` fragment, so `excluded.<column>` can be recognised. */
+function sqlText(chunk: unknown): string {
+  if (typeof chunk === 'string') return chunk;
+  const c = chunk as { queryChunks?: unknown[]; value?: unknown };
+  if (Array.isArray(c?.queryChunks)) return c.queryChunks.map(sqlText).join('');
+  if (Array.isArray(c?.value)) return c.value.join('');
+  if (typeof c?.value === 'string') return c.value;
+  return '';
+}
+
+/**
+ * Resolve the `set` of onConflictDoUpdate for one inserted row. A value of
+ * sql`excluded.<column>` takes that column from the row being inserted.
+ */
+function resolveSet(table: Table, set: Row, values: Row): Row {
+  const out: Row = {};
+  for (const [k, v] of Object.entries(set)) {
+    const m = v && typeof v === 'object' ? /^excluded\.(\w+)$/.exec(sqlText(v)) : null;
+    if (!m) {
+      out[k] = v;
+      continue;
+    }
+    const t = table as Record<string, unknown>;
+    const key = Object.keys(t).find((n) => isColumn(t[n]) && (t[n] as Column).name === m[1]);
+    if (!key) throw new Error(`fakeDrizzle: unknown excluded column ${m[1]}`);
+    out[k] = values[key];
+  }
+  return out;
+}
 
 interface Cascade {
   child: Table;
@@ -201,9 +248,10 @@ export class FakeDb {
               : undefined;
             if (existing && conflict) {
               if (conflict.set) {
-                const next = { ...existing, ...conflict.set };
+                const set = resolveSet(table, conflict.set, values);
+                const next = { ...existing, ...set };
                 this.checkUnique(table, next, existing);
-                Object.assign(existing, conflict.set);
+                Object.assign(existing, set);
                 written.push(existing);
               }
               continue;
