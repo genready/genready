@@ -87,7 +87,7 @@ export function summaryRange(now: Date = new Date()): { start: string; end: stri
 }
 
 /** Error class and Google status only. A message could echo request data. */
-function errorLabel(err: unknown): string {
+export function errorLabel(err: unknown): string {
   return err instanceof GoogleApiError ? `GoogleApiError ${err.status}` : (err as Error)?.name;
 }
 
@@ -103,7 +103,7 @@ function pageKey(url: string): string {
   return normalized.replace(/^https?:\/\/(www\.)?/i, '');
 }
 
-interface Target {
+export interface Target {
   propertyId: string;
   siteUrl: string;
   filtered: boolean;
@@ -112,7 +112,10 @@ interface Target {
   hostname: string;
 }
 
-async function loadTarget(userId: string, domainId: string): Promise<Target | 'no_property'> {
+export async function loadTarget(
+  userId: string,
+  domainId: string,
+): Promise<Target | 'no_property'> {
   const [domain] = await db
     .select({ id: domains.id, hostname: domains.hostname })
     .from(domains)

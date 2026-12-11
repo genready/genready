@@ -6,6 +6,8 @@
  *   GET    /api/search-console/connections        the user's connections
  *   DELETE /api/search-console/connections/:id    disconnect one
  *   GET    /api/domains/:id/search-console/summary    the 28-day view of one domain
+ *   GET    /api/domains/:id/search-console/daily      daily series and fix markers (paid)
+ *   GET    /api/domains/:id/search-console/fixes/:findingId   before/after of one fix (paid)
  *
  * Every route answers 404 when Search Console is not configured (self-host),
  * checked before auth so the feature does not show to anyone. The OAuth
@@ -39,11 +41,24 @@ import {
   saveConnection,
 } from '../services/searchConsole/connections';
 import { DomainNotFoundError, getSummary, summaryRange } from '../services/searchConsole/liveData';
+import {
+  FindingNotFoundError,
+  assertDomainOwned,
+  getDailySeries,
+  getFixImpact,
+  getFixMarkers,
+  seriesRange,
+  type FixImpact,
+} from '../services/searchConsole/history';
+import { hasFeature } from '@shared/plans';
+import { resolveEffectivePlan } from '../services/usageService';
 
 const router = Router();
 
 const BASE = '/api/search-console';
 const SUMMARY_PATH = '/api/domains/:id/search-console/summary';
+const DAILY_PATH = '/api/domains/:id/search-console/daily';
+const FIX_PATH = '/api/domains/:id/search-console/fixes/:findingId';
 const DOMAINS_PAGE = '/dashboard/domains';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -240,6 +255,90 @@ router.get(
       if (err instanceof DomainNotFoundError) return notFound();
       console.warn(`[search-console] summary route failed: ${errorLabel(err)}`);
       return res.json({ success: true, data: { status: 'error', range: summaryRange() } });
+    }
+  },
+);
+
+const rangeSchema = z.enum(['28d', '3m', '16m']).default('28d');
+
+/** Paid plans only: the stored history is a `searchConsole.history` feature. */
+function hasHistory(req: AuthenticatedRequest): boolean {
+  const user = req.user as { plan?: string | null; role?: string } | undefined;
+  return hasFeature(resolveEffectivePlan(user?.plan, user?.role), 'searchConsole.history');
+}
+
+function planRequired(res: Response): void {
+  return apiError(
+    res,
+    403,
+    'PLAN_REQUIRED',
+    'The Search Console history is part of the paid plans. See https://genready.ai/pricing.',
+  );
+}
+
+/** The daily series and the days fixes were verified. A paid view. */
+router.get(
+  DAILY_PATH,
+  notConfiguredGuard,
+  authenticateToken as never,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const notFound = () => apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
+    if (!z.string().uuid().safeParse(req.params.id).success) return notFound();
+    const range = rangeSchema.safeParse(req.query.range);
+    if (!range.success) {
+      return apiError(
+        res,
+        400,
+        API_ERROR_CODES.VALIDATION_ERROR,
+        'range must be one of 28d, 3m, 16m.',
+      );
+    }
+    try {
+      await assertDomainOwned(req.user!.id, req.params.id);
+      if (!hasHistory(req)) return planRequired(res);
+      const series = await getDailySeries(req.params.id, range.data);
+      const markers = await getFixMarkers(req.params.id, seriesRange(range.data).start);
+      return res.json({ success: true, data: { series, markers } });
+    } catch (err) {
+      if (err instanceof DomainNotFoundError) return notFound();
+      console.error(`[search-console] daily route failed: ${errorLabel(err)}`);
+      return apiError(res, 500, API_ERROR_CODES.INTERNAL_ERROR, 'Could not load the history.');
+    }
+  },
+);
+
+/** Before/after of one fix. A paid view. Google and database failures are `status: 'error'`. */
+router.get(
+  FIX_PATH,
+  notConfiguredGuard,
+  authenticateToken as never,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const ids = z
+      .object({ id: z.string().uuid(), findingId: z.string().uuid() })
+      .safeParse(req.params);
+    if (!ids.success) return apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
+    const { id, findingId } = ids.data;
+    try {
+      await assertDomainOwned(req.user!.id, id);
+      if (!hasHistory(req)) return planRequired(res);
+      const data = await getFixImpact(req.user!.id, id, findingId, new Date());
+      return res.json({ success: true, data });
+    } catch (err) {
+      if (err instanceof DomainNotFoundError) {
+        return apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
+      }
+      if (err instanceof FindingNotFoundError) {
+        return apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such fix.');
+      }
+      console.warn(`[search-console] fix route failed: ${errorLabel(err)}`);
+      const data: FixImpact = {
+        status: 'error',
+        level: 'site',
+        daysAfter: 0,
+        before: { ai: null, web: null },
+        after: { ai: null, web: null },
+      };
+      return res.json({ success: true, data });
     }
   },
 );

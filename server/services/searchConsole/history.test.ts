@@ -1,0 +1,433 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { randomUUID } from 'node:crypto';
+
+/**
+ * Daily series, fix markers and fix before/after. The database is the
+ * in-memory fake. Google and the token lookup are mocked: no test calls them.
+ */
+
+const h = vi.hoisted(() => ({
+  queryAnalytics: vi.fn(),
+  withAccessToken: vi.fn(),
+  caps: { dateWithAi: true, pageWithAi: false, pageFilterWithAi: true },
+}));
+
+vi.mock('drizzle-orm', async () => ({
+  ...(await vi.importActual<object>('drizzle-orm')),
+  ...(await import('../../tests/helpers/fakeDrizzle')).fakeOperators,
+}));
+vi.mock('../../db', async () => ({
+  db: (await import('../../tests/helpers/fakeDrizzle')).fakeDb.db,
+}));
+vi.mock('./googleClient', async () => {
+  const actual = await vi.importActual<typeof import('./googleClient')>('./googleClient');
+  return { ...actual, queryAnalytics: h.queryAnalytics, GSC_CAPABILITIES: h.caps };
+});
+vi.mock('./connections', () => ({ withAccessToken: h.withAccessToken }));
+
+import { fakeDb } from '../../tests/helpers/fakeDrizzle';
+import { domains } from '@shared/schemas/domains';
+import { findings } from '@shared/schemas/findings';
+import {
+  searchConsoleConnections as connections,
+  searchConsoleProperties as properties,
+  searchConsoleDomainLinks as links,
+  searchConsoleDaily as daily,
+} from '@shared/schemas/searchConsole';
+import { GoogleApiError, GrantRevokedError } from './googleClient';
+import { DomainNotFoundError } from './liveData';
+import {
+  FindingNotFoundError,
+  clearFixImpactCache,
+  getDailySeries,
+  getFixImpact,
+  getFixMarkers,
+  seriesRange,
+} from './history';
+
+const NOW = new Date('2026-12-10T12:00:00Z'); // last final day: 2026-12-07
+const USER = randomUUID();
+
+let domainId: string;
+let propertyId: string;
+
+function seedAll(opts: { link?: boolean; connectionStatus?: string } = {}) {
+  const d = fakeDb.seed(domains, { userId: USER, hostname: 'example.com', archivedAt: null });
+  const c = fakeDb.seed(connections, { userId: USER, status: opts.connectionStatus ?? 'active' });
+  const p = fakeDb.seed(properties, {
+    connectionId: c.id,
+    userId: USER,
+    siteUrl: 'sc-domain:example.com',
+    permissionLevel: 'siteOwner',
+  });
+  if (opts.link !== false)
+    fakeDb.seed(links, { domainId: d.id, propertyId: p.id, filtered: false });
+  domainId = d.id as string;
+  propertyId = p.id as string;
+}
+
+function seedDay(date: string, scope: 'overall' | 'generativeAi', clicks: number, impressions = 0) {
+  fakeDb.seed(daily, { domainId, propertyId, date, scope, clicks, impressions });
+}
+
+function seedFinding(over: Record<string, unknown> = {}) {
+  return fakeDb.seed(findings, {
+    userId: USER,
+    ownerKey: `domain:${domainId}`,
+    fingerprint: randomUUID(),
+    ruleId: 'rule-a',
+    status: 'verified',
+    scopeLevel: 'page',
+    primaryUrl: 'https://example.com/a',
+    lastVerifiedAt: new Date('2026-11-20T09:00:00Z'),
+    ...over,
+  });
+}
+
+beforeEach(() => {
+  fakeDb.reset();
+  clearFixImpactCache();
+  h.caps.pageFilterWithAi = true;
+  h.queryAnalytics.mockReset().mockResolvedValue([]);
+  h.withAccessToken.mockReset().mockImplementation(async (_id: string, fn: any) => fn('token'));
+});
+
+describe('seriesRange', () => {
+  it('ends 3 days before today and spans 28, 90 and 486 days', () => {
+    expect(seriesRange('28d', NOW)).toEqual({ start: '2026-11-10', end: '2026-12-07' });
+    expect(seriesRange('3m', NOW)).toEqual({ start: '2026-09-09', end: '2026-12-07' });
+    expect(seriesRange('16m', NOW)).toEqual({ start: '2025-08-09', end: '2026-12-07' });
+  });
+});
+
+describe('getDailySeries', () => {
+  it('fills missing days with 0 inside the stored range only', async () => {
+    seedAll();
+    seedDay('2026-12-01', 'generativeAi', 2, 20);
+    seedDay('2026-12-01', 'overall', 5);
+    seedDay('2026-12-04', 'overall', 7);
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(series.map((r) => r.date)).toEqual([
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+    ]);
+    expect(series[0]).toEqual({ date: '2026-12-01', aiClicks: 2, aiImpressions: 20, webClicks: 5 });
+    expect(series[1]).toEqual({ date: '2026-12-02', aiClicks: 0, aiImpressions: 0, webClicks: 0 });
+    expect(series[3].webClicks).toBe(7);
+  });
+
+  it('is empty when nothing is stored', async () => {
+    seedAll();
+    expect(await getDailySeries(domainId, '16m', NOW)).toEqual([]);
+  });
+
+  it('starts at the range start when older rows exist, ends at the range end', async () => {
+    seedAll();
+    seedDay('2026-01-01', 'overall', 1);
+    seedDay('2026-12-09', 'overall', 3); // after the last final day
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(series).toHaveLength(28);
+    expect(series[0].date).toBe('2026-11-10');
+    expect(series[27].date).toBe('2026-12-07');
+  });
+
+  it('ignores the rows of other domains', async () => {
+    seedAll();
+    seedDay('2026-12-01', 'overall', 5);
+    fakeDb.seed(daily, {
+      domainId: randomUUID(),
+      propertyId,
+      date: '2026-11-15',
+      scope: 'overall',
+      clicks: 99,
+      impressions: 0,
+    });
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(series.map((r) => r.date)).toEqual(['2026-12-01']);
+  });
+});
+
+describe('getFixMarkers', () => {
+  it('groups two fixes on one UTC day and keeps the days ascending', async () => {
+    seedAll();
+    const a = seedFinding({ ruleId: 'r1', lastVerifiedAt: new Date('2026-11-20T23:30:00Z') });
+    const b = seedFinding({
+      ruleId: 'r2',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-20T01:00:00Z'),
+    });
+    const c = seedFinding({ ruleId: 'r3', lastVerifiedAt: new Date('2026-11-15T10:00:00Z') });
+    const markers = await getFixMarkers(domainId, '2026-11-10');
+    expect(markers.map((m) => m.date)).toEqual(['2026-11-15', '2026-11-20']);
+    expect(markers[0].fixes).toEqual([
+      { findingId: c.id, ruleId: 'r3', primaryUrl: 'https://example.com/a' },
+    ]);
+    expect(markers[1].fixes.map((f) => f.findingId).sort()).toEqual([a.id, b.id].sort());
+    expect(markers[1].fixes.find((f) => f.findingId === b.id)?.primaryUrl).toBeNull();
+  });
+
+  it('skips unverified findings, other domains and days before from; keeps regressed ones', async () => {
+    seedAll();
+    seedFinding({ lastVerifiedAt: null, status: 'open' });
+    seedFinding({ ownerKey: `domain:${randomUUID()}` });
+    seedFinding({ lastVerifiedAt: new Date('2026-11-01T00:00:00Z') });
+    const regressed = seedFinding({ status: 'regressed' });
+    const markers = await getFixMarkers(domainId, '2026-11-10');
+    expect(markers).toHaveLength(1);
+    expect(markers[0].fixes[0].findingId).toBe(regressed.id);
+  });
+});
+
+describe('getFixImpact, site level', () => {
+  function seedSiteWindows() {
+    // Fix verified 2026-11-10: before 2026-10-13..2026-11-09, after 2026-11-10..2026-12-07.
+    seedDay('2026-10-13', 'overall', 10, 100);
+    seedDay('2026-11-09', 'overall', 5, 50);
+    seedDay('2026-11-10', 'overall', 20, 200);
+    seedDay('2026-12-07', 'overall', 1, 10);
+    seedDay('2026-12-08', 'overall', 500, 500); // outside the after window
+    seedDay('2026-10-12', 'overall', 500, 500); // outside the before window
+    seedDay('2026-10-20', 'generativeAi', 2, 20);
+    seedDay('2026-11-12', 'generativeAi', 4, 40);
+  }
+
+  it('sums stored rows for both windows and makes no Google call', async () => {
+    seedAll();
+    seedSiteWindows();
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-10T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out).toEqual({
+      status: 'ok',
+      level: 'site',
+      daysAfter: 28,
+      before: { web: { clicks: 15, impressions: 150 }, ai: { clicks: 2, impressions: 20 } },
+      after: { web: { clicks: 21, impressions: 210 }, ai: { clicks: 4, impressions: 40 } },
+    });
+    expect(h.queryAnalytics).not.toHaveBeenCalled();
+    expect(h.withAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('counts the days so far: a fix verified 10 days ago has 8 final days', async () => {
+    seedAll();
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-11-30T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(out.daysAfter).toBe(8);
+  });
+
+  it('has no after numbers when no final day has passed since the fix', async () => {
+    seedAll();
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-12-09T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(out.daysAfter).toBe(0);
+    expect(out.after).toEqual({ ai: null, web: null });
+    expect(out.before.web).toEqual({ clicks: 0, impressions: 0 });
+  });
+
+  it('drops the before AI numbers when the window starts before 2026-05-18', async () => {
+    seedAll();
+    seedDay('2026-05-10', 'overall', 3, 30);
+    seedDay('2026-06-02', 'generativeAi', 6, 60);
+    seedDay('2026-06-02', 'overall', 9, 90);
+    const f = seedFinding({
+      scopeLevel: 'site',
+      primaryUrl: null,
+      lastVerifiedAt: new Date('2026-06-01T08:00:00Z'),
+    });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(out.reason).toBe('before_ai_data');
+    expect(out.before.ai).toBeNull();
+    expect(out.before.web).toEqual({ clicks: 3, impressions: 30 });
+    expect(out.after.ai).toEqual({ clicks: 6, impressions: 60 });
+    expect(out.after.web).toEqual({ clicks: 9, impressions: 90 });
+  });
+
+  it('is not_available when the domain has no linked property', async () => {
+    seedAll({ link: false });
+    const f = seedFinding({ scopeLevel: 'site', primaryUrl: null });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('not_available');
+    expect(out.reason).toBeUndefined();
+    expect(out.level).toBe('site');
+    expect(out.before).toEqual({ ai: null, web: null });
+  });
+
+  it('throws FindingNotFoundError for a finding of another domain or user', async () => {
+    seedAll();
+    const other = seedFinding({ ownerKey: `domain:${randomUUID()}` });
+    const foreign = seedFinding({ userId: randomUUID() });
+    await expect(getFixImpact(USER, domainId, other.id as string, NOW)).rejects.toBeInstanceOf(
+      FindingNotFoundError,
+    );
+    await expect(getFixImpact(USER, domainId, foreign.id as string, NOW)).rejects.toBeInstanceOf(
+      FindingNotFoundError,
+    );
+    await expect(getFixImpact(USER, domainId, randomUUID(), NOW)).rejects.toBeInstanceOf(
+      FindingNotFoundError,
+    );
+  });
+
+  it('throws DomainNotFoundError for a domain that is not the caller', async () => {
+    seedAll();
+    const f = seedFinding();
+    await expect(getFixImpact(randomUUID(), domainId, f.id as string, NOW)).rejects.toBeInstanceOf(
+      DomainNotFoundError,
+    );
+  });
+});
+
+describe('getFixImpact, page level', () => {
+  /** Answers by scope and window: web 10/100 before, 30/300 after, AI 1/10 and 3/30. */
+  function answer() {
+    h.queryAnalytics.mockImplementation(async (_t: string, _s: string, q: any) => {
+      const after = q.startDate >= '2026-11-20';
+      if (q.scope === 'generativeAi') {
+        return [
+          after
+            ? { keys: [], clicks: 3, impressions: 30 }
+            : { keys: [], clicks: 1, impressions: 10 },
+        ];
+      }
+      return [
+        after
+          ? { keys: [], clicks: 30, impressions: 300 }
+          : { keys: [], clicks: 10, impressions: 100 },
+      ];
+    });
+  }
+
+  it('queries the page for both scopes and both windows, with one token', async () => {
+    seedAll();
+    answer();
+    const f = seedFinding(); // verified 2026-11-20
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out).toEqual({
+      status: 'ok',
+      level: 'page',
+      daysAfter: 18,
+      before: { ai: { clicks: 1, impressions: 10 }, web: { clicks: 10, impressions: 100 } },
+      after: { ai: { clicks: 3, impressions: 30 }, web: { clicks: 30, impressions: 300 } },
+    });
+    expect(h.queryAnalytics).toHaveBeenCalledTimes(4);
+    expect(h.withAccessToken).toHaveBeenCalledTimes(1);
+    const calls = h.queryAnalytics.mock.calls.map((c) => c[2]);
+    for (const q of calls) {
+      expect(q.pageEquals).toBe('https://example.com/a');
+      expect(q.dimensions).toBeUndefined();
+    }
+    expect(calls.map((q) => [q.scope, q.startDate, q.endDate].join('|')).sort()).toEqual(
+      [
+        'generativeAi|2026-10-23|2026-11-19',
+        'generativeAi|2026-11-20|2026-12-07',
+        'overall|2026-10-23|2026-11-19',
+        'overall|2026-11-20|2026-12-07',
+      ].sort(),
+    );
+  });
+
+  it('serves a second call from the cache', async () => {
+    seedAll();
+    answer();
+    const f = seedFinding();
+    await getFixImpact(USER, domainId, f.id as string, NOW);
+    h.queryAnalytics.mockClear();
+    h.withAccessToken.mockClear();
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(h.queryAnalytics).not.toHaveBeenCalled();
+    expect(h.withAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('leaves the AI numbers out when Google cannot filter AI answers by page', async () => {
+    seedAll();
+    answer();
+    h.caps.pageFilterWithAi = false;
+    const f = seedFinding();
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(out.before.ai).toBeNull();
+    expect(out.after.ai).toBeNull();
+    expect(out.before.web).toEqual({ clicks: 10, impressions: 100 });
+    expect(h.queryAnalytics.mock.calls.every((c) => c[2].scope === 'overall')).toBe(true);
+  });
+
+  it('keeps web numbers and drops the before AI numbers for an old fix', async () => {
+    seedAll();
+    answer();
+    const f = seedFinding({ lastVerifiedAt: new Date('2026-06-01T00:00:00Z') });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('ok');
+    expect(out.reason).toBe('before_ai_data');
+    expect(out.before.ai).toBeNull();
+    expect(out.after.ai).not.toBeNull();
+    expect(out.before.web).not.toBeNull();
+  });
+
+  it('is not_available outside_window for a page fix older than 16 months, with no Google call', async () => {
+    seedAll();
+    const f = seedFinding({ lastVerifiedAt: new Date('2025-07-01T00:00:00Z') });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out).toMatchObject({
+      status: 'not_available',
+      reason: 'outside_window',
+      level: 'page',
+      before: { ai: null, web: null },
+      after: { ai: null, web: null },
+    });
+    expect(h.withAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('answers status error when Google fails, and does not cache it', async () => {
+    seedAll();
+    h.queryAnalytics.mockRejectedValue(new GoogleApiError(500, 'boom'));
+    const f = seedFinding();
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out).toMatchObject({ status: 'error', level: 'page', before: { ai: null, web: null } });
+    answer();
+    const again = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(again.status).toBe('ok');
+  });
+
+  it('answers status error when the grant is revoked', async () => {
+    seedAll();
+    h.withAccessToken.mockRejectedValue(new GrantRevokedError());
+    const f = seedFinding();
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('error');
+  });
+
+  it('answers status error for a revoked connection without calling Google', async () => {
+    seedAll({ connectionStatus: 'revoked' });
+    const f = seedFinding();
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.status).toBe('error');
+    expect(h.withAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('has no after numbers and no after queries when the fix is too recent', async () => {
+    seedAll();
+    answer();
+    const f = seedFinding({ lastVerifiedAt: new Date('2026-12-09T08:00:00Z') });
+    const out = await getFixImpact(USER, domainId, f.id as string, NOW);
+    expect(out.daysAfter).toBe(0);
+    expect(out.after).toEqual({ ai: null, web: null });
+    expect(out.before.web).not.toBeNull();
+    expect(h.queryAnalytics.mock.calls.every((c) => c[2].endDate <= '2026-12-08')).toBe(true);
+  });
+});

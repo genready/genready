@@ -1,0 +1,403 @@
+/**
+ * Stored Search Console history of one domain, for paid plans: the daily
+ * series, the days GenReady fixes were verified, and the numbers 28 days
+ * before and after one fix.
+ *
+ * The series and the site-level before/after read the stored daily rows and
+ * make no Google call. A page-level before/after asks Google live (one page
+ * filter, both scopes, both windows) and caches each answer for 12 hours.
+ * getFixImpact does not throw for anything Google or the database can do
+ * once the finding is found. The two not-found errors are for the route.
+ */
+import { and, eq, gte, isNotNull, lte } from 'drizzle-orm';
+import { db } from '../../db';
+import { findings } from '@shared/schemas/findings';
+import { searchConsoleDaily } from '@shared/schemas/searchConsole';
+import { ownerKeyForDomain } from '../findings/store';
+import { ttlCache } from './cache';
+import { withAccessToken } from './connections';
+import { GSC_CAPABILITIES, GrantRevokedError, queryAnalytics } from './googleClient';
+import { DomainNotFoundError, errorLabel, loadTarget, type Target } from './liveData';
+
+export { DomainNotFoundError };
+
+export type SeriesRange = '28d' | '3m' | '16m';
+
+export interface SeriesRow {
+  date: string;
+  aiClicks: number;
+  aiImpressions: number;
+  webClicks: number;
+}
+
+export interface FixMarker {
+  date: string;
+  fixes: { findingId: string; ruleId: string; primaryUrl: string | null }[];
+}
+
+export interface Totals {
+  clicks: number;
+  impressions: number;
+}
+
+export interface FixImpact {
+  status: 'ok' | 'not_available' | 'error';
+  reason?: 'before_ai_data' | 'outside_window';
+  level: 'page' | 'site';
+  /** Final days in the after window: at most 28, 0 when no final day has passed. */
+  daysAfter: number;
+  before: { ai: Totals | null; web: Totals | null };
+  after: { ai: Totals | null; web: Totals | null };
+}
+
+export class FindingNotFoundError extends Error {
+  constructor() {
+    super('Finding not found');
+    this.name = 'FindingNotFoundError';
+  }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const FINAL_DATA_LAG_DAYS = 3;
+const WINDOW_DAYS = 28;
+const RANGE_DAYS: Record<SeriesRange, number> = { '28d': 28, '3m': 90, '16m': 486 };
+/** The first day Google reports AI answers (the sync job uses the same day). */
+const AI_DATA_START = '2026-05-18';
+const HISTORY_MONTHS = 16;
+const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const CACHE_MAX_ENTRIES = 1000;
+
+const pageTotals = ttlCache<Totals>(CACHE_MAX_ENTRIES, CACHE_TTL_MS);
+
+export function clearFixImpactCache(): void {
+  pageTotals.clear();
+}
+
+const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+const dayMs = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
+const utcMidnight = (d: Date): number =>
+  Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+
+/** The range ends 3 days before today (UTC): the last day Google has final data for. */
+export function seriesRange(
+  range: SeriesRange,
+  now: Date = new Date(),
+): { start: string; end: string } {
+  const end = utcMidnight(now) - FINAL_DATA_LAG_DAYS * DAY_MS;
+  return { start: isoDay(end - (RANGE_DAYS[range] - 1) * DAY_MS), end: isoDay(end) };
+}
+
+/** Throws DomainNotFoundError unless the domain is the user's and not archived. */
+export async function assertDomainOwned(userId: string, domainId: string): Promise<void> {
+  await loadTarget(userId, domainId);
+}
+
+/**
+ * One row per day inside the stored span only: from the earliest stored day
+ * (or the range start, if later) to the latest stored day (or the range end,
+ * if earlier). A day in that span with no row is 0. Days outside it are left
+ * out, so the chart never draws a zero for data that was never stored.
+ */
+export async function getDailySeries(
+  domainId: string,
+  range: SeriesRange,
+  now: Date = new Date(),
+): Promise<SeriesRow[]> {
+  const bounds = seriesRange(range, now);
+  const rows = await db
+    .select({
+      date: searchConsoleDaily.date,
+      scope: searchConsoleDaily.scope,
+      clicks: searchConsoleDaily.clicks,
+      impressions: searchConsoleDaily.impressions,
+    })
+    .from(searchConsoleDaily)
+    .where(eq(searchConsoleDaily.domainId, domainId));
+  if (rows.length === 0) return [];
+
+  let earliest = rows[0].date;
+  let latest = rows[0].date;
+  const byDay = new Map<string, SeriesRow>();
+  for (const row of rows) {
+    if (row.date < earliest) earliest = row.date;
+    if (row.date > latest) latest = row.date;
+    if (row.date < bounds.start || row.date > bounds.end) continue;
+    const entry = byDay.get(row.date) ?? {
+      date: row.date,
+      aiClicks: 0,
+      aiImpressions: 0,
+      webClicks: 0,
+    };
+    if (row.scope === 'generativeAi') {
+      entry.aiClicks += row.clicks;
+      entry.aiImpressions += row.impressions;
+    } else if (row.scope === 'overall') {
+      entry.webClicks += row.clicks;
+    }
+    byDay.set(row.date, entry);
+  }
+
+  const from = earliest > bounds.start ? earliest : bounds.start;
+  const to = latest < bounds.end ? latest : bounds.end;
+  const series: SeriesRow[] = [];
+  for (let ms = dayMs(from); ms <= dayMs(to); ms += DAY_MS) {
+    const date = isoDay(ms);
+    series.push(byDay.get(date) ?? { date, aiClicks: 0, aiImpressions: 0, webClicks: 0 });
+  }
+  return series;
+}
+
+/**
+ * The days a fix of this domain was verified, ascending. A finding counts
+ * whatever its status is now: a regressed fix still marks its verification day.
+ */
+export async function getFixMarkers(domainId: string, from: string): Promise<FixMarker[]> {
+  const rows = await db
+    .select({
+      id: findings.id,
+      ruleId: findings.ruleId,
+      primaryUrl: findings.primaryUrl,
+      lastVerifiedAt: findings.lastVerifiedAt,
+    })
+    .from(findings)
+    .where(
+      and(
+        eq(findings.ownerKey, ownerKeyForDomain(domainId)),
+        isNotNull(findings.lastVerifiedAt),
+        gte(findings.lastVerifiedAt, new Date(`${from}T00:00:00Z`)),
+      ),
+    );
+
+  const byDay = new Map<string, FixMarker['fixes']>();
+  for (const row of rows) {
+    if (!row.lastVerifiedAt) continue;
+    const date = new Date(row.lastVerifiedAt).toISOString().slice(0, 10);
+    const list = byDay.get(date) ?? [];
+    list.push({ findingId: row.id, ruleId: row.ruleId, primaryUrl: row.primaryUrl ?? null });
+    byDay.set(date, list);
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([date, fixes]) => ({
+      date,
+      fixes: fixes.sort(
+        (a, b) => a.ruleId.localeCompare(b.ruleId) || a.findingId.localeCompare(b.findingId),
+      ),
+    }));
+}
+
+interface Window {
+  start: string;
+  end: string;
+}
+
+const addTotals = (a: Totals, clicks: number, impressions: number): Totals => ({
+  clicks: a.clicks + clicks,
+  impressions: a.impressions + impressions,
+});
+
+const NO_NUMBERS = { ai: null, web: null } as const;
+
+function result(
+  base: Pick<FixImpact, 'status' | 'level' | 'daysAfter'> & { reason?: FixImpact['reason'] },
+  numbers?: Pick<FixImpact, 'before' | 'after'>,
+): FixImpact {
+  return {
+    ...base,
+    before: numbers?.before ?? { ...NO_NUMBERS },
+    after: numbers?.after ?? { ...NO_NUMBERS },
+  };
+}
+
+/** Site level: sums of the stored daily rows. No Google call. */
+async function siteTotals(
+  domainId: string,
+  before: Window,
+  after: Window | null,
+  wantBeforeAi: boolean,
+  wantAfterAi: boolean,
+): Promise<Pick<FixImpact, 'before' | 'after'>> {
+  const last = after ? after.end : before.end;
+  const rows = await db
+    .select({
+      date: searchConsoleDaily.date,
+      scope: searchConsoleDaily.scope,
+      clicks: searchConsoleDaily.clicks,
+      impressions: searchConsoleDaily.impressions,
+    })
+    .from(searchConsoleDaily)
+    .where(
+      and(
+        eq(searchConsoleDaily.domainId, domainId),
+        gte(searchConsoleDaily.date, before.start),
+        lte(searchConsoleDaily.date, last),
+      ),
+    );
+
+  const zero = (): Totals => ({ clicks: 0, impressions: 0 });
+  const sums = {
+    before: { ai: zero(), web: zero() },
+    after: { ai: zero(), web: zero() },
+  };
+  for (const row of rows) {
+    const side =
+      row.date >= before.start && row.date <= before.end
+        ? sums.before
+        : after && row.date >= after.start && row.date <= after.end
+          ? sums.after
+          : null;
+    if (!side) continue;
+    const key = row.scope === 'generativeAi' ? 'ai' : row.scope === 'overall' ? 'web' : null;
+    if (key) side[key] = addTotals(side[key], row.clicks, row.impressions);
+  }
+  return {
+    before: { ai: wantBeforeAi ? sums.before.ai : null, web: sums.before.web },
+    after: after
+      ? { ai: wantAfterAi ? sums.after.ai : null, web: sums.after.web }
+      : { ...NO_NUMBERS },
+  };
+}
+
+/** Page level: live queries with a page filter, cached per window and scope. */
+async function pageNumbers(
+  target: Target,
+  pageUrl: string,
+  before: Window,
+  after: Window | null,
+  wantBeforeAi: boolean,
+  wantAfterAi: boolean,
+): Promise<Pick<FixImpact, 'before' | 'after'>> {
+  // Google cannot filter the AI scope by page unless the probe says so.
+  const aiByPage = GSC_CAPABILITIES.pageFilterWithAi;
+  const jobs: { side: 'before' | 'after'; key: 'ai' | 'web'; win: Window; cacheKey: string }[] = [];
+  const add = (side: 'before' | 'after', key: 'ai' | 'web', win: Window) =>
+    jobs.push({
+      side,
+      key,
+      win,
+      cacheKey: [
+        target.propertyId,
+        pageUrl,
+        win.start,
+        win.end,
+        key === 'ai' ? 'generativeAi' : 'overall',
+      ].join('|'),
+    });
+  add('before', 'web', before);
+  if (wantBeforeAi && aiByPage) add('before', 'ai', before);
+  if (after) {
+    add('after', 'web', after);
+    if (wantAfterAi && aiByPage) add('after', 'ai', after);
+  }
+
+  const values = new Map<string, Totals>();
+  const missing = jobs.filter((job) => {
+    const hit = pageTotals.get(job.cacheKey);
+    if (hit) values.set(job.cacheKey, hit);
+    return !hit;
+  });
+  if (missing.length > 0) {
+    await withAccessToken(target.connectionId, async (token) => {
+      for (const job of missing) {
+        const rows = await queryAnalytics(token, target.siteUrl, {
+          startDate: job.win.start,
+          endDate: job.win.end,
+          scope: job.key === 'ai' ? 'generativeAi' : 'overall',
+          pageEquals: pageUrl,
+        });
+        const total = rows.reduce((t, r) => addTotals(t, r.clicks, r.impressions), {
+          clicks: 0,
+          impressions: 0,
+        });
+        pageTotals.set(job.cacheKey, total);
+        values.set(job.cacheKey, total);
+      }
+    });
+  }
+
+  const out = { before: { ai: null, web: null }, after: { ai: null, web: null } } as {
+    before: FixImpact['before'];
+    after: FixImpact['after'];
+  };
+  for (const job of jobs) out[job.side][job.key] = values.get(job.cacheKey) ?? null;
+  return out;
+}
+
+/**
+ * The 28 days before and up to 28 days after the day a fix was verified (UTC).
+ * Throws DomainNotFoundError (not the user's domain) and FindingNotFoundError
+ * (not a finding of this domain). Nothing else escapes: a Google, revoked or
+ * database failure is `status: 'error'`.
+ */
+export async function getFixImpact(
+  userId: string,
+  domainId: string,
+  findingId: string,
+  today: Date = new Date(),
+): Promise<FixImpact> {
+  const target = await loadTarget(userId, domainId);
+  const [finding] = await db
+    .select({
+      scopeLevel: findings.scopeLevel,
+      primaryUrl: findings.primaryUrl,
+      lastVerifiedAt: findings.lastVerifiedAt,
+    })
+    .from(findings)
+    .where(
+      and(
+        eq(findings.id, findingId),
+        eq(findings.userId, userId),
+        eq(findings.ownerKey, ownerKeyForDomain(domainId)),
+      ),
+    )
+    .limit(1);
+  if (!finding) throw new FindingNotFoundError();
+
+  const pageUrl = finding.scopeLevel === 'page' && finding.primaryUrl ? finding.primaryUrl : null;
+  const level: FixImpact['level'] = pageUrl ? 'page' : 'site';
+  if (!finding.lastVerifiedAt) return result({ status: 'not_available', level, daysAfter: 0 });
+
+  const todayMs = utcMidnight(today);
+  const lastFinal = todayMs - FINAL_DATA_LAG_DAYS * DAY_MS;
+  const v = utcMidnight(new Date(finding.lastVerifiedAt));
+  const before: Window = { start: isoDay(v - WINDOW_DAYS * DAY_MS), end: isoDay(v - DAY_MS) };
+  const afterEndMs = Math.min(v + (WINDOW_DAYS - 1) * DAY_MS, lastFinal);
+  const daysAfter = afterEndMs >= v ? Math.round((afterEndMs - v) / DAY_MS) + 1 : 0;
+  const after: Window | null = daysAfter > 0 ? { start: isoDay(v), end: isoDay(afterEndMs) } : null;
+
+  const beforeAiMissing = before.start < AI_DATA_START;
+  const wantAfterAi = after !== null && after.start >= AI_DATA_START;
+  const reason = beforeAiMissing ? ({ reason: 'before_ai_data' } as const) : {};
+  const base = { level, daysAfter } as const;
+
+  const cutoff = new Date(todayMs);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - HISTORY_MONTHS);
+  if (pageUrl && dayMs(before.start) < cutoff.getTime()) {
+    return result({ status: 'not_available', reason: 'outside_window', ...base });
+  }
+
+  const link = target === 'no_property' ? null : target;
+  if (!link) return result({ status: 'not_available', ...base });
+
+  try {
+    if (pageUrl) {
+      if (link.connectionStatus === 'revoked') return result({ status: 'error', ...base });
+      const numbers = await pageNumbers(
+        link,
+        pageUrl,
+        before,
+        after,
+        !beforeAiMissing,
+        wantAfterAi,
+      );
+      return result({ status: 'ok', ...reason, ...base }, numbers);
+    }
+    const numbers = await siteTotals(domainId, before, after, !beforeAiMissing, wantAfterAi);
+    return result({ status: 'ok', ...reason, ...base }, numbers);
+  } catch (err) {
+    if (!(err instanceof GrantRevokedError)) {
+      console.warn(`[search-console] fix impact failed: ${errorLabel(err)}`);
+    }
+    return result({ status: 'error', ...base });
+  }
+}
