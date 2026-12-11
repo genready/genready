@@ -71,6 +71,32 @@ describe('AiTrendChart', () => {
     );
   });
 
+  it('does not count days without AI data as 0 in the summary', async () => {
+    const series = days(4).map((r, i) =>
+      i < 2 ? { ...r, aiClicks: null, aiImpressions: null } : r,
+    );
+    stubFetch({ [`${DAILY}?range=28d`]: ok({ status: 'ok', series, markers: [] }) });
+    await render(<AiTrendChart domainId={DOMAIN} />);
+    const label = document.querySelector('[role="img"]')?.getAttribute('aria-label');
+    expect(label).toBe(
+      'Last 28 days: 80 Google AI impressions, 4 AI clicks, 40 web clicks. No AI data for 2 days.',
+    );
+  });
+
+  it('draws a gap, not a line to 0, on days without AI data', async () => {
+    const series = days(5).map((r, i) =>
+      i === 2 ? { ...r, aiClicks: null, aiImpressions: null } : r,
+    );
+    stubFetch({ [`${DAILY}?range=28d`]: ok({ status: 'ok', series, markers: [] }) });
+    await render(<AiTrendChart domainId={DOMAIN} />);
+    const paths = [...document.querySelectorAll('.recharts-line-curve')].map(
+      (p) => p.getAttribute('d') ?? '',
+    );
+    const moves = (d: string) => (d.match(/M/g) ?? []).length;
+    // AI clicks, web clicks, AI impressions: the two AI lines break in two.
+    expect(paths.map(moves)).toEqual([2, 1, 2]);
+  });
+
   it('exposes the pressed range and loads the range that is chosen', async () => {
     const fetchMock = stubFetch({
       [`${DAILY}?range=28d`]: ok(withMarkers),

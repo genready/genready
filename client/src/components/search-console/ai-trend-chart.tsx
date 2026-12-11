@@ -40,20 +40,23 @@ const MARKER_COLOR = '#f59e0b';
 const TICK = { fontSize: 12, fill: '#94a3b8' };
 
 function summaryLabel(span: string, series: SeriesRow[], markers: FixMarker[]): string {
-  const sum = (k: keyof Omit<SeriesRow, 'date'>) => series.reduce((s, r) => s + r[k], 0);
+  // A null AI day is unknown: it is left out of the sums, not counted as 0.
+  const sum = (k: keyof Omit<SeriesRow, 'date'>) => series.reduce((s, r) => s + (r[k] ?? 0), 0);
+  const noAi = series.filter((r) => r.aiImpressions === null).length;
+  const gap = noAi ? ` No AI data for ${plural(noAi, 'day', 'days')}.` : '';
   const fixes = markers.length
     ? ` Fixes verified on ${plural(markers.length, 'day', 'days')}.`
     : '';
   return (
     `${span}: ${formatCount(sum('aiImpressions'))} Google AI impressions, ` +
-    `${formatCount(sum('aiClicks'))} AI clicks, ${formatCount(sum('webClicks'))} web clicks.${fixes}`
+    `${formatCount(sum('aiClicks'))} AI clicks, ${formatCount(sum('webClicks'))} web clicks.${gap}${fixes}`
   );
 }
 
 interface TipProps {
   active?: boolean;
   label?: string;
-  payload?: { dataKey: string; value: number; color: string; name: string }[];
+  payload?: { dataKey: string; value: number | null; color: string; name: string }[];
   markers: Map<string, FixMarker>;
 }
 
@@ -68,7 +71,7 @@ function ChartTip({ active, label, payload, markers }: TipProps) {
           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
           <span className="text-slate-600">{p.name}</span>
           <span className="ml-auto pl-3 font-semibold tabular-nums text-slate-900">
-            {formatCount(p.value)}
+            {p.value === null || p.value === undefined ? 'No data' : formatCount(p.value)}
           </span>
         </div>
       ))}
@@ -208,6 +211,8 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
                 stroke={l.color}
                 strokeWidth={l.key === 'aiClicks' ? 2.5 : 2}
                 dot={false}
+                // A null AI day is a gap in the line, never a drop to 0.
+                connectNulls={false}
                 activeDot={{ r: 4 }}
                 isAnimationActive={false}
               />

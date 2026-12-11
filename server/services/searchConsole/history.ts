@@ -54,6 +54,12 @@ export function clearFixImpactCache(): void {
   pageTotals.clear();
 }
 
+const ZERO: Totals = Object.freeze({ clicks: 0, impressions: 0 });
+const addTotals = (a: Totals, clicks: number, impressions: number): Totals => ({
+  clicks: a.clicks + clicks,
+  impressions: a.impressions + impressions,
+});
+
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const dayMs = (iso: string): number => Date.parse(`${iso}T00:00:00Z`);
 const utcMidnight = (d: Date): number =>
@@ -76,8 +82,11 @@ export async function assertDomainOwned(userId: string, domainId: string): Promi
 /**
  * One row per day inside the stored span only: from the earliest stored day
  * (or the range start, if later) to the latest stored day (or the range end,
- * if earlier). A day in that span with no row is 0. Days outside it are left
- * out, so the chart never draws a zero for data that was never stored.
+ * if earlier). Days outside it are left out, so the chart never draws a zero
+ * for data that was never stored. Inside the span a day with no web row is
+ * 0. The AI numbers have their own span: from the first stored AI day (never
+ * before 2026-05-18, when Google starts AI data) to the last one. A day
+ * outside it is null (unknown, drawn as a gap), a day inside it with no row is 0.
  */
 export async function getDailySeries(
   domainId: string,
@@ -98,24 +107,23 @@ export async function getDailySeries(
 
   let earliest = rows[0].date;
   let latest = rows[0].date;
-  const byDay = new Map<string, SeriesRow>();
+  let aiFirst: string | null = null;
+  let aiLast: string | null = null;
+  const web = new Map<string, number>();
+  const ai = new Map<string, Totals>();
   for (const row of rows) {
     if (row.date < earliest) earliest = row.date;
     if (row.date > latest) latest = row.date;
-    if (row.date < bounds.start || row.date > bounds.end) continue;
-    const entry = byDay.get(row.date) ?? {
-      date: row.date,
-      aiClicks: 0,
-      aiImpressions: 0,
-      webClicks: 0,
-    };
-    if (row.scope === 'generativeAi') {
-      entry.aiClicks += row.clicks;
-      entry.aiImpressions += row.impressions;
-    } else if (row.scope === 'overall') {
-      entry.webClicks += row.clicks;
+    if (row.scope === 'generativeAi' && row.date >= AI_DATA_START) {
+      if (!aiFirst || row.date < aiFirst) aiFirst = row.date;
+      if (!aiLast || row.date > aiLast) aiLast = row.date;
     }
-    byDay.set(row.date, entry);
+    if (row.date < bounds.start || row.date > bounds.end) continue;
+    if (row.scope === 'generativeAi') {
+      ai.set(row.date, addTotals(ai.get(row.date) ?? ZERO, row.clicks, row.impressions));
+    } else if (row.scope === 'overall') {
+      web.set(row.date, (web.get(row.date) ?? 0) + row.clicks);
+    }
   }
 
   const from = earliest > bounds.start ? earliest : bounds.start;
@@ -123,7 +131,14 @@ export async function getDailySeries(
   const series: SeriesRow[] = [];
   for (let ms = dayMs(from); ms <= dayMs(to); ms += DAY_MS) {
     const date = isoDay(ms);
-    series.push(byDay.get(date) ?? { date, aiClicks: 0, aiImpressions: 0, webClicks: 0 });
+    const inAiSpan = aiFirst !== null && aiLast !== null && date >= aiFirst && date <= aiLast;
+    const aiDay = inAiSpan ? (ai.get(date) ?? ZERO) : null;
+    series.push({
+      date,
+      aiClicks: aiDay ? aiDay.clicks : null,
+      aiImpressions: aiDay ? aiDay.impressions : null,
+      webClicks: web.get(date) ?? 0,
+    });
   }
   return series;
 }
@@ -188,11 +203,6 @@ interface Window {
   start: string;
   end: string;
 }
-
-const addTotals = (a: Totals, clicks: number, impressions: number): Totals => ({
-  clicks: a.clicks + clicks,
-  impressions: a.impressions + impressions,
-});
 
 const NO_NUMBERS = { ai: null, web: null } as const;
 

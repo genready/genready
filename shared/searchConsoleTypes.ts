@@ -37,8 +37,9 @@ export type SeriesRange = '28d' | '3m' | '16m';
 
 export interface SeriesRow {
   date: string;
-  aiClicks: number;
-  aiImpressions: number;
+  /** Null when no AI data is stored for the day (before 2026-05-18, or outside the stored AI days). */
+  aiClicks: number | null;
+  aiImpressions: number | null;
   webClicks: number;
 }
 

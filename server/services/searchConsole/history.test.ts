@@ -116,8 +116,53 @@ describe('getDailySeries', () => {
       '2026-12-04',
     ]);
     expect(series[0]).toEqual({ date: '2026-12-01', aiClicks: 2, aiImpressions: 20, webClicks: 5 });
-    expect(series[1]).toEqual({ date: '2026-12-02', aiClicks: 0, aiImpressions: 0, webClicks: 0 });
+    // After the last stored AI day the AI numbers are unknown, not 0.
+    expect(series[1]).toEqual({
+      date: '2026-12-02',
+      aiClicks: null,
+      aiImpressions: null,
+      webClicks: 0,
+    });
     expect(series[3].webClicks).toBe(7);
+  });
+
+  it('fills a missing day with AI 0 inside the stored AI span', async () => {
+    seedAll();
+    seedDay('2026-12-01', 'generativeAi', 2, 20);
+    seedDay('2026-12-03', 'generativeAi', 1, 10);
+    seedDay('2026-12-01', 'overall', 5);
+    seedDay('2026-12-03', 'overall', 5);
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(series[1]).toMatchObject({ date: '2026-12-02', aiClicks: 0, aiImpressions: 0 });
+  });
+
+  it('gives null AI numbers before the first AI day (2026-05-18)', async () => {
+    seedAll();
+    seedDay('2026-05-16', 'overall', 4);
+    seedDay('2026-05-17', 'overall', 4);
+    seedDay('2026-05-18', 'overall', 4);
+    seedDay('2026-05-18', 'generativeAi', 0, 0);
+    seedDay('2026-05-19', 'overall', 4);
+    seedDay('2026-05-19', 'generativeAi', 3, 30);
+    const series = await getDailySeries(domainId, '16m', NOW);
+    const byDate = new Map(series.map((r) => [r.date, r]));
+    expect(byDate.get('2026-05-16')).toMatchObject({ aiClicks: null, aiImpressions: null });
+    expect(byDate.get('2026-05-17')).toMatchObject({ aiClicks: null, aiImpressions: null });
+    expect(byDate.get('2026-05-18')).toMatchObject({ aiClicks: 0, aiImpressions: 0 });
+    expect(byDate.get('2026-05-19')).toMatchObject({ aiClicks: 3, aiImpressions: 30 });
+  });
+
+  it('gives null AI numbers when no AI row is stored (the AI fetch failed)', async () => {
+    seedAll();
+    seedDay('2026-12-01', 'overall', 5);
+    seedDay('2026-12-02', 'overall', 6);
+    const series = await getDailySeries(domainId, '28d', NOW);
+    expect(series).toHaveLength(2);
+    for (const row of series) {
+      expect(row.aiClicks).toBeNull();
+      expect(row.aiImpressions).toBeNull();
+    }
+    expect(series.map((r) => r.webClicks)).toEqual([5, 6]);
   });
 
   it('is empty when nothing is stored', async () => {
