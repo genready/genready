@@ -8,6 +8,7 @@
  * host. This code picks the single best one instead, because summing double
  * counts when an owner verified more than one variant.
  */
+import { domainToASCII } from 'node:url';
 
 export const PERMISSION_RANK: Readonly<Record<string, number>> = Object.freeze({
   siteOwner: 3,
@@ -55,7 +56,9 @@ function isSameOrSubdomain(host: string, parent: string): boolean {
 
 export function normalizePropertyHost(siteUrl: string): NormalizedProperty | null {
   if (siteUrl.startsWith(DOMAIN_PREFIX)) {
-    const host = cleanHost(siteUrl.slice(DOMAIN_PREFIX.length));
+    // Google may give a Unicode name. GenReady stores the ASCII (punycode)
+    // form, as URL.hostname does. domainToASCII gives '' for an invalid name.
+    const host = domainToASCII(cleanHost(siteUrl.slice(DOMAIN_PREFIX.length)));
     return host ? { host, kind: 'domain' } : null;
   }
   let url: URL;

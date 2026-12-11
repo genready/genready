@@ -34,6 +34,26 @@ describe('normalizePropertyHost', () => {
     });
   });
 
+  it('converts a Unicode domain property to its ASCII (punycode) form', () => {
+    expect(normalizePropertyHost('sc-domain:Bücher.de')).toEqual({
+      host: 'xn--bcher-kva.de',
+      kind: 'domain',
+    });
+  });
+
+  it('rejects a domain property that is not a valid hostname', () => {
+    expect(normalizePropertyHost('sc-domain:exa mple.com')).toBeNull();
+  });
+
+  it('links and proves a Unicode domain property for the punycode hostname GenReady stores', () => {
+    const property = { id: 'p1', siteUrl: 'sc-domain:bücher.de', permissionLevel: 'siteOwner' };
+    const stored = new URL('https://bücher.de/').hostname; // xn--bcher-kva.de
+    expect(chooseLinks([{ id: 'd1', hostname: stored }], [property])).toEqual([
+      { domainId: 'd1', propertyId: 'p1', filtered: false },
+    ]);
+    expect(provesOwnership(stored, property)).toBe(true);
+  });
+
   it('strips www and the scheme from a URL-prefix property', () => {
     expect(normalizePropertyHost('https://www.example.com/')).toEqual({
       host: 'example.com',

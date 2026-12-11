@@ -76,13 +76,20 @@ export async function purgeLostSearchConsoleHistory(now: Date = new Date()): Pro
   return expired.length;
 }
 
-async function runCleanup() {
+/** One hourly run. Exported for tests. */
+export async function runCleanup(): Promise<void> {
   try {
     const sessionsRemoved = await cleanupExpiredSessions();
     const tokensRemoved = await cleanupExpiredPasswordResetTokens();
     const securityLogsRemoved = await storage.deleteOldSecurityLogs(SECURITY_LOG_RETENTION_DAYS);
     await purgeOldAnalyticsEvents();
-    await purgeLostSearchConsoleHistory();
+    // Its own try: a missing Search Console table (or any failure there)
+    // must not stop the rest of the hourly cleanup.
+    try {
+      await purgeLostSearchConsoleHistory();
+    } catch (err) {
+      console.warn('[cleanup] Search Console history purge failed:', (err as Error)?.name);
+    }
 
     // Purge expired rate-limit windows (rows are worthless after reset_at)
     await db

@@ -1,6 +1,8 @@
 -- Google Search Console (phase 2a). A user connects a Google account, GenReady
 -- lists the account's Search Console properties, links each domain to the best
--- property, and (on paid plans) stores daily clicks and impressions for 90 days.
+-- property, and on paid plans stores the daily clicks and impressions. That
+-- history is deleted 90 days after the owner loses the paid feature
+-- (server/cleanup.ts), or at once on disconnect or account deletion.
 --
 -- search_console_connections: one row per (user, Google account). The refresh
 --   token is encrypted with SEARCH_CONSOLE_TOKEN_KEY.
