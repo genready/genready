@@ -37,6 +37,7 @@ describe('reconcileSiteAnalysisFindings', () => {
       statusChanges: [],
       touched: [],
       regressed: [],
+      alertable: [],
       events: [],
     });
   });

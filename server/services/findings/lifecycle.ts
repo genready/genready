@@ -11,6 +11,7 @@
  * content finding on its silence would report work as done that nobody did.
  */
 import type { Finding, FindingCategory, FindingStatus } from '@shared/findings/contract';
+import { isAlertableRegression } from '@shared/findings/alertable';
 import { RULES } from '@shared/findings/rules';
 
 /** The scan that produced the observations. `site` is a whole-site analysis. */
@@ -25,6 +26,8 @@ export interface StoredFindingRow {
   status: FindingStatus;
   ignoredUntil?: Date | null;
   reason?: string | null;
+  /** The rule version when the finding was verified. Null for rows from before it was stored. */
+  verifiedRuleVersion?: number | null;
 }
 
 export type FindingEventType = 'opened' | 'reopened' | 'regressed' | 'resolved_by_scan';
@@ -68,6 +71,8 @@ export interface ReconcileResult {
   touched: string[];
   /** Findings that came back after being confirmed fixed. Webhook-worthy. */
   regressed: Finding[];
+  /** Email-worthy subset of `regressed`: see shared/findings/alertable.ts */
+  alertable: Finding[];
   events: FindingEvent[];
 }
 
@@ -106,6 +111,7 @@ export function reconcileFindings(input: ReconcileInput): ReconcileResult {
     statusChanges: [],
     touched: [],
     regressed: [],
+    alertable: [],
     events: [],
   };
 
@@ -155,6 +161,15 @@ export function reconcileFindings(input: ReconcileInput): ReconcileResult {
         // one transition worth waking somebody up for.
         change(row, 'regressed', 'regressed');
         result.regressed.push(finding);
+        if (
+          isAlertableRegression({
+            ruleId: finding.ruleId,
+            severity: finding.severity,
+            verifiedRuleVersion: row.verifiedRuleVersion,
+          })
+        ) {
+          result.alertable.push(finding);
+        }
         break;
       case 'fixed_pending':
         // Someone said they fixed it and the scan disagrees. It was never

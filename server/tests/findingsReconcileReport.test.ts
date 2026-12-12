@@ -32,7 +32,15 @@ const regressedFinding = {
 };
 
 function emptyResult(overrides: Record<string, unknown> = {}) {
-  return { inserts: [], statusChanges: [], touched: [], regressed: [], events: [], ...overrides };
+  return {
+    inserts: [],
+    statusChanges: [],
+    touched: [],
+    regressed: [],
+    alertable: [],
+    events: [],
+    ...overrides,
+  };
 }
 
 describe('reconcileReportFindings', () => {
