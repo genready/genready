@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   revokeToken: vi.fn(),
   trackEvent: vi.fn(),
   ensureDomainForUser: vi.fn(),
+  loadNewHistory: vi.fn(),
 }));
 
 vi.mock('drizzle-orm', async () => ({
@@ -50,6 +51,7 @@ vi.mock('../services/searchConsole/googleClient', async () => {
   };
 });
 vi.mock('../services/analyticsService', () => ({ trackEvent: h.trackEvent }));
+vi.mock('../jobs/searchConsoleSync', () => ({ loadNewHistory: h.loadNewHistory }));
 vi.mock('../services/domainService', () => ({
   ensureDomainForUser: h.ensureDomainForUser,
   listDomainsForUser: vi.fn(),
@@ -73,7 +75,7 @@ import {
 } from '@shared/schemas/searchConsole';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
 import { GoogleApiError, GrantRevokedError } from '../services/searchConsole/googleClient';
-import { refreshProperties } from '../services/searchConsole/connections';
+import { refreshAfterDomainAdded, refreshProperties } from '../services/searchConsole/connections';
 import searchConsoleRouter, { stateCookieValue } from '../routes/searchConsole';
 import domainsRouter from '../routes/domains';
 
@@ -183,6 +185,7 @@ beforeEach(() => {
   h.revokeToken.mockReset().mockResolvedValue(undefined);
   h.trackEvent.mockReset().mockResolvedValue(undefined);
   h.ensureDomainForUser.mockReset();
+  h.loadNewHistory.mockReset().mockResolvedValue(0);
   warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -483,6 +486,27 @@ describe('GET /api/search-console/callback', () => {
       ([e]) => e.eventType === 'search_console_property_matched',
     );
     expect(matched).toHaveLength(1);
+  });
+
+  it('starts the history load for the user and redirects without waiting for it', async () => {
+    seedDomain();
+    grant();
+    h.listSites.mockResolvedValue([
+      { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+    ]);
+    // A load that never ends must not hold the redirect.
+    h.loadNewHistory.mockReturnValue(new Promise(() => {}));
+    const res = await callback({ code: 'c' });
+    expect(location(res).searchParams.get('gsc')).toBe('connected');
+    expect(h.loadNewHistory).toHaveBeenCalledTimes(1);
+    expect(h.loadNewHistory).toHaveBeenCalledWith(user);
+  });
+
+  it('starts no history load when the user refused the Search Console scope', async () => {
+    grant({ scope: 'openid email' });
+    const res = await callback({ code: 'c' });
+    expect(location(res).searchParams.get('reason')).toBe('scope');
+    expect(h.loadNewHistory).not.toHaveBeenCalled();
   });
 
   it('updates the same Google account on reconnect instead of adding a second one', async () => {
@@ -1130,5 +1154,25 @@ describe('refreshProperties', () => {
     // Same property, so the loaded history stays valid.
     expect(rootLink.historyLoadedAt).toEqual(at);
     expect(fakeDb.rows(links)).toHaveLength(2);
+  });
+});
+
+describe('refreshAfterDomainAdded', () => {
+  it('links the new domain and then loads its history', async () => {
+    seedConnection({ userId: user });
+    seedDomain();
+    h.listSites.mockResolvedValue([
+      { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+    ]);
+    refreshAfterDomainAdded(user);
+    await vi.waitFor(() => expect(h.loadNewHistory).toHaveBeenCalledWith(user));
+    expect(fakeDb.rows(links)).toHaveLength(1);
+  });
+
+  it('loads nothing when the user has no active connection', async () => {
+    seedConnection({ userId: user, status: 'revoked' });
+    refreshAfterDomainAdded(user);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.loadNewHistory).not.toHaveBeenCalled();
   });
 });

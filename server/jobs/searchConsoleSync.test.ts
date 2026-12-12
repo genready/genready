@@ -53,6 +53,7 @@ import {
   runDailySearchConsoleSync,
   tickSearchConsoleSync,
   resetSearchConsoleSyncState,
+  loadNewHistory,
   SYNC_PAUSES,
 } from './searchConsoleSync';
 
@@ -499,6 +500,85 @@ describe('runDailySearchConsoleSync', () => {
     h.refreshProperties.mockRejectedValue(new Error('down'));
     h.queryAnalytics.mockRejectedValue(new Error('down'));
     await expect(runDailySearchConsoleSync(NOW)).resolves.toEqual({ synced: 0, failed: 1 });
+  });
+});
+
+describe('loadNewHistory (right after a connect)', () => {
+  it('loads the 16-month history of each new link of the user, and only of that user', async () => {
+    const a = seed({ hostname: 'a.example.com' });
+    const a2 = seed({ hostname: 'a2.example.com', userId: a.user.id as string });
+    const other = seed({ hostname: 'other.example.com' });
+    h.queryAnalytics.mockResolvedValue([{ keys: ['2026-12-05'], clicks: 1, impressions: 2 }]);
+
+    await expect(loadNewHistory(a.user.id as string, NOW)).resolves.toBe(2);
+
+    expect(linkRow(a.linkId).historyLoadedAt).toEqual(NOW);
+    expect(linkRow(a2.linkId).historyLoadedAt).toEqual(NOW);
+    expect(linkRow(other.linkId).historyLoadedAt).toBeNull();
+    expect(byScope('overall')[0].startDate).toBe('2025-08-10');
+    expect(h.refreshProperties).not.toHaveBeenCalled();
+  });
+
+  it('skips a link that already has its history', async () => {
+    const s = seed({
+      historyLoadedAt: new Date('2026-12-01T00:00:00Z'),
+      lastSyncedAt: new Date('2026-12-09T04:00:00Z'),
+    });
+    await expect(loadNewHistory(s.user.id as string, NOW)).resolves.toBe(0);
+    expect(h.queryAnalytics).not.toHaveBeenCalled();
+  });
+
+  it('skips a free owner, an archived domain and a revoked connection', async () => {
+    const free = seed({ plan: 'free' });
+    const archived = seed({ archived: true });
+    const revoked = seed({ connectionStatus: 'revoked' });
+    for (const s of [free, archived, revoked]) {
+      await expect(loadNewHistory(s.user.id as string, NOW)).resolves.toBe(0);
+    }
+    expect(h.queryAnalytics).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when Search Console is switched off', async () => {
+    const s = seed();
+    h.configured = false;
+    await expect(loadNewHistory(s.user.id as string, NOW)).resolves.toBe(0);
+    expect(h.queryAnalytics).not.toHaveBeenCalled();
+  });
+
+  it('starts no second load for a user while one is still going', async () => {
+    const s = seed();
+    let release!: () => void;
+    h.queryAnalytics.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve([]))),
+    );
+    const firstLoad = loadNewHistory(s.user.id as string, NOW);
+    await vi.waitFor(() => expect(h.queryAnalytics).toHaveBeenCalledTimes(1));
+    await expect(loadNewHistory(s.user.id as string, NOW)).resolves.toBe(0);
+    release();
+    await expect(firstLoad).resolves.toBe(1);
+  });
+
+  it('loads a link added during a running load in one more pass', async () => {
+    const s = seed({ hostname: 'a.example.com' });
+    let release!: () => void;
+    h.queryAnalytics.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve([]))),
+    );
+    const firstLoad = loadNewHistory(s.user.id as string, NOW);
+    await vi.waitFor(() => expect(h.queryAnalytics).toHaveBeenCalledTimes(1));
+    const late = seed({ hostname: 'late.example.com', userId: s.user.id as string });
+    await expect(loadNewHistory(s.user.id as string, NOW)).resolves.toBe(0);
+    release();
+    await expect(firstLoad).resolves.toBe(2);
+    expect(linkRow(late.linkId).historyLoadedAt).toEqual(NOW);
+  });
+
+  it('writes a Google error on the link and never throws', async () => {
+    const s = seed();
+    h.queryAnalytics.mockRejectedValue(new GoogleApiError(429, 'Quota'));
+    await expect(loadNewHistory(s.user.id as string, NOW)).resolves.toBe(0);
+    expect(linkRow(s.linkId).lastError).toBe('GoogleApiError 429');
+    expect(linkRow(s.linkId).historyLoadedAt).toBeNull();
   });
 });
 

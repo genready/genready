@@ -179,7 +179,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <tr><td>Paid</td><td>The same totals, a daily chart of AI clicks, AI impressions and web clicks, and a before and after view for each fix. The view compares the 28 days before the fix with the days after it.</td></tr>
 </tbody>
 </table>
-<p>On a paid plan, GenReady stores the daily totals of each domain. A daily job reads the last 7 days again. See the <a href="/pricing">pricing page</a> for the plans that include this.</p>
+<p>On a paid plan, GenReady stores the daily totals of each domain. After you connect Google or add a domain, GenReady loads up to 16 months of daily totals in the background. For 1 site, this takes less than 1 minute. For 50 sites, it can take up to 5 minutes. Then reload the domain dashboard to see the chart. A daily job reads the last 7 days again. See the <a href="/pricing">pricing page</a> for the plans that include this.</p>
 <p>The 28-day totals can be up to 12 hours old. Google reports AI data from 18 May 2026. Earlier days show no AI numbers.</p>
 
 <h2>Verify a domain through Search Console</h2>

@@ -57,6 +57,7 @@ import {
 } from '../services/searchConsole/history';
 import { hasFeature } from '@shared/plans';
 import { resolveEffectivePlan } from '../services/usageService';
+import { loadNewHistory } from '../jobs/searchConsoleSync';
 
 const router = Router();
 
@@ -244,6 +245,9 @@ router.get(
       }).catch((err) =>
         console.warn(`[search-console] trackEvent failed: ${(err as Error)?.name}`),
       );
+      // The chart needs the stored history. Load it now in the background,
+      // not at the next 04:00 UTC run. loadNewHistory never throws.
+      void loadNewHistory(userId);
       const params = new URLSearchParams({
         gsc: 'connected',
         linked: String(result.linked),

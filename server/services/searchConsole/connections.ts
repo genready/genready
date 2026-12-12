@@ -467,7 +467,9 @@ export async function refreshProperties(
 
 /**
  * After a domain is added: link it at once when the user has an active
- * connection. Fire and forget. It never delays or fails the caller.
+ * connection, then load the history of the new link, so its chart does not
+ * wait for the next 04:00 UTC run. Fire and forget. It never delays or fails
+ * the caller.
  */
 export function refreshAfterDomainAdded(userId: string): void {
   if (!isSearchConsoleConfigured()) return;
@@ -482,7 +484,11 @@ export function refreshAfterDomainAdded(userId: string): void {
         ),
       )
       .limit(1);
-    if (connection) await refreshProperties(userId);
+    if (!connection) return;
+    await refreshProperties(userId);
+    // A dynamic import: the sync job imports this module.
+    const { loadNewHistory } = await import('../../jobs/searchConsoleSync');
+    await loadNewHistory(userId);
   })().catch((err) =>
     console.warn(`[search-console] refresh after domain add failed: ${errorLabel(err)}`),
   );

@@ -386,6 +386,75 @@ async function refreshAllUsers(): Promise<void> {
 const sameUtcDay = (a: Date, b: Date) => isoDay(a) === isoDay(b);
 
 /**
+ * The owner has the history feature and the Google connection is active.
+ * Owners without the feature are skipped: the hourly cleanup marks and
+ * clears historyLostAt.
+ */
+function canSync(link: LinkContext): boolean {
+  const plan = resolveEffectivePlan(link.plan, link.role ?? undefined);
+  return hasFeature(plan, 'searchConsole.history') && link.connectionStatus === 'active';
+}
+
+/** Users whose load after a connect is still going. One PM2 instance, so memory is enough. */
+const loadingUsers = new Set<string>();
+/** Users who asked again during their load: a domain added meanwhile gets one more pass. */
+const reloadUsers = new Set<string>();
+
+/** One pass over the user's links that have no history yet. Returns the number loaded. */
+async function loadPass(userId: string, now: Date): Promise<number> {
+  const links = await selectContexts().where(
+    and(
+      eq(domains.userId, userId),
+      isNull(domains.archivedAt),
+      isNull(searchConsoleDomainLinks.historyLoadedAt),
+    ),
+  );
+  let loaded = 0;
+  let first = true;
+  for (const link of links) {
+    if (!canSync(link)) continue;
+    if (!first) await sleep(SYNC_PAUSES.betweenLinksMs);
+    first = false;
+    try {
+      if ((await syncLink(link, now)) === 'synced') loaded++;
+    } catch (err) {
+      console.error(`[search-console-sync] Link ${link.linkId} failed: ${errorLabel(err)}`);
+    }
+  }
+  return loaded;
+}
+
+/**
+ * Right after a connect or a domain add: load the 16-month history of the
+ * user's links that have none yet, so the chart does not wait for the next
+ * 04:00 UTC run. The link then counts as synced today, and that run skips it.
+ * A daily run on the same link at the same time is safe: writeDays writes
+ * only the first result. A call during a running load makes that load do one
+ * more pass. Returns the number of links loaded. Never throws.
+ */
+export async function loadNewHistory(userId: string, now: Date = new Date()): Promise<number> {
+  if (!isSearchConsoleConfigured()) return 0;
+  if (loadingUsers.has(userId)) {
+    reloadUsers.add(userId);
+    return 0;
+  }
+  loadingUsers.add(userId);
+  let loaded = 0;
+  try {
+    do {
+      reloadUsers.delete(userId);
+      loaded += await loadPass(userId, now);
+    } while (reloadUsers.has(userId));
+  } catch (err) {
+    console.error(`[search-console-sync] History load after connect failed: ${errorLabel(err)}`);
+  } finally {
+    loadingUsers.delete(userId);
+    reloadUsers.delete(userId);
+  }
+  return loaded;
+}
+
+/**
  * Refresh the links of every user once, then sync each link of an owner with
  * the feature, one at a time. It does not touch `historyLostAt`: the hourly
  * cleanup owns that. Never throws.
@@ -400,10 +469,7 @@ export async function runDailySearchConsoleSync(
     let first = true;
     for (const link of all) {
       try {
-        const plan = resolveEffectivePlan(link.plan, link.role ?? undefined);
-        // Owners without the feature are skipped. The hourly cleanup marks and clears historyLostAt.
-        if (!hasFeature(plan, 'searchConsole.history')) continue;
-        if (link.connectionStatus !== 'active') continue;
+        if (!canSync(link)) continue;
         // A restart after 04:00 starts the job again: do not repeat a link that synced today.
         if (link.lastSyncedAt && sameUtcDay(link.lastSyncedAt, now)) continue;
         if (!first) await sleep(SYNC_PAUSES.betweenLinksMs);
@@ -429,6 +495,8 @@ let running = false;
 export function resetSearchConsoleSyncState(): void {
   lastRunDay = null;
   running = false;
+  loadingUsers.clear();
+  reloadUsers.clear();
 }
 
 /**
