@@ -37,6 +37,17 @@ describe('isAlertableRegression', () => {
     ).toBe(false);
   });
 
+  it('does not alert on loading speed, which varies from scan to scan', () => {
+    expect(RULES['crawl.speed.slow'].determinism).not.toBe('judgment');
+    expect(
+      isAlertableRegression({
+        ruleId: 'crawl.speed.slow',
+        severity: 'high',
+        verifiedRuleVersion: 1,
+      }),
+    ).toBe(false);
+  });
+
   it('counts a null verified version as 1', () => {
     expect(
       isAlertableRegression({ ruleId: BLOCKED, severity: 'high', verifiedRuleVersion: null }),

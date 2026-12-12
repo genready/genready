@@ -239,7 +239,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <h2>What the email contains</h2>
 <p>The email lists only problems with the severity critical or high. A problem with a lower severity never starts an email.</p>
 <p>The email names each problem. It links to the report or to the site dashboard. A scan sends 1 email at most. If a scan finds 7 problems that came back, all 7 are in that 1 email.</p>
-<p>GenReady sends no email when the cause is a change in how GenReady scores. A new version of a rule can find a problem that the old version missed. Your site did not change, so there is no email. GenReady never sends this email for rules that an AI model judges.</p>
+<p>GenReady sends no email when the cause is a change in how GenReady scores. A new version of a rule can find a problem that the old version missed. Your site did not change, so there is no email. GenReady never sends this email for rules that an AI model judges. It also never sends it for loading speed, because the speed of a page changes from one scan to the next.</p>
 
 <h2>Turn the email off</h2>
 <p>Use one of two ways:</p>
