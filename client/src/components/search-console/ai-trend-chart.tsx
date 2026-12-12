@@ -8,6 +8,7 @@
  * a day on the x axis.
  */
 import { useMemo, useState } from 'react';
+import { Check } from 'lucide-react';
 import {
   CartesianGrid,
   Line,
@@ -37,18 +38,35 @@ const RANGES: { value: SeriesRange; label: string; span: string }[] = [
   { value: '16m', label: '16 months', span: 'Last 16 months' },
 ];
 
+// The Search Console colors: clicks blue, impressions purple, CTR teal and
+// position orange. Web clicks take the teal and the fix markers the orange,
+// so that each line has a color of its own. The blue and the teal are the
+// darker Google shades, so the white text on a metric card has a 4.5:1
+// contrast.
+const IMPRESSIONS_COLOR = '#5e35b1';
 const LINES = [
-  { key: 'aiClicks', label: 'AI clicks', color: '#4f46e5', axis: 'left' },
-  { key: 'webClicks', label: 'Web clicks', color: '#94a3b8', axis: 'left' },
-  { key: 'aiImpressions', label: 'AI impressions (right axis)', color: '#a5b4fc', axis: 'right' },
+  { key: 'aiClicks', label: 'AI clicks', color: '#1a73e8', axis: 'left' },
+  { key: 'webClicks', label: 'Web clicks', color: '#00796b', axis: 'left' },
+  { key: 'aiImpressions', label: 'AI impressions', color: IMPRESSIONS_COLOR, axis: 'right' },
 ] as const;
+type LineKey = (typeof LINES)[number]['key'];
+const ALL_LINES: ReadonlySet<LineKey> = new Set(LINES.map((l) => l.key));
 
-const MARKER_COLOR = '#f59e0b';
+const DRAW_ORDER = [...LINES].reverse();
+const LEGEND_INDEX = new Map<string, number>(LINES.map((l, i) => [l.key, i]));
+
+const MARKER_COLOR = '#e8710a';
 const TICK = { fontSize: 12, fill: '#94a3b8' };
+// The right axis has the color of its line, so the scale is easy to match.
+const RIGHT_TICK = { ...TICK, fill: IMPRESSIONS_COLOR };
+
+// A null AI day is unknown: it is left out of the sums, not counted as 0.
+function sumOf(series: SeriesRow[], key: LineKey): number {
+  return series.reduce((s, r) => s + (r[key] ?? 0), 0);
+}
 
 function summaryLabel(span: string, series: SeriesRow[], markers: FixMarker[]): string {
-  // A null AI day is unknown: it is left out of the sums, not counted as 0.
-  const sum = (k: keyof Omit<SeriesRow, 'date'>) => series.reduce((s, r) => s + (r[k] ?? 0), 0);
+  const sum = (k: LineKey) => sumOf(series, k);
   const noAi = series.filter((r) => r.aiImpressions === null).length;
   const gap = noAi ? ` No AI data for ${plural(noAi, 'day', 'days')}.` : '';
   const fixes = markers.length
@@ -73,17 +91,23 @@ function ChartTip({ active, label, payload, markers }: TipProps) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-lg">
       <div className="mb-1 text-xs font-medium text-slate-500">{formatDay(label)}</div>
-      {payload.map((p) => (
-        <div key={p.dataKey} className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
-          <span className="text-slate-600">{p.name}</span>
-          <span className="ml-auto pl-3 font-semibold tabular-nums text-slate-900">
-            {p.value === null || p.value === undefined ? 'No data' : formatCount(p.value)}
-          </span>
-        </div>
-      ))}
+      {[...payload]
+        .sort((a, b) => (LEGEND_INDEX.get(a.dataKey) ?? 0) - (LEGEND_INDEX.get(b.dataKey) ?? 0))
+        .map((p) => (
+          <div key={p.dataKey} className="flex items-center gap-2">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: p.color }}
+              aria-hidden
+            />
+            <span className="text-slate-600">{p.name}</span>
+            <span className="ml-auto pl-3 font-semibold tabular-nums text-slate-900">
+              {p.value === null || p.value === undefined ? 'No data' : formatCount(p.value)}
+            </span>
+          </div>
+        ))}
       {marker && (
-        <div className="mt-1 border-t border-slate-100 pt-1 text-xs font-medium text-amber-700">
+        <div className="mt-1 border-t border-slate-100 pt-1 text-xs font-medium text-orange-700">
           {plural(marker.fixes.length, 'fix', 'fixes')} verified. Click to compare.
         </div>
       )}
@@ -115,30 +139,69 @@ function RangeButtons({
   );
 }
 
-function Legend() {
+/**
+ * One card per line, as in Search Console: the card shows the range total,
+ * and a click shows or hides the line. The last shown line stays on.
+ */
+function MetricCards({
+  series,
+  shown,
+  onToggle,
+}: {
+  series: SeriesRow[];
+  shown: ReadonlySet<LineKey>;
+  onToggle: (key: LineKey) => void;
+}) {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-      {LINES.map((l) => (
-        <li key={l.key} className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded" style={{ backgroundColor: l.color }} aria-hidden />
-          {l.label}
-        </li>
-      ))}
-      <li className="inline-flex items-center gap-1.5">
-        <span
-          className="h-3 border-l-2 border-dashed"
-          style={{ borderColor: MARKER_COLOR }}
-          aria-hidden
-        />
-        Fix verified
-      </li>
-    </ul>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Lines on the chart">
+      {LINES.map((l) => {
+        const on = shown.has(l.key);
+        return (
+          <button
+            key={l.key}
+            type="button"
+            data-testid="gsc-metric"
+            aria-pressed={on}
+            disabled={on && shown.size === 1}
+            onClick={() => onToggle(l.key)}
+            style={on ? { backgroundColor: l.color, borderColor: l.color } : undefined}
+            className={`flex min-w-[8.5rem] flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-default ${
+              on ? 'text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+              <span
+                className={`flex h-3.5 w-3.5 items-center justify-center rounded-sm border ${
+                  on ? 'border-white/80' : 'border-slate-300'
+                }`}
+                aria-hidden
+              >
+                {on && <Check className="h-3 w-3" strokeWidth={3} />}
+              </span>
+              {l.label}
+            </span>
+            {/* The space keeps the label and the number apart for a screen reader. */}{' '}
+            <span className="text-xl font-semibold tabular-nums">
+              {series.length ? formatCount(sumOf(series, l.key)) : '-'}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
 export function AiTrendChart({ domainId }: { domainId: string }) {
   const [range, setRange] = useState<SeriesRange>('28d');
   const [openMarker, setOpenMarker] = useState<FixMarker | null>(null);
+  const [shown, setShown] = useState<ReadonlySet<LineKey>>(ALL_LINES);
+  const toggle = (key: LineKey) =>
+    setShown((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next.size ? next : prev;
+    });
   const { data, error, isLoading, isPlaceholderData } = useSearchConsoleDaily(domainId, range);
   const markers = useMemo(() => data?.markers ?? [], [data]);
   const byDate = useMemo(() => new Map(markers.map((m) => [m.date, m])), [markers]);
@@ -184,6 +247,7 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
             />
             <YAxis
               yAxisId="left"
+              hide={!shown.has('aiClicks') && !shown.has('webClicks')}
               tick={TICK}
               axisLine={false}
               tickLine={false}
@@ -192,7 +256,8 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
             <YAxis
               yAxisId="right"
               orientation="right"
-              tick={TICK}
+              hide={!shown.has('aiImpressions')}
+              tick={RIGHT_TICK}
               axisLine={false}
               tickLine={false}
               allowDecimals={false}
@@ -208,13 +273,16 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
                 strokeDasharray="4 3"
               />
             ))}
-            {LINES.map((l) => (
+            {/* Drawn in reverse, so AI clicks, the main line, is on top. */}
+            {DRAW_ORDER.filter((l) => shown.has(l.key)).map((l) => (
               <Line
                 key={l.key}
                 yAxisId={l.axis}
-                type="monotone"
+                // Straight segments, as in Search Console: a smooth curve shows
+                // values between days that do not exist.
+                type="linear"
                 dataKey={l.key}
-                name={l.label.replace(' (right axis)', '')}
+                name={l.label}
                 stroke={l.color}
                 strokeWidth={l.key === 'aiClicks' ? 2.5 : 2}
                 dot={false}
@@ -233,7 +301,7 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Legend />
+        <MetricCards series={isLoading ? [] : series} shown={shown} onToggle={toggle} />
         <RangeButtons range={range} onChange={setRange} />
       </div>
       {body}
@@ -248,7 +316,14 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
         ))}
       {markers.length > 0 && !isLoading && (
         <div className="mt-3">
-          <h3 className="text-xs font-medium text-slate-500">Fixes verified in this range</h3>
+          <h3 className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+            <span
+              className="h-3 border-l-2 border-dashed"
+              style={{ borderColor: MARKER_COLOR }}
+              aria-hidden
+            />
+            Fixes verified in this range (dashed lines on the chart)
+          </h3>
           <ul className="mt-1.5 flex flex-wrap gap-2">
             {markers.map((m) => (
               <li key={m.date}>
@@ -256,7 +331,7 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
                   type="button"
                   data-testid="gsc-marker"
                   onClick={() => setOpenMarker(m)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:border-amber-300 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-900 transition-colors hover:border-orange-300 hover:bg-orange-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   {formatDay(m.date)}: {plural(m.fixes.length, 'fix', 'fixes')}
                 </button>
