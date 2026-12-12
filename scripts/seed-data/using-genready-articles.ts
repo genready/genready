@@ -215,4 +215,46 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </tbody>
 </table>`,
   },
+  {
+    title: 'Regression Email Alerts',
+    slug: 'regression-email-alerts',
+    helpCategory: 'using-genready',
+    helpOrder: 50,
+    metricKey: 'regression-email-alerts',
+    excerpt:
+      'GenReady emails you when a serious problem that you fixed comes back. See which scans send the email, what it contains and how to turn it off.',
+    content: `
+<h2>What a regression is</h2>
+<p>A regression is a problem that was gone and came back. For example, you unblock GPTBot. A later plugin update blocks it again.</p>
+<p>The fix is lost, and nothing shows an error. The regression email tells you when the next scan finds it.</p>
+
+<h2>Which scans send the email</h2>
+<p>Two kinds of scan send the email:</p>
+<ul>
+<li>A <a href="/help/scheduled-scans">scheduled scan</a> of one page.</li>
+<li>A full check of a site, such as the weekly check.</li>
+</ul>
+<p>A single-page scan that you start by hand sends no email. A re-scan of a few pages sends none either. You already see the result on the screen.</p>
+
+<h2>What the email contains</h2>
+<p>The email lists only problems with the severity critical or high. A problem with a lower severity never starts an email.</p>
+<p>The email names each problem. It links to the report or to the site dashboard. A scan sends 1 email at most. If a scan finds 7 problems that came back, all 7 are in that 1 email.</p>
+<p>GenReady sends no email when the cause is a change in how GenReady scores. A new version of a rule can find a problem that the old version missed. Your site did not change, so there is no email. The same holds for rules that an AI model judges.</p>
+
+<h2>Turn the email off</h2>
+<p>Use one of two ways:</p>
+<ul>
+<li>Click <strong>Unsubscribe</strong> at the bottom of the email. One click turns the alerts off. You do not need to sign in.</li>
+<li>Open <a href="/profile/account">Account settings</a>. Turn off <strong>Email me when a fix stops working</strong>.</li>
+</ul>
+<p>To turn the alerts on again, use the same switch in Account settings.</p>
+
+<h2>Which plans have it</h2>
+<p>Regression email alerts are part of the Pro, Studio and Agency plans. A Free account does not get the email. See the <a href="/pricing">pricing page</a> for the plans.</p>
+
+<div class="tip">
+<h3>💡 Quick win</h3>
+<p>Schedule a daily scan of your homepage. A daily scan finds a regression within 1 day.</p>
+</div>`,
+  },
 ];
