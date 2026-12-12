@@ -1,6 +1,6 @@
 import { useParams, useLocation, Link } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { getAnalysisReport, analyzeUrl, fetchReportStatus } from '@/lib/api';
 import { reportStatusPollInterval } from '@/lib/report-prefetch';
 import { withScheme } from '@/components/url-input-form';
@@ -32,6 +32,9 @@ import { useReportScores } from '@/hooks/use-report-scores';
 import { LockedSection } from '@/components/locked-section';
 import type { ReportSectionId } from '@shared/reportSections';
 import { hasFeature, PLANS } from '@shared/plans';
+import { generateFixChecklist } from '@shared/fixChecklist';
+import { urgencyTriggers } from '@shared/urgencyTriggers';
+import { UrgencyPanel } from '@/components/urgency-panel';
 import { getScanCounterState } from '@/lib/scan-counter-text';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
@@ -290,6 +293,28 @@ export default function Report() {
   const currentStatus = (report as any)?.status || statusData?.status;
   const showBelowScores = useAfterFirstPaint((report as any)?.status === 'complete');
 
+  // Only an anonymous reader of a report that has no paid owner sees the
+  // urgency panel. Skip the checklist run for everyone else: it is not free.
+  const ownerPaid = ((report as any)?.meta as { ownerPaid?: boolean } | undefined)?.ownerPaid;
+  const showUrgency = !isAuthenticated && ownerPaid === false && report?.status === 'complete';
+  const urgency = useMemo(() => {
+    if (!showUrgency || !report) return [];
+    const det = report.deterministicData as any;
+    const crawlability = det?.crawlability_analysis ?? null;
+    return urgencyTriggers({
+      crawlability,
+      jsMissingPercent: det?.jsVisibilityGap?.missingPercent,
+      checklist: generateFixChecklist(report, scores.contentScore, crawlability),
+    });
+  }, [showUrgency, report, scores.contentScore]);
+  const urgencyKeys = urgency.map((t) => t.key).join(',');
+
+  useEffect(() => {
+    if (jobId && urgencyKeys) {
+      trackEvent('urgency_panel_shown', { reportId: jobId, triggers: urgencyKeys });
+    }
+  }, [jobId, urgencyKeys]);
+
   // Same placeholder the server already painted from the report shell
   // (server/static.ts), so mounting before the data arrives changes nothing.
   if (!currentStatus || (isTerminal && !report)) {
@@ -340,7 +365,8 @@ export default function Report() {
 
   const helpReportData = report ? buildHelpReportData(report) : undefined;
 
-  const reportMeta = (report as any)?.meta as { locked?: ReportSectionId[] } | undefined;
+  const reportMeta = (report as any)?.meta as
+    { locked?: ReportSectionId[]; ownerPaid?: boolean } | undefined;
   const locked = new Set<ReportSectionId>(reportMeta?.locked ?? []);
 
   return (
@@ -625,6 +651,16 @@ export default function Report() {
                     so the top of the report paints without waiting for it. */}
                 {showBelowScores && (
                   <>
+                    {showUrgency && jobId && (
+                      <UrgencyPanel
+                        triggers={urgency}
+                        reportPath={`/report/${jobId}`}
+                        onSignUpClick={() =>
+                          trackEvent('urgency_panel_clicked', { reportId: jobId })
+                        }
+                      />
+                    )}
+
                     {renderAIPromptResults('after-scores')}
 
                     {renderAIPromptResults('after-ai-view')}
