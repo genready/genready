@@ -209,6 +209,7 @@ describe('processScheduledScans', () => {
     });
     expect(mockRunAnalysisJobAndWait).toHaveBeenCalledWith('report-uuid-1', {
       skipScreenshot: true,
+      regressionEmail: true,
     });
   });
 

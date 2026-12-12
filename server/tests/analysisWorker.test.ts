@@ -276,6 +276,7 @@ vi.mock('../services/findings/reconcileReport', () => ({
 
 import {
   startAnalysisWorker,
+  runAnalysisJobAndWait,
   cleanupStaleReports,
   hasActiveJobs,
   waitForJobCompletion,
@@ -555,6 +556,40 @@ describe('analysisWorker', () => {
   });
 
   describe('final score calculation and report completion', () => {
+    it('a hand-started scan never asks for the regression email', async () => {
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123', {
+        regressionEmail: false,
+      });
+    });
+
+    it('runAnalysisJobAndWait passes the email option and waits for the reconcile', async () => {
+      let finishReconcile!: () => void;
+      (reconcileReportFindings as any).mockImplementationOnce(
+        () => new Promise<null>((resolve) => (finishReconcile = () => resolve(null))),
+      );
+
+      let done = false;
+      const run = runAnalysisJobAndWait('test-job-123', {
+        skipScreenshot: true,
+        regressionEmail: true,
+      }).then(() => {
+        done = true;
+      });
+      await vi.waitFor(() => expect(reconcileReportFindings).toHaveBeenCalled());
+      for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+
+      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123', {
+        regressionEmail: true,
+      });
+      expect(done).toBe(false);
+
+      finishReconcile();
+      await run;
+      expect(done).toBe(true);
+    });
+
     it('should calculate and store final scores on completion', async () => {
       await startAnalysisWorker('test-job-123');
       await waitForJob();
@@ -990,7 +1025,9 @@ describe('analysisWorker', () => {
         expect.objectContaining({ apiKeyId: 'key-1', overall: 72 }),
       );
       expect(reconcileReportFindings).toHaveBeenCalledTimes(1);
-      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123');
+      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123', {
+        regressionEmail: false,
+      });
       // Only after the cached scores are stored: reconciliation reads them.
       const writeOrder = mStorage.updateAnalysisReport.mock.invocationCallOrder.at(-1)!;
       expect((reconcileReportFindings as any).mock.invocationCallOrder[0]).toBeGreaterThan(
@@ -1027,7 +1064,9 @@ describe('analysisWorker', () => {
       expect(fallbackWrite).toBeTruthy();
       expect(fallbackWrite[1].finalScores).toMatchObject(routeMetadata);
       expect(notifyReportCompleted).toHaveBeenCalledTimes(1);
-      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123');
+      expect(reconcileReportFindings).toHaveBeenCalledWith('test-job-123', {
+        regressionEmail: false,
+      });
     });
 
     it('should persist fromCache and finalScores.snapshot on cache hit (fresh crawlability path)', async () => {

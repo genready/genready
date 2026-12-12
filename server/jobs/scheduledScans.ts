@@ -124,7 +124,7 @@ async function processSingleScan(row: {
     const report = await storage.createAnalysisReport({ userId: row.user_id, url: row.url });
     const reportId = report.id;
 
-    await runAnalysisJobAndWait(reportId, { skipScreenshot: true });
+    await runAnalysisJobAndWait(reportId, { skipScreenshot: true, regressionEmail: true });
 
     // next_run_at was already advanced in the claim transaction;
     // just record the actual run time and the report.
