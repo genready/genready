@@ -36,6 +36,26 @@ describe('urgencyTriggers', () => {
     expect(result).toEqual([]);
   });
 
+  it('keeps only search bots from an old report that mixed in training bots', () => {
+    const result = urgencyTriggers({
+      ...none,
+      crawlability: {
+        robotsAnalysis: { blockedGenerativeAgents: ['GPTBot', 'CCBot', 'PerplexityBot'] },
+      },
+    });
+    expect(result).toEqual([
+      { key: 'robots', blocked: ['PerplexityBot'], total: AI_SEARCH_BOTS.length },
+    ]);
+  });
+
+  it('ignores an old report whose list holds only training bots', () => {
+    const result = urgencyTriggers({
+      ...none,
+      crawlability: { robotsAnalysis: { blockedGenerativeAgents: ['GPTBot', 'CCBot'] } },
+    });
+    expect(result).toEqual([]);
+  });
+
   it('flags a firewall refusal', () => {
     const result = urgencyTriggers({ ...none, crawlability: { botRefusal: { status: 403 } } });
     expect(result).toEqual([{ key: 'firewall' }]);

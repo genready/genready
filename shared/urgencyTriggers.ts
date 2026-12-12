@@ -13,6 +13,8 @@ const COVERED_METRICS = new Set(['AI Access Rules', 'Firewall', 'JavaScript Rend
 
 const JS_GAP_THRESHOLD = 30;
 
+const SEARCH_BOT_NAMES: ReadonlySet<string> = new Set(AI_SEARCH_BOTS);
+
 export interface UrgencyInput {
   crawlability: {
     robotsAnalysis?: { blockedGenerativeAgents?: string[] };
@@ -31,7 +33,11 @@ export function urgencyTriggers(input: UrgencyInput): UrgencyTrigger[] {
   const triggers: UrgencyTrigger[] = [];
   const crawl = input.crawlability;
 
-  const blocked = crawl?.robotsAnalysis?.blockedGenerativeAgents ?? [];
+  // Old reports put training bots in this list too, which would read as
+  // "8 of 6 search bots". Keep the search bots only.
+  const blocked = (crawl?.robotsAnalysis?.blockedGenerativeAgents ?? []).filter((name) =>
+    SEARCH_BOT_NAMES.has(name),
+  );
   if (blocked.length > 0) {
     triggers.push({ key: 'robots', blocked, total: AI_SEARCH_BOTS.length });
   }
