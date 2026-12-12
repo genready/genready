@@ -11,6 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+import { hasFeature } from '@shared/plans';
 import { Camera, Mail, User, Shield, Key, Loader2, LucideIcon } from 'lucide-react';
 import { SiGoogle as GoogleIcon } from 'react-icons/si';
 import { DeleteAccountSection } from '@/components/delete-account-section';
@@ -91,6 +92,64 @@ function MarketingConsentSwitch({ consent }: { consent: boolean }) {
             disabled={mutation.isPending}
             onCheckedChange={(next) => mutation.mutate(next)}
             data-testid="switch-marketing-consent"
+          />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Regression alert email choice. Same pattern as the marketing switch: the
+ * switch shows the value being saved while the save runs, and falls back to the
+ * saved value if the save fails.
+ */
+function RegressionEmailsSwitch({ enabled }: { enabled: boolean }) {
+  const id = useId();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const mutation = useMutation({
+    mutationFn: async (next: boolean) => {
+      const response = await apiRequest('/api/profile/regression-emails', 'PUT', {
+        enabled: next,
+      });
+      return (await response.json()) as { enabled: boolean };
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['/api/auth/user'] }),
+    onError: () => {
+      toast({
+        title: 'Could not save your choice',
+        description: 'Your setting did not change. Try again.',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const checked = mutation.isPending ? !!mutation.variables : enabled;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Regression alerts</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <Label htmlFor={id} className="cursor-pointer text-slate-700">
+              Email me when a fix stops working
+            </Label>
+            <p className="text-sm text-slate-500">
+              GenReady emails you when a serious problem that was gone comes back on a scheduled
+              scan or a weekly site check.
+            </p>
+          </div>
+          <Switch
+            id={id}
+            checked={checked}
+            disabled={mutation.isPending}
+            onCheckedChange={(next) => mutation.mutate(next)}
+            data-testid="switch-regression-emails"
           />
         </div>
       </CardContent>
@@ -207,6 +266,9 @@ export default function ProfileAccount() {
         </CardContent>
       </Card>
       {user && <MarketingConsentSwitch consent={!!user.marketingConsent} />}
+      {user && hasFeature(user.plan, 'monitoring.alerts') && (
+        <RegressionEmailsSwitch enabled={user.regressionEmails !== false} />
+      )}
       {user && user.role !== 'admin' && (
         <DeleteAccountSection email={user.email} hasPassword={!!user.hasPassword} />
       )}
