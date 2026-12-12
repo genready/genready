@@ -179,10 +179,37 @@ describe('ConnectionsPanel', () => {
     await render(<ConnectionsPanel />);
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({
-        title:
-          'Could not connect Google Search Console. Allow access to Search Console data and try again.',
+        title: 'Google did not give access to Search Console data.',
+        description: 'Tick the box on the Google screen and try again.',
       }),
     );
     expect(window.location.search).toBe('');
+  });
+
+  it('offers Try again after a scope refusal, and the action sends the browser to Google', async () => {
+    window.history.replaceState(null, '', '/dashboard/domains?gsc=error&reason=scope');
+    stubFetch({ '/api/search-console/connections': ok([]) });
+    await render(<ConnectionsPanel />);
+    const arg = toast.mock.calls.at(-1)?.[0] as { action?: { props: Record<string, unknown> } };
+    expect(arg.action?.props.altText).toBe('Try again');
+    expect(arg).not.toHaveProperty('retry');
+    expect(arg).toHaveProperty('duration', 20_000);
+    startGoogleConnect.mockClear();
+    (arg.action?.props.onClick as () => void)();
+    expect(startGoogleConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds no Try again to the general connect error', async () => {
+    window.history.replaceState(null, '', '/dashboard/domains?gsc=error&reason=denied');
+    stubFetch({ '/api/search-console/connections': ok([]) });
+    await render(<ConnectionsPanel />);
+    const arg = toast.mock.calls.at(-1)?.[0] as { action?: unknown };
+    expect(arg.action).toBeUndefined();
+  });
+
+  it('tells the user to tick the Google checkbox before connecting', async () => {
+    stubFetch({ '/api/search-console/connections': ok([]) });
+    await render(<ConnectionsPanel />);
+    expect(pageText()).toContain('On the Google screen, tick the box for Search Console data.');
   });
 });

@@ -16,8 +16,11 @@ export const COPY = {
   loadError: 'Could not load Google data. Try again later.',
   noData: 'No data yet.',
   connectFailed: 'Could not connect Google Search Console.',
-  connectScope:
-    'Could not connect Google Search Console. Allow access to Search Console data and try again.',
+  connectScope: 'Google did not give access to Search Console data.',
+  connectScopeHelp: 'Tick the box on the Google screen and try again.',
+  /** Google shows a checkbox for the Search Console scope, because we also ask for openid + email. */
+  consentHint: 'On the Google screen, tick the box for Search Console data.',
+  tryAgain: 'Try again',
   notAvailable: 'Numbers are not available for this fix.',
 } as const;
 
@@ -40,7 +43,10 @@ const CALLBACK_PARAMS = ['gsc', 'linked', 'verified', 'reason'] as const;
 
 export interface CallbackToast {
   title: string;
+  description?: string;
   variant?: 'destructive';
+  /** Offer a "Try again" action that starts the connect again. */
+  retry?: true;
 }
 
 /** The toast for the `?gsc=` the OAuth callback adds to the domains page. */
@@ -52,8 +58,15 @@ export function callbackToast(params: URLSearchParams): CallbackToast | null {
     return { title: `Connected. ${plural(linked, 'site', 'sites')} linked, ${verified} verified.` };
   }
   if (gsc === 'error') {
-    const title = params.get('reason') === 'scope' ? COPY.connectScope : COPY.connectFailed;
-    return { title, variant: 'destructive' };
+    if (params.get('reason') === 'scope') {
+      return {
+        title: COPY.connectScope,
+        description: COPY.connectScopeHelp,
+        variant: 'destructive',
+        retry: true,
+      };
+    }
+    return { title: COPY.connectFailed, variant: 'destructive' };
   }
   return null;
 }

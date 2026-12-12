@@ -107,6 +107,7 @@ describe('GoogleSearchSection states', () => {
   it('offers Connect when the account has no connection', async () => {
     const fetchMock = await show({ '/api/search-console/connections': ok([]) });
     expect(buttonByName('Connect Google Search Console')).toBeDefined();
+    expect(pageText()).toContain('On the Google screen, tick the box for Search Console data.');
     expect(requestedPaths(fetchMock)).not.toContain(SUMMARY);
   });
 
@@ -118,6 +119,7 @@ describe('GoogleSearchSection states', () => {
   it('offers Reconnect when Google access ended', async () => {
     await show(routes({ status: 'revoked', property: 'sc-domain:example.com', range }));
     expect(buttonByName('Reconnect Google Search Console')).toBeDefined();
+    expect(pageText()).toContain('On the Google screen, tick the box for Search Console data.');
   });
 
   it('offers Reconnect, not No property, when only a revoked connection matches', async () => {

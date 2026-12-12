@@ -25,9 +25,10 @@ describe('callbackToast', () => {
   it('asks for the Search Console scope after a scope refusal', () => {
     const t = callbackToast(new URLSearchParams('gsc=error&reason=scope'));
     expect(t).toEqual({
-      title:
-        'Could not connect Google Search Console. Allow access to Search Console data and try again.',
+      title: 'Google did not give access to Search Console data.',
+      description: 'Tick the box on the Google screen and try again.',
       variant: 'destructive',
+      retry: true,
     });
   });
 
