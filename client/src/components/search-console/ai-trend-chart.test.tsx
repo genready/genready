@@ -102,11 +102,50 @@ describe('AiTrendChart', () => {
     await render(<AiTrendChart domainId={DOMAIN} />);
     const curves = [...document.querySelectorAll('.recharts-line-curve')];
     // AI impressions purple, web clicks teal, AI clicks blue (drawn last, on top), as in Search Console.
-    expect(curves.map((p) => p.getAttribute('stroke'))).toEqual(['#5e35b1', '#00897b', '#4285f4']);
+    expect(curves.map((p) => p.getAttribute('stroke'))).toEqual(['#5e35b1', '#00796b', '#1a73e8']);
     // Straight segments between days: a smooth curve would show values that do not exist.
     for (const p of curves) expect(p.getAttribute('d')).not.toMatch(/C/);
     const marker = document.querySelector('.recharts-reference-line line');
     expect(marker?.getAttribute('stroke')).toBe('#e8710a');
+  });
+
+  it('shows one pressed metric card per line, with the range total', async () => {
+    stubFetch({ [`${DAILY}?range=28d`]: ok(withMarkers) });
+    await render(<AiTrendChart domainId={DOMAIN} />);
+    const cards = [...document.querySelectorAll('[data-testid="gsc-metric"]')];
+    expect(cards.map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'AI clicks 56',
+      'Web clicks 280',
+      'AI impressions 1,120',
+    ]);
+    for (const c of cards) expect(c.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('hides a line and its axis when its card is clicked, and shows it again', async () => {
+    stubFetch({ [`${DAILY}?range=28d`]: ok(withMarkers) });
+    await render(<AiTrendChart domainId={DOMAIN} />);
+    const strokes = () =>
+      [...document.querySelectorAll('.recharts-line-curve')].map((p) => p.getAttribute('stroke'));
+    // Only the right axis has purple tick labels.
+    const rightAxis = () => document.querySelector('.recharts-yAxis text[fill="#5e35b1"]');
+
+    await click(buttonByName(/^AI impressions/));
+    expect(buttonByName(/^AI impressions/)?.getAttribute('aria-pressed')).toBe('false');
+    expect(strokes()).toEqual(['#00796b', '#1a73e8']);
+    expect(rightAxis()).toBeNull();
+
+    await click(buttonByName(/^AI impressions/));
+    expect(strokes()).toEqual(['#5e35b1', '#00796b', '#1a73e8']);
+  });
+
+  it('keeps the last shown line: its card cannot be turned off', async () => {
+    stubFetch({ [`${DAILY}?range=28d`]: ok(withMarkers) });
+    await render(<AiTrendChart domainId={DOMAIN} />);
+    await click(buttonByName(/^AI impressions/));
+    await click(buttonByName(/^Web clicks/));
+    const last = buttonByName(/^AI clicks/);
+    expect(last?.disabled).toBe(true);
+    expect(document.querySelectorAll('.recharts-line-curve')).toHaveLength(1);
   });
 
   it('notes when the AI numbers cover the whole property', async () => {
