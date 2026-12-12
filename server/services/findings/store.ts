@@ -254,6 +254,29 @@ export async function recordScan(input: RecordScanInput): Promise<ReconcileResul
           ),
         );
     }
+
+    // Severity is written on insert only, so without this a regression would be
+    // judged by how bad it was when first seen. The regression email filters
+    // site runs on the stored severity, so it must be what we see now.
+    const bySeverity = new Map<Finding['severity'], string[]>();
+    for (const finding of result.regressed) {
+      const list = bySeverity.get(finding.severity) ?? [];
+      list.push(finding.fingerprint);
+      bySeverity.set(finding.severity, list);
+    }
+
+    for (const [severity, fingerprints] of Array.from(bySeverity)) {
+      await tx
+        .update(findings)
+        .set({ severity })
+        .where(
+          and(
+            eq(findings.userId, input.userId),
+            eq(findings.ownerKey, input.ownerKey),
+            inArray(findings.fingerprint, fingerprints),
+          ),
+        );
+    }
   });
 
   return result;
