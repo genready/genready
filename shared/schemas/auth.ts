@@ -46,6 +46,8 @@ export const users = pgTable(
     marketingConsentAt: timestamp('marketing_consent_at', { withTimezone: true }),
     /** The exact text shown next to the box at that moment (MARKETING_CONSENT_TEXT). */
     marketingConsentText: varchar('marketing_consent_text', { length: 200 }),
+    /** Regression alert emails; on by default, off by the one-click link. */
+    regressionEmails: boolean('regression_emails').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`NOW()`),

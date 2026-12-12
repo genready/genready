@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, varchar, timestamp, uuid, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  text,
+  varchar,
+  timestamp,
+  uuid,
+  integer,
+  index,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { users } from './auth';
 import { apiKeys } from './api';
 
@@ -57,6 +66,10 @@ export const findings = pgTable(
       .default(sql`NOW()`),
     /** When a check last confirmed it fixed, not when we last looked. */
     lastVerifiedAt: timestamp('last_verified_at', { withTimezone: true }),
+    /** Rule version when this finding became verified; null counts as 1. */
+    verifiedRuleVersion: integer('verified_rule_version'),
+    /** When the status last changed to regressed. */
+    regressedAt: timestamp('regressed_at', { withTimezone: true }),
     lastSeenReportId: uuid('last_seen_report_id'),
     /** The key that last changed the status by hand, for an audit trail. */
     updatedByApiKeyId: uuid('updated_by_api_key_id').references(() => apiKeys.id, {
