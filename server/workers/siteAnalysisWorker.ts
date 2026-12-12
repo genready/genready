@@ -15,6 +15,7 @@ import { emitUpdate } from '../events/siteAnalysisEvents';
 import { sendSiteAnalysisCompletedEmail } from '../services/emailNotifications';
 import { computeSiteChecks } from '../services/siteChecks';
 import { reconcileSiteAnalysisFindings } from '../services/findings/reconcileSiteAnalysis';
+import { emailSiteRunRegressions } from '../services/regressionAlerts';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import type { ClassifiedUrl } from '../services/siteAnalysisService';
 import type { SiteChecks } from '@shared/siteChecks';
@@ -303,10 +304,13 @@ export async function run(siteAnalysisId: string): Promise<void> {
 
   // Same rule for remembering the findings: an agent resuming tomorrow should
   // see which site-wide fixes held, but failing to write that down must not
-  // fail the run.
-  void reconcileSiteAnalysisFindings(siteAnalysisId).catch((err) => {
-    console.warn('[site-analysis] finding state reconciliation failed', err);
-  });
+  // fail the run. Every page job, and its reconcile, has settled by now, so the
+  // regression email can count the pages' regressions as well as the site's.
+  void reconcileSiteAnalysisFindings(siteAnalysisId)
+    .then((siteResult) => emailSiteRunRegressions(siteAnalysisId, siteResult))
+    .catch((err) => {
+      console.warn('[site-analysis] finding reconciliation or regression email failed', err);
+    });
 }
 
 async function sendCompletionEmail(

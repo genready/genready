@@ -43,8 +43,9 @@ describe('reconcileSiteAnalysisFindings', () => {
   });
 
   it('records a finished run against the domain, at site scope', async () => {
-    await reconcileSiteAnalysisFindings(RUN_ID);
+    const result = await reconcileSiteAnalysisFindings(RUN_ID);
 
+    expect(result).toBe(await mockRecordScan.mock.results[0].value);
     expect(mockRecordScan).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: 'user-1',
@@ -68,7 +69,7 @@ describe('reconcileSiteAnalysisFindings', () => {
   it('does nothing for a run whose domain has gone', async () => {
     mockGetDomain.mockResolvedValue(null);
 
-    await reconcileSiteAnalysisFindings(RUN_ID);
+    await expect(reconcileSiteAnalysisFindings(RUN_ID)).resolves.toBeNull();
 
     expect(mockRecordScan).not.toHaveBeenCalled();
   });
@@ -76,7 +77,7 @@ describe('reconcileSiteAnalysisFindings', () => {
   it('does nothing for a run it cannot find', async () => {
     mockFindRunById.mockResolvedValue(null);
 
-    await reconcileSiteAnalysisFindings(RUN_ID);
+    await expect(reconcileSiteAnalysisFindings(RUN_ID)).resolves.toBeNull();
 
     expect(mockRecordScan).not.toHaveBeenCalled();
   });
