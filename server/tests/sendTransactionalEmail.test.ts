@@ -39,3 +39,17 @@ describe('sendTransactionalEmail headers', () => {
     expect(body).not.toHaveProperty('headers');
   });
 });
+
+describe('sendTransactionalEmail timeout', () => {
+  it('gives the Resend request an abort signal, so a slow API cannot hang the caller', async () => {
+    await sendTransactionalEmail({ to: 'a@example.com', subject: 's', html: 'h', text: 't' });
+    expect(fetchSpy.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('rejects when the request times out, like any network error', async () => {
+    fetchSpy.mockRejectedValue(new DOMException('The operation was aborted', 'TimeoutError'));
+    await expect(
+      sendTransactionalEmail({ to: 'a@example.com', subject: 's', html: 'h', text: 't' }),
+    ).rejects.toThrow('aborted');
+  });
+});

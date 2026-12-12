@@ -217,14 +217,13 @@ describe('reconcileReportFindings', () => {
     });
 
     it('does not reject when the recipient lookup fails', async () => {
-      mockRecordScan.mockResolvedValue(
-        emptyResult({ regressed: [regressedFinding], alertable: [regressedFinding] }),
-      );
+      const result = emptyResult({ regressed: [regressedFinding], alertable: [regressedFinding] });
+      mockRecordScan.mockResolvedValue(result);
       mockRecipient.mockRejectedValue(new Error('db down'));
 
-      await expect(
-        reconcileReportFindings(REPORT_ID, { regressionEmail: true }),
-      ).resolves.not.toBeNull();
+      await expect(reconcileReportFindings(REPORT_ID, { regressionEmail: true })).resolves.toBe(
+        result,
+      );
       expect(mockSendEmail).not.toHaveBeenCalled();
       expect(mockWarn).toHaveBeenCalledTimes(1);
     });

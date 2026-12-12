@@ -36,6 +36,10 @@ const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 const PASSWORD_RESET_SUCCESS_MESSAGE =
   'If an account with that email exists, a password reset link has been sent.';
 
+// A slow Resend must not hang the caller: a scheduled scan batch awaits its
+// regression email. Undici's own limits are about 300 s.
+const RESEND_TIMEOUT_MS = 10_000;
+
 export async function sendTransactionalEmail(payload: {
   to: string;
   subject: string;
@@ -53,6 +57,7 @@ export async function sendTransactionalEmail(payload: {
 
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
+    signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${resendApiKey}`,
       'Content-Type': 'application/json',
