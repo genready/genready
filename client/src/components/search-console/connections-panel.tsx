@@ -20,6 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { ToastAction } from '@/components/ui/toast';
 import { useToast } from '@/hooks/use-toast';
 import {
   isDisabled,
@@ -39,6 +40,9 @@ import {
 import type { ConnectionView } from '@shared/searchConsoleTypes';
 import { UnlinkedProperties } from './unlinked-properties';
 
+/** A toast with a button stays longer than the 5 s default, so the user can read it and act. */
+const RETRY_TOAST_MS = 20_000;
+
 /** Show the `?gsc=` result once, then drop it from the address. */
 function useCallbackToast(): void {
   const { toast } = useToast();
@@ -49,7 +53,20 @@ function useCallbackToast(): void {
     done.current = true;
     const result = callbackToast(new URLSearchParams(window.location.search));
     if (!result) return;
-    toast(result);
+    const { retry, ...shown } = result;
+    toast(
+      retry
+        ? {
+            ...shown,
+            duration: RETRY_TOAST_MS,
+            action: (
+              <ToastAction altText={COPY.tryAgain} onClick={startGoogleConnect}>
+                {COPY.tryAgain}
+              </ToastAction>
+            ),
+          }
+        : shown,
+    );
     const { pathname, hash } = window.location;
     window.history.replaceState(
       window.history.state,
@@ -198,6 +215,7 @@ export function ConnectionsPanel() {
             See how often Google shows your sites in AI answers and search. GenReady also verifies
             the sites you own in Search Console.
           </p>
+          <p className="mt-1 max-w-xl text-sm text-slate-500">{COPY.consentHint}</p>
         </div>
         <ConnectButton label={connections.length ? 'Connect another account' : COPY.connect} />
       </div>

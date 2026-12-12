@@ -119,7 +119,7 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
       <Shell>
         <Message action={<ConnectButton />}>
           Connect Google Search Console to see how often Google shows {hostname} in AI answers and
-          which pages with open issues get traffic.
+          which pages with open issues get traffic. {COPY.consentHint}
         </Message>
       </Shell>
     );
@@ -157,7 +157,7 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
           }
         >
           Google access for {summary.property ?? 'this property'} ended. Reconnect to load the data
-          again.
+          again. {COPY.consentHint}
         </Message>
       </Shell>
     );

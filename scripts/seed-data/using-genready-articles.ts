@@ -164,11 +164,11 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li>Open the <a href="/domains">Domains</a> page.</li>
 <li>Click <strong>Connect Google Search Console</strong>.</li>
 <li>Pick the Google account that owns your Search Console properties.</li>
-<li>Allow read access to your Search Console data.</li>
+<li>On the Google screen, tick the box for Search Console data, then click <strong>Continue</strong>.</li>
 <li>Wait until Google sends you back to GenReady.</li>
 </ol>
 <p>The Domains page now lists the Search Console properties of that account. A property that matches one of your domains links to that domain automatically. A property that matches no domain stays in a separate list.</p>
-<p>If you do not allow access to Search Console data, GenReady shows the error "Could not connect Google Search Console". Click the button again and allow access.</p>
+<p>If you do not tick the box, GenReady shows the error "Google did not give access to Search Console data". Click <strong>Try again</strong> in the message and tick the box on the Google screen.</p>
 
 <h2>What you see on the domain dashboard</h2>
 <p>Open a domain. The <strong>Google Search</strong> section is above the issues.</p>
