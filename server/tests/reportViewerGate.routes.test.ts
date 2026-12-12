@@ -141,12 +141,12 @@ describe('GET /api/report/:jobId meta.ownerPaid', () => {
     expect(res.body.meta.ownerPaid).toBe(false);
   });
 
-  it('still returns the report with ownerPaid false when the owner lookup throws', async () => {
+  it('fails closed: returns the report with ownerPaid true when the owner lookup throws', async () => {
     mockGetUser.mockRejectedValue(new Error('db down'));
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
     expect(res.status).toBe(200);
-    expect(res.body.meta.ownerPaid).toBe(false);
+    expect(res.body.meta.ownerPaid).toBe(true);
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });

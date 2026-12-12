@@ -318,7 +318,9 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
         const owner = await storage.getUser(report.userId);
         ownerPaid = owner ? resolveEffectivePlan(owner.plan, owner.role) !== 'free' : false;
       } catch (ownerError) {
-        // The report must still load; the urgency panel just stays visible.
+        // The report must still load. Fail closed: if we cannot tell, treat the
+        // owner as paid, so a paying customer's readers never see the panel.
+        ownerPaid = true;
         console.error('Error resolving report owner plan:', ownerError);
       }
     }
