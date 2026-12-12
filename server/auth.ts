@@ -20,7 +20,7 @@ import {
   lockedOutMessage,
   attemptsLeftWarning,
 } from './middleware/loginLockout';
-import { randomBytes, timingSafeEqual } from 'crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
@@ -160,7 +160,12 @@ function getJWTSecret(): string {
   return secret;
 }
 
-export const JWT_SECRET = getJWTSecret();
+const JWT_SECRET = getJWTSecret();
+
+/** A key for one purpose, derived from the JWT secret. The secret itself stays private to this module. */
+export function deriveSubKey(label: string): Buffer {
+  return createHmac('sha256', JWT_SECRET).update(label).digest();
+}
 
 const isProduction = process.env.NODE_ENV === 'production';
 

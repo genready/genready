@@ -1,10 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({ send: vi.fn() }));
-vi.mock('../auth', () => ({
-  sendTransactionalEmail: h.send,
-  JWT_SECRET: 'test-only-dummy-secret-0123456789abcdef0123',
-}));
+vi.mock('../auth', async () => {
+  const { createHmac } = await import('crypto');
+  return {
+    sendTransactionalEmail: h.send,
+    deriveSubKey: (label: string) =>
+      createHmac('sha256', 'test-only-dummy-secret-0123456789abcdef0123').update(label).digest(),
+  };
+});
 
 import { buildRegressionEmail, sendRegressionEmail } from '../services/regressionEmail';
 import { verifyEmailLink } from '../services/emailLinkToken';
@@ -99,8 +103,9 @@ describe('sendRegressionEmail', () => {
 
   it('never rejects when sending fails', async () => {
     h.send.mockRejectedValue(new Error('resend down'));
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(sendRegressionEmail('owner@example.com', input())).resolves.toBeUndefined();
+    expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });
 });

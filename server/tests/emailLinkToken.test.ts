@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../auth', () => ({ JWT_SECRET: 'test-only-dummy-secret-0123456789abcdef0123' }));
+vi.mock('../auth', async () => {
+  const { createHmac } = await import('crypto');
+  return {
+    deriveSubKey: (label: string) =>
+      createHmac('sha256', 'test-only-dummy-secret-0123456789abcdef0123').update(label).digest(),
+  };
+});
 
 import { signEmailLink, verifyEmailLink } from '../services/emailLinkToken';
 

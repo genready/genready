@@ -1,12 +1,12 @@
 import { createHmac, timingSafeEqual } from 'crypto';
-import { JWT_SECRET } from '../auth';
+import { deriveSubKey } from '../auth';
 import { publicAppUrl } from '../utils/publicAppUrl';
 
 export type EmailLinkPurpose = 'regression-alerts-unsubscribe';
 
 /** Derived from the JWT secret, so a link token is useless as a session token and no new env variable is needed. */
 function linkKey(): Buffer {
-  return createHmac('sha256', JWT_SECRET).update('genready-email-link-v1').digest();
+  return deriveSubKey('genready-email-link-v1');
 }
 
 /** A token for one user and one purpose. It has no expiry: an unsubscribe link must keep working. */
