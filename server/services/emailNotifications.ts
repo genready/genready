@@ -2,7 +2,7 @@ import { sendTransactionalEmail } from '../auth';
 import { publicAppUrl } from '../utils/publicAppUrl';
 
 /** Escape a value for an HTML email body. */
-function safe(s: string): string {
+export function safe(s: string): string {
   return s.replace(
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,

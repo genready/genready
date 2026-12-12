@@ -41,6 +41,7 @@ export async function sendTransactionalEmail(payload: {
   subject: string;
   html: string;
   text: string;
+  headers?: Record<string, string>;
 }): Promise<void> {
   const resendApiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.MAIL_FROM;
@@ -62,6 +63,7 @@ export async function sendTransactionalEmail(payload: {
       subject: payload.subject,
       html: payload.html,
       text: payload.text,
+      ...(payload.headers ? { headers: payload.headers } : {}),
     }),
   });
 
@@ -158,7 +160,7 @@ function getJWTSecret(): string {
   return secret;
 }
 
-const JWT_SECRET = getJWTSecret();
+export const JWT_SECRET = getJWTSecret();
 
 const isProduction = process.env.NODE_ENV === 'production';
 
