@@ -93,8 +93,20 @@ describe('AiTrendChart', () => {
       (p) => p.getAttribute('d') ?? '',
     );
     const moves = (d: string) => (d.match(/M/g) ?? []).length;
-    // AI clicks, web clicks, AI impressions: the two AI lines break in two.
+    // AI impressions, web clicks, AI clicks (draw order): the two AI lines break in two.
     expect(paths.map(moves)).toEqual([2, 1, 2]);
+  });
+
+  it('uses the Search Console colors and straight lines', async () => {
+    stubFetch({ [`${DAILY}?range=28d`]: ok(withMarkers) });
+    await render(<AiTrendChart domainId={DOMAIN} />);
+    const curves = [...document.querySelectorAll('.recharts-line-curve')];
+    // AI impressions purple, web clicks teal, AI clicks blue (drawn last, on top), as in Search Console.
+    expect(curves.map((p) => p.getAttribute('stroke'))).toEqual(['#5e35b1', '#00897b', '#4285f4']);
+    // Straight segments between days: a smooth curve would show values that do not exist.
+    for (const p of curves) expect(p.getAttribute('d')).not.toMatch(/C/);
+    const marker = document.querySelector('.recharts-reference-line line');
+    expect(marker?.getAttribute('stroke')).toBe('#e8710a');
   });
 
   it('notes when the AI numbers cover the whole property', async () => {

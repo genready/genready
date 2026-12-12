@@ -37,14 +37,28 @@ const RANGES: { value: SeriesRange; label: string; span: string }[] = [
   { value: '16m', label: '16 months', span: 'Last 16 months' },
 ];
 
+// The Search Console colors: clicks blue, impressions purple, CTR teal and
+// position orange. Web clicks take the teal and the fix markers the orange,
+// so that each line has a color of its own.
+const IMPRESSIONS_COLOR = '#5e35b1';
 const LINES = [
-  { key: 'aiClicks', label: 'AI clicks', color: '#4f46e5', axis: 'left' },
-  { key: 'webClicks', label: 'Web clicks', color: '#94a3b8', axis: 'left' },
-  { key: 'aiImpressions', label: 'AI impressions (right axis)', color: '#a5b4fc', axis: 'right' },
+  { key: 'aiClicks', label: 'AI clicks', color: '#4285f4', axis: 'left' },
+  { key: 'webClicks', label: 'Web clicks', color: '#00897b', axis: 'left' },
+  {
+    key: 'aiImpressions',
+    label: 'AI impressions (right axis)',
+    color: IMPRESSIONS_COLOR,
+    axis: 'right',
+  },
 ] as const;
 
-const MARKER_COLOR = '#f59e0b';
+const DRAW_ORDER = [...LINES].reverse();
+const LEGEND_INDEX = new Map<string, number>(LINES.map((l, i) => [l.key, i]));
+
+const MARKER_COLOR = '#e8710a';
 const TICK = { fontSize: 12, fill: '#94a3b8' };
+// The right axis has the color of its line, so the scale is easy to match.
+const RIGHT_TICK = { ...TICK, fill: IMPRESSIONS_COLOR };
 
 function summaryLabel(span: string, series: SeriesRow[], markers: FixMarker[]): string {
   // A null AI day is unknown: it is left out of the sums, not counted as 0.
@@ -73,17 +87,23 @@ function ChartTip({ active, label, payload, markers }: TipProps) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-lg">
       <div className="mb-1 text-xs font-medium text-slate-500">{formatDay(label)}</div>
-      {payload.map((p) => (
-        <div key={p.dataKey} className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
-          <span className="text-slate-600">{p.name}</span>
-          <span className="ml-auto pl-3 font-semibold tabular-nums text-slate-900">
-            {p.value === null || p.value === undefined ? 'No data' : formatCount(p.value)}
-          </span>
-        </div>
-      ))}
+      {[...payload]
+        .sort((a, b) => (LEGEND_INDEX.get(a.dataKey) ?? 0) - (LEGEND_INDEX.get(b.dataKey) ?? 0))
+        .map((p) => (
+          <div key={p.dataKey} className="flex items-center gap-2">
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{ backgroundColor: p.color }}
+              aria-hidden
+            />
+            <span className="text-slate-600">{p.name}</span>
+            <span className="ml-auto pl-3 font-semibold tabular-nums text-slate-900">
+              {p.value === null || p.value === undefined ? 'No data' : formatCount(p.value)}
+            </span>
+          </div>
+        ))}
       {marker && (
-        <div className="mt-1 border-t border-slate-100 pt-1 text-xs font-medium text-amber-700">
+        <div className="mt-1 border-t border-slate-100 pt-1 text-xs font-medium text-orange-700">
           {plural(marker.fixes.length, 'fix', 'fixes')} verified. Click to compare.
         </div>
       )}
@@ -192,7 +212,7 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
             <YAxis
               yAxisId="right"
               orientation="right"
-              tick={TICK}
+              tick={RIGHT_TICK}
               axisLine={false}
               tickLine={false}
               allowDecimals={false}
@@ -208,11 +228,14 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
                 strokeDasharray="4 3"
               />
             ))}
-            {LINES.map((l) => (
+            {/* Drawn in reverse, so AI clicks, the main line, is on top. */}
+            {DRAW_ORDER.map((l) => (
               <Line
                 key={l.key}
                 yAxisId={l.axis}
-                type="monotone"
+                // Straight segments, as in Search Console: a smooth curve shows
+                // values between days that do not exist.
+                type="linear"
                 dataKey={l.key}
                 name={l.label.replace(' (right axis)', '')}
                 stroke={l.color}
@@ -256,7 +279,7 @@ export function AiTrendChart({ domainId }: { domainId: string }) {
                   type="button"
                   data-testid="gsc-marker"
                   onClick={() => setOpenMarker(m)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 transition-colors hover:border-amber-300 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-medium text-orange-900 transition-colors hover:border-orange-300 hover:bg-orange-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
                   {formatDay(m.date)}: {plural(m.fixes.length, 'fix', 'fixes')}
                 </button>
