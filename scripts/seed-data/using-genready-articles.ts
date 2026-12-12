@@ -232,19 +232,19 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>Two kinds of scan send the email:</p>
 <ul>
 <li>A <a href="/help/scheduled-scans">scheduled scan</a> of one page.</li>
-<li>A full check of a site, such as the weekly check.</li>
+<li>A full check of a site. Pro, Studio and Agency plans include one each week.</li>
 </ul>
 <p>A single-page scan that you start by hand sends no email. A re-scan of a few pages sends none either. You already see the result on the screen.</p>
 
 <h2>What the email contains</h2>
 <p>The email lists only problems with the severity critical or high. A problem with a lower severity never starts an email.</p>
 <p>The email names each problem. It links to the report or to the site dashboard. A scan sends 1 email at most. If a scan finds 7 problems that came back, all 7 are in that 1 email.</p>
-<p>GenReady sends no email when the cause is a change in how GenReady scores. A new version of a rule can find a problem that the old version missed. Your site did not change, so there is no email. The same holds for rules that an AI model judges.</p>
+<p>GenReady sends no email when the cause is a change in how GenReady scores. A new version of a rule can find a problem that the old version missed. Your site did not change, so there is no email. GenReady never sends this email for rules that an AI model judges.</p>
 
 <h2>Turn the email off</h2>
 <p>Use one of two ways:</p>
 <ul>
-<li>Click <strong>Unsubscribe</strong> at the bottom of the email. One click turns the alerts off. You do not need to sign in.</li>
+<li>Click <strong>Unsubscribe</strong> at the bottom of the email. On the page that opens, click <strong>Turn off regression alerts</strong>. You do not need to sign in.</li>
 <li>Open <a href="/profile/account">Account settings</a>. Turn off <strong>Email me when a fix stops working</strong>.</li>
 </ul>
 <p>To turn the alerts on again, use the same switch in Account settings.</p>

@@ -72,7 +72,7 @@ export function buildRegressionEmail(input: RegressionEmailInput): {
       <p style="margin: 0 0 24px 0;">
         <a href="${safe(buttonUrl)}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">${safe(buttonLabel)}</a>
       </p>
-      <p style="margin: 0; font-size: 12px; color: #6b7280;">You get this email because regression alerts are on for your GenReady account. Turn them off with one click: <a href="${safe(unsubscribe)}">Unsubscribe</a>. How alerts work: <a href="${safe(helpUrl)}">Help</a>.</p>
+      <p style="margin: 0; font-size: 12px; color: #6b7280;">You get this email because regression alerts are on for your GenReady account. Turn them off: <a href="${safe(unsubscribe)}">Unsubscribe</a>. How alerts work: <a href="${safe(helpUrl)}">Help</a>.</p>
     </div>
   `;
 
@@ -87,7 +87,7 @@ export function buildRegressionEmail(input: RegressionEmailInput): {
     `${buttonLabel}: ${buttonUrl}`,
     '',
     'You get this email because regression alerts are on for your GenReady account.',
-    `Turn them off with one click: Unsubscribe ${unsubscribe}`,
+    `Turn them off: Unsubscribe ${unsubscribe}`,
     `How alerts work: Help ${helpUrl}`,
   ].join('\n');
 

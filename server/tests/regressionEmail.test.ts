@@ -84,6 +84,13 @@ describe('buildRegressionEmail', () => {
     expect(mail.html).toContain('/help/regression-email-alerts');
   });
 
+  it('does not promise one click in the footer: the link opens a confirm page', () => {
+    const mail = buildRegressionEmail(input());
+    expect(mail.html).not.toMatch(/one click/i);
+    expect(mail.text).not.toMatch(/one click/i);
+    expect(mail.text).toContain('Turn them off: Unsubscribe https://genready.ai/');
+  });
+
   it('links to the report or the site dashboard', () => {
     expect(buildRegressionEmail(input()).html).toContain('/report/rep-1');
     expect(buildRegressionEmail(input()).html).toContain('Open the report');
