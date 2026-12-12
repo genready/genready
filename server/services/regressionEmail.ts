@@ -26,9 +26,23 @@ function formatDate(d: Date): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-function describe(item: RegressionItem): string {
-  const rule = RULES[item.ruleId] as (typeof RULES)[string] | undefined;
-  return `${rule?.metric ?? item.ruleId} (${item.severity})`;
+/**
+ * One line per rule and severity: a rule that came back on 3 pages of a site
+ * is one problem to fix, not three lines that read the same.
+ */
+function describeGroups(items: RegressionItem[]): string[] {
+  const counts = new Map<string, { item: RegressionItem; count: number }>();
+  for (const item of items) {
+    const key = `${item.ruleId}\u0000${item.severity}`;
+    const group = counts.get(key);
+    counts.set(key, { item, count: (group?.count ?? 0) + 1 });
+  }
+
+  return Array.from(counts.values()).map(({ item, count }) => {
+    const rule = RULES[item.ruleId] as (typeof RULES)[string] | undefined;
+    const line = `${rule?.metric ?? item.ruleId} (${item.severity})`;
+    return count > 1 ? `${line} on ${count} pages` : line;
+  });
 }
 
 export function buildRegressionEmail(input: RegressionEmailInput): {
@@ -50,8 +64,9 @@ export function buildRegressionEmail(input: RegressionEmailInput): {
     n === 1 ? '1 problem that had gone away is back.' : `${n} problems that had gone away are back.`
   }`;
 
-  const listed = items.slice(0, MAX_LISTED).map(describe);
-  const more = n > MAX_LISTED ? `and ${n - MAX_LISTED} more` : '';
+  const lines = describeGroups(items);
+  const listed = lines.slice(0, MAX_LISTED);
+  const more = lines.length > MAX_LISTED ? `and ${lines.length - MAX_LISTED} more` : '';
 
   const [buttonLabel, buttonUrl] =
     link.kind === 'report'

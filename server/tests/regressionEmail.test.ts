@@ -60,6 +60,37 @@ describe('buildRegressionEmail', () => {
     expect(mail.text).toContain('and 2 more');
   });
 
+  it('lists a rule that regressed on several pages once, with the page count', () => {
+    const same = Array.from({ length: 3 }, () => ({ ruleId: knownRuleId, severity: 'high' }));
+    const mail = buildRegressionEmail(input({ items: same }));
+    expect(mail.subject).toBe('3 fixes on example.com stopped working');
+    expect(mail.html).toContain('3 fixes stopped working');
+    expect(mail.text).toContain('3 problems that had gone away are back.');
+    expect(mail.html.match(/<li/g)).toHaveLength(1);
+    expect(mail.text).toContain(`- ${RULES[knownRuleId].metric} (high) on 3 pages`);
+  });
+
+  it('keeps one rule apart by severity', () => {
+    const mixed = [
+      { ruleId: knownRuleId, severity: 'high' },
+      { ruleId: knownRuleId, severity: 'critical' },
+    ];
+    const mail = buildRegressionEmail(input({ items: mixed }));
+    expect(mail.html.match(/<li/g)).toHaveLength(2);
+    expect(mail.text).not.toContain('pages');
+  });
+
+  it('caps the grouped lines, and counts the groups left over', () => {
+    const many = [...items(12), { ruleId: knownRuleId, severity: 'high' }];
+    const mail = buildRegressionEmail(input({ items: many }));
+    expect(mail.subject).toBe('13 fixes on example.com stopped working');
+    expect(mail.html.match(/<li/g)).toHaveLength(10);
+    expect(mail.text).toContain(`${RULES[knownRuleId].metric} (high) on 2 pages`);
+    // 13 findings, 12 groups: 10 lines and 2 groups left, not 3 findings.
+    expect(mail.text).toContain('and 2 more');
+    expect(mail.text).not.toContain('and 3 more');
+  });
+
   it('shows the id for an unknown rule', () => {
     const mail = buildRegressionEmail(input({ items: items(2) }));
     expect(mail.html).toContain('unknown-rule-1 (high)');
