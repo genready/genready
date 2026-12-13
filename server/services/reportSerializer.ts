@@ -31,11 +31,21 @@ const OWNER_FIELDS = ['userId', 'sessionId'] as const;
 
 export interface SerializedReportMeta {
   locked: ReportSectionId[];
+  /**
+   * True when the report's owner is on a paid plan. A single boolean on
+   * purpose: the owner id, email and plan name must never reach a viewer.
+   */
+  ownerPaid: boolean;
+}
+
+export interface SerializeReportOptions {
+  ownerPaid?: boolean;
 }
 
 export function serializeReportForViewer(
   report: Record<string, any>,
   entitlements: ReadonlySet<FeatureKey>,
+  opts: SerializeReportOptions = {},
 ): Record<string, any> & { meta: SerializedReportMeta } {
   const locked = getLockedSections(entitlements);
   const out: Record<string, any> = { ...report };
@@ -52,6 +62,6 @@ export function serializeReportForViewer(
 
   return {
     ...out,
-    meta: { locked },
+    meta: { locked, ownerPaid: opts.ownerPaid === true },
   };
 }

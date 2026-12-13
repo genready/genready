@@ -85,6 +85,9 @@ const CSRF_SKIP_PATHS = [
   // Server-to-server like /oauth/token: no cookie, and it only ends a grant
   // the caller holds a token for.
   '/oauth/revoke',
+  // Mail clients post RFC 8058 one-click with no cookie or token; the HMAC in
+  // the URL is the protection.
+  '/api/email/regression-alerts/unsubscribe',
   '/api/health', // Health checks
   '/api/status', // Status checks
   '/api/events', // Fire-and-forget analytics beacon: a forged event gains an

@@ -120,3 +120,14 @@ describe('POST /api/events Search Console events', () => {
     );
   });
 });
+
+describe('POST /api/events urgency panel events', () => {
+  it.each(['urgency_panel_shown', 'urgency_panel_clicked'])('accepts %s', async (event) => {
+    const res = await request(makeApp())
+      .post('/api/events')
+      .send({ event, data: { reportId: 'abc', triggers: 'robots,issues' } });
+
+    expect(res.status).toBe(202);
+    expect(mockTrackEvent).toHaveBeenCalledWith(expect.objectContaining({ eventType: event }));
+  });
+});

@@ -1,6 +1,6 @@
 import { useParams, useLocation, Link } from 'wouter';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { getAnalysisReport, analyzeUrl, fetchReportStatus } from '@/lib/api';
 import { reportStatusPollInterval } from '@/lib/report-prefetch';
 import { withScheme } from '@/components/url-input-form';
@@ -32,6 +32,9 @@ import { useReportScores } from '@/hooks/use-report-scores';
 import { LockedSection } from '@/components/locked-section';
 import type { ReportSectionId } from '@shared/reportSections';
 import { hasFeature, PLANS } from '@shared/plans';
+import { generateFixChecklist } from '@shared/fixChecklist';
+import { urgencyTriggers } from '@shared/urgencyTriggers';
+import { UrgencyPanel } from '@/components/urgency-panel';
 import { getScanCounterState } from '@/lib/scan-counter-text';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
@@ -75,7 +78,7 @@ export default function Report() {
   }>({});
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { isAuthenticated, isAdmin, user } = useAuth();
+  const { isAuthenticated, isAdmin, user, isLoading: authLoading } = useAuth();
   const { data: usage } = useUsage();
   const { insideDashboard } = useDashboardContext();
   const isMobile = useIsMobile();
@@ -290,6 +293,38 @@ export default function Report() {
   const currentStatus = (report as any)?.status || statusData?.status;
   const showBelowScores = useAfterFirstPaint((report as any)?.status === 'complete');
 
+  const reportMeta = (report as any)?.meta as
+    { locked?: ReportSectionId[]; ownerPaid?: boolean } | undefined;
+
+  // Only an anonymous reader of a report that has no paid owner sees the
+  // urgency panel. Skip the checklist run for everyone else: it is not free.
+  // Wait for the auth check: until it answers, a signed-in reader looks anonymous.
+  const showUrgency =
+    !authLoading &&
+    !isAuthenticated &&
+    reportMeta?.ownerPaid === false &&
+    report?.status === 'complete';
+  const urgency = useMemo(() => {
+    if (!showUrgency || !report) return [];
+    const det = report.deterministicData as any;
+    const crawlability = det?.crawlability_analysis ?? null;
+    return urgencyTriggers({
+      crawlability,
+      jsMissingPercent: det?.jsVisibilityGap?.missingPercent,
+      checklist: generateFixChecklist(report, scores.contentScore, crawlability),
+    });
+  }, [showUrgency, report, scores.contentScore]);
+  const urgencyKeys = urgency.map((t) => t.key).join(',');
+
+  // Count the panel once per report, and only once it is on screen.
+  const urgencyTrackedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!jobId || !showBelowScores || !showUrgency || !urgencyKeys) return;
+    if (urgencyTrackedFor.current === jobId) return;
+    urgencyTrackedFor.current = jobId;
+    trackEvent('urgency_panel_shown', { reportId: jobId, triggers: urgencyKeys });
+  }, [jobId, showBelowScores, showUrgency, urgencyKeys]);
+
   // Same placeholder the server already painted from the report shell
   // (server/static.ts), so mounting before the data arrives changes nothing.
   if (!currentStatus || (isTerminal && !report)) {
@@ -340,7 +375,6 @@ export default function Report() {
 
   const helpReportData = report ? buildHelpReportData(report) : undefined;
 
-  const reportMeta = (report as any)?.meta as { locked?: ReportSectionId[] } | undefined;
   const locked = new Set<ReportSectionId>(reportMeta?.locked ?? []);
 
   return (
@@ -625,6 +659,16 @@ export default function Report() {
                     so the top of the report paints without waiting for it. */}
                 {showBelowScores && (
                   <>
+                    {showUrgency && jobId && (
+                      <UrgencyPanel
+                        triggers={urgency}
+                        reportPath={`/report/${jobId}`}
+                        onSignUpClick={() =>
+                          trackEvent('urgency_panel_clicked', { reportId: jobId })
+                        }
+                      />
+                    )}
+
                     {renderAIPromptResults('after-scores')}
 
                     {renderAIPromptResults('after-ai-view')}

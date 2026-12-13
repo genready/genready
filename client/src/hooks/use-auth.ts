@@ -17,6 +17,8 @@ export interface User {
   hasPassword?: boolean;
   /** True when the user agreed to marketing email. */
   marketingConsent?: boolean;
+  /** False when the user turned off the regression alert email. */
+  regressionEmails?: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;
 }

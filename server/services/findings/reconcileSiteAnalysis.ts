@@ -11,6 +11,9 @@
  *
  * Called fire-and-forget when a run completes. Nothing here may throw into the
  * worker: failing to remember must not fail the analysis the user paid for.
+ *
+ * Returns the reconcile result, or null when the run had nothing to record
+ * against (no owner, no domain).
  */
 import { getDomain } from '../domainService';
 import { notifyFindingsRegressed } from '../webhookService';
@@ -18,13 +21,16 @@ import { findRunById, loadFixPlanForRun } from '../siteFixPlanLoader';
 import { projectFixPlan } from './project';
 import { siteTarget } from './fingerprint';
 import { ownerKeyForDomain, recordScan } from './store';
+import type { ReconcileResult } from './lifecycle';
 
-export async function reconcileSiteAnalysisFindings(siteAnalysisId: string): Promise<void> {
+export async function reconcileSiteAnalysisFindings(
+  siteAnalysisId: string,
+): Promise<ReconcileResult | null> {
   const run = await findRunById(siteAnalysisId);
-  if (!run?.userId || !run.domainId) return;
+  if (!run?.userId || !run.domainId) return null;
 
   const domain = await getDomain(run.domainId);
-  if (!domain?.hostname) return;
+  if (!domain?.hostname) return null;
 
   const origin = `https://${domain.hostname}`;
   const plan = await loadFixPlanForRun(run);
@@ -57,4 +63,6 @@ export async function reconcileSiteAnalysisFindings(siteAnalysisId: string): Pro
       'site_analysis',
     );
   }
+
+  return result;
 }

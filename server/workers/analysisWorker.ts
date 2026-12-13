@@ -3,6 +3,7 @@ import { notifyReportCompleted, notifyReportFailed } from '../services/webhookSe
 import { refundApiCredit } from '../services/apiKeyService';
 import { pageLanguageFromHtml } from '@shared/pageLanguage';
 import { reconcileReportFindings } from '../services/findings/reconcileReport';
+import { trackReconcile, awaitReconcile } from './pendingReconciles';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
 import { eq, sql, and, notInArray } from 'drizzle-orm';
@@ -467,14 +468,19 @@ function announceCompletion(
   jobId: string,
   url: string,
   finalScores: Record<string, unknown>,
+  opts: AnalysisJobOptions,
 ): void {
   notifyReportCompleted(jobId, url, finalScores).catch((err) =>
     workerLogger.error({ err, jobId }, 'Completion webhook notify failed'),
   );
   // Remember what this scan found, so a later session can tell a new problem
   // from one that came back. Runs after the scores are written: it reads them.
-  reconcileReportFindings(jobId).catch((err) =>
-    workerLogger.error({ err, jobId }, 'Finding state reconciliation failed'),
+  // Tracked, so runAnalysisJobAndWait can wait for it.
+  trackReconcile(
+    jobId,
+    reconcileReportFindings(jobId, { regressionEmail: opts.regressionEmail === true }).catch(
+      (err) => workerLogger.error({ err, jobId }, 'Finding state reconciliation failed'),
+    ),
   );
 }
 
@@ -515,11 +521,16 @@ export interface AnalysisJobOptions {
   // we don't burn a screenshot credit per page; the single-page report view
   // lazily triggers the capture on first open instead.
   skipScreenshot?: boolean;
+  // Email the owner when this scan finds an alertable regression. Only
+  // scheduled page scans set it; hand-started scans never email.
+  regressionEmail?: boolean;
 }
 
 // Exposed so callers (like the site-analysis worker) can `await` a single
 // page analysis to completion instead of fire-and-forget launching it via
 // `startAnalysisWorker`, which returns as soon as it schedules the job.
+// Resolves only after the job's findings reconcile settled, so a site run
+// sees every page's finding state.
 export async function runAnalysisJobAndWait(
   jobId: string,
   opts?: AnalysisJobOptions,
@@ -538,6 +549,8 @@ export async function runAnalysisJobAndWait(
     activeJobs.delete(jobId);
     slots.release('site');
   }
+  // After the slot is free: the reconcile does not need it.
+  await awaitReconcile(jobId);
 }
 
 async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) {
@@ -706,7 +719,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
               fromCache: true,
               finalScores: cachedScores,
             });
-            announceCompletion(jobId, report.url, cachedScores);
+            announceCompletion(jobId, report.url, cachedScores, opts);
             workerLogger.info(
               `[cache] Updated report ${jobId} with fresh crawlability (score: ${clientCrawlabilityScore}) and recomputed overall: ${clientOverallScore}`,
             );
@@ -750,7 +763,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
                 fromCache: true,
                 finalScores: fallbackScores,
               });
-              announceCompletion(jobId, report.url, fallbackScores);
+              announceCompletion(jobId, report.url, fallbackScores, opts);
             }
           } catch (innerErr) {
             workerLogger.warn({ err: innerErr }, 'Could not patch scores on cloned report');
@@ -1509,12 +1522,17 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       contentHash,
     });
 
-    announceCompletion(jobId, report.url, {
-      ...((report.finalScores as any) ?? {}),
-      overall: clientOverallScore,
-      content_score: clientContentScore,
-      crawlability_score: clientCrawlabilityScore,
-    });
+    announceCompletion(
+      jobId,
+      report.url,
+      {
+        ...((report.finalScores as any) ?? {}),
+        overall: clientOverallScore,
+        content_score: clientContentScore,
+        crawlability_score: clientCrawlabilityScore,
+      },
+      opts,
+    );
 
     workerLogger.info(`Analysis job ${jobId} completed successfully in ${totalTime}ms`);
     workerLogger.info('Breakdown by stages:');

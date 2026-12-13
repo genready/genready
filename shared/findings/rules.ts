@@ -31,6 +31,13 @@ export interface Rule {
   metricKey?: string;
   /** Replacement rule id, when a rule is retired. */
   supersededBy?: string;
+  /**
+   * Raise by 1 in the same PR whenever this rule starts or stops flagging a
+   * problem it did not before (a threshold, a detector, a new case). A
+   * regression on a rule whose version changed since the finding was verified
+   * is not emailed: the scan changed, the site may not have.
+   */
+  version: number;
 }
 
 function rule(r: Rule): Rule {
@@ -51,6 +58,7 @@ export const RULES: Record<string, Rule> = {
   // ── Content: judgment calls about writing ───────────────────────────────
   'content.entities.thin': rule({
     id: 'content.entities.thin',
+    version: 1,
     metric: 'Facts & Details',
     category: 'content',
     determinism: 'judgment',
@@ -61,6 +69,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'content.filler.high': rule({
     id: 'content.filler.high',
+    version: 1,
     metric: 'Filler Words',
     category: 'content',
     determinism: 'judgment',
@@ -71,6 +80,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'content.cohesion.low': rule({
     id: 'content.cohesion.low',
+    version: 1,
     metric: 'Topic Focus',
     category: 'content',
     determinism: 'judgment',
@@ -81,6 +91,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'content.repetition.high': rule({
     id: 'content.repetition.high',
+    version: 1,
     metric: 'Content Repetition',
     category: 'content',
     determinism: 'judgment',
@@ -93,6 +104,7 @@ export const RULES: Record<string, Rule> = {
   // data contradicts, so we surface it and never act on it.
   'content.ai_text.detected': rule({
     id: 'content.ai_text.detected',
+    version: 1,
     metric: 'AI Text',
     category: 'content',
     determinism: 'judgment',
@@ -104,6 +116,7 @@ export const RULES: Record<string, Rule> = {
   // ── Content: measurable, arguable thresholds ────────────────────────────
   'content.citations.thin': rule({
     id: 'content.citations.thin',
+    version: 1,
     metric: 'Links to Sources',
     category: 'content',
     determinism: 'heuristic',
@@ -114,6 +127,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'content.structure.tables_lists': rule({
     id: 'content.structure.tables_lists',
+    version: 1,
     metric: 'Tables and Lists',
     category: 'content',
     determinism: 'heuristic',
@@ -124,6 +138,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'content.freshness.stale': rule({
     id: 'content.freshness.stale',
+    version: 1,
     metric: 'Freshness',
     category: 'content',
     determinism: 'heuristic',
@@ -134,6 +149,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'content.author.missing': rule({
     id: 'content.author.missing',
+    version: 1,
     metric: 'Author Info',
     category: 'content',
     determinism: 'heuristic',
@@ -146,6 +162,7 @@ export const RULES: Record<string, Rule> = {
   // ── Content: structural facts about the markup ──────────────────────────
   'content.headings.structure': rule({
     id: 'content.headings.structure',
+    version: 1,
     metric: 'Heading Structure',
     category: 'content',
     determinism: 'deterministic',
@@ -155,6 +172,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'content.schema.missing': rule({
     id: 'content.schema.missing',
+    version: 1,
     metric: 'Schema Markup',
     category: 'content',
     determinism: 'deterministic',
@@ -170,6 +188,7 @@ export const RULES: Record<string, Rule> = {
    */
   'content.schema.incomplete': rule({
     id: 'content.schema.incomplete',
+    version: 1,
     metric: 'Schema Markup',
     category: 'content',
     determinism: 'deterministic',
@@ -181,6 +200,7 @@ export const RULES: Record<string, Rule> = {
   /** The site-wide form: some pages of a type carry the schema, others do not. */
   'content.schema.template_gap': rule({
     id: 'content.schema.template_gap',
+    version: 1,
     metric: 'Schema Markup',
     category: 'content',
     determinism: 'deterministic',
@@ -192,6 +212,7 @@ export const RULES: Record<string, Rule> = {
   // ── Crawlability ────────────────────────────────────────────────────────
   'crawl.robots.ai_blocked': rule({
     id: 'crawl.robots.ai_blocked',
+    version: 1,
     metric: 'AI Access Rules',
     category: 'crawlability',
     determinism: 'deterministic',
@@ -201,6 +222,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.meta.restrictive': rule({
     id: 'crawl.meta.restrictive',
+    version: 1,
     metric: 'Meta Tag Restrictions',
     category: 'crawlability',
     determinism: 'deterministic',
@@ -210,6 +232,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.sitemap.invalid': rule({
     id: 'crawl.sitemap.invalid',
+    version: 1,
     metric: 'Site Map',
     category: 'crawlability',
     determinism: 'deterministic',
@@ -219,6 +242,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.images.alt_missing': rule({
     id: 'crawl.images.alt_missing',
+    version: 1,
     metric: 'Image Descriptions',
     category: 'crawlability',
     determinism: 'deterministic',
@@ -229,6 +253,7 @@ export const RULES: Record<string, Rule> = {
   // Serving the site over HTTPS is a hosting change, not a code edit.
   'crawl.https.missing': rule({
     id: 'crawl.https.missing',
+    version: 1,
     metric: 'HTTPS',
     category: 'crawlability',
     determinism: 'deterministic',
@@ -240,6 +265,7 @@ export const RULES: Record<string, Rule> = {
   // outside the network, so an agent proposes and we re-measure.
   'crawl.firewall.blocks_ai': rule({
     id: 'crawl.firewall.blocks_ai',
+    version: 1,
     metric: 'Firewall',
     category: 'crawlability',
     determinism: 'deterministic',
@@ -249,6 +275,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.paywall.detected': rule({
     id: 'crawl.paywall.detected',
+    version: 1,
     metric: 'Paywall',
     category: 'crawlability',
     determinism: 'deterministic',
@@ -258,6 +285,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.js_gap.high': rule({
     id: 'crawl.js_gap.high',
+    version: 1,
     metric: 'JavaScript Rendering Gap',
     category: 'crawlability',
     determinism: 'heuristic',
@@ -267,6 +295,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.extractable_content.low': rule({
     id: 'crawl.extractable_content.low',
+    version: 1,
     metric: 'Extractable Content',
     category: 'crawlability',
     determinism: 'heuristic',
@@ -276,6 +305,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.speed.slow': rule({
     id: 'crawl.speed.slow',
+    version: 1,
     metric: 'Loading Speed',
     category: 'crawlability',
     determinism: 'heuristic',
@@ -285,6 +315,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.page_size.large': rule({
     id: 'crawl.page_size.large',
+    version: 1,
     metric: 'Page Size',
     category: 'crawlability',
     determinism: 'heuristic',
@@ -294,6 +325,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'crawl.internal_links.few': rule({
     id: 'crawl.internal_links.few',
+    version: 1,
     metric: 'Internal Links',
     category: 'crawlability',
     determinism: 'heuristic',
@@ -305,6 +337,7 @@ export const RULES: Record<string, Rule> = {
   // ── Discovery ───────────────────────────────────────────────────────────
   'discovery.llms_txt.missing': rule({
     id: 'discovery.llms_txt.missing',
+    version: 1,
     metric: 'LLMs.txt',
     category: 'discovery',
     determinism: 'deterministic',
@@ -314,6 +347,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'discovery.llms_txt.malformed': rule({
     id: 'discovery.llms_txt.malformed',
+    version: 1,
     metric: 'LLMs.txt',
     category: 'discovery',
     determinism: 'deterministic',
@@ -323,6 +357,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'discovery.llms_txt.thin': rule({
     id: 'discovery.llms_txt.thin',
+    version: 1,
     metric: 'LLMs.txt',
     category: 'discovery',
     determinism: 'deterministic',
@@ -340,6 +375,7 @@ export const RULES: Record<string, Rule> = {
   // the site checks themselves and can name the path to fetch.
   'agent_readiness.standard.missing': rule({
     id: 'agent_readiness.standard.missing',
+    version: 1,
     metric: 'Agent Standards',
     category: 'agent_readiness',
     determinism: 'deterministic',
@@ -351,6 +387,7 @@ export const RULES: Record<string, Rule> = {
   // still miss pages, or send markdown without Vary: Accept.
   'agent_readiness.markdown.partial_coverage': rule({
     id: 'agent_readiness.markdown.partial_coverage',
+    version: 1,
     metric: 'Markdown for agents',
     category: 'agent_readiness',
     determinism: 'deterministic',
@@ -360,6 +397,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'agent_readiness.markdown.vary_missing': rule({
     id: 'agent_readiness.markdown.vary_missing',
+    version: 1,
     metric: 'Markdown for agents',
     category: 'agent_readiness',
     determinism: 'deterministic',
@@ -371,6 +409,7 @@ export const RULES: Record<string, Rule> = {
   // score, but a misplaced line can change what a crawler reads.
   'agent_readiness.content_signal.missing': rule({
     id: 'agent_readiness.content_signal.missing',
+    version: 1,
     metric: 'AI Usage Preferences',
     category: 'agent_readiness',
     determinism: 'deterministic',
@@ -380,6 +419,7 @@ export const RULES: Record<string, Rule> = {
   }),
   'agent_readiness.content_signal.invalid': rule({
     id: 'agent_readiness.content_signal.invalid',
+    version: 1,
     metric: 'Content Signal Problems',
     category: 'agent_readiness',
     determinism: 'deterministic',

@@ -77,4 +77,22 @@ describe('serializeReportForViewer', () => {
     expect(ownedReport.sessionId).toBe('a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4');
     expect(ownedReport.userId).toBe('user-0000-1111');
   });
+
+  describe('meta.ownerPaid', () => {
+    it('defaults to false', () => {
+      expect(serializeReportForViewer(rawReport, new Set()).meta.ownerPaid).toBe(false);
+    });
+
+    it('is true when the caller passes ownerPaid: true', () => {
+      const out = serializeReportForViewer(rawReport, new Set(), { ownerPaid: true });
+      expect(out.meta.ownerPaid).toBe(true);
+    });
+
+    it('adds only the boolean: no owner id in the output, meta has exactly two keys', () => {
+      const out = serializeReportForViewer(ownedReport, new Set(), { ownerPaid: true });
+      expect(out).not.toHaveProperty('userId');
+      expect(out).not.toHaveProperty('sessionId');
+      expect(Object.keys(out.meta)).toEqual(['locked', 'ownerPaid']);
+    });
+  });
 });

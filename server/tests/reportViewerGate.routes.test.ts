@@ -8,15 +8,17 @@ import request from 'supertest';
  * reports grants.
  */
 
-const { viewer, mockGetReport } = vi.hoisted(() => ({
+const { viewer, mockGetReport, mockGetUser } = vi.hoisted(() => ({
   viewer: { user: null as null | { id: string; role: string; plan: string } },
   mockGetReport: vi.fn(),
+  mockGetUser: vi.fn(),
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({
   storage: {
     getAnalysisReport: mockGetReport,
+    getUser: mockGetUser,
     updateAnalysisReport: vi.fn(),
     getAnonymousScanCount: vi.fn(async () => 0),
   },
@@ -72,6 +74,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   viewer.user = null;
   mockGetReport.mockResolvedValue({ ...baseReport, userId: 'owner-1', sessionId: null });
+  mockGetUser.mockResolvedValue({ id: 'owner-1', role: 'user', plan: 'free' });
 });
 
 describe('GET /api/report/:jobId viewer gate', () => {
@@ -106,7 +109,46 @@ describe('GET /api/report/:jobId viewer gate', () => {
     viewer.user = { id: 'user-1', role: 'user', plan: 'free' };
     const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
     expect(res.body.meta).not.toHaveProperty('fullReportGrant');
-    expect(Object.keys(res.body.meta)).toEqual(['locked']);
+    expect(Object.keys(res.body.meta)).toEqual(['locked', 'ownerPaid']);
+  });
+});
+
+describe('GET /api/report/:jobId meta.ownerPaid', () => {
+  it('is true when the owner is on a paid plan, for an anonymous viewer', async () => {
+    mockGetUser.mockResolvedValue({ id: 'owner-1', role: 'user', plan: 'agency' });
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.status).toBe(200);
+    expect(res.body.meta.ownerPaid).toBe(true);
+    expect(mockGetUser).toHaveBeenCalledWith('owner-1');
+    expect(JSON.stringify(res.body)).not.toContain('owner-1');
+  });
+
+  it('is false when the owner is on the free plan', async () => {
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.body.meta.ownerPaid).toBe(false);
+  });
+
+  it('is false for an anonymous report and skips the owner lookup', async () => {
+    mockGetReport.mockResolvedValue({ ...baseReport, userId: null, sessionId: 'sess-1' });
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.body.meta.ownerPaid).toBe(false);
+    expect(mockGetUser).not.toHaveBeenCalled();
+  });
+
+  it('is false when the owner no longer exists', async () => {
+    mockGetUser.mockResolvedValue(undefined);
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.body.meta.ownerPaid).toBe(false);
+  });
+
+  it('fails closed: returns the report with ownerPaid true when the owner lookup throws', async () => {
+    mockGetUser.mockRejectedValue(new Error('db down'));
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
+    expect(res.status).toBe(200);
+    expect(res.body.meta.ownerPaid).toBe(true);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });
 

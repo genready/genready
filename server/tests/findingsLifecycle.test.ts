@@ -120,6 +120,73 @@ describe('reconcileFindings', () => {
     expect(result.events[0]).toMatchObject({ type: 'regressed', from: 'verified' });
   });
 
+  describe('alertable regressions', () => {
+    function reconcileVerified(finding: Finding, verifiedRuleVersion?: number | null) {
+      return reconcileFindings({
+        stored: [
+          stored({ fingerprint: finding.fingerprint, status: 'verified', verifiedRuleVersion }),
+        ],
+        observed: [finding],
+        scope: 'full',
+        targetKey: PAGE_KEY,
+        now: NOW,
+      });
+    }
+
+    it('marks a high-severity regression as email-worthy', () => {
+      const result = reconcileVerified(robotsFinding, 1);
+
+      expect(result.regressed).toHaveLength(1);
+      expect(result.alertable).toHaveLength(1);
+    });
+
+    it('keeps a medium-severity regression out of the email', () => {
+      const result = reconcileVerified({ ...robotsFinding, severity: 'medium' }, 1);
+
+      expect(result.regressed).toHaveLength(1);
+      expect(result.alertable).toHaveLength(0);
+    });
+
+    it('treats a row with no stored rule version as version 1', () => {
+      const result = reconcileVerified(robotsFinding, null);
+
+      expect(result.alertable).toHaveLength(1);
+    });
+
+    it('keeps a regression out of the email when the rule changed after the fix was verified', () => {
+      const result = reconcileVerified(robotsFinding, 0);
+
+      expect(result.regressed).toHaveLength(1);
+      expect(result.alertable).toHaveLength(0);
+    });
+
+    it('says nothing about a finding that is already regressed', () => {
+      const result = reconcileFindings({
+        stored: [stored({ fingerprint: robotsFinding.fingerprint, status: 'regressed' })],
+        observed: [robotsFinding],
+        scope: 'full',
+        targetKey: PAGE_KEY,
+        now: NOW,
+      });
+
+      expect(result.regressed).toEqual([]);
+      expect(result.alertable).toEqual([]);
+      expect(result.statusChanges).toEqual([]);
+    });
+
+    it('does not count a reopened claimed fix as email-worthy', () => {
+      const result = reconcileFindings({
+        stored: [stored({ fingerprint: robotsFinding.fingerprint, status: 'fixed_pending' })],
+        observed: [robotsFinding],
+        scope: 'full',
+        targetKey: PAGE_KEY,
+        now: NOW,
+      });
+
+      expect(result.alertable).toEqual([]);
+    });
+  });
+
   it('reopens a fix that was only claimed, never confirmed', () => {
     const result = reconcileFindings({
       stored: [stored({ fingerprint: robotsFinding.fingerprint, status: 'fixed_pending' })],

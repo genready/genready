@@ -16,6 +16,7 @@ import { findings, type FindingRow } from '@shared/schemas/findings';
 import type { Finding, FindingStatus } from '@shared/findings/contract';
 import { findVerifiedDomainForUrl } from '../domainService';
 import { targetKey } from './fingerprint';
+import { ruleVersionSql } from './ruleVersionSql';
 import {
   reconcileFindings,
   type ReconcileResult,
@@ -74,6 +75,7 @@ function toStoredRow(row: FindingRow): StoredFindingRow {
     status: row.status as FindingStatus,
     ignoredUntil: row.ignoredUntil,
     reason: row.reason,
+    verifiedRuleVersion: row.verifiedRuleVersion,
   };
 }
 
@@ -239,8 +241,34 @@ export async function recordScan(input: RecordScanInput): Promise<ReconcileResul
         .set({
           status,
           updatedAt: now,
-          ...(status === 'verified' ? { lastVerifiedAt: now } : {}),
+          ...(status === 'verified'
+            ? { lastVerifiedAt: now, verifiedRuleVersion: ruleVersionSql(findings.ruleId) }
+            : {}),
+          ...(status === 'regressed' ? { regressedAt: now } : {}),
         })
+        .where(
+          and(
+            eq(findings.userId, input.userId),
+            eq(findings.ownerKey, input.ownerKey),
+            inArray(findings.fingerprint, fingerprints),
+          ),
+        );
+    }
+
+    // Severity is written on insert only, so without this a regression would be
+    // judged by how bad it was when first seen. The regression email filters
+    // site runs on the stored severity, so it must be what we see now.
+    const bySeverity = new Map<Finding['severity'], string[]>();
+    for (const finding of result.regressed) {
+      const list = bySeverity.get(finding.severity) ?? [];
+      list.push(finding.fingerprint);
+      bySeverity.set(finding.severity, list);
+    }
+
+    for (const [severity, fingerprints] of Array.from(bySeverity)) {
+      await tx
+        .update(findings)
+        .set({ severity })
         .where(
           and(
             eq(findings.userId, input.userId),
@@ -273,7 +301,12 @@ export async function applyVerification(input: {
   if (input.verified.length > 0) {
     await db
       .update(findings)
-      .set({ status: 'verified', lastVerifiedAt: now, updatedAt: now })
+      .set({
+        status: 'verified',
+        lastVerifiedAt: now,
+        verifiedRuleVersion: ruleVersionSql(findings.ruleId),
+        updatedAt: now,
+      })
       .where(and(eq(findings.userId, input.userId), inArray(findings.fingerprint, input.verified)));
   }
 
@@ -350,7 +383,9 @@ export async function setFindingStatus(input: SetStatusInput): Promise<FindingRo
       ignoredUntil: input.ignoredUntil ?? null,
       updatedByApiKeyId: input.apiKeyId ?? null,
       updatedAt: now,
-      ...(input.status === 'verified' ? { lastVerifiedAt: now } : {}),
+      ...(input.status === 'verified'
+        ? { lastVerifiedAt: now, verifiedRuleVersion: ruleVersionSql(findings.ruleId) }
+        : {}),
     })
     .where(eq(findings.id, row.id))
     .returning();

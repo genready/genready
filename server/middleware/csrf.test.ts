@@ -12,6 +12,7 @@ describe('shouldSkipCsrf', () => {
     '/api/health',
     '/api/status',
     '/api/events',
+    '/api/email/regression-alerts/unsubscribe',
   ])('exempts %s', (path) => {
     expect(shouldSkipCsrf(path)).toBe(true);
   });
@@ -36,6 +37,8 @@ describe('shouldSkipCsrf', () => {
     '/api/webhooks',
     '/api/webhooks/w1',
     '/api/profile/change-password',
+    '/api/profile/regression-emails',
+    '/api/email/regression-alerts/unsubscribe-x',
     '/api/domains',
     '/api/domains/d1/site-analyses',
     '/api/report/r1',

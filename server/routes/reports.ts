@@ -312,7 +312,20 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
     const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
     const entitlements = combineEntitlements(effectivePlan, Boolean(authReq.user?.id));
 
-    return res.json(serializeReportForViewer(lightReport, entitlements));
+    let ownerPaid = false;
+    if (report.userId) {
+      try {
+        const owner = await storage.getUser(report.userId);
+        ownerPaid = owner ? resolveEffectivePlan(owner.plan, owner.role) !== 'free' : false;
+      } catch (ownerError) {
+        // The report must still load. Fail closed: if we cannot tell, treat the
+        // owner as paid, so a paying customer's readers never see the panel.
+        ownerPaid = true;
+        console.error('Error resolving report owner plan:', ownerError);
+      }
+    }
+
+    return res.json(serializeReportForViewer(lightReport, entitlements, { ownerPaid }));
   } catch (error) {
     console.error('Error fetching analysis report:', error);
     res.status(500).json({ message: 'Failed to fetch analysis report' });

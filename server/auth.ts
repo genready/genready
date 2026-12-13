@@ -20,7 +20,7 @@ import {
   lockedOutMessage,
   attemptsLeftWarning,
 } from './middleware/loginLockout';
-import { randomBytes, timingSafeEqual } from 'crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
@@ -36,11 +36,16 @@ const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 const PASSWORD_RESET_SUCCESS_MESSAGE =
   'If an account with that email exists, a password reset link has been sent.';
 
+// A slow Resend must not hang the caller: a scheduled scan batch awaits its
+// regression email. Undici's own limits are about 300 s.
+const RESEND_TIMEOUT_MS = 10_000;
+
 export async function sendTransactionalEmail(payload: {
   to: string;
   subject: string;
   html: string;
   text: string;
+  headers?: Record<string, string>;
 }): Promise<void> {
   const resendApiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.MAIL_FROM;
@@ -52,6 +57,7 @@ export async function sendTransactionalEmail(payload: {
 
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
+    signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${resendApiKey}`,
       'Content-Type': 'application/json',
@@ -62,6 +68,7 @@ export async function sendTransactionalEmail(payload: {
       subject: payload.subject,
       html: payload.html,
       text: payload.text,
+      ...(payload.headers ? { headers: payload.headers } : {}),
     }),
   });
 
@@ -159,6 +166,11 @@ function getJWTSecret(): string {
 }
 
 const JWT_SECRET = getJWTSecret();
+
+/** A key for one purpose, derived from the JWT secret. The secret itself stays private to this module. */
+export function deriveSubKey(label: string): Buffer {
+  return createHmac('sha256', JWT_SECRET).update(label).digest();
+}
 
 const isProduction = process.env.NODE_ENV === 'production';
 

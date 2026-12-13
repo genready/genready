@@ -20,7 +20,7 @@ export type FeatureKey =
   | 'queue.priority' // in each turn of the queue, a scan starts before free and anonymous scans
   | 'searchConsole.history' // daily Search Console totals are stored per domain for the chart and before/after
   | 'monitoring.trends' // Phase 3
-  | 'monitoring.alerts' // Phase 3
+  | 'monitoring.alerts' // gates the regression email (Phase 1c)
   | 'monitoring.fixVerification' // Phase 3
   // Reserved for features that are not built. No plan may grant these until
   // they ship (server/tests/plans.test.ts enforces it), or entitlement checks
