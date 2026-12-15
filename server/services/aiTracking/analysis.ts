@@ -137,6 +137,10 @@ export interface WeekSummary {
   highPct: number | null;
 }
 
+/** The same rule as isCounted, in SQL on the columns of ai_tracking_runs. Keep the two in step. */
+export const COUNTED_RUN_SQL = `(status = 'done' AND empty_answer IS NOT TRUE
+  AND (engine <> 'aioverview' OR aio_present IS TRUE))`;
+
 /** A counted answer is a finished, non-empty answer. An AI Overview counts only when one was shown. */
 function isCounted(fact: RunFact): boolean {
   if (fact.status !== 'done' || fact.emptyAnswer === true) return false;

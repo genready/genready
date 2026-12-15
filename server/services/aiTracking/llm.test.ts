@@ -71,11 +71,24 @@ describe('createTrackingLlm', () => {
     ]);
   });
 
+  it.each([
+    ['no choice', { error: { code: 502, message: 'upstream' } }],
+    ['finish_reason error', choices('{', 'error')],
+  ])('marks an error of the provider in a 200 response: %s', async (message, body) => {
+    answer(body);
+    await expect(createTrackingLlm(ENV)?.complete('a', 'b')).rejects.toMatchObject({
+      name: 'LlmAnswerError',
+      message,
+      providerFailed: true,
+    });
+  });
+
   it('throws when the answer is cut off (finish_reason length)', async () => {
     answer(choices('{"brandNames":["A"', 'length'));
     const result = createTrackingLlm(ENV)!.complete('a', 'b');
     await expect(result).rejects.toThrow(LlmAnswerError);
     await expect(result).rejects.toThrow('finish_reason length');
+    await expect(result).rejects.toMatchObject({ providerFailed: false });
   });
 
   it.each([

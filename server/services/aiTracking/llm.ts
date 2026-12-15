@@ -44,11 +44,17 @@ export interface TrackingLlm {
   complete(instructions: string, input: string): Promise<string>;
 }
 
-/** The model answered, but the answer is cut off or empty. A second try can help. */
+/**
+ * The request came back, but the answer is missing, cut off or empty. A second
+ * try can help. `providerFailed`: the provider reported its own error in a 200
+ * response, so the model is not the cause.
+ */
 export class LlmAnswerError extends Error {
-  constructor(reason: string) {
+  readonly providerFailed: boolean;
+  constructor(reason: string, providerFailed = false) {
     super(reason);
     this.name = 'LlmAnswerError';
+    this.providerFailed = providerFailed;
   }
 }
 
@@ -100,9 +106,11 @@ export function createTrackingLlm(
       });
       // OpenRouter can answer 200 with an error object and no choices.
       const choice = response.choices?.[0];
-      if (!choice) throw new LlmAnswerError('no choice');
+      if (!choice) throw new LlmAnswerError('no choice', true);
       if (choice.finish_reason !== 'stop') {
-        throw new LlmAnswerError(`finish_reason ${choice.finish_reason}`);
+        // OpenRouter has the extra value "error": the provider failed during the answer.
+        const reason: string = choice.finish_reason;
+        throw new LlmAnswerError(`finish_reason ${reason}`, reason === 'error');
       }
       if (!choice.message?.content) throw new LlmAnswerError('empty answer');
       return choice.message.content;

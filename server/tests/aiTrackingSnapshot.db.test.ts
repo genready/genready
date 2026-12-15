@@ -41,6 +41,7 @@ const ANSWER = JSON.stringify({
 describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 }, () => {
   const t = new AiTrackingDb('ai-snapshot-db');
   let snapshot: typeof import('../services/aiTracking/snapshot');
+  let processing: typeof import('../services/aiTracking/snapshotProcess');
   let spend: typeof import('../services/aiTracking/spend');
   let limitsOf: typeof import('../services/aiTracking/config').spendLimits;
   let userIds: string[] = [];
@@ -48,6 +49,7 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
   beforeAll(async () => {
     await t.open();
     snapshot = await import('../services/aiTracking/snapshot');
+    processing = await import('../services/aiTracking/snapshotProcess');
     spend = await import('../services/aiTracking/spend');
     limitsOf = (await import('../services/aiTracking/config')).spendLimits;
   }, OPEN_TIMEOUT_MS);
@@ -57,7 +59,7 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
       `${YEAR + 1}-01-01`,
     ]);
   beforeEach(() => {
-    snapshot.resetSnapshotState();
+    processing.resetSnapshotState();
     google.mockReset();
     llm.complete.mockReset().mockResolvedValue(ANSWER);
     vi.stubEnv('CLORO_MONTHLY_CAP_USD', '1000000');
@@ -88,12 +90,17 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
     ]);
     return { ...other, hostname: site.hostname };
   };
-  const report = (site: Site, status = 'complete') =>
+  const report = (site: Site, status = 'complete', text: string | null = 'We sell beans.') =>
     t.pool.query(
       `INSERT INTO analysis_reports (user_id, url, status, markdown_content)
-       VALUES ($1, $2, $3, 'We sell beans.')`,
-      [site.userId, `https://www.${site.hostname}/about`, status],
+       VALUES ($1, $2, $3, $4)`,
+      [site.userId, `https://www.${site.hostname}/about`, status, text],
     );
+  /** A waiting row of an account that has a page report, older with a lower `order`. */
+  const enqueue = async (site: Site, order = 0) => {
+    await report(site);
+    await insert(site, { order });
+  };
   const insert = (
     site: Site,
     o: { status?: string; order?: number; completedAt?: Date; from?: string } = {},
@@ -140,7 +147,8 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
   const endRuns = (site: Site, done: number, mentioned: number) =>
     t.pool.query(
       `UPDATE ai_tracking_runs r
-       SET status = CASE WHEN n.i <= $2 THEN 'done' ELSE 'failed' END, mentioned = n.i <= $3
+       SET status = CASE WHEN n.i <= $2 THEN 'done' ELSE 'failed' END, mentioned = n.i <= $3,
+           empty_answer = FALSE, aio_present = CASE WHEN r.engine = 'aioverview' THEN TRUE END
        FROM (SELECT id, row_number() OVER (ORDER BY id) AS i FROM ai_tracking_runs
              WHERE domain_id = $1) n
        WHERE r.id = n.id`,
@@ -151,12 +159,14 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
     const site = await free('full');
     expect(await request(site)).toBe('not_eligible');
     await report(site, 'processing');
+    await report(site, 'complete', '');
+    await report(site, 'complete', null);
     expect(await request(site)).toBe('not_eligible');
     await report(site);
     expect(await Promise.all([request(site), request(site)])).toEqual(['queued', 'queued']);
     expect(await rowOf(site)).toMatchObject({ requested_at: NOW, completed_at: null });
 
-    await snapshot.processSnapshots(NOW);
+    await processing.processSnapshots(NOW);
     expect(llm.complete).toHaveBeenCalledTimes(1);
     expect(llm.complete.mock.calls[0][1]).toContain('We sell beans.');
     expect(await statusOf(site)).toBe('running');
@@ -176,12 +186,12 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
     expect(await startedToday()).toBe(1);
 
     // Still open: nothing ends, and nothing starts again.
-    await snapshot.processSnapshots(NOW);
+    await processing.processSnapshots(NOW);
     expect(await statusOf(site)).toBe('running');
     expect((await view(site)).answers).toBe(0);
 
     await endRuns(site, 18, 3);
-    await snapshot.processSnapshots(NOW);
+    await processing.processSnapshots(NOW);
     expect(await rowOf(site)).toMatchObject({ status: 'done', completed_at: NOW });
     const result = await view(site);
     expect(result).toMatchObject({ status: 'done', answers: 18, mentioned: 3 });
@@ -192,10 +202,10 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
 
   it('a snapshot without one done answer is failed and is never reused', async () => {
     const site = await free('no-answer');
-    await insert(site);
-    await snapshot.processSnapshots(NOW);
+    await enqueue(site);
+    await processing.processSnapshots(NOW);
     await endRuns(site, 0, 0);
-    await snapshot.processSnapshots(NOW);
+    await processing.processSnapshots(NOW);
     expect(await rowOf(site)).toMatchObject({ status: 'failed', completed_at: null });
     const other = await sameHost('no-answer-2', site);
     await report(other);
@@ -204,7 +214,7 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
 
   it('2 calls at the same time start the same row once', async () => {
     const site = await free('race');
-    await insert(site);
+    await enqueue(site);
     // Both calls have their draft before one of them can store it.
     let arrived = 0;
     let open = () => {};
@@ -214,7 +224,7 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
       await both;
       return ANSWER;
     });
-    await Promise.all([snapshot.processSnapshots(NOW), snapshot.processSnapshots(NOW)]);
+    await Promise.all([processing.processSnapshots(NOW), processing.processSnapshots(NOW)]);
     expect(arrived).toBe(2);
     expect(await statusOf(site)).toBe('running');
     expect(await runsOf(site)).toHaveLength(20);
@@ -240,24 +250,24 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
   it('with 2 waiting rows and a budget for 1, only the first one starts', async () => {
     const first = await free('budget-1');
     const second = await free('budget-2');
-    await insert(first, { order: 1 });
-    await insert(second, { order: 2 });
+    await enqueue(first, 1);
+    await enqueue(second, 2);
     await leaveRoom(179);
-    await snapshot.processSnapshots(NOW);
+    await processing.processSnapshots(NOW);
     expect([await statusOf(first), await statusOf(second)]).toEqual(['running', 'queued']);
     expect(llm.complete).toHaveBeenCalledTimes(1);
     expect(await runsOf(second)).toEqual([]);
     expect(await profileOf(second)).toBeUndefined();
 
     await leaveRoom(90);
-    await snapshot.processSnapshots(NOW);
+    await processing.processSnapshots(NOW);
     expect(await statusOf(second)).toBe('running');
   });
 
   it('2 workers that start 2 rows at the same time cannot pass the budget together', async () => {
     const first = await free('budget-a');
     const second = await free('budget-b');
-    await insert(first, { order: 2 });
+    await enqueue(first, 2);
     await leaveRoom(179);
     let open = () => {};
     const both = new Promise<void>((resolve) => void (open = resolve));
@@ -265,11 +275,11 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
       await both;
       return ANSWER;
     });
-    const a = snapshot.processSnapshots(NOW);
+    const a = processing.processSnapshots(NOW);
     await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     // Older than the first row, so the second worker drafts this one.
-    await insert(second, { order: 1 });
-    const b = snapshot.processSnapshots(NOW);
+    await enqueue(second, 1);
+    const b = processing.processSnapshots(NOW);
     await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(2), { timeout: 10_000 });
     expect(llm.complete.mock.calls[1][1]).toContain(second.hostname);
     open();
@@ -281,13 +291,13 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
   it('a start by another worker during the draft keeps the row queued', async () => {
     const site = await free('budget-race');
     const other = await free('budget-race-2');
-    await insert(site);
+    await enqueue(site);
     await leaveRoom(90);
     llm.complete.mockImplementation(async () => {
       await t.run(other.domainId, { kind: 'snapshot' });
       return ANSWER;
     });
-    await snapshot.processSnapshots(NOW);
+    await processing.processSnapshots(NOW);
     expect(llm.complete).toHaveBeenCalledTimes(1);
     expect(await statusOf(site)).toBe('queued');
     expect(await runsOf(site)).toEqual([]);
@@ -298,8 +308,8 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
     const paid = await free('paid', { plan: 'pro' });
     const archived = await free('archived', { archived: true });
     const site = await free('behind');
-    for (const [i, s] of [paid, archived, site].entries()) await insert(s, { order: i });
-    await snapshot.processSnapshots(NOW);
+    for (const [i, s] of [paid, archived, site].entries()) await enqueue(s, i);
+    await processing.processSnapshots(NOW);
     expect(await Promise.all([paid, archived, site].map(statusOf))).toEqual([
       'queued',
       'queued',
@@ -309,10 +319,10 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
 
   it('a recent result of the same hostname is reused, until its source is gone', async () => {
     const source = await free('source');
-    await insert(source);
-    await snapshot.processSnapshots(NOW);
+    await enqueue(source);
+    await processing.processSnapshots(NOW);
     await endRuns(source, 20, 7);
-    await snapshot.processSnapshots(daysAgo(29));
+    await processing.processSnapshots(daysAgo(29));
     const reuser = await sameHost('reuser', source);
     await report(reuser);
     expect(await request(reuser)).toBe('done');
@@ -342,6 +352,131 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
     await report(fourth);
     expect(await request(fourth)).toBe('queued');
   });
+
+  it('counts only real answers: no empty one and no absent overview', async () => {
+    const site = await free('counted');
+    await enqueue(site);
+    await processing.processSnapshots(NOW);
+    await endRuns(site, 20, 20);
+    const first = (engine: string) =>
+      `id = (SELECT id FROM ai_tracking_runs WHERE domain_id = $1 AND engine = '${engine}' LIMIT 1)`;
+    for (const change of [
+      `aio_present = FALSE, mentioned = FALSE WHERE ${first('aioverview')}`,
+      `empty_answer = TRUE WHERE ${first('gemini')}`,
+    ]) {
+      await t.pool.query(`UPDATE ai_tracking_runs SET ${change}`, [site.domainId]);
+    }
+    await processing.processSnapshots(NOW);
+    const shown = await view(site);
+    expect(shown).toMatchObject({ status: 'done', answers: 18, mentioned: 18 });
+    expect(shown.engines.map((e) => [e.engine, e.answers])).toEqual([
+      ['chatgpt', 5],
+      ['aioverview', 4],
+      ['aimode', 5],
+      ['gemini', 4],
+    ]);
+  });
+
+  it('a snapshot with only absent overviews and empty answers is failed', async () => {
+    const site = await free('not-counted');
+    await enqueue(site);
+    await processing.processSnapshots(NOW);
+    await endRuns(site, 20, 0);
+    await t.pool.query(
+      `UPDATE ai_tracking_runs SET aio_present = CASE WHEN engine = 'aioverview' THEN FALSE END,
+         empty_answer = engine <> 'aioverview' WHERE domain_id = $1`,
+      [site.domainId],
+    );
+    await processing.processSnapshots(NOW);
+    expect(await rowOf(site)).toMatchObject({ status: 'failed', completed_at: null });
+  });
+
+  it('a site without page text makes no LLM call, and the account can ask again after a scan', async () => {
+    const site = await free('no-text');
+    await insert(site);
+    await processing.processSnapshots(NOW);
+    expect(llm.complete).not.toHaveBeenCalled();
+    expect(await rowOf(site)).toBeUndefined();
+    expect(await profileOf(site)).toBeUndefined();
+    await report(site);
+    expect(await request(site)).toBe('queued');
+  });
+
+  it('2 waiting rows of one hostname: the second one waits, then gets the result of the first', async () => {
+    const first = await free('host-1');
+    const second = await sameHost('host-2', first);
+    const other = await free('host-other');
+    await enqueue(first, 1);
+    await enqueue(second, 2);
+    await enqueue(other, 3);
+    await processing.processSnapshots(NOW);
+    expect(await Promise.all([first, second, other].map(statusOf))).toEqual([
+      'running',
+      'queued',
+      'running',
+    ]);
+    await processing.processSnapshots(NOW);
+    expect(await statusOf(second)).toBe('queued');
+    expect(llm.complete).toHaveBeenCalledTimes(2);
+
+    // The reuse costs nothing, so a limit does not stop it.
+    vi.stubEnv('AI_SNAPSHOT_DAILY_CAP', '1');
+    await endRuns(first, 20, 4);
+    await processing.processSnapshots(NOW);
+    expect(await rowOf(second)).toMatchObject({
+      status: 'done',
+      reused_from_user_id: first.userId,
+      completed_at: NOW,
+    });
+    expect(await view(second)).toMatchObject({ answers: 20, mentioned: 4 });
+    expect(await runsOf(second)).toEqual([]);
+  });
+
+  it.each([
+    ['runs', 'queued', null],
+    ['is done', 'done', 'reused'],
+  ])(
+    '2 workers draft 2 rows of one hostname: when the first one %s, the second one does not start',
+    async (state, expected, reused) => {
+      const tag = state.replace(' ', '-');
+      const first = await free(`twin-a-${tag}`);
+      const second = await sameHost(`twin-b-${tag}`, first);
+      await enqueue(first, 2);
+      const opens: (() => void)[] = [];
+      llm.complete.mockImplementation(async () => {
+        // Only the first 2 drafts wait, so a wrong third one cannot hang the test.
+        if (opens.length < 2) await new Promise<void>((resolve) => void opens.push(resolve));
+        return ANSWER;
+      });
+      const a = processing.processSnapshots(NOW);
+      await vi.waitFor(() => expect(opens).toHaveLength(1), { timeout: 10_000 });
+      await enqueue(second, 1);
+      const b = processing.processSnapshots(NOW);
+      await vi.waitFor(() => expect(opens).toHaveLength(2), { timeout: 10_000 });
+      if (state === 'is done') {
+        opens[0]();
+        await a;
+        await endRuns(first, 20, 4);
+        await t.pool.query(
+          `UPDATE ai_snapshots SET status = 'done', completed_at = $2 WHERE user_id = $1`,
+          [first.userId, NOW],
+        );
+        opens[1]();
+        await b;
+        expect(await statusOf(second)).toBe(expected);
+        expect((await rowOf(second))!.reused_from_user_id).toBe(reused && first.userId);
+      } else {
+        for (const open of opens) open();
+        await Promise.all([a, b]);
+        expect([await statusOf(first), await statusOf(second)].sort()).toEqual([
+          expected,
+          'running',
+        ]);
+      }
+      expect((await runsOf(first)).length + (await runsOf(second)).length).toBe(20);
+      expect(await startedToday()).toBe(1);
+    },
+  );
 
   it('a result older than 30 days is not reused', async () => {
     const source = await free('old-source');
@@ -374,9 +509,9 @@ describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 
       [consent.domainId, daysAgo(1)],
     );
     const before = { saved: await profileOf(saved), consent: await profileOf(consent) };
-    await insert(saved, { order: 1 });
-    await insert(consent, { order: 2 });
-    await snapshot.processSnapshots(NOW);
+    await enqueue(saved, 1);
+    await enqueue(consent, 2);
+    await processing.processSnapshots(NOW);
     expect([await statusOf(saved), await statusOf(consent)]).toEqual(['running', 'running']);
     expect(await profileOf(saved)).toEqual(before.saved);
     expect(await profileOf(consent)).toEqual({

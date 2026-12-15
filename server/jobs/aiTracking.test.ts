@@ -37,7 +37,7 @@ vi.mock('../services/aiTracking/queue', async (original) => ({
 vi.mock('../services/aiTracking/profile', () => ({
   activateWaitingProfiles: h.activateWaitingProfiles,
 }));
-vi.mock('../services/aiTracking/snapshot', () => ({ processSnapshots: h.processSnapshots }));
+vi.mock('../services/aiTracking/snapshotProcess', () => ({ processSnapshots: h.processSnapshots }));
 vi.mock('../services/aiTracking/answers', () => ({
   recordAnswer: h.recordAnswer,
   recordFailure: h.recordFailure,

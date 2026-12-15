@@ -34,9 +34,12 @@ const MIXES: ReadonlyMap<number, Readonly<Record<PromptGroup, number>>> = new Ma
 
 /** The setup got no usable draft. The message is a short label, never a part of the answer. */
 export class SetupDraftError extends Error {
-  constructor(reason: string) {
+  /** True: the LLM could not be used (an outage, a limit, the key). False: it answered, but not usably. */
+  readonly requestFailed: boolean;
+  constructor(reason: string, requestFailed: boolean) {
     super(reason);
     this.name = 'SetupDraftError';
+    this.requestFailed = requestFailed;
   }
 }
 
@@ -162,21 +165,21 @@ function requestErrorLabel(err: unknown): string {
   return err instanceof Error ? err.constructor.name : 'unknown';
 }
 
-/** The draft, or the reason why the answer cannot be used. Any other error is thrown. */
+/** The draft, or the error of an answer that cannot be used. Any other error is thrown. */
 async function tryDraft(
   inputs: SetupInputs,
   llm: TrackingLlm,
   instructions: string,
   count: number,
-): Promise<SetupDraft | string> {
+): Promise<SetupDraft | SetupDraftError> {
   try {
     const answer = await llm.complete(instructions, inputFor(inputs));
     const draft = normalizeDraft(JSON.parse(answer), inputs, count);
-    return draft.prompts.length > 0 ? draft : 'no usable prompt';
+    return draft.prompts.length > 0 ? draft : new SetupDraftError('no usable prompt', false);
   } catch (err) {
-    if (err instanceof LlmAnswerError) return err.message;
-    if (err instanceof SyntaxError) return 'invalid JSON';
-    if (err instanceof z.ZodError) return 'another shape';
+    if (err instanceof LlmAnswerError) return new SetupDraftError(err.message, err.providerFailed);
+    if (err instanceof SyntaxError) return new SetupDraftError('invalid JSON', false);
+    if (err instanceof z.ZodError) return new SetupDraftError('another shape', false);
     throw err;
   }
 }
@@ -192,16 +195,16 @@ export async function draftSetup(
   count: number,
 ): Promise<SetupDraft> {
   const instructions = instructionsFor(count);
-  let reason = '';
+  let failure: SetupDraftError;
   try {
-    for (let tries = 0; tries < 2; tries++) {
-      const result = await tryDraft(inputs, llm, instructions, count);
-      if (typeof result !== 'string') return result;
-      reason = result;
-    }
+    const first = await tryDraft(inputs, llm, instructions, count);
+    if (!(first instanceof SetupDraftError)) return first;
+    const second = await tryDraft(inputs, llm, instructions, count);
+    if (!(second instanceof SetupDraftError)) return second;
+    failure = second;
   } catch (err) {
-    reason = `request failed: ${requestErrorLabel(err)}`;
+    failure = new SetupDraftError(`request failed: ${requestErrorLabel(err)}`, true);
   }
-  console.error(`[ai-tracking] no setup draft: ${reason}`);
-  throw new SetupDraftError(reason);
+  console.error(`[ai-tracking] no setup draft: ${failure.message}`);
+  throw failure;
 }

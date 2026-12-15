@@ -200,7 +200,9 @@ describe('draftSetup', () => {
     expect(complete).toHaveBeenCalledTimes(2);
 
     complete.mockReset().mockImplementation(bad);
-    await expect(draftSetup(inputs(), llm, 25)).rejects.toThrow(SetupDraftError);
+    const failure = await draftSetup(inputs(), llm, 25).catch((e) => e);
+    expect(failure).toBeInstanceOf(SetupDraftError);
+    expect(failure.requestFailed).toBe(false);
     expect(complete).toHaveBeenCalledTimes(2);
   });
 
@@ -211,11 +213,20 @@ describe('draftSetup', () => {
       (e) => e,
     );
     expect(failure).toBeInstanceOf(SetupDraftError);
+    expect(failure.requestFailed).toBe(true);
     expect(complete).toHaveBeenCalledTimes(1);
     expect(
       `${failure.message} ${String(failure.cause)} ${errors.mock.calls.join(' ')}`,
     ).not.toContain('secret query');
     expect(errors.mock.calls.join(' ')).toContain('429');
+  });
+
+  it('an error of the provider in a 200 response is tried again and is a failed request', async () => {
+    complete.mockRejectedValue(new LlmAnswerError('no choice', true));
+    const failure = await draftSetup(inputs(), llm, 25).catch((e) => e);
+    expect(failure).toBeInstanceOf(SetupDraftError);
+    expect(failure.requestFailed).toBe(true);
+    expect(complete).toHaveBeenCalledTimes(2);
   });
 
   it('accepts fewer prompts than asked', async () => {

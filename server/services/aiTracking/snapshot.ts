@@ -1,30 +1,25 @@
 /**
- * The free snapshot: 5 prompts on every engine, once per account. The runs go
- * through the same queue as the paid tracking. The row in ai_snapshots is the
- * state, so every function is safe to repeat and safe with 2 callers.
+ * The free snapshot: 5 prompts on every engine, once per account. This file has
+ * the request and the result. snapshotProcess.ts starts and ends the snapshots.
+ * The row in ai_snapshots is the state, so every function is safe to repeat and
+ * safe with 2 callers.
  *
  * A row with reused_from_user_id has no runs of its own: it shows the runs of
  * that account. Such a row is never a source itself.
  */
-import type { PoolClient } from '@neondatabase/serverless';
-import { AI_ENGINES, DEFAULT_COUNTRY, SNAPSHOT_PROMPTS } from '../../../shared/aiTracking';
-import type { SetupDraft, SnapshotStatus, SnapshotView } from '../../../shared/aiVisibilityTypes';
+import { AI_ENGINES } from '../../../shared/aiTracking';
+import type { SnapshotStatus, SnapshotView } from '../../../shared/aiVisibilityTypes';
 import { pool } from '../../db';
 import { normalizeHostname } from '../domainService';
-import { spendLimits, type SpendLimits } from './config';
-import { draftSetup, SetupDraftError } from './draft';
-import { createTrackingLlm, type TrackingLlm } from './llm';
-import { createRunsForDay, errorLabel, hasTracking } from './queue';
-import { schedulePatternFor, todayUtc } from './schedule';
-import { collectSetupInputs } from './setupInputs';
-import { canStartSnapshot, lockSpend, recordSnapshotStart } from './spend';
-import { inTransaction } from './transaction';
+import { COUNTED_RUN_SQL } from './analysis';
+import { hasTracking } from './queue';
 
 const REUSE_MS = 30 * 86_400_000;
-/** One draft can take 2 minutes, and the next tick waits for it. */
-export const MAX_STARTS_PER_CALL = 2;
-const RETRY_MS = 30 * 60_000;
-const MAX_DRAFT_FAILURES = 3;
+
+/** A result that is completed at this time or later is reused for its hostname. */
+export function reusableSince(now: Date): Date {
+  return new Date(now.getTime() - REUSE_MS);
+}
 
 // --- Read -----------------------------------------------------------------------
 
@@ -76,7 +71,7 @@ export async function getSnapshotView(userId: string, domainId: string): Promise
           `SELECT engine, COUNT(*)::int AS answers,
                   (COUNT(*) FILTER (WHERE mentioned))::int AS mentioned
            FROM ai_tracking_runs
-           WHERE domain_id = $1 AND kind = 'snapshot' AND status = 'done'
+           WHERE domain_id = $1 AND kind = 'snapshot' AND ${COUNTED_RUN_SQL}
            GROUP BY engine`,
           [state?.runs_domain_id],
         ),
@@ -110,11 +105,12 @@ function isOnHost(url: string, hostname: string): boolean {
   }
 }
 
-/** The user has a complete page report on the host. */
+/** The user has a complete page report with text on the host: the prompts are made from that text. */
 async function hasReportOn(userId: string, hostname: string): Promise<boolean> {
   const { rows } = await pool.query<{ url: string }>(
     `SELECT DISTINCT url FROM analysis_reports
-     WHERE user_id = $1 AND status = 'complete' AND strpos(lower(url), $2) > 0`,
+     WHERE user_id = $1 AND status = 'complete' AND markdown_content <> ''
+       AND strpos(lower(url), $2) > 0`,
     [userId, hostname],
   );
   return rows.some(({ url }) => isOnHost(url, hostname));
@@ -139,7 +135,7 @@ async function insertSnapshot(
        ORDER BY completed_at DESC LIMIT 1) src ON TRUE
      ON CONFLICT (user_id) DO NOTHING
      RETURNING status`,
-    [userId, domainId, hostname, now, new Date(now.getTime() - REUSE_MS)],
+    [userId, domainId, hostname, now, reusableSince(now)],
   );
   return rows[0]?.status ?? null;
 }
@@ -171,7 +167,7 @@ async function dropAbandoned(userId: string): Promise<void> {
  * Asks for the one free snapshot of the account and returns its status. A call
  * for an account that has one only reads it. 'not_eligible': the domain is not a
  * live domain of the user, the plan has the tracking, there is no complete page
- * report on the hostname, or the one snapshot was for another hostname.
+ * report with text on the hostname, or the one snapshot was for another hostname.
  */
 export async function requestSnapshot(
   userId: string,
@@ -190,192 +186,4 @@ export async function requestSnapshot(
   const inserted = await insertSnapshot(userId, domainId, state.hostname, now);
   // Null: another request was first, so its row is the answer.
   return inserted ?? statusOf(await readState(userId, domainId));
-}
-
-// --- Process --------------------------------------------------------------------
-
-interface QueuedSnapshot {
-  user_id: string;
-  domain_id: string;
-  plan: string | null;
-  role: string;
-}
-
-/** Failed starts of the rows that are still queued. Safe to lose: the count starts again. */
-const retries = new Map<string, { draftFailures: number; retryAt: number }>();
-
-/** Tests only. */
-export function resetSnapshotState(): void {
-  retries.clear();
-}
-
-const keyOf = (row: QueuedSnapshot) => `${row.user_id}:${row.domain_id}`;
-
-/** Ends the running snapshots that have no open run: done with at least one answer, else failed. */
-async function endFinished(now: Date): Promise<void> {
-  await pool.query(
-    `UPDATE ai_snapshots s
-     SET status = CASE WHEN f.answered THEN 'done' ELSE 'failed' END,
-         completed_at = CASE WHEN f.answered THEN $1::timestamptz END
-     FROM (
-       SELECT w.user_id, COALESCE(bool_or(r.status = 'done'), FALSE) AS answered
-       FROM ai_snapshots w
-       LEFT JOIN ai_tracking_runs r ON r.domain_id = w.domain_id AND r.kind = 'snapshot'
-       WHERE w.status = 'running'
-       GROUP BY w.user_id
-       HAVING COUNT(*) FILTER (WHERE r.status IN ('pending', 'submitted')) = 0) f
-     WHERE s.user_id = f.user_id AND s.status = 'running'`,
-    [now],
-  );
-}
-
-/** The rows that can be tried now. A paid owner, a removed domain or a row that waits blocks no other row. */
-async function listDue(now: Date): Promise<QueuedSnapshot[]> {
-  const { rows } = await pool.query<QueuedSnapshot>(
-    `SELECT s.user_id, s.domain_id, u.plan, u.role
-     FROM ai_snapshots s
-     JOIN users u ON u.id = s.user_id
-     JOIN domains d ON d.id = s.domain_id
-     WHERE s.status = 'queued' AND d.archived_at IS NULL
-     ORDER BY s.requested_at, s.user_id`,
-  );
-  const queued = new Set(rows.map(keyOf));
-  for (const key of retries.keys()) if (!queued.has(key)) retries.delete(key);
-  return rows.filter(
-    (row) => !hasTracking(row) && (retries.get(keyOf(row))?.retryAt ?? 0) <= now.getTime(),
-  );
-}
-
-/** Makes the draft profile that the queue and the answers need. An existing one keeps all its values. */
-async function ensureProfile(
-  client: PoolClient,
-  domainId: string,
-  draft: SetupDraft,
-  now: Date,
-): Promise<void> {
-  const { schedule, slotMinute } = schedulePatternFor(domainId);
-  await client.query(
-    `INSERT INTO ai_tracking_profiles AS p
-       (domain_id, brand_names, country, language, schedule, slot_minute)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (domain_id) DO UPDATE SET brand_names = EXCLUDED.brand_names, updated_at = $7
-     WHERE cardinality(p.brand_names) = 0`,
-    [domainId, draft.brandNames, DEFAULT_COUNTRY, draft.language, schedule, slotMinute, now],
-  );
-}
-
-async function insertPrompts(
-  client: PoolClient,
-  domainId: string,
-  { prompts }: SetupDraft,
-  now: Date,
-): Promise<void> {
-  await client.query(
-    `INSERT INTO ai_tracking_prompts
-       (domain_id, text, search_query, "group", branded, source, kind, created_at)
-     SELECT $1, t.text, t.search_query, t.grp, t.branded, t.source, 'snapshot', $7
-     FROM unnest($2::text[], $3::text[], $4::text[], $5::boolean[], $6::text[])
-       AS t(text, search_query, grp, branded, source)`,
-    [
-      domainId,
-      prompts.map((p) => p.text),
-      prompts.map((p) => p.searchQuery),
-      prompts.map((p) => p.group),
-      prompts.map((p) => p.branded),
-      prompts.map((p) => p.source),
-      now,
-    ],
-  );
-}
-
-/**
- * The start in the transaction of the caller. It does nothing when the row is
- * not queued any more, another worker starts it now, or a limit is reached: in
- * the last case the row stays queued.
- */
-async function storeStart(
-  client: PoolClient,
-  row: QueuedSnapshot,
-  draft: SetupDraft,
-  now: Date,
-  limits: SpendLimits,
-): Promise<void> {
-  // The domain before its snapshot, the same order as a domain delete: no deadlock.
-  const { rows: owners } = await client.query<{ plan: string | null; role: string }>(
-    `SELECT u.plan, u.role FROM domains d JOIN users u ON u.id = d.user_id
-     WHERE d.id = $1 AND d.archived_at IS NULL FOR KEY SHARE OF d`,
-    [row.domain_id],
-  );
-  if (!owners[0] || hasTracking(owners[0])) return;
-  const { rows: locked } = await client.query(
-    `SELECT user_id FROM ai_snapshots
-     WHERE user_id = $1 AND domain_id = $2 AND status = 'queued' FOR UPDATE SKIP LOCKED`,
-    [row.user_id, row.domain_id],
-  );
-  if (locked.length === 0) return;
-  await lockSpend(client);
-  if (!(await canStartSnapshot(client, now, limits))) return;
-  await ensureProfile(client, row.domain_id, draft, now);
-  await insertPrompts(client, row.domain_id, draft, now);
-  await createRunsForDay(row.domain_id, todayUtc(now), 'snapshot', client);
-  await client.query(`UPDATE ai_snapshots SET status = 'running' WHERE user_id = $1`, [
-    row.user_id,
-  ]);
-  // Last, because every answer of the day waits for the same ledger row.
-  await recordSnapshotStart(client, now);
-}
-
-/**
- * The row stays queued and waits, so an outage of the LLM does not use up the
- * only snapshot of the account. Only the third draft error fails it.
- */
-async function handleStartError(row: QueuedSnapshot, err: unknown, now: Date): Promise<void> {
-  const before = retries.get(keyOf(row))?.draftFailures ?? 0;
-  const draftFailures = before + (err instanceof SetupDraftError ? 1 : 0);
-  retries.set(keyOf(row), { draftFailures, retryAt: now.getTime() + RETRY_MS });
-  console.error(
-    `[ai-tracking] the snapshot of domain ${row.domain_id} did not start: ${errorLabel(err)}`,
-  );
-  if (draftFailures < MAX_DRAFT_FAILURES) return;
-  await pool.query(
-    `UPDATE ai_snapshots SET status = 'failed'
-     WHERE user_id = $1 AND domain_id = $2 AND status = 'queued'`,
-    [row.user_id, row.domain_id],
-  );
-}
-
-async function startSnapshot(
-  row: QueuedSnapshot,
-  llm: TrackingLlm,
-  now: Date,
-  limits: SpendLimits,
-): Promise<void> {
-  try {
-    const inputs = await collectSetupInputs(row.user_id, row.domain_id, {
-      useSearchConsole: false,
-    });
-    // Another account can see these prompts, so the private name of the domain stays out.
-    const publicInputs = { ...inputs, displayName: null };
-    const draft = await draftSetup(publicInputs, llm, SNAPSHOT_PROMPTS);
-    await inTransaction((client) => storeStart(client, row, draft, now, limits));
-  } catch (err) {
-    await handleStartError(row, err, now);
-  }
-}
-
-/**
- * Ends the finished snapshots, then starts the oldest waiting ones while the
- * spend allows it. A row that reaches a limit stays queued for a later call.
- */
-export async function processSnapshots(now: Date): Promise<void> {
-  await endFinished(now);
-  const llm = createTrackingLlm();
-  if (!llm) return;
-  const limits = spendLimits();
-  const due = await listDue(now);
-  for (const row of due.slice(0, MAX_STARTS_PER_CALL)) {
-    // Before the LLM too, so a full day costs no LLM calls.
-    if (!(await inTransaction((client) => canStartSnapshot(client, now, limits)))) return;
-    await startSnapshot(row, llm, now, limits);
-  }
 }

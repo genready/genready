@@ -1,49 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SetupDraft } from '../../../shared/aiVisibilityTypes';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The decisions of snapshot.ts on a mocked pool. The SQL is proven in server/tests/aiTrackingSnapshot.db.test.ts. */
-const h = vi.hoisted(() => {
-  const query = vi.fn();
-  return {
-    query,
-    connect: vi.fn(async () => ({ query, release: vi.fn() })),
-    createTrackingLlm: vi.fn(),
-    draftSetup: vi.fn(),
-    collectSetupInputs: vi.fn(),
-    createRunsForDay: vi.fn(),
-  };
-});
-vi.mock('../../db', () => ({ pool: { query: h.query, connect: h.connect }, db: {} }));
+const h = vi.hoisted(() => ({ query: vi.fn() }));
+vi.mock('../../db', () => ({ pool: { query: h.query }, db: {} }));
 vi.mock('../usageService', () => ({
   resolveEffectivePlan: (plan?: string | null) => plan || 'free',
 }));
 // Only domainService imports it here, and it loads the auth module of the server.
 vi.mock('../searchConsole/verification', () => ({ checkSearchConsoleOwnership: vi.fn() }));
-vi.mock('./llm', () => ({ createTrackingLlm: h.createTrackingLlm }));
-vi.mock('./setupInputs', () => ({ collectSetupInputs: h.collectSetupInputs }));
-vi.mock('./draft', () => {
-  class SetupDraftError extends Error {
-    override name = 'SetupDraftError';
-  }
-  return { draftSetup: h.draftSetup, SetupDraftError };
-});
-vi.mock('./queue', async (original) => ({
-  ...(await original<typeof import('./queue')>()),
-  createRunsForDay: h.createRunsForDay,
-}));
 
-import { SetupDraftError } from './draft';
-import {
-  getSnapshotView,
-  MAX_STARTS_PER_CALL,
-  processSnapshots,
-  requestSnapshot,
-  resetSnapshotState,
-} from './snapshot';
+import { getSnapshotView, requestSnapshot } from './snapshot';
 
 const NOW = new Date('2026-12-15T10:00:00Z');
-const minutesLater = (n: number) => new Date(NOW.getTime() + n * 60_000);
-const ENV = ['AI_SNAPSHOT_DAILY_CAP', 'AI_SNAPSHOT_MONTHLY_CAP_USD', 'CLORO_MONTHLY_CAP_USD'];
 
 interface World {
   /** The joined row of the domain, its owner and the snapshot. Null: not a live domain of the user. */
@@ -52,8 +20,6 @@ interface World {
   /** What the insert of a snapshot returns. Null: another request was first. */
   inserted?: string | null;
   requeued?: boolean;
-  queued?: { user_id: string; domain_id: string; plan: string | null; role: string }[];
-  usage?: { month?: number; snapshotMonth?: number; today?: number; open?: number };
   counts?: unknown[];
   prompts?: string[];
 }
@@ -76,19 +42,6 @@ function database(w: World = {}) {
       return { rows: w.inserted ? [{ status: w.inserted }] : [] };
     }
     if (text.includes("SET status = 'queued'")) return { rowCount: w.requeued ? 1 : 0, rows: [] };
-    if (text.includes('AS month_credits')) {
-      const { month = 0, snapshotMonth = 0, today = 0 } = w.usage ?? {};
-      const row = {
-        month_credits: month,
-        snapshot_month_credits: snapshotMonth,
-        snapshots_today: today,
-      };
-      return { rows: [row] };
-    }
-    if (text.includes('AS open_credits')) return { rows: [{ open_credits: w.usage?.open ?? 0 }] };
-    if (text.includes('ORDER BY s.requested_at')) return { rows: w.queued ?? [] };
-    if (text.includes('FOR KEY SHARE')) return { rows: [{ plan: 'free', role: 'user' }] };
-    if (text.includes('FOR UPDATE')) return { rows: [{ user_id: 'u' }] };
     if (text.includes('GROUP BY engine')) return { rows: w.counts ?? [] };
     if (text.includes('SELECT text FROM ai_tracking_prompts')) {
       return { rows: (w.prompts ?? []).map((value) => ({ text: value })) };
@@ -96,55 +49,10 @@ function database(w: World = {}) {
     return { rows: [], rowCount: 0 };
   });
 }
-const waiting = (...ids: string[]) =>
-  ids.map((id) => ({ user_id: `u-${id}`, domain_id: `d-${id}`, plan: 'free', role: 'user' }));
 const calls = (part: string) =>
   h.query.mock.calls.filter(([text]) => String(text).includes(part)).map(([, params]) => params);
-const started = () => calls("SET status = 'running'").map((params) => params[0]);
-const failed = () => calls("SET status = 'failed'").map((params) => params[0]);
-const drafted = () => h.collectSetupInputs.mock.calls.map(([userId]) => userId);
-const draft: SetupDraft = {
-  brandNames: ['Example', 'example.com'],
-  language: 'en',
-  country: 'US',
-  prompts: Array.from({ length: 5 }, (_, i) => ({
-    text: `question ${i}`,
-    searchQuery: `query ${i}`,
-    group: 'topic',
-    branded: false,
-    source: 'site_content',
-  })),
-};
-let errors: ReturnType<typeof vi.spyOn>;
 
-beforeEach(() => {
-  resetSnapshotState();
-  for (const name of ENV) vi.stubEnv(name, '');
-  for (const mock of [
-    h.query,
-    h.createTrackingLlm,
-    h.draftSetup,
-    h.collectSetupInputs,
-    h.createRunsForDay,
-  ]) {
-    mock.mockReset();
-  }
-  h.createTrackingLlm.mockReturnValue({ complete: vi.fn() });
-  h.draftSetup.mockResolvedValue(draft);
-  h.collectSetupInputs.mockResolvedValue({
-    hostname: 'example.com',
-    displayName: 'A private client label',
-    pages: [],
-    queries: [],
-    topCountry: null,
-  });
-  h.createRunsForDay.mockResolvedValue(20);
-  errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-});
-afterEach(() => {
-  errors.mockRestore();
-  vi.unstubAllEnvs();
-});
+beforeEach(() => void h.query.mockReset());
 
 describe('requestSnapshot', () => {
   const request = () => requestSnapshot('u1', 'd1', NOW);
@@ -220,118 +128,6 @@ describe('requestSnapshot', () => {
     });
     expect(await request()).toBe('queued');
     expect(reads).toBe(2);
-  });
-});
-
-describe('processSnapshots', () => {
-  it('starts the oldest rows first, at most 2 in one call', async () => {
-    database({ queued: waiting('a', 'b', 'c') });
-    await processSnapshots(NOW);
-    expect(MAX_STARTS_PER_CALL).toBe(2);
-    expect(started()).toEqual(['u-a', 'u-b']);
-    expect(drafted()).toEqual(['u-a', 'u-b']);
-    expect(h.draftSetup.mock.calls.map((c) => c[2])).toEqual([5, 5]);
-    expect(h.createRunsForDay.mock.calls.map((c) => c.slice(0, 3))).toEqual([
-      ['d-a', '2026-12-15', 'snapshot'],
-      ['d-b', '2026-12-15', 'snapshot'],
-    ]);
-    expect(calls('INSERT INTO ai_spend_daily')).toHaveLength(2);
-  });
-
-  it('processSnapshots stops at the daily cap, the monthly budget and high spend', async () => {
-    const queued = waiting('a');
-    // The default budget of $10 is 25,000 credits. 85% of the $100 cap is 212,500.
-    for (const usage of [
-      { today: 25 },
-      { snapshotMonth: 24_911 },
-      { snapshotMonth: 24_000, open: 911 },
-      { month: 212_500 },
-    ]) {
-      database({ queued, usage });
-      await processSnapshots(NOW);
-      // A full day costs no LLM call.
-      expect(h.collectSetupInputs, JSON.stringify(usage)).not.toHaveBeenCalled();
-      expect(h.draftSetup).not.toHaveBeenCalled();
-    }
-    expect(started()).toEqual([]);
-    expect(failed()).toEqual([]);
-
-    database({ queued, usage: { today: 24, snapshotMonth: 24_000, open: 910, month: 212_499 } });
-    await processSnapshots(NOW);
-    expect(started()).toEqual(['u-a']);
-  });
-
-  it('checks the limits again in the transaction, under the spend lock', async () => {
-    database({ queued: waiting('a') });
-    h.draftSetup.mockImplementation(async () => {
-      // Another worker starts a snapshot while the LLM works.
-      database({ queued: waiting('a'), usage: { today: 25 } });
-      return draft;
-    });
-    await processSnapshots(NOW);
-    expect(started()).toEqual([]);
-    expect(h.createRunsForDay).not.toHaveBeenCalled();
-    const texts = h.query.mock.calls.map(([text]) => String(text));
-    const lock = texts.findIndex((text) => text.includes('ai_tracking_spend'));
-    expect(lock).toBeGreaterThan(texts.findIndex((text) => text.includes('FOR UPDATE')));
-    expect(texts.slice(lock).some((text) => text.includes('AS month_credits'))).toBe(true);
-  });
-
-  it('a paid owner does not block the rows behind it', async () => {
-    const [a, b, ...rest] = waiting('a', 'b', 'c', 'd');
-    database({ queued: [{ ...a, plan: 'pro' }, { ...b, plan: 'pro' }, ...rest] });
-    await processSnapshots(NOW);
-    expect(started()).toEqual(['u-c', 'u-d']);
-  });
-
-  it('snapshot drafts never call Search Console and do not send the display name', async () => {
-    database({ queued: waiting('a') });
-    await processSnapshots(NOW);
-    expect(h.collectSetupInputs.mock.calls).toEqual([['u-a', 'd-a', { useSearchConsole: false }]]);
-    expect(h.draftSetup.mock.calls[0][0]).toMatchObject({ displayName: null, queries: [] });
-  });
-
-  it('a draft error waits 30 minutes, and the third one fails the snapshot', async () => {
-    database({ queued: waiting('a', 'b', 'c') });
-    h.collectSetupInputs.mockImplementation(async (userId: string) => ({ hostname: userId }));
-    h.draftSetup.mockImplementation(async (inputs: { hostname: string }) => {
-      if (inputs.hostname === 'u-a') throw new SetupDraftError('request failed: HTTP 502');
-      return draft;
-    });
-    await processSnapshots(NOW);
-    expect(started()).toEqual(['u-b']);
-    // The row that waits takes no place: b and c get both.
-    h.collectSetupInputs.mockClear();
-    await processSnapshots(minutesLater(29));
-    expect(drafted()).toEqual(['u-b', 'u-c']);
-
-    database({ queued: waiting('a') });
-    h.collectSetupInputs.mockClear();
-    await processSnapshots(minutesLater(30));
-    expect(drafted()).toEqual(['u-a']);
-    expect(failed()).toEqual([]);
-    await processSnapshots(minutesLater(60));
-    expect(failed()).toEqual(['u-a']);
-  });
-
-  it('another error waits too, but never fails the snapshot', async () => {
-    database({ queued: waiting('a') });
-    h.createRunsForDay.mockRejectedValue(new Error('the hostname example.com'));
-    for (let i = 0; i < 5; i++) await processSnapshots(minutesLater(30 * i));
-    expect(drafted()).toHaveLength(5);
-    await processSnapshots(minutesLater(121));
-    expect(drafted()).toHaveLength(5);
-    expect(failed()).toEqual([]);
-    expect(errors.mock.calls.join(' ')).toContain('d-a');
-    expect(errors.mock.calls.join(' ')).not.toContain('example.com');
-  });
-
-  it('without an LLM key it only ends finished snapshots', async () => {
-    h.createTrackingLlm.mockReturnValue(null);
-    database({ queued: waiting('a') });
-    await processSnapshots(NOW);
-    expect(h.query).toHaveBeenCalledTimes(1);
-    expect(h.query.mock.calls[0][1]).toEqual([NOW]);
   });
 });
 

@@ -26,7 +26,7 @@ import {
   type PollableRun,
 } from '../services/aiTracking/queue';
 import { addDays, todayUtc } from '../services/aiTracking/schedule';
-import { processSnapshots } from '../services/aiTracking/snapshot';
+import { processSnapshots } from '../services/aiTracking/snapshotProcess';
 import {
   listWeeksWithAnswers,
   recomputeWeek,
