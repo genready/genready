@@ -30,7 +30,34 @@ describe('isMentioned', () => {
     expect(isMentioned('Използвайте Генерейдиx днес', ['Генерейди'])).toBe(false);
     expect(isMentioned('ПриГенерейди', ['Генерейди'])).toBe(false);
     expect(isMentioned('我们推荐 小米 手机', ['小米'])).toBe(true);
-    expect(isMentioned('我们推荐小米手机', ['小米'])).toBe(false);
+  });
+
+  it('counts a brand that touches letters of a script written without spaces', () => {
+    expect(isMentioned('おすすめはGenReadyです', ['GenReady'])).toBe(true);
+    expect(isMentioned('おすすめはGenReadyー', ['GenReady'])).toBe(true);
+    expect(isMentioned('推荐GenReady这个工具', ['GenReady'])).toBe(true);
+    expect(isMentioned('GenReady는 좋은 도구입니다', ['GenReady'])).toBe(true);
+    expect(isMentioned('GenReadyเป็นเครื่องมือที่ดี', ['GenReady'])).toBe(true);
+    expect(isMentioned('ใช้GenReadyวันนี้', ['GenReady'])).toBe(true);
+    expect(isMentioned('GenReadyはとても便利', ['genready'])).toBe(true);
+    expect(isMentioned('我们推荐小米手机', ['小米'])).toBe(true);
+    expect(isMentioned('今日はジェンレディがおすすめです', ['ジェンレディ'])).toBe(true);
+    expect(isMentioned('ジェンレディー', ['ジェンレディ'])).toBe(true);
+    expect(isMentioned('សូមប្រើGenReadyថ្ងៃនេះ', ['GenReady'])).toBe(true);
+  });
+
+  it('still blocks on Latin, Cyrillic, Greek, Arabic, Hebrew, Devanagari and digit neighbors', () => {
+    expect(isMentioned('Check your Inbox', ['Box'])).toBe(false);
+    expect(isMentioned('おすすめはInboxです', ['Box'])).toBe(false);
+    expect(isMentioned('おすすめはGenReadyxです', ['GenReady'])).toBe(false);
+    expect(isMentioned('おすすめはЖGenReadyです', ['GenReady'])).toBe(false);
+    expect(isMentioned('GenReadyЖ', ['GenReady'])).toBe(false);
+    expect(isMentioned('GenReadyα', ['GenReady'])).toBe(false);
+    expect(isMentioned('GenReadyع', ['GenReady'])).toBe(false);
+    expect(isMentioned('GenReadyא', ['GenReady'])).toBe(false);
+    expect(isMentioned('GenReadyक', ['GenReady'])).toBe(false);
+    expect(isMentioned('おすすめはGenReady2です', ['GenReady'])).toBe(false);
+    expect(isMentioned('2GenReadyです', ['GenReady'])).toBe(false);
   });
 
   it('treats digits as part of a word', () => {

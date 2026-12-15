@@ -3,8 +3,15 @@ import { AI_ENGINES, type AiEngine, type AiRunStatus } from '../../../shared/aiT
 import { addDays, dayToMs } from './schedule';
 
 const MIN_NAME_CHARS = 2;
-const LETTER_OR_DIGIT_AFTER = /^[\p{L}\p{N}]/u;
-const LETTER_OR_DIGIT_BEFORE = /[\p{L}\p{N}]$/u;
+/**
+ * A letter or digit that is not in a script written without spaces. Han, Hiragana, Katakana, Hangul,
+ * Thai, Lao, Khmer and Myanmar neighbors do not block a match: in those languages a brand name almost
+ * always touches other letters ("GenReadyです"). Script_Extensions makes the long vowel mark "ー" (Common
+ * script, used in Hiragana and Katakana) count as Japanese. NFKD turns Hangul syllables into jamo, which
+ * are still Hangul.
+ */
+const BLOCKING_NEIGHBOR =
+  /^(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}])[\p{L}\p{N}]/u;
 
 /**
  * Case, accents, compatibility forms (full-width letters, ligatures) and runs of white space are folded.
@@ -20,15 +27,15 @@ function normalize(value: string): string {
 }
 
 function hasWordBoundaries(text: string, start: number, end: number): boolean {
-  if (start > 0 && LETTER_OR_DIGIT_BEFORE.test(text.slice(Math.max(0, start - 2), start)))
-    return false;
-  return !LETTER_OR_DIGIT_AFTER.test(text.slice(end, end + 2));
+  const before = [...text.slice(Math.max(0, start - 2), start)].pop();
+  if (before !== undefined && BLOCKING_NEIGHBOR.test(before)) return false;
+  return !BLOCKING_NEIGHBOR.test(text.slice(end, end + 2));
 }
 
 /**
  * Plain substring search, no regex: a brand name is user input, so characters like "+" or "(" stay literal
- * and a hostile name cannot make the match slow. A name matches when no letter or digit (any script)
- * sits directly before or after it. A name with a dot ("genready.ai") passes the same test inside a URL.
+ * and a hostile name cannot make the match slow. A name matches when no letter or digit sits directly
+ * before or after it, except letters of the scripts written without spaces (see BLOCKING_NEIGHBOR). A name with a dot ("genready.ai") passes the same test inside a URL.
  */
 function containsName(text: string, name: string): boolean {
   if ([...name].length < MIN_NAME_CHARS) return false;
