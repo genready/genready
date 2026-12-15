@@ -1,0 +1,394 @@
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import { randomInt } from 'node:crypto';
+import { AiTrackingDb, DB_TESTS, OPEN_TIMEOUT_MS, type Site } from './helpers/aiTrackingDb';
+
+/**
+ * The SQL of the free snapshot that the mocked suite cannot prove: the start in
+ * one transaction, 2 workers on one row, the budget, the reuse and an existing
+ * profile. See helpers/aiTrackingDb.ts for the guard and the lock. The LLM is
+ * faked, so nothing goes to OpenRouter or cloro.
+ *
+ * Isolation: `now` is in a random far-future year, after the years of the spend
+ * db tests, so the ledger rows of that month are only ours. Our waiting rows
+ * are from 2000, so they come before the rows of any other run.
+ */
+const llm = vi.hoisted(() => ({ complete: vi.fn() }));
+vi.mock('../services/aiTracking/llm', async (original) => ({
+  ...(await original<typeof import('../services/aiTracking/llm')>()),
+  createTrackingLlm: () => llm,
+}));
+const google = vi.hoisted(() => vi.fn());
+vi.mock('../services/searchConsole/liveData', async (original) => ({
+  ...(await original<typeof import('../services/searchConsole/liveData')>()),
+  loadTarget: google,
+}));
+
+const YEAR = randomInt(6000, 9000);
+const NOW = new Date(`${YEAR}-03-05T10:00:00Z`);
+const TODAY = `${YEAR}-03-05`;
+const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
+const ANSWER = JSON.stringify({
+  brandNames: ['Acme Beans'],
+  language: 'en',
+  prompts: Array.from({ length: 5 }, (_, i) => ({
+    text: `question ${i}`,
+    searchQuery: `query ${i}`,
+    group: 'topic',
+    fromSearchConsole: true,
+  })),
+});
+
+describe.skipIf(!DB_TESTS)('ai snapshots on a real database', { timeout: 60_000 }, () => {
+  const t = new AiTrackingDb('ai-snapshot-db');
+  let snapshot: typeof import('../services/aiTracking/snapshot');
+  let spend: typeof import('../services/aiTracking/spend');
+  let limitsOf: typeof import('../services/aiTracking/config').spendLimits;
+  let userIds: string[] = [];
+
+  beforeAll(async () => {
+    await t.open();
+    snapshot = await import('../services/aiTracking/snapshot');
+    spend = await import('../services/aiTracking/spend');
+    limitsOf = (await import('../services/aiTracking/config')).spendLimits;
+  }, OPEN_TIMEOUT_MS);
+  const clearLedger = () =>
+    t.pool.query('DELETE FROM ai_spend_daily WHERE day >= $1 AND day < $2', [
+      `${YEAR}-01-01`,
+      `${YEAR + 1}-01-01`,
+    ]);
+  beforeEach(() => {
+    snapshot.resetSnapshotState();
+    google.mockReset();
+    llm.complete.mockReset().mockResolvedValue(ANSWER);
+    vi.stubEnv('CLORO_MONTHLY_CAP_USD', '1000000');
+    vi.stubEnv('CLORO_USD_PER_1K_CREDITS', '0.4');
+    vi.stubEnv('AI_SNAPSHOT_MONTHLY_CAP_USD', '1000000');
+    vi.stubEnv('AI_SNAPSHOT_DAILY_CAP', '25');
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await t.settleRuns();
+    await t.pool.query('DELETE FROM ai_snapshots WHERE user_id = ANY($1::uuid[])', [userIds]);
+    await clearLedger();
+    userIds = [];
+  });
+  afterAll(() => t.close(), 60_000);
+
+  const free = async (name: string, o: Parameters<AiTrackingDb['site']>[1] = {}) => {
+    const site = await t.site(name, { plan: 'free', profile: false, verified: false, ...o });
+    userIds = [...userIds, site.userId];
+    return site;
+  };
+  /** Another free account with the same hostname. */
+  const sameHost = async (name: string, site: Site): Promise<Site> => {
+    const other = await free(name);
+    await t.pool.query('UPDATE domains SET hostname = $2 WHERE id = $1', [
+      other.domainId,
+      site.hostname,
+    ]);
+    return { ...other, hostname: site.hostname };
+  };
+  const report = (site: Site, status = 'complete') =>
+    t.pool.query(
+      `INSERT INTO analysis_reports (user_id, url, status, markdown_content)
+       VALUES ($1, $2, $3, 'We sell beans.')`,
+      [site.userId, `https://www.${site.hostname}/about`, status],
+    );
+  const insert = (
+    site: Site,
+    o: { status?: string; order?: number; completedAt?: Date; from?: string } = {},
+  ) =>
+    t.pool.query(
+      `INSERT INTO ai_snapshots
+         (user_id, domain_id, hostname, status, requested_at, completed_at, reused_from_user_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        site.userId,
+        site.domainId,
+        site.hostname,
+        o.status ?? 'queued',
+        new Date(Date.UTC(2000, 0, 1, 0, o.order ?? 0)),
+        o.completedAt ?? null,
+        o.from ?? null,
+      ],
+    );
+  const rowOf = async (site: Site) =>
+    (await t.pool.query('SELECT * FROM ai_snapshots WHERE user_id = $1', [site.userId])).rows[0] as
+      Record<string, any> | undefined;
+  const statusOf = async (site: Site) => (await rowOf(site))?.status as string | undefined;
+  const runsOf = async (site: Site) =>
+    (
+      await t.pool.query(
+        'SELECT *, run_date::text AS run_date FROM ai_tracking_runs WHERE domain_id = $1',
+        [site.domainId],
+      )
+    ).rows as Record<string, any>[];
+  const profileOf = async (site: Site) =>
+    (await t.pool.query('SELECT * FROM ai_tracking_profiles WHERE domain_id = $1', [site.domainId]))
+      .rows[0] as Record<string, any> | undefined;
+  const startedToday = async () =>
+    (
+      await t.pool.query(
+        `SELECT COALESCE(SUM(snapshots_started), 0)::int AS n FROM ai_spend_daily
+         WHERE day = $1 AND kind = 'snapshot'`,
+        [TODAY],
+      )
+    ).rows[0].n as number;
+  const request = (site: Site, now = NOW) =>
+    snapshot.requestSnapshot(site.userId, site.domainId, now);
+  const view = (site: Site) => snapshot.getSnapshotView(site.userId, site.domainId);
+  const endRuns = (site: Site, done: number, mentioned: number) =>
+    t.pool.query(
+      `UPDATE ai_tracking_runs r
+       SET status = CASE WHEN n.i <= $2 THEN 'done' ELSE 'failed' END, mentioned = n.i <= $3
+       FROM (SELECT id, row_number() OVER (ORDER BY id) AS i FROM ai_tracking_runs
+             WHERE domain_id = $1) n
+       WHERE r.id = n.id`,
+      [site.domainId, done, mentioned],
+    );
+
+  it('from the request to the result: the profile, 5 prompts, 20 runs, one start', async () => {
+    const site = await free('full');
+    expect(await request(site)).toBe('not_eligible');
+    await report(site, 'processing');
+    expect(await request(site)).toBe('not_eligible');
+    await report(site);
+    expect(await Promise.all([request(site), request(site)])).toEqual(['queued', 'queued']);
+    expect(await rowOf(site)).toMatchObject({ requested_at: NOW, completed_at: null });
+
+    await snapshot.processSnapshots(NOW);
+    expect(llm.complete).toHaveBeenCalledTimes(1);
+    expect(llm.complete.mock.calls[0][1]).toContain('We sell beans.');
+    expect(await statusOf(site)).toBe('running');
+    expect(await profileOf(site)).toMatchObject({
+      status: 'draft',
+      brand_names: ['Acme Beans', site.hostname],
+      country: 'US',
+      language: 'en',
+      reviewed_at: null,
+      search_console_consent_at: null,
+    });
+    const runs = await runsOf(site);
+    expect(runs).toHaveLength(20);
+    expect(new Set(runs.map((r) => `${r.kind} ${r.status} ${r.run_date}`))).toEqual(
+      new Set([`snapshot pending ${TODAY}`]),
+    );
+    expect(await startedToday()).toBe(1);
+
+    // Still open: nothing ends, and nothing starts again.
+    await snapshot.processSnapshots(NOW);
+    expect(await statusOf(site)).toBe('running');
+    expect((await view(site)).answers).toBe(0);
+
+    await endRuns(site, 18, 3);
+    await snapshot.processSnapshots(NOW);
+    expect(await rowOf(site)).toMatchObject({ status: 'done', completed_at: NOW });
+    const result = await view(site);
+    expect(result).toMatchObject({ status: 'done', answers: 18, mentioned: 3 });
+    expect(result.engines).toHaveLength(4);
+    expect([...result.prompts].sort()).toEqual([0, 1, 2, 3, 4].map((i) => `question ${i}`));
+    expect(llm.complete).toHaveBeenCalledTimes(1);
+  });
+
+  it('a snapshot without one done answer is failed and is never reused', async () => {
+    const site = await free('no-answer');
+    await insert(site);
+    await snapshot.processSnapshots(NOW);
+    await endRuns(site, 0, 0);
+    await snapshot.processSnapshots(NOW);
+    expect(await rowOf(site)).toMatchObject({ status: 'failed', completed_at: null });
+    const other = await sameHost('no-answer-2', site);
+    await report(other);
+    expect(await request(other)).toBe('queued');
+  });
+
+  it('2 calls at the same time start the same row once', async () => {
+    const site = await free('race');
+    await insert(site);
+    // Both calls have their draft before one of them can store it.
+    let arrived = 0;
+    let open = () => {};
+    const both = new Promise<void>((resolve) => void (open = resolve));
+    llm.complete.mockImplementation(async () => {
+      if (++arrived === 2) open();
+      await both;
+      return ANSWER;
+    });
+    await Promise.all([snapshot.processSnapshots(NOW), snapshot.processSnapshots(NOW)]);
+    expect(arrived).toBe(2);
+    expect(await statusOf(site)).toBe('running');
+    expect(await runsOf(site)).toHaveLength(20);
+    expect(await startedToday()).toBe(1);
+  });
+
+  /** Sets the snapshot budget to what is used now plus `room` credits. */
+  const leaveRoom = async (room: number) => {
+    const client = await t.pool.connect();
+    try {
+      const usage = await spend.readSpendUsage(client, NOW, limitsOf());
+      const { rows } = await client.query(
+        `SELECT COALESCE(SUM(CASE WHEN engine IN ('chatgpt', 'aioverview') THEN 5 ELSE 4 END), 0)::int AS n
+         FROM ai_tracking_runs WHERE kind = 'snapshot' AND status = 'pending'`,
+      );
+      const credits = usage.snapshotMonthCredits + rows[0].n + room;
+      vi.stubEnv('AI_SNAPSHOT_MONTHLY_CAP_USD', String((credits * 0.4) / 1000));
+    } finally {
+      client.release();
+    }
+  };
+
+  it('with 2 waiting rows and a budget for 1, only the first one starts', async () => {
+    const first = await free('budget-1');
+    const second = await free('budget-2');
+    await insert(first, { order: 1 });
+    await insert(second, { order: 2 });
+    await leaveRoom(179);
+    await snapshot.processSnapshots(NOW);
+    expect([await statusOf(first), await statusOf(second)]).toEqual(['running', 'queued']);
+    expect(llm.complete).toHaveBeenCalledTimes(1);
+    expect(await runsOf(second)).toEqual([]);
+    expect(await profileOf(second)).toBeUndefined();
+
+    await leaveRoom(90);
+    await snapshot.processSnapshots(NOW);
+    expect(await statusOf(second)).toBe('running');
+  });
+
+  it('2 workers that start 2 rows at the same time cannot pass the budget together', async () => {
+    const first = await free('budget-a');
+    const second = await free('budget-b');
+    await insert(first, { order: 2 });
+    await leaveRoom(179);
+    let open = () => {};
+    const both = new Promise<void>((resolve) => void (open = resolve));
+    llm.complete.mockImplementation(async () => {
+      await both;
+      return ANSWER;
+    });
+    const a = snapshot.processSnapshots(NOW);
+    await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+    // Older than the first row, so the second worker drafts this one.
+    await insert(second, { order: 1 });
+    const b = snapshot.processSnapshots(NOW);
+    await vi.waitFor(() => expect(llm.complete).toHaveBeenCalledTimes(2), { timeout: 10_000 });
+    expect(llm.complete.mock.calls[1][1]).toContain(second.hostname);
+    open();
+    await Promise.all([a, b]);
+    expect([await statusOf(first), await statusOf(second)].sort()).toEqual(['queued', 'running']);
+    expect(await startedToday()).toBe(1);
+  });
+
+  it('a start by another worker during the draft keeps the row queued', async () => {
+    const site = await free('budget-race');
+    const other = await free('budget-race-2');
+    await insert(site);
+    await leaveRoom(90);
+    llm.complete.mockImplementation(async () => {
+      await t.run(other.domainId, { kind: 'snapshot' });
+      return ANSWER;
+    });
+    await snapshot.processSnapshots(NOW);
+    expect(llm.complete).toHaveBeenCalledTimes(1);
+    expect(await statusOf(site)).toBe('queued');
+    expect(await runsOf(site)).toEqual([]);
+    expect(await startedToday()).toBe(0);
+  });
+
+  it('a paid owner and an archived domain do not start and do not block', async () => {
+    const paid = await free('paid', { plan: 'pro' });
+    const archived = await free('archived', { archived: true });
+    const site = await free('behind');
+    for (const [i, s] of [paid, archived, site].entries()) await insert(s, { order: i });
+    await snapshot.processSnapshots(NOW);
+    expect(await Promise.all([paid, archived, site].map(statusOf))).toEqual([
+      'queued',
+      'queued',
+      'running',
+    ]);
+  });
+
+  it('a recent result of the same hostname is reused, until its source is gone', async () => {
+    const source = await free('source');
+    await insert(source);
+    await snapshot.processSnapshots(NOW);
+    await endRuns(source, 20, 7);
+    await snapshot.processSnapshots(daysAgo(29));
+    const reuser = await sameHost('reuser', source);
+    await report(reuser);
+    expect(await request(reuser)).toBe('done');
+    expect(await rowOf(reuser)).toMatchObject({
+      reused_from_user_id: source.userId,
+      completed_at: NOW,
+    });
+    const shown = await view(reuser);
+    expect(shown).toEqual(await view(source));
+    expect(shown).toMatchObject({ status: 'done', answers: 20, mentioned: 7 });
+    expect(JSON.stringify(shown)).not.toContain(source.userId);
+    expect(JSON.stringify(shown)).not.toContain(source.domainId);
+    expect(await runsOf(reuser)).toEqual([]);
+
+    // A reused row is never a source: the third account points at the first one.
+    const third = await sameHost('third', source);
+    await report(third);
+    expect(await request(third)).toBe('done');
+    expect((await rowOf(third))!.reused_from_user_id).toBe(source.userId);
+
+    await t.pool.query('DELETE FROM users WHERE id = $1', [source.userId]);
+    expect(await view(reuser)).toMatchObject({ status: 'queued', answers: 0, prompts: [] });
+    expect(await Promise.all([request(reuser), request(reuser)])).toEqual(['queued', 'queued']);
+    expect(await rowOf(reuser)).toMatchObject({ reused_from_user_id: null, completed_at: null });
+    // The rows of the other reusers are no source for a new account.
+    const fourth = await sameHost('fourth', source);
+    await report(fourth);
+    expect(await request(fourth)).toBe('queued');
+  });
+
+  it('a result older than 30 days is not reused', async () => {
+    const source = await free('old-source');
+    await insert(source, { status: 'done', completedAt: daysAgo(31) });
+    const site = await sameHost('old', source);
+    await report(site);
+    expect(await request(site)).toBe('queued');
+  });
+
+  it('a waiting snapshot of a removed domain gives its place to the new domain', async () => {
+    const site = await free('moved');
+    await insert(site);
+    await t.pool.query('UPDATE domains SET archived_at = NOW() WHERE id = $1', [site.domainId]);
+    const { rows } = await t.pool.query(
+      `INSERT INTO domains (user_id, hostname, verification_token) VALUES ($1, $2, 'x') RETURNING id`,
+      [site.userId, site.hostname],
+    );
+    const again = { ...site, domainId: rows[0].id as string };
+    await report(again);
+    expect(await request(again)).toBe('queued');
+    expect((await rowOf(again))!.domain_id).toBe(again.domainId);
+  });
+
+  it('an existing profile keeps its values, and its consent does not open Search Console', async () => {
+    const saved = await free('saved', { profile: true });
+    const consent = await free('consent');
+    await t.pool.query(
+      `INSERT INTO ai_tracking_profiles (domain_id, schedule, slot_minute, search_console_consent_at)
+       VALUES ($1, 'tts', 77, $2)`,
+      [consent.domainId, daysAgo(1)],
+    );
+    const before = { saved: await profileOf(saved), consent: await profileOf(consent) };
+    await insert(saved, { order: 1 });
+    await insert(consent, { order: 2 });
+    await snapshot.processSnapshots(NOW);
+    expect([await statusOf(saved), await statusOf(consent)]).toEqual(['running', 'running']);
+    expect(await profileOf(saved)).toEqual(before.saved);
+    expect(await profileOf(consent)).toEqual({
+      ...before.consent,
+      brand_names: ['Acme Beans', consent.hostname],
+      updated_at: NOW,
+    });
+    expect(google).not.toHaveBeenCalled();
+    const { rows } = await t.pool.query(
+      `SELECT DISTINCT source, kind, branded FROM ai_tracking_prompts WHERE domain_id = $1`,
+      [consent.domainId],
+    );
+    expect(rows).toEqual([{ source: 'site_content', kind: 'snapshot', branded: false }]);
+  });
+});

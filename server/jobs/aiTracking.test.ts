@@ -8,6 +8,7 @@ import {
 
 const h = vi.hoisted(() => ({
   activateWaitingProfiles: vi.fn(),
+  processSnapshots: vi.fn(),
   planDueRuns: vi.fn(),
   claimRuns: vi.fn(),
   markSubmitted: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('../services/aiTracking/queue', async (original) => ({
 vi.mock('../services/aiTracking/profile', () => ({
   activateWaitingProfiles: h.activateWaitingProfiles,
 }));
+vi.mock('../services/aiTracking/snapshot', () => ({ processSnapshots: h.processSnapshots }));
 vi.mock('../services/aiTracking/answers', () => ({
   recordAnswer: h.recordAnswer,
   recordFailure: h.recordFailure,
@@ -500,6 +502,7 @@ describe('tick', () => {
       h.recordAnswer,
       h.expireStale,
       h.recomputeWeek,
+      h.processSnapshots,
     ].map((m) => m.mock.invocationCallOrder[0]);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
   });
@@ -510,6 +513,7 @@ describe('tick', () => {
     'claimRuns',
     'listPollable',
     'expireStale',
+    'processSnapshots',
   ] as const;
   it.each(STEPS)('an error in %s is logged and the next steps still run', async (name) => {
     h[name].mockRejectedValueOnce(new Error('secret detail'));

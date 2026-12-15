@@ -1,8 +1,8 @@
 /**
  * The AI visibility tracking job. Every 2 minutes one tick starts the profiles
  * that waited for capacity, plans the due runs, claims waiting runs and submits
- * them to the vendor, polls the results, ends old runs and updates the weekly
- * totals.
+ * them to the vendor, polls the results, ends old runs, updates the weekly
+ * totals and starts free snapshots.
  *
  * The queue is the database, so a tick can stop at any point: a claimed run is
  * claimed again when its lease is over, with the same idempotency key. Memory
@@ -26,6 +26,7 @@ import {
   type PollableRun,
 } from '../services/aiTracking/queue';
 import { addDays, todayUtc } from '../services/aiTracking/schedule';
+import { processSnapshots } from '../services/aiTracking/snapshot';
 import {
   listWeeksWithAnswers,
   recomputeWeek,
@@ -317,6 +318,8 @@ async function runSteps(vendor: AnswerVendor, now: Date): Promise<void> {
   await attempt('the expire step', () => expireStale(now));
   await attempt('the list of weeks to repair', () => listRepairWeeks(now));
   await updateTotals();
+  // Last: the LLM can take minutes for one draft, and the paid work must not wait for it.
+  await attempt('the snapshot step', () => processSnapshots(now));
 }
 
 /** One line for each tick that blocks the next ones for too long. */

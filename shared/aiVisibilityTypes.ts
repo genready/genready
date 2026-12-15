@@ -8,6 +8,7 @@ import {
   MAX_TRACK_PROMPTS,
   PROMPT_GROUPS,
   PROMPT_SOURCES,
+  type AiEngine,
   type PromptGroup,
   type PromptSource,
 } from './aiTracking';
@@ -62,3 +63,16 @@ export const profileSaveBodySchema = z.object({
     .max(MAX_TRACK_PROMPTS),
 });
 export type ProfileSaveBody = z.infer<typeof profileSaveBodySchema>;
+
+/** 'not_eligible': this account has no free snapshot for the domain and gets none. */
+export type SnapshotStatus = 'not_eligible' | 'queued' | 'running' | 'done' | 'failed';
+
+/** The free snapshot card. The counts and the prompts are filled when the snapshot runs or is done. */
+export interface SnapshotView {
+  status: SnapshotStatus;
+  answers: number;
+  mentioned: number;
+  /** Every engine, in the order of AI_ENGINES. */
+  engines: { engine: AiEngine; answers: number; mentioned: number }[];
+  prompts: string[];
+}

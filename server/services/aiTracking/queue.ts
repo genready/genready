@@ -28,6 +28,7 @@ import { addDays, minuteOfDayUtc, nextScheduledDay, todayUtc } from './schedule'
 import { inTransaction } from './transaction';
 import {
   fitBatch,
+  lockSpend,
   maybeSendSpendAlert,
   readSpendUsage,
   snapshotsAllowed,
@@ -291,7 +292,7 @@ async function claimBatch(
   withoutTracking: readonly string[],
 ): Promise<{ runs: ClaimedRun[]; level: SpendLevel }> {
   // One claim at a time: 2 claims that read the same usage could pass the cap together.
-  await client.query(`SELECT pg_advisory_xact_lock(hashtext('ai_tracking_spend'))`);
+  await lockSpend(client);
   // A missed run day is not made up, so a track run of an older day is not sent any more.
   await client.query(SKIP_SQL, [now, [...withoutTracking], addDays(todayUtc(now), -1)]);
   // With no room for a snapshot, waiting snapshot rows must not fill the LIMIT.

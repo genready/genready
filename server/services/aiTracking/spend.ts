@@ -8,7 +8,7 @@
  */
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
-import { ENGINE_CREDITS, type AiRunKind } from '../../../shared/aiTracking';
+import { ENGINE_CREDITS, SNAPSHOT_PROMPTS, type AiRunKind } from '../../../shared/aiTracking';
 import { sendOpsAlert } from '../opsAlert';
 import { billingMonthStart, todayUtc } from './schedule';
 import { spendLimits, type SpendLimits } from './config';
@@ -33,6 +33,9 @@ const EPSILON = 1e-9;
 const CREDIT_EPSILON = 1e-6;
 /** The cheapest answer: when less than this is left, nothing can be sent any more. */
 const MIN_ENGINE_CREDITS = Math.min(...Object.values(ENGINE_CREDITS));
+/** A whole snapshot: every prompt on every engine. */
+const SNAPSHOT_CREDITS =
+  SNAPSHOT_PROMPTS * Object.values(ENGINE_CREDITS).reduce((sum, credits) => sum + credits, 0);
 const ALERT_LEVELS = { high: 85, capped: 100 } as const;
 
 export function creditsToUsd(credits: number, usdPer1k: number): number {
@@ -147,6 +150,40 @@ export async function readSpendUsage(
     snapshotMonthCredits: toCount(row.snapshot_month_credits, 'snapshot_month_credits'),
     snapshotsToday: toCount(row.snapshots_today, 'snapshots_today'),
   };
+}
+
+/**
+ * One decision about the spend at a time, until the transaction ends: 2 callers
+ * that read the same usage could pass a limit together.
+ */
+export async function lockSpend(client: PoolClient): Promise<void> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext('ai_tracking_spend'))`);
+}
+
+/**
+ * True when one more free snapshot can start: the level is ok, the daily cap is
+ * not reached, and the snapshot month budget has room for a whole snapshot next
+ * to the pending runs of the started ones, which hold no reservation yet. Only
+ * an answer after lockSpend in the same transaction stays true.
+ */
+export async function canStartSnapshot(
+  client: PoolClient,
+  now: Date,
+  limits: SpendLimits,
+): Promise<boolean> {
+  const usage = await readSpendUsage(client, now, limits);
+  if (usage.snapshotsToday >= limits.snapshotDailyCap) return false;
+  if (levelOf(usage.monthCredits, limits) !== 'ok') return false;
+  const { rows } = await client.query(
+    `SELECT COALESCE(SUM(e.credits), 0) AS open_credits
+     FROM ai_tracking_runs r JOIN unnest($1::text[], $2::int[]) AS e(engine, credits)
+       ON e.engine = r.engine
+     WHERE r.status = 'pending' AND r.kind = 'snapshot'`,
+    [Object.keys(ENGINE_CREDITS), Object.values(ENGINE_CREDITS)],
+  );
+  const open = toCount(rows[0]?.open_credits, 'open_credits');
+  const budget = creditsUnder(limits.snapshotMonthlyCapUsd, limits.usdPer1k);
+  return usage.snapshotMonthCredits + open + SNAPSHOT_CREDITS <= budget;
 }
 
 /** Adds charged credits to the ledger row of (UTC day, kind). Atomic; runs in the caller's transaction. */
