@@ -100,18 +100,21 @@ const pollEnvelope = z.object({
 });
 const failedResponse = z.object({ error: z.object({ code: z.string() }) });
 
-const source = z.object({
-  position: z.number().optional(),
+// The answer block is strict, but its lists are read item by item: a bad item is dropped, so one odd
+// source or entity does not lose an answer that is already paid for. A missing or null list is empty.
+const sourceItem = z.object({
+  position: z.unknown().optional(),
   url: z.string(),
-  label: z.string().nullish(),
+  label: z.unknown().optional(),
 });
+const entityItem = z.object({ name: z.string() });
 const answerBlock = z.object({
   text: z.string().nullish(),
   markdown: z.string().nullish(),
-  sources: z.array(source).nullish(),
+  sources: z.array(z.unknown()).nullish(),
 });
 const chatgptBlock = answerBlock.extend({
-  entities: z.array(z.object({ name: z.string() })).nullish(),
+  entities: z.array(z.unknown()).nullish(),
 });
 const aioverviewResponse = z.object({ aioverview: answerBlock.nullish() });
 
@@ -130,6 +133,31 @@ function parseRetryAfter(value: string | null): number | null {
   return Math.max(0, Math.ceil((at - Date.now()) / 1000));
 }
 
+/**
+ * Keeps the vendor's integer position, else index + 1. The database key is run id + position, so positions
+ * must be unique within one answer: if the vendor repeats one, the sources are renumbered 1..n in order.
+ */
+function readSources(items: unknown[] | null | undefined): VendorAnswer['sources'] {
+  const kept = (items ?? []).flatMap((item) => {
+    const parsed = sourceItem.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const sources = kept.map((s, i) => ({
+    position: Number.isInteger(s.position) ? (s.position as number) : i + 1,
+    url: s.url,
+    label: typeof s.label === 'string' ? s.label : null,
+  }));
+  const unique = new Set(sources.map((s) => s.position)).size === sources.length;
+  return unique ? sources : sources.map((s, i) => ({ ...s, position: i + 1 }));
+}
+
+function readEntities(items: unknown[] | null | undefined): string[] {
+  return (items ?? []).flatMap((item) => {
+    const parsed = entityItem.safeParse(item);
+    return parsed.success ? [parsed.data.name] : [];
+  });
+}
+
 function toAnswer(
   block: z.infer<typeof answerBlock>,
   entities: string[],
@@ -137,17 +165,7 @@ function toAnswer(
   creditsCharged: number,
 ): VendorAnswer {
   const text = block.markdown?.trim() ? block.markdown : (block.text ?? '');
-  return {
-    text,
-    sources: (block.sources ?? []).map((s, i) => ({
-      position: s.position ?? i + 1,
-      url: s.url,
-      label: s.label ?? null,
-    })),
-    entities,
-    aioPresent,
-    creditsCharged,
-  };
+  return { text, sources: readSources(block.sources), entities, aioPresent, creditsCharged };
 }
 
 function parseAnswer(
@@ -165,8 +183,7 @@ function parseAnswer(
   if (engine === 'chatgpt') {
     const parsed = chatgptBlock.safeParse(response);
     if (!parsed.success) return null;
-    const entities = (parsed.data.entities ?? []).map((e) => e.name);
-    return toAnswer(parsed.data, entities, null, creditsCharged);
+    return toAnswer(parsed.data, readEntities(parsed.data.entities), null, creditsCharged);
   }
   const parsed = answerBlock.safeParse(response);
   return parsed.success ? toAnswer(parsed.data, [], null, creditsCharged) : null;

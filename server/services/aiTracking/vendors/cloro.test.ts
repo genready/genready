@@ -490,6 +490,90 @@ describe('cloro vendor: poll', () => {
     ]);
   });
 
+  describe('a malformed item does not lose a paid answer', () => {
+    async function pollWith(engine: 'chatgpt' | 'aimode', patch: Record<string, unknown>) {
+      const body = structuredClone(fixture(engine)) as { response: Record<string, unknown> };
+      Object.assign(body.response, patch);
+      const { vendor } = vendorWith(() => reply(200, body));
+      const r = await vendor.poll('a');
+      if (r.state !== 'completed') throw new Error(`expected completed, got ${JSON.stringify(r)}`);
+      return r.answer;
+    }
+
+    it('drops an entity without a name and keeps the answer', async () => {
+      const answer = await pollWith('chatgpt', {
+        entities: [{ type: 'brand', name: 'Acme' }, { type: 'brand' }, null, 'Acme2', { name: 7 }],
+      });
+      expect(answer.entities).toEqual(['Acme']);
+      expect(answer.text.length).toBe(2742);
+      expect(answer.sources).toHaveLength(8);
+    });
+
+    it('drops a source without a string url and keeps the rest', async () => {
+      const answer = await pollWith('aimode', {
+        sources: [
+          { position: 1, url: 'https://a.example/1', label: 'A' },
+          { position: 2, label: 'no url' },
+          { position: 3, url: 42 },
+          null,
+          'text',
+          { position: 5, url: '/relative', label: 7 },
+        ],
+      });
+      expect(answer.sources).toEqual([
+        { position: 1, url: 'https://a.example/1', label: 'A' },
+        { position: 5, url: '/relative', label: null },
+      ]);
+      expect(answer.creditsCharged).toBe(4);
+    });
+
+    it('counts a missing or null list as empty', async () => {
+      const a = await pollWith('chatgpt', { sources: null, entities: null });
+      expect(a.sources).toEqual([]);
+      expect(a.entities).toEqual([]);
+      expect(a.text.length).toBe(2742);
+      const body = structuredClone(fixture('aimode')) as { response: Record<string, unknown> };
+      delete body.response.sources;
+      const { vendor } = vendorWith(() => reply(200, body));
+      const r = await vendor.poll('a');
+      expect(r.state === 'completed' && r.answer.sources).toEqual([]);
+    });
+
+    it('keeps an integer position, and uses index + 1 for a missing or non-integer one', async () => {
+      const answer = await pollWith('aimode', {
+        sources: [
+          { url: 'https://a.example/1' },
+          { position: 7, url: 'https://a.example/2' },
+          { position: 'x', url: 'https://a.example/3' },
+          { position: 1.5, url: 'https://a.example/4' },
+        ],
+      });
+      expect(answer.sources.map((s) => s.position)).toEqual([1, 7, 3, 4]);
+    });
+
+    it('renumbers 1..n in the given order when the vendor repeats a position', async () => {
+      const answer = await pollWith('aimode', {
+        sources: [
+          { position: 2, url: 'https://a.example/x' },
+          { position: 2, url: 'https://a.example/y' },
+          { position: 1, url: 'https://a.example/z' },
+        ],
+      });
+      expect(answer.sources.map((s) => [s.position, s.url])).toEqual([
+        [1, 'https://a.example/x'],
+        [2, 'https://a.example/y'],
+        [3, 'https://a.example/z'],
+      ]);
+    });
+
+    it('gives unique positions when a fallback index collides with a vendor position', async () => {
+      const answer = await pollWith('aimode', {
+        sources: [{ position: 2, url: 'https://a.example/x' }, { url: 'https://a.example/y' }],
+      });
+      expect(answer.sources.map((s) => s.position)).toEqual([1, 2]);
+    });
+  });
+
   it('pending states give pending, a failed task gives its error code', async () => {
     for (const status of ['QUEUED', 'PROCESSING']) {
       const { vendor } = vendorWith(() =>
@@ -516,7 +600,7 @@ describe('cloro vendor: poll', () => {
       { task: { id: 'a', taskType: 'CHATGPT', status: 'COMPLETED' }, credits: {} },
       {
         task: { id: 'a', taskType: 'CHATGPT', status: 'COMPLETED' },
-        response: { sources: [{ label: 'no url' }] },
+        response: { sources: 'not a list' },
       },
       { task: { id: 'a', taskType: 'BING', status: 'COMPLETED' }, response: { text: 'x' } },
       { task: { id: 'a', taskType: 'CHATGPT', status: 'WEIRD' } },
