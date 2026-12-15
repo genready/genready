@@ -7,8 +7,8 @@ import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
 import type { AiRunKind } from '../../../shared/aiTracking';
 import { isCited, isMentioned, sourceHost } from './analysis';
-import { inTransaction } from './queue';
 import { recordCharge } from './spend';
+import { inTransaction } from './transaction';
 import { isEmptyAnswer, type VendorAnswer } from './vendors/types';
 
 /** A longer URL can break the unique index on ai_source_urls.url. */
@@ -23,13 +23,9 @@ export interface RecordedRun {
   kind: AiRunKind;
 }
 
-export interface RecordOptions {
+export interface FailureOptions {
   now?: Date;
-  /**
-   * The vendor task that was polled. When the run has another task by now (a
-   * retry), the call changes nothing. Leave it out after a failed submit, which
-   * gives no task id.
-   */
+  /** The vendor task that failed. Leave it out after a failed submit, which gives no task id. */
   taskId?: string;
 }
 
@@ -168,15 +164,16 @@ async function retryEmpty(client: PoolClient, runId: string, credits: number): P
 
 /**
  * Stores one answer and its charge in one transaction. An empty first answer
- * is charged and sent once more. Returns null, and changes nothing, when the
- * run is gone, is not submitted, or waits for another task than `taskId`.
+ * is charged and sent once more. `taskId` is the task that was polled. Returns
+ * null, and changes nothing, when the run is gone, is not submitted, or waits
+ * for another task (a retry).
  */
 export async function recordAnswer(
   runId: string,
+  taskId: string,
   answer: VendorAnswer,
-  opts: RecordOptions = {},
+  now: Date = new Date(),
 ): Promise<RecordedRun | null> {
-  const { now = new Date(), taskId } = opts;
   const clean = cleanAnswer(answer);
   return inTransaction(async (client) => {
     const { rows } = await client.query<LockedRun>(
@@ -196,8 +193,7 @@ export async function recordAnswer(
       );
       return null;
     }
-    if (run.status !== 'submitted') return null;
-    if (taskId !== undefined && taskId !== run.vendor_task_id) return null;
+    if (run.status !== 'submitted' || run.vendor_task_id !== taskId) return null;
     if (run.attempts === 0 && isEmptyAnswer(clean)) {
       await retryEmpty(client, runId, clean.creditsCharged);
     } else {
@@ -212,11 +208,13 @@ export async function recordAnswer(
 /**
  * The first failure sends the run once more, the second one is final. One
  * UPDATE locks the row and checks the status, so 2 calls count as one failure.
+ * It acts only on the task that failed. Without a task id it acts only on a run
+ * without one, so a late submit failure cannot drop a task that is paid.
  */
 export async function recordFailure(
   runId: string,
   error: string,
-  opts: RecordOptions = {},
+  opts: FailureOptions = {},
 ): Promise<void> {
   const { now = new Date(), taskId } = opts;
   await pool.query(
@@ -228,7 +226,7 @@ export async function recordFailure(
          attempts = GREATEST(attempts, 1),
          error = $2, lease_until = NULL, credits_reserved = 0
      WHERE id = $1 AND status = 'submitted'
-       AND ($4::text IS NULL OR vendor_task_id = $4)`,
+       AND vendor_task_id IS NOT DISTINCT FROM $4::text`,
     [runId, stripNul(error).slice(0, MAX_ERROR_CHARS), now, taskId ?? null],
   );
 }

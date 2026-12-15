@@ -122,6 +122,11 @@ const countryList = z.array(z.string());
 
 // ---------- helpers ----------
 
+/** The spend ledger counts whole credits. A part of a credit counts as 1, a negative number as 0. */
+function wholeCredits(credits: number): number {
+  return Math.max(0, Math.ceil(credits));
+}
+
 /** Seconds from a Retry-After header: whole seconds or an HTTP date. A missing or bad value is null. */
 function parseRetryAfter(value: string | null): number | null {
   if (value === null) return null;
@@ -202,7 +207,7 @@ function toPollResult(body: unknown): VendorPollResult {
   }
   const engine = ENGINE_OF_TASK_TYPE[task.taskType];
   if (!engine || response === undefined) return UNPARSEABLE;
-  const charged = credits?.creditsCharged ?? credits?.creditsToCharge ?? 0;
+  const charged = wholeCredits(credits?.creditsCharged ?? credits?.creditsToCharge ?? 0);
   const answer = parseAnswer(engine, response, charged);
   return answer ? { state: 'completed', answer } : UNPARSEABLE;
 }
@@ -331,7 +336,7 @@ function matchResults(tasks: VendorTask[], rawResults: unknown[]): VendorSubmitR
         key,
         ok: true,
         taskId: data.task.id,
-        creditsToCharge: data.credits?.creditsToCharge ?? ENGINE_CREDITS[task.engine],
+        creditsToCharge: wholeCredits(data.credits?.creditsToCharge ?? ENGINE_CREDITS[task.engine]),
       });
       continue;
     }

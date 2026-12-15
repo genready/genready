@@ -340,6 +340,19 @@ describe('cloro vendor: errors', () => {
 });
 
 describe('cloro vendor: poll', () => {
+  it.each([
+    [4.2, 5],
+    [5, 5],
+    [0, 0],
+    [-3, 0],
+    [-0.5, 0],
+  ])('reads %d charged credits as the whole number %d', async (creditsCharged, expected) => {
+    const body = { ...(fixture('chatgpt') as object), credits: { creditsCharged } };
+    const { vendor } = vendorWith(() => reply(200, body));
+    const result = await vendor.poll('a');
+    expect(result).toMatchObject({ state: 'completed', answer: { creditsCharged: expected } });
+  });
+
   it('parses each recorded answer into text, sources and entities', async () => {
     const expected: Record<
       string,

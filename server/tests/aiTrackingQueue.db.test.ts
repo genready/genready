@@ -13,11 +13,19 @@ import { AiTrackingDb, DB_TESTS, OPEN_TIMEOUT_MS } from './helpers/aiTrackingDb'
  * every claim. Foreign rows that a claim takes are released at once. The spend
  * limits are huge, so foreign reservations never cap a claim.
  */
+type Spend = typeof import('../services/aiTracking/spend');
 const spendAlert = vi.hoisted(() => vi.fn());
-vi.mock('../services/aiTracking/spend', async (original) => ({
-  ...(await original<typeof import('../services/aiTracking/spend')>()),
-  maybeSendSpendAlert: spendAlert,
-}));
+/** Set by the cap test only: the real sums are global, so a small cap needs its own sum. */
+const ownUsage = vi.hoisted(() => ({ read: null as Spend['readSpendUsage'] | null }));
+vi.mock('../services/aiTracking/spend', async (original) => {
+  const actual = await original<Spend>();
+  return {
+    ...actual,
+    maybeSendSpendAlert: spendAlert,
+    readSpendUsage: (...args: Parameters<Spend['readSpendUsage']>) =>
+      (ownUsage.read ?? actual.readSpendUsage)(...args),
+  };
+});
 
 const NOW = new Date('2001-03-05T10:00:00Z'); // a Monday
 const TODAY = '2001-03-05';
@@ -88,6 +96,36 @@ describe.skipIf(!DB_TESTS)('ai tracking queue on a real database', { timeout: 60
     });
     // Nothing is left to claim while the leases run.
     expect((await claim(own)).runs).toEqual([]);
+  });
+
+  it('2 claims at the same time cannot pass the cap together', async () => {
+    const site = await t.site('cap');
+    const own = [
+      await t.run(site.domainId, { kind: 'snapshot' }),
+      await t.run(site.domainId, { kind: 'snapshot' }),
+    ];
+    ownUsage.read = async (client, _now, _limits, exclude = []) => {
+      const { rows } = await client.query(
+        `SELECT COALESCE(SUM(credits_reserved), 0)::int AS held FROM ai_tracking_runs
+         WHERE domain_id = $1 AND status = 'submitted' AND NOT (id = ANY($2::uuid[]))`,
+        [site.domainId, [...exclude]],
+      );
+      // Time for the other claim to read the same sum, if nothing stops it.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { monthCredits: rows[0].held, snapshotMonthCredits: 0, snapshotsToday: 0 };
+    };
+    const oneAnswer = { ...LIMITS, capUsd: 0.002 }; // 5 credits
+    try {
+      const [a, b] = await Promise.all([
+        claim(own, 1, NOW, oneAnswer),
+        claim(own, 1, NOW, oneAnswer),
+      ]);
+      expect(a.runs.length + b.runs.length).toBe(1);
+    } finally {
+      ownUsage.read = null;
+    }
+    const statuses = (await Promise.all(own.map((id) => t.row(id)))).map((r) => r.status);
+    expect(statuses.sort()).toEqual(['pending', 'submitted']);
   });
 
   it('a second createRunsForDay for the same day inserts nothing', async () => {
@@ -166,7 +204,7 @@ describe.skipIf(!DB_TESTS)('ai tracking queue on a real database', { timeout: 60
     expect(again).toEqual(first);
 
     // With a task id the run waits for its answer: no lease brings it back.
-    await queue.markSubmitted(own[0], 'task-1');
+    await queue.markSubmitted(own[0], 'task-1', first.idempotencyKey);
     const muchLater = new Date(NOW.getTime() + 60 * MINUTE_MS);
     expect((await claim(own, 100, muchLater)).runs).toEqual([]);
   });
@@ -185,17 +223,25 @@ describe.skipIf(!DB_TESTS)('ai tracking queue on a real database', { timeout: 60
 
   it('markSubmitted and releaseRuns act only on a claimed run without a task id', async () => {
     const site = await t.site('state');
-    const claimed = { status: 'submitted', reserved: 5, leaseUntil: new Date(), attempts: 1 };
-    const [open, marked, done] = [
-      await t.run(site.domainId, { ...claimed, kind: 'snapshot' }),
-      await t.run(site.domainId, { ...claimed, kind: 'snapshot' }),
-      await t.run(site.domainId, { status: 'done' }),
+    const own = [
+      await t.run(site.domainId, { kind: 'snapshot', attempts: 1 }),
+      await t.run(site.domainId, { kind: 'snapshot', attempts: 1 }),
     ];
-    await queue.markSubmitted(marked, 'task-a');
-    await queue.markSubmitted(marked, 'task-b');
-    await queue.markSubmitted(done, 'task-c');
-    expect((await t.row(marked)).vendor_task_id).toBe('task-a');
-    expect((await t.row(marked)).submitted_at).not.toBeNull();
+    await claim(own);
+    const [open, marked] = own;
+    const done = await t.run(site.domainId, { status: 'done' });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await queue.markSubmitted(marked, 'task-a', `${marked}:1`);
+    expect(log).not.toHaveBeenCalled();
+    await queue.markSubmitted(marked, 'task-b', `${marked}:1`); // has a task
+    await queue.markSubmitted(open, 'task-c', `${open}:0`); // the key of an older attempt
+    await queue.markSubmitted(done, 'task-d', `${done}:0`);
+    expect(log).toHaveBeenCalledTimes(3);
+    log.mockRestore();
+    const row = await t.row(marked);
+    expect(row.vendor_task_id).toBe('task-a');
+    expect(row.lease_until.getTime() - row.submitted_at.getTime()).toBe(30_000);
+    expect((await t.row(open)).vendor_task_id).toBeNull();
     expect((await t.row(done)).vendor_task_id).toBeNull();
 
     await queue.releaseRuns([open, marked, done, randomUUID()]);
@@ -209,20 +255,53 @@ describe.skipIf(!DB_TESTS)('ai tracking queue on a real database', { timeout: 60
     expect((await t.row(done)).status).toBe('done');
   });
 
-  it('listPollable returns submitted runs after 30 seconds, oldest first', async () => {
+  it('listPollable leases due runs, the longest waiting first, and a pending task goes last', async () => {
     const site = await t.site('poll');
-    const at = (seconds: number) => new Date(NOW.getTime() - seconds * 1_000);
-    const second = await t.submittedRun(site.domainId, { submittedAt: at(31), taskId: 'b' });
-    const first = await t.submittedRun(site.domainId, { submittedAt: at(90), taskId: 'a' });
-    await t.submittedRun(site.domainId, { submittedAt: at(29) });
-    await t.run(site.domainId, { status: 'submitted', submittedAt: at(90) }); // no task id
-    const own = (await queue.listPollable(NOW, 500)).filter((r) => r.domainId === site.domainId);
+    const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1_000);
+    const due = (seconds: number, taskId: string) =>
+      t.submittedRun(site.domainId, { leaseUntil: at(seconds), taskId });
+    const second = await due(0, 'b');
+    const first = await due(-60, 'a');
+    const later = await due(30, 'c');
+    await t.run(site.domainId, { status: 'submitted', leaseUntil: at(-60) }); // no task id
+    const poll = async (now: Date, limit: number) => await queue.listPollable(now, limit);
     const common = { domainId: site.domainId, runDate: '2001-01-01', kind: 'track' };
-    expect(own).toEqual([
+    expect(await poll(NOW, 500)).toEqual([
       { runId: first, taskId: 'a', ...common },
       { runId: second, taskId: 'b', ...common },
     ]);
-    expect(await queue.listPollable(NOW, 1)).toHaveLength(1);
+    expect((await t.row(first)).lease_until).toEqual(at(90));
+    expect(await poll(at(1), 500)).toEqual([]);
+    // Both stay pending at the vendor. The newer run is not blocked by them, also with a limit of 1.
+    expect((await poll(at(95), 1)).map((r) => r.runId)).toEqual([later]);
+    expect((await poll(at(95), 500)).map((r) => r.runId).sort()).toEqual([first, second].sort());
+  });
+
+  it('2 workers that poll at the same time never get the same run', async () => {
+    const site = await t.site('poll-race');
+    const own = await Promise.all(
+      Array.from({ length: 30 }, () => t.submittedRun(site.domainId, { leaseUntil: NOW })),
+    );
+    const lists = await Promise.all([queue.listPollable(NOW, 20), queue.listPollable(NOW, 20)]);
+    const got = ids(lists.flat());
+    expect(new Set(got).size).toBe(got.length);
+    const rest = await queue.listPollable(NOW, 500);
+    expect(ids([...lists.flat(), ...rest])).toEqual([...own].sort());
+  });
+
+  it('a lease on a run with a task id is never a reclaim, a release or an expiry', async () => {
+    const site = await t.site('poll-lease');
+    const over = { leaseUntil: new Date(NOW.getTime() - 60 * MINUTE_MS), submittedAt: NOW };
+    const own = [await t.submittedRun(site.domainId, { ...over, kind: 'snapshot' })];
+    const before = await t.row(own[0]);
+    expect((await claim(own)).runs).toEqual([]);
+    await queue.releaseRuns(own);
+    await queue.expireStale(NOW);
+    expect(await t.row(own[0])).toEqual(before);
+    // The poll lease does not hide a run from the expiry.
+    await queue.listPollable(NOW, 500);
+    await queue.expireStale(new Date(NOW.getTime() + 20 * 60 * MINUTE_MS + 1));
+    expect(await t.row(own[0])).toMatchObject({ status: 'failed', lease_until: null });
   });
 
   it('expireStale fails rows submitted more than 20 hours ago', async () => {

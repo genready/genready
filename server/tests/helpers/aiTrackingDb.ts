@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from '@neondatabase/serverless';
 
 /**
@@ -16,6 +16,8 @@ import type { Pool, PoolClient } from '@neondatabase/serverless';
  * these functions must use this helper too.
  */
 export const DB_TESTS = process.env.WP_DB_TESTS === '1';
+/** The vendor task id of submittedRun(). */
+export const TASK_ID = 'task';
 /** Long enough to wait for the other files that hold the lock. */
 export const OPEN_TIMEOUT_MS = 300_000;
 
@@ -162,7 +164,7 @@ export class AiTrackingDb {
   submittedRun(domainId: string, o: RunOptions = {}): Promise<string> {
     return this.run(domainId, {
       status: 'submitted',
-      taskId: randomUUID(),
+      taskId: TASK_ID,
       reserved: 5,
       submittedAt: new Date(),
       ...o,

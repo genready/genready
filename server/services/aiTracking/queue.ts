@@ -6,6 +6,10 @@
  *
  * A "waiting" run is pending, or it was claimed but its lease is over and no
  * task id was stored (the worker stopped between the claim and the submit).
+ *
+ * lease_until has 2 meanings on a submitted run. Without a task id it is the
+ * time until which the claim holds. With a task id it is the time of the next
+ * poll: such a run is never claimed again, only polled or expired.
  */
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
@@ -20,6 +24,7 @@ import { hasFeature } from '../../../shared/plans';
 import { resolveEffectivePlan } from '../usageService';
 import type { SpendLimits } from './config';
 import { addDays, minuteOfDayUtc, nextScheduledDay, todayUtc } from './schedule';
+import { inTransaction } from './transaction';
 import {
   fitBatch,
   maybeSendSpendAlert,
@@ -30,32 +35,10 @@ import {
 
 const LEASE_MS = 5 * 60_000;
 const POLL_DELAY_MS = 30_000;
+const POLL_LEASE_MS = 90_000;
 const EXPIRE_MS = 20 * 3_600_000;
 /** The country of a profile that has none. The setup draft uses the same default. */
 const DEFAULT_COUNTRY = 'US';
-
-/**
- * Runs `fn` in one transaction on one client. An error is thrown to the caller
- * after ROLLBACK. The client is always released. A client that cannot roll
- * back is closed, so no open transaction goes back to the pool.
- */
-export async function inTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  let broken = false;
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {
-      broken = true;
-    });
-    throw err;
-  } finally {
-    client.release(broken);
-  }
-}
 
 /** A short label of an error: its database code or its class. Never the message. */
 function errorLabel(err: unknown): string {
@@ -355,13 +338,27 @@ export async function claimRuns(
 
 // --- State of a submitted run -------------------------------------------------
 
-/** Stores the task id of the vendor. Changes nothing when the run is not waiting for one. */
-export async function markSubmitted(runId: string, taskId: string): Promise<void> {
-  await pool.query(
-    `UPDATE ai_tracking_runs SET vendor_task_id = $2, submitted_at = NOW()
-     WHERE id = $1 AND status = 'submitted' AND vendor_task_id IS NULL`,
-    [runId, taskId],
+/**
+ * Stores the task id of the vendor. The first poll is due 30 seconds later. The
+ * run must still be the attempt that was sent: submitted, no task id, the same
+ * idempotency key. When it is not, the task (which is paid) is not stored, and
+ * one line is logged.
+ */
+export async function markSubmitted(
+  runId: string,
+  taskId: string,
+  idempotencyKey: string,
+): Promise<void> {
+  const { rowCount } = await pool.query(
+    `UPDATE ai_tracking_runs
+     SET vendor_task_id = $2, submitted_at = NOW(),
+         lease_until = NOW() + $4::int * interval '1 millisecond'
+     WHERE id = $1 AND status = 'submitted' AND vendor_task_id IS NULL AND idempotency_key = $3`,
+    [runId, taskId, idempotencyKey, POLL_DELAY_MS],
   );
+  if (!rowCount) {
+    console.error(`[ai-tracking] the task id of run ${runId} was not stored: the run has changed`);
+  }
 }
 
 /**
@@ -391,15 +388,27 @@ export interface PollableRun {
   kind: AiRunKind;
 }
 
-/** Submitted runs that are old enough to have an answer, oldest first. */
+/**
+ * The submitted runs whose next poll is due, the longest waiting first. Each
+ * one is leased for 90 seconds, so another worker does not get it and a task
+ * that stays pending goes behind the others.
+ */
 export async function listPollable(now: Date, limit: number): Promise<PollableRun[]> {
   const { rows } = await pool.query<PollableRun>(
-    `SELECT id AS "runId", vendor_task_id AS "taskId", domain_id AS "domainId",
+    `WITH due AS (
+       SELECT id, lease_until FROM ai_tracking_runs
+       WHERE status = 'submitted' AND vendor_task_id IS NOT NULL AND lease_until <= $1
+       ORDER BY lease_until, id LIMIT $2
+       FOR UPDATE SKIP LOCKED
+     ), leased AS (
+       UPDATE ai_tracking_runs r SET lease_until = $3
+       FROM due WHERE r.id = due.id
+       RETURNING r.id, r.vendor_task_id, r.domain_id, r.run_date, r.kind, due.lease_until AS due_at
+     )
+     SELECT id AS "runId", vendor_task_id AS "taskId", domain_id AS "domainId",
             run_date::text AS "runDate", kind
-     FROM ai_tracking_runs
-     WHERE status = 'submitted' AND vendor_task_id IS NOT NULL AND submitted_at < $1
-     ORDER BY submitted_at, id LIMIT $2`,
-    [new Date(now.getTime() - POLL_DELAY_MS), limit],
+     FROM leased ORDER BY due_at, id`,
+    [now, limit, new Date(now.getTime() + POLL_LEASE_MS)],
   );
   return rows;
 }

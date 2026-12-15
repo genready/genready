@@ -26,7 +26,7 @@ vi.mock('./spend', async (original) => ({
   maybeSendSpendAlert: h.alert,
 }));
 
-import { claimRuns, inTransaction, planDueRuns, releaseRuns } from './queue';
+import { claimRuns, markSubmitted, planDueRuns, releaseRuns } from './queue';
 
 type Call = [string, unknown[]?];
 const limits: SpendLimits = {
@@ -276,24 +276,23 @@ describe('claimRuns', () => {
   });
 });
 
-describe('inTransaction', () => {
-  it('drops a connection that cannot roll back and throws the first error', async () => {
-    h.clientQuery.mockImplementation(async (text: string) => {
-      if (text === 'ROLLBACK') throw new Error('connection is gone');
-      return { rows: [] };
-    });
-    await expect(
-      inTransaction(async () => {
-        throw new Error('first');
-      }),
-    ).rejects.toThrow('first');
-    expect(h.release).toHaveBeenCalledExactlyOnceWith(true);
-  });
-});
-
 describe('releaseRuns', () => {
   it('makes no query for an empty list', async () => {
     await releaseRuns([]);
     expect(h.poolQuery).not.toHaveBeenCalled();
+  });
+});
+
+describe('markSubmitted', () => {
+  it('logs the run id when the task id was not stored', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.poolQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+    await markSubmitted('r1', 'task-1', 'r1:0');
+    expect(log).not.toHaveBeenCalled();
+    h.poolQuery.mockResolvedValue({ rows: [], rowCount: 0 });
+    await markSubmitted('r1', 'task-1', 'r1:0');
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(String(log.mock.calls[0][0])).toMatch(/^\[ai-tracking\].*r1/);
+    log.mockRestore();
   });
 });
