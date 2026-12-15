@@ -14,7 +14,7 @@ describe('schedulePatternFor', () => {
     const id = '6f1c2b1e-0000-4000-8000-000000000001';
     expect(schedulePatternFor(id)).toEqual(schedulePatternFor(id));
     expect(schedulePatternFor(id).slotMinute).toBeGreaterThanOrEqual(0);
-    expect(schedulePatternFor(id).slotMinute).toBeLessThan(1440);
+    expect(schedulePatternFor(id).slotMinute).toBeLessThan(1380);
   });
 
   it('spreads domains over both schedules and every minute stays in range', () => {
@@ -24,18 +24,18 @@ describe('schedulePatternFor', () => {
       seen.add(p.schedule);
       expect(Number.isInteger(p.slotMinute)).toBe(true);
       expect(p.slotMinute).toBeGreaterThanOrEqual(0);
-      expect(p.slotMinute).toBeLessThan(1440);
+      expect(p.slotMinute).toBeLessThan(1380);
     }
     expect([...seen].sort()).toEqual(['mwf', 'tts']);
   });
 
   it('derives schedule and minute from the sha256 bytes', () => {
-    // sha256('a') starts ca 97 81: 0xca is even -> mwf; 0x9781 = 38785; 38785 % 1440 = 1345
-    expect(schedulePatternFor('a')).toEqual({ schedule: 'mwf', slotMinute: 1345 });
-    // sha256('c') starts 2e 7d 2c: even -> mwf; 0x7d2c = 32044; 32044 % 1440 = 364
-    expect(schedulePatternFor('c')).toEqual({ schedule: 'mwf', slotMinute: 364 });
-    // sha256('e') starts 3f 79 bb: 0x3f is odd -> tts; 0x79bb = 31163; 31163 % 1440 = 923
-    expect(schedulePatternFor('e')).toEqual({ schedule: 'tts', slotMinute: 923 });
+    // sha256('a') starts ca 97 81: 0xca is even -> mwf; 0x9781 = 38785; 38785 % 1380 = 145
+    expect(schedulePatternFor('a')).toEqual({ schedule: 'mwf', slotMinute: 145 });
+    // sha256('c') starts 2e 7d 2c: even -> mwf; 0x7d2c = 32044; 32044 % 1380 = 304
+    expect(schedulePatternFor('c')).toEqual({ schedule: 'mwf', slotMinute: 304 });
+    // sha256('e') starts 3f 79 bb: 0x3f is odd -> tts; 0x79bb = 31163; 31163 % 1380 = 803
+    expect(schedulePatternFor('e')).toEqual({ schedule: 'tts', slotMinute: 803 });
   });
 });
 

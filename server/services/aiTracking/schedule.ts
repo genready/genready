@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import type { Schedule } from '../../../shared/aiTracking';
 
 const DAY_MS = 86_400_000;
+/** No slot in the last hour of the day: a late tick or a short restart must not lose the run day. */
+const SLOT_MINUTES = 1380;
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Days of the week (0 = Sunday) that each schedule runs on. */
@@ -32,12 +34,15 @@ export function minuteOfDayUtc(now: Date): number {
   return now.getUTCHours() * 60 + now.getUTCMinutes();
 }
 
-/** Stable per domain: the first sha256 byte picks the schedule, the next 2 bytes pick the minute. */
+/**
+ * Stable per domain: the first sha256 byte picks the schedule, the next 2 bytes pick the minute
+ * (0 to 1379, so 22:59 UTC at the latest).
+ */
 export function schedulePatternFor(domainId: string): { schedule: Schedule; slotMinute: number } {
   const digest = createHash('sha256').update(domainId).digest();
   return {
     schedule: digest[0] % 2 === 0 ? 'mwf' : 'tts',
-    slotMinute: ((digest[1] << 8) | digest[2]) % 1440,
+    slotMinute: ((digest[1] << 8) | digest[2]) % SLOT_MINUTES,
   };
 }
 

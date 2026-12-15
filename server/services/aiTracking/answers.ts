@@ -23,11 +23,22 @@ export interface RecordedRun {
   kind: AiRunKind;
 }
 
+export interface RecordOptions {
+  now?: Date;
+  /**
+   * The vendor task that was polled. When the run has another task by now (a
+   * retry), the call changes nothing. Leave it out after a failed submit, which
+   * gives no task id.
+   */
+  taskId?: string;
+}
+
 interface LockedRun {
   domain_id: string;
   run_date: string;
   kind: AiRunKind;
   status: string;
+  vendor_task_id: string | null;
   attempts: number;
   hostname: string;
   brand_names: string[] | null;
@@ -158,17 +169,18 @@ async function retryEmpty(client: PoolClient, runId: string, credits: number): P
 /**
  * Stores one answer and its charge in one transaction. An empty first answer
  * is charged and sent once more. Returns null, and changes nothing, when the
- * run is gone or is not submitted.
+ * run is gone, is not submitted, or waits for another task than `taskId`.
  */
 export async function recordAnswer(
   runId: string,
   answer: VendorAnswer,
-  now: Date = new Date(),
+  opts: RecordOptions = {},
 ): Promise<RecordedRun | null> {
+  const { now = new Date(), taskId } = opts;
   const clean = cleanAnswer(answer);
   return inTransaction(async (client) => {
     const { rows } = await client.query<LockedRun>(
-      `SELECT r.domain_id, r.run_date::text AS run_date, r.kind, r.status, r.attempts,
+      `SELECT r.domain_id, r.run_date::text AS run_date, r.kind, r.status, r.vendor_task_id, r.attempts,
               d.hostname, p.brand_names
        FROM ai_tracking_runs r
        JOIN domains d ON d.id = r.domain_id
@@ -185,6 +197,7 @@ export async function recordAnswer(
       return null;
     }
     if (run.status !== 'submitted') return null;
+    if (taskId !== undefined && taskId !== run.vendor_task_id) return null;
     if (run.attempts === 0 && isEmptyAnswer(clean)) {
       await retryEmpty(client, runId, clean.creditsCharged);
     } else {
@@ -203,8 +216,9 @@ export async function recordAnswer(
 export async function recordFailure(
   runId: string,
   error: string,
-  now: Date = new Date(),
+  opts: RecordOptions = {},
 ): Promise<void> {
+  const { now = new Date(), taskId } = opts;
   await pool.query(
     `UPDATE ai_tracking_runs
      SET status = CASE WHEN attempts = 0 THEN 'pending' ELSE 'failed' END,
@@ -213,7 +227,8 @@ export async function recordFailure(
          submitted_at = CASE WHEN attempts = 0 THEN NULL ELSE submitted_at END,
          attempts = GREATEST(attempts, 1),
          error = $2, lease_until = NULL, credits_reserved = 0
-     WHERE id = $1 AND status = 'submitted'`,
-    [runId, stripNul(error).slice(0, MAX_ERROR_CHARS), now],
+     WHERE id = $1 AND status = 'submitted'
+       AND ($4::text IS NULL OR vendor_task_id = $4)`,
+    [runId, stripNul(error).slice(0, MAX_ERROR_CHARS), now, taskId ?? null],
   );
 }

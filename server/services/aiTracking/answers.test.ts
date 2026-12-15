@@ -34,6 +34,7 @@ const runRow = {
   run_date: '2026-12-14',
   kind: 'track',
   status: 'submitted',
+  vendor_task_id: 'task-1',
   attempts: 0,
   hostname: 'genready.ai',
   brand_names: ['GenReady'],
@@ -56,7 +57,7 @@ describe('recordAnswer', () => {
   it('recordAnswer on an empty first answer retries once and keeps the charged credits', async () => {
     withRun({});
     const empty = answer({ text: 'Sorry.', sources: [], creditsCharged: 4 });
-    expect(await recordAnswer('r1', empty, NOW)).toEqual({
+    expect(await recordAnswer('r1', empty, { now: NOW })).toEqual({
       domainId: 'd1',
       runDate: '2026-12-14',
       kind: 'track',
@@ -68,7 +69,7 @@ describe('recordAnswer', () => {
     // The second empty answer is final.
     h.clientQuery.mockClear();
     withRun({ attempts: 1 });
-    await recordAnswer('r1', empty, NOW);
+    await recordAnswer('r1', empty, { now: NOW });
     expect(calls("status = 'pending'")).toHaveLength(0);
     expect(calls("status = 'done'")).toHaveLength(1);
     expect(calls('ai_answer_texts')).toHaveLength(1);
@@ -78,7 +79,7 @@ describe('recordAnswer', () => {
   it('recordAnswer on a deleted run returns null without throwing', async () => {
     withRun(null);
     const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    expect(await recordAnswer('r1', answer(), NOW)).toBeNull();
+    expect(await recordAnswer('r1', answer(), { now: NOW })).toBeNull();
     expect(calls(LEDGER)).toHaveLength(0);
     expect(log).toHaveBeenCalledTimes(1);
     expect(String(log.mock.calls[0][0])).toMatch(/^\[ai-tracking\].*r1.*5 credits/);
@@ -90,7 +91,7 @@ describe('recordAnswer', () => {
     'changes nothing on a run in status %s',
     async (status) => {
       withRun({ status });
-      expect(await recordAnswer('r1', answer(), NOW)).toBeNull();
+      expect(await recordAnswer('r1', answer(), { now: NOW })).toBeNull();
       expect(h.clientQuery.mock.calls.map(([text]) => String(text).trim().split(/\s/)[0])).toEqual([
         'BEGIN',
         'SELECT',
@@ -99,10 +100,19 @@ describe('recordAnswer', () => {
     },
   );
 
+  it('acts only on the task that was polled', async () => {
+    withRun({ vendor_task_id: 'task-2' });
+    expect(await recordAnswer('r1', answer(), { now: NOW, taskId: 'task-1' })).toBeNull();
+    expect(calls(LEDGER)).toHaveLength(0);
+    expect(calls('UPDATE ai_tracking_runs')).toHaveLength(0);
+    expect(await recordAnswer('r1', answer(), { now: NOW, taskId: 'task-2' })).not.toBeNull();
+    expect(calls(LEDGER)).toHaveLength(1);
+  });
+
   it('an absent AI Overview is a final result that is neither mentioned nor cited', async () => {
     withRun({});
     const none = answer({ text: 'GenReady', aioPresent: false });
-    await recordAnswer('r1', none, NOW);
+    await recordAnswer('r1', none, { now: NOW });
     const [, params] = calls("status = 'done'")[0];
     // mentioned, cited, aio_present, empty_answer
     expect(params?.slice(3, 7)).toEqual([false, false, false, false]);
@@ -119,7 +129,7 @@ describe('recordAnswer', () => {
       // 1,000 characters that grow past the limit when the URL is encoded.
       { position: 6, url: `https://grow.example/${'ж'.repeat(1000)}`, label: null },
     ];
-    await recordAnswer('r1', answer({ sources }), NOW);
+    await recordAnswer('r1', answer({ sources }), { now: NOW });
     expect(calls('INSERT INTO ai_source_urls')[0][1]).toEqual([
       ['https://www.example.com/Path?Q=1'],
       ['example.com'],
@@ -138,7 +148,7 @@ describe('recordAnswer', () => {
       if (text.includes(LEDGER)) throw new Error('boom');
       return { rows: [], rowCount: 1 };
     });
-    await expect(recordAnswer('r1', answer(), NOW)).rejects.toThrow('boom');
+    await expect(recordAnswer('r1', answer(), { now: NOW })).rejects.toThrow('boom');
     expect(h.clientQuery.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
     expect(h.release).toHaveBeenCalledTimes(1);
   });
@@ -147,7 +157,7 @@ describe('recordAnswer', () => {
 describe('recordFailure', () => {
   it('cuts the label to 120 characters and removes the NUL character', async () => {
     h.poolQuery.mockResolvedValue({ rows: [] });
-    await recordFailure('r1', `a\u0000${'b'.repeat(200)}`, NOW);
-    expect(h.poolQuery.mock.calls[0][1]).toEqual(['r1', `a${'b'.repeat(119)}`, NOW]);
+    await recordFailure('r1', `a\u0000${'b'.repeat(200)}`, { now: NOW });
+    expect(h.poolQuery.mock.calls[0][1]).toEqual(['r1', `a${'b'.repeat(119)}`, NOW, null]);
   });
 });

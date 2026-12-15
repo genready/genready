@@ -72,14 +72,14 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
       sources: [source(1, 'x#top', 'X'), source(2, 'y'), source(3, 'x', 'again')],
       entities: ['GenReady', 'a "quoted", {odd} name'],
     });
-    expect(await answers.recordAnswer(a, first, now)).toEqual(context);
+    expect(await answers.recordAnswer(a, first, { now })).toEqual(context);
     const second = answer({
       sources: [
         source(1, 'x', 'other'),
         { position: 2, url: `https://www.${site.hostname}/page`, label: null },
       ],
     });
-    expect(await answers.recordAnswer(b, second, now)).toEqual(context);
+    expect(await answers.recordAnswer(b, second, { now })).toEqual(context);
 
     const x = { url: url('x'), host: t.sourceHost, first_label: 'X' };
     expect(await cited(a)).toEqual([
@@ -129,7 +129,7 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
         runs.map((id, i) => {
           const order = i % 2 === 0 ? paths : [...paths].reverse();
           const sources = order.map((path, at) => source(at + 1, path));
-          return answers.recordAnswer(id, answer({ sources }), now);
+          return answers.recordAnswer(id, answer({ sources }), { now });
         }),
       );
       await new Promise((resolve) => setTimeout(resolve, 1_500));
@@ -152,14 +152,14 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
     const now = newDay();
     const id = await t.submittedRun(site.domainId);
     const both = await Promise.all([
-      answers.recordAnswer(id, answer(), now),
-      answers.recordAnswer(id, answer(), now),
+      answers.recordAnswer(id, answer(), { now }),
+      answers.recordAnswer(id, answer(), { now }),
     ]);
     expect(both.filter((r) => r === null)).toHaveLength(1);
     expect((await t.row(id)).credits_charged).toBe(5);
     expect(await ledger(now)).toEqual([{ kind: 'track', credits: 5 }]);
     // A late failure of the same task changes nothing.
-    await answers.recordFailure(id, 'late', now);
+    await answers.recordFailure(id, 'late', { now });
     expect(await t.row(id)).toMatchObject({ status: 'done', error: null });
   });
 
@@ -167,7 +167,7 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
     const now = newDay();
     const id = await t.submittedRun(site.domainId, { attempts: 0 });
     const empty = answer({ text: 'No.', creditsCharged: 4 });
-    expect(await answers.recordAnswer(id, empty, now)).not.toBeNull();
+    expect(await answers.recordAnswer(id, empty, { now })).not.toBeNull();
     expect(await t.row(id)).toMatchObject({
       status: 'pending',
       attempts: 1,
@@ -184,7 +184,7 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
       `UPDATE ai_tracking_runs SET status = 'submitted', vendor_task_id = 'second' WHERE id = $1`,
       [id],
     );
-    await answers.recordAnswer(id, empty, now);
+    await answers.recordAnswer(id, empty, { now });
     expect(await t.row(id)).toMatchObject({
       status: 'done',
       credits_charged: 8,
@@ -194,6 +194,38 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
     expect(await ledger(now)).toEqual([{ kind: 'track', credits: 8 }]);
   });
 
+  it('a late answer or failure of a replaced task changes and charges nothing', async () => {
+    const now = newDay();
+    const id = await t.submittedRun(site.domainId, { taskId: 'first' });
+    const empty = answer({ text: 'No.', creditsCharged: 4 });
+    await answers.recordAnswer(id, empty, { now, taskId: 'first' });
+    await t.pool.query(
+      `UPDATE ai_tracking_runs SET status = 'submitted', vendor_task_id = 'second', credits_reserved = 5
+       WHERE id = $1`,
+      [id],
+    );
+    const before = await t.row(id);
+
+    const late = answer({ sources: [source(1, 'late')] });
+    expect(await answers.recordAnswer(id, late, { now, taskId: 'first' })).toBeNull();
+    await answers.recordFailure(id, 'late', { now, taskId: 'first' });
+    expect(await t.row(id)).toEqual(before);
+    expect(await cited(id)).toEqual([]);
+    expect(await ledger(now)).toEqual([{ kind: 'track', credits: 4 }]);
+
+    expect(await answers.recordAnswer(id, late, { now, taskId: 'second' })).not.toBeNull();
+    expect(await t.row(id)).toMatchObject({ status: 'done', credits_charged: 9 });
+    expect(await ledger(now)).toEqual([{ kind: 'track', credits: 9 }]);
+  });
+
+  it('a failure without a task id ends a failed submit, one with a task id does not', async () => {
+    const id = await t.run(site.domainId, { status: 'submitted', reserved: 5 });
+    await answers.recordFailure(id, 'task_failed', { taskId: 'other' });
+    expect(await t.row(id)).toMatchObject({ status: 'submitted', credits_reserved: 5 });
+    await answers.recordFailure(id, 'submit_failed');
+    expect(await t.row(id)).toMatchObject({ status: 'pending', attempts: 1 });
+  });
+
   it('stores an answer that holds NUL characters', async () => {
     const id = await t.submittedRun(site.domainId);
     const dirty = answer({
@@ -201,7 +233,7 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
       entities: ['A\u0000B'],
       sources: [source(1, 'nul\u0000path', 'la\u0000bel')],
     });
-    await answers.recordAnswer(id, dirty, newDay());
+    await answers.recordAnswer(id, dirty, { now: newDay() });
     expect((await t.row(id)).entities).toEqual(['AB']);
     expect(await cited(id)).toEqual([
       { position: 1, url: url('nulpath'), host: t.sourceHost, first_label: 'label' },
@@ -215,7 +247,7 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
     await t.pool.query('DELETE FROM domains WHERE id = $1', [gone.domainId]);
     const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     expect(
-      await answers.recordAnswer(id, answer({ sources: [source(1, 'gone')] }), now),
+      await answers.recordAnswer(id, answer({ sources: [source(1, 'gone')] }), { now }),
     ).toBeNull();
     expect(log).toHaveBeenCalledTimes(1);
     expect(String(log.mock.calls[0][0])).toContain(id);
@@ -227,20 +259,20 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
     const now = newDay();
     const id = await t.submittedRun(site.domainId);
     const bad = answer({ creditsCharged: -1, sources: [source(1, 'rolled-back')] });
-    await expect(answers.recordAnswer(id, bad, now)).rejects.toThrow(RangeError);
+    await expect(answers.recordAnswer(id, bad, { now })).rejects.toThrow(RangeError);
     expect(await t.row(id)).toMatchObject({ status: 'submitted', credits_reserved: 5 });
     expect(await cited(id)).toEqual([]);
     expect(await ledger(now)).toEqual([]);
     // The connection went back to the pool without an open transaction.
-    expect(await answers.recordAnswer(id, answer(), now)).not.toBeNull();
+    expect(await answers.recordAnswer(id, answer(), { now })).not.toBeNull();
   });
 
   it('the first failure retries the run, the second one is final', async () => {
     const now = newDay();
     const id = await t.submittedRun(site.domainId);
     await Promise.all([
-      answers.recordFailure(id, 'task_failed', now),
-      answers.recordFailure(id, 'task_failed', now),
+      answers.recordFailure(id, 'task_failed', { now }),
+      answers.recordFailure(id, 'task_failed', { now }),
     ]);
     const cleared = { credits_reserved: 0, lease_until: null, attempts: 1, error: 'task_failed' };
     expect(await t.row(id)).toMatchObject({
@@ -251,7 +283,7 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
       completed_at: null,
     });
     await t.pool.query(`UPDATE ai_tracking_runs SET status = 'submitted' WHERE id = $1`, [id]);
-    await answers.recordFailure(id, 'task_failed', now);
+    await answers.recordFailure(id, 'task_failed', { now });
     expect(await t.row(id)).toMatchObject({ ...cleared, status: 'failed', completed_at: now });
   });
 });
