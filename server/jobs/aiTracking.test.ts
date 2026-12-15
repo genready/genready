@@ -7,6 +7,7 @@ import {
 } from '../services/aiTracking/vendors/types';
 
 const h = vi.hoisted(() => ({
+  activateWaitingProfiles: vi.fn(),
   planDueRuns: vi.fn(),
   claimRuns: vi.fn(),
   markSubmitted: vi.fn(),
@@ -31,6 +32,9 @@ vi.mock('../services/aiTracking/queue', async (original) => ({
   releaseRuns: h.releaseRuns,
   listPollable: h.listPollable,
   expireStale: h.expireStale,
+}));
+vi.mock('../services/aiTracking/profile', () => ({
+  activateWaitingProfiles: h.activateWaitingProfiles,
 }));
 vi.mock('../services/aiTracking/answers', () => ({
   recordAnswer: h.recordAnswer,
@@ -486,6 +490,7 @@ describe('tick', () => {
     h.listPollable.mockResolvedValue([pollable(1)]);
     await tick();
     const order = [
+      h.activateWaitingProfiles,
       h.planDueRuns,
       h.claimRuns,
       submit,
@@ -499,26 +504,30 @@ describe('tick', () => {
     expect(order).toEqual(order.toSorted((a, b) => a - b));
   });
 
-  it.each(['planDueRuns', 'claimRuns', 'listPollable', 'expireStale'] as const)(
-    'an error in %s is logged and the next steps still run',
-    async (name) => {
-      h[name].mockRejectedValueOnce(new Error('secret detail'));
-      await tick();
-      for (const step of ['planDueRuns', 'claimRuns', 'listPollable', 'expireStale'] as const) {
-        expect(h[step]).toHaveBeenCalledTimes(1);
-      }
-      expect(h.listWeeksWithAnswers).toHaveBeenCalledTimes(1);
-      expect(logged()).toHaveLength(1);
-      expect(logged()[0]).not.toContain('secret');
-    },
-  );
+  const STEPS = [
+    'activateWaitingProfiles',
+    'planDueRuns',
+    'claimRuns',
+    'listPollable',
+    'expireStale',
+  ] as const;
+  it.each(STEPS)('an error in %s is logged and the next steps still run', async (name) => {
+    h[name].mockRejectedValueOnce(new Error('secret detail'));
+    await tick();
+    for (const step of STEPS) {
+      expect(h[step]).toHaveBeenCalledTimes(1);
+    }
+    expect(h.listWeeksWithAnswers).toHaveBeenCalledTimes(1);
+    expect(logged()).toHaveLength(1);
+    expect(logged()[0]).not.toContain('secret');
+  });
 
   it('a tick does not start while the previous one runs', async () => {
     let finish = () => {};
     h.planDueRuns.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
     const first = tick();
     await tick();
-    expect(h.planDueRuns).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(h.planDueRuns).toHaveBeenCalledTimes(1));
     expect(h.claimRuns).not.toHaveBeenCalled();
     finish();
     await first;
