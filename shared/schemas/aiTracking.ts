@@ -221,6 +221,22 @@ export const aiSpendAlerts = pgTable(
   (table) => [primaryKey({ columns: [table.billingMonth, table.level] })],
 );
 
+/**
+ * The spend ledger: one row per UTC day and run kind. It holds no user, no
+ * domain and no foreign key, so deleting an account cannot lower the spend.
+ * migrations/0031_ai_spend_daily.sql mirrors this table.
+ */
+export const aiSpendDaily = pgTable(
+  'ai_spend_daily',
+  {
+    day: date('day').notNull(),
+    kind: varchar('kind', { length: 16 }).notNull(),
+    credits: integer('credits').notNull().default(0),
+    snapshotsStarted: integer('snapshots_started').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.kind] })],
+);
+
 /** The free snapshot. One row per account holds both "once per account" and "queued". */
 export const aiSnapshots = pgTable(
   'ai_snapshots',
@@ -256,5 +272,6 @@ export type AiSourceUrl = typeof aiSourceUrls.$inferSelect;
 export type AiAnswerSource = typeof aiAnswerSources.$inferSelect;
 export type AiTrackingWeeklyRow = typeof aiTrackingWeekly.$inferSelect;
 export type AiSpendAlert = typeof aiSpendAlerts.$inferSelect;
+export type AiSpendDailyRow = typeof aiSpendDaily.$inferSelect;
 export type AiSnapshot = typeof aiSnapshots.$inferSelect;
 export type InsertAiSnapshot = typeof aiSnapshots.$inferInsert;

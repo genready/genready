@@ -24,7 +24,7 @@ describe('sendOpsAlert', () => {
     expect(payload.to).toBe('ops@example.com');
     expect(payload.subject).toBe('[GenReady] Spend at 85%');
     expect(payload.text).toBe('Line <b>1</b> & "two"\nLine 3');
-    expect(payload.html).toContain('Line &lt;b&gt;1&lt;/b&gt; &amp; &quot;two&quot;');
+    expect(payload.html).toContain('Line &lt;b&gt;1&lt;&#x2F;b&gt; &amp; &quot;two&quot;');
     expect(payload.html).not.toContain('<b>1</b>');
   });
 

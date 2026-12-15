@@ -27,7 +27,6 @@ export interface BatchCandidate {
   credits: number;
 }
 
-const DAY_MS = 86_400_000;
 const HIGH_RATIO = 0.85;
 /** Slack for floating point in dollar comparisons and in cap / price. */
 const EPSILON = 1e-9;
@@ -104,33 +103,31 @@ export function fitBatch(
 }
 
 const USAGE_SQL = `
-  WITH usage AS (
-    SELECT kind,
-      (CASE WHEN completed_at >= $1
-              OR (completed_at IS NULL AND status IN ('pending', 'submitted'))
-            THEN credits_charged ELSE 0 END)
-      + (CASE WHEN status = 'submitted' AND NOT (id = ANY($2::uuid[]))
-              THEN credits_reserved ELSE 0 END) AS credits
-    FROM ai_tracking_runs
-    WHERE completed_at >= $1 OR status IN ('pending', 'submitted')
-  )
   SELECT
-    COALESCE(SUM(credits), 0)::bigint AS month_credits,
-    COALESCE(SUM(credits) FILTER (WHERE kind = 'snapshot'), 0)::bigint AS snapshot_month_credits,
-    (SELECT COUNT(*) FROM ai_snapshots
-      WHERE status IN ('running', 'done') AND reused_from_user_id IS NULL
-        AND requested_at >= $3 AND requested_at < $4)::int AS snapshots_today
-  FROM usage`;
+    (SELECT COALESCE(SUM(credits), 0) FROM ai_spend_daily WHERE day >= $1::date)
+      + (SELECT COALESCE(SUM(credits_reserved), 0) FROM ai_tracking_runs
+          WHERE status = 'submitted' AND NOT (id = ANY($2::uuid[]))) AS month_credits,
+    (SELECT COALESCE(SUM(credits), 0) FROM ai_spend_daily
+        WHERE day >= $1::date AND kind = 'snapshot')
+      + (SELECT COALESCE(SUM(credits_reserved), 0) FROM ai_tracking_runs
+          WHERE status = 'submitted' AND kind = 'snapshot' AND NOT (id = ANY($2::uuid[]))) AS snapshot_month_credits,
+    (SELECT COALESCE(SUM(snapshots_started), 0) FROM ai_spend_daily
+        WHERE day = $3::date AND kind = 'snapshot') AS snapshots_today`;
 
-function toCount(value: unknown): number {
-  const n = Number(value ?? 0);
-  return Number.isFinite(n) ? n : 0;
+/** A sum the guard counts must be a finite number of 0 or more. Anything else throws: the guard never fails open. */
+function toCount(value: unknown, name: string): number {
+  const n = value === null || value === undefined || value === '' ? Number.NaN : Number(value);
+  if (!Number.isFinite(n) || n < 0)
+    throw new Error(`[ai-tracking] spend sum ${name} is not a number`);
+  return n;
 }
 
 /**
- * Spend of the current billing month. `excludeReservedRunIds` leaves the
- * credits_reserved of those rows out (rows the caller reclaims and offers
- * again as candidates). Their credits_charged still counts.
+ * Spend of the current billing month: the ledger (ai_spend_daily, which
+ * removing an account cannot lower) plus the reservations of submitted runs.
+ * `excludeReservedRunIds` leaves the credits_reserved of those runs out (runs
+ * the caller reclaims and offers again as candidates). Throws on a missing row
+ * or a sum that is not a number.
  */
 export async function readSpendUsage(
   client: PoolClient,
@@ -138,20 +135,45 @@ export async function readSpendUsage(
   limits: SpendLimits,
   excludeReservedRunIds: readonly string[] = [],
 ): Promise<SpendUsage> {
-  const dayStart = new Date(`${todayUtc(now)}T00:00:00Z`);
-  const dayEnd = new Date(dayStart.getTime() + DAY_MS);
   const { rows } = await client.query(USAGE_SQL, [
-    billingMonthStart(now, limits.billingDay),
+    billingMonthStart(now, limits.billingDay).toISOString().slice(0, 10),
     [...excludeReservedRunIds],
-    dayStart,
-    dayEnd,
+    todayUtc(now),
   ]);
-  const row = rows[0] ?? {};
+  const row = rows[0];
+  if (!row) throw new Error('[ai-tracking] spend usage query returned no row');
   return {
-    monthCredits: toCount(row.month_credits),
-    snapshotMonthCredits: toCount(row.snapshot_month_credits),
-    snapshotsToday: toCount(row.snapshots_today),
+    monthCredits: toCount(row.month_credits, 'month_credits'),
+    snapshotMonthCredits: toCount(row.snapshot_month_credits, 'snapshot_month_credits'),
+    snapshotsToday: toCount(row.snapshots_today, 'snapshots_today'),
   };
+}
+
+/** Adds charged credits to the ledger row of (UTC day, kind). Atomic; runs in the caller's transaction. */
+export async function recordCharge(
+  client: PoolClient,
+  now: Date,
+  kind: AiRunKind,
+  credits: number,
+): Promise<void> {
+  if (!Number.isInteger(credits) || credits < 0) {
+    throw new RangeError(`[ai-tracking] invalid credits to record: ${String(credits)}`);
+  }
+  if (credits === 0) return;
+  await client.query(
+    `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, $2, $3)
+     ON CONFLICT (day, kind) DO UPDATE SET credits = ai_spend_daily.credits + EXCLUDED.credits`,
+    [todayUtc(now), kind, credits],
+  );
+}
+
+/** Counts one started free snapshot on the ledger row of (UTC day, 'snapshot'). Same rules as recordCharge. */
+export async function recordSnapshotStart(client: PoolClient, now: Date): Promise<void> {
+  await client.query(
+    `INSERT INTO ai_spend_daily (day, kind, snapshots_started) VALUES ($1, $2, 1)
+     ON CONFLICT (day, kind) DO UPDATE SET snapshots_started = ai_spend_daily.snapshots_started + 1`,
+    [todayUtc(now), 'snapshot'],
+  );
 }
 
 export async function getSpendStatus(
@@ -191,25 +213,61 @@ function alertText(
   const state =
     level === 'capped'
       ? 'The cap is reached. AI tracking is paused until next billing month or until you raise the cap.'
-      : 'The spend is at 85% of the cap. AI snapshots stop now.';
+      : 'The spend has passed 85% of the cap. AI snapshots stop now.';
   return `AI tracking spend for the billing month from ${month}: ${used} of the $${capUsd.toFixed(2)} cap.\n${state}\nRaise CLORO_MONTHLY_CAP_USD in .env to continue.`;
+}
+
+/** The used amount in dollars, or null when it cannot be read. Never throws. */
+async function readUsedUsd(now: Date): Promise<number | null> {
+  try {
+    return (await getSpendStatus(now)).usedUsd;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * After the cap was raised in the middle of a month, the next 85% and 100% of
+ * the new cap must send a mail again. Remove the alert rows of this month that
+ * are more than 5 points above the used percentage. The gap stops repeated
+ * mails when a released reservation moves the total a little.
+ */
+async function resetStaleAlerts(month: string, usedPercent: number): Promise<void> {
+  await pool.query(
+    `DELETE FROM ai_spend_alerts
+     WHERE billing_month = $1 AND ((level = 100 AND $2 < 95) OR (level = 85 AND $2 < 80))`,
+    [month, usedPercent],
+  );
 }
 
 /**
  * One mail per billing month and level. Insert first, send second. A capped
- * call also sends the 85 alert when it is missing. Never throws.
+ * call also sends the 85 alert when it is missing. Any call except capped
+ * first clears alert rows that a raised cap made stale. Never throws.
  */
 export async function maybeSendSpendAlert(level: SpendLevel, now: Date): Promise<void> {
+  const limits = spendLimits();
+  const month = billingMonthStart(now, limits.billingDay).toISOString().slice(0, 10);
+  let usedUsd: number | null = null;
+  if (level !== 'capped') {
+    usedUsd = await readUsedUsd(now);
+    if (usedUsd !== null) {
+      try {
+        await resetStaleAlerts(month, (usedUsd / limits.capUsd) * 100);
+      } catch (err) {
+        console.error(
+          '[ai-tracking] spend alert reset failed:',
+          err instanceof Error ? err.name : 'unknown',
+        );
+      }
+    }
+  }
   if (level === 'ok') return;
   const levels: ('high' | 'capped')[] = level === 'capped' ? ['high', 'capped'] : ['high'];
   for (const l of levels) {
     try {
-      const limits = spendLimits();
-      const month = billingMonthStart(now, limits.billingDay).toISOString().slice(0, 10);
       if (!(await claimAlert(month, ALERT_LEVELS[l]))) continue;
-      const usedUsd = await getSpendStatus(now)
-        .then((s) => s.usedUsd)
-        .catch(() => null);
+      usedUsd ??= await readUsedUsd(now);
       await sendOpsAlert(
         `AI tracking spend ${ALERT_LEVELS[l]}%`,
         alertText(l, usedUsd, limits.capUsd, month),

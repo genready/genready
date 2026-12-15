@@ -1,15 +1,8 @@
 /** One operator email for AI tracking alerts (spend, database size). Never throws. */
 import { sendTransactionalEmail } from '../auth';
+import { escapeHtml } from '../utils/sanitization';
 
 const SUBJECT_PREFIX = '[GenReady] ';
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 /**
  * Email the operator. The recipient is ALERT_EMAIL, else MAIL_FROM. A missing

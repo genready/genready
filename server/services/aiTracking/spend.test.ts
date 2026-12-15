@@ -20,6 +20,8 @@ import {
   getSpendStatus,
   maybeSendSpendAlert,
   readSpendUsage,
+  recordCharge,
+  recordSnapshotStart,
   snapshotsAllowed,
   spendLevel,
   type SpendUsage,
@@ -204,30 +206,80 @@ describe('readSpendUsage', () => {
     queryMock.mockReset();
     releaseMock.mockReset();
   });
-
-  it('converts string sums to numbers and passes a parameterized month, day and exclusion list', async () => {
-    queryMock.mockResolvedValueOnce({
-      rows: [{ month_credits: '1234', snapshot_month_credits: '55', snapshots_today: '3' }],
-    });
-    const client = { query: queryMock } as never;
-    const now = new Date('2026-12-14T10:00:00Z');
-    const r = await readSpendUsage(client, now, limits, ['11111111-1111-1111-1111-111111111111']);
-    expect(r).toEqual({ monthCredits: 1234, snapshotMonthCredits: 55, snapshotsToday: 3 });
-    const [text, params] = queryMock.mock.calls[0];
-    expect(text).toContain('$1');
-    expect(params[0]).toEqual(new Date('2026-12-01T00:00:00Z'));
-    expect(params).toContainEqual(['11111111-1111-1111-1111-111111111111']);
-    expect(params).toContainEqual(new Date('2026-12-14T00:00:00Z'));
-    expect(params).toContainEqual(new Date('2026-12-15T00:00:00Z'));
+  const row = (over: Record<string, unknown> = {}) => ({
+    month_credits: '1234',
+    snapshot_month_credits: '55',
+    snapshots_today: '3',
+    ...over,
   });
 
-  it('treats a missing row as zero', async () => {
+  it('reads the ledger and the reservations, converts string sums, and parameterizes month, day and exclusions', async () => {
+    queryMock.mockResolvedValueOnce({ rows: [row()] });
+    const now = new Date('2026-12-14T10:00:00Z');
+    const r = await readSpendUsage({ query: queryMock } as never, now, limits, [
+      '11111111-1111-1111-1111-111111111111',
+    ]);
+    expect(r).toEqual({ monthCredits: 1234, snapshotMonthCredits: 55, snapshotsToday: 3 });
+    const [text, params] = queryMock.mock.calls[0];
+    expect(text).toContain('ai_spend_daily');
+    expect(text).not.toContain('ai_snapshots');
+    expect(text).not.toContain('credits_charged');
+    expect(params).toEqual(['2026-12-01', ['11111111-1111-1111-1111-111111111111'], '2026-12-14']);
+  });
+
+  it('throws instead of counting a missing row, or a sum that is not a number, as 0', async () => {
+    const client = { query: queryMock } as never;
+    queryMock.mockResolvedValueOnce({ rows: [] });
+    await expect(readSpendUsage(client, new Date(), limits)).rejects.toThrow();
+    for (const bad of [null, undefined, 'abc', 'NaN', 'Infinity', '-5']) {
+      queryMock.mockResolvedValueOnce({ rows: [row({ month_credits: bad })] });
+      await expect(readSpendUsage(client, new Date(), limits)).rejects.toThrow();
+    }
+    queryMock.mockResolvedValueOnce({ rows: [row({ snapshots_today: undefined })] });
+    await expect(readSpendUsage(client, new Date(), limits)).rejects.toThrow();
+  });
+
+  it('accepts zero sums', async () => {
     queryMock.mockResolvedValueOnce({
-      rows: [{ month_credits: null, snapshot_month_credits: null, snapshots_today: null }],
+      rows: [row({ month_credits: '0', snapshot_month_credits: 0, snapshots_today: '0' })],
     });
     expect(await readSpendUsage({ query: queryMock } as never, new Date(), limits)).toEqual(
       usage(),
     );
+  });
+});
+
+describe('recordCharge and recordSnapshotStart', () => {
+  const now = new Date('2026-12-14T23:59:59Z');
+  beforeEach(() => queryMock.mockReset());
+  const client = () => ({ query: queryMock }) as never;
+
+  it('adds the credits to the row of the UTC day and kind with one upsert', async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    await recordCharge(client(), now, 'track', 5);
+    const [text, params] = queryMock.mock.calls[0];
+    expect(text).toMatch(/INSERT INTO ai_spend_daily/);
+    expect(text).toMatch(
+      /ON CONFLICT \(day, kind\) DO UPDATE SET credits = ai_spend_daily\.credits \+ EXCLUDED\.credits/,
+    );
+    expect(params).toEqual(['2026-12-14', 'track', 5]);
+  });
+
+  it('writes nothing for 0 credits and throws for a negative or non-integer value', async () => {
+    await recordCharge(client(), now, 'track', 0);
+    expect(queryMock).not.toHaveBeenCalled();
+    for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      await expect(recordCharge(client(), now, 'track', bad)).rejects.toThrow();
+    }
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it('records a snapshot start as one more snapshot of the day', async () => {
+    queryMock.mockResolvedValue({ rows: [] });
+    await recordSnapshotStart(client(), now);
+    const [text, params] = queryMock.mock.calls[0];
+    expect(text).toMatch(/snapshots_started = ai_spend_daily\.snapshots_started \+ 1/);
+    expect(params).toEqual(['2026-12-14', 'snapshot']);
   });
 });
 
@@ -257,29 +309,28 @@ describe('maybeSendSpendAlert', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  const fresh = (rowsByLevel: Record<number, boolean>) => (text: string, params?: unknown[]) => {
-    if (/INSERT INTO ai_spend_alerts/.test(text)) {
-      const level = params?.[1] as number;
-      return Promise.resolve({ rows: rowsByLevel[level] ? [{ level }] : [] });
-    }
-    return Promise.resolve({
-      rows: [{ month_credits: '216000', snapshot_month_credits: '0', snapshots_today: '0' }],
-    });
-  };
-
-  it('does nothing at level ok', async () => {
-    await maybeSendSpendAlert('ok', now);
-    expect(queryMock).not.toHaveBeenCalled();
-    expect(sendAlertMock).not.toHaveBeenCalled();
-  });
+  /** monthCredits 216,000 is $86.40 of $100: 86.4%. */
+  const fresh =
+    (rowsByLevel: Record<number, boolean>, monthCredits = '216000') =>
+    (text: string, params?: unknown[]) => {
+      if (/INSERT INTO ai_spend_alerts/.test(text)) {
+        const level = params?.[1] as number;
+        return Promise.resolve({ rows: rowsByLevel[level] ? [{ level }] : [] });
+      }
+      if (/DELETE FROM ai_spend_alerts/.test(text)) return Promise.resolve({ rows: [] });
+      return Promise.resolve({
+        rows: [{ month_credits: monthCredits, snapshot_month_credits: '0', snapshots_today: '0' }],
+      });
+    };
+  const deletes = () => queryMock.mock.calls.filter(([t]) => /DELETE FROM ai_spend_alerts/.test(t));
 
   it('sends the 85 alert once: no row back means no mail', async () => {
     queryMock.mockImplementation(fresh({ 85: true }));
     await maybeSendSpendAlert('high', now);
     expect(sendAlertMock).toHaveBeenCalledTimes(1);
-    expect(sendAlertMock.mock.calls[0][1]).toMatch(
-      /Raise CLORO_MONTHLY_CAP_USD in \.env to continue\.$/,
-    );
+    const text = sendAlertMock.mock.calls[0][1] as string;
+    expect(text).toMatch(/Raise CLORO_MONTHLY_CAP_USD in \.env to continue\.$/);
+    expect(text).toContain('has passed 85% of the cap');
     sendAlertMock.mockClear();
     queryMock.mockImplementation(fresh({ 85: false }));
     await maybeSendSpendAlert('high', now);
@@ -311,8 +362,52 @@ describe('maybeSendSpendAlert', () => {
   it('never throws when the database or the mailer fails', async () => {
     queryMock.mockRejectedValue(new Error('db down'));
     await expect(maybeSendSpendAlert('capped', now)).resolves.toBeUndefined();
+    await expect(maybeSendSpendAlert('ok', now)).resolves.toBeUndefined();
     queryMock.mockImplementation(fresh({ 85: true, 100: true }));
     sendAlertMock.mockRejectedValue(new Error('smtp down'));
     await expect(maybeSendSpendAlert('capped', now)).resolves.toBeUndefined();
+  });
+
+  describe('after the cap is raised in the middle of a month', () => {
+    it('at level ok it deletes the alert rows of the month that are over 5 points above the used percentage, and sends nothing', async () => {
+      queryMock.mockImplementation(fresh({}, '175000')); // $70 of $100 = 70%
+      await maybeSendSpendAlert('ok', now);
+      expect(deletes()).toHaveLength(1);
+      const [text, params] = deletes()[0];
+      expect(params[0]).toBe('2026-12-01');
+      expect(params[1]).toBeCloseTo(70, 5);
+      expect(text).toMatch(/level = 100 AND \$2 < 95/);
+      expect(text).toMatch(/level = 85 AND \$2 < 80/);
+      expect(sendAlertMock).not.toHaveBeenCalled();
+      expect(queryMock.mock.calls.some(([t]) => /INSERT INTO ai_spend_alerts/.test(t))).toBe(false);
+    });
+
+    it('deletes before it claims at level high', async () => {
+      const order: string[] = [];
+      queryMock.mockImplementation((text: string, params?: unknown[]) => {
+        if (/DELETE FROM ai_spend_alerts/.test(text)) order.push('delete');
+        if (/INSERT INTO ai_spend_alerts/.test(text)) order.push('insert');
+        return fresh({ 85: true })(text, params);
+      });
+      await maybeSendSpendAlert('high', now);
+      expect(order).toEqual(['delete', 'insert']);
+    });
+
+    it('does not delete on a capped call, so the level 100 row stays', async () => {
+      queryMock.mockImplementation(fresh({ 85: false, 100: false }, '250000'));
+      await maybeSendSpendAlert('capped', now);
+      expect(deletes()).toHaveLength(0);
+    });
+
+    it('deletes nothing when the used amount cannot be read', async () => {
+      queryMock.mockImplementation((text: string) =>
+        /ai_spend_daily/.test(text)
+          ? Promise.reject(new Error('read failed'))
+          : Promise.resolve({ rows: [] }),
+      );
+      await maybeSendSpendAlert('ok', now);
+      expect(deletes()).toHaveLength(0);
+      expect(sendAlertMock).not.toHaveBeenCalled();
+    });
   });
 });
