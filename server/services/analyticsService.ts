@@ -38,6 +38,40 @@ export function trackEvent(params: TrackEventParams): Promise<void> {
     .then(() => undefined);
 }
 
+/** The (user, event) pairs that are stored for sure. Only saves lookups: it is safe to lose. */
+const sentOnce = new Set<string>();
+const MAX_SENT_ONCE = 10_000;
+
+/** Tests only. */
+export function resetEventsSentOnce(): void {
+  sentOnce.clear();
+}
+
+/**
+ * Records the event only when the user has none of its type in app_events. That
+ * table is the memory, so a restart sends nothing again. It is for routes that
+ * the client polls: after the first call this process does no query.
+ */
+export async function trackEventOnce(params: TrackEventParams & { userId: string }): Promise<void> {
+  const { userId, eventType } = params;
+  const key = `${userId}:${eventType}`;
+  if (sentOnce.has(key)) return;
+  if (sentOnce.size >= MAX_SENT_ONCE) sentOnce.clear();
+  // Before the first await: a second request at the same time stops above.
+  sentOnce.add(key);
+  try {
+    const stored = await db
+      .select({ id: appEvents.id })
+      .from(appEvents)
+      .where(and(eq(appEvents.userId, userId), eq(appEvents.eventType, eventType)))
+      .limit(1);
+    if (stored.length === 0) await trackEvent(params);
+  } catch (err) {
+    sentOnce.delete(key);
+    throw err;
+  }
+}
+
 /**
  * Today's visitor hash for an IP and user agent, as stored in app_events.session_id.
  * getClientIp returns 'unknown' for loopback traffic (health checks, the MCP

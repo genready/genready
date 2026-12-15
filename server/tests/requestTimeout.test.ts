@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { requestTimeout } from '../middleware/requestLimits';
-import { ANALYZE_SYNC_WAIT_MS, REQUEST_TIMEOUT_OVERRIDES } from '../config/requestTimeouts';
+import {
+  AI_SETUP_MAX_MS,
+  ANALYZE_SYNC_WAIT_MS,
+  REQUEST_TIMEOUT_OVERRIDES,
+} from '../config/requestTimeouts';
 
 function slowApp(defaultMs: number, overrides: Parameters<typeof requestTimeout>[1]) {
   const app = express();
@@ -49,6 +53,20 @@ describe('requestTimeout', () => {
     expect((await request(app).get('/slow')).status).toBe(408);
     expect((await request(app).post('/other')).status).toBe(408);
   });
+
+  it('a ":name" in the path of an override matches one segment, as Express does', async () => {
+    const app = express();
+    app.use(requestTimeout(40, [{ method: 'POST', path: '/d/:id/slow', timeoutMs: 1_000 }]));
+    app.use((_req, res) => {
+      setTimeout(() => {
+        if (!res.headersSent) res.json({ ok: true });
+      }, 120);
+    });
+    expect((await request(app).post('/D/1/slow/')).status).toBe(200);
+    for (const path of ['/d/1/other', '/d//slow', '/d/1/2/slow', '/d/1/slow/more', '/d/slow']) {
+      expect((await request(app).post(path)).status, path).toBe(408);
+    }
+  });
 });
 
 describe('request timeout overrides', () => {
@@ -59,5 +77,13 @@ describe('request timeout overrides', () => {
 
     expect(analyze).toBeDefined();
     expect(analyze!.timeoutMs).toBeGreaterThan(ANALYZE_SYNC_WAIT_MS);
+  });
+
+  it('gives the AI tracking setup the time of its 2 LLM calls', () => {
+    const setup = REQUEST_TIMEOUT_OVERRIDES.find(
+      (o) => o.method === 'POST' && o.path === '/api/domains/:id/ai-visibility/setup',
+    );
+    expect(setup?.timeoutMs).toBe(AI_SETUP_MAX_MS);
+    expect(AI_SETUP_MAX_MS).toBeGreaterThan(2 * 60_000);
   });
 });

@@ -15,10 +15,21 @@ export const ANALYZE_SYNC_WAIT_MS = 90_000;
 // Headroom for the final report fetch and serialization after the wait ends.
 const SYNC_WAIT_MARGIN_MS = 15_000;
 
+/**
+ * The prompt setup of the AI visibility tracking: at most 40 s for Search
+ * Console, 2 LLM calls of 60 s and 10 s for the country list, plus headroom.
+ */
+export const AI_SETUP_MAX_MS = 200_000;
+
 export const REQUEST_TIMEOUT_OVERRIDES: readonly TimeoutOverride[] = [
   {
     method: 'POST',
     path: '/api/v1/analyze',
     timeoutMs: ANALYZE_SYNC_WAIT_MS + SYNC_WAIT_MARGIN_MS,
+  },
+  {
+    method: 'POST',
+    path: '/api/domains/:id/ai-visibility/setup',
+    timeoutMs: AI_SETUP_MAX_MS,
   },
 ];

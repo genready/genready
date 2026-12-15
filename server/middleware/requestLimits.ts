@@ -237,7 +237,10 @@ export const deepValidation = (req: Request, res: Response, next: NextFunction) 
   }
 };
 
-/** A route allowed to run longer than the default request timeout. `path` is matched the way Express routes it. */
+/**
+ * A route allowed to run longer than the default request timeout. `path` is matched the way Express
+ * routes it, and a ":name" segment matches any one segment.
+ */
 export interface TimeoutOverride {
   method: string;
   path: string;
@@ -255,6 +258,16 @@ const routePath = (p: string): string => {
   return p.slice(0, end).toLowerCase();
 };
 
+/** `path` is the result of routePath. */
+const matchesRoute = (pattern: string, path: string): boolean => {
+  const wanted = routePath(pattern).split('/');
+  const given = path.split('/');
+  return (
+    wanted.length === given.length &&
+    wanted.every((segment, i) => (segment.startsWith(':') ? given[i] !== '' : segment === given[i]))
+  );
+};
+
 // Request timeout middleware
 export const requestTimeout = (
   defaultTimeout: number = REQUEST_LIMITS.REQUEST_TIMEOUT,
@@ -265,7 +278,7 @@ export const requestTimeout = (
     // match them the same way: an exact match gave '/api/v1/analyze/' the
     // short default and a 408 that refunded the credit (audit run-3).
     const path = routePath(req.path);
-    const override = overrides.find((o) => o.method === req.method && routePath(o.path) === path);
+    const override = overrides.find((o) => o.method === req.method && matchesRoute(o.path, path));
     const timeout = override?.timeoutMs ?? defaultTimeout;
     const timer = setTimeout(() => {
       if (!res.headersSent) {
