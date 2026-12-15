@@ -1,0 +1,100 @@
+/** The LLM of the prompt setup: one OpenRouter request with a fixed answer shape. */
+import OpenAI from 'openai';
+import { PROMPT_GROUPS } from '../../../shared/aiTracking';
+import { llmSettings } from './config';
+
+const BASE_URL = 'https://openrouter.ai/api/v1';
+const TIMEOUT_MS = 60_000;
+const TEMPERATURE = 0.2;
+const MAX_TOKENS = 8000;
+
+/** Only hosts that do not keep the data and do not train on it get the request. */
+const PROVIDER = { zdr: true, data_collection: 'deny', require_parameters: true } as const;
+
+/** The shape that normalizeDraft (draft.ts) reads. Strict mode needs every key in `required`. */
+const DRAFT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['brandNames', 'language', 'prompts'],
+  properties: {
+    brandNames: { type: 'array', items: { type: 'string' } },
+    language: { type: ['string', 'null'] },
+    prompts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['text', 'searchQuery', 'group', 'fromSearchConsole'],
+        properties: {
+          text: { type: 'string' },
+          searchQuery: { type: 'string' },
+          group: { type: 'string', enum: [...PROMPT_GROUPS] },
+          fromSearchConsole: { type: 'boolean' },
+        },
+      },
+    },
+  },
+};
+
+export interface TrackingLlm {
+  /** Returns the answer text. The caller checks it: it is untrusted. */
+  complete(instructions: string, input: string): Promise<string>;
+}
+
+/** The model answered, but the answer is cut off or empty. A second try can help. */
+export class LlmAnswerError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'LlmAnswerError';
+  }
+}
+
+type DraftRequest = OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
+  provider: typeof PROVIDER;
+};
+
+/** Null when OPENROUTER_API_KEY is not set. */
+export function createTrackingLlm(
+  env: Record<string, string | undefined> = process.env,
+): TrackingLlm | null {
+  const settings = llmSettings(env);
+  if (!settings) return null;
+  const client = new OpenAI({
+    apiKey: settings.apiKey,
+    baseURL: BASE_URL,
+    timeout: TIMEOUT_MS,
+    maxRetries: 0,
+    // The SDK reads these from the OPENAI_ variables. The account ids are not for OpenRouter.
+    organization: null,
+    project: null,
+    // With OPENAI_LOG=debug the SDK prints request bodies, which can hold Search Console queries.
+    logLevel: 'off',
+  });
+  return {
+    async complete(instructions, input) {
+      const request: DraftRequest = {
+        model: settings.model,
+        messages: [
+          { role: 'system', content: instructions },
+          { role: 'user', content: input },
+        ],
+        temperature: TEMPERATURE,
+        max_tokens: MAX_TOKENS,
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'tracking_setup', strict: true, schema: DRAFT_SCHEMA },
+        },
+        provider: PROVIDER,
+      };
+      const response = await client.chat.completions.create(request);
+      // OpenRouter can answer 200 with an error object and no choices.
+      const choice = response.choices?.[0];
+      if (!choice) throw new LlmAnswerError('no choice');
+      if (choice.finish_reason !== 'stop') {
+        throw new LlmAnswerError(`finish_reason ${choice.finish_reason}`);
+      }
+      if (!choice.message?.content) throw new LlmAnswerError('empty answer');
+      return choice.message.content;
+    },
+  };
+}

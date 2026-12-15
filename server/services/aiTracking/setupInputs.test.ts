@@ -1,0 +1,183 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({
+  query: vi.fn(),
+  loadTarget: vi.fn(),
+  withAccessToken: vi.fn(),
+  queryAnalytics: vi.fn(),
+}));
+vi.mock('../../db', () => ({ pool: { query: h.query }, db: {} }));
+vi.mock('../searchConsole/liveData', async (original) => ({
+  ...(await original<typeof import('../searchConsole/liveData')>()),
+  loadTarget: h.loadTarget,
+}));
+vi.mock('../searchConsole/connections', () => ({ withAccessToken: h.withAccessToken }));
+vi.mock('../searchConsole/googleClient', async (original) => ({
+  ...(await original<typeof import('../searchConsole/googleClient')>()),
+  queryAnalytics: h.queryAnalytics,
+}));
+
+import { GoogleApiError } from '../searchConsole/googleClient';
+import { DomainNotFoundError, summaryRange } from '../searchConsole/liveData';
+import { hostPageFilter } from '../searchConsole/matching';
+import { collectSetupInputs } from './setupInputs';
+
+const PAGE = { url: 'https://example.com/', excerpt: 'Home' };
+const REPORT = { url: 'https://example.com/a', excerpt: 'One page' };
+const TARGET = {
+  propertyId: 'p1',
+  siteUrl: 'sc-domain:example.com',
+  filtered: false,
+  connectionId: 'c1',
+  connectionStatus: 'active',
+  hostname: 'example.com',
+};
+let logs: ReturnType<typeof vi.spyOn>[];
+
+/** One answer for each query of collectSetupInputs. */
+function database(o: {
+  domain?: boolean;
+  consent?: boolean;
+  site?: unknown[];
+  report?: unknown[];
+}) {
+  h.query.mockImplementation(async (text: string) => {
+    if (text.includes('FROM domains')) {
+      const row = { hostname: 'example.com', display_name: 'Example', consent: o.consent ?? false };
+      return { rows: o.domain === false ? [] : [row] };
+    }
+    if (text.includes('FROM site_analysis_pages')) return { rows: o.site ?? [PAGE] };
+    if (text.includes('FROM analysis_reports')) return { rows: o.report ?? [REPORT] };
+    throw new Error(`unexpected query: ${text}`);
+  });
+}
+const google = (queries: string[], country: string[]) =>
+  h.queryAnalytics.mockImplementation(async (_t: string, _s: string, q: any) =>
+    (q.dimensions[0] === 'query' ? queries : country).map((key) => ({
+      keys: [key],
+      clicks: 1,
+      impressions: 2,
+    })),
+  );
+const collect = (useSearchConsole: boolean) => collectSetupInputs('u1', 'd1', { useSearchConsole });
+
+beforeEach(() => {
+  for (const mock of Object.values(h)) mock.mockReset();
+  h.loadTarget.mockResolvedValue(TARGET);
+  h.withAccessToken.mockImplementation(async (_id: string, fn: any) => fn('token'));
+  logs = (['warn', 'error'] as const).map((level) =>
+    vi.spyOn(console, level).mockImplementation(() => undefined),
+  );
+});
+afterEach(() => logs.forEach((spy) => spy.mockRestore()));
+
+describe('collectSetupInputs', () => {
+  it('without consent no Search Console call is made', async () => {
+    google(['coffee'], ['bgr']);
+    for (const [consent, useSearchConsole] of [
+      [false, false],
+      [false, true],
+      [true, false],
+    ]) {
+      database({ consent });
+      const out = await collect(useSearchConsole);
+      expect(out).toEqual({
+        hostname: 'example.com',
+        displayName: 'Example',
+        pages: [PAGE],
+        queries: [],
+        topCountry: null,
+      });
+    }
+    expect(h.loadTarget).not.toHaveBeenCalled();
+    expect(h.withAccessToken).not.toHaveBeenCalled();
+    expect(h.queryAnalytics).not.toHaveBeenCalled();
+  });
+
+  it('with consent it reads the top queries and the top country of 28 days', async () => {
+    database({ consent: true });
+    google(['coffee beans', 'fresh coffee'], ['bgr']);
+    const out = await collect(true);
+    expect(out.queries).toEqual(['coffee beans', 'fresh coffee']);
+    expect(out.topCountry).toBe('BG');
+    const { start, end } = summaryRange();
+    const base = { startDate: start, endDate: end, scope: 'overall' };
+    const calls = h.queryAnalytics.mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls).toContainEqual([
+      'token',
+      TARGET.siteUrl,
+      { ...base, dimensions: ['query'], rowLimit: 100 },
+    ]);
+    expect(calls).toContainEqual([
+      'token',
+      TARGET.siteUrl,
+      { ...base, dimensions: ['country'], rowLimit: 1 },
+    ]);
+  });
+
+  it('a property that covers more hosts is filtered by the host in both calls', async () => {
+    database({ consent: true });
+    h.loadTarget.mockResolvedValue({ ...TARGET, filtered: true, hostname: 'shop.example.com' });
+    google(['coffee'], ['bgr']);
+    await collect(true);
+    expect(h.queryAnalytics).toHaveBeenCalledTimes(2);
+    for (const [, , q] of h.queryAnalytics.mock.calls) {
+      expect(q.pageRegex).toBe(hostPageFilter('shop.example.com'));
+    }
+  });
+
+  it('a Google error leaves queries empty and does not fail', async () => {
+    database({ consent: true });
+    google(['a private query'], ['bgr']);
+    const answered = h.queryAnalytics.getMockImplementation()!;
+    h.queryAnalytics.mockImplementation(async (t: string, s: string, q: any) => {
+      if (q.dimensions[0] === 'country') throw new GoogleApiError(403, 'a private query');
+      return answered(t, s, q);
+    });
+    const out = await collect(true);
+    expect(out).toMatchObject({ pages: [PAGE], queries: [], topCountry: null });
+    const logged = logs.flatMap((spy) => spy.mock.calls).join(' ');
+    expect(logged).toContain('GoogleApiError 403');
+    expect(logged).not.toContain('a private query');
+  });
+
+  it.each([['no_property'], [{ ...TARGET, connectionStatus: 'revoked' }]])(
+    'makes no Google call for %j',
+    async (target) => {
+      database({ consent: true });
+      h.loadTarget.mockResolvedValue(target);
+      expect((await collect(true)).queries).toEqual([]);
+      expect(h.withAccessToken).not.toHaveBeenCalled();
+    },
+  );
+
+  it('uses the latest page report when the site analysis gives no page', async () => {
+    database({ site: [] });
+    expect((await collect(false)).pages).toEqual([REPORT]);
+    const [, params] = h.query.mock.calls.find(([t]) => t.includes('FROM analysis_reports r'))!;
+    const pattern = new RegExp(params[1], 'i');
+    expect(params[0]).toBe('u1');
+    for (const url of [
+      'https://example.com',
+      'http://www.example.com/a',
+      'https://EXAMPLE.com?x',
+    ]) {
+      expect(url).toMatch(pattern);
+    }
+    for (const url of [
+      'https://example.com.evil.net/',
+      'https://shop.example.com/',
+      'https://exampleXcom/',
+      'https://example.com@evil.net/',
+    ]) {
+      expect(url).not.toMatch(pattern);
+    }
+  });
+
+  it('throws for a domain that is not a live domain of the user', async () => {
+    database({ domain: false });
+    await expect(collect(true)).rejects.toThrow(DomainNotFoundError);
+    expect(h.loadTarget).not.toHaveBeenCalled();
+  });
+});

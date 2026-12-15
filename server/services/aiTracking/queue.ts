@@ -47,7 +47,8 @@ export function errorLabel(err: unknown): string {
   return err instanceof Error ? err.name : 'unknown';
 }
 
-function hasTracking(owner: { plan: string | null; role: string }): boolean {
+/** The owner's plan includes the tracking. */
+export function hasTracking(owner: { plan: string | null; role: string }): boolean {
   return hasFeature(resolveEffectivePlan(owner.plan, owner.role), 'tracking.citations');
 }
 
@@ -55,15 +56,17 @@ function hasTracking(owner: { plan: string | null; role: string }): boolean {
 
 /**
  * One pending run for each active prompt of the kind and each engine. Returns
- * the rows inserted: a second call for the same day inserts nothing.
+ * the rows inserted: a second call for the same day inserts nothing. Give the
+ * client of an open transaction to make the runs a part of it.
  */
 export async function createRunsForDay(
   domainId: string,
   runDate: string,
   kind: AiRunKind,
+  client: Pick<PoolClient, 'query'> = pool,
 ): Promise<number> {
   // The fixed order stops a deadlock between 2 calls for the same domain.
-  const { rowCount } = await pool.query(
+  const { rowCount } = await client.query(
     `INSERT INTO ai_tracking_runs (domain_id, prompt_id, engine, kind, run_date)
      SELECT q.domain_id, q.id, e.engine, q.kind, $2::date
      FROM ai_tracking_prompts q CROSS JOIN unnest($4::text[]) AS e(engine)

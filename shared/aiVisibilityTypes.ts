@@ -1,0 +1,61 @@
+/** Request and response shapes of the AI visibility routes. Shared by the server and the client. */
+import { z } from 'zod';
+import {
+  MAX_BRAND_NAME_CHARS,
+  MAX_BRAND_NAMES,
+  MAX_PROMPT_CHARS,
+  MAX_SEARCH_QUERY_CHARS,
+  MAX_TRACK_PROMPTS,
+  PROMPT_GROUPS,
+  PROMPT_SOURCES,
+  type PromptGroup,
+  type PromptSource,
+} from './aiTracking';
+
+/** A prompt that the setup suggests. The user reviews it before it is saved. */
+export interface DraftPrompt {
+  text: string;
+  /** The short Google search form, for AI Overviews. */
+  searchQuery: string;
+  group: PromptGroup;
+  branded: boolean;
+  source: PromptSource;
+}
+
+export interface SetupDraft {
+  brandNames: string[];
+  language: string | null;
+  /** Upper-case alpha-2 code. */
+  country: string;
+  prompts: DraftPrompt[];
+}
+
+/** One line of text: control characters and runs of white space become one space. */
+export function toSingleLine(value: string): string {
+  return value.replace(/[\p{Cc}\s]+/gu, ' ').trim();
+}
+
+const singleLine = (min: number, max: number) =>
+  z.string().transform(toSingleLine).pipe(z.string().min(min).max(max));
+
+export const setupBodySchema = z.object({ useSearchConsole: z.boolean() });
+
+/** The server computes `branded` itself, so the body has no such field. */
+export const profileSaveBodySchema = z.object({
+  brandNames: z.array(singleLine(2, MAX_BRAND_NAME_CHARS)).min(1).max(MAX_BRAND_NAMES),
+  country: z.string().regex(/^[A-Z]{2}$/),
+  language: singleLine(2, 8).nullable(),
+  prompts: z
+    .array(
+      z.object({
+        id: z.string().uuid().optional(),
+        text: singleLine(1, MAX_PROMPT_CHARS),
+        searchQuery: singleLine(1, MAX_SEARCH_QUERY_CHARS),
+        group: z.enum(PROMPT_GROUPS),
+        source: z.enum(PROMPT_SOURCES),
+      }),
+    )
+    .min(1)
+    .max(MAX_TRACK_PROMPTS),
+});
+export type ProfileSaveBody = z.infer<typeof profileSaveBodySchema>;
