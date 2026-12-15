@@ -34,4 +34,9 @@ describe('profileSaveBodySchema', () => {
     expect(ok({ country: 'bg' })).toBe(false);
     expect(ok({ language: 'toolong-x' })).toBe(false);
   });
+
+  it('takes a language code only', () => {
+    for (const language of ['bg', 'pt-BR', 'zh-Hant', null]) expect(ok({ language })).toBe(true);
+    for (const language of ['hello!!', 'English', 'b', '']) expect(ok({ language })).toBe(false);
+  });
 });

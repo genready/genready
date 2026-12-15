@@ -15,6 +15,7 @@ import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
 import {
   AI_ENGINES,
+  DEFAULT_COUNTRY,
   ENGINE_CREDITS,
   type AiEngine,
   type AiRunKind,
@@ -37,8 +38,6 @@ const LEASE_MS = 5 * 60_000;
 const POLL_DELAY_MS = 30_000;
 const POLL_LEASE_MS = 90_000;
 const EXPIRE_MS = 20 * 3_600_000;
-/** The country of a profile that has none. The setup draft uses the same default. */
-const DEFAULT_COUNTRY = 'US';
 
 /** A short label of an error: its database code or its class. Never the message. */
 export function errorLabel(err: unknown): string {

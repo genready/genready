@@ -28,6 +28,7 @@ const stored = (id: string, text: string, over: Record<string, unknown> = {}) =>
   id,
   text,
   search_query: `q ${text}`,
+  group: 'topic',
   branded: false,
   source: 'site_content',
   ...over,

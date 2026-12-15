@@ -1,3 +1,5 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTrackingLlm, LlmAnswerError } from './llm';
 
@@ -17,7 +19,7 @@ function answer(choice: unknown, status = 200) {
 const choices = (content: string | null, finish_reason: string) => ({
   choices: [{ index: 0, finish_reason, message: { role: 'assistant', content } }],
 });
-const sentBody = () => JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+const sentBody = (call = 0) => JSON.parse(String(fetchMock.mock.calls[call][1]?.body));
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
@@ -39,7 +41,8 @@ describe('createTrackingLlm', () => {
     expect(sentBody()).toMatchObject({
       model: 'vendor/model',
       temperature: 0.2,
-      max_tokens: 8000,
+      max_tokens: 16000,
+      reasoning: { effort: 'low' },
       provider: { zdr: true, data_collection: 'deny', require_parameters: true },
       messages: [
         { role: 'system', content: 'the rules' },
@@ -88,6 +91,98 @@ describe('createTrackingLlm', () => {
     answer({ error: { message: 'down' } }, 503);
     await expect(createTrackingLlm(ENV)!.complete('a', 'b')).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a model without reasoning', () => {
+    const reply = (status: number, body: unknown) => async () =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+    const notFound = reply(404, { error: { message: 'No endpoints found' } });
+
+    it('gets the same request once more without the reasoning after a 404', async () => {
+      fetchMock
+        .mockImplementationOnce(notFound)
+        .mockImplementationOnce(reply(200, choices('{"ok":1}', 'stop')));
+      await expect(createTrackingLlm(ENV)?.complete('a', 'b')).resolves.toBe('{"ok":1}');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const { reasoning, ...rest } = sentBody(0);
+      expect(reasoning).toEqual({ effort: 'low' });
+      expect(sentBody(1)).toEqual(rest);
+      expect(rest.provider).toEqual({
+        zdr: true,
+        data_collection: 'deny',
+        require_parameters: true,
+      });
+    });
+
+    it('fails after a second 404', async () => {
+      fetchMock.mockImplementation(notFound);
+      await expect(createTrackingLlm(ENV)?.complete('a', 'b')).rejects.toMatchObject({
+        status: 404,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('another error is sent once', async () => {
+      fetchMock.mockImplementation(reply(429, { error: { message: 'slow down' } }));
+      await expect(createTrackingLlm(ENV)?.complete('a', 'b')).rejects.toMatchObject({
+        status: 429,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('the time limit', () => {
+    const realFetch = globalThis.fetch;
+    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
+    let server: Server;
+    let limit: ReturnType<typeof vi.spyOn>;
+    let requests: number;
+
+    /** A host that sends the headers and a part of the body, then nothing more. */
+    async function stallingHost(firstStatus = 200) {
+      requests = 0;
+      server = createServer((_req, res) => {
+        requests += 1;
+        if (requests === 1 && firstStatus !== 200) {
+          res.writeHead(firstStatus, { 'content-type': 'application/json' }).end('{}');
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.write('{"choices":[');
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+      fetchMock.mockImplementation((_url, init) => realFetch(`http://127.0.0.1:${port}/`, init));
+      limit = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => realTimeout(300));
+    }
+    afterEach(async () => {
+      limit.mockRestore();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    });
+
+    it('covers a body that never ends', { timeout: 3000 }, async () => {
+      await stallingHost();
+      const failure = await createTrackingLlm(ENV)
+        ?.complete('a', 'b')
+        .catch((e) => e);
+      expect(failure).toBeInstanceOf(Error);
+      // Not an answer problem, so draftSetup does not ask again.
+      expect(failure).not.toBeInstanceOf(LlmAnswerError);
+      expect(failure).not.toBeInstanceOf(SyntaxError);
+      expect(requests).toBe(1);
+      expect(limit.mock.calls).toEqual([[60_000]]);
+    });
+
+    it('is one limit for both requests of a call', { timeout: 3000 }, async () => {
+      await stallingHost(404);
+      await expect(createTrackingLlm(ENV)?.complete('a', 'b')).rejects.toThrow();
+      expect(requests).toBe(2);
+      expect(limit.mock.calls).toEqual([[60_000]]);
+    });
   });
 
   it('does not send the OpenAI account ids of the environment to OpenRouter', async () => {

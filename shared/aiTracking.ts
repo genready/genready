@@ -31,6 +31,9 @@ export const ENGINE_CREDITS: Readonly<Record<AiEngine, number>> = {
   gemini: 4,
 };
 
+/** The country of a profile that has none, and of a draft without Search Console data. */
+export const DEFAULT_COUNTRY = 'US';
+
 export const MAX_TRACK_PROMPTS = 25;
 export const MAX_BRANDED_PROMPTS = 5;
 export const SNAPSHOT_PROMPTS = 5;

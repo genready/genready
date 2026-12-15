@@ -122,6 +122,7 @@ interface StoredPrompt {
   id: string;
   text: string;
   search_query: string;
+  group: PromptGroup;
   branded: boolean;
   source: PromptSource;
 }
@@ -144,7 +145,11 @@ const contentKey = (text: string, searchQuery: string) => JSON.stringify([text, 
 function planPrompts(
   body: ProfileSaveBody,
   active: readonly StoredPrompt[],
-): { keepIds: string[]; insert: NewPrompt[] } {
+): {
+  keepIds: string[];
+  regroup: { id: string; group: PromptGroup }[];
+  insert: NewPrompt[];
+} {
   const storedByContent = new Map(
     active.map((row) => [contentKey(row.text, row.search_query), row]),
   );
@@ -160,19 +165,25 @@ function planPrompts(
   const planned = [...wanted.values()].map((prompt) => {
     const stored = storedFor(prompt);
     const branded = isBrandedPrompt(prompt.text, body.brandNames);
-    return { prompt, stored, branded, keep: stored !== undefined && stored.branded === branded };
+    const unbranded = prompt.group === 'branded' ? 'topic' : prompt.group;
+    const group: PromptGroup = branded ? 'branded' : unbranded;
+    const kept = stored?.branded === branded ? stored : null;
+    return { prompt, stored, kept, branded, group };
   });
   if (planned.filter((p) => p.branded).length > MAX_BRANDED_PROMPTS) {
     throw new ProfileSaveError('TOO_MANY_BRANDED');
   }
   return {
-    keepIds: planned.flatMap((p) => (p.keep && p.stored ? [p.stored.id] : [])),
+    keepIds: planned.flatMap(({ kept }) => (kept ? [kept.id] : [])),
+    regroup: planned.flatMap(({ kept, group }) =>
+      kept && kept.group !== group ? [{ id: kept.id, group }] : [],
+    ),
     insert: planned
-      .filter((p) => !p.keep)
-      .map(({ prompt, stored, branded }) => ({
+      .filter((p) => !p.kept)
+      .map(({ prompt, stored, branded, group }) => ({
         text: prompt.text,
         searchQuery: prompt.searchQuery,
-        group: branded ? 'branded' : prompt.group === 'branded' ? 'topic' : prompt.group,
+        group,
         branded,
         source: stored?.source ?? prompt.source,
       })),
@@ -186,16 +197,24 @@ async function replacePrompts(
   now: Date,
 ): Promise<void> {
   const { rows: active } = await client.query<StoredPrompt>(
-    `SELECT id, text, search_query, branded, source FROM ai_tracking_prompts
+    `SELECT id, text, search_query, "group", branded, source FROM ai_tracking_prompts
      WHERE domain_id = $1 AND kind = 'track' AND retired_at IS NULL`,
     [domainId],
   );
-  const { keepIds, insert } = planPrompts(body, active);
+  const { keepIds, regroup, insert } = planPrompts(body, active);
   await client.query(
     `UPDATE ai_tracking_prompts SET retired_at = $3
      WHERE domain_id = $1 AND kind = 'track' AND retired_at IS NULL AND id <> ALL($2::uuid[])`,
     [domainId, keepIds, now],
   );
+  if (regroup.length > 0) {
+    // The group is only a label of the dialog, so the row and its history stay.
+    await client.query(
+      `UPDATE ai_tracking_prompts q SET "group" = t.grp
+       FROM unnest($1::uuid[], $2::text[]) AS t(id, grp) WHERE q.id = t.id`,
+      [regroup.map((p) => p.id), regroup.map((p) => p.group)],
+    );
+  }
   if (insert.length === 0) return;
   await client.query(
     `INSERT INTO ai_tracking_prompts

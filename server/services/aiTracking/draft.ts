@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import {
+  DEFAULT_COUNTRY,
   MAX_BRAND_NAME_CHARS,
   MAX_BRAND_NAMES,
   MAX_BRANDED_PROMPTS,
@@ -15,13 +16,15 @@ import {
   SNAPSHOT_PROMPTS,
   type PromptGroup,
 } from '../../../shared/aiTracking';
-import { toSingleLine, type DraftPrompt, type SetupDraft } from '../../../shared/aiVisibilityTypes';
+import {
+  LANGUAGE_CODE,
+  toSingleLine,
+  type DraftPrompt,
+  type SetupDraft,
+} from '../../../shared/aiVisibilityTypes';
 import { isBrandedPrompt } from './analysis';
 import { LlmAnswerError, type TrackingLlm } from './llm';
 import type { SetupInputs } from './setupInputs';
-
-const DEFAULT_COUNTRY = 'US';
-const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i;
 
 /** How many prompts of each group the LLM is asked for, by the total. */
 const MIXES: ReadonlyMap<number, Readonly<Record<PromptGroup, number>>> = new Map([
@@ -104,7 +107,9 @@ export function normalizeDraft(raw: unknown, inputs: SetupInputs, count: number)
   const language = answer.language?.trim() ?? '';
   return {
     brandNames,
-    language: LANGUAGE.test(language) ? language.replace(/^[^-]+/, (l) => l.toLowerCase()) : null,
+    language: LANGUAGE_CODE.test(language)
+      ? language.replace(/^[^-]+/, (l) => l.toLowerCase())
+      : null,
     country: inputs.topCountry ?? DEFAULT_COUNTRY,
     prompts: unique.filter((p) => !extraBranded.has(p)).slice(0, count),
   };

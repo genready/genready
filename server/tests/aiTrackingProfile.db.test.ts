@@ -114,6 +114,35 @@ describe.skipIf(!DB_TESTS)('ai tracking profile on a real database', { timeout: 
     expect((await allPrompts(site)).filter((p) => p.retired_at !== null)).toHaveLength(2);
   });
 
+  it('a save that changes only the group keeps the row and updates its group', async () => {
+    const site = await t.site('group');
+    const list = prompts('group', 3);
+    await save(site, body(list));
+    const before = await active(site);
+    await save(
+      site,
+      body([
+        { ...list[0], group: 'best', source: 'user' },
+        // No brand name in the text, so the server does not store "branded".
+        { ...list[1], group: 'branded', source: 'user' },
+        list[2],
+      ]),
+    );
+    expect(await allPrompts(site)).toEqual([{ ...before[0], group: 'best' }, before[1], before[2]]);
+  });
+
+  it('a save of a paused profile keeps it paused and makes no runs', async () => {
+    const site = await t.site('paused', { profileStatus: 'paused' });
+    expect(await save(site, body(prompts('paused', 2)))).toEqual({
+      status: 'paused',
+      activated: false,
+    });
+    expect(await profile.activateWaitingProfiles(NOW)).toBe(0);
+    expect(await profileOf(site)).toMatchObject({ status: 'paused', next_run_date: null });
+    expect(await active(site)).toHaveLength(2);
+    expect(await runDays(site)).toEqual([]);
+  });
+
   it('a new brand name retires the rows whose branded flag changes', async () => {
     const site = await t.site('brand');
     const list = prompts('Acme tools', 1).concat(prompts('other tools', 1));

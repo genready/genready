@@ -4,9 +4,12 @@ import { PROMPT_GROUPS } from '../../../shared/aiTracking';
 import { llmSettings } from './config';
 
 const BASE_URL = 'https://openrouter.ai/api/v1';
+/** For one `complete` call: the headers, the body and the request without reasoning. */
 const TIMEOUT_MS = 60_000;
 const TEMPERATURE = 0.2;
-const MAX_TOKENS = 8000;
+const MAX_TOKENS = 16_000;
+/** With the default effort the 25 prompts took 2 times as long and 6,500 tokens, most of them reasoning. */
+const REASONING = { effort: 'low' } as const;
 
 /** Only hosts that do not keep the data and do not train on it get the request. */
 const PROVIDER = { zdr: true, data_collection: 'deny', require_parameters: true } as const;
@@ -51,6 +54,7 @@ export class LlmAnswerError extends Error {
 
 type DraftRequest = OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
   provider: typeof PROVIDER;
+  reasoning?: typeof REASONING;
 };
 
 /** Null when OPENROUTER_API_KEY is not set. */
@@ -86,7 +90,14 @@ export function createTrackingLlm(
         },
         provider: PROVIDER,
       };
-      const response = await client.chat.completions.create(request);
+      // The timer of the SDK stops at the headers, so a body that stalls needs this signal.
+      const options = { signal: AbortSignal.timeout(TIMEOUT_MS) };
+      const reasoned: DraftRequest = { ...request, reasoning: REASONING };
+      const response = await client.chat.completions.create(reasoned, options).catch((err) => {
+        // With require_parameters, OpenRouter answers 404 for a model that has no reasoning.
+        if (!(err instanceof OpenAI.APIError) || err.status !== 404) throw err;
+        return client.chat.completions.create(request, options);
+      });
       // OpenRouter can answer 200 with an error object and no choices.
       const choice = response.choices?.[0];
       if (!choice) throw new LlmAnswerError('no choice');

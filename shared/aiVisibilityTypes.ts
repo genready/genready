@@ -35,6 +35,9 @@ export function toSingleLine(value: string): string {
   return value.replace(/[\p{Cc}\s]+/gu, ' ').trim();
 }
 
+/** A language code such as "en", "pt-BR" or "zh-Hant". At most 8 characters. */
+export const LANGUAGE_CODE = /^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i;
+
 const singleLine = (min: number, max: number) =>
   z.string().transform(toSingleLine).pipe(z.string().min(min).max(max));
 
@@ -44,7 +47,7 @@ export const setupBodySchema = z.object({ useSearchConsole: z.boolean() });
 export const profileSaveBodySchema = z.object({
   brandNames: z.array(singleLine(2, MAX_BRAND_NAME_CHARS)).min(1).max(MAX_BRAND_NAMES),
   country: z.string().regex(/^[A-Z]{2}$/),
-  language: singleLine(2, 8).nullable(),
+  language: singleLine(2, 8).pipe(z.string().regex(LANGUAGE_CODE)).nullable(),
   prompts: z
     .array(
       z.object({
