@@ -376,8 +376,8 @@ describe('maybeSendSpendAlert', () => {
       const [text, params] = deletes()[0];
       expect(params[0]).toBe('2026-12-01');
       expect(params[1]).toBeCloseTo(70, 5);
-      expect(text).toMatch(/level = 100 AND \$2 < 95/);
-      expect(text).toMatch(/level = 85 AND \$2 < 80/);
+      expect(text).toMatch(/level = 100 AND \$2::float8 < 95/);
+      expect(text).toMatch(/level = 85 AND \$2::float8 < 80/);
       expect(sendAlertMock).not.toHaveBeenCalled();
       expect(queryMock.mock.calls.some(([t]) => /INSERT INTO ai_spend_alerts/.test(t))).toBe(false);
     });

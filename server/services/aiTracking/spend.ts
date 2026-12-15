@@ -235,7 +235,7 @@ async function readUsedUsd(now: Date): Promise<number | null> {
 async function resetStaleAlerts(month: string, usedPercent: number): Promise<void> {
   await pool.query(
     `DELETE FROM ai_spend_alerts
-     WHERE billing_month = $1 AND ((level = 100 AND $2 < 95) OR (level = 85 AND $2 < 80))`,
+     WHERE billing_month = $1 AND ((level = 100 AND $2::float8 < 95) OR (level = 85 AND $2::float8 < 80))`,
     [month, usedPercent],
   );
 }

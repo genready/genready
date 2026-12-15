@@ -352,7 +352,11 @@ describe.skipIf(!RUN)('ai tracking spend on a real database', { timeout: TIMEOUT
   });
 
   it('after a raised cap, an ok call clears the rows and the next 85 alert is sent again', async () => {
-    // alertYears[2] holds the 85 and 100 rows of the test above and an empty ledger: the used percentage is about 0.
+    // alertYears[2] holds the 85 and 100 rows of the test above. One credit makes the used
+    // percentage a fraction (0.0004), as it almost always is in production.
+    await m.pool.query(`INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'track', 1)`, [
+      `${alertYears[2]}-06-10`,
+    ]);
     const now = new Date(Date.UTC(alertYears[2], 5, 16, 10));
     sendOpsAlertMock.mockClear();
     await m.spend.maybeSendSpendAlert('ok', now);
