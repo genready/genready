@@ -24,7 +24,6 @@ import {
   type PollableRun,
 } from '../services/aiTracking/queue';
 import { addDays, todayUtc } from '../services/aiTracking/schedule';
-import { maybeSendSpendAlert } from '../services/aiTracking/spend';
 import {
   listWeeksWithAnswers,
   recomputeWeek,
@@ -48,25 +47,43 @@ export const SNAPSHOT_PRIORITY = 5;
 export const TRACK_PRIORITY = 1;
 /** Parallel writes of submit results. The pool has 20 connections for the whole server. */
 const STORE_CONCURRENCY = 5;
+/** So many 'unavailable' polls in one tick mean that the vendor is down. */
+const MAX_UNAVAILABLE_POLLS = 5;
+/** Limits the time of one tick after a restart. */
+export const MAX_RECOMPUTES = 50;
+const STUCK_TICK_MS = 15 * 60 * 1000;
+/** Refused for a reason that is not the prompt: the run goes back to the queue with its key. */
+const RELEASE_LABELS: ReadonlySet<string> = new Set([
+  'missing_result',
+  'out_of_credits',
+  'try_later',
+]);
 
-let running = false;
+/** The tick that runs now, or null. */
+let current: { startedAt: Date; reported: boolean } | null = null;
 /** The UTC day on which no more batches are sent, or null. */
 let submitsPausedOn: string | null = null;
 let repairListed = false;
-/** Weeks whose totals are not up to date, by domain and week. A failed recompute stays here. */
-const dueWeeks = new Map<string, DomainWeek>();
+/** Weeks with a new answer, by domain and week. */
+const answeredWeeks = new Map<string, DomainWeek>();
+/** Weeks to make again after a restart or a failed recompute. They wait behind answeredWeeks. */
+const repairWeeks = new Map<string, DomainWeek>();
 
 /** Tests only. */
 export function resetAiTrackingJobState(): void {
-  running = false;
+  current = null;
   submitsPausedOn = null;
   repairListed = false;
-  dueWeeks.clear();
+  answeredWeeks.clear();
+  repairWeeks.clear();
 }
 
-/** The kind of a vendor error, else the code or the class. Never the message. */
+/**
+ * The kind and the message of a vendor error: that message holds the HTTP status,
+ * never the key or a body. For any other error the code or the class, never the message.
+ */
 function labelOf(err: unknown): string {
-  return err instanceof VendorError ? err.kind : errorLabel(err);
+  return err instanceof VendorError ? `${err.kind}: ${err.message}` : errorLabel(err);
 }
 
 function logError(what: string, err: unknown): void {
@@ -113,29 +130,56 @@ function toTask(run: ClaimedRun): VendorTask {
   };
 }
 
+/** No more batches on this UTC day. The pause also makes the mail one per process and UTC day. */
+async function pauseSubmits(reason: 'out_of_credits' | 'auth', now: Date): Promise<void> {
+  submitsPausedOn = todayUtc(now);
+  if (reason === 'out_of_credits') {
+    await sendOpsAlert(
+      'AI tracking: no credits at cloro',
+      'The cloro account has no credits or its billing is stopped. Add credits at cloro. Tracking is paused until the next UTC day or a restart.',
+    );
+    return;
+  }
+  await sendOpsAlert(
+    'AI tracking: the cloro API key is rejected',
+    'cloro rejected the API key (401). AI tracking sends no prompts until the next UTC day.\nCheck CLORO_API_KEY in .env, then restart the server.',
+  );
+}
+
+/** Releases the refused runs of one label. The vendor may have accepted the task: the key stays, so it is paid once. */
+async function releaseRefused(label: string, runIds: string[]): Promise<void> {
+  console.warn(`[ai-tracking] ${runIds.length} run(s) go back to the queue: ${label}`);
+  await attempt('the release of refused runs', () => releaseRuns(runIds));
+}
+
 async function storeSubmitResults(
   runs: readonly ClaimedRun[],
   results: readonly VendorSubmitResult[],
   now: Date,
 ): Promise<void> {
   const resultByKey = new Map(results.map((r) => [r.key, r]));
-  const withoutResult: string[] = [];
-  await forEachLimited(runs, STORE_CONCURRENCY, async ({ runId, idempotencyKey }) => {
-    const result = resultByKey.get(idempotencyKey);
-    // The vendor may have accepted the task. A released run keeps its key, so it is paid once.
-    if (!result || (!result.ok && result.error === 'missing_result')) {
-      withoutResult.push(runId);
-      return;
-    }
-    await attempt(`the submit result of run ${runId}`, () =>
+  const outcomes = runs.map((run) => ({
+    run,
+    result: resultByKey.get(run.idempotencyKey) ?? {
+      key: run.idempotencyKey,
+      ok: false as const,
+      error: 'missing_result',
+    },
+  }));
+  await forEachLimited(outcomes, STORE_CONCURRENCY, async ({ run, result }) => {
+    if (!result.ok && RELEASE_LABELS.has(result.error)) return;
+    await attempt(`the submit result of run ${run.runId}`, () =>
       result.ok
-        ? markSubmitted(runId, result.taskId, idempotencyKey)
-        : recordFailure(runId, result.error, { now }),
+        ? markSubmitted(run.runId, result.taskId, run.idempotencyKey)
+        : recordFailure(run.runId, result.error, { now }),
     );
   });
-  if (withoutResult.length > 0) {
-    console.warn(`[ai-tracking] the vendor gave no result for ${withoutResult.length} run(s)`);
-    await releaseRuns(withoutResult);
+  for (const label of RELEASE_LABELS) {
+    const refused = outcomes.filter(({ result }) => !result.ok && result.error === label);
+    if (refused.length === 0) continue;
+    const runIds = refused.map(({ run }) => run.runId);
+    await releaseRefused(label, runIds);
+    if (label === 'out_of_credits') await pauseSubmits(label, now);
   }
 }
 
@@ -146,18 +190,10 @@ async function storeSubmitResults(
 async function handleSubmitError(err: unknown, runIds: string[], now: Date): Promise<void> {
   logError(`the submit of ${runIds.length} run(s)`, err);
   const kind = err instanceof VendorError ? err.kind : 'other';
-  if (kind === 'out_of_credits' || kind === 'auth') submitsPausedOn = todayUtc(now);
   if (kind === 'rate_limited' || kind === 'unavailable' || kind === 'out_of_credits') {
     await attempt('the release of the batch', () => releaseRuns(runIds));
   }
-  if (kind === 'out_of_credits') await maybeSendSpendAlert('capped', now);
-  if (kind === 'auth') {
-    // The pause makes this one mail per process and UTC day.
-    await sendOpsAlert(
-      'AI tracking: the cloro API key is rejected',
-      'cloro rejected the API key (401). AI tracking sends no prompts until the next UTC day.\nCheck CLORO_API_KEY in .env, then restart the server.',
-    );
-  }
+  if (kind === 'out_of_credits' || kind === 'auth') await pauseSubmits(kind, now);
 }
 
 async function submitWaiting(vendor: AnswerVendor, now: Date): Promise<void> {
@@ -178,8 +214,13 @@ async function submitWaiting(vendor: AnswerVendor, now: Date): Promise<void> {
 
 // --- Poll ---------------------------------------------------------------------
 
-function addDueWeek(week: DomainWeek): void {
-  dueWeeks.set(`${week.domainId}:${week.weekStart}`, week);
+function weekKey({ domainId, weekStart }: DomainWeek): string {
+  return `${domainId}:${weekStart}`;
+}
+
+function addAnsweredWeek(week: DomainWeek): void {
+  repairWeeks.delete(weekKey(week));
+  answeredWeeks.set(weekKey(week), week);
 }
 
 async function pollRun(
@@ -196,26 +237,33 @@ async function pollRun(
   return null;
 }
 
-function stopsPolling(err: unknown): boolean {
-  return (
-    err instanceof VendorError && (err.kind === 'rate_limited' || err.kind === 'out_of_credits')
-  );
-}
+/** Errors that say nothing about the one task that was polled: the next polls fail too. */
+const VENDOR_WIDE_KINDS: ReadonlySet<string> = new Set([
+  'rate_limited',
+  'out_of_credits',
+  'auth',
+  'unavailable',
+]);
 
 async function pollSubmitted(vendor: AnswerVendor, now: Date): Promise<void> {
   const runs = await listPollable(now, POLL_LIMIT);
+  let unavailable = 0;
   let stopped = false;
   await forEachLimited(runs, POLL_CONCURRENCY, async (run) => {
     if (stopped) return;
     try {
       const recorded = await pollRun(vendor, run, now);
       if (recorded?.kind !== 'track') return;
-      addDueWeek({ domainId: recorded.domainId, weekStart: weekStartOf(recorded.runDate) });
+      addAnsweredWeek({ domainId: recorded.domainId, weekStart: weekStartOf(recorded.runDate) });
     } catch (err) {
-      const stop = stopsPolling(err);
-      // The polls that were open at the stop fail in the same way: one line is enough.
-      if (!(stop && stopped)) logError(`the poll of run ${run.runId}`, err);
-      stopped ||= stop;
+      const vendorWide = err instanceof VendorError && VENDOR_WIDE_KINDS.has(err.kind);
+      // The polls that were open at the stop fail in the same way: no more lines.
+      if (vendorWide && stopped) return;
+      logError(`the poll of run ${run.runId}`, err);
+      if (!vendorWide) return;
+      // One timeout can be bad luck, so only the fifth one stops the polls.
+      if (err.kind === 'unavailable') unavailable += 1;
+      stopped = err.kind !== 'unavailable' || unavailable >= MAX_UNAVAILABLE_POLLS;
     }
   });
 }
@@ -231,17 +279,29 @@ async function listRepairWeeks(now: Date): Promise<void> {
   if (repairListed) return;
   const thisWeek = weekStartOf(now);
   const weeks = await listWeeksWithAnswers([addDays(thisWeek, -7), thisWeek]);
-  weeks.forEach(addDueWeek);
+  for (const week of weeks) {
+    if (!answeredWeeks.has(weekKey(week))) repairWeeks.set(weekKey(week), week);
+  }
   repairListed = true;
 }
 
-/** One at a time: a repair after a restart must not take the connections of the server. */
+/**
+ * One at a time: a repair after a restart must not take the connections of the
+ * server. What is over the limit waits for the next tick. A week that fails
+ * goes to the end of the line, so it cannot block the others.
+ */
 async function updateTotals(): Promise<void> {
-  for (const [key, { domainId, weekStart }] of [...dueWeeks]) {
-    await attempt(`the weekly total of domain ${domainId}`, async () => {
-      await recomputeWeek(domainId, weekStart);
-      dueWeeks.delete(key);
-    });
+  const batch = [...answeredWeeks.values(), ...repairWeeks.values()].slice(0, MAX_RECOMPUTES);
+  for (const week of batch) {
+    const key = weekKey(week);
+    answeredWeeks.delete(key);
+    repairWeeks.delete(key);
+    try {
+      await recomputeWeek(week.domainId, week.weekStart);
+    } catch (err) {
+      logError(`the weekly total of domain ${week.domainId}`, err);
+      repairWeeks.set(key, week);
+    }
   }
 }
 
@@ -256,6 +316,16 @@ async function runSteps(vendor: AnswerVendor, now: Date): Promise<void> {
   await updateTotals();
 }
 
+/** One line for each tick that blocks the next ones for too long. */
+function reportStuckTick(now: Date): void {
+  if (!current || current.reported) return;
+  const runningMs = now.getTime() - current.startedAt.getTime();
+  if (runningMs <= STUCK_TICK_MS) return;
+  current = { ...current, reported: true };
+  const minutes = Math.floor(runningMs / 60_000);
+  console.error(`[ai-tracking] tick skipped: the previous one runs for ${minutes} minutes`);
+}
+
 /**
  * One tick. Does nothing while tracking is off or while the previous tick
  * still runs. The steps are independent: an error in one is logged.
@@ -264,13 +334,17 @@ export async function tickAiTracking(
   now: Date = new Date(),
   deps: { vendor?: AnswerVendor } = {},
 ): Promise<void> {
-  if (running || aiTrackingState() !== 'enabled') return;
-  running = true;
+  if (aiTrackingState() !== 'enabled') return;
+  if (current) {
+    reportStuckTick(now);
+    return;
+  }
+  current = { startedAt: now, reported: false };
   try {
     const apiKey = process.env.CLORO_API_KEY?.trim() ?? '';
     await runSteps(deps.vendor ?? createCloroVendor({ apiKey }), now);
   } finally {
-    running = false;
+    current = null;
   }
 }
 

@@ -34,6 +34,16 @@ const ENGINE_OF_TASK_TYPE: Record<string, AiEngine> = {
   GEMINI: 'gemini',
 };
 
+const CREDIT_CODES: ReadonlySet<string> = new Set(['INSUFFICIENT_CREDITS', 'BILLING_SUSPENDED']);
+/** The limits and outages of the vendor. The prompt is fine. */
+const TRY_LATER_CODES: ReadonlySet<string> = new Set([
+  'RATE_LIMIT_EXCEEDED',
+  'CONCURRENCY_LIMIT_EXCEEDED',
+  'QUEUE_LIMIT_EXCEEDED',
+  'SERVICE_UNAVAILABLE',
+  'EXTERNAL_SERVICE_ERROR',
+]);
+
 /** What the vendor calls an engine in GET /v1/countries?model=. The names match ours. */
 const COUNTRIES_MODEL: Record<AiEngine, string> = {
   chatgpt: 'chatgpt',
@@ -93,11 +103,14 @@ const pollEnvelope = z.object({
     taskType: z.string(),
     status: z.enum(['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED']),
   }),
-  credits: z
-    .object({ creditsToCharge: z.number().nullish(), creditsCharged: z.number().nullish() })
-    .nullish(),
+  // Read by chargedCredits: a changed credits block must not hide that the task is paid.
+  credits: z.unknown().optional(),
   response: z.unknown().optional(),
 });
+const finiteOrNull = z.number().finite().nullable().catch(null);
+const creditsBlock = z
+  .object({ creditsToCharge: finiteOrNull, creditsCharged: finiteOrNull })
+  .catch({ creditsToCharge: null, creditsCharged: null });
 const failedResponse = z.object({ error: z.object({ code: z.string() }) });
 
 // The answer block is strict, but its lists are read item by item: a bad item is dropped, so one odd
@@ -125,6 +138,17 @@ const countryList = z.array(z.string());
 /** The spend ledger counts whole credits. A part of a credit counts as 1, a negative number as 0. */
 function wholeCredits(credits: number): number {
   return Math.max(0, Math.ceil(credits));
+}
+
+/**
+ * The credits of a COMPLETED task. Without a number it counts the price of the
+ * engine (of the most expensive one when the engine is unknown), never 0: the
+ * spend cap must see every paid task. A real 0 stays 0.
+ */
+function chargedCredits(credits: unknown, engine: AiEngine | undefined): number {
+  const { creditsCharged, creditsToCharge } = creditsBlock.parse(credits);
+  const price = engine ? ENGINE_CREDITS[engine] : Math.max(...Object.values(ENGINE_CREDITS));
+  return wholeCredits(creditsCharged ?? creditsToCharge ?? price);
 }
 
 /** Seconds from a Retry-After header: whole seconds or an HTTP date. A missing or bad value is null. */
@@ -207,8 +231,8 @@ function toPollResult(body: unknown): VendorPollResult {
     const reason = failedResponse.safeParse(response);
     return failed(reason.success ? reason.data.error.code : 'task_failed');
   }
-  const charged = wholeCredits(credits?.creditsCharged ?? credits?.creditsToCharge ?? 0);
-  const engine = ENGINE_OF_TASK_TYPE[task.taskType];
+  const engine: AiEngine | undefined = ENGINE_OF_TASK_TYPE[task.taskType];
+  const charged = chargedCredits(credits, engine);
   const answer = engine && response !== undefined ? parseAnswer(engine, response, charged) : null;
   // The task is complete, so it is paid, also when the answer cannot be read.
   return answer ? { state: 'completed', answer } : failed('unparseable_response', charged);
@@ -267,7 +291,7 @@ export function createCloroVendor(opts: {
     if (status === 401) throw new VendorError('auth', 'cloro rejected the API key (401)');
     if (status === 403) {
       const code = (readJson(raw) as { error?: { code?: unknown } } | undefined)?.error?.code;
-      if (code === 'INSUFFICIENT_CREDITS' || code === 'BILLING_SUSPENDED') {
+      if (typeof code === 'string' && CREDIT_CODES.has(code)) {
         throw new VendorError('out_of_credits', 'cloro account has no credits (403)');
       }
     }
@@ -322,6 +346,12 @@ export function createCloroVendor(opts: {
   return { id: 'cloro', engines: AI_ENGINES, submit, poll, countries };
 }
 
+/** See VendorSubmitResult. The docs give no code for a 500, so every INTERNAL_ code counts as one. */
+function refusalLabel(code: string): string {
+  if (CREDIT_CODES.has(code)) return 'out_of_credits';
+  return TRY_LATER_CODES.has(code) || code.startsWith('INTERNAL_') ? 'try_later' : code;
+}
+
 /** One result for each task given, matched by idempotency key. A task the response omits is not ok. */
 function matchResults(tasks: VendorTask[], rawResults: unknown[]): VendorSubmitResult[] {
   const byKey = new Map<string, VendorSubmitResult>();
@@ -353,7 +383,7 @@ function matchResults(tasks: VendorTask[], rawResults: unknown[]): VendorSubmitR
       });
       continue;
     }
-    byKey.set(key, { key, ok: false, error: data.error?.code ?? 'unknown_error' });
+    byKey.set(key, { key, ok: false, error: refusalLabel(data.error?.code ?? 'unknown_error') });
   }
   return tasks.map((t) => byKey.get(t.key) ?? { key: t.key, ok: false, error: 'missing_result' });
 }

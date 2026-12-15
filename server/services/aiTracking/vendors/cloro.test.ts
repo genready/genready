@@ -185,8 +185,27 @@ describe('cloro vendor: submit', () => {
     const { vendor } = vendorWith(() => reply(200, body));
     const out = await vendor.submit(tasks);
     expect(out[0]).toMatchObject({ key: 'k-chatgpt', ok: true });
-    expect(out[1]).toEqual({ key: 'k-gemini', ok: false, error: 'INSUFFICIENT_CREDITS' });
+    expect(out[1]).toEqual({ key: 'k-gemini', ok: false, error: 'out_of_credits' });
     expect(out[2]).toEqual({ key: 'k-aimode', ok: false, error: 'missing_result' });
+  });
+
+  it.each([
+    ['INSUFFICIENT_CREDITS', 'out_of_credits'],
+    ['BILLING_SUSPENDED', 'out_of_credits'],
+    ['RATE_LIMIT_EXCEEDED', 'try_later'],
+    ['CONCURRENCY_LIMIT_EXCEEDED', 'try_later'],
+    ['QUEUE_LIMIT_EXCEEDED', 'try_later'],
+    ['SERVICE_UNAVAILABLE', 'try_later'],
+    ['EXTERNAL_SERVICE_ERROR', 'try_later'],
+    ['INTERNAL_SERVER_ERROR', 'try_later'],
+    ['INTERNAL_ERROR', 'try_later'],
+    ['VALIDATION_ERROR', 'VALIDATION_ERROR'],
+    ['MODEL_UNAVAILABLE', 'MODEL_UNAVAILABLE'],
+  ])('a refused task with %s has the label %s', async (code, error) => {
+    // The live API gives a bad item an index and an error code, and no key.
+    const body = { success: true, results: [{ success: false, index: 0, error: { code } }] };
+    const { vendor } = vendorWith(() => reply(200, body));
+    expect(await vendor.submit([task('gemini')])).toEqual([{ key: 'k-gemini', ok: false, error }]);
   });
 
   it('a 409 on submit returns the existing task id', async () => {
@@ -609,17 +628,6 @@ describe('cloro vendor: poll', () => {
     const bodies: unknown[] = [
       '<html>gateway</html>',
       { nothing: true },
-      {
-        task: { id: 'a', taskType: 'CHATGPT', status: 'COMPLETED' },
-        credits: {},
-        response: { text: 5 },
-      },
-      { task: { id: 'a', taskType: 'CHATGPT', status: 'COMPLETED' }, credits: {} },
-      {
-        task: { id: 'a', taskType: 'CHATGPT', status: 'COMPLETED' },
-        response: { sources: 'not a list' },
-      },
-      { task: { id: 'a', taskType: 'BING', status: 'COMPLETED' }, response: { text: 'x' } },
       { task: { id: 'a', taskType: 'CHATGPT', status: 'WEIRD' } },
     ];
     for (const body of bodies) {
@@ -648,6 +656,51 @@ describe('cloro vendor: poll', () => {
         creditsCharged: 5,
       });
     }
+  });
+
+  it.each([
+    ['no credits block', undefined],
+    ['a null block', null],
+    ['renamed fields', { charged: 5 }],
+    ['null fields', { creditsCharged: null, creditsToCharge: null }],
+    ['a text', { creditsCharged: '5' }],
+    ['a block that is not an object', 5],
+  ])(
+    'a completed task without a credit number costs the price of its engine: %s',
+    async (_, credits) => {
+      const pollWith = async (taskType: string, response: unknown) => {
+        const body = { task: { taskType, status: 'COMPLETED' }, credits, response };
+        return vendorWith(() => reply(200, body)).vendor.poll('a');
+      };
+      for (const [type, price] of [
+        ['CHATGPT', 5],
+        ['GEMINI', 4],
+      ] as const) {
+        expect(await pollWith(type, { text: 'x' })).toMatchObject({
+          state: 'completed',
+          answer: { creditsCharged: price },
+        });
+        expect(await pollWith(type, { text: 5 })).toMatchObject({
+          state: 'failed',
+          creditsCharged: price,
+        });
+      }
+      // An unknown engine counts as the most expensive one.
+      expect(await pollWith('BING', { text: 'x' })).toMatchObject({ creditsCharged: 5 });
+    },
+  );
+
+  it('uses creditsToCharge when creditsCharged is not a number, and a real 0 stays 0', async () => {
+    const pollWith = (credits: unknown) => {
+      const body = { task: { taskType: 'CHATGPT', status: 'COMPLETED' }, credits, response: 'bad' };
+      return vendorWith(() => reply(200, body)).vendor.poll('a');
+    };
+    expect(await pollWith({ creditsCharged: null, creditsToCharge: 3 })).toMatchObject({
+      creditsCharged: 3,
+    });
+    expect(await pollWith({ creditsCharged: 0, creditsToCharge: 5 })).toMatchObject({
+      creditsCharged: 0,
+    });
   });
 
   it('a failed task and an unreadable envelope carry no credits', async () => {

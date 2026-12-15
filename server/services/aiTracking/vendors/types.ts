@@ -15,6 +15,11 @@ export interface VendorTask {
   priority: number;
 }
 
+/**
+ * A refused task has the vendor's own error code, or one of 3 labels that mean
+ * "send it again later with the same key": 'missing_result' (the response has no
+ * result for the task), 'out_of_credits' and 'try_later' (a limit or an outage).
+ */
 export type VendorSubmitResult =
   | { key: string; ok: true; taskId: string; creditsToCharge: number }
   | { key: string; ok: false; error: string };

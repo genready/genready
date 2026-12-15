@@ -47,6 +47,7 @@ vi.mock('../services/aiTracking/spend', async (original) => ({
 
 import {
   CLAIM_LIMIT,
+  MAX_RECOMPUTES,
   POLL_CONCURRENCY,
   resetAiTrackingJobState,
   tickAiTracking,
@@ -181,6 +182,49 @@ describe('submit', () => {
     expect(h.markSubmitted.mock.calls).toEqual([['r3', 't3', 'r3:0']]);
   });
 
+  it('a credit error on one task releases it, stores the others, pauses and alerts once', async () => {
+    claims(...[1, 2, 3, 4, 5, 6].map((n) => claimed(n)));
+    submit.mockResolvedValue([
+      { key: 'r1:0', ok: true, taskId: 't1', creditsToCharge: 5 },
+      { key: 'r2:0', ok: false, error: 'out_of_credits' },
+      { key: 'r3:0', ok: false, error: 'VALIDATION_ERROR' },
+      { key: 'r4:0', ok: false, error: 'try_later' },
+      { key: 'r5:0', ok: false, error: 'out_of_credits' },
+      { key: 'r6:0', ok: true, taskId: 't6', creditsToCharge: 5 },
+    ]);
+    h.releaseRuns.mockRejectedValueOnce(new Error('db'));
+    await tick();
+    expect(h.markSubmitted.mock.calls).toEqual([
+      ['r1', 't1', 'r1:0'],
+      ['r6', 't6', 'r6:0'],
+    ]);
+    expect(h.recordFailure.mock.calls).toEqual([['r3', 'VALIDATION_ERROR', { now: NOW }]]);
+    expect(h.releaseRuns.mock.calls.flatMap(([ids]) => ids).toSorted()).toEqual(['r2', 'r4', 'r5']);
+    expect(h.sendOpsAlert).toHaveBeenCalledTimes(1);
+    expect(h.sendOpsAlert.mock.calls[0][1]).toContain('Add credits at cloro');
+    expect(h.maybeSendSpendAlert).not.toHaveBeenCalled();
+
+    await tick(LATER);
+    expect(h.claimRuns).toHaveBeenCalledTimes(1);
+    await tick(NEXT_DAY);
+    expect(h.claimRuns).toHaveBeenCalledTimes(2);
+    expect(h.sendOpsAlert).toHaveBeenCalledTimes(2);
+  });
+
+  it('a limit of the vendor on one task releases it without a pause or an alert', async () => {
+    claims(claimed(1), claimed(2));
+    submit.mockResolvedValue([
+      { key: 'r1:0', ok: false, error: 'try_later' },
+      { key: 'r2:0', ok: true, taskId: 't2', creditsToCharge: 5 },
+    ]);
+    await tick();
+    expect(h.releaseRuns.mock.calls).toEqual([[['r1']]]);
+    expect(h.recordFailure).not.toHaveBeenCalled();
+    expect(h.sendOpsAlert).not.toHaveBeenCalled();
+    await tick();
+    expect(h.claimRuns).toHaveBeenCalledTimes(2);
+  });
+
   it('one result that cannot be stored does not stop the others', async () => {
     claims(claimed(1), claimed(2));
     h.markSubmitted.mockRejectedValueOnce(new Error('secret detail'));
@@ -204,13 +248,15 @@ describe('submit', () => {
     },
   );
 
-  it('out of credits pauses submits until the next UTC day and sends the capped alert', async () => {
+  it('out of credits pauses submits until the next UTC day and sends its own alert', async () => {
     claims(claimed(1));
     submit.mockRejectedValueOnce(new VendorError('out_of_credits', 'no'));
     h.releaseRuns.mockRejectedValueOnce(new Error('db'));
     await tick();
     expect(h.releaseRuns.mock.calls).toEqual([[['r1']]]);
-    expect(h.maybeSendSpendAlert.mock.calls).toEqual([['capped', NOW]]);
+    expect(h.sendOpsAlert).toHaveBeenCalledTimes(1);
+    expect(h.sendOpsAlert.mock.calls[0][1]).toContain('Add credits at cloro');
+    expect(h.maybeSendSpendAlert).not.toHaveBeenCalled();
 
     h.listPollable.mockResolvedValue([pollable(9)]);
     await tick(LATER);
@@ -241,7 +287,8 @@ describe('submit', () => {
   });
 
   it.each([
-    ['other', new VendorError('other', 'secret body')],
+    // The message of a VendorError holds the status code, never the key or a body.
+    ['cloro returned HTTP 418', new VendorError('other', 'cloro returned HTTP 418')],
     ['Error', new Error('secret body')],
   ])('an unknown submit error (%s) leaves the rows to their lease', async (label, err) => {
     claims(claimed(1), claimed(2));
@@ -325,7 +372,7 @@ describe('poll', () => {
     expect(logged().some((l: string) => /r0\b.*unavailable/.test(l))).toBe(true);
   });
 
-  it.each(['rate_limited', 'out_of_credits'] as const)(
+  it.each(['rate_limited', 'out_of_credits', 'auth'] as const)(
     '%s on one poll stops further polls in this tick',
     async (kind) => {
       h.listPollable.mockResolvedValue(Array.from({ length: 50 }, (_, i) => pollable(i)));
@@ -341,7 +388,61 @@ describe('poll', () => {
   );
 });
 
+describe('poll while the vendor is down', () => {
+  const runs = Array.from({ length: 50 }, (_, i) => pollable(i));
+  const down = new VendorError('unavailable', 'cloro unavailable (503)');
+
+  it('5 unavailable polls stop further polls in this tick', async () => {
+    h.listPollable.mockResolvedValue(runs);
+    poll.mockRejectedValue(down);
+    await tick();
+    expect(poll).toHaveBeenCalledTimes(POLL_CONCURRENCY);
+    expect(logged()).toHaveLength(5);
+    expect(logged()[0]).toContain('503');
+    // The next tick counts from 0 again.
+    await tick();
+    expect(poll).toHaveBeenCalledTimes(2 * POLL_CONCURRENCY);
+    expect(logged()).toHaveLength(10);
+  });
+
+  it('4 unavailable polls do not', async () => {
+    h.listPollable.mockResolvedValue(runs);
+    for (let i = 0; i < 4; i++) poll.mockRejectedValueOnce(down);
+    await tick();
+    expect(poll).toHaveBeenCalledTimes(50);
+    expect(h.recordAnswer).toHaveBeenCalledTimes(46);
+  });
+});
+
 describe('totals', () => {
+  const repairWeeks = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ domainId: `old${i}`, weekStart: MONDAY }));
+
+  it('makes at most MAX_RECOMPUTES per tick, the weeks with a new answer first', async () => {
+    h.listWeeksWithAnswers.mockResolvedValue(repairWeeks(MAX_RECOMPUTES + 5));
+    h.planDueRuns.mockResolvedValue(0);
+    await tick();
+    expect(h.recomputeWeek).toHaveBeenCalledTimes(MAX_RECOMPUTES);
+
+    h.recomputeWeek.mockClear();
+    h.listPollable.mockResolvedValueOnce([pollable(1), pollable(2, { domainId: 'old52' })]);
+    await tick();
+    const domains = h.recomputeWeek.mock.calls.map(([domainId]) => domainId);
+    expect(domains).toEqual(['d1', 'old52', 'old50', 'old51', 'old53', 'old54']);
+    await tick();
+    expect(h.recomputeWeek).toHaveBeenCalledTimes(6);
+  });
+
+  it('weeks that always fail do not block the others', async () => {
+    const weeks = repairWeeks(MAX_RECOMPUTES + 1);
+    h.listWeeksWithAnswers.mockResolvedValue(weeks);
+    h.recomputeWeek.mockRejectedValue(new Error('db'));
+    await tick();
+    h.recomputeWeek.mockClear();
+    await tick();
+    expect(h.recomputeWeek.mock.calls[0]).toEqual([`old${MAX_RECOMPUTES}`, MONDAY]);
+  });
+
   it('one failing recompute does not stop the others and is tried again on the next tick', async () => {
     h.listPollable.mockResolvedValueOnce([pollable(1), pollable(2, { domainId: 'd2' })]);
     h.recomputeWeek.mockRejectedValueOnce(new Error('db'));
@@ -424,5 +525,22 @@ describe('tick', () => {
     await tick();
     expect(h.planDueRuns).toHaveBeenCalledTimes(2);
     expect(h.claimRuns).toHaveBeenCalledTimes(2);
+  });
+
+  it('a tick that runs for more than 15 minutes gives one log line', async () => {
+    const after = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+    for (let round = 1; round <= 2; round++) {
+      let finish = () => {};
+      h.planDueRuns.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+      const stuck = tick();
+      await tick(after(14));
+      expect(logged()).toHaveLength(round - 1);
+      await tick(after(16));
+      await tick(after(18));
+      expect(logged()).toHaveLength(round);
+      expect(logged()[round - 1]).toMatch(/^\[ai-tracking\].*16 minutes/);
+      finish();
+      await stuck;
+    }
   });
 });
