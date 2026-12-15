@@ -1,0 +1,304 @@
+// @vitest-environment jsdom
+import { cloneElement, type ReactElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  buttonByName,
+  cleanup,
+  click,
+  notFound,
+  ok,
+  pageText,
+  planRequired,
+  render,
+  requestedPaths,
+  stubFetch,
+  type Routes,
+} from '../search-console/test-utils';
+import {
+  apiFailure,
+  BASE,
+  DOMAIN,
+  notSetUp,
+  overview,
+  profile,
+  promptRow,
+  RUN_ID,
+  snapshot,
+  thisWeek,
+  week,
+} from './test-fixtures';
+
+vi.mock('recharts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('recharts')>()),
+  ResponsiveContainer: ({ children }: { children: ReactElement }) =>
+    cloneElement(children, { width: 800, height: 240 } as never),
+}));
+interface Auth {
+  user: { plan: string } | null;
+  isAdmin: boolean;
+  isLoading: boolean;
+}
+const auth: Auth = { user: { plan: 'pro' }, isAdmin: false, isLoading: false };
+const trackEvent = vi.fn();
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/lib/analytics', () => ({ trackEvent: (...a: unknown[]) => trackEvent(...a) }));
+
+const { AiVisibilitySection } = await import('./ai-visibility-section');
+
+async function show(routes: Routes, verified = true) {
+  const mock = stubFetch(routes);
+  await render(
+    <AiVisibilitySection domainId={DOMAIN} hostname="example.com" verified={verified} />,
+  );
+  return mock;
+}
+const paid = (data = overview(), view = profile()): Routes => ({
+  [BASE]: ok(data),
+  [`${BASE}/prompts`]: ok(view),
+});
+
+afterEach(() => {
+  cleanup();
+  Object.assign(auth, { user: { plan: 'pro' }, isAdmin: false, isLoading: false });
+});
+
+describe('AiVisibilitySection: who sees what', () => {
+  it('hides the section on AI_TRACKING_DISABLED', async () => {
+    await show({ [BASE]: apiFailure(404, 'AI_TRACKING_DISABLED') });
+    expect(pageText()).toBe('');
+  });
+
+  it('hides the section on a server without a vendor key', async () => {
+    await show({ [BASE]: notFound });
+    expect(pageText()).toBe('');
+  });
+
+  it('a paid user never calls the snapshot route', async () => {
+    const mock = await show(paid());
+    expect(requestedPaths(mock).sort()).toEqual([`${BASE}/prompts`, `${BASE}?range=12w`].sort());
+  });
+
+  it('a free user calls only the snapshot route', async () => {
+    auth.user = { plan: 'free' };
+    const mock = await show({ [`${BASE}/snapshot`]: ok(snapshot()) });
+    expect(requestedPaths(mock)).toEqual([`${BASE}/snapshot`]);
+  });
+
+  it('calls no route while the plan is not known yet', async () => {
+    Object.assign(auth, { user: undefined, isLoading: true });
+    const mock = await show({});
+    expect(requestedPaths(mock)).toEqual([]);
+    expect(pageText()).toBe('');
+  });
+
+  it('shows the upgrade prompt when the plan ended in the meantime', async () => {
+    const mock = await show({ [BASE]: planRequired });
+    expect(document.querySelector('a[href$="/pricing"]')).not.toBeNull();
+    expect(requestedPaths(mock)).not.toContain(`${BASE}/snapshot`);
+  });
+});
+
+describe('AiVisibilitySection: before the first numbers', () => {
+  it('shows "Set up tracking" for a paid domain that is not set up', async () => {
+    const mock = await show(paid(notSetUp()));
+    expect(buttonByName('Set up tracking')?.disabled).toBe(false);
+    expect(requestedPaths(mock)).not.toContain(`${BASE}/prompts`);
+    await click(buttonByName('Set up tracking'));
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('disables setup with "Verify this domain to track it" on an unverified domain', async () => {
+    await show(paid(notSetUp()), false);
+    const button = buttonByName('Set up tracking');
+    expect(button?.disabled).toBe(true);
+    const reason = document.getElementById(button?.getAttribute('aria-describedby') ?? '');
+    expect(reason?.textContent).toBe('Verify this domain to track it');
+  });
+
+  it('a reviewed draft waits for capacity', async () => {
+    await show(paid(notSetUp({ state: 'draft', capacity: 'waiting' })));
+    expect(pageText()).toContain('Tracking starts when capacity is available');
+    expect(buttonByName('Edit prompts')).toBeDefined();
+  });
+
+  it('a reviewed draft with capacity starts in minutes', async () => {
+    await show(paid(notSetUp({ state: 'draft' })));
+    expect(pageText()).toContain('Tracking starts in about 2 minutes.');
+  });
+
+  it('a reviewed draft of an unverified domain asks for the verification', async () => {
+    await show(paid(notSetUp({ state: 'draft' })), false);
+    expect(pageText()).toContain('Verify this domain to track it');
+    expect(pageText()).not.toContain('2 minutes');
+  });
+
+  it('the first day shows that the answers arrive soon, and the prompts with "Waiting"', async () => {
+    const data = overview({ latestWeek: null, series: [], topSources: [] });
+    await show(paid(data, profile([promptRow(1, { chatgpt: 'pending' })])));
+    expect(pageText()).toContain('The first answers arrive soon.');
+    expect(pageText()).toContain('How do I check page 1?');
+    expect(pageText().match(/Waiting/g)).toHaveLength(4);
+    expect(pageText()).not.toContain('Named in');
+  });
+});
+
+describe('AiVisibilitySection: the first day with a delay', () => {
+  it('does not promise the first answers when the checks are delayed', async () => {
+    const data = overview({ latestWeek: null, series: [], topSources: [], capacity: 'delayed' });
+    await show(paid(data));
+    expect(pageText()).toContain('Next check delayed');
+    expect(pageText()).not.toContain('arrive soon');
+  });
+});
+
+describe('AiVisibilitySection: the numbers', () => {
+  it('shows "Named in 34% of AI answers (28-40%)" and "from 300 answers this week"', async () => {
+    await show(paid());
+    expect(pageText()).toContain('Named in 34% of AI answers (28-40%)');
+    expect(pageText()).toContain('from 300 answers this week');
+    expect(pageText()).toContain('Cited in 21%');
+    expect(pageText()).toContain('named in 92% of 48 answers');
+    expect(pageText()).toContain('Next check: Wednesday');
+  });
+
+  it('names the week when the newest numbers are older', async () => {
+    await show(paid(overview({ latestWeek: week('2026-01-05') })));
+    expect(pageText()).toContain('from 300 answers in the week of 5 Jan 2026');
+  });
+
+  it('a week with few answers still shows its range', async () => {
+    const few = week(thisWeek(), { answers: 3, lowPct: 0, highPct: 100 });
+    await show(paid(overview({ latestWeek: few })));
+    expect(pageText()).toContain('(0-100%)');
+    expect(pageText()).toContain('from 3 answers this week');
+  });
+
+  it('shows "-" for a percentage that is not known', async () => {
+    const empty = week(thisWeek(), {
+      answers: 0,
+      mentionedPct: null,
+      citedPct: null,
+      lowPct: null,
+      highPct: null,
+      branded: null,
+    });
+    await show(paid(overview({ latestWeek: empty })));
+    expect(pageText()).toContain('Named in - of AI answers');
+    expect(pageText()).not.toContain('null');
+    expect(pageText()).not.toContain('NaN');
+  });
+
+  it('shows "Next check delayed" when capacity is delayed', async () => {
+    await show(paid(overview({ capacity: 'delayed' })));
+    expect(pageText()).toContain('Next check delayed');
+    expect(pageText()).not.toContain('Wednesday');
+  });
+
+  it('lists the most cited sites and marks the own one', async () => {
+    await show(paid());
+    const rows = [...document.querySelectorAll('[data-testid="aiv-source"]')].map(
+      (e) => e.textContent,
+    );
+    expect(rows[0]).toContain('competitor.com');
+    expect(rows[0]).not.toContain('Your site');
+    expect(rows[1]).toContain('Your site');
+  });
+
+  it('a failed overview query shows the retry text', async () => {
+    const mock = await show({ [BASE]: apiFailure(503, 'SERVICE_UNAVAILABLE') });
+    expect(pageText()).toContain('Could not load AI visibility.');
+    const before = requestedPaths(mock).length;
+    await click(buttonByName('Try again'));
+    expect(requestedPaths(mock).length).toBe(before + 1);
+  });
+});
+
+describe('AiVisibilitySection: prompts and answers', () => {
+  const results = promptRow(1, {
+    chatgpt: 'named_cited',
+    aioverview: 'no_aio',
+    aimode: 'not_named',
+    gemini: 'failed',
+  });
+  const open = async (answer: Record<string, unknown>) => {
+    await show({
+      ...paid(overview(), profile([results])),
+      [`${BASE}/answers/${RUN_ID}`]: ok({
+        runId: RUN_ID,
+        engine: 'chatgpt',
+        runDate: '2026-12-14',
+        prompt: results.text,
+        text: null,
+        sources: [],
+        ...answer,
+      }),
+    });
+    await click(buttonByName(/^ChatGPT: Named and cited/));
+  };
+
+  it('writes each result as text, and only a result with an answer is a button', async () => {
+    await show(paid(overview(), profile([results])));
+    const cells = [...document.querySelectorAll('[data-testid="aiv-result"]')];
+    expect(cells.map((c) => c.textContent)).toEqual([
+      'Named and cited',
+      'No AI Overview',
+      'Not named',
+      'Failed',
+    ]);
+    expect(cells.map((c) => c.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'SPAN']);
+  });
+
+  it('shows "Answer text kept for 90 days" for a null text', async () => {
+    await open({ text: null });
+    expect(pageText()).toContain('Answer text kept for 90 days');
+  });
+
+  it('shows an answer as plain text and links only http and https sources', async () => {
+    await open({
+      text: 'Use <img src=x onerror=alert(1)> **Example**',
+      sources: [
+        { position: 1, url: 'https://example.com/a', label: 'Example' },
+        { position: 2, url: 'javascript:alert(1)', label: 'Bad' },
+      ],
+    });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Use <img src=x onerror=alert(1)> **Example**');
+    expect(dialog.querySelector('img')).toBeNull();
+    const links = [...dialog.querySelectorAll('a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://example.com/a']);
+    expect(links[0].getAttribute('rel')).toBe('noopener noreferrer nofollow');
+    expect(links[0].getAttribute('target')).toBe('_blank');
+    expect(dialog.textContent).toContain('Bad');
+  });
+
+  it('gives the focus back to the result that opened the answer', async () => {
+    await show({ ...paid(overview(), profile([results])) });
+    const opener = buttonByName(/^ChatGPT: Named and cited/)!;
+    opener.focus();
+    await click(opener);
+    expect(document.activeElement).not.toBe(opener);
+    await click(buttonByName('Close'));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('shows 10 prompts first, and the rest on request', async () => {
+    const rows = Array.from({ length: 25 }, (_, i) => promptRow(i + 1, { chatgpt: 'named' }));
+    await show(paid(overview(), profile(rows)));
+    const count = () => document.querySelectorAll('[data-testid="aiv-prompt"]').length;
+    expect(count()).toBe(10);
+    await click(buttonByName('Show all 25 prompts'));
+    expect(count()).toBe(25);
+  });
+
+  it('a failed prompts query keeps the numbers and offers a retry', async () => {
+    await show({
+      [BASE]: ok(overview()),
+      [`${BASE}/prompts`]: apiFailure(503, 'SERVICE_UNAVAILABLE'),
+    });
+    expect(pageText()).toContain('Named in 34% of AI answers');
+    expect(pageText()).toContain('Could not load AI visibility.');
+    expect(buttonByName('Try again')).toBeDefined();
+  });
+});

@@ -11,6 +11,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { getDomainLimits, getSiteAnalysisPageCap, hasFeature } from '@shared/plans';
 import { RankedPagesTable } from '../components/ranked-pages-table';
 import { DomainIssuesSection } from '../components/domain-issues-section';
+import { AiVisibilitySection } from '../components/ai-visibility/ai-visibility-section';
 import { GoogleSearchSection } from '../components/search-console/google-search-section';
 import { DomainFixFilesCard } from '../components/domain-fix-files-card';
 import { DomainIssuesTrend } from '../components/domain-issues-trend';
@@ -131,14 +132,23 @@ export default function DomainDashboardPage() {
 
   const runLabel = siteRunActionLabel(latest?.status, starting);
 
-  // Owner only: the Search Console routes answer 404 for a link viewer.
+  // Owner only: the AI visibility and the Search Console routes answer 404 for a link viewer.
   // Above the issues section when the report shows, else after the setup or
   // run state, so free accounts without a site analysis see it too.
-  const googleSection =
+  const searchSections =
     id && !readOnly ? (
-      <div className="mt-8">
-        <GoogleSearchSection domainId={id} hostname={domain.hostname} />
-      </div>
+      <>
+        <div className="mt-8 empty:hidden">
+          <AiVisibilitySection
+            domainId={id}
+            hostname={domain.hostname}
+            verified={domain.verificationStatus === 'verified'}
+          />
+        </div>
+        <div className="mt-8">
+          <GoogleSearchSection domainId={id} hostname={domain.hostname} />
+        </div>
+      </>
     ) : null;
 
   // Mirrors handleDownloadPdf in client/src/pages/report.tsx: fetch with
@@ -315,7 +325,7 @@ export default function DomainDashboardPage() {
               }
             />
 
-            {googleSection}
+            {searchSections}
 
             {id && (
               <div className="mt-8">
@@ -421,7 +431,7 @@ export default function DomainDashboardPage() {
           </div>
         )}
 
-        {!isComplete && googleSection}
+        {!isComplete && searchSections}
 
         {verifyOpen && (
           <DomainVerificationModal

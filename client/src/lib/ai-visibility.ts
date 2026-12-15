@@ -1,0 +1,247 @@
+/**
+ * Copy and small pure helpers for the AI visibility UI
+ * (client/src/components/ai-visibility/). No React here, so each rule is
+ * tested on its own.
+ */
+import {
+  ANSWER_TEXT_RETENTION_DAYS,
+  MAX_BRANDED_PROMPTS,
+  MAX_TRACK_PROMPTS,
+  type AiEngine,
+  type PromptGroup,
+} from '@shared/aiTracking';
+import type { RunResult, WeekView } from '@shared/aiVisibilityTypes';
+import { formatCount, formatDay, plural } from './search-console';
+
+export const COPY = {
+  title: 'AI visibility',
+  loading: 'Loading AI visibility...',
+  loadError: 'Could not load AI visibility.',
+  retry: 'Try again',
+
+  // Not set up, and the states before the first numbers
+  intro:
+    'See how often ChatGPT, Gemini and Google AI name your brand and link to your site. GenReady asks them your prompts 3 times a week.',
+  setUp: 'Set up tracking',
+  verifyFirst: 'Verify this domain to track it',
+  waitingForCapacity: 'Tracking starts when capacity is available',
+  startsSoon: 'Tracking starts in about 2 minutes.',
+  firstAnswersSoon: 'The first answers arrive soon.',
+  nextCheckDelayed: 'Next check delayed',
+  editPrompts: 'Edit prompts',
+
+  // Review dialog, step 1
+  setupTitle: 'Set up AI visibility tracking',
+  setupText:
+    'GenReady reads your last site scan and suggests prompts that your customers ask AI. You check them before the tracking starts.',
+  useSearchConsole: 'Use my Search Console queries to suggest prompts',
+  useSearchConsoleHint:
+    'Your top queries of the last 28 days go to an AI model once. GenReady does not store the list, and the model is not trained on it.',
+  suggest: 'Suggest prompts',
+  suggesting: 'Writing your prompts. This can take up to 2 minutes.',
+  addByHand: 'Add prompts by hand',
+
+  // Review dialog, step 2
+  reviewTitle: 'Review your prompts',
+  reviewText: 'GenReady asks every prompt in ChatGPT, Gemini, Google AI Mode and Google Search.',
+  noPrompts: 'No prompts yet. Add the first one.',
+  addPrompt: 'Add prompt',
+  promptLabel: 'Prompt',
+  searchLabel: 'Google search',
+  searchHint: 'The short form for Google Search. If you leave it empty, GenReady uses the prompt.',
+  groupLabel: 'Group',
+  brandLabel: 'Brand names',
+  brandHint: 'An answer counts as named when it contains one of these names.',
+  addName: 'Add name',
+  countryLabel: 'Country',
+  countryHint: 'The AI engines answer as if the person is in this country.',
+  countriesFailed: 'Could not load the other countries. You can still save.',
+  start: 'Start tracking',
+  save: 'Save prompts',
+  saving: 'Saving...',
+  started: 'Tracking started',
+  saved: 'Prompts saved',
+  checkFields: 'Some fields need a change. See the messages above.',
+  saveFailed: 'Could not save. Your changes are still here. Try again.',
+
+  // Closing the dialog
+  discardTitle: 'Close without saving?',
+  discardText: 'Your changes will be lost.',
+  stopTitle: 'Stop waiting?',
+  stopText: 'The prompt suggestions will be lost.',
+  keepOpen: 'Keep open',
+  closeAnyway: 'Close',
+
+  // Numbers, table and answers
+  chartTitle: 'Week by week',
+  chartEmpty: 'No answers in this range.',
+  chartError: 'Could not load this range.',
+  promptsTitle: 'Latest answer to each prompt',
+  sourcesTitle: 'Sites that AI answers cite most',
+  noSources: 'The answers cite no sites yet.',
+  textExpired: `Answer text kept for ${ANSWER_TEXT_RETENTION_DAYS} days`,
+  noAioText: 'Google showed no AI Overview for this search.',
+  noText: 'This answer has no text.',
+
+  // Free snapshot
+  snapshotQueued: 'Your AI snapshot is in the queue',
+  snapshotQueuedText:
+    'GenReady will ask 4 AI engines about your site. The result shows here when it is ready.',
+  upgradeTitle: 'Track your brand in AI answers',
+  upgradeText: `Paid plans ask up to ${MAX_TRACK_PROMPTS} prompts 3 times a week and show how often AI names and cites your site.`,
+  seePlans: 'See plans',
+} as const;
+
+export const ENGINE_LABELS: Record<AiEngine, string> = {
+  chatgpt: 'ChatGPT',
+  aioverview: 'Google AI Overview',
+  aimode: 'Google AI Mode',
+  gemini: 'Gemini',
+};
+
+export const GROUP_LABELS: Record<PromptGroup, string> = {
+  problem: 'Problems and how-to',
+  best: 'Best and recommended',
+  topic: 'Topics',
+  alternatives: 'Alternatives',
+  branded: 'Your brand',
+};
+
+export const RESULT_LABELS: Record<RunResult, string> = {
+  named: 'Named',
+  cited: 'Cited',
+  named_cited: 'Named and cited',
+  not_named: 'Not named',
+  no_aio: 'No AI Overview',
+  failed: 'Failed',
+  pending: 'Waiting',
+};
+
+// --- Numbers ------------------------------------------------------------------------
+
+export function formatPct(n: number | null): string {
+  return n === null ? '-' : `${Math.round(n)}%`;
+}
+
+/** "28-40%", or null with fewer than 2 run days. */
+export function formatRange(week: Pick<WeekView, 'lowPct' | 'highPct'>): string | null {
+  if (week.lowPct === null || week.highPct === null) return null;
+  return `${Math.round(week.lowPct)}-${Math.round(week.highPct)}%`;
+}
+
+export function headline(week: WeekView): string {
+  const range = formatRange(week);
+  return `Named in ${formatPct(week.mentionedPct)} of AI answers${range ? ` (${range})` : ''}`;
+}
+
+const DAY_MS = 86_400_000;
+
+/** The Monday (UTC) of the week of `date`, as YYYY-MM-DD. */
+export function mondayOf(date: Date): string {
+  const daysSinceMonday = (date.getUTCDay() + 6) % 7;
+  return new Date(date.getTime() - daysSinceMonday * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** The newest week with data can be older than this week, and then the line names it. */
+export function sampleLine(week: WeekView, now: Date = new Date()): string {
+  const when =
+    week.weekStart === mondayOf(now) ? 'this week' : `in the week of ${formatDay(week.weekStart)}`;
+  return `from ${plural(week.answers, 'answer', 'answers')} ${when}`;
+}
+
+export function brandedLine(branded: NonNullable<WeekView['branded']>): string {
+  const answers = plural(branded.answers, 'answer', 'answers');
+  return `Prompts with your brand name are counted apart: named in ${formatPct(branded.mentionedPct)} of ${answers}.`;
+}
+
+export function snapshotLine(mentioned: number, answers: number): string {
+  return `Your brand appears in ${formatCount(mentioned)} of ${formatCount(answers)} AI answers`;
+}
+
+export function promptCountLine(count: number, max: number): string {
+  return `${count} of ${max} prompts`;
+}
+
+/** "Next check: Wednesday". The server plans in UTC days. */
+export function nextCheckLine(isoDay: string): string {
+  const weekday = new Date(`${isoDay}T00:00:00Z`).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  });
+  return `Next check: ${weekday}`;
+}
+
+// --- Names and links ----------------------------------------------------------------
+
+/** "BG" as "Bulgaria". The code itself when the browser has no name for it. */
+export function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** The URL when it is http or https, else null. Sources come from the AI engines. */
+export function safeHttpUrl(url: string): string | null {
+  try {
+    const { protocol, href } = new URL(url);
+    return protocol === 'http:' || protocol === 'https:' ? href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True for the tracked site itself and its subdomains. */
+export function isOwnHost(host: string, hostname: string): boolean {
+  const own = hostname.toLowerCase().replace(/^www\./, '');
+  const other = host.toLowerCase().replace(/^www\./, '');
+  return other === own || other.endsWith(`.${own}`);
+}
+
+// --- Errors -------------------------------------------------------------------------
+
+/** Why there are no suggestions, and what to do. `message` is the text of the server. */
+export function setupErrorText(code: string | undefined, message: string): string {
+  switch (code) {
+    case 'SETUP_IN_PROGRESS':
+      return 'GenReady is already writing prompts for this site. Wait 2 minutes, then try again.';
+    case 'SCAN_REQUIRED':
+      return 'Scan this site first. GenReady writes the prompts from the text of its pages. Then come back and try again.';
+    case 'DOMAIN_NOT_VERIFIED':
+      return `${COPY.verifyFirst}.`;
+    case 'LLM_UNAVAILABLE':
+      return 'Prompt suggestions are not available now. Try again later, or add prompts by hand.';
+    case 'RATE_LIMITED':
+      return message;
+    default:
+      return 'Could not write the prompt suggestions. Try again in a few minutes, or add prompts by hand.';
+  }
+}
+
+export interface SaveError {
+  /** The part of the form that the message belongs to. */
+  field: 'prompts' | 'country' | 'form';
+  text: string;
+}
+
+export function saveErrorOf(code: string | undefined, message: string): SaveError {
+  switch (code) {
+    case 'TOO_MANY_BRANDED':
+      return {
+        field: 'prompts',
+        text: `At most ${MAX_BRANDED_PROMPTS} prompts can contain a brand name. Change or delete the others.`,
+      };
+    case 'INVALID_COUNTRY':
+      return {
+        field: 'country',
+        text: 'Not every AI engine supports this country. Select another one.',
+      };
+    // The server could not check the country, or could not load the domain. It says which.
+    case 'SERVICE_UNAVAILABLE':
+    case 'RATE_LIMITED':
+      return { field: 'form', text: message };
+    default:
+      return { field: 'form', text: COPY.saveFailed };
+  }
+}

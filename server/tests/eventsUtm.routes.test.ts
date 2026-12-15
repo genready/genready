@@ -106,19 +106,18 @@ describe('POST /api/events data size', () => {
   });
 });
 
-// The Search Console upgrade card fires this event (Phase 2a spec, analytics).
-// Without it in the allow list the beacon got a 400 and nothing was counted.
-describe('POST /api/events Search Console events', () => {
-  it('accepts search_console_upgrade_prompt_seen', async () => {
-    const res = await request(makeApp())
-      .post('/api/events')
-      .send({ event: 'search_console_upgrade_prompt_seen' });
+// The upgrade cards fire these events. Without them in the allow list the
+// beacon got a 400 and nothing was counted.
+describe('POST /api/events upgrade prompt events', () => {
+  it.each(['search_console_upgrade_prompt_seen', 'ai_visibility_upgrade_prompt_seen'])(
+    'accepts %s',
+    async (event) => {
+      const res = await request(makeApp()).post('/api/events').send({ event });
 
-    expect(res.status).toBe(202);
-    expect(mockTrackEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ eventType: 'search_console_upgrade_prompt_seen' }),
-    );
-  });
+      expect(res.status).toBe(202);
+      expect(mockTrackEvent).toHaveBeenCalledWith(expect.objectContaining({ eventType: event }));
+    },
+  );
 });
 
 describe('POST /api/events urgency panel events', () => {
