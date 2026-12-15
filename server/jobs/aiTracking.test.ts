@@ -1,0 +1,428 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClaimedRun, PollableRun } from '../services/aiTracking/queue';
+import {
+  VendorError,
+  type AnswerVendor,
+  type VendorTask,
+} from '../services/aiTracking/vendors/types';
+
+const h = vi.hoisted(() => ({
+  planDueRuns: vi.fn(),
+  claimRuns: vi.fn(),
+  markSubmitted: vi.fn(),
+  releaseRuns: vi.fn(),
+  listPollable: vi.fn(),
+  expireStale: vi.fn(),
+  recordAnswer: vi.fn(),
+  recordFailure: vi.fn(),
+  recomputeWeek: vi.fn(),
+  listWeeksWithAnswers: vi.fn(),
+  maybeSendSpendAlert: vi.fn(),
+  sendOpsAlert: vi.fn(),
+}));
+vi.mock('../db', () => ({ pool: {}, db: {} }));
+vi.mock('../services/usageService', () => ({ resolveEffectivePlan: () => 'pro' }));
+vi.mock('../services/opsAlert', () => ({ sendOpsAlert: h.sendOpsAlert }));
+vi.mock('../services/aiTracking/queue', async (original) => ({
+  ...(await original<typeof import('../services/aiTracking/queue')>()),
+  planDueRuns: h.planDueRuns,
+  claimRuns: h.claimRuns,
+  markSubmitted: h.markSubmitted,
+  releaseRuns: h.releaseRuns,
+  listPollable: h.listPollable,
+  expireStale: h.expireStale,
+}));
+vi.mock('../services/aiTracking/answers', () => ({
+  recordAnswer: h.recordAnswer,
+  recordFailure: h.recordFailure,
+}));
+vi.mock('../services/aiTracking/totals', () => ({
+  recomputeWeek: h.recomputeWeek,
+  listWeeksWithAnswers: h.listWeeksWithAnswers,
+}));
+vi.mock('../services/aiTracking/spend', async (original) => ({
+  ...(await original<typeof import('../services/aiTracking/spend')>()),
+  maybeSendSpendAlert: h.maybeSendSpendAlert,
+}));
+
+import {
+  CLAIM_LIMIT,
+  POLL_CONCURRENCY,
+  resetAiTrackingJobState,
+  tickAiTracking,
+} from './aiTracking';
+
+const NOW = new Date('2026-12-16T10:00:00Z'); // a Wednesday
+const LATER = new Date('2026-12-16T23:58:00Z');
+const NEXT_DAY = new Date('2026-12-17T00:00:00Z');
+const MONDAY = '2026-12-14';
+
+const claimed = (n: number, over: Partial<ClaimedRun> = {}): ClaimedRun => ({
+  runId: `r${n}`,
+  domainId: 'd1',
+  engine: 'chatgpt',
+  kind: 'track',
+  attempts: 0,
+  idempotencyKey: `r${n}:0`,
+  promptText: `prompt ${n}`,
+  searchQuery: `query ${n}`,
+  country: 'BG',
+  language: 'bg',
+  ...over,
+});
+/** Every run made by pollable(), so that recordAnswer can return its context. */
+const madeRuns = new Map<string, PollableRun>();
+const pollable = (n: number, over: Partial<PollableRun> = {}): PollableRun => {
+  const run: PollableRun = {
+    runId: `r${n}`,
+    taskId: `t${n}`,
+    domainId: 'd1',
+    runDate: '2026-12-16',
+    kind: 'track',
+    ...over,
+  };
+  madeRuns.set(run.runId, run);
+  return run;
+};
+const answer = { text: 'x', sources: [], entities: [], aioPresent: null, creditsCharged: 5 };
+
+const submit = vi.fn<AnswerVendor['submit']>();
+const poll = vi.fn<AnswerVendor['poll']>();
+const vendor: AnswerVendor = {
+  id: 'cloro',
+  engines: ['chatgpt'],
+  submit,
+  poll,
+  countries: vi.fn(),
+};
+const tick = (now = NOW) => tickAiTracking(now, { vendor });
+const claims = (...runs: ClaimedRun[]) => h.claimRuns.mockResolvedValue({ runs, level: 'ok' });
+let errors: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  resetAiTrackingJobState();
+  process.env.CLORO_API_KEY = 'test-key';
+  process.env.AI_TRACKING_ENABLED = '1';
+  for (const mock of [...Object.values(h), submit, poll]) mock.mockReset();
+  claims();
+  h.listPollable.mockResolvedValue([]);
+  h.listWeeksWithAnswers.mockResolvedValue([]);
+  h.recordAnswer.mockImplementation(async (runId: string) => {
+    const run = madeRuns.get(runId);
+    return run ? { domainId: run.domainId, runDate: run.runDate, kind: run.kind } : null;
+  });
+  submit.mockImplementation(async (tasks: VendorTask[]) =>
+    tasks.map((t) => ({ key: t.key, ok: true, taskId: `task-${t.key}`, creditsToCharge: 5 })),
+  );
+  poll.mockResolvedValue({ state: 'completed', answer });
+  errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  errors.mockRestore();
+  delete process.env.CLORO_API_KEY;
+  delete process.env.AI_TRACKING_ENABLED;
+});
+const logged = () => errors.mock.calls.map((c: unknown[]) => c.join(' '));
+
+describe('submit', () => {
+  it('submits claimed runs in one batch and marks each submitted', async () => {
+    claims(claimed(1), claimed(2, { kind: 'snapshot', engine: 'aioverview', language: null }));
+    submit.mockImplementation(async (tasks) =>
+      [...tasks]
+        .reverse()
+        .map((t) => ({ key: t.key, ok: true, taskId: `task-${t.key}`, creditsToCharge: 5 })),
+    );
+    await tick();
+    expect(h.claimRuns).toHaveBeenCalledTimes(1);
+    expect(h.claimRuns.mock.calls[0].slice(0, 2)).toEqual([NOW, CLAIM_LIMIT]);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit.mock.calls[0][0]).toEqual([
+      {
+        key: 'r1:0',
+        engine: 'chatgpt',
+        prompt: 'prompt 1',
+        searchQuery: 'query 1',
+        country: 'BG',
+        language: 'bg',
+        priority: 1,
+      },
+      {
+        key: 'r2:0',
+        engine: 'aioverview',
+        prompt: 'prompt 2',
+        searchQuery: 'query 2',
+        country: 'BG',
+        language: null,
+        priority: 5,
+      },
+    ]);
+    expect(h.markSubmitted.mock.calls.toSorted()).toEqual([
+      ['r1', 'task-r1:0', 'r1:0'],
+      ['r2', 'task-r2:0', 'r2:0'],
+    ]);
+    expect(h.releaseRuns).not.toHaveBeenCalled();
+  });
+
+  it('makes no request when nothing was claimed', async () => {
+    await tick();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('a task without a result keeps its key, a refused task counts as a failure', async () => {
+    claims(claimed(1), claimed(2), claimed(3));
+    submit.mockResolvedValue([
+      { key: 'r1:0', ok: false, error: 'missing_result' },
+      { key: 'r2:0', ok: false, error: 'INVALID_COUNTRY' },
+      { key: 'r3:0', ok: true, taskId: 't3', creditsToCharge: 5 },
+    ]);
+    await tick();
+    expect(h.releaseRuns.mock.calls).toEqual([[['r1']]]);
+    expect(h.recordFailure.mock.calls).toEqual([['r2', 'INVALID_COUNTRY', { now: NOW }]]);
+    expect(h.markSubmitted.mock.calls).toEqual([['r3', 't3', 'r3:0']]);
+  });
+
+  it('one result that cannot be stored does not stop the others', async () => {
+    claims(claimed(1), claimed(2));
+    h.markSubmitted.mockRejectedValueOnce(new Error('secret detail'));
+    await tick();
+    expect(h.markSubmitted).toHaveBeenCalledTimes(2);
+    expect(logged()).toEqual([expect.stringMatching(/^\[ai-tracking\].*r1/)]);
+    expect(logged()[0]).not.toContain('secret');
+  });
+
+  it.each(['rate_limited', 'unavailable'] as const)(
+    'a 429 on submit releases the batch (%s)',
+    async (kind) => {
+      claims(claimed(1), claimed(2));
+      submit.mockRejectedValueOnce(new VendorError(kind, 'no'));
+      await tick();
+      expect(h.releaseRuns.mock.calls).toEqual([[['r1', 'r2']]]);
+      expect(h.recordFailure).not.toHaveBeenCalled();
+      expect(h.maybeSendSpendAlert).not.toHaveBeenCalled();
+      await tick();
+      expect(submit).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('out of credits pauses submits until the next UTC day and sends the capped alert', async () => {
+    claims(claimed(1));
+    submit.mockRejectedValueOnce(new VendorError('out_of_credits', 'no'));
+    h.releaseRuns.mockRejectedValueOnce(new Error('db'));
+    await tick();
+    expect(h.releaseRuns.mock.calls).toEqual([[['r1']]]);
+    expect(h.maybeSendSpendAlert.mock.calls).toEqual([['capped', NOW]]);
+
+    h.listPollable.mockResolvedValue([pollable(9)]);
+    await tick(LATER);
+    expect(h.claimRuns).toHaveBeenCalledTimes(1);
+    expect(h.recordAnswer).toHaveBeenCalledTimes(1);
+    expect(h.recomputeWeek).toHaveBeenCalledTimes(1);
+    expect(h.expireStale).toHaveBeenCalledTimes(2);
+
+    await tick(NEXT_DAY);
+    expect(h.claimRuns).toHaveBeenCalledTimes(2);
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+
+  it('a wrong key leaves the rows to their lease, pauses the day and sends one alert per day', async () => {
+    claims(claimed(1));
+    submit.mockRejectedValue(new VendorError('auth', 'no'));
+    await tick();
+    await tick(LATER);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(h.claimRuns).toHaveBeenCalledTimes(1);
+    expect(h.sendOpsAlert).toHaveBeenCalledTimes(1);
+    expect(h.sendOpsAlert.mock.calls[0][1]).toContain('CLORO_API_KEY');
+    expect(h.sendOpsAlert.mock.calls[0][1]).not.toContain('test-key');
+    await tick(NEXT_DAY);
+    expect(h.sendOpsAlert).toHaveBeenCalledTimes(2);
+    expect(h.releaseRuns).not.toHaveBeenCalled();
+    expect(h.recordFailure).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['other', new VendorError('other', 'secret body')],
+    ['Error', new Error('secret body')],
+  ])('an unknown submit error (%s) leaves the rows to their lease', async (label, err) => {
+    claims(claimed(1), claimed(2));
+    submit.mockRejectedValueOnce(err);
+    await tick();
+    expect(h.releaseRuns).not.toHaveBeenCalled();
+    expect(h.recordFailure).not.toHaveBeenCalled();
+    expect(logged()).toEqual([expect.stringContaining(label)]);
+    expect(logged()[0]).not.toContain('secret');
+    await tick();
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('poll', () => {
+  it('a completed poll records the answer and recomputes its week once', async () => {
+    h.listPollable.mockResolvedValue([
+      pollable(1),
+      pollable(2, { runDate: MONDAY }),
+      pollable(3, { runDate: '2026-12-13' }),
+      pollable(4, { domainId: 'd2', kind: 'snapshot' }),
+    ]);
+    await tick();
+    expect(h.recordAnswer.mock.calls[0]).toEqual(['r1', 't1', answer, NOW]);
+    expect(h.recordAnswer).toHaveBeenCalledTimes(4);
+    expect(h.recomputeWeek.mock.calls.toSorted()).toEqual([
+      ['d1', '2026-12-07'],
+      ['d1', MONDAY],
+    ]);
+  });
+
+  it('a failed poll result calls recordFailure', async () => {
+    h.listPollable.mockResolvedValue([pollable(1), pollable(2)]);
+    poll.mockResolvedValueOnce({ state: 'failed', error: 'TIMEOUT', creditsCharged: 0 });
+    poll.mockResolvedValueOnce({
+      state: 'failed',
+      error: 'unparseable_response',
+      creditsCharged: 5,
+    });
+    await tick();
+    expect(h.recordFailure.mock.calls).toEqual([
+      ['r1', 'TIMEOUT', { now: NOW, taskId: 't1', creditsCharged: 0 }],
+      ['r2', 'unparseable_response', { now: NOW, taskId: 't2', creditsCharged: 5 }],
+    ]);
+    expect(h.recomputeWeek).not.toHaveBeenCalled();
+  });
+
+  it('a pending task and an answer of a replaced task change nothing', async () => {
+    h.listPollable.mockResolvedValue([pollable(1), pollable(2)]);
+    poll.mockResolvedValueOnce({ state: 'pending' });
+    h.recordAnswer.mockResolvedValue(null);
+    await tick();
+    expect(h.recordAnswer).toHaveBeenCalledTimes(1);
+    expect(h.recordFailure).not.toHaveBeenCalled();
+    expect(h.recomputeWeek).not.toHaveBeenCalled();
+  });
+
+  it('polls at most POLL_CONCURRENCY tasks at the same time', async () => {
+    h.listPollable.mockResolvedValue(Array.from({ length: 35 }, (_, i) => pollable(i)));
+    let open = 0;
+    let most = 0;
+    poll.mockImplementation(async () => {
+      most = Math.max(most, ++open);
+      await new Promise((resolve) => setImmediate(resolve));
+      open -= 1;
+      return { state: 'pending' };
+    });
+    await tick();
+    expect(poll).toHaveBeenCalledTimes(35);
+    expect(most).toBe(POLL_CONCURRENCY);
+  });
+
+  it('an error on one poll is logged with its run and does not stop the others', async () => {
+    h.listPollable.mockResolvedValue(Array.from({ length: 30 }, (_, i) => pollable(i)));
+    poll.mockRejectedValueOnce(new VendorError('unavailable', 'no'));
+    h.recordAnswer.mockRejectedValueOnce(new Error('db'));
+    await tick();
+    expect(poll).toHaveBeenCalledTimes(30);
+    expect(h.recordAnswer).toHaveBeenCalledTimes(29);
+    expect(logged()).toHaveLength(2);
+    expect(logged().some((l: string) => /r0\b.*unavailable/.test(l))).toBe(true);
+  });
+
+  it.each(['rate_limited', 'out_of_credits'] as const)(
+    '%s on one poll stops further polls in this tick',
+    async (kind) => {
+      h.listPollable.mockResolvedValue(Array.from({ length: 50 }, (_, i) => pollable(i)));
+      poll.mockRejectedValue(new VendorError(kind, 'no'));
+      await tick();
+      expect(poll).toHaveBeenCalledTimes(POLL_CONCURRENCY);
+      expect(logged()).toHaveLength(1);
+      expect(h.recordFailure).not.toHaveBeenCalled();
+      expect(h.expireStale).toHaveBeenCalledTimes(1);
+      await tick();
+      expect(poll).toHaveBeenCalledTimes(2 * POLL_CONCURRENCY);
+    },
+  );
+});
+
+describe('totals', () => {
+  it('one failing recompute does not stop the others and is tried again on the next tick', async () => {
+    h.listPollable.mockResolvedValueOnce([pollable(1), pollable(2, { domainId: 'd2' })]);
+    h.recomputeWeek.mockRejectedValueOnce(new Error('db'));
+    await tick();
+    expect(h.recomputeWeek.mock.calls).toEqual([
+      ['d1', MONDAY],
+      ['d2', MONDAY],
+    ]);
+    await tick();
+    expect(h.recomputeWeek.mock.calls.slice(2)).toEqual([['d1', MONDAY]]);
+    await tick();
+    expect(h.recomputeWeek).toHaveBeenCalledTimes(3);
+  });
+
+  it('the first tick repairs the current and the previous week, once per process', async () => {
+    h.listWeeksWithAnswers.mockRejectedValueOnce(new Error('db'));
+    h.listWeeksWithAnswers.mockResolvedValue([
+      { domainId: 'd1', weekStart: MONDAY },
+      { domainId: 'd7', weekStart: '2026-12-07' },
+    ]);
+    h.listPollable.mockResolvedValueOnce([pollable(1)]);
+    await tick();
+    // The list failed: the answer of this tick is counted, the repair waits for the next tick.
+    expect(h.recomputeWeek.mock.calls).toEqual([['d1', MONDAY]]);
+    await tick();
+    await tick();
+    expect(h.listWeeksWithAnswers.mock.calls).toEqual([
+      [['2026-12-07', MONDAY]],
+      [['2026-12-07', MONDAY]],
+    ]);
+    expect(h.recomputeWeek.mock.calls.slice(1)).toEqual([
+      ['d1', MONDAY],
+      ['d7', '2026-12-07'],
+    ]);
+  });
+});
+
+describe('tick', () => {
+  it('runs the steps in order', async () => {
+    claims(claimed(1));
+    h.listPollable.mockResolvedValue([pollable(1)]);
+    await tick();
+    const order = [
+      h.planDueRuns,
+      h.claimRuns,
+      submit,
+      h.markSubmitted,
+      h.listPollable,
+      poll,
+      h.recordAnswer,
+      h.expireStale,
+      h.recomputeWeek,
+    ].map((m) => m.mock.invocationCallOrder[0]);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+
+  it.each(['planDueRuns', 'claimRuns', 'listPollable', 'expireStale'] as const)(
+    'an error in %s is logged and the next steps still run',
+    async (name) => {
+      h[name].mockRejectedValueOnce(new Error('secret detail'));
+      await tick();
+      for (const step of ['planDueRuns', 'claimRuns', 'listPollable', 'expireStale'] as const) {
+        expect(h[step]).toHaveBeenCalledTimes(1);
+      }
+      expect(h.listWeeksWithAnswers).toHaveBeenCalledTimes(1);
+      expect(logged()).toHaveLength(1);
+      expect(logged()[0]).not.toContain('secret');
+    },
+  );
+
+  it('a tick does not start while the previous one runs', async () => {
+    let finish = () => {};
+    h.planDueRuns.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    const first = tick();
+    await tick();
+    expect(h.planDueRuns).toHaveBeenCalledTimes(1);
+    expect(h.claimRuns).not.toHaveBeenCalled();
+    finish();
+    await first;
+    await tick();
+    expect(h.planDueRuns).toHaveBeenCalledTimes(2);
+    expect(h.claimRuns).toHaveBeenCalledTimes(2);
+  });
+});

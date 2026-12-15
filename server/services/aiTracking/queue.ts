@@ -41,7 +41,7 @@ const EXPIRE_MS = 20 * 3_600_000;
 const DEFAULT_COUNTRY = 'US';
 
 /** A short label of an error: its database code or its class. Never the message. */
-function errorLabel(err: unknown): string {
+export function errorLabel(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code;
   if (typeof code === 'string' && code !== '') return code;
   return err instanceof Error ? err.name : 'unknown';

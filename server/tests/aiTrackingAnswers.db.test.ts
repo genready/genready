@@ -298,4 +298,27 @@ describe.skipIf(!DB_TESTS)('ai tracking answers on a real database', { timeout: 
     await answers.recordFailure(id, 'task_failed', { now });
     expect(await t.row(id)).toMatchObject({ ...cleared, status: 'failed', completed_at: now });
   });
+
+  it('a paid answer that cannot be read is charged once and is not sent again', async () => {
+    const now = newDay();
+    const id = await t.submittedRun(site.domainId, { attempts: 0 });
+    const paid = { now, creditsCharged: 5 };
+    await answers.recordFailure(id, 'unparseable_response', { ...paid, taskId: 'other' });
+    expect(await t.row(id)).toMatchObject({ status: 'submitted', credits_charged: 0 });
+    expect(await ledger(now)).toEqual([]);
+
+    await Promise.all([
+      answers.recordFailure(id, 'unparseable_response', { ...paid, taskId: TASK_ID }),
+      answers.recordFailure(id, 'unparseable_response', { ...paid, taskId: TASK_ID }),
+    ]);
+    expect(await t.row(id)).toMatchObject({
+      status: 'failed',
+      error: 'unparseable_response',
+      completed_at: now,
+      credits_charged: 5,
+      credits_reserved: 0,
+      lease_until: null,
+    });
+    expect(await ledger(now)).toEqual([{ kind: 'track', credits: 5 }]);
+  });
 });

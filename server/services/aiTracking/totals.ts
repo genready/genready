@@ -1,4 +1,5 @@
 /** The weekly totals of AI visibility tracking (ai_tracking_weekly), made again from the runs. */
+import { pool } from '../../db';
 import { inTransaction } from './transaction';
 import { summarizeWeek, type RunFact } from './analysis';
 import { addDays } from './schedule';
@@ -64,4 +65,26 @@ export async function recomputeWeek(domainId: string, weekStart: string): Promis
     }
     await client.query(DELETE_GONE_SQL, [domainId, weekStart, ...groups]);
   });
+}
+
+export interface DomainWeek {
+  domainId: string;
+  /** The Monday of the week. */
+  weekStart: string;
+}
+
+/** Which of the given weeks have a finished track answer, for every domain with a profile. */
+export async function listWeeksWithAnswers(weekStarts: readonly string[]): Promise<DomainWeek[]> {
+  // From the profiles, so that each check uses the index on (domain_id, run_date).
+  const { rows } = await pool.query<DomainWeek>(
+    `SELECT p.domain_id AS "domainId", w.week_start::text AS "weekStart"
+     FROM ai_tracking_profiles p CROSS JOIN unnest($1::date[]) AS w(week_start)
+     WHERE EXISTS (
+       SELECT 1 FROM ai_tracking_runs r
+       WHERE r.domain_id = p.domain_id AND r.run_date >= w.week_start
+         AND r.run_date < w.week_start + 7 AND r.kind = 'track' AND r.status = 'done')
+     ORDER BY w.week_start, p.domain_id`,
+    [[...weekStarts]],
+  );
+  return rows;
 }

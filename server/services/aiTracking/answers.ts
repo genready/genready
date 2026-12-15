@@ -27,6 +27,8 @@ export interface FailureOptions {
   now?: Date;
   /** The vendor task that failed. Leave it out after a failed submit, which gives no task id. */
   taskId?: string;
+  /** The credits of a paid task whose answer cannot be read. Over 0: charged, and no retry. */
+  creditsCharged?: number;
 }
 
 interface LockedRun {
@@ -206,17 +208,44 @@ export async function recordAnswer(
 }
 
 /**
+ * A paid answer that cannot be read: charge it and fail the run at once. When
+ * the vendor changes its format, a retry would pay 2 times for every answer.
+ */
+async function failPaid(
+  client: PoolClient,
+  params: readonly [runId: string, error: string, now: Date, taskId: string | null],
+  credits: number,
+): Promise<void> {
+  const { rows } = await client.query<{ kind: AiRunKind }>(
+    `UPDATE ai_tracking_runs
+     SET status = 'failed', completed_at = $3, error = $2, lease_until = NULL,
+         credits_reserved = 0, credits_charged = credits_charged + $5
+     WHERE id = $1 AND status = 'submitted'
+       AND vendor_task_id IS NOT DISTINCT FROM $4::text
+     RETURNING kind`,
+    [...params, credits],
+  );
+  if (rows[0]) await recordCharge(client, params[2], rows[0].kind, credits);
+}
+
+/**
  * The first failure sends the run once more, the second one is final. One
  * UPDATE locks the row and checks the status, so 2 calls count as one failure.
  * It acts only on the task that failed. Without a task id it acts only on a run
- * without one, so a late submit failure cannot drop a task that is paid.
+ * without one, so a late submit failure cannot drop a task that is paid. A
+ * failure with `creditsCharged` over 0 is charged and final.
  */
 export async function recordFailure(
   runId: string,
   error: string,
   opts: FailureOptions = {},
 ): Promise<void> {
-  const { now = new Date(), taskId } = opts;
+  const { now = new Date(), taskId, creditsCharged = 0 } = opts;
+  const params = [runId, stripNul(error).slice(0, MAX_ERROR_CHARS), now, taskId ?? null] as const;
+  if (creditsCharged > 0) {
+    await inTransaction((client) => failPaid(client, params, creditsCharged));
+    return;
+  }
   await pool.query(
     `UPDATE ai_tracking_runs
      SET status = CASE WHEN attempts = 0 THEN 'pending' ELSE 'failed' END,
@@ -227,6 +256,6 @@ export async function recordFailure(
          error = $2, lease_until = NULL, credits_reserved = 0
      WHERE id = $1 AND status = 'submitted'
        AND vendor_task_id IS NOT DISTINCT FROM $4::text`,
-    [runId, stripNul(error).slice(0, MAX_ERROR_CHARS), now, taskId ?? null],
+    [...params],
   );
 }

@@ -122,4 +122,18 @@ describe.skipIf(!DB_TESTS)('ai tracking totals on a real database', { timeout: 6
     await t.pool.query('DELETE FROM domains WHERE id = $1', [site.domainId]);
     await expect(totals.recomputeWeek(site.domainId, MONDAY)).resolves.toBeUndefined();
   });
+
+  it('lists the given weeks that have a finished track answer', async () => {
+    const site = await newSite();
+    await done(site);
+    await done(site, { runDate: SUNDAY });
+    await t.submittedRun(site.domainId, { runDate: '2001-03-12' });
+    await done(site, { runDate: '2001-03-19' });
+    const snapshotOnly = await newSite();
+    await done(snapshotOnly, { kind: 'snapshot' });
+
+    const weeks = await totals.listWeeksWithAnswers([MONDAY, '2001-03-12']);
+    const own = weeks.filter((w) => [site.domainId, snapshotOnly.domainId].includes(w.domainId));
+    expect(own).toEqual([{ domainId: site.domainId, weekStart: MONDAY }]);
+  });
 });

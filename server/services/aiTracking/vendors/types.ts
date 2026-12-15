@@ -32,7 +32,8 @@ export interface VendorAnswer {
 export type VendorPollResult =
   | { state: 'pending' }
   | { state: 'completed'; answer: VendorAnswer }
-  | { state: 'failed'; error: string };
+  /** creditsCharged is over 0 when the vendor answered and charged, but the answer cannot be read. */
+  | { state: 'failed'; error: string; creditsCharged: number };
 
 export type VendorErrorKind = 'rate_limited' | 'unavailable' | 'out_of_credits' | 'auth' | 'other';
 

@@ -160,4 +160,25 @@ describe('recordFailure', () => {
     await recordFailure('r1', `a\u0000${'b'.repeat(200)}`, { now: NOW });
     expect(h.poolQuery.mock.calls[0][1]).toEqual(['r1', `a${'b'.repeat(119)}`, NOW, null]);
   });
+
+  it('a failure without credits makes no ledger row', async () => {
+    h.poolQuery.mockResolvedValue({ rows: [] });
+    await recordFailure('r1', 'task_failed', { now: NOW, taskId: 'task-1', creditsCharged: 0 });
+    expect(h.poolQuery).toHaveBeenCalledTimes(1);
+    expect(h.connect).not.toHaveBeenCalled();
+  });
+
+  it('a paid failure charges the ledger in the same transaction, and only when the run matched', async () => {
+    const paid = { now: NOW, taskId: 'task-1', creditsCharged: 5 };
+    h.clientQuery.mockImplementation(async (text: string) =>
+      text.includes('UPDATE ai_tracking_runs') ? { rows: [{ kind: 'snapshot' }] } : { rows: [] },
+    );
+    await recordFailure('r1', 'unparseable_response', paid);
+    expect(calls(LEDGER)[0][1]).toEqual(['2026-12-14', 'snapshot', 5]);
+    expect(h.clientQuery.mock.calls.at(-1)?.[0]).toBe('COMMIT');
+
+    h.clientQuery.mockReset().mockResolvedValue({ rows: [] });
+    await recordFailure('r1', 'unparseable_response', paid);
+    expect(calls(LEDGER)).toHaveLength(0);
+  });
 });

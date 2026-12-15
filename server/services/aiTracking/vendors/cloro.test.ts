@@ -598,7 +598,11 @@ describe('cloro vendor: poll', () => {
       expect(await vendor.poll('a')).toEqual({ state: 'pending' });
     }
     const { vendor } = vendorWith(() => pollBody('failed'));
-    expect(await vendor.poll('a')).toEqual({ state: 'failed', error: 'EXTERNAL_SERVICE_ERROR' });
+    expect(await vendor.poll('a')).toEqual({
+      state: 'failed',
+      error: 'EXTERNAL_SERVICE_ERROR',
+      creditsCharged: 0,
+    });
   });
 
   it('an unparseable poll body is a failed result, not a throw', async () => {
@@ -620,13 +624,51 @@ describe('cloro vendor: poll', () => {
     ];
     for (const body of bodies) {
       const { vendor } = vendorWith(() => reply(200, body));
-      expect(await vendor.poll('a')).toEqual({ state: 'failed', error: 'unparseable_response' });
+      expect(await vendor.poll('a')).toEqual({
+        state: 'failed',
+        error: 'unparseable_response',
+        creditsCharged: 0,
+      });
+    }
+  });
+
+  it('a completed task with an unreadable answer carries its whole credits', async () => {
+    const task = (taskType: string) => ({ id: 'a', taskType, status: 'COMPLETED' });
+    const bodies: unknown[] = [
+      { task: task('CHATGPT'), credits: { creditsCharged: 4.2 }, response: { text: 5 } },
+      { task: task('GOOGLE'), credits: { creditsCharged: 5 }, response: 'moved' },
+      { task: task('CHATGPT'), credits: { creditsCharged: 5 } },
+      { task: task('BING'), credits: { creditsToCharge: 5 }, response: { text: 'x' } },
+    ];
+    for (const body of bodies) {
+      const { vendor } = vendorWith(() => reply(200, body));
+      expect(await vendor.poll('a')).toEqual({
+        state: 'failed',
+        error: 'unparseable_response',
+        creditsCharged: 5,
+      });
+    }
+  });
+
+  it('a failed task and an unreadable envelope carry no credits', async () => {
+    const credits = { creditsCharged: 5 };
+    const bodies: [unknown, string][] = [
+      [{ task: { taskType: 'CHATGPT', status: 'FAILED' }, credits }, 'task_failed'],
+      [{ task: { taskType: 'CHATGPT', status: 'WEIRD' }, credits }, 'unparseable_response'],
+    ];
+    for (const [body, error] of bodies) {
+      const { vendor } = vendorWith(() => reply(200, body));
+      expect(await vendor.poll('a')).toEqual({ state: 'failed', error, creditsCharged: 0 });
     }
   });
 
   it('a 404 on poll is a failed result because the vendor deleted the task', async () => {
     const { vendor } = vendorWith(() => reply(404, { error: { code: 'NOT_FOUND' } }));
-    expect(await vendor.poll('a')).toEqual({ state: 'failed', error: 'task_not_found' });
+    expect(await vendor.poll('a')).toEqual({
+      state: 'failed',
+      error: 'task_not_found',
+      creditsCharged: 0,
+    });
   });
 
   it('encodes the task id in the path', async () => {

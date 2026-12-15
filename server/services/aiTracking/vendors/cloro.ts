@@ -194,22 +194,24 @@ function parseAnswer(
   return parsed.success ? toAnswer(parsed.data, [], null, creditsCharged) : null;
 }
 
-const UNPARSEABLE: VendorPollResult = { state: 'failed', error: 'unparseable_response' };
+function failed(error: string, creditsCharged = 0): VendorPollResult {
+  return { state: 'failed', error, creditsCharged };
+}
 
 function toPollResult(body: unknown): VendorPollResult {
   const parsed = pollEnvelope.safeParse(body);
-  if (!parsed.success) return UNPARSEABLE;
+  if (!parsed.success) return failed('unparseable_response');
   const { task, credits, response } = parsed.data;
   if (task.status === 'QUEUED' || task.status === 'PROCESSING') return { state: 'pending' };
   if (task.status === 'FAILED') {
-    const failed = failedResponse.safeParse(response);
-    return { state: 'failed', error: failed.success ? failed.data.error.code : 'task_failed' };
+    const reason = failedResponse.safeParse(response);
+    return failed(reason.success ? reason.data.error.code : 'task_failed');
   }
-  const engine = ENGINE_OF_TASK_TYPE[task.taskType];
-  if (!engine || response === undefined) return UNPARSEABLE;
   const charged = wholeCredits(credits?.creditsCharged ?? credits?.creditsToCharge ?? 0);
-  const answer = parseAnswer(engine, response, charged);
-  return answer ? { state: 'completed', answer } : UNPARSEABLE;
+  const engine = ENGINE_OF_TASK_TYPE[task.taskType];
+  const answer = engine && response !== undefined ? parseAnswer(engine, response, charged) : null;
+  // The task is complete, so it is paid, also when the answer cannot be read.
+  return answer ? { state: 'completed', answer } : failed('unparseable_response', charged);
 }
 
 // ---------- the vendor ----------
@@ -298,7 +300,7 @@ export function createCloroVendor(opts: {
   async function poll(taskId: string): Promise<VendorPollResult> {
     const raw = await send('GET', `/v1/async/task/${encodeURIComponent(taskId)}`);
     // The vendor deletes finished tasks after 24 hours. Polling again cannot help.
-    if (raw.status === 404) return { state: 'failed', error: 'task_not_found' };
+    if (raw.status === 404) return failed('task_not_found');
     if (raw.status < 200 || raw.status >= 300) failFor(raw);
     return toPollResult(readJson(raw));
   }
