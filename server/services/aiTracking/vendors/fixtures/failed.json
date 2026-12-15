@@ -1,0 +1,21 @@
+{
+  "task": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "taskType": "CHATGPT",
+    "status": "FAILED",
+    "priority": 1,
+    "createdAt": "2026-12-15T19:00:00.000Z",
+    "latencyMs": 61000,
+    "idempotencyKey": "fixture-failed"
+  },
+  "credits": {
+    "creditsToCharge": 5,
+    "creditsCharged": 0
+  },
+  "response": {
+    "error": {
+      "code": "EXTERNAL_SERVICE_ERROR",
+      "message": "The provider did not return an answer"
+    }
+  }
+}

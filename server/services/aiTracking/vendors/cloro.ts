@@ -1,0 +1,335 @@
+/**
+ * cloro adapter: asks ChatGPT, Google AI Overview, Google AI Mode and Gemini through the async task API.
+ * Docs: https://cloro.com/docs (batch: POST /v1/async/task/batch, status: GET /v1/async/task/{id}).
+ * The wire shapes below were recorded on 2026-12-15 (see fixtures/). Every body goes through Zod, which is
+ * tolerant of unknown fields and strict on the fields read here.
+ */
+import { z } from 'zod';
+import { AI_ENGINES, ENGINE_CREDITS, type AiEngine } from '../../../../shared/aiTracking';
+import {
+  VendorError,
+  type AnswerVendor,
+  type VendorAnswer,
+  type VendorPollResult,
+  type VendorSubmitResult,
+  type VendorTask,
+} from './types';
+
+const DEFAULT_BASE_URL = 'https://api.cloro.dev';
+const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_BATCH = 500;
+const COUNTRIES_TTL_MS = 24 * 60 * 60 * 1000;
+const COUNTRY_CODE = /^[A-Z]{2}$/;
+
+const TASK_TYPE: Record<AiEngine, string> = {
+  chatgpt: 'CHATGPT',
+  aioverview: 'GOOGLE',
+  aimode: 'AIMODE',
+  gemini: 'GEMINI',
+};
+const ENGINE_OF_TASK_TYPE: Record<string, AiEngine> = {
+  CHATGPT: 'chatgpt',
+  GOOGLE: 'aioverview',
+  AIMODE: 'aimode',
+  GEMINI: 'gemini',
+};
+
+/** What the vendor calls an engine in GET /v1/countries?model=. The names match ours. */
+const COUNTRIES_MODEL: Record<AiEngine, string> = {
+  chatgpt: 'chatgpt',
+  aioverview: 'aioverview',
+  aimode: 'aimode',
+  gemini: 'gemini',
+};
+
+// ---------- request payloads ----------
+
+function buildPayload(task: VendorTask): Record<string, unknown> {
+  const hl = task.language ? { hl: task.language } : {};
+  switch (task.engine) {
+    case 'chatgpt':
+      return { prompt: task.prompt, country: task.country };
+    case 'aioverview':
+      return {
+        query: task.searchQuery,
+        country: task.country,
+        ...hl,
+        include: { aioverview: { markdown: true } },
+      };
+    case 'aimode':
+      return { prompt: task.prompt, country: task.country, ...hl, include: { markdown: true } };
+    case 'gemini':
+      return { prompt: task.prompt, country: task.country, include: { markdown: true } };
+  }
+}
+
+function buildBatchItem(task: VendorTask): Record<string, unknown> {
+  return {
+    taskType: TASK_TYPE[task.engine],
+    payload: buildPayload(task),
+    idempotencyKey: task.key,
+    priority: Math.min(10, Math.max(1, Math.round(task.priority))),
+  };
+}
+
+// ---------- response schemas ----------
+
+const batchEnvelope = z.object({ results: z.array(z.unknown()) });
+const batchItem = z.object({
+  success: z.boolean(),
+  index: z.number().int(),
+  task: z.object({ id: z.string(), idempotencyKey: z.string().nullish() }).nullish(),
+  credits: z.object({ creditsToCharge: z.number().nullish() }).nullish(),
+  error: z
+    .object({
+      code: z.string(),
+      details: z.object({ taskId: z.string().nullish() }).nullish(),
+    })
+    .nullish(),
+});
+
+const pollEnvelope = z.object({
+  task: z.object({
+    taskType: z.string(),
+    status: z.enum(['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED']),
+  }),
+  credits: z
+    .object({ creditsToCharge: z.number().nullish(), creditsCharged: z.number().nullish() })
+    .nullish(),
+  response: z.unknown().optional(),
+});
+const failedResponse = z.object({ error: z.object({ code: z.string() }) });
+
+const source = z.object({
+  position: z.number().optional(),
+  url: z.string(),
+  label: z.string().nullish(),
+});
+const answerBlock = z.object({
+  text: z.string().nullish(),
+  markdown: z.string().nullish(),
+  sources: z.array(source).nullish(),
+});
+const chatgptBlock = answerBlock.extend({
+  entities: z.array(z.object({ name: z.string() })).nullish(),
+});
+const aioverviewResponse = z.object({ aioverview: answerBlock.nullish() });
+
+const countryList = z.array(z.string());
+
+// ---------- helpers ----------
+
+/** Seconds from a Retry-After header: whole seconds or an HTTP date. A missing or bad value is null. */
+function parseRetryAfter(value: string | null): number | null {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  // An HTTP date has a day and month name. Date.parse also accepts bare numbers such as "-5".
+  const at = /[A-Za-z]{3}/.test(trimmed) ? Date.parse(trimmed) : Number.NaN;
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - Date.now()) / 1000));
+}
+
+function toAnswer(
+  block: z.infer<typeof answerBlock>,
+  entities: string[],
+  aioPresent: boolean | null,
+  creditsCharged: number,
+): VendorAnswer {
+  const text = block.markdown?.trim() ? block.markdown : (block.text ?? '');
+  return {
+    text,
+    sources: (block.sources ?? []).map((s, i) => ({
+      position: s.position ?? i + 1,
+      url: s.url,
+      label: s.label ?? null,
+    })),
+    entities,
+    aioPresent,
+    creditsCharged,
+  };
+}
+
+function parseAnswer(
+  engine: AiEngine,
+  response: unknown,
+  creditsCharged: number,
+): VendorAnswer | null {
+  if (engine === 'aioverview') {
+    const parsed = aioverviewResponse.safeParse(response);
+    if (!parsed.success) return null;
+    const block = parsed.data.aioverview;
+    if (!block) return { text: '', sources: [], entities: [], aioPresent: false, creditsCharged };
+    return toAnswer(block, [], true, creditsCharged);
+  }
+  if (engine === 'chatgpt') {
+    const parsed = chatgptBlock.safeParse(response);
+    if (!parsed.success) return null;
+    const entities = (parsed.data.entities ?? []).map((e) => e.name);
+    return toAnswer(parsed.data, entities, null, creditsCharged);
+  }
+  const parsed = answerBlock.safeParse(response);
+  return parsed.success ? toAnswer(parsed.data, [], null, creditsCharged) : null;
+}
+
+const UNPARSEABLE: VendorPollResult = { state: 'failed', error: 'unparseable_response' };
+
+function toPollResult(body: unknown): VendorPollResult {
+  const parsed = pollEnvelope.safeParse(body);
+  if (!parsed.success) return UNPARSEABLE;
+  const { task, credits, response } = parsed.data;
+  if (task.status === 'QUEUED' || task.status === 'PROCESSING') return { state: 'pending' };
+  if (task.status === 'FAILED') {
+    const failed = failedResponse.safeParse(response);
+    return { state: 'failed', error: failed.success ? failed.data.error.code : 'task_failed' };
+  }
+  const engine = ENGINE_OF_TASK_TYPE[task.taskType];
+  if (!engine || response === undefined) return UNPARSEABLE;
+  const charged = credits?.creditsCharged ?? credits?.creditsToCharge ?? 0;
+  const answer = parseAnswer(engine, response, charged);
+  return answer ? { state: 'completed', answer } : UNPARSEABLE;
+}
+
+// ---------- the vendor ----------
+
+interface Raw {
+  status: number;
+  headers: Headers;
+  text: string;
+}
+
+export function createCloroVendor(opts: {
+  apiKey: string;
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+}): AnswerVendor {
+  const baseUrl = (opts.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
+  const countryCache = new Map<AiEngine, { at: number; list: string[] }>();
+
+  /** One request with a timeout. A network error or a timeout is 'unavailable'. */
+  async function send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Raw> {
+    try {
+      const doFetch = opts.fetchImpl ?? fetch;
+      const res = await doFetch(`${baseUrl}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${opts.apiKey}`,
+          Accept: 'application/json',
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      return { status: res.status, headers: res.headers, text: await res.text() };
+    } catch (err) {
+      // Never put err.message in the error: it can echo request headers.
+      const name = err instanceof Error ? err.name : 'Error';
+      throw new VendorError('unavailable', `cloro request failed: ${name}`);
+    }
+  }
+
+  function readJson(raw: Raw): unknown {
+    try {
+      return JSON.parse(raw.text);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Throws the VendorError for a non-2xx status. The message has the status code only. */
+  function failFor(raw: Raw): never {
+    const retryAfter = parseRetryAfter(raw.headers.get('Retry-After'));
+    const { status } = raw;
+    if (status === 401) throw new VendorError('auth', 'cloro rejected the API key (401)');
+    if (status === 403) {
+      const code = (readJson(raw) as { error?: { code?: unknown } } | undefined)?.error?.code;
+      if (code === 'INSUFFICIENT_CREDITS' || code === 'BILLING_SUSPENDED') {
+        throw new VendorError('out_of_credits', 'cloro account has no credits (403)');
+      }
+    }
+    if (status === 429) throw new VendorError('rate_limited', 'cloro rate limit (429)', retryAfter);
+    if (status >= 500) {
+      throw new VendorError('unavailable', `cloro unavailable (${status})`, retryAfter);
+    }
+    throw new VendorError('other', `cloro returned HTTP ${status}`);
+  }
+
+  function okJson(raw: Raw): unknown {
+    if (raw.status < 200 || raw.status >= 300) failFor(raw);
+    const json = readJson(raw);
+    if (json === undefined) throw new VendorError('other', 'unparseable_response');
+    return json;
+  }
+
+  async function submit(tasks: VendorTask[]): Promise<VendorSubmitResult[]> {
+    if (tasks.length === 0) return [];
+    if (tasks.length > MAX_BATCH) {
+      throw new RangeError(`cloro takes at most ${MAX_BATCH} tasks in one request`);
+    }
+    // The batch endpoint takes a bare array of tasks.
+    const raw = await send('POST', '/v1/async/task/batch', tasks.map(buildBatchItem));
+    const envelope = batchEnvelope.safeParse(okJson(raw));
+    if (!envelope.success) throw new VendorError('other', 'unparseable_response');
+    return matchResults(tasks, envelope.data.results);
+  }
+
+  async function poll(taskId: string): Promise<VendorPollResult> {
+    const raw = await send('GET', `/v1/async/task/${encodeURIComponent(taskId)}`);
+    // The vendor deletes finished tasks after 24 hours. Polling again cannot help.
+    if (raw.status === 404) return { state: 'failed', error: 'task_not_found' };
+    if (raw.status < 200 || raw.status >= 300) failFor(raw);
+    return toPollResult(readJson(raw));
+  }
+
+  async function countries(engine: AiEngine): Promise<string[]> {
+    const cached = countryCache.get(engine);
+    if (cached && Date.now() - cached.at < COUNTRIES_TTL_MS) return [...cached.list];
+    const raw = await send('GET', `/v1/countries?model=${COUNTRIES_MODEL[engine]}`);
+    const parsed = countryList.safeParse(okJson(raw));
+    if (!parsed.success) throw new VendorError('other', 'unparseable_response');
+    const codes = parsed.data
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => COUNTRY_CODE.test(c));
+    const list = [...new Set(codes)];
+    countryCache.set(engine, { at: Date.now(), list });
+    return [...list];
+  }
+
+  return { id: 'cloro', engines: AI_ENGINES, submit, poll, countries };
+}
+
+/** One result for each task given, matched by idempotency key. A task the response omits is not ok. */
+function matchResults(tasks: VendorTask[], rawResults: unknown[]): VendorSubmitResult[] {
+  const byKey = new Map<string, VendorSubmitResult>();
+  const taskByKey = new Map(tasks.map((t) => [t.key, t]));
+  for (const rawItem of rawResults) {
+    const item = batchItem.safeParse(rawItem);
+    if (!item.success) continue;
+    const { data } = item;
+    const key = data.task?.idempotencyKey ?? tasks[data.index]?.key;
+    const task = key === undefined ? undefined : taskByKey.get(key);
+    if (!key || !task) continue;
+    if (data.success && data.task) {
+      byKey.set(key, {
+        key,
+        ok: true,
+        taskId: data.task.id,
+        creditsToCharge: data.credits?.creditsToCharge ?? ENGINE_CREDITS[task.engine],
+      });
+      continue;
+    }
+    // The key is in use: an earlier request made the task. Its id is in the error details.
+    const existing = data.error?.details?.taskId;
+    if (data.error?.code === 'RESOURCE_ALREADY_EXISTS' && existing) {
+      byKey.set(key, {
+        key,
+        ok: true,
+        taskId: existing,
+        creditsToCharge: ENGINE_CREDITS[task.engine],
+      });
+      continue;
+    }
+    byKey.set(key, { key, ok: false, error: data.error?.code ?? 'unknown_error' });
+  }
+  return tasks.map((t) => byKey.get(t.key) ?? { key: t.key, ok: false, error: 'missing_result' });
+}
