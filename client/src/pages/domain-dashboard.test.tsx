@@ -1,0 +1,244 @@
+// @vitest-environment jsdom
+import { act, cloneElement, type ReactElement, type ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Route, Router } from 'wouter';
+import { memoryLocation } from 'wouter/memory-location';
+import { ApiError } from '@/lib/queryClient';
+import {
+  buttonByName,
+  cleanup,
+  click,
+  ok,
+  pageText,
+  render,
+  settle,
+  stubFetch,
+  type Routes,
+} from '../components/search-console/test-utils';
+import {
+  BASE,
+  COUNTRIES,
+  csrf,
+  DOMAIN,
+  draft,
+  field,
+  notSetUp,
+  overview,
+  profile,
+  setValue,
+} from '../components/ai-visibility/test-fixtures';
+
+vi.mock('recharts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('recharts')>()),
+  ResponsiveContainer: ({ children }: { children: ReactElement }) =>
+    cloneElement(children, { width: 800, height: 240 } as never),
+}));
+const auth = { user: { plan: 'pro' }, isAdmin: false, isLoading: false };
+vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
+
+// The parts around the sections are markers: these tests are about their places.
+const part = (name: string) =>
+  function Part() {
+    return <div data-part={name} />;
+  };
+vi.mock('@/components/header', () => ({ Header: () => null }));
+vi.mock('@/components/footer', () => ({ Footer: () => null }));
+vi.mock('../components/domain-site-menu', () => ({ DomainSiteMenu: () => null }));
+vi.mock('../components/domain-pdf-download-dialog', () => ({
+  DomainPdfDownloadDialog: () => null,
+}));
+vi.mock('../components/search-console/google-search-section', () => ({
+  GoogleSearchSection: part('google'),
+}));
+vi.mock('../components/site-analysis-runner-panel', () => ({
+  SiteAnalysisRunnerPanel: part('runner'),
+}));
+vi.mock('../components/domain-fix-files-card', () => ({ DomainFixFilesCard: part('fix-files') }));
+vi.mock('../components/site-analysis-delta-card', () => ({
+  SiteAnalysisDeltaCard: part('delta'),
+}));
+vi.mock('../components/domain-score-history-chart', () => ({
+  DomainScoreHistoryChart: part('history'),
+}));
+vi.mock('../components/domain-issues-trend', () => ({ DomainIssuesTrend: part('trend') }));
+vi.mock('../components/report-header', async () => {
+  const { useHelpPanel } = await import('@/components/ui/help-panel');
+  return {
+    ReportHeader: () => {
+      const { openHelp } = useHelpPanel();
+      return (
+        <button type="button" data-part="report" onClick={() => openHelp('header-topic')}>
+          Help in the header
+        </button>
+      );
+    },
+  };
+});
+vi.mock('../components/domain-issues-section', async () => {
+  const { useHelpPanel } = await import('@/components/ui/help-panel');
+  return {
+    DomainIssuesSection: () => {
+      const { openHelp } = useHelpPanel();
+      return (
+        <button type="button" data-part="issues" onClick={() => openHelp('issue-topic')}>
+          Help in the issues
+        </button>
+      );
+    },
+  };
+});
+
+const { default: DomainDashboardPage } = await import('./domain-dashboard');
+
+type Status = 'analyzing' | 'complete' | 'failed' | null;
+const KEY = ['domain', DOMAIN];
+const RUN = '66666666-6666-4666-8666-666666666666';
+
+const analysis = (status: Status) =>
+  status && {
+    id: RUN,
+    status,
+    completedAt: status === 'complete' ? '2026-12-15T10:00:00Z' : null,
+    aggregateScores: {},
+    siteChecks: null,
+    errorMessage: status === 'failed' ? 'The crawl stopped.' : null,
+  };
+const domainData = (status: Status, isOwner = true) => ({
+  domain: { id: DOMAIN, hostname: 'example.com', verificationStatus: 'verified', clientName: null },
+  isOwner,
+  latestSiteAnalysis: analysis(status),
+});
+
+async function show(status: Status, routes: Routes = {}, isOwner = true) {
+  stubFetch({
+    ...csrf,
+    [COUNTRIES]: ok(['BG', 'US']),
+    [BASE]: ok(overview()),
+    [`${BASE}/prompts`]: ok(profile()),
+    ...routes,
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const put = (next: Status) => {
+    client.setQueryData(KEY, domainData(next, isOwner));
+    client.setQueryData(['site-analysis', RUN], { siteAnalysis: analysis(next), pages: [] });
+  };
+  put(status);
+  const { hook } = memoryLocation({ path: `/domains/${DOMAIN}` });
+  const page: ReactNode = (
+    <QueryClientProvider client={client}>
+      <Router hook={hook}>
+        <Route path="/domains/:id" component={DomainDashboardPage} />
+      </Router>
+    </QueryClientProvider>
+  );
+  await render(page);
+  const setStatus = async (next: Status) => {
+    await act(async () => put(next));
+    await settle();
+  };
+  return { client, setStatus };
+}
+
+const section = () => document.querySelector('[aria-labelledby="ai-visibility-heading"]');
+const dialog = () => document.querySelector('[role="dialog"]');
+/** The parts of the page from top to bottom. */
+const order = () =>
+  [...document.querySelectorAll('[data-part], [aria-labelledby="ai-visibility-heading"]')].map(
+    (el) => el.getAttribute('data-part') ?? 'ai-visibility',
+  );
+
+afterEach(cleanup);
+
+describe('DomainDashboardPage: the search sections keep their place', () => {
+  it('the dialog and its edits stay when the site analysis completes, fails or starts', async () => {
+    const { setStatus } = await show('analyzing');
+    await click(buttonByName('Edit prompts'));
+    await click(buttonByName('Edit prompt: How do I check page 1?'));
+    await setValue(field('Prompt'), 'My unsaved words');
+    const before = { section: section(), dialog: dialog(), field: field('Prompt') };
+    for (const next of ['complete', 'analyzing', 'failed', 'complete'] as const) {
+      await setStatus(next);
+      expect(section()).toBe(before.section);
+      expect(dialog()).toBe(before.dialog);
+      expect(field('Prompt')).toBe(before.field);
+      expect(field('Prompt').value).toBe('My unsaved words');
+    }
+  });
+
+  it('the wait for the suggestions goes on when the site analysis completes', async () => {
+    const { setStatus } = await show('analyzing', { [BASE]: ok(notSetUp()) });
+    let answer: (r: Response) => void = () => undefined;
+    const fetched = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith('/setup')
+        ? new Promise<Response>((resolve) => (answer = resolve))
+        : fetched(input, init),
+    );
+    await click(buttonByName('Set up tracking'));
+    await click(buttonByName('Suggest prompts'));
+    await setStatus('complete');
+    expect(pageText()).toContain('This can take up to 2 minutes.');
+    await act(async () => answer(new Response(JSON.stringify(ok(draft(18)).body))));
+    await settle();
+    expect(pageText()).toContain('18 of 25 prompts');
+  });
+
+  it('a refetch of the site that fails for a moment keeps the page', async () => {
+    const { client } = await show('complete');
+    await click(buttonByName('Edit prompts'));
+    const before = dialog();
+    const refetchWith = async (error: Error) => {
+      const queryFn = () => Promise.reject(error);
+      await act(async () => {
+        await client.fetchQuery({ queryKey: KEY, queryFn, staleTime: 0 }).catch(() => undefined);
+      });
+      await settle();
+    };
+    await refetchWith(new ApiError(503, {}, 'down'));
+    expect(dialog()).toBe(before);
+    await refetchWith(new ApiError(404, {}, 'gone'));
+    expect(pageText()).toContain('Site not found');
+  });
+
+  it.each([
+    [
+      'complete',
+      ['report', 'ai-visibility', 'google', 'issues', 'fix-files', 'delta', 'history', 'trend'],
+    ],
+    ['analyzing', ['runner', 'ai-visibility', 'google']],
+    ['failed', ['ai-visibility', 'google']],
+    [null, ['ai-visibility', 'google']],
+  ] as const)('the visual order with the status %s', async (status, expected) => {
+    await show(status);
+    expect(order()).toEqual(expected);
+    const at = (text: string) => pageText().indexOf(text);
+    if (status === 'failed') {
+      expect(at('Last analysis failed')).toBeGreaterThan(-1);
+      expect(at('Last analysis failed')).toBeLessThan(at('AI visibility'));
+    }
+    if (status === null) {
+      expect(at('Start your first site analysis')).toBeGreaterThan(-1);
+      expect(at('Start your first site analysis')).toBeLessThan(at('AI visibility'));
+    }
+  });
+
+  it('a link viewer sees the report without the sections', async () => {
+    await show('complete', {}, false);
+    expect(order()).toEqual(['report', 'issues', 'delta', 'history', 'trend']);
+  });
+
+  it('the help panel opens from the report header and from the issues', async () => {
+    await show('complete');
+    for (const name of ['Help in the header', 'Help in the issues']) {
+      await click(buttonByName(name));
+      expect(dialog()).not.toBeNull();
+      await click(buttonByName('Close help panel'));
+      expect(dialog()).toBeNull();
+    }
+  });
+});

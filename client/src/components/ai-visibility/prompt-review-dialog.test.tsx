@@ -223,6 +223,35 @@ describe('PromptReviewDialog, step 2', () => {
     expect(sentBodies(mock, PROFILE)).toEqual([]);
   });
 
+  it('marks a prompt that is in the list already, and saves after the change', async () => {
+    const { mock } = await edit();
+    await click(buttonByName('Add prompt'));
+    await setValue(field('Prompt'), '  how do I CHECK page 1? ');
+    await click(buttonByName('Save prompts'));
+    const input = field('Prompt');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'This prompt is in the list already.',
+    );
+    expect(sentBodies(mock, PROFILE)).toEqual([]);
+    await setValue(input, 'Another question?');
+    await click(buttonByName('Save prompts'));
+    expect(sentBodies(mock, PROFILE)).toHaveLength(1);
+  });
+
+  it('a double click saves once, and a failed save can be sent again', async () => {
+    const { mock } = await edit(profile(), { [PROFILE]: apiFailure(500, 'INTERNAL') });
+    const button = buttonByName('Save prompts');
+    await act(async () => {
+      button?.click();
+      button?.click();
+    });
+    await settle();
+    expect(sentBodies(mock, PROFILE)).toHaveLength(1);
+    await click(buttonByName('Save prompts'));
+    expect(sentBodies(mock, PROFILE)).toHaveLength(2);
+  });
+
   it('adds and removes brand names, and refuses a short one', async () => {
     const { mock } = await edit();
     await setValue(field('Brand names'), 'x');

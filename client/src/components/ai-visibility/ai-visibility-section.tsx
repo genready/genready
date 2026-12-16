@@ -13,6 +13,7 @@ import {
   isUnavailable,
   useAiProfile,
   useAiVisibility,
+  useTrackingProgress,
 } from '@/hooks/use-ai-visibility';
 import { COPY, nextCheckLine } from '@/lib/ai-visibility';
 import { PromptResultsTable } from './prompt-results-table';
@@ -134,6 +135,7 @@ function Tracking({ domainId, hostname, verified, overview, onEdit }: TrackingPr
 function PaidSection(props: AiVisibilitySectionProps) {
   const { domainId, hostname, verified } = props;
   const { data, error, refetch } = useAiVisibility(domainId, '12w', true);
+  useTrackingProgress(domainId, data?.state);
   // Fixed while the dialog is open: the first save changes the state below it.
   const [dialog, setDialog] = useState<'setup' | 'edit' | null>(null);
 

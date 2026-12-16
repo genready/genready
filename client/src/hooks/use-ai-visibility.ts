@@ -3,8 +3,10 @@
  *
  * A 404 hides the section: the code AI_TRACKING_DISABLED when the switch is off
  * on the server, NOT_FOUND when the server has no vendor key. The server counts
- * every request in one limit per user, so nothing here polls more than once a minute.
+ * every request in one limit per user (120 in 15 minutes), so nothing here polls
+ * more than once a minute. React Query stops each interval while the page is hidden.
  */
+import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiRequest } from '@/lib/queryClient';
 import type {
@@ -56,40 +58,94 @@ export function isPlanRequired(err: unknown): boolean {
   return apiErrorCode(err) === 'PLAN_REQUIRED';
 }
 
-/** The tracking starts in minutes, or its first answers are on the way. */
-export function isStarting(overview: AiVisibilityOverview | undefined): boolean {
-  if (!overview || overview.capacity !== 'ok') return false;
+function hasOpenRun(view: ProfileView): boolean {
+  return view.prompts.some((p) => Object.values(p.latest).some((run) => run?.result === 'pending'));
+}
+
+const profileQuery = (domainId: string) => ({
+  queryKey: aiVisibilityKeys.profile(domainId),
+  queryFn: () => getData<ProfileView>(`/api/domains/${domainId}/ai-visibility/prompts`),
+  staleTime: STALE_MS,
+});
+
+/** Of the cached prompts: this never sends a request. Undefined while nothing is cached. */
+function useHasOpenRun(domainId: string): boolean | undefined {
+  return useQuery({ ...profileQuery(domainId), enabled: false, select: hasOpenRun }).data;
+}
+
+/**
+ * True while the server changes the overview by itself: a draft starts when there
+ * is capacity, and each new answer changes the week.
+ */
+function isMoving(
+  overview: AiVisibilityOverview | undefined,
+  openRun: boolean | undefined,
+): boolean {
+  if (openRun) return true;
+  if (!overview) return false;
   if (overview.state === 'draft') return true;
-  return overview.state === 'active' && overview.latestWeek === null;
+  // The prompts did not load (yet), so nothing says that the first answers are complete.
+  return openRun === undefined && overview.state === 'active' && overview.latestWeek === null;
 }
 
 export function useAiVisibility(domainId: string, range: OverviewRange, enabled: boolean) {
+  const openRun = useHasOpenRun(domainId);
   return useQuery({
     queryKey: aiVisibilityKeys.overview(domainId, range),
     queryFn: () =>
       getData<AiVisibilityOverview>(`/api/domains/${domainId}/ai-visibility?range=${range}`),
     enabled,
     staleTime: STALE_MS,
-    refetchInterval: (query) => (isStarting(query.state.data) ? POLL_MS : false),
+    refetchInterval: (query) => (isMoving(query.state.data, openRun) ? POLL_MS : false),
     // The old range stays on screen while the new one loads, never another domain.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === domainId ? prev : undefined),
   });
 }
 
-function hasOpenRun(view: ProfileView | undefined): boolean {
-  return (view?.prompts ?? []).some((p) =>
-    Object.values(p.latest).some((run) => run?.result === 'pending'),
-  );
-}
-
 export function useAiProfile(domainId: string, enabled: boolean) {
   return useQuery({
-    queryKey: aiVisibilityKeys.profile(domainId),
-    queryFn: () => getData<ProfileView>(`/api/domains/${domainId}/ai-visibility/prompts`),
+    ...profileQuery(domainId),
     enabled,
-    staleTime: STALE_MS,
-    refetchInterval: (query) => (hasOpenRun(query.state.data) ? POLL_MS : false),
+    refetchInterval: ({ state: { data } }) => (data && hasOpenRun(data) ? POLL_MS : false),
   });
+}
+
+/**
+ * Keeps the overview and the prompts in step when the server moves on. Use it
+ * once, in the section.
+ */
+export function useTrackingProgress(
+  domainId: string,
+  state: AiVisibilityOverview['state'] | undefined,
+): void {
+  const qc = useQueryClient();
+  const openRun = useHasOpenRun(domainId);
+
+  // A start makes the first runs, and prompts cached before it do not have them.
+  const lastState = useRef(state);
+  useEffect(() => {
+    const started = lastState.current === 'draft' && state === 'active';
+    lastState.current = state;
+    if (!started) return;
+    // Not again when the table that this change shows is loading them already.
+    void qc.invalidateQueries(
+      { queryKey: aiVisibilityKeys.profile(domainId) },
+      { cancelRefetch: false },
+    );
+  }, [state, domainId, qc]);
+
+  // The polling stops with the last open run, but the server writes the week a
+  // moment after the answers. One more load, a minute later, gets the final week.
+  const weekIsDue = useRef(false);
+  useEffect(() => {
+    if (openRun) weekIsDue.current = true;
+    if (openRun !== false || !weekIsDue.current) return;
+    const timer = setTimeout(() => {
+      weekIsDue.current = false;
+      void qc.invalidateQueries({ queryKey: aiVisibilityKeys.overviews(domainId) });
+    }, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [openRun, domainId, qc]);
 }
 
 /** A null run id loads nothing. A finished answer does not change. */

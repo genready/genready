@@ -104,8 +104,10 @@ export default function DomainDashboardPage() {
 
   // A deleted site, or someone else's, answers 404. Without this branch the
   // page sat on "Loading..." forever.
-  if (isError) {
-    const signedOut = error instanceof ApiError && error.status === 401;
+  // A refetch that fails for a moment keeps the page, and an open dialog with it.
+  const signedOut = error instanceof ApiError && error.status === 401;
+  const gone = error instanceof ApiError && error.status === 404;
+  if (isError && (!domainData || signedOut || gone)) {
     return <DomainNotFound signedOut={signedOut} returnTo={`/domains/${id}`} />;
   }
   if (isLoading || !domainData) {
@@ -134,7 +136,9 @@ export default function DomainDashboardPage() {
 
   // Owner only: the AI visibility and the Search Console routes answer 404 for a link viewer.
   // Above the issues section when the report shows, else after the setup or
-  // run state, so free accounts without a site analysis see it too.
+  // run state, so free accounts without a site analysis see it too. Rendered at
+  // one place in the tree: a second place would mount the sections again when
+  // the run ends, and an open dialog would lose its edits.
   const searchSections =
     id && !readOnly ? (
       <>
@@ -297,8 +301,8 @@ export default function DomainDashboardPage() {
           then agent readiness/discovery cards, the schema consistency card,
           per-page section grades, the run-over-run delta card, the issues
           section and trend, and the worst-scoring pages table. */}
-        {isComplete && latest && (
-          <HelpPanelProvider reportData={helpReportData}>
+        <HelpPanelProvider reportData={helpReportData}>
+          {isComplete && latest && (
             <ReportHeader
               hostname={domain.hostname}
               scores={latest.aggregateScores ?? {}}
@@ -324,114 +328,116 @@ export default function DomainDashboardPage() {
                 )
               }
             />
+          )}
 
-            {searchSections}
-
-            {id && (
-              <div className="mt-8">
-                <DomainIssuesSection
-                  issues={issues}
-                  isLoading={issuesLoading}
-                  domainId={id}
-                  readOnly={readOnly}
-                />
-              </div>
-            )}
-
-            {id && !readOnly && (
-              <div className="mt-8">
-                <DomainFixFilesCard domainId={id} />
-              </div>
-            )}
-
-            <div className="mt-8">
-              <h2 className="text-lg font-semibold mb-3">Agent readiness &amp; discovery</h2>
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <AiAccessMap check={siteChecks?.aiAccess} />
-                <LlmsCoverageCard check={siteChecks?.llmsTxt} />
-                <AgentStandardsCard check={siteChecks?.agentStandards} />
-              </div>
+          {latestIsTerminal && latest?.status === 'failed' && (
+            <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-2xl">
+              <div className="text-red-700 font-medium">Last analysis failed</div>
+              <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>
+              {!readOnly && (
+                <button
+                  className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
+                  onClick={handleStartAnalysis}
+                  disabled={starting}
+                >
+                  {starting ? 'Retrying…' : 'Retry'}
+                </button>
+              )}
             </div>
+          )}
 
-            <div className="mt-8">
-              <SchemaConsistencyCard check={siteChecks?.schemaConsistency} />
-            </div>
+          {searchSections}
 
-            {latestDetail?.pages && latestDetail.pages.length > 0 && (
+          {isComplete && latest && (
+            <>
+              {id && (
+                <div className="mt-8">
+                  <DomainIssuesSection
+                    issues={issues}
+                    isLoading={issuesLoading}
+                    domainId={id}
+                    readOnly={readOnly}
+                  />
+                </div>
+              )}
+
+              {id && !readOnly && (
+                <div className="mt-8">
+                  <DomainFixFilesCard domainId={id} />
+                </div>
+              )}
+
               <div className="mt-8">
-                <h2 className="text-lg font-semibold mb-3">Worst-scoring pages</h2>
-                <RankedPagesTable pages={latestDetail.pages} />
+                <h2 className="text-lg font-semibold mb-3">Agent readiness &amp; discovery</h2>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                  <AiAccessMap check={siteChecks?.aiAccess} />
+                  <LlmsCoverageCard check={siteChecks?.llmsTxt} />
+                  <AgentStandardsCard check={siteChecks?.agentStandards} />
+                </div>
               </div>
-            )}
 
-            {latestDetail?.pages && latestDetail.pages.length > 0 && (
               <div className="mt-8">
-                <SectionGrades
-                  pages={latestDetail.pages.map((p) => {
-                    const scores = (p.report?.finalScores ?? null) as { overall?: number } | null;
-                    return {
-                      url: p.url,
-                      overall: typeof scores?.overall === 'number' ? scores.overall : null,
-                      pageType: p.pageType,
-                    };
-                  })}
-                />
+                <SchemaConsistencyCard check={siteChecks?.schemaConsistency} />
               </div>
-            )}
 
-            <div className="mt-8">
-              <SiteAnalysisDeltaCard
-                siteAnalysisId={latest.id}
-                watermark={latest.completedAt ?? latest.id}
-              />
-            </div>
+              {latestDetail?.pages && latestDetail.pages.length > 0 && (
+                <div className="mt-8">
+                  <h2 className="text-lg font-semibold mb-3">Worst-scoring pages</h2>
+                  <RankedPagesTable pages={latestDetail.pages} />
+                </div>
+              )}
 
-            {id && (
+              {latestDetail?.pages && latestDetail.pages.length > 0 && (
+                <div className="mt-8">
+                  <SectionGrades
+                    pages={latestDetail.pages.map((p) => {
+                      const scores = (p.report?.finalScores ?? null) as { overall?: number } | null;
+                      return {
+                        url: p.url,
+                        overall: typeof scores?.overall === 'number' ? scores.overall : null,
+                        pageType: p.pageType,
+                      };
+                    })}
+                  />
+                </div>
+              )}
+
               <div className="mt-8">
-                <DomainScoreHistoryChart
-                  domainId={id}
-                  hostname={domain.hostname}
+                <SiteAnalysisDeltaCard
+                  siteAnalysisId={latest.id}
                   watermark={latest.completedAt ?? latest.id}
                 />
               </div>
-            )}
 
-            {id && (
-              <div className="mt-8">
-                <DomainIssuesTrend
-                  domainId={id}
-                  watermark={latest?.completedAt ?? latest?.id ?? null}
-                />
-              </div>
-            )}
+              {id && (
+                <div className="mt-8">
+                  <DomainScoreHistoryChart
+                    domainId={id}
+                    hostname={domain.hostname}
+                    watermark={latest.completedAt ?? latest.id}
+                  />
+                </div>
+              )}
 
-            <DomainPdfDownloadDialog
-              open={pdfDialogOpen}
-              onOpenChange={setPdfDialogOpen}
-              domainId={domain.id}
-              clientName={domain.clientName}
-              onDownload={handleDownloadPdf}
-            />
-          </HelpPanelProvider>
-        )}
+              {id && (
+                <div className="mt-8">
+                  <DomainIssuesTrend
+                    domainId={id}
+                    watermark={latest?.completedAt ?? latest?.id ?? null}
+                  />
+                </div>
+              )}
 
-        {latestIsTerminal && latest?.status === 'failed' && (
-          <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-2xl">
-            <div className="text-red-700 font-medium">Last analysis failed</div>
-            <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>
-            {!readOnly && (
-              <button
-                className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
-                onClick={handleStartAnalysis}
-                disabled={starting}
-              >
-                {starting ? 'Retrying…' : 'Retry'}
-              </button>
-            )}
-          </div>
-        )}
-
-        {!isComplete && searchSections}
+              <DomainPdfDownloadDialog
+                open={pdfDialogOpen}
+                onOpenChange={setPdfDialogOpen}
+                domainId={domain.id}
+                clientName={domain.clientName}
+                onDownload={handleDownloadPdf}
+              />
+            </>
+          )}
+        </HelpPanelProvider>
 
         {verifyOpen && (
           <DomainVerificationModal

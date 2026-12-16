@@ -104,7 +104,7 @@ describe('VisibilityChart', () => {
     await show({});
     stubFetch({ [BASE]: apiFailure(503, 'SERVICE_UNAVAILABLE') });
     await click(buttonByName('All'));
-    expect(pageText()).toContain('Could not load this range.');
+    expect(pageText()).toContain('Could not load AI visibility.');
     expect(buttonByName('Try again')).toBeDefined();
     expect(buttonByName('12 weeks')).toBeDefined();
   });

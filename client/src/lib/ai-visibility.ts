@@ -75,7 +75,6 @@ export const COPY = {
   // Numbers, table and answers
   chartTitle: 'Week by week',
   chartEmpty: 'No answers in this range.',
-  chartError: 'Could not load this range.',
   promptsTitle: 'Latest answer to each prompt',
   sourcesTitle: 'Sites that AI answers cite most',
   noSources: 'The answers cite no sites yet.',

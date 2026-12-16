@@ -101,6 +101,8 @@ export function PromptEditor(props: PromptEditorProps) {
   const body = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const save = useSaveProfile(domainId);
+  // isPending reaches the button one render later, so a double click needs its own lock.
+  const busy = useRef(false);
   const { toast } = useToast();
 
   const unsaved =
@@ -153,7 +155,7 @@ export function PromptEditor(props: PromptEditorProps) {
   };
 
   const submit = () => {
-    if (save.isPending) return;
+    if (busy.current) return;
     // A name that is typed and not added yet is meant to be in the list.
     const typed = toSingleLine(nameInput);
     const problem = typed && brandNameProblem(typed, form.brandNames);
@@ -167,6 +169,7 @@ export function PromptEditor(props: PromptEditorProps) {
     if (!checked.ok) return fail(checked.errors, COPY.checkFields);
     setErrors(NO_ERRORS);
     setFormError(null);
+    busy.current = true;
     save.mutate(checked.body, {
       onSuccess: ({ activated }) => {
         toast({ title: activated ? COPY.started : COPY.saved });
@@ -176,6 +179,9 @@ export function PromptEditor(props: PromptEditorProps) {
         const { field, text } = saveErrorOf(apiErrorCode(err), err.message);
         if (field === 'form') return setFormError(text);
         fail({ byPrompt: {}, [field]: text }, COPY.checkFields);
+      },
+      onSettled: () => {
+        busy.current = false;
       },
     });
   };

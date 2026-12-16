@@ -283,6 +283,17 @@ describe('AiVisibilitySection: prompts and answers', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('gives the focus back to "Edit prompts" when the dialog closes', async () => {
+    await show(paid());
+    const opener = buttonByName('Edit prompts');
+    opener?.focus();
+    await click(opener);
+    expect(document.activeElement).not.toBe(opener);
+    await click(buttonByName('Cancel'));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('shows 10 prompts first, and the rest on request', async () => {
     const rows = Array.from({ length: 25 }, (_, i) => promptRow(i + 1, { chatgpt: 'named' }));
     await show(paid(overview(), profile(rows)));

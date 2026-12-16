@@ -55,6 +55,34 @@ describe('checkForm', () => {
     expect(errorsOf({ ...form([prompt('a')]), brandNames: [] })?.brandNames).toBeDefined();
   });
 
+  it('marks the newer one of 2 prompts with the same text, by the rule of the server', () => {
+    const text = 'This prompt is in the list already.';
+    const saved = prompt('a', { id: '44444444-4444-4444-8444-000000000001', source: 'user' });
+    const added = prompt('b', { text: ' question  A? ', source: 'user' });
+    expect(errorsOf(form([added, saved]))?.byPrompt).toEqual({ b: { text } });
+    // Of 2 suggestions, the one that the user changed.
+    const changed = prompt('d', { text: 'QUESTION C?', source: 'user' });
+    expect(errorsOf(form([prompt('c'), changed]))?.byPrompt).toEqual({ d: { text } });
+    expect(errorsOf(form([prompt('a'), prompt('b')]))).toBeNull();
+  });
+
+  it('two empty prompts are empty, not the same', () => {
+    const empty = [prompt('a', { text: '' }), prompt('b', { text: ' ' })];
+    expect(errorsOf(form(empty))?.byPrompt).toEqual({
+      a: { text: 'Write the prompt.' },
+      b: { text: 'Write the prompt.' },
+    });
+  });
+
+  it('shows a double together with the other problems', () => {
+    const errors = errorsOf({
+      ...form([prompt('a'), prompt('b', { text: 'Question a?' })]),
+      brandNames: [],
+    });
+    expect(errors?.brandNames).toBeDefined();
+    expect(errors?.byPrompt.b.text).toContain('already');
+  });
+
   it('never fails without a message', () => {
     const errors = errorsOf({ ...form([prompt('a')]), language: 'not a language' });
     expect(errors?.prompts).toBeDefined();

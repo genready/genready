@@ -52,16 +52,10 @@ export function Message({ children, action }: { children: ReactNode; action?: Re
   );
 }
 
-export function LoadError({
-  onRetry,
-  text = COPY.loadError,
-}: {
-  onRetry: () => void;
-  text?: string;
-}) {
+export function LoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3" role="alert">
-      <p className={`text-sm ${bodyText}`}>{text}</p>
+      <p className={`text-sm ${bodyText}`}>{COPY.loadError}</p>
       <button type="button" onClick={onRetry} className={secondaryButton}>
         {COPY.retry}
       </button>

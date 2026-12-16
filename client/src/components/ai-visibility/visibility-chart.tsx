@@ -343,7 +343,7 @@ export function VisibilityChart({ domainId }: { domainId: string }) {
   let body;
   if (!data) {
     body = error ? (
-      <LoadError onRetry={() => void refetch()} text={COPY.chartError} />
+      <LoadError onRetry={() => void refetch()} />
     ) : (
       <p className={`py-10 text-center text-sm ${quietText}`}>{COPY.loading}</p>
     );

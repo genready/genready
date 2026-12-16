@@ -151,15 +151,35 @@ function promptErrors(text: string, searchQuery: string, fields: ReadonlySet<str
   };
 }
 
+/**
+ * The prompts with the text of another one. The server compares the same way and
+ * would keep only one of them. A saved prompt stays before a new one, and a
+ * suggestion before words of the user, so the message is at the last change.
+ */
+function doubles(prompts: readonly PromptField[]): PromptField[] {
+  const rank = (p: PromptField) => (p.id ? 0 : 2) + (p.source === 'user' ? 1 : 0);
+  const seen = new Set<string>();
+  return [...prompts]
+    .sort((a, b) => rank(a) - rank(b))
+    .filter(({ text }) => {
+      const words = toSingleLine(text).toLowerCase();
+      if (words === '') return false;
+      const isDouble = seen.has(words);
+      seen.add(words);
+      return isDouble;
+    });
+}
+
 export type CheckedForm = { ok: true; body: ProfileSaveBody } | { ok: false; errors: FormErrors };
 
 /** The body to send, or the messages for the fields. The same schema as the server. */
 export function checkForm(form: PromptForm): CheckedForm {
   const parsed = profileSaveBodySchema.safeParse(toBody(form));
-  if (parsed.success) return { ok: true, body: parsed.data };
+  const same = doubles(form.prompts);
+  if (parsed.success && same.length === 0) return { ok: true, body: parsed.data };
   const errors: FormErrors = { byPrompt: {} };
   const bad = new Map<number, Set<string>>();
-  for (const { path } of parsed.error.issues) {
+  for (const { path } of parsed.error?.issues ?? []) {
     const [field, index, part] = path;
     if (field === 'brandNames') {
       errors.brandNames =
@@ -178,6 +198,9 @@ export function checkForm(form: PromptForm): CheckedForm {
   for (const [index, fields] of bad) {
     const { key, text, searchQuery } = form.prompts[index];
     errors.byPrompt[key] = promptErrors(text, searchQuery, fields);
+  }
+  for (const { key } of same) {
+    errors.byPrompt[key] = { text: 'This prompt is in the list already.', ...errors.byPrompt[key] };
   }
   return {
     ok: false,
