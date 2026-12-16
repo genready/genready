@@ -344,7 +344,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <tr><td>Verify this domain to track it</td><td>GenReady tracks only domains that you verified.</td><td>Verify the domain.</td></tr>
 <tr><td>Tracking starts when capacity is available</td><td>Your prompts are saved. GenReady cannot start new sites at the moment.</td><td>Nothing. The tracking starts by itself.</td></tr>
 <tr><td>Next check delayed</td><td>GenReady has paused the checks of all sites for now.</td><td>Nothing. Your numbers stay, and the checks start again by themselves.</td></tr>
-<tr><td>Answer text kept for ${ANSWER_TEXT_RETENTION_DAYS} days</td><td>The text of this answer is deleted.</td><td>Nothing. The next check brings a new answer with its text.</td></tr>
+<tr><td>Answer text kept for ${ANSWER_TEXT_RETENTION_DAYS} days</td><td>The text of this answer is deleted.</td><td>The next check brings a new answer with its text. If you see "Verify this domain to track it" instead of the next check, verify the domain.</td></tr>
 </tbody>
 </table>`,
   },

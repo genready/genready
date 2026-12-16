@@ -159,6 +159,13 @@ describe('Track your AI visibility article', () => {
     }
   });
 
+  it('says what to do when an old answer has no text and no next check comes', () => {
+    const row = text.split('<tr>').find((part) => part.includes(COPY.textExpired)) ?? '';
+    expect(row).toContain('The next check brings a new answer with its text.');
+    expect(row).toContain(COPY.verifyFirst);
+    expect(row).not.toContain('Nothing.');
+  });
+
   it('explains chance, the range and a search without an AI Overview', () => {
     expect(text).toContain('A small change can be chance.');
     expect(text).toContain('On the lowest check day of the week');

@@ -364,11 +364,13 @@ export default function Privacy() {
               starts by itself when you open the dashboard of a site in your account after you scan
               one of its pages. The prompts come from your own scan: we send the address of the site
               and the addresses and text of the scanned pages through OpenRouter in the same way.
-              The country is always the United States. Snapshots never use Search Console data. If
-              another account adds the same site within 30 days, we can show it your result instead
-              of asking again. That account then sees the 5 prompts and how many answers name the
-              brand. It does not see who you are, your scan or the text of the answers. In the same
-              way, the result you see can come from another account.
+              The country is always the United States. The prompts of a snapshot never use Search
+              Console data. If you saved brand names for the site on an earlier paid plan, we use
+              those names to count the answers that name your brand. If another account adds the
+              same site within 30 days, we can show it your result instead of asking again. That
+              account then sees the 5 prompts and how many answers name the brand. It does not see
+              who you are, your scan or the text of the answers. In the same way, the result you see
+              can come from another account.
             </p>
             <p>
               <strong>How long we keep it.</strong> We delete the text of the answers after 90 days.

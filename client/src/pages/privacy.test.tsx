@@ -246,7 +246,14 @@ describe('Privacy policy: AI visibility tracking', () => {
 
   it('says that another account can see a free snapshot of the same site', () => {
     expect(section).toContain('another account adds the same site within 30 days');
-    expect(section).toContain('never use Search Console data');
+  });
+
+  // setupInputs.ts makes the prompts without Search Console. ensureProfile in snapshotProcess.ts
+  // keeps the brand names of an earlier setup, and the answers are counted with them.
+  it('says what a snapshot uses of an earlier setup', () => {
+    expect(section).toContain('The prompts of a snapshot never use Search Console data.');
+    expect(section).toContain('If you saved brand names for the site on an earlier paid plan');
+    expect(section).not.toContain('Snapshots never use Search Console data');
   });
 
   it('promises the deletion of the answer texts in Data retention', () => {
