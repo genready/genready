@@ -55,6 +55,7 @@ const MAX_UNAVAILABLE_POLLS = 5;
 /** Limits the time of one tick after a restart. */
 export const MAX_RECOMPUTES = 50;
 const STUCK_TICK_MS = 15 * 60 * 1000;
+const MAX_LABEL_CHARS = 60;
 /** Refused for a reason that is not the prompt: the run goes back to the queue with its key. */
 const RELEASE_LABELS: ReadonlySet<string> = new Set([
   'missing_result',
@@ -100,6 +101,21 @@ async function attempt(what: string, fn: () => Promise<unknown>): Promise<void> 
   } catch (err) {
     logError(what, err);
   }
+}
+
+/** Our own label or the code of the vendor, cut and cleaned: the vendor can put any text in it. */
+function failureLabel(error: string): string {
+  return error.replace(/[^A-Za-z0-9_-]/g, '').slice(0, MAX_LABEL_CHARS) || 'unknown_error';
+}
+
+/** One line for all failed runs of one phase of a tick, the most frequent error first. */
+function logFailures(phase: 'submit' | 'poll', failures: readonly string[]): void {
+  if (failures.length === 0) return;
+  const counts = new Map<string, number>();
+  for (const label of failures.map(failureLabel)) counts.set(label, (counts.get(label) ?? 0) + 1);
+  const parts = [...counts].sort(([, a], [, b]) => b - a).map(([label, n]) => `${label} ${n}`);
+  const runs = failures.length === 1 ? '1 run' : `${failures.length} runs`;
+  console.warn(`[ai-tracking] ${phase}: ${runs} failed: ${parts.join(', ')}`);
 }
 
 /** Runs `fn` for each item, at most `limit` at the same time. `fn` must not throw. */
@@ -169,14 +185,19 @@ async function storeSubmitResults(
       error: 'missing_result',
     },
   }));
+  const failures: string[] = [];
   await forEachLimited(outcomes, STORE_CONCURRENCY, async ({ run, result }) => {
     if (!result.ok && RELEASE_LABELS.has(result.error)) return;
-    await attempt(`the submit result of run ${run.runId}`, () =>
-      result.ok
-        ? markSubmitted(run.runId, result.taskId, run.idempotencyKey)
-        : recordFailure(run.runId, result.error, { now }),
-    );
+    await attempt(`the submit result of run ${run.runId}`, async () => {
+      if (result.ok) {
+        await markSubmitted(run.runId, result.taskId, run.idempotencyKey);
+        return;
+      }
+      await recordFailure(run.runId, result.error, { now });
+      failures.push(result.error);
+    });
   });
+  logFailures('submit', failures);
   for (const label of RELEASE_LABELS) {
     const refused = outcomes.filter(({ result }) => !result.ok && result.error === label);
     if (refused.length === 0) continue;
@@ -226,18 +247,20 @@ function addAnsweredWeek(week: DomainWeek): void {
   answeredWeeks.set(weekKey(week), week);
 }
 
+/** `failure` is the error of a run that failed. Both are empty while the task is pending. */
 async function pollRun(
   vendor: AnswerVendor,
   { runId, taskId }: PollableRun,
   now: Date,
-): Promise<RecordedRun | null> {
+): Promise<{ recorded?: RecordedRun | null; failure?: string }> {
   const result = await vendor.poll(taskId);
-  if (result.state === 'completed') return recordAnswer(runId, taskId, result.answer, now);
-  if (result.state === 'failed') {
-    const { error, creditsCharged } = result;
-    await recordFailure(runId, error, { now, taskId, creditsCharged });
+  if (result.state === 'completed') {
+    return { recorded: await recordAnswer(runId, taskId, result.answer, now) };
   }
-  return null;
+  if (result.state === 'pending') return {};
+  const { error, creditsCharged } = result;
+  await recordFailure(runId, error, { now, taskId, creditsCharged });
+  return { failure: error };
 }
 
 /** Errors that say nothing about the one task that was polled: the next polls fail too. */
@@ -250,12 +273,14 @@ const VENDOR_WIDE_KINDS: ReadonlySet<string> = new Set([
 
 async function pollSubmitted(vendor: AnswerVendor, now: Date): Promise<void> {
   const runs = await listPollable(now, POLL_LIMIT);
+  const failures: string[] = [];
   let unavailable = 0;
   let stopped = false;
   await forEachLimited(runs, POLL_CONCURRENCY, async (run) => {
     if (stopped) return;
     try {
-      const recorded = await pollRun(vendor, run, now);
+      const { recorded, failure } = await pollRun(vendor, run, now);
+      if (failure !== undefined) failures.push(failure);
       if (recorded?.kind !== 'track') return;
       addAnsweredWeek({ domainId: recorded.domainId, weekStart: weekStartOf(recorded.runDate) });
     } catch (err) {
@@ -269,6 +294,7 @@ async function pollSubmitted(vendor: AnswerVendor, now: Date): Promise<void> {
       stopped = err.kind !== 'unavailable' || unavailable >= MAX_UNAVAILABLE_POLLS;
     }
   });
+  logFailures('poll', failures);
 }
 
 // --- Totals -------------------------------------------------------------------
@@ -322,14 +348,18 @@ async function runSteps(vendor: AnswerVendor, now: Date): Promise<void> {
   await attempt('the snapshot step', () => processSnapshots(now));
 }
 
-/** One line for each tick that blocks the next ones for too long. */
-function reportStuckTick(now: Date): void {
+/** One line and one mail for each tick that blocks the next ones for too long. */
+async function reportStuckTick(now: Date): Promise<void> {
   if (!current || current.reported) return;
   const runningMs = now.getTime() - current.startedAt.getTime();
   if (runningMs <= STUCK_TICK_MS) return;
   current = { ...current, reported: true };
   const minutes = Math.floor(runningMs / 60_000);
   console.error(`[ai-tracking] tick skipped: the previous one runs for ${minutes} minutes`);
+  await sendOpsAlert(
+    'AI tracking: a tick does not end',
+    `One tick of the AI tracking job runs for ${minutes} minutes. No other tick starts until it ends, so tracking stands still.\nLook for [ai-tracking] lines in the server log, then restart the server.`,
+  );
 }
 
 /**
@@ -342,7 +372,7 @@ export async function tickAiTracking(
 ): Promise<void> {
   if (aiTrackingState() !== 'enabled') return;
   if (current) {
-    reportStuckTick(now);
+    await reportStuckTick(now);
     return;
   }
   current = { startedAt: now, reported: false };

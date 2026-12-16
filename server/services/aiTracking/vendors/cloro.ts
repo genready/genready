@@ -187,13 +187,19 @@ function readEntities(items: unknown[] | null | undefined): string[] {
   });
 }
 
+/**
+ * Null when the vendor gives sources but no text: the engine did answer, and the text cannot be read. As an
+ * answer it would count as "not named". Without sources it is an empty answer (isEmptyAnswer), which is valid.
+ */
 function toAnswer(
   block: z.infer<typeof answerBlock>,
   entities: string[],
   aioPresent: boolean | null,
   creditsCharged: number,
-): VendorAnswer {
+): VendorAnswer | null {
   const text = block.markdown?.trim() ? block.markdown : (block.text ?? '');
+  // The list as given: a source that cannot be read also shows that there was an answer.
+  if (text.trim() === '' && block.sources?.length) return null;
   return { text, sources: readSources(block.sources), entities, aioPresent, creditsCharged };
 }
 
@@ -339,6 +345,8 @@ export function createCloroVendor(opts: {
       .map((c) => c.trim().toUpperCase())
       .filter((c) => COUNTRY_CODE.test(c));
     const list = [...new Set(codes)];
+    // A fault of the vendor. In the cache it would last for 24 hours.
+    if (list.length === 0) throw new VendorError('other', 'empty_country_list');
     countryCache.set(engine, { at: Date.now(), list });
     return [...list];
   }

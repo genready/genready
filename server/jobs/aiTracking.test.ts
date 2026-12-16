@@ -105,6 +105,7 @@ const vendor: AnswerVendor = {
 const tick = (now = NOW) => tickAiTracking(now, { vendor });
 const claims = (...runs: ClaimedRun[]) => h.claimRuns.mockResolvedValue({ runs, level: 'ok' });
 let errors: ReturnType<typeof vi.spyOn>;
+let warnings: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   resetAiTrackingJobState();
@@ -123,13 +124,16 @@ beforeEach(() => {
   );
   poll.mockResolvedValue({ state: 'completed', answer });
   errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => {
   errors.mockRestore();
+  warnings.mockRestore();
   delete process.env.CLORO_API_KEY;
   delete process.env.AI_TRACKING_ENABLED;
 });
 const logged = () => errors.mock.calls.map((c: unknown[]) => c.join(' '));
+const warned = () => warnings.mock.calls.map((c: unknown[]) => c.join(' '));
 
 describe('submit', () => {
   it('submits claimed runs in one batch and marks each submitted', async () => {
@@ -394,6 +398,54 @@ describe('poll', () => {
   );
 });
 
+describe('the log line of failed runs', () => {
+  const failPolls = (...codes: string[]) => {
+    h.listPollable.mockResolvedValue(codes.map((_, i) => pollable(i)));
+    for (const error of codes) {
+      poll.mockResolvedValueOnce({ state: 'failed', error, creditsCharged: 0 });
+    }
+  };
+
+  it('is one for each phase, with the count of each label', async () => {
+    claims(claimed(1), claimed(2), claimed(3));
+    submit.mockResolvedValue([
+      { key: 'r1:0', ok: false, error: 'INVALID_COUNTRY' },
+      { key: 'r2:0', ok: false, error: 'INVALID_COUNTRY' },
+      { key: 'r3:0', ok: true, taskId: 't3', creditsToCharge: 5 },
+    ]);
+    failPolls('task_not_found', ...Array<string>(10).fill('unparseable_response'), 'TIMEOUT');
+    await tick();
+    expect(warned()).toEqual([
+      '[ai-tracking] submit: 2 runs failed: INVALID_COUNTRY 2',
+      '[ai-tracking] poll: 12 runs failed: unparseable_response 10, task_not_found 1, TIMEOUT 1',
+    ]);
+  });
+
+  it('cuts and cleans a code of the vendor', async () => {
+    failPolls('bad code:\n<b>"x"</b>', 'é?', 'A'.repeat(200));
+    await tick();
+    expect(warned()).toEqual([
+      `[ai-tracking] poll: 3 runs failed: badcodebxb 1, unknown_error 1, ${'A'.repeat(60)} 1`,
+    ]);
+  });
+
+  it('counts only the failures that were stored, also when the polls stop', async () => {
+    failPolls('TIMEOUT', 'TIMEOUT');
+    h.listPollable.mockResolvedValue(Array.from({ length: 50 }, (_, i) => pollable(i)));
+    poll.mockRejectedValue(new VendorError('rate_limited', 'no'));
+    h.recordFailure.mockRejectedValueOnce(new Error('db'));
+    await tick();
+    expect(warned()).toEqual(['[ai-tracking] poll: 1 run failed: TIMEOUT 1']);
+  });
+
+  it('is absent when no run fails', async () => {
+    claims(claimed(1));
+    h.listPollable.mockResolvedValue([pollable(1)]);
+    await tick();
+    expect(warned()).toEqual([]);
+  });
+});
+
 describe('poll while the vendor is down', () => {
   const runs = Array.from({ length: 50 }, (_, i) => pollable(i));
   const down = new VendorError('unavailable', 'cloro unavailable (503)');
@@ -540,7 +592,7 @@ describe('tick', () => {
     expect(h.claimRuns).toHaveBeenCalledTimes(2);
   });
 
-  it('a tick that runs for more than 15 minutes gives one log line', async () => {
+  it('a tick that runs for more than 15 minutes gives one log line and one alert', async () => {
     const after = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
     for (let round = 1; round <= 2; round++) {
       let finish = () => {};
@@ -548,10 +600,16 @@ describe('tick', () => {
       const stuck = tick();
       await tick(after(14));
       expect(logged()).toHaveLength(round - 1);
+      expect(h.sendOpsAlert).toHaveBeenCalledTimes(round - 1);
       await tick(after(16));
       await tick(after(18));
       expect(logged()).toHaveLength(round);
       expect(logged()[round - 1]).toMatch(/^\[ai-tracking\].*16 minutes/);
+      expect(h.sendOpsAlert).toHaveBeenCalledTimes(round);
+      const [subject, text] = h.sendOpsAlert.mock.calls[round - 1];
+      expect(subject).toBe('AI tracking: a tick does not end');
+      expect(text).toContain('16 minutes');
+      expect(text).toContain('restart the server');
       finish();
       await stuck;
     }

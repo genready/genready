@@ -175,6 +175,20 @@ describe('collectSetupInputs', () => {
     }
   });
 
+  it('reads no Search Console data when there is no page', async () => {
+    database({ consent: true, site: [], report: [] });
+    google(['coffee'], ['bgr']);
+    expect(await collect(true)).toMatchObject({ pages: [], queries: [], topCountry: null });
+    expect(h.loadTarget).not.toHaveBeenCalled();
+    expect(h.withAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('reads Search Console when only a page report exists', async () => {
+    database({ consent: true, site: [] });
+    google(['coffee'], ['bgr']);
+    expect(await collect(true)).toMatchObject({ pages: [REPORT], queries: ['coffee'] });
+  });
+
   it('throws for a domain that is not a live domain of the user', async () => {
     database({ domain: false });
     await expect(collect(true)).rejects.toThrow(DomainNotFoundError);

@@ -61,7 +61,7 @@ export interface AnswerVendor {
   /** At most 500 tasks. An empty list makes no request. Returns one result for each task, in the order given. */
   submit(tasks: VendorTask[]): Promise<VendorSubmitResult[]>;
   poll(taskId: string): Promise<VendorPollResult>;
-  /** Upper-case alpha-2 codes the engine can route to. Cached for 24 hours. */
+  /** Upper-case alpha-2 codes the engine can route to. Cached for 24 hours. An empty list is a VendorError. */
   countries(engine: AiEngine): Promise<string[]>;
 }
 

@@ -102,7 +102,8 @@ async function readSearchConsole(userId: string, domainId: string): Promise<Sear
 /**
  * Throws DomainNotFoundError when the domain is not a live domain of the user.
  * Search Console is read only when the caller asks for it AND the profile holds
- * the consent. A Google error gives no queries and never fails the setup.
+ * the consent, and not without page text: then no draft is made. A Google error
+ * gives no queries and never fails the setup.
  */
 export async function collectSetupInputs(
   userId: string,
@@ -124,7 +125,7 @@ export async function collectSetupInputs(
   const sitePages = await readSitePages(domainId);
   const pages = sitePages.length > 0 ? sitePages : await readLatestReport(userId, domain.hostname);
   const searchConsole =
-    opts.useSearchConsole && domain.consent
+    opts.useSearchConsole && domain.consent && pages.length > 0
       ? await readSearchConsole(userId, domainId)
       : { queries: [], topCountry: null };
   return { hostname: domain.hostname, displayName: domain.display_name, pages, ...searchConsole };

@@ -46,8 +46,8 @@ export interface TrackingLlm {
 
 /**
  * The request came back, but the answer is missing, cut off or empty. A second
- * try can help. `providerFailed`: the provider reported its own error in a 200
- * response, so the model is not the cause.
+ * try can help. `providerFailed`: the 200 response has an error of the provider
+ * or a broken body, so the model is not the cause.
  */
 export class LlmAnswerError extends Error {
   readonly providerFailed: boolean;
@@ -62,6 +62,11 @@ type DraftRequest = OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
   provider: typeof PROVIDER;
   reasoning?: typeof REASONING;
 };
+
+/** The SDK throws the raw SyntaxError when the body of a 200 response is cut off or is not JSON. */
+function throwRequestError(err: unknown): never {
+  throw err instanceof SyntaxError ? new LlmAnswerError('broken response body', true) : err;
+}
 
 /** Null when OPENROUTER_API_KEY is not set. */
 export function createTrackingLlm(
@@ -99,11 +104,14 @@ export function createTrackingLlm(
       // The timer of the SDK stops at the headers, so a body that stalls needs this signal.
       const options = { signal: AbortSignal.timeout(TIMEOUT_MS) };
       const reasoned: DraftRequest = { ...request, reasoning: REASONING };
-      const response = await client.chat.completions.create(reasoned, options).catch((err) => {
-        // With require_parameters, OpenRouter answers 404 for a model that has no reasoning.
-        if (!(err instanceof OpenAI.APIError) || err.status !== 404) throw err;
-        return client.chat.completions.create(request, options);
-      });
+      const response = await client.chat.completions
+        .create(reasoned, options)
+        .catch((err) => {
+          // With require_parameters, OpenRouter answers 404 for a model that has no reasoning.
+          if (!(err instanceof OpenAI.APIError) || err.status !== 404) throw err;
+          return client.chat.completions.create(request, options);
+        })
+        .catch(throwRequestError);
       // OpenRouter can answer 200 with an error object and no choices.
       const choice = response.choices?.[0];
       if (!choice) throw new LlmAnswerError('no choice', true);

@@ -1,11 +1,19 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { draftSetup } from './draft';
 import { createTrackingLlm, LlmAnswerError } from './llm';
 
 /** The real openai SDK on a fake fetch, so the test sees the request that leaves the server. */
 const fetchMock = vi.fn<typeof fetch>();
 const ENV = { OPENROUTER_API_KEY: 'test-key' };
+const INPUTS = {
+  hostname: 'example.com',
+  displayName: null,
+  pages: [],
+  queries: [],
+  topCountry: null,
+};
 
 function answer(choice: unknown, status = 200) {
   fetchMock.mockImplementation(
@@ -80,6 +88,43 @@ describe('createTrackingLlm', () => {
       name: 'LlmAnswerError',
       message,
       providerFailed: true,
+    });
+  });
+
+  describe('a 200 response', () => {
+    const rawBody = (body: string) =>
+      fetchMock.mockImplementation(
+        async () =>
+          new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }),
+      );
+
+    it.each([
+      ['cut off', '{"choices":[{"index":0,"finish_re'],
+      ['empty', ''],
+      ['not JSON', '<html>gateway</html>'],
+    ])('with a body that is %s is a failed request', async (_name, body) => {
+      rawBody(body);
+      const llm = createTrackingLlm(ENV)!;
+      await expect(llm.complete('a', 'b')).rejects.toMatchObject({
+        name: 'LlmAnswerError',
+        message: 'broken response body',
+        providerFailed: true,
+      });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await expect(draftSetup(INPUTS, llm, 25)).rejects.toMatchObject({ requestFailed: true });
+      logged.mockRestore();
+    });
+
+    it('with invalid JSON from the model stays an unusable answer', async () => {
+      rawBody(JSON.stringify(choices('{"brandNames":["A"', 'stop')));
+      const llm = createTrackingLlm(ENV)!;
+      await expect(llm.complete('a', 'b')).resolves.toBe('{"brandNames":["A"');
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await expect(draftSetup(INPUTS, llm, 25)).rejects.toMatchObject({
+        message: 'invalid JSON',
+        requestFailed: false,
+      });
+      logged.mockRestore();
     });
   });
 
