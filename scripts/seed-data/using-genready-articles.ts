@@ -6,6 +6,12 @@
  * what each feature does and send readers to /pricing for the numbers. Do not
  * copy limits into this text; nothing would keep them in sync.
  */
+import {
+  ANSWER_TEXT_RETENTION_DAYS,
+  MAX_BRANDED_PROMPTS,
+  MAX_TRACK_PROMPTS,
+  SNAPSHOT_PROMPTS,
+} from '../../shared/aiTracking';
 import type { SeedArticle } from './help-articles';
 
 export const usingGenreadyArticles: SeedArticle[] = [
@@ -256,5 +262,90 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <h3>💡 Quick win</h3>
 <p>Schedule a daily scan of your homepage. A daily scan finds a regression within 1 day.</p>
 </div>`,
+  },
+  {
+    title: 'Track your AI visibility',
+    slug: 'track-ai-visibility',
+    helpCategory: 'using-genready',
+    helpOrder: 60,
+    metricKey: 'track-ai-visibility',
+    excerpt:
+      'See how often ChatGPT, Gemini and Google AI name your brand and link to your site, how to read the weekly number, and how to change the prompts.',
+    content: `
+<h2>What GenReady tracks</h2>
+<p>People ask AI for advice on products, problems and companies. AI visibility tracking shows how often the answers include you. GenReady asks your prompts in 4 AI engines, reads each answer and counts 2 things:</p>
+<ul>
+<li><strong>Named</strong>: the answer contains one of your brand names.</li>
+<li><strong>Cited</strong>: the answer has a link to your site in its sources.</li>
+</ul>
+<p>The 4 engines are ChatGPT, Gemini, Google AI Mode and Google AI Overview. An AI Overview is the AI answer that Google puts above some search results. The numbers come from the real answers of these engines. GenReady does not estimate them.</p>
+<p>Tracking is part of the paid plans. See the <a href="/pricing">pricing page</a>.</p>
+
+<h2>Set up the tracking</h2>
+<p>Verify the domain and scan the site first. GenReady uses the text of your pages to suggest prompts. See <a href="/help/adding-and-verifying-your-domain">Adding and Verifying Your Domain</a>.</p>
+<ol>
+<li>Open the domain from the <a href="/domains">Domains</a> page. The <strong>AI visibility</strong> section is above Google Search.</li>
+<li>Click <strong>Set up tracking</strong>, then <strong>Suggest prompts</strong>. This can take up to 2 minutes.</li>
+<li>Read the prompts. Change or delete the ones that your customers would not ask. Add the ones that are missing.</li>
+<li>Check the brand names and the country. The engines answer as if the person is in that country.</li>
+<li>Click <strong>Start tracking</strong>.</li>
+</ol>
+<p>You can track up to ${MAX_TRACK_PROMPTS} prompts for each site.</p>
+
+<h3>The Search Console box</h3>
+<p>If a connected Google account has a property for the domain, you see the box <strong>Use my Search Console queries to suggest prompts</strong>. It is not ticked. If you tick it, GenReady sends your top 100 search queries of the last 28 days to an AI model, so the prompts are closer to what people search for. GenReady does not store the list. Without the box, GenReady uses only the text of your pages.</p>
+<p>The prompts you save stay when you disconnect Google. The <a href="/privacy#ai-visibility">privacy policy</a> says what we send and to whom.</p>
+
+<h2>When GenReady checks</h2>
+<p>The first check runs on the day the tracking starts. After that, each site has 3 check days a week: Monday, Wednesday and Friday, or Tuesday, Thursday and Saturday. GenReady picks the days for you, and the section shows the next one. On a check day, GenReady asks each prompt once in each engine.</p>
+<p>A week starts on Monday, and all days are in UTC. GenReady does not make up for a missed check day, so that week has fewer answers.</p>
+
+<h2>Read the number and the range</h2>
+<p>An example: "Named in 34% of AI answers (28-40%)", and below it "from 240 answers this week".</p>
+<ul>
+<li><strong>34%</strong> is the share of all answers of the week that name your brand.</li>
+<li><strong>28-40%</strong> is the range. On the lowest check day of the week, 28% of the answers named you. On the highest, 40% did. You see a range when the week has 2 or more check days.</li>
+<li><strong>240 answers</strong> is how many answers the number comes from.</li>
+</ul>
+<p>AI engines give a different answer each time, even to the same prompt. A small change can be chance. If you go from 34% to 37% and both weeks have a range of about 28-40%, treat it as no change. Look at the chart over several weeks. A number that keeps moving in one direction, and leaves the old range, tells you more than one good week.</p>
+<p>The chart also marks the days when a fix was verified and when your prompts changed.</p>
+
+<h3>Searches without an AI Overview</h3>
+<p>Google does not show an AI Overview for each search. A search without one does not count as an answer, so it does not lower your number. The Google AI Overview row shows how often there was one, for example "Shown in 62% of searches". Empty and failed answers do not count either.</p>
+
+<h2>Prompts with your brand name</h2>
+<p>A prompt such as "Is Example Shop reliable?" contains your brand, so the answers usually name you. These prompts would make the main number look better than it is. GenReady counts them separately and shows them in a small line under the engines. At most ${MAX_BRANDED_PROMPTS} prompts can contain a brand name.</p>
+
+<h2>See the answers</h2>
+<p>The table <strong>Latest answer to each prompt</strong> shows the newest result in each engine. Click a result to read the answer and its sources.</p>
+<p>GenReady keeps the text of an answer for ${ANSWER_TEXT_RETENTION_DAYS} days. After that, you still see the result and the sources. The weekly numbers stay too.</p>
+
+<h2>Change your prompts</h2>
+<ol>
+<li>Click <strong>Edit prompts</strong> in the AI visibility section.</li>
+<li>Add, change or delete prompts. You can also change the brand names and the country.</li>
+<li>Click <strong>Save prompts</strong>.</li>
+</ol>
+<p>GenReady asks the new prompts on the next check day. A prompt that you change counts as a new prompt, and earlier weeks keep the numbers of the old one. New brand names count from the next answers. Many changes at once make 2 weeks hard to compare, so change a few prompts at a time.</p>
+
+<h2>The free snapshot</h2>
+<p>A Free account gets 1 snapshot. GenReady asks ${SNAPSHOT_PROMPTS} prompts one time in the 4 engines and shows how many answers name your brand. The prompts do not contain your brand name, and they never use Search Console data. The engines answer as if the person is in the United States.</p>
+<ol>
+<li>Add your site on the <a href="/domains">Domains</a> page. You do not need to verify it.</li>
+<li>Scan a page of the site.</li>
+<li>Open the domain. The snapshot starts by itself.</li>
+</ol>
+<p>The card says "Your AI snapshot is in the queue" until the result is ready. GenReady starts a limited number of snapshots each day, so this can take more than 1 day. If another account had a snapshot of the same site in the last 30 days, you see that result. In the same way, another account that adds your site can see yours: the prompts and the counts, not who you are.</p>
+
+<h2>Messages you can see</h2>
+<table>
+<thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>Verify this domain to track it</td><td>GenReady tracks only domains that you verified.</td><td>Verify the domain.</td></tr>
+<tr><td>Tracking starts when capacity is available</td><td>Your prompts are saved. GenReady cannot start new sites at the moment.</td><td>Nothing. The tracking starts by itself.</td></tr>
+<tr><td>Next check delayed</td><td>GenReady has paused the checks of all sites for now.</td><td>Nothing. Your numbers stay, and the checks start again by themselves.</td></tr>
+<tr><td>Answer text kept for ${ANSWER_TEXT_RETENTION_DAYS} days</td><td>The text of this answer is deleted.</td><td>Open a newer answer.</td></tr>
+</tbody>
+</table>`,
   },
 ];

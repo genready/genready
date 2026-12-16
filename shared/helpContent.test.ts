@@ -17,6 +17,7 @@ import { readFileSync, readdirSync, statSync } from 'fs';
 import { join, relative } from 'path';
 import { allArticles } from '../scripts/seed-data/help-articles';
 import { metricHelpContent } from '../client/src/lib/metric-help';
+import { COPY } from '../client/src/lib/ai-visibility';
 import { isHelpCategoryId } from './helpCategories';
 import { HELP_SEARCH_ALIASES } from './helpSearch';
 
@@ -127,5 +128,48 @@ describe('Connect Google Search Console article', () => {
       .filter((slug) => !seedSlugs.has(slug));
     expect(dead).toEqual([]);
     expect(hasEmDash(text)).toBe(false);
+  });
+});
+
+describe('Track your AI visibility article', () => {
+  const article = allArticles.find((a) => a.slug === 'track-ai-visibility');
+  const text = article?.content ?? '';
+
+  it('is in the Using GenReady category', () => {
+    expect(article?.title).toBe('Track your AI visibility');
+    expect(article?.helpCategory).toBe('using-genready');
+  });
+
+  it('names the buttons and messages as the dashboard does', () => {
+    for (const label of [
+      COPY.setUp,
+      COPY.suggest,
+      COPY.start,
+      COPY.editPrompts,
+      COPY.save,
+      COPY.useSearchConsole,
+      COPY.promptsTitle,
+      COPY.verifyFirst,
+      COPY.waitingForCapacity,
+      COPY.nextCheckDelayed,
+      COPY.textExpired,
+      COPY.snapshotQueued,
+    ]) {
+      expect(text).toContain(label);
+    }
+  });
+
+  it('explains chance, the range and a search without an AI Overview', () => {
+    expect(text).toContain('A small change can be chance.');
+    expect(text).toContain('On the lowest check day of the week');
+    expect(text).toContain('A search without one does not count as an answer');
+  });
+
+  it('links only to help articles that exist, and uses no em dash', () => {
+    const dead = [...text.matchAll(/href="\/help\/([a-z0-9-]+)"/g)]
+      .map((m) => m[1])
+      .filter((slug) => !seedSlugs.has(slug));
+    expect(dead).toEqual([]);
+    expect(hasEmDash(text + (article?.excerpt ?? ''))).toBe(false);
   });
 });

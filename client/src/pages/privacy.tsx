@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: December 11, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: December 16, 2026</p>
         </div>
       </div>
 
@@ -256,6 +256,11 @@ export default function Privacy() {
                 Clicks and impressions per day and per page for Google web search, in total and for
                 Google AI features (Google reports AI data from May 18, 2026)
               </li>
+              <li>
+                Your top 100 search queries of the last 28 days and the country that sends you the
+                most clicks, but only when you tick a box to allow it. See &quot;Search queries for
+                prompt suggestions&quot; below.
+              </li>
             </ul>
             <p>What we store:</p>
             <ul>
@@ -284,6 +289,16 @@ export default function Privacy() {
               a domain you added, you can verify that domain through Search Console.
             </p>
             <p>
+              <strong>Search queries for prompt suggestions.</strong> When you set up AI visibility
+              tracking (section <a href="#ai-visibility">2.10</a>), you can tick &quot;Use my Search
+              Console queries to suggest prompts&quot;. The box starts unticked, and without it we
+              do not read your queries. If you tick it, we read your top 100 search queries and send
+              them through OpenRouter to an AI model, which suggests prompts to track. We do not
+              store the list. We store the time you allowed it, and the prompts and the country if
+              you save them. A saved prompt can be based on one of your queries, and it goes to the
+              AI services that we ask.
+            </p>
+            <p>
               <strong>How long we keep it.</strong> We keep the connection and the stored daily
               numbers until you disconnect or delete your account. If you lose the paid plan
               feature, we delete the stored history 90 days later.
@@ -293,12 +308,14 @@ export default function Privacy() {
               Domains page. We then delete the connection, the properties and the stored daily
               numbers. We also revoke the token at Google, unless another active connection of yours
               uses the same Google permission. You can also remove GenReady in your Google account
-              settings, or email us (see section 8).
+              settings, or email us (see section 8). The prompts you saved for AI visibility
+              tracking stay after you disconnect, because they are your tracking settings.
             </p>
             <p>
-              We show this data only to you in GenReady. We do not sell it, use it for advertising,
-              or share it with other parties. GenReady&apos;s use and transfer to any other app of
-              information received from Google APIs will adhere to the{' '}
+              We show this data only to you in GenReady. We do not sell it or use it for
+              advertising. We share it with no one, except the search queries and the prompts
+              described above, and only if you tick the box. GenReady&apos;s use and transfer to any
+              other app of information received from Google APIs will adhere to the{' '}
               <a
                 href="https://developers.google.com/terms/api-services-user-data-policy"
                 target="_blank"
@@ -307,6 +324,51 @@ export default function Privacy() {
                 Google API Services User Data Policy
               </a>
               , including the Limited Use requirements.
+            </p>
+
+            <h3 id="ai-visibility">2.10 AI visibility tracking</h3>
+            <p>
+              On a paid plan, GenReady can ask AI services questions about your field and count how
+              often the answers name your brand or link to your site. We call these questions
+              prompts. Nothing is asked until you set up the tracking for a site and save the
+              prompts.
+            </p>
+            <p>
+              <strong>Prompt suggestions.</strong> To suggest prompts, we send the beginning of the
+              text of up to 10 pages that you scanned, the address of your site and its display name
+              through OpenRouter to an AI model. Your Search Console queries go with it only if you
+              tick the box (section <a href="#google-search-console">2.9</a>). We tell OpenRouter to
+              use only model hosts that do not keep the data and do not train on it.
+            </p>
+            <p>
+              <strong>Asking the prompts.</strong> We send each prompt to a company called cloro. It
+              puts the prompt to ChatGPT, Google and Gemini and returns the answers. cloro gets the
+              prompt, a short Google search version of it, the country, the language and a random
+              task number that matches the answer to our request. We do not send your name, your
+              email address or anything else about you or your account. The prompts themselves can
+              contain your brand name, so please do not write personal information in them.
+            </p>
+            <p>
+              <strong>What we store.</strong> Your prompts, brand names, country and language. For
+              each answer: the text, the web addresses it cites and their titles, the brands that
+              ChatGPT names, and whether your brand or site is in it.
+            </p>
+            <p>
+              <strong>The free snapshot.</strong> On a free account, we ask 5 prompts one time. This
+              starts by itself when you open the dashboard of a site in your account after you scan
+              one of its pages. The prompts come from the page text of your own scan and the address
+              of the site, sent through OpenRouter in the same way. Snapshots never use Search
+              Console data. If another account adds the same site within 30 days, we can show it
+              your result instead of asking again. That account then sees the 5 prompts and how many
+              answers name the brand. It does not see who you are, your scan or the text of the
+              answers. In the same way, the result you see can come from another account.
+            </p>
+            <p>
+              <strong>How long we keep it.</strong> We delete the text of the answers after 90 days.
+              Your settings, your prompts and the results (named or not, cited or not, and the cited
+              web addresses) stay for as long as you have an account. If you delete a prompt, we
+              stop asking it, but we keep it with its past results. If you remove the site, we stop
+              asking all its prompts. To have this data deleted sooner, email us (see section 8).
             </p>
 
             <h2>3. How we use your data</h2>
@@ -359,7 +421,9 @@ export default function Privacy() {
                 <strong>Consent</strong> (Art. 6(1)(a)) - where you voluntarily provide data, such
                 as when submitting a support ticket, and when you tick the box for marketing email
                 (section <a href="#marketing-email">2.8</a>). You can withdraw that consent on the
-                account page.
+                account page. We also ask for your consent before we use your Search Console queries
+                to suggest prompts (section <a href="#google-search-console">2.9</a>). It covers the
+                suggestions you ask for with the box ticked, and the box starts unticked each time.
               </li>
             </ul>
 
@@ -400,7 +464,8 @@ export default function Privacy() {
                     <strong>Google (Search Console API)</strong>
                   </td>
                   <td>
-                    Search Console numbers and property list, only after you connect an account
+                    Search Console numbers, property list and, if you allow it, search queries, only
+                    after you connect an account
                   </td>
                   <td>
                     Your Google access token and the site address of each property we request. We
@@ -437,8 +502,26 @@ export default function Privacy() {
                   <td>
                     <strong>OpenRouter</strong>
                   </td>
-                  <td>Text embeddings for content analysis</td>
-                  <td>Extracted page text from the pages you scan</td>
+                  <td>
+                    Text embeddings for content analysis; prompt suggestions for AI visibility
+                    tracking
+                  </td>
+                  <td>
+                    Extracted page text from the pages you scan. For prompt suggestions also the
+                    address and display name of your site and, if you tick the box, your top Search
+                    Console queries. OpenRouter may pass that request only to model hosts that do
+                    not keep the data and do not train on it.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>cloro</strong> (cloro.com)
+                  </td>
+                  <td>Answers from ChatGPT, Google and Gemini for AI visibility tracking</td>
+                  <td>
+                    The prompts and their short Google search version, the country, the language and
+                    a random task number. Nothing about you or your account.
+                  </td>
                 </tr>
                 <tr>
                   <td>
@@ -493,6 +576,11 @@ export default function Privacy() {
               Google Search Console data (section 2.9) is kept until you disconnect the Google
               account or delete your account. If you lose the paid plan feature, we delete the
               stored daily numbers 90 days later.
+            </p>
+            <p>
+              For AI visibility tracking (section 2.10), we keep the text of AI answers for 90 days.
+              Your prompts and the results stay until you delete your account, also after you
+              disconnect Google Search Console or your paid plan ends.
             </p>
             <p>
               Security logs (IP-based rate limiting data) are retained for up to 90 days and then

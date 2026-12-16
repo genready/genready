@@ -33,10 +33,10 @@ export const COPY = {
   // Review dialog, step 1
   setupTitle: 'Set up AI visibility tracking',
   setupText:
-    'GenReady reads your last site scan and suggests prompts that your customers ask AI. You check them before the tracking starts.',
+    'GenReady reads your last site scan and suggests questions that your customers could ask AI. You check them before the tracking starts.',
   useSearchConsole: 'Use my Search Console queries to suggest prompts',
   useSearchConsoleHint:
-    'Your top queries of the last 28 days go to an AI model once. GenReady does not store the list, and the model is not trained on it.',
+    'GenReady sends your top 100 queries of the last 28 days to an AI model. It does not store the list, and the model is not trained on it.',
   suggest: 'Suggest prompts',
   suggesting: 'Writing your prompts. This can take up to 2 minutes.',
   addByHand: 'Add prompts by hand',
@@ -150,7 +150,7 @@ export function sampleLine(week: WeekView, now: Date = new Date()): string {
 
 export function brandedLine(branded: NonNullable<WeekView['branded']>): string {
   const answers = plural(branded.answers, 'answer', 'answers');
-  return `Prompts with your brand name are counted apart: named in ${formatPct(branded.mentionedPct)} of ${answers}.`;
+  return `Prompts with your brand name are counted separately: named in ${formatPct(branded.mentionedPct)} of ${answers}.`;
 }
 
 export function snapshotLine(mentioned: number, answers: number): string {

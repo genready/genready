@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
+import { ANSWER_TEXT_RETENTION_DAYS } from '@shared/aiTracking';
 import Privacy from './privacy';
 
 vi.mock('@/components/header', () => ({ Header: () => null }));
@@ -29,7 +30,8 @@ describe('Privacy policy', () => {
     ['Anthropic', 'ANTHROPIC_API_KEY'],
     ['Google', 'GEMINI_API_KEY'],
     ['Groq', 'GROQ_API_KEY'],
-    ['OpenRouter', 'embeddingService.ts, page text for embeddings'],
+    ['OpenRouter', 'embeddingService.ts, page text for embeddings; aiTracking/llm.ts, prompts'],
+    ['cloro', 'CLORO_API_KEY, aiTracking/vendors/cloro.ts, tracked prompts'],
     ['Site-shot', 'analysisWorker.ts captureScreenshot, scanned URLs'],
     ['Polar', 'POLAR_ACCESS_TOKEN'],
   ])('lists %s in section 5 (%s)', (name) => {
@@ -89,7 +91,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 11, 2026');
+    expect(html).toContain('Last updated: December 16, 2026');
   });
 });
 
@@ -142,5 +144,71 @@ describe('Privacy policy: Google Search Console data', () => {
     const retention = html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights'));
     expect(retention).toContain('Search Console');
     expect(retention).toContain('90 days');
+  });
+});
+
+describe('Privacy policy: AI visibility tracking', () => {
+  const asText = (part: string) =>
+    part
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#x27;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ');
+  const section = asText(
+    html.slice(html.indexOf('id="ai-visibility"'), html.indexOf('3. How we use your data')),
+  );
+  const searchConsole = asText(
+    html.slice(html.indexOf('id="google-search-console"'), html.indexOf('id="ai-visibility"')),
+  );
+  const rowOf = (name: string) =>
+    asText(
+      thirdParties.split('<tr>').find((row) => row.includes(`<strong>${name}</strong>`)) ?? '',
+    );
+
+  it('has an anchored section', () => {
+    expect(html).toContain('id="ai-visibility"');
+    expect(section).toContain('AI visibility tracking');
+  });
+
+  // The fields of buildPayload and buildBatchItem in vendors/cloro.ts.
+  it('names each kind of data that cloro gets', () => {
+    for (const text of [section, rowOf('cloro')]) {
+      for (const part of ['prompt', 'Google search', 'country', 'language', 'task number']) {
+        expect(text).toContain(part);
+      }
+    }
+  });
+
+  // PROVIDER in aiTracking/llm.ts.
+  it('limits the promise about the model hosts to the prompt suggestions', () => {
+    const row = rowOf('OpenRouter');
+    expect(row).toContain('embeddings');
+    expect(row).toMatch(/For prompt suggestions .* do not keep the data and do not train on it/);
+  });
+
+  it('says that the Search Console queries need the box and are not stored', () => {
+    expect(searchConsole).toContain('Use my Search Console queries to suggest prompts');
+    expect(searchConsole).toContain('top 100 search queries');
+    expect(searchConsole).toContain('We do not store the list');
+    // False since the queries can go to OpenRouter.
+    expect(searchConsole).not.toContain('or share it with other parties');
+  });
+
+  it('says that accepted prompts outlive a disconnect and a delete', () => {
+    expect(searchConsole).toMatch(/prompts you saved .* stay/);
+    // A deleted prompt is only retired: its row and its results stay.
+    expect(section).toMatch(/delete a prompt, we stop asking it/);
+  });
+
+  it('says that another account can see a free snapshot of the same site', () => {
+    expect(section).toContain('another account adds the same site within 30 days');
+    expect(section).toContain('never use Search Console data');
+  });
+
+  it('promises the deletion of the answer texts in Data retention', () => {
+    const retention = asText(
+      html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights')),
+    );
+    expect(retention).toContain(`AI answers for ${ANSWER_TEXT_RETENTION_DAYS} days`);
   });
 });
