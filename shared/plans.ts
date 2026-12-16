@@ -22,11 +22,11 @@ export type FeatureKey =
   | 'monitoring.trends' // Phase 3
   | 'monitoring.alerts' // gates the regression email (Phase 1c)
   | 'monitoring.fixVerification' // Phase 3
+  | 'tracking.citations' // Phase 3a: AI visibility tracking
   // Reserved for features that are not built. No plan may grant these until
   // they ship (server/tests/plans.test.ts enforces it), or entitlement checks
   // and anything derived from them would promise what the product cannot do.
   | 'analytics.aiBots' // Phase 4
-  | 'tracking.citations' // Phase 4
   | 'benchmark.competitive' // Phase 5
   | 'api.fullResponse';
 
@@ -42,6 +42,7 @@ const PRO_FEATURES: readonly FeatureKey[] = [
   'api.fullResponse',
   'queue.priority',
   'searchConsole.history',
+  'tracking.citations',
 ];
 
 const AGENCY_FEATURES: readonly FeatureKey[] = [...PRO_FEATURES, 'report.whiteLabel'];

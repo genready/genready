@@ -497,6 +497,10 @@ process.on('SIGINT', () => {
   const { startSearchConsoleSyncJob } = await import('./jobs/searchConsoleSync');
   startSearchConsoleSyncJob();
 
+  // AI visibility tracking (does nothing unless AI_TRACKING_ENABLED=1, CLORO_API_KEY is set and AI_TRACKING_WORKER is inline)
+  const { startAiTrackingJob } = await import('./jobs/aiTracking');
+  startAiTrackingJob();
+
   // Resume site analyses orphaned by a previous process restart (PM2 fork
   // mode, single instance, so this runs exactly once per boot).
   try {

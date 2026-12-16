@@ -1,0 +1,155 @@
+{
+  "task": {
+    "id": "36976ad4-2e4c-4840-a13a-7e127a35e40e",
+    "taskType": "GEMINI",
+    "status": "COMPLETED",
+    "priority": 1,
+    "createdAt": "2026-12-15T19:08:26.681Z",
+    "latencyMs": 9084,
+    "idempotencyKey": "fixture-gemini"
+  },
+  "credits": {
+    "creditsToCharge": 4,
+    "creditsCharged": 4
+  },
+  "response": {
+    "text": "llms.txt is a proposed plain-text Markdown file placed at a website's root (such as [https://example.com/llms.txt](https://example.com/llms.txt)) or in a subdirectory (such as /docs/llms.txt) to give large language models (LLMs) and AI agents a concise, curated map of a site's most important content.\n\nProposed by Answer.AI co-founder Jeremy Howard in September 2024, it helps AI tools skip noisy HTML navigation, ads, and scripts by presenting clean Markdown links and factual summaries that fit comfortably inside a context window.\n\nHow It Compares to Other Site Files\n\nFile\nPurpose\nAnalogy\nllms.txt\nCurated Markdown index of key pages and concise descriptions for LLMs/agents\nThe librarian's recommended reading list\nrobots.txt\nTells crawlers which paths they may or may not access\nRestricted-access rules for shelves\nsitemap.xml\nLists URLs across a site for search indexing\nThe full library catalog\nllms-full.txt\nOptional companion file that concatenates full page content into a single Markdown document for one-shot context loading\nA single bound volume of the full text\n\nStandard Structure\n\nA typical llms.txt file uses plain Markdown in a predictable order so both models and parsers can read it easily:\n\nH1 title (required): The site, product, or project name (# Example Docs).\n\nBlockquote summary: A brief one- to two-sentence overview of what the site or product is.\n\nOptional context: Plain Markdown paragraphs or lists (without headings) explaining structure or key details before the link lists.\n\nH2 sections: Logical categories containing bulleted links in - [Title](URL): Factual description format, plus an optional ## Optional section for secondary links.\n\nPractical Reality and Adoption\n\nWhere it helps most: Developer documentation, APIs, and AI coding workflows (such as pointing an agent or coding assistant to /llms.txt or /docs/llms.txt so it locates accurate reference pages faster).\n\nSearch and rankings: It is not a confirmed search ranking factor or a requirement for AI search features; major search engines and AI crawlers have not broadly adopted it as an automatic crawl/ranking signal, and Google confirmed in May 2026 that it is not required for AI Overviews or AI Mode.\n\nBest practices: Keep it curated rather than dumping every URL, write specific factual descriptions instead of marketing fluff, keep llms.txt and robots.txt aligned, and update it when key pages move or become outdated.",
+    "sources": [
+      {
+        "position": 1,
+        "label": "What Is llms.txt? Format, Real Adoption Data, and How to Write One",
+        "url": "https://www.ayautomate.com/blog/llms-txt#:~:text=llms.%20txt%20is%20a%20proposed%20text%20file%2C,first%20published%20the%20proposal%20in%20September%202024.",
+        "description": " llms. txt is a proposed text file, placed at a site's root like /llms. txt \n, that gives AI models a short, curated map of a site's most important \npages in Mark..."
+      },
+      {
+        "position": 2,
+        "label": "LLMs.txt Format & Specification — Complete Reference",
+        "url": "https://llmstxtgenerate.com/llms-txt-format/#:~:text=Version%202%20of%20the%20spec%20(August%202026),llms.%20txt%20file%20without%20any%20special%20handling.",
+        "description": "Version 2 of the spec (August 2026) also allows extra files in subfolders, \nlike /docs/llms. txt ; the most specific file applies to the pages under \nit. The form..."
+      },
+      {
+        "position": 3,
+        "label": "What Is llms.txt? Format, Real Adoption Data, and How to Write One",
+        "url": "https://www.ayautomate.com/blog/llms-txt#:~:text=*%20Group%20links%20under%20H2%20sections.%20Use,a%20smaller%20context%20budget%20can%20ignore%20them.",
+        "description": "* Group links under H2 sections. Use plain nouns for section names (Docs, \nProducts, Guides), not marketing language. * Write real descriptions, not \ntitles resta..."
+      },
+      {
+        "position": 4,
+        "label": "LLMs.txt in 2026: The Full Guide - Limy.ai",
+        "url": "https://limy.ai/blog/llms-txt-in-2026-the-full-guide#:~:text=Summary%20as%20a%20blockquote%2C%20one%20or%20two,(custom)%22%20beats%20%22Affordable%20pricing%20for%20every%20team.%22",
+        "description": "Summary as a blockquote, one or two sentences, third-person, \nagent-readable. Add an optional paragraph of context if the category isn't \nobvious from the name (N..."
+      },
+      {
+        "position": 5,
+        "label": "LLMs.txt Format & Specification — Complete Reference",
+        "url": "https://llmstxtgenerate.com/llms-txt-format/#:~:text=*%20%2D%20%5Btext%5D(url)%20for%20links%20in%20lists.,in%20the%20specification%2C%20but%20practical%20limits%20apply.",
+        "description": "* - [text](url) for links in lists. The details section may use any \nMarkdown except headings, so bold, italic or a small table there is fine. \nKeep the H2 sectio..."
+      },
+      {
+        "position": 6,
+        "label": "What is llms.txt? What it does and how it works - Mintlify",
+        "url": "https://www.mintlify.com/blog/what-is-llms-txt#:~:text=Marketing%20teams%20might%20use%20robots.%20txt%20to,and%20models%20to%20read%2C%20which%20gives%20llms.",
+        "description": "Marketing teams might use robots. txt to control SEO crawling, while \ndevelopers building with and for AI agents use llms. txt to help those \nagents find and retr..."
+      }
+    ],
+    "citationPills": [
+      {
+        "label": "What Is llms.txt? Format, Real Adoption Data, and How to Write One",
+        "url": "https://www.ayautomate.com/blog/llms-txt#:~:text=llms.%20txt%20is%20a%20proposed%20text%20file%2C,first%20published%20the%20proposal%20in%20September%202024.",
+        "domain": "ayautomate.com",
+        "position": 1,
+        "description": " llms. txt is a proposed text file, placed at a site's root like /llms. txt \n, that gives AI models a short, curated map of a site's most important \npages in Mark...",
+        "citationPillId": 1
+      },
+      {
+        "label": "LLMs.txt Format & Specification — Complete Reference",
+        "url": "https://llmstxtgenerate.com/llms-txt-format/#:~:text=Version%202%20of%20the%20spec%20(August%202026),llms.%20txt%20file%20without%20any%20special%20handling.",
+        "domain": "llmstxtgenerate.com",
+        "position": 2,
+        "description": "Version 2 of the spec (August 2026) also allows extra files in subfolders, \nlike /docs/llms. txt ; the most specific file applies to the pages under \nit. The form...",
+        "citationPillId": 2
+      },
+      {
+        "label": "What Is llms.txt? Format, Real Adoption Data, and How to Write One",
+        "url": "https://www.ayautomate.com/blog/llms-txt#:~:text=*%20Group%20links%20under%20H2%20sections.%20Use,a%20smaller%20context%20budget%20can%20ignore%20them.",
+        "domain": "ayautomate.com",
+        "position": 3,
+        "description": "* Group links under H2 sections. Use plain nouns for section names (Docs, \nProducts, Guides), not marketing language. * Write real descriptions, not \ntitles resta...",
+        "citationPillId": 3
+      },
+      {
+        "label": "LLMs.txt in 2026: The Full Guide - Limy.ai",
+        "url": "https://limy.ai/blog/llms-txt-in-2026-the-full-guide#:~:text=Summary%20as%20a%20blockquote%2C%20one%20or%20two,(custom)%22%20beats%20%22Affordable%20pricing%20for%20every%20team.%22",
+        "domain": "limy.ai",
+        "position": 4,
+        "description": "Summary as a blockquote, one or two sentences, third-person, \nagent-readable. Add an optional paragraph of context if the category isn't \nobvious from the name (N...",
+        "citationPillId": 4
+      },
+      {
+        "label": "LLMs.txt Format & Specification — Complete Reference",
+        "url": "https://llmstxtgenerate.com/llms-txt-format/#:~:text=*%20%2D%20%5Btext%5D(url)%20for%20links%20in%20lists.,in%20the%20specification%2C%20but%20practical%20limits%20apply.",
+        "domain": "llmstxtgenerate.com",
+        "position": 5,
+        "description": "* - [text](url) for links in lists. The details section may use any \nMarkdown except headings, so bold, italic or a small table there is fine. \nKeep the H2 sectio...",
+        "citationPillId": 5
+      },
+      {
+        "label": "What Is llms.txt? Format, Real Adoption Data, and How to Write One",
+        "url": "https://www.ayautomate.com/blog/llms-txt#:~:text=*%20Group%20links%20under%20H2%20sections.%20Use,a%20smaller%20context%20budget%20can%20ignore%20them.",
+        "domain": "ayautomate.com",
+        "position": 3,
+        "description": "* Group links under H2 sections. Use plain nouns for section names (Docs, \nProducts, Guides), not marketing language. * Write real descriptions, not \ntitles resta...",
+        "citationPillId": 6
+      },
+      {
+        "label": "What is llms.txt? What it does and how it works - Mintlify",
+        "url": "https://www.mintlify.com/blog/what-is-llms-txt#:~:text=Marketing%20teams%20might%20use%20robots.%20txt%20to,and%20models%20to%20read%2C%20which%20gives%20llms.",
+        "domain": "mintlify.com",
+        "position": 6,
+        "description": "Marketing teams might use robots. txt to control SEO crawling, while \ndevelopers building with and for AI agents use llms. txt to help those \nagents find and retr...",
+        "citationPillId": 7
+      },
+      {
+        "label": "What Is llms.txt? Format, Real Adoption Data, and How to Write One",
+        "url": "https://www.ayautomate.com/blog/llms-txt#:~:text=*%20Group%20links%20under%20H2%20sections.%20Use,a%20smaller%20context%20budget%20can%20ignore%20them.",
+        "domain": "ayautomate.com",
+        "position": 3,
+        "description": "* Group links under H2 sections. Use plain nouns for section names (Docs, \nProducts, Guides), not marketing language. * Write real descriptions, not \ntitles resta...",
+        "citationPillId": 8
+      }
+    ],
+    "searchedPages": [
+      {
+        "position": 1,
+        "url": "https://limy.ai/blog/llms-txt-in-2026-the-full-guide",
+        "label": "LLMs.txt in 2026: The Full Guide - Limy.ai"
+      },
+      {
+        "position": 2,
+        "url": "https://www.shadow.inc/resources/what-is-llms-txt",
+        "label": "What Is llms.txt? How to Create an LLM-Readable Site File (2026)"
+      },
+      {
+        "position": 3,
+        "url": "https://www.ayautomate.com/blog/llms-txt",
+        "label": "What Is llms.txt? Format, Real Adoption Data, and How to Write One"
+      },
+      {
+        "position": 4,
+        "url": "https://llmstxtgenerate.com/llms-txt-format/",
+        "label": "LLMs.txt Format & Specification — Complete Reference"
+      },
+      {
+        "position": 5,
+        "url": "https://www.20northmarketing.com/blog/llms-txt-files-guide",
+        "label": "LLMS.txt Files: A Complete Guide for 2026"
+      },
+      {
+        "position": 6,
+        "url": "https://www.mintlify.com/blog/what-is-llms-txt",
+        "label": "What is llms.txt? What it does and how it works - Mintlify"
+      }
+    ],
+    "markdown": "**`llms.txt`** is a proposed plain-text Markdown file placed at a website's root (such as `[https://example.com/llms.txt](https://example.com/llms.txt)`) or in a subdirectory (such as `/docs/llms.txt`) to give large language models (LLMs) and AI agents a concise, curated map of a site's most important content.\n\nProposed by Answer.AI co-founder Jeremy Howard in September 2024, it helps AI tools skip noisy HTML navigation, ads, and scripts by presenting clean Markdown links and factual summaries that fit comfortably inside a context window. [What Is llms.txt? Format, Real Adoption Data, and How to Write One](https://www.ayautomate.com/blog/llms-txt#:~:text=llms.%20txt%20is%20a%20proposed%20text%20file%2C,first%20published%20the%20proposal%20in%20September%202024.)\n\n### How It Compares to Other Site Files\n\n| File | Purpose | Analogy |\n|---------------------|---------------------------------------------------------------------------------------------------------------------------|------------------------------------------|\n| **`llms.txt`** |  Curated Markdown index of key pages and concise descriptions for LLMs/agents | The librarian's recommended reading list |\n| **`robots.txt`** |  Tells crawlers which paths they may or may not access | Restricted-access rules for shelves |\n| **`sitemap.xml`** |  Lists URLs across a site for search indexing | The full library catalog |\n| **`llms-full.txt`** |  Optional companion file that concatenates full page content into a single Markdown document for one-shot context loading | A single bound volume of the full text |\n\n### Standard Structure\n\nA typical `llms.txt` file uses plain Markdown in a predictable order so both models and parsers can read it easily: [LLMs.txt Format & Specification — Complete Reference](https://llmstxtgenerate.com/llms-txt-format/#:~:text=Version%202%20of%20the%20spec%20\\(August%202026\\),llms.%20txt%20file%20without%20any%20special%20handling.)\n\n  * **H1 title (required):** The site, product, or project name (`# Example Docs`). [What Is llms.txt? Format, Real Adoption Data, and How to Write One](https://www.ayautomate.com/blog/llms-txt#:~:text=*%20Group%20links%20under%20H2%20sections.%20Use,a%20smaller%20context%20budget%20can%20ignore%20them.)\n\n  * **Blockquote summary:** A brief one- to two-sentence overview of what the site or product is. [LLMs.txt in 2026: The Full Guide - Limy.ai](https://limy.ai/blog/llms-txt-in-2026-the-full-guide#:~:text=Summary%20as%20a%20blockquote%2C%20one%20or%20two,\\(custom\\)%22%20beats%20%22Affordable%20pricing%20for%20every%20team.%22)\n\n  * **Optional context:** Plain Markdown paragraphs or lists (without headings) explaining structure or key details before the link lists. [LLMs.txt Format & Specification — Complete Reference](https://llmstxtgenerate.com/llms-txt-format/#:~:text=*%20%2D%20%5Btext%5D\\(url\\)%20for%20links%20in%20lists.,in%20the%20specification%2C%20but%20practical%20limits%20apply.)\n\n  * **H2 sections:** Logical categories containing bulleted links in `- [Title](URL): Factual description` format, plus an optional `## Optional` section for secondary links. [What Is llms.txt? Format, Real Adoption Data, and How to Write One](https://www.ayautomate.com/blog/llms-txt#:~:text=*%20Group%20links%20under%20H2%20sections.%20Use,a%20smaller%20context%20budget%20can%20ignore%20them.)\n\n### Practical Reality and Adoption\n\n  * **Where it helps most:** Developer documentation, APIs, and AI coding workflows (such as pointing an agent or coding assistant to `/llms.txt` or `/docs/llms.txt` so it locates accurate reference pages faster). [What is llms.txt? What it does and how it works - Mintlify](https://www.mintlify.com/blog/what-is-llms-txt#:~:text=Marketing%20teams%20might%20use%20robots.%20txt%20to,and%20models%20to%20read%2C%20which%20gives%20llms.)\n\n  * **Search and rankings:** It is **not** a confirmed search ranking factor or a requirement for AI search features; major search engines and AI crawlers have not broadly adopted it as an automatic crawl/ranking signal, and Google confirmed in May 2026 that it is not required for AI Overviews or AI Mode.\n\n  * **Best practices:** Keep it curated rather than dumping every URL, write specific factual descriptions instead of marketing fluff, keep `llms.txt` and `robots.txt` aligned, and update it when key pages move or become outdated. [What Is llms.txt? Format, Real Adoption Data, and How to Write One](https://www.ayautomate.com/blog/llms-txt#:~:text=*%20Group%20links%20under%20H2%20sections.%20Use,a%20smaller%20context%20budget%20can%20ignore%20them.)"
+  }
+}

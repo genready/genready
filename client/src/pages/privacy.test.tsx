@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
+import { ANSWER_TEXT_RETENTION_DAYS } from '@shared/aiTracking';
 import Privacy from './privacy';
 
 vi.mock('@/components/header', () => ({ Header: () => null }));
@@ -29,7 +30,8 @@ describe('Privacy policy', () => {
     ['Anthropic', 'ANTHROPIC_API_KEY'],
     ['Google', 'GEMINI_API_KEY'],
     ['Groq', 'GROQ_API_KEY'],
-    ['OpenRouter', 'embeddingService.ts, page text for embeddings'],
+    ['OpenRouter', 'embeddingService.ts, page text for embeddings; aiTracking/llm.ts, prompts'],
+    ['cloro', 'CLORO_API_KEY, aiTracking/vendors/cloro.ts, tracked prompts'],
     ['Site-shot', 'analysisWorker.ts captureScreenshot, scanned URLs'],
     ['Polar', 'POLAR_ACCESS_TOKEN'],
   ])('lists %s in section 5 (%s)', (name) => {
@@ -89,7 +91,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 11, 2026');
+    expect(html).toContain('Last updated: December 16, 2026');
   });
 });
 
@@ -142,5 +144,122 @@ describe('Privacy policy: Google Search Console data', () => {
     const retention = html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights'));
     expect(retention).toContain('Search Console');
     expect(retention).toContain('90 days');
+  });
+});
+
+describe('Privacy policy: AI visibility tracking', () => {
+  const asText = (part: string) =>
+    part
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#x27;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ');
+  const section = asText(
+    html.slice(html.indexOf('id="ai-visibility"'), html.indexOf('3. How we use your data')),
+  );
+  const searchConsole = asText(
+    html.slice(html.indexOf('id="google-search-console"'), html.indexOf('id="ai-visibility"')),
+  );
+  const rowOf = (name: string) =>
+    asText(
+      thirdParties.split('<tr>').find((row) => row.includes(`<strong>${name}</strong>`)) ?? '',
+    );
+
+  it('has an anchored section', () => {
+    expect(html).toContain('id="ai-visibility"');
+    expect(section).toContain('AI visibility tracking');
+  });
+
+  // The fields of buildPayload and buildBatchItem in vendors/cloro.ts.
+  it('names each kind of data that cloro gets', () => {
+    for (const text of [section, rowOf('Cloro Incorporation Ltd.')]) {
+      for (const part of [
+        'prompt',
+        'Google search',
+        'country',
+        'language',
+        'task number',
+        'priority',
+      ]) {
+        expect(text).toContain(part);
+      }
+    }
+  });
+
+  it('does not claim that cloro gets nothing else about the account', () => {
+    expect(section).toContain('We do not send your name or your email address.');
+    expect(asText(html)).not.toMatch(/(anything else|nothing) about you or your account/i);
+    expect(rowOf('Cloro Incorporation Ltd.')).toContain('(cloro.com), Malta');
+  });
+
+  // inputFor in aiTracking/draft.ts: hostname, display name, page addresses and text, queries.
+  it('names the page addresses that go to the AI model', () => {
+    expect(section).toContain('the addresses and the beginning of the text of up to 10 pages');
+    expect(section).toContain('the part after a "?" or "#"');
+    expect(rowOf('OpenRouter')).toContain('page addresses');
+  });
+
+  // ai_source_urls has no owner, so its rows outlive an account.
+  it('says what stays after an account is deleted', () => {
+    expect(section).toContain('one shared list of the web addresses and titles');
+    const retention = asText(html.slice(html.indexOf('7. Data retention')));
+    expect(retention).toContain('web addresses and titles that AI answers cited');
+  });
+
+  it('names all that stays after 90 days', () => {
+    const kept = section.slice(section.indexOf('How long we keep it'));
+    for (const part of ['settings', 'prompts', 'results', 'titles', 'brand names that ChatGPT']) {
+      expect(kept).toContain(part);
+    }
+  });
+
+  it('lists the tracking data at Neon', () => {
+    expect(rowOf('Neon')).toContain('AI visibility data (prompts, answers and results)');
+  });
+
+  it('says that the country from Search Console can be saved, shared and kept', () => {
+    expect(searchConsole).toMatch(/saved prompts and the country go to cloro/);
+    expect(searchConsole).toMatch(/country .* the time .* stay after you disconnect/);
+    expect(searchConsole).not.toContain('We share it with no one');
+  });
+
+  // PROVIDER in aiTracking/llm.ts.
+  it('limits the promise about the model hosts to the prompt suggestions', () => {
+    const row = rowOf('OpenRouter');
+    expect(row).toContain('embeddings');
+    expect(row).toMatch(/For prompt suggestions .* do not keep the data and do not train on it/);
+  });
+
+  it('says that the Search Console queries need the box and are not stored', () => {
+    expect(searchConsole).toContain('Use my Search Console queries to suggest prompts');
+    expect(searchConsole).toContain('top 100 search queries');
+    expect(searchConsole).toContain('We do not store the list');
+    // False since the queries can go to OpenRouter.
+    expect(searchConsole).not.toContain('or share it with other parties');
+  });
+
+  it('says that accepted prompts outlive a disconnect and a delete', () => {
+    expect(searchConsole).toMatch(/prompts, .* you saved .* stay/);
+    // A deleted prompt is only retired: its row and its results stay.
+    expect(section).toMatch(/delete a prompt, we stop asking it/);
+  });
+
+  it('says that another account can see a free snapshot of the same site', () => {
+    expect(section).toContain('another account adds the same site within 30 days');
+  });
+
+  // setupInputs.ts makes the prompts without Search Console. ensureProfile in snapshotProcess.ts
+  // keeps the brand names of an earlier setup, and the answers are counted with them.
+  it('says what a snapshot uses of an earlier setup', () => {
+    expect(section).toContain('The prompts of a snapshot never use Search Console data.');
+    expect(section).toContain('If you saved brand names for the site on an earlier paid plan');
+    expect(section).not.toContain('Snapshots never use Search Console data');
+  });
+
+  it('promises the deletion of the answer texts in Data retention', () => {
+    const retention = asText(
+      html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights')),
+    );
+    expect(retention).toContain(`AI answers for ${ANSWER_TEXT_RETENTION_DAYS} days`);
   });
 });

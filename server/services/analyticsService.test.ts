@@ -52,7 +52,12 @@ vi.mock('../db', () => {
   };
 });
 
-import { getHelpInsights, trackEvent } from './analyticsService';
+import {
+  getHelpInsights,
+  resetEventsSentOnce,
+  trackEvent,
+  trackEventOnce,
+} from './analyticsService';
 
 beforeEach(() => {
   selectCalls.length = 0;
@@ -106,5 +111,29 @@ describe('getHelpInsights', () => {
     expect(selectCalls).toHaveLength(3);
     expect(selectCalls.map((c) => c.limit)).toEqual([200, 1000, 100]);
     for (const call of selectCalls) expect(call.where).toBeDefined();
+  });
+});
+
+describe('trackEventOnce', () => {
+  const event = { userId: 'u1', eventType: 'seen' };
+  beforeEach(() => {
+    resetEventsSentOnce();
+    // Skips the canned results, so the lookup finds no event.
+    for (let i = 0; i < 3; i++) selectCalls.push({ rows: [] });
+  });
+
+  it('looks in the stored events once, then stores one event per user and type', async () => {
+    await Promise.all([trackEventOnce(event), trackEventOnce(event)]);
+    await trackEventOnce(event);
+    expect(selectCalls).toHaveLength(4);
+    expect(insertedValues.map((v) => v.userId)).toEqual(['u1']);
+    await trackEventOnce({ ...event, userId: 'u2' });
+    expect(insertedValues.map((v) => v.userId)).toEqual(['u1', 'u2']);
+  });
+
+  it('stores nothing when an earlier process stored the event', async () => {
+    selectCalls.length = 0; // The first canned result has rows.
+    await trackEventOnce(event);
+    expect(insertedValues).toEqual([]);
   });
 });

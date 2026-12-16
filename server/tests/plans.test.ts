@@ -282,14 +282,17 @@ describe('feature entitlements', () => {
   // something the product cannot do.
   it('no plan grants a feature that is not built yet', () => {
     for (const plan of PLAN_NAMES) {
-      for (const key of [
-        'analytics.aiBots',
-        'tracking.citations',
-        'benchmark.competitive',
-      ] as const) {
+      for (const key of ['analytics.aiBots', 'benchmark.competitive'] as const) {
         expect(hasFeature(plan, key)).toBe(false);
       }
     }
+  });
+
+  it('every paid plan grants AI visibility tracking, free does not', () => {
+    for (const plan of ['pro', 'agency', 'agency50', 'internal'] as const) {
+      expect(hasFeature(plan, 'tracking.citations')).toBe(true);
+    }
+    expect(hasFeature('free', 'tracking.citations')).toBe(false);
   });
 
   it('unknown plan falls back to free (no features)', () => {

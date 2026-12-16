@@ -1,4 +1,5 @@
-import { db } from './db';
+import { z } from 'zod';
+import { db, pool } from './db';
 import { sessions, passwordResetTokens } from '@shared/schemas/auth';
 import { appEvents } from '@shared/schemas/analytics';
 import { ANALYTICS_RETENTION_DAYS } from './services/analyticsPrivacy';
@@ -6,7 +7,11 @@ import { users } from '@shared/schemas/auth';
 import { domains } from '@shared/schemas/domains';
 import { lt, lte, eq, or, sql, and, isNull, inArray } from 'drizzle-orm';
 import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/searchConsole';
+import { ANSWER_TEXT_RETENTION_DAYS } from '@shared/aiTracking';
 import { hasFeature } from '@shared/plans';
+import { dbSizeAlertGb } from './services/aiTracking/config';
+import { errorLabel } from './services/aiTracking/queue';
+import { sendOpsAlert } from './services/opsAlert';
 import { resolveEffectivePlan } from './services/usageService';
 import { storage } from './storage';
 
@@ -14,6 +19,11 @@ const CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // Run every hour
 const SECURITY_LOG_RETENTION_DAYS = 90;
 const SEARCH_CONSOLE_HISTORY_GRACE_DAYS = 90;
 const STALE_REPORT_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const ANSWER_TEXT_BATCH = 5_000;
+/** 100,000 texts a run, so one run always ends. The next hourly run deletes the rest. */
+const MAX_ANSWER_TEXT_BATCHES = 20;
+const BYTES_PER_GB = 1e9;
 
 async function cleanupExpiredSessions(): Promise<number> {
   const now = new Date();
@@ -138,6 +148,91 @@ export async function purgeLostSearchConsoleHistory(now: Date = new Date()): Pro
   return touched.length;
 }
 
+/**
+ * The texts of AI answers older than 90 days: the privacy policy promises this.
+ * The facts and the sources of an answer stay. Deletes in batches, so no single
+ * statement holds its locks for long. Returns how many texts are gone.
+ */
+export async function purgeOldAnswerTexts(now: Date = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - ANSWER_TEXT_RETENTION_DAYS * DAY_MS);
+  let total = 0;
+  for (let batch = 0; batch < MAX_ANSWER_TEXT_BATCHES; batch++) {
+    const { rowCount } = await pool.query(
+      `DELETE FROM ai_answer_texts WHERE run_id IN (
+         SELECT run_id FROM ai_answer_texts WHERE created_at < $1 ORDER BY created_at LIMIT $2)`,
+      [cutoff, ANSWER_TEXT_BATCH],
+    );
+    const deleted = rowCount ?? 0;
+    total += deleted;
+    if (deleted < ANSWER_TEXT_BATCH) break;
+  }
+  return total;
+}
+
+/** Postgres sends a bigint as text. */
+const byteCount = z.string().regex(/^\d+$/).transform(Number);
+const databaseSizeRows = z.tuple([z.object({ bytes: byteCount })]);
+const tableSizeRows = z.array(z.object({ name: z.string(), bytes: byteCount }));
+
+const inGb = (bytes: number) => `${(bytes / BYTES_PER_GB).toFixed(2)} GB`;
+const utcDay = (now: Date) => now.toISOString().slice(0, 10);
+
+/** The UTC day of the last size mail. In memory: a second mail after a restart does no harm. */
+let sizeAlertedOn: string | null = null;
+/** The UTC day on which the daily steps succeeded. In memory: after a restart they run again. */
+let textsPurgedOn: string | null = null;
+let sizeCheckedOn: string | null = null;
+
+/**
+ * Logs the size of the database and of its 5 largest tables. Over
+ * DB_SIZE_ALERT_GB it also mails the operator, at most once per UTC day. Never
+ * throws: without the permission, or with an odd answer, it logs one line, and
+ * the next hourly run tries again.
+ */
+export async function checkDatabaseSize(now: Date = new Date()): Promise<void> {
+  try {
+    const [database, tables] = await Promise.all([
+      pool.query('SELECT pg_database_size(current_database())::text AS bytes'),
+      pool.query(
+        `SELECT relname AS name, pg_total_relation_size(relid)::text AS bytes
+         FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 5`,
+      ),
+    ]);
+    const [{ bytes }] = databaseSizeRows.parse(database.rows);
+    const largest = tableSizeRows
+      .parse(tables.rows)
+      .map((table) => `${table.name} ${inGb(table.bytes)}`)
+      .join(', ');
+    console.warn(`[db-size] database ${inGb(bytes)}; largest tables: ${largest}`);
+    sizeCheckedOn = utcDay(now);
+    const limitGb = dbSizeAlertGb();
+    if (bytes <= limitGb * BYTES_PER_GB || sizeAlertedOn === utcDay(now)) return;
+    sizeAlertedOn = utcDay(now);
+    await sendOpsAlert(
+      'The database is over its size limit',
+      `The database is ${inGb(bytes)}. The limit for this mail is ${limitGb} GB (DB_SIZE_ALERT_GB).\nThe largest tables: ${largest}.`,
+    );
+  } catch (err) {
+    // Never the message: it can hold names and values.
+    console.warn(`[db-size] check failed: ${errorLabel(err)}`);
+  }
+}
+
+/** The steps that succeed once a UTC day. An error in one stops nothing else. */
+async function runDailySteps(now: Date): Promise<void> {
+  const today = utcDay(now);
+  if (textsPurgedOn !== today) {
+    try {
+      const removed = await purgeOldAnswerTexts(now);
+      // At the limit there can be more, and after an error all are left: the next hour goes on.
+      if (removed < ANSWER_TEXT_BATCH * MAX_ANSWER_TEXT_BATCHES) textsPurgedOn = today;
+    } catch (err) {
+      console.warn(`[cleanup] Purge of AI answer texts failed: ${errorLabel(err)}`);
+    }
+  }
+  if (sizeCheckedOn !== today) await checkDatabaseSize(now);
+}
+
 /** One hourly run. Exported for tests. */
 export async function runCleanup(): Promise<void> {
   try {
@@ -165,6 +260,8 @@ export async function runCleanup(): Promise<void> {
     } else {
       console.warn('[cleanup] Search Console history purge skipped: the plan pass failed');
     }
+
+    await runDailySteps(new Date());
 
     // Purge expired rate-limit windows (rows are worthless after reset_at)
     await db

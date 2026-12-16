@@ -1,0 +1,167 @@
+/** Data and input helpers for the AI visibility tests. Imported by the *.test.tsx files only. */
+import { act } from 'react';
+import { AI_ENGINES, type AiEngine } from '@shared/aiTracking';
+import type {
+  AiVisibilityOverview,
+  ProfileView,
+  PromptRow,
+  RunResult,
+  SetupDraft,
+  SnapshotView,
+  WeekView,
+} from '@shared/aiVisibilityTypes';
+import { mondayOf } from '@/lib/ai-visibility';
+import { settle, type Reply, type Routes } from '../search-console/test-utils';
+
+export const DOMAIN = '33333333-3333-4333-8333-333333333333';
+export const BASE = `/api/domains/${DOMAIN}/ai-visibility`;
+export const RUN_ID = '55555555-5555-4555-8555-555555555555';
+export const COUNTRIES = '/api/ai-visibility/countries';
+export const csrf: Routes = { '/api/csrf-token': { body: { csrfToken: 'token' } } };
+
+export function apiFailure(status: number, code: string, message = 'A server message.'): Reply {
+  return { status, body: { error: { code, message }, meta: {} } };
+}
+
+export function week(weekStart: string, over: Partial<WeekView> = {}): WeekView {
+  return {
+    weekStart,
+    answers: 300,
+    mentionedPct: 34.2,
+    citedPct: 21.4,
+    lowPct: 28,
+    highPct: 40,
+    runDays: 3,
+    engines: AI_ENGINES.map((engine) => ({
+      engine,
+      answers: 75,
+      mentionedPct: 34,
+      citedPct: 21,
+      aioPresentPct: engine === 'aioverview' ? 62 : null,
+    })),
+    branded: { answers: 48, mentionedPct: 92 },
+    ...over,
+  };
+}
+
+export const thisWeek = (): string => mondayOf(new Date());
+
+export function overview(over: Partial<AiVisibilityOverview> = {}): AiVisibilityOverview {
+  const latest = week(thisWeek());
+  return {
+    state: 'active',
+    capacity: 'ok',
+    nextCheck: '2026-12-16',
+    latestWeek: latest,
+    series: [latest],
+    markers: [],
+    promptChanges: [],
+    topSources: [
+      { host: 'competitor.com', count: 80 },
+      { host: 'blog.example.com', count: 12 },
+    ],
+    searchConsoleAvailable: false,
+    ...over,
+  };
+}
+
+export const notSetUp = (over: Partial<AiVisibilityOverview> = {}): AiVisibilityOverview =>
+  overview({
+    state: 'not_set_up',
+    nextCheck: null,
+    latestWeek: null,
+    series: [],
+    topSources: [],
+    ...over,
+  });
+
+const id = (n: number) => `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`;
+
+export function promptRow(
+  n: number,
+  results: Partial<Record<AiEngine, RunResult>> = {},
+  over: Partial<PromptRow> = {},
+): PromptRow {
+  const latestOn = (engine: AiEngine) => {
+    const result = results[engine];
+    return result ? { runId: RUN_ID, runDate: '2026-12-14', result } : null;
+  };
+  return {
+    id: id(n),
+    text: `How do I check page ${n}?`,
+    searchQuery: `check page ${n}`,
+    group: 'problem',
+    branded: false,
+    source: 'site_content',
+    latest: {
+      chatgpt: latestOn('chatgpt'),
+      aioverview: latestOn('aioverview'),
+      aimode: latestOn('aimode'),
+      gemini: latestOn('gemini'),
+    },
+    ...over,
+  };
+}
+
+export function profile(prompts: PromptRow[] = [promptRow(1), promptRow(2)]): ProfileView {
+  return { brandNames: ['Example'], country: 'BG', language: 'en', prompts };
+}
+
+export function draft(count: number): SetupDraft {
+  return {
+    brandNames: ['Example', 'example.com'],
+    language: 'en',
+    country: 'BG',
+    prompts: Array.from({ length: count }, (_, i) => ({
+      text: `Suggested question ${i + 1}?`,
+      searchQuery: `suggested ${i + 1}`,
+      group: i % 2 ? 'best' : 'topic',
+      branded: false,
+      source: 'llm' as const,
+    })),
+  };
+}
+
+export function snapshot(over: Partial<SnapshotView> = {}): SnapshotView {
+  return {
+    status: 'done',
+    answers: 20,
+    mentioned: 3,
+    engines: AI_ENGINES.map((engine, i) => ({ engine, answers: 5, mentioned: i === 0 ? 3 : 0 })),
+    prompts: ['What is AI readiness?', 'Best AI readiness tools?'],
+    ...over,
+  };
+}
+
+/** Types into a React input, textarea or select. */
+export async function setValue(el: Element | null | undefined, value: string): Promise<void> {
+  if (!el) throw new Error('field not found');
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!;
+  await act(async () => {
+    setter.call(el, value);
+    el.dispatchEvent(
+      new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }),
+    );
+  });
+  await settle();
+}
+
+/** The field of a visible label. */
+export function field(label: string): HTMLInputElement {
+  const found = [...document.querySelectorAll('label')].find(
+    (l) => l.textContent?.replace(/\s+/g, ' ').trim() === label,
+  );
+  const el = found && document.getElementById(found.htmlFor);
+  if (!el) throw new Error(`no field with the label "${label}"`);
+  return el as HTMLInputElement;
+}
+
+/** The JSON bodies that fetch got for one path, in order. */
+export function sentBodies(
+  mock: { mock: { calls: [RequestInfo | URL, RequestInit?][] } },
+  path: string,
+): unknown[] {
+  return mock.mock.calls
+    .filter(([input, init]) => String(input).endsWith(path) && init?.body)
+    .map(([, init]) => JSON.parse(String(init?.body)));
+}

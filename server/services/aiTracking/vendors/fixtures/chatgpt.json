@@ -1,0 +1,138 @@
+{
+  "task": {
+    "id": "69b547f0-95cc-437d-84a2-dffce6b213c6",
+    "taskType": "CHATGPT",
+    "status": "COMPLETED",
+    "priority": 1,
+    "createdAt": "2026-12-15T19:08:26.681Z",
+    "latencyMs": 48997,
+    "idempotencyKey": "fixture-chatgpt"
+  },
+  "credits": {
+    "creditsToCharge": 5,
+    "creditsCharged": 5
+  },
+  "response": {
+    "model": null,
+    "text": "llms.txt is a text file that websites use to help AI tools understand their content.\n\nThink of it as a guidebook for AI assistants visiting a website.\n\nThe idea was proposed by Jeremy Howard in September 2024. It is typically published at the root of a website:\n\ntext\n\nhttps://example.com/llms.txt\n\n1. What does it do?\n\nWebsites contain lots of information, including navigation menus, scripts, images, and lengthy pages.\n\nAn AI system trying to understand a website may struggle to identify the most useful information.\n\nAn llms.txt file provides:\n\nA short description of the website.\n\nAn overview of its products, services or documentation.\n\nLinks to important pages.\n\nGuidance on where to find authoritative information.\n\nThis helps compatible AI agents find relevant information more efficiently.\n\n2. What does it look like?\n\nHere's a simplified example:\n\nmarkdown\n\n# Example Company\n\n> We provide cloud hosting and web development services.\n\n## About Us\n- [Company Overview](https://example.com/about)\n\n## Products\n- [Cloud Hosting](https://example.com/hosting)\n- [Web Development](https://example.com/development)\n\n## Support\n- [FAQs](https://example.com/faq)\n- [Documentation](https://example.com/docs)\n\nIt's essentially a structured Markdown document.\n\n3. How does it differ from robots.txt and sitemap.xml?\n\nFile\n\nPurpose\n\nrobots.txt\n\nCommunicates crawler access rules\n\nsitemap.xml\n\nLists website URLs for discovery\n\nllms.txt\n\nProvides AI-friendly context and links\n\nThese files serve different purposes and can coexist.\n\n4. Does llms.txt improve AI SEO?\n\nThis is where things get interesting.\n\nThere's growing interest in using llms.txt as part of Generative Engine Optimisation (GEO) and Answer Engine Optimisation (AEO).\n\nPotential benefits include:\n\nHelping AI agents discover important website content.\n\nMaking technical documentation easier to consume.\n\nProviding clearer context about a business.\n\nHelping compatible AI tools locate authoritative pages.\n\nHowever, there's an important caveat: publishing llms.txt does not guarantee that ChatGPT, Claude, Gemini or Perplexity will read it or recommend your website.\n\nIt is a voluntary proposal, not a universally adopted web standard.\n\n5. Should you create one?\n\nI'd consider creating one if you:\n\nRun a business website.\n\nPublish technical documentation.\n\nHave a large content library.\n\nWant AI agents to understand your products and services.\n\nAre investing in AI search visibility.\n\nIt's relatively inexpensive to implement.\n\nMy recommendation: Treat llms.txt as an additional layer of website documentation, not a replacement for traditional SEO, structured data, quality content or good website architecture.\n\nFor further reading, see the official llms.txt specification .",
+    "sources": [
+      {
+        "position": 1,
+        "label": "What is llms.txt? Format, examples and who uses it",
+        "url": "https://plainlyexplains.com/explain/what-is-llms-txt",
+        "footnote": false
+      },
+      {
+        "position": 2,
+        "label": "llms.txt: what it is, whether it works, an annotated example",
+        "url": "https://itria.io/en/llms-txt",
+        "footnote": false
+      },
+      {
+        "position": 3,
+        "label": "The /llms.txt file, v2.1",
+        "url": "https://llmstxt.org/",
+        "footnote": false
+      },
+      {
+        "position": 4,
+        "label": "Company Overview",
+        "url": "https://example.com/about",
+        "footnote": false
+      },
+      {
+        "position": 5,
+        "label": "Cloud Hosting",
+        "url": "https://example.com/hosting",
+        "footnote": false
+      },
+      {
+        "position": 6,
+        "label": "Web Development",
+        "url": "https://example.com/development",
+        "footnote": false
+      },
+      {
+        "position": 7,
+        "label": "FAQs",
+        "url": "https://example.com/faq",
+        "footnote": false
+      },
+      {
+        "position": 8,
+        "label": "Documentation",
+        "url": "https://example.com/docs",
+        "footnote": false
+      }
+    ],
+    "entities": [],
+    "map": [],
+    "followUpForm": null,
+    "citationPills": [
+      {
+        "url": "https://llmstxt.org/",
+        "label": "The /llms.txt file, v2.1",
+        "domain": "llmstxt.org",
+        "type": "groupedWebpage",
+        "citationPillId": 0,
+        "position": 3
+      },
+      {
+        "url": "https://plainlyexplains.com/explain/what-is-llms-txt",
+        "label": "What is llms.txt? Format, examples and who uses it",
+        "domain": "plainlyexplains.com",
+        "type": "groupedWebpage",
+        "citationPillId": 0,
+        "position": 1
+      },
+      {
+        "url": "https://itria.io/en/llms-txt",
+        "label": "llms.txt: what it is, whether it works, an annotated example",
+        "domain": "itria.io",
+        "type": "groupedWebpage",
+        "citationPillId": 0,
+        "position": 2
+      },
+      {
+        "url": "https://example.com/about",
+        "label": "Company Overview",
+        "domain": "example.com",
+        "type": "groupedWebpage",
+        "citationPillId": 1,
+        "position": 4
+      },
+      {
+        "url": "https://example.com/hosting",
+        "label": "Cloud Hosting",
+        "domain": "example.com",
+        "type": "groupedWebpage",
+        "citationPillId": 2,
+        "position": 5
+      },
+      {
+        "url": "https://example.com/development",
+        "label": "Web Development",
+        "domain": "example.com",
+        "type": "groupedWebpage",
+        "citationPillId": 3,
+        "position": 6
+      },
+      {
+        "url": "https://example.com/faq",
+        "label": "FAQs",
+        "domain": "example.com",
+        "type": "groupedWebpage",
+        "citationPillId": 4,
+        "position": 7
+      },
+      {
+        "url": "https://example.com/docs",
+        "label": "Documentation",
+        "domain": "example.com",
+        "type": "groupedWebpage",
+        "citationPillId": 5,
+        "position": 8
+      }
+    ]
+  }
+}

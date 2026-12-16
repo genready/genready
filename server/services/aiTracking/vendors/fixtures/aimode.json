@@ -1,0 +1,251 @@
+{
+  "task": {
+    "id": "6c455ba8-667d-4d6a-8609-99861fb90e56",
+    "taskType": "AIMODE",
+    "status": "COMPLETED",
+    "priority": 1,
+    "createdAt": "2026-12-15T19:08:26.681Z",
+    "latencyMs": 5840,
+    "idempotencyKey": "fixture-aimode"
+  },
+  "credits": {
+    "creditsToCharge": 4,
+    "creditsCharged": 4
+  },
+  "response": {
+    "text": "llms.txt is a proposed Markdown file hosted at the root of a website (/llms.txt) that gives large language models (LLMs) and AI agents a structured, text-only roadmap of a site's most important content. Proposed by Jeremy Howard of Answer.AI in September 2024 on llmstxt.org, it acts as a curated table of contents so AI tools can find key information without parsing messy HTML, JavaScript, or navigation menus.\n\nHow It Differs from Other Site Files\n\nWhile llms.txt sits alongside standard web files in your root directory, it serves a distinct purpose:\n\nFile\n\nPrimary Audience\nCore Purpose\n\nllms.txt\n\nAI agents & LLMs\nCurates a clean Markdown guide to high-value, canonical pages.\n\nrobots.txt\n\nSearch & AI crawlers\nActs as a gatekeeper telling bots which directories they can or cannot access.\n\nsitemap.xml\n\nSearch engines\nLists every crawlable URL on a website to aid indexing.\n\nFile Structure and Companion Files\n\nAccording to the Mintlify llms.txt guide and the core specification, the standard uses predictable Markdown elements:\n\nProject Title (H1). Starts with the name of the website or software project.\n\nSummary Blockquote. Follows the title with a short summary containing essential context for understanding the site.\n\nCategorized Link Lists (H2). Groups links to key resources—such as API references, quickstart guides, or company policies—paired with brief descriptions.\n\nCompanion llms-full.txt File. Many documentation platforms also generate an llms-full.txt file, which compiles an entire documentation set into a single Markdown file so an AI agent can ingest everything in one request.\n\nCurrent Adoption and Practical Value\n\nDeveloper Documentation. Software and API platforms like Anthropic, Vercel, and Cloudflare publish llms.txt files so coding assistants and AI agents can retrieve accurate technical docs with fewer failed page requests.\n\nSearch and AI Visibility. llms.txt is a community convention rather than a formal web standard. Major AI providers—including OpenAI, Anthropic, and Google—have not confirmed that their general web crawlers use llms.txt for search rankings or training.\n\nCommunity Consensus. In discussions on Reddit, commenters express mixed opinions: most note that it does not boost SEO or AI search citations yet, while some point out it remains useful as a low-effort canonical map for developer and documentation agents.\n\nAre you looking to create an llms.txt file for a website? If you share your platform or CMS (such as WordPress, Mintlify, or custom code) and site type, I can provide a tailored template and setup steps.",
+    "sources": [
+      {
+        "position": 1,
+        "label": "What is llms.txt? Why it's important and how to create ...",
+        "url": "https://www.gitbook.com/blog/what-is-llms-txt",
+        "description": "What is llms.txt? Why it's important and how to create it for your docs Steve Ashby Content Lead llms. txt is an emerging conven..."
+      },
+      {
+        "position": 2,
+        "label": "llms-txt: The /llms.txt file, v2.1",
+        "url": "https://llmstxt.org/",
+        "description": "txt files are used most heavily for software documentation, Markdown to structure the information rather than a classic structured..."
+      },
+      {
+        "position": 3,
+        "label": "llms.txt | Lighthouse - Chrome for Developers",
+        "url": "https://developer.chrome.com/docs/lighthouse/agentic-browsing/llms-txt",
+        "description": "The llms. txt file is an emerging convention used to provide a machine-readable summary of a website's content, specifically desig..."
+      },
+      {
+        "position": 4,
+        "label": "What is llms.txt? What it does and how it works - Mintlify",
+        "url": "https://www.mintlify.com/blog/what-is-llms-txt",
+        "description": "txt is a plain Markdown file served at /llms. txt that gives AI tools a structured outline of your docs. (LLMs) can understand and..."
+      },
+      {
+        "position": 5,
+        "label": "What Is LLMs.txt? Plus, Why You Need It On Your Site",
+        "url": "https://aioseo.com/what-is-llms-txt/",
+        "description": "LLMs.txt: proposed standard text file at a website's root directory (typically Markdown) providing a structured, machine-readable ..."
+      },
+      {
+        "position": 6,
+        "label": "What Is llms.txt, and Should You Care About It?",
+        "url": "https://ahrefs.com/blog/what-is-llms-txt/",
+        "description": "What is llms.txt? llms. txt is a proposed standard for helping LLMs access and interpret structured content from websites. You c..."
+      },
+      {
+        "position": 7,
+        "label": "What Is an llms.txt file? (And Why It Matters for AEO)",
+        "url": "https://www.youtube.com/watch?v=r1ZhHme4LjI&vl=en&t=51",
+        "description": "What Is an llms.txt file? (And Why It Matters for AEO) if you want AI tools like chatbt clot or gemini to actually site your conte..."
+      },
+      {
+        "position": 8,
+        "label": "Introduction to llms.txt and AEO",
+        "url": "https://university.webflow.com/videos/optimize-your-site-for-llms-with-llms-txt",
+        "description": "This isn't a formal standard controlled by any single organization — it's a community-driven convention that's gaining adoption."
+      },
+      {
+        "position": 9,
+        "label": "What is llms.txt & should you use it? - Semrush",
+        "url": "https://www.semrush.com/blog/llms-txt/",
+        "description": "Anthropic has published an llms. txt file on its own website. That doesn't mean its AI crawler is actually using these files — but..."
+      },
+      {
+        "position": 10,
+        "label": "What is llms.txt and why does it matter for your content? - Reddit",
+        "url": "https://www.reddit.com/r/SEO/comments/1myjyns/what_is_llmstxt_and_why_does_it_matter_for_your/",
+        "description": "one commenter suggests that while large training crawlers do not honor the file yet, it can still serve as a low-effort canonical ..."
+      }
+    ],
+    "citationPills": [
+      {
+        "label": "llms-txt: The /llms.txt file, v2.1",
+        "citationPillId": 1,
+        "url": "https://llmstxt.org/",
+        "domain": "llmstxt.org",
+        "description": "txt files are used most heavily for software documentation, Markdown to structure the information rather than a classic structured...",
+        "position": 2
+      },
+      {
+        "label": "What is llms.txt? What it does and how it works - Mintlify",
+        "citationPillId": 1,
+        "url": "https://www.mintlify.com/blog/what-is-llms-txt",
+        "domain": "mintlify.com",
+        "description": "txt is a plain Markdown file served at /llms. txt that gives AI tools a structured outline of your docs. (LLMs) can understand and...",
+        "position": 4
+      },
+      {
+        "label": "What Is LLMs.txt? Plus, Why You Need It On Your Site",
+        "citationPillId": 1,
+        "url": "https://aioseo.com/what-is-llms-txt/",
+        "domain": "aioseo.com",
+        "description": "LLMs.txt: proposed standard text file at a website's root directory (typically Markdown) providing a structured, machine-readable ...",
+        "position": 5
+      },
+      {
+        "label": "What Is LLMs.txt? Plus, Why You Need It On Your Site",
+        "citationPillId": 2,
+        "url": "https://aioseo.com/what-is-llms-txt/",
+        "domain": "aioseo.com",
+        "description": "LLMs.txt: proposed standard text file at a website's root directory (typically Markdown) providing a structured, machine-readable ...",
+        "position": 5
+      },
+      {
+        "label": "What is llms.txt? Why it's important and how to create ...",
+        "citationPillId": 3,
+        "url": "https://www.gitbook.com/blog/what-is-llms-txt",
+        "domain": "gitbook.com",
+        "description": "What is llms.txt? Why it's important and how to create it for your docs Steve Ashby Content Lead llms. txt is an emerging conven...",
+        "position": 1
+      },
+      {
+        "label": "llms.txt | Lighthouse - Chrome for Developers",
+        "citationPillId": 3,
+        "url": "https://developer.chrome.com/docs/lighthouse/agentic-browsing/llms-txt",
+        "domain": "developer.chrome.com",
+        "description": "The llms. txt file is an emerging convention used to provide a machine-readable summary of a website's content, specifically desig...",
+        "position": 3
+      },
+      {
+        "label": "What Is llms.txt, and Should You Care About It?",
+        "citationPillId": 3,
+        "url": "https://ahrefs.com/blog/what-is-llms-txt/",
+        "domain": "ahrefs.com",
+        "description": "What is llms.txt? llms. txt is a proposed standard for helping LLMs access and interpret structured content from websites. You c...",
+        "position": 6
+      },
+      {
+        "label": "What Is an llms.txt file? (And Why It Matters for AEO)",
+        "citationPillId": 3,
+        "url": "https://www.youtube.com/watch?v=r1ZhHme4LjI&vl=en&t=51",
+        "domain": "youtube.com",
+        "description": "What Is an llms.txt file? (And Why It Matters for AEO) if you want AI tools like chatbt clot or gemini to actually site your conte...",
+        "position": 7
+      },
+      {
+        "label": "What Is LLMs.txt? Plus, Why You Need It On Your Site",
+        "citationPillId": 3,
+        "url": "https://aioseo.com/what-is-llms-txt/",
+        "domain": "aioseo.com",
+        "description": "LLMs.txt: proposed standard text file at a website's root directory (typically Markdown) providing a structured, machine-readable ...",
+        "position": 5
+      },
+      {
+        "label": "llms-txt: The /llms.txt file, v2.1",
+        "citationPillId": 4,
+        "url": "https://llmstxt.org/",
+        "domain": "llmstxt.org",
+        "description": "txt files are used most heavily for software documentation, Markdown to structure the information rather than a classic structured...",
+        "position": 2
+      },
+      {
+        "label": "llms-txt: The /llms.txt file, v2.1",
+        "citationPillId": 5,
+        "url": "https://llmstxt.org/",
+        "domain": "llmstxt.org",
+        "description": "txt files are used most heavily for software documentation, Markdown to structure the information rather than a classic structured...",
+        "position": 2
+      },
+      {
+        "label": "What Is llms.txt, and Should You Care About It?",
+        "citationPillId": 6,
+        "url": "https://ahrefs.com/blog/what-is-llms-txt/",
+        "domain": "ahrefs.com",
+        "description": "What is llms.txt? llms. txt is a proposed standard for helping LLMs access and interpret structured content from websites. You c...",
+        "position": 6
+      },
+      {
+        "label": "What is llms.txt? What it does and how it works - Mintlify",
+        "citationPillId": 7,
+        "url": "https://www.mintlify.com/blog/what-is-llms-txt",
+        "domain": "mintlify.com",
+        "description": "txt is a plain Markdown file served at /llms. txt that gives AI tools a structured outline of your docs. (LLMs) can understand and...",
+        "position": 4
+      },
+      {
+        "label": "What is llms.txt? Why it's important and how to create ...",
+        "citationPillId": 7,
+        "url": "https://www.gitbook.com/blog/what-is-llms-txt",
+        "domain": "gitbook.com",
+        "description": "What is llms.txt? Why it's important and how to create it for your docs Steve Ashby Content Lead llms. txt is an emerging conven...",
+        "position": 1
+      },
+      {
+        "label": "What Is llms.txt, and Should You Care About It?",
+        "citationPillId": 8,
+        "url": "https://ahrefs.com/blog/what-is-llms-txt/",
+        "domain": "ahrefs.com",
+        "description": "What is llms.txt? llms. txt is a proposed standard for helping LLMs access and interpret structured content from websites. You c...",
+        "position": 6
+      },
+      {
+        "label": "What is llms.txt? What it does and how it works - Mintlify",
+        "citationPillId": 8,
+        "url": "https://www.mintlify.com/blog/what-is-llms-txt",
+        "domain": "mintlify.com",
+        "description": "txt is a plain Markdown file served at /llms. txt that gives AI tools a structured outline of your docs. (LLMs) can understand and...",
+        "position": 4
+      },
+      {
+        "label": "Introduction to llms.txt and AEO",
+        "citationPillId": 9,
+        "url": "https://university.webflow.com/videos/optimize-your-site-for-llms-with-llms-txt",
+        "domain": "university.webflow.com",
+        "description": "This isn't a formal standard controlled by any single organization — it's a community-driven convention that's gaining adoption.",
+        "position": 8
+      },
+      {
+        "label": "What is llms.txt & should you use it? - Semrush",
+        "citationPillId": 9,
+        "url": "https://www.semrush.com/blog/llms-txt/",
+        "domain": "semrush.com",
+        "description": "Anthropic has published an llms. txt file on its own website. That doesn't mean its AI crawler is actually using these files — but...",
+        "position": 9
+      },
+      {
+        "label": "What Is llms.txt, and Should You Care About It?",
+        "citationPillId": 9,
+        "url": "https://ahrefs.com/blog/what-is-llms-txt/",
+        "domain": "ahrefs.com",
+        "description": "What is llms.txt? llms. txt is a proposed standard for helping LLMs access and interpret structured content from websites. You c...",
+        "position": 6
+      },
+      {
+        "label": "What is llms.txt? What it does and how it works - Mintlify",
+        "citationPillId": 9,
+        "url": "https://www.mintlify.com/blog/what-is-llms-txt",
+        "domain": "mintlify.com",
+        "description": "txt is a plain Markdown file served at /llms. txt that gives AI tools a structured outline of your docs. (LLMs) can understand and...",
+        "position": 4
+      },
+      {
+        "label": "What is llms.txt and why does it matter for your content? - Reddit",
+        "citationPillId": 10,
+        "url": "https://www.reddit.com/r/SEO/comments/1myjyns/what_is_llmstxt_and_why_does_it_matter_for_your/",
+        "domain": "reddit.com",
+        "description": "one commenter suggests that while large training crawlers do not honor the file yet, it can still serve as a low-effort canonical ...",
+        "position": 10
+      }
+    ],
+    "markdown": "`llms.txt` ****is a proposed Markdown file hosted at the root of a website (**`/llms.txt`**) that gives large language models (LLMs) and AI agents a structured, text-only roadmap of a site's most important content****. Proposed by Jeremy Howard of Answer.AI in September 2024 on [llmstxt.org](https://llmstxt.org/), it acts as a curated table of contents so AI tools can find key information without parsing messy HTML, JavaScript, or navigation menus.\n\n[llms-txt: The /llms.txt file, v2.1](https://llmstxt.org/)[What is llms.txt? What it does and how it works - Mintlify](https://www.mintlify.com/blog/what-is-llms-txt)[What Is LLMs.txt? Plus, Why You Need It On Your Site](https://aioseo.com/what-is-llms-txt/)\n\nHow It Differs from Other Site Files\n\nWhile `llms.txt` sits alongside standard web files in your root directory, it serves a distinct purpose:\n\n[What Is LLMs.txt? Plus, Why You Need It On Your Site](https://aioseo.com/what-is-llms-txt/)\n\n| File [What is llms.txt? Why it's important and how to create](https://www.gitbook.com/blog/what-is-llms-txt)[llms.txt | Lighthouse - Chrome for Developers](https://developer.chrome.com/docs/lighthouse/agentic-browsing/llms-txt)[What Is llms.txt, and Should You Care About It?](https://ahrefs.com/blog/what-is-llms-txt/)[What Is an llms.txt file? (And Why It Matters for AEO)](https://www.youtube.com/watch?v=r1ZhHme4LjI&vl=en&t=51)[What Is LLMs.txt? Plus, Why You Need It On Your Site](https://aioseo.com/what-is-llms-txt/)        | Primary Audience      | Core Purpose                                                                   |\n|-----------------------|-----------------------|--------------------------------------------------------------------------------|\n| ****`llms.txt`****    |  AI agents & LLMs     | Curates a clean Markdown guide to high-value, canonical pages.                 |\n| ****`robots.txt`****  |  Search & AI crawlers | Acts as a gatekeeper telling bots which directories they can or cannot access. |\n| ****`sitemap.xml`**** |  Search engines       | Lists every crawlable URL on a website to aid indexing.                        |\n\nFile Structure and Companion Files\n\nAccording to the [Mintlify llms.txt guide](https://www.mintlify.com/blog/what-is-llms-txt) and the core specification, the standard uses predictable Markdown elements:\n\n  * **Project Title (`H1`).** Starts with the name of the website or software project.\n\n[llms-txt: The /llms.txt file, v2.1](https://llmstxt.org/)\n\n  * **Summary Blockquote.** Follows the title with a short summary containing essential context for understanding the site.\n\n[llms-txt: The /llms.txt file, v2.1](https://llmstxt.org/)\n\n  * **Categorized Link Lists (`H2`).** Groups links to key resources—such as API references, quickstart guides, or company policies—paired with brief descriptions.\n\n[What Is llms.txt, and Should You Care About It?](https://ahrefs.com/blog/what-is-llms-txt/)\n\n  * **Companion`llms-full.txt` File.** Many documentation platforms also generate an `llms-full.txt` file, which compiles an entire documentation set into a single Markdown file so an AI agent can ingest everything in one request.\n\n[What is llms.txt? What it does and how it works - Mintlify](https://www.mintlify.com/blog/what-is-llms-txt)[What is llms.txt? Why it's important and how to create](https://www.gitbook.com/blog/what-is-llms-txt)\n\nCurrent Adoption and Practical Value\n\n  * **Developer Documentation.** Software and API platforms like Anthropic, Vercel, and Cloudflare publish `llms.txt` files so coding assistants and AI agents can retrieve accurate technical docs with fewer failed page requests.\n\n[What Is llms.txt, and Should You Care About It?](https://ahrefs.com/blog/what-is-llms-txt/)[What is llms.txt? What it does and how it works - Mintlify](https://www.mintlify.com/blog/what-is-llms-txt)\n\n  * **Search and AI Visibility.** `llms.txt` is a community convention rather than a formal web standard. Major AI providers—including OpenAI, Anthropic, and Google—have not confirmed that their general web crawlers use `llms.txt` for search rankings or training.\n\n[Introduction to llms.txt and AEO](https://university.webflow.com/videos/optimize-your-site-for-llms-with-llms-txt)[What is llms.txt & should you use it? - Semrush](https://www.semrush.com/blog/llms-txt/)[What Is llms.txt, and Should You Care About It?](https://ahrefs.com/blog/what-is-llms-txt/)[What is llms.txt? What it does and how it works - Mintlify](https://www.mintlify.com/blog/what-is-llms-txt)\n\n  * **Community Consensus.** In discussions on [Reddit](https://www.reddit.com/r/SEO/comments/1myjyns/what_is_llmstxt_and_why_does_it_matter_for_your/), commenters express mixed opinions: most note that it does not boost SEO or AI search citations yet, while some point out it remains useful as a low-effort canonical map for developer and documentation agents.\n\n[What is llms.txt and why does it matter for your content? - Reddit](https://www.reddit.com/r/SEO/comments/1myjyns/what_is_llmstxt_and_why_does_it_matter_for_your/)\n\nAre you looking to **create an`llms.txt` file** for a website? If you share your **platform or CMS** (such as WordPress, Mintlify, or custom code) and **site type**, I can provide a tailored template and setup steps."
+  }
+}

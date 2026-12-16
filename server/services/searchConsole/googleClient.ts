@@ -229,7 +229,7 @@ export interface AnalyticsQuery {
   startDate: string;
   endDate: string;
   scope: 'overall' | 'generativeAi';
-  dimensions?: ('date' | 'page')[];
+  dimensions?: ('date' | 'page' | 'query' | 'country')[];
   pageRegex?: string;
   pageEquals?: string;
   rowLimit?: number;
