@@ -111,6 +111,27 @@ describe.skipIf(!DB_TESTS)('ai tracking views on a real database', { timeout: 60
     expect((await overview(site)).promptChanges).toEqual(['2001-03-05', '2001-03-06']);
   });
 
+  it('a prompt that is added later is a change, the first prompts and snapshot prompts are not', async () => {
+    const site = await newSite();
+    const create = async (at: string, kind = 'track', promptId?: string) =>
+      t.pool.query('UPDATE ai_tracking_prompts SET created_at = $2 WHERE id = $1', [
+        promptId ?? (await t.prompt(site.domainId, kind)),
+        at,
+      ]);
+    const first = await t.prompt(site.domainId);
+    await create('2001-03-05T08:00:00Z', 'track', first);
+    await done(site, { promptId: first });
+    await create('2001-03-05T23:30:00Z');
+    await create('2001-03-01T08:00:00Z', 'snapshot');
+    await create('2001-03-07T08:00:00Z', 'snapshot');
+    await totals.recomputeWeek(site.domainId, MONDAY);
+    expect((await overview(site)).promptChanges).toEqual([]);
+
+    await create('2001-03-06T00:10:00Z');
+    await create('2001-03-06T09:00:00Z');
+    expect((await overview(site)).promptChanges).toEqual(['2001-03-06']);
+  });
+
   it('the top sources count each answer of the week once per host', async () => {
     const site = await newSite();
     const other = await newSite();

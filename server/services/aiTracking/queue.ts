@@ -198,10 +198,15 @@ const SKIP_SQL = `
   SET status = 'skipped', completed_at = $1, lease_until = NULL, credits_reserved = 0
   FROM dead WHERE r.id = dead.id`;
 
+/**
+ * A snapshot never uses the country of the profile: the profile of an earlier
+ * paid plan can hold a country from Search Console.
+ */
 const SELECT_SQL = `
   SELECT r.id, r.domain_id, r.engine, r.kind, r.attempts, r.status,
          q.text AS prompt_text, q.search_query,
-         COALESCE(p.country, '${DEFAULT_COUNTRY}') AS country, p.language
+         CASE WHEN r.kind = 'snapshot' THEN '${DEFAULT_COUNTRY}'
+              ELSE COALESCE(p.country, '${DEFAULT_COUNTRY}') END AS country, p.language
   FROM ai_tracking_runs r
   JOIN ai_tracking_prompts q ON q.id = r.prompt_id
   JOIN ai_tracking_profiles p ON p.domain_id = r.domain_id

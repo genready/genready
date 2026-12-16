@@ -172,11 +172,55 @@ describe('Privacy policy: AI visibility tracking', () => {
 
   // The fields of buildPayload and buildBatchItem in vendors/cloro.ts.
   it('names each kind of data that cloro gets', () => {
-    for (const text of [section, rowOf('cloro')]) {
-      for (const part of ['prompt', 'Google search', 'country', 'language', 'task number']) {
+    for (const text of [section, rowOf('Cloro Incorporation Ltd.')]) {
+      for (const part of [
+        'prompt',
+        'Google search',
+        'country',
+        'language',
+        'task number',
+        'priority',
+      ]) {
         expect(text).toContain(part);
       }
     }
+  });
+
+  it('does not claim that cloro gets nothing else about the account', () => {
+    expect(section).toContain('We do not send your name or your email address.');
+    expect(asText(html)).not.toMatch(/(anything else|nothing) about you or your account/i);
+    expect(rowOf('Cloro Incorporation Ltd.')).toContain('(cloro.com), Malta');
+  });
+
+  // inputFor in aiTracking/draft.ts: hostname, display name, page addresses and text, queries.
+  it('names the page addresses that go to the AI model', () => {
+    expect(section).toContain('the addresses and the beginning of the text of up to 10 pages');
+    expect(section).toContain('the part after a "?" or "#"');
+    expect(rowOf('OpenRouter')).toContain('page addresses');
+  });
+
+  // ai_source_urls has no owner, so its rows outlive an account.
+  it('says what stays after an account is deleted', () => {
+    expect(section).toContain('one shared list of the web addresses and titles');
+    const retention = asText(html.slice(html.indexOf('7. Data retention')));
+    expect(retention).toContain('web addresses and titles that AI answers cited');
+  });
+
+  it('names all that stays after 90 days', () => {
+    const kept = section.slice(section.indexOf('How long we keep it'));
+    for (const part of ['settings', 'prompts', 'results', 'titles', 'brand names that ChatGPT']) {
+      expect(kept).toContain(part);
+    }
+  });
+
+  it('lists the tracking data at Neon', () => {
+    expect(rowOf('Neon')).toContain('AI visibility data (prompts, answers and results)');
+  });
+
+  it('says that the country from Search Console can be saved, shared and kept', () => {
+    expect(searchConsole).toMatch(/saved prompts and the country go to cloro/);
+    expect(searchConsole).toMatch(/country .* the time .* stay after you disconnect/);
+    expect(searchConsole).not.toContain('We share it with no one');
   });
 
   // PROVIDER in aiTracking/llm.ts.
@@ -195,7 +239,7 @@ describe('Privacy policy: AI visibility tracking', () => {
   });
 
   it('says that accepted prompts outlive a disconnect and a delete', () => {
-    expect(searchConsole).toMatch(/prompts you saved .* stay/);
+    expect(searchConsole).toMatch(/prompts, .* you saved .* stay/);
     // A deleted prompt is only retired: its row and its results stay.
     expect(section).toMatch(/delete a prompt, we stop asking it/);
   });

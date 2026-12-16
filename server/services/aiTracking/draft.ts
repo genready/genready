@@ -146,12 +146,22 @@ Rules for each prompt:
 - "fromSearchConsole": true only when an entry of "searchQueries" in the data gave you the idea, else false. When "searchQueries" is not empty, base about half of the prompts on it, and leave out queries that name a private person.`;
 }
 
+/** A query string and a fragment can hold private values, and the LLM does not need them. */
+function pageAddress(url: string): string {
+  try {
+    const { origin, pathname } = new URL(url);
+    return origin + pathname;
+  } catch {
+    return '';
+  }
+}
+
 /** "<" is escaped, so no text of the site can close the tag. */
 function inputFor(inputs: SetupInputs): string {
   const json = JSON.stringify({
     hostname: inputs.hostname,
     displayName: inputs.displayName,
-    pages: inputs.pages,
+    pages: inputs.pages.map((page) => ({ ...page, url: pageAddress(page.url) })),
     searchQueries: inputs.queries,
   });
   return `<site_data>${json.replace(/</g, '\\u003c')}</site_data>`;

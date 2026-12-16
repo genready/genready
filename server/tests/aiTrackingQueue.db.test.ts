@@ -91,11 +91,21 @@ describe.skipIf(!DB_TESTS)('ai tracking queue on a real database', { timeout: 60
       idempotencyKey: `${first.runId}:0`,
       promptText: 'the prompt',
       searchQuery: 'the query',
-      country: 'BG',
+      country: 'US',
       language: 'bg',
     });
     // Nothing is left to claim while the leases run.
     expect((await claim(own)).runs).toEqual([]);
+  });
+
+  it('a track run uses the country of the profile, a snapshot always the default one', async () => {
+    const site = await t.site('country', { profileStatus: 'active' });
+    const track = await t.run(site.domainId, { runDate: TODAY });
+    const snapshot = await t.run(site.domainId, { kind: 'snapshot' });
+    const { runs } = await claim([track, snapshot]);
+    const countryOf = (id: string) => runs.find((r) => r.runId === id)?.country;
+    expect(countryOf(track)).toBe('BG');
+    expect(countryOf(snapshot)).toBe('US');
   });
 
   it('2 claims at the same time cannot pass the cap together', async () => {

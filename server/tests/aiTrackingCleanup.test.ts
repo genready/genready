@@ -154,7 +154,7 @@ describe('checkDatabaseSize', () => {
     );
     await expect(cleanup.checkDatabaseSize(NOW)).resolves.toBeUndefined();
     expect(warned()).toHaveLength(1);
-    expect(warned()[0]).toMatch(/^\[db-size\] check failed: /);
+    expect(warned()[0]).toBe('[db-size] check failed: 42501');
     expect(warned()[0]).not.toContain('SECRET');
   });
 });
@@ -176,11 +176,13 @@ describe('the daily part of runCleanup', () => {
   it('cleanup continues when the text purge throws', async () => {
     deleteReplies = [
       () => {
-        throw new Error('relation "ai_answer_texts" does not exist');
+        throw Object.assign(new Error('a SECRET in the message'), { code: '42P01' });
       },
     ];
     await cleanup.runCleanup();
-    expect(warned().filter((line: string) => line.includes('answer texts'))).toHaveLength(1);
+    expect(warned().filter((line: string) => line.includes('answer texts'))).toEqual([
+      '[cleanup] Purge of AI answer texts failed: 42P01',
+    ]);
     expect(sizeLines()).toHaveLength(1);
     // The rate-limit purge is the last step of the cleanup.
     expect(h.execute).toHaveBeenCalledTimes(1);
@@ -210,5 +212,20 @@ describe('the daily part of runCleanup', () => {
     await cleanup.runCleanup();
     expect(sizeLines()).toEqual([expect.stringContaining('check failed')]);
     expect(h.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries a failed size check again in the next hour, and mails once', async () => {
+    databaseBytes = undefined;
+    await cleanup.runCleanup();
+    expect(h.sendOpsAlert).not.toHaveBeenCalled();
+
+    databaseBytes = String(11 * GB);
+    for (const hours of [1, 2, 3]) {
+      vi.setSystemTime(later(hours));
+      await cleanup.runCleanup();
+    }
+    // One failed check, one good check, and no more on this day.
+    expect(sizeReads()).toHaveLength(2);
+    expect(h.sendOpsAlert).toHaveBeenCalledTimes(1);
   });
 });

@@ -184,6 +184,27 @@ describe('draftSetup', () => {
     });
   });
 
+  it('sends the page addresses without the query string, the fragment and a password', async () => {
+    complete.mockResolvedValue(good);
+    const urls = [
+      'https://genready.ai/pricing?token=private1&utm_source=x#private2',
+      'https://name:private3@genready.ai/a/b',
+      'not a url?private4#private5',
+    ];
+    const site = inputs({ pages: urls.map((url) => ({ url, excerpt: 'text' })) });
+    await draftSetup(site, llm, 25);
+    const input = complete.mock.calls[0][1] as string;
+    expect(input).not.toContain('private');
+    const json = input.slice('<site_data>'.length, -'</site_data>'.length);
+    expect(JSON.parse(json).pages).toEqual([
+      { url: 'https://genready.ai/pricing', excerpt: 'text' },
+      { url: 'https://genready.ai/a/b', excerpt: 'text' },
+      { url: '', excerpt: 'text' },
+    ]);
+    // The inputs of the caller stay as they are.
+    expect(site.pages[0].url).toBe(urls[0]);
+  });
+
   it.each([
     ['invalid JSON', async () => 'Here is the JSON'],
     ['another shape', async () => '{"prompts":[]}'],

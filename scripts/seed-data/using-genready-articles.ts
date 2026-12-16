@@ -293,7 +293,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>You can track up to ${MAX_TRACK_PROMPTS} prompts for each site.</p>
 
 <h3>The Search Console box</h3>
-<p>If a connected Google account has a property for the domain, you see the box <strong>Use my Search Console queries to suggest prompts</strong>. It is not ticked. If you tick it, GenReady sends your top 100 search queries of the last 28 days to an AI model, so the prompts are closer to what people search for. GenReady does not store the list. Without the box, GenReady uses only the text of your pages.</p>
+<p>If a connected Google account has a property for the domain, you see the box <strong>Use my Search Console queries to suggest prompts</strong>. It is not ticked. If you tick it, GenReady sends your top 100 search queries of the last 28 days to an AI model, so the prompts are closer to what people search for. GenReady does not store the list. Without the box, GenReady uses only your site: its address and name, and the addresses and text of up to 10 pages.</p>
 <p>The prompts you save stay when you disconnect Google. The <a href="/privacy#ai-visibility">privacy policy</a> says what we send and to whom.</p>
 
 <h2>When GenReady checks</h2>
@@ -308,7 +308,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li><strong>240 answers</strong> is how many answers the number comes from.</li>
 </ul>
 <p>AI engines give a different answer each time, even to the same prompt. A small change can be chance. If you go from 34% to 37% and both weeks have a range of about 28-40%, treat it as no change. Look at the chart over several weeks. A number that keeps moving in one direction, and leaves the old range, tells you more than one good week.</p>
-<p>The chart also marks the days when a fix was verified and when your prompts changed.</p>
+<p>The chart also marks the days when a fix was verified and when you added, changed or deleted prompts.</p>
 
 <h3>Searches without an AI Overview</h3>
 <p>Google does not show an AI Overview for each search. A search without one does not count as an answer, so it does not lower your number. The Google AI Overview row shows how often there was one, for example "Shown in 62% of searches". Empty and failed answers do not count either.</p>
@@ -344,7 +344,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <tr><td>Verify this domain to track it</td><td>GenReady tracks only domains that you verified.</td><td>Verify the domain.</td></tr>
 <tr><td>Tracking starts when capacity is available</td><td>Your prompts are saved. GenReady cannot start new sites at the moment.</td><td>Nothing. The tracking starts by itself.</td></tr>
 <tr><td>Next check delayed</td><td>GenReady has paused the checks of all sites for now.</td><td>Nothing. Your numbers stay, and the checks start again by themselves.</td></tr>
-<tr><td>Answer text kept for ${ANSWER_TEXT_RETENTION_DAYS} days</td><td>The text of this answer is deleted.</td><td>Open a newer answer.</td></tr>
+<tr><td>Answer text kept for ${ANSWER_TEXT_RETENTION_DAYS} days</td><td>The text of this answer is deleted.</td><td>Nothing. The next check brings a new answer with its text.</td></tr>
 </tbody>
 </table>`,
   },

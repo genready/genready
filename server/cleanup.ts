@@ -10,6 +10,7 @@ import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/se
 import { ANSWER_TEXT_RETENTION_DAYS } from '@shared/aiTracking';
 import { hasFeature } from '@shared/plans';
 import { dbSizeAlertGb } from './services/aiTracking/config';
+import { errorLabel } from './services/aiTracking/queue';
 import { sendOpsAlert } from './services/opsAlert';
 import { resolveEffectivePlan } from './services/usageService';
 import { storage } from './storage';
@@ -178,11 +179,15 @@ const utcDay = (now: Date) => now.toISOString().slice(0, 10);
 
 /** The UTC day of the last size mail. In memory: a second mail after a restart does no harm. */
 let sizeAlertedOn: string | null = null;
+/** The UTC day on which the daily steps succeeded. In memory: after a restart they run again. */
+let textsPurgedOn: string | null = null;
+let sizeCheckedOn: string | null = null;
 
 /**
  * Logs the size of the database and of its 5 largest tables. Over
  * DB_SIZE_ALERT_GB it also mails the operator, at most once per UTC day. Never
- * throws: without the permission, or with an odd answer, it logs one line.
+ * throws: without the permission, or with an odd answer, it logs one line, and
+ * the next hourly run tries again.
  */
 export async function checkDatabaseSize(now: Date = new Date()): Promise<void> {
   try {
@@ -199,6 +204,7 @@ export async function checkDatabaseSize(now: Date = new Date()): Promise<void> {
       .map((table) => `${table.name} ${inGb(table.bytes)}`)
       .join(', ');
     console.warn(`[db-size] database ${inGb(bytes)}; largest tables: ${largest}`);
+    sizeCheckedOn = utcDay(now);
     const limitGb = dbSizeAlertGb();
     if (bytes <= limitGb * BYTES_PER_GB || sizeAlertedOn === utcDay(now)) return;
     sizeAlertedOn = utcDay(now);
@@ -207,16 +213,12 @@ export async function checkDatabaseSize(now: Date = new Date()): Promise<void> {
       `The database is ${inGb(bytes)}. The limit for this mail is ${limitGb} GB (DB_SIZE_ALERT_GB).\nThe largest tables: ${largest}.`,
     );
   } catch (err) {
-    // The class only: a database message can hold names and values.
-    console.warn(`[db-size] check failed: ${(err as Error)?.name}`);
+    // Never the message: it can hold names and values.
+    console.warn(`[db-size] check failed: ${errorLabel(err)}`);
   }
 }
 
-/** The UTC day on which the daily steps ran. In memory: after a restart they run again. */
-let textsPurgedOn: string | null = null;
-let sizeCheckedOn: string | null = null;
-
-/** The steps that run once a UTC day. An error in one stops nothing else. */
+/** The steps that succeed once a UTC day. An error in one stops nothing else. */
 async function runDailySteps(now: Date): Promise<void> {
   const today = utcDay(now);
   if (textsPurgedOn !== today) {
@@ -225,13 +227,10 @@ async function runDailySteps(now: Date): Promise<void> {
       // At the limit there can be more, and after an error all are left: the next hour goes on.
       if (removed < ANSWER_TEXT_BATCH * MAX_ANSWER_TEXT_BATCHES) textsPurgedOn = today;
     } catch (err) {
-      console.warn('[cleanup] Purge of AI answer texts failed:', (err as Error)?.name);
+      console.warn(`[cleanup] Purge of AI answer texts failed: ${errorLabel(err)}`);
     }
   }
-  if (sizeCheckedOn !== today) {
-    sizeCheckedOn = today;
-    await checkDatabaseSize(now);
-  }
+  if (sizeCheckedOn !== today) await checkDatabaseSize(now);
 }
 
 /** One hourly run. Exported for tests. */

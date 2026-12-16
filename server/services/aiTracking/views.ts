@@ -155,13 +155,22 @@ async function readWeeks(domainId: string, from: string): Promise<WeekView[]> {
   return [...byWeek].map(([weekStart, own]) => toWeekView(weekStart, own));
 }
 
-/** The days (UTC) on which a track prompt was retired. An edit retires the old prompt. */
+/**
+ * The days (UTC) on which a track prompt was retired or added. An edit does
+ * both. The prompts of the first day are the start, not a change.
+ */
 async function readPromptChanges(domainId: string, from: string): Promise<string[]> {
   const { rows } = await pool.query<{ day: string }>(
-    `SELECT DISTINCT (retired_at AT TIME ZONE 'UTC')::date::text AS day
-     FROM ai_tracking_prompts
-     WHERE domain_id = $1 AND kind = 'track' AND (retired_at AT TIME ZONE 'UTC')::date >= $2::date
-     ORDER BY day`,
+    `WITH own AS (
+       SELECT (created_at AT TIME ZONE 'UTC')::date AS created,
+              (retired_at AT TIME ZONE 'UTC')::date AS retired
+       FROM ai_tracking_prompts WHERE domain_id = $1 AND kind = 'track')
+     SELECT c.changed::text AS day
+     FROM (SELECT retired AS changed FROM own
+           UNION
+           SELECT created FROM own WHERE created > (SELECT MIN(created) FROM own)) c
+     WHERE c.changed >= $2::date
+     ORDER BY c.changed`,
     [domainId, from],
   );
   return rows.map((r) => r.day);

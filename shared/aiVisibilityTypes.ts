@@ -124,7 +124,7 @@ export interface AiVisibilityOverview {
   /** Ascending. A week without data has no entry. */
   series: WeekView[];
   markers: FixMarker[];
-  /** The days (UTC) on which a prompt was removed or replaced, ascending. */
+  /** The days (UTC) on which a prompt was added, changed or removed, ascending. */
   promptChanges: string[];
   /** Of `latestWeek`: the hosts that the most answers cite. `count` is the number of answers. */
   topSources: { host: string; count: number }[];

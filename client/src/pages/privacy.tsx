@@ -293,10 +293,11 @@ export default function Privacy() {
               tracking (section <a href="#ai-visibility">2.10</a>), you can tick &quot;Use my Search
               Console queries to suggest prompts&quot;. The box starts unticked, and without it we
               do not read your queries. If you tick it, we read your top 100 search queries and send
-              them through OpenRouter to an AI model, which suggests prompts to track. We do not
-              store the list. We store the time you allowed it, and the prompts and the country if
-              you save them. A saved prompt can be based on one of your queries, and it goes to the
-              AI services that we ask.
+              them through OpenRouter to an AI model, which suggests prompts to track. We suggest
+              the country that sends you the most clicks as the country to ask from. We do not store
+              the list of queries. We store the time you allowed it, and what you save from the
+              suggestions: the prompts, the brand names and the country. A saved prompt can be based
+              on one of your queries.
             </p>
             <p>
               <strong>How long we keep it.</strong> We keep the connection and the stored daily
@@ -308,14 +309,17 @@ export default function Privacy() {
               Domains page. We then delete the connection, the properties and the stored daily
               numbers. We also revoke the token at Google, unless another active connection of yours
               uses the same Google permission. You can also remove GenReady in your Google account
-              settings, or email us (see section 8). The prompts you saved for AI visibility
-              tracking stay after you disconnect, because they are your tracking settings.
+              settings, or email us (see section 8). The prompts, the brand names and the country
+              you saved for AI visibility tracking, and the time you allowed us to use your queries,
+              stay after you disconnect. They are your tracking settings.
             </p>
             <p>
               We show this data only to you in GenReady. We do not sell it or use it for
-              advertising. We share it with no one, except the search queries and the prompts
-              described above, and only if you tick the box. GenReady&apos;s use and transfer to any
-              other app of information received from Google APIs will adhere to the{' '}
+              advertising. We share only two things, and only if you tick the box. The search
+              queries go to OpenRouter, and the saved prompts and the country go to cloro, which
+              asks the AI services (section <a href="#ai-visibility">2.10</a>). GenReady&apos;s use
+              and transfer to any other app of information received from Google APIs will adhere to
+              the{' '}
               <a
                 href="https://developers.google.com/terms/api-services-user-data-policy"
                 target="_blank"
@@ -334,19 +338,21 @@ export default function Privacy() {
               prompts.
             </p>
             <p>
-              <strong>Prompt suggestions.</strong> To suggest prompts, we send the beginning of the
-              text of up to 10 pages that you scanned, the address of your site and its display name
-              through OpenRouter to an AI model. Your Search Console queries go with it only if you
-              tick the box (section <a href="#google-search-console">2.9</a>). We tell OpenRouter to
-              use only model hosts that do not keep the data and do not train on it.
+              <strong>Prompt suggestions.</strong> To suggest prompts, we send the address and
+              display name of your site, and the addresses and the beginning of the text of up to 10
+              pages that you scanned. They go through OpenRouter to an AI model. We first remove the
+              part after a &quot;?&quot; or &quot;#&quot; from each page address. Your Search
+              Console queries go with it only if you tick the box (section{' '}
+              <a href="#google-search-console">2.9</a>). We tell OpenRouter to use only model hosts
+              that do not keep the data and do not train on it.
             </p>
             <p>
               <strong>Asking the prompts.</strong> We send each prompt to a company called cloro. It
               puts the prompt to ChatGPT, Google and Gemini and returns the answers. cloro gets the
-              prompt, a short Google search version of it, the country, the language and a random
-              task number that matches the answer to our request. We do not send your name, your
-              email address or anything else about you or your account. The prompts themselves can
-              contain your brand name, so please do not write personal information in them.
+              prompt, a short Google search version of it, the country, the language, a random task
+              number and the priority of the task. We do not send your name or your email address. A
+              prompt can contain your brand name. Please do not write personal information in your
+              prompts.
             </p>
             <p>
               <strong>What we store.</strong> Your prompts, brand names, country and language. For
@@ -356,19 +362,26 @@ export default function Privacy() {
             <p>
               <strong>The free snapshot.</strong> On a free account, we ask 5 prompts one time. This
               starts by itself when you open the dashboard of a site in your account after you scan
-              one of its pages. The prompts come from the page text of your own scan and the address
-              of the site, sent through OpenRouter in the same way. Snapshots never use Search
-              Console data. If another account adds the same site within 30 days, we can show it
-              your result instead of asking again. That account then sees the 5 prompts and how many
-              answers name the brand. It does not see who you are, your scan or the text of the
-              answers. In the same way, the result you see can come from another account.
+              one of its pages. The prompts come from your own scan: we send the address of the site
+              and the addresses and text of the scanned pages through OpenRouter in the same way.
+              The country is always the United States. Snapshots never use Search Console data. If
+              another account adds the same site within 30 days, we can show it your result instead
+              of asking again. That account then sees the 5 prompts and how many answers name the
+              brand. It does not see who you are, your scan or the text of the answers. In the same
+              way, the result you see can come from another account.
             </p>
             <p>
               <strong>How long we keep it.</strong> We delete the text of the answers after 90 days.
-              Your settings, your prompts and the results (named or not, cited or not, and the cited
-              web addresses) stay for as long as you have an account. If you delete a prompt, we
-              stop asking it, but we keep it with its past results. If you remove the site, we stop
-              asking all its prompts. To have this data deleted sooner, email us (see section 8).
+              The rest stays for as long as you have an account: your settings, your prompts, the
+              results (named or not, cited or not), the cited web addresses with their titles, and
+              the brand names that ChatGPT gave. If you delete a prompt, we stop asking it, but we
+              keep it with its past results. If you remove the site, we stop asking all its prompts.
+              To have this data deleted sooner, email us (see section 8).
+            </p>
+            <p>
+              When you delete your account, we delete all of this except one shared list of the web
+              addresses and titles that AI answers cited. The list does not show which account or
+              which prompt an address came from. It can include pages of your site.
             </p>
 
             <h2>3. How we use your data</h2>
@@ -450,7 +463,9 @@ export default function Privacy() {
                     <strong>Neon</strong>
                   </td>
                   <td>Managed PostgreSQL database</td>
-                  <td>Account data, scan results</td>
+                  <td>
+                    Account data, scan results, AI visibility data (prompts, answers and results)
+                  </td>
                 </tr>
                 <tr>
                   <td>
@@ -508,19 +523,19 @@ export default function Privacy() {
                   </td>
                   <td>
                     Extracted page text from the pages you scan. For prompt suggestions also the
-                    address and display name of your site and, if you tick the box, your top Search
-                    Console queries. OpenRouter may pass that request only to model hosts that do
-                    not keep the data and do not train on it.
+                    page addresses, the address and display name of your site and, if you tick the
+                    box, your top Search Console queries. OpenRouter may pass that request only to
+                    model hosts that do not keep the data and do not train on it.
                   </td>
                 </tr>
                 <tr>
                   <td>
-                    <strong>cloro</strong> (cloro.com)
+                    <strong>Cloro Incorporation Ltd.</strong> (cloro.com), Malta
                   </td>
                   <td>Answers from ChatGPT, Google and Gemini for AI visibility tracking</td>
                   <td>
-                    The prompts and their short Google search version, the country, the language and
-                    a random task number. Nothing about you or your account.
+                    The prompts and their short Google search version, the country, the language, a
+                    random task number and the priority of the task
                   </td>
                 </tr>
                 <tr>
@@ -563,7 +578,8 @@ export default function Privacy() {
               We retain your personal data{' '}
               <strong>indefinitely for as long as your account is active</strong>. When you delete
               your account, we delete all associated personal data, including scan reports and
-              analysis history.
+              analysis history. A shared list of the web addresses and titles that AI answers cited
+              stays. It has no link to your account (section 2.10).
             </p>
             <p>
               If nobody sets the password of an account that the WordPress plugin created within 30
@@ -579,8 +595,8 @@ export default function Privacy() {
             </p>
             <p>
               For AI visibility tracking (section 2.10), we keep the text of AI answers for 90 days.
-              Your prompts and the results stay until you delete your account, also after you
-              disconnect Google Search Console or your paid plan ends.
+              Your settings, your prompts and the results stay until you delete your account, also
+              after you disconnect Google Search Console or your paid plan ends.
             </p>
             <p>
               Security logs (IP-based rate limiting data) are retained for up to 90 days and then
