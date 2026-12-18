@@ -200,10 +200,28 @@ describe('Privacy policy: AI visibility tracking', () => {
   });
 
   // ai_source_urls has no owner, so its rows outlive an account.
-  it('says what stays after an account is deleted', () => {
-    expect(section).toContain('one shared list of the web addresses and titles');
+  // ai_source_urls and ai_gap_places have no owner, so their rows outlive an account.
+  it('says what stays after an account is deleted: two shared lists', () => {
+    expect(section).toContain('two shared lists of public data');
+    expect(section).not.toContain('one shared list');
+    expect(section).toContain('web addresses and titles that AI answers cited');
+    expect(section).toContain('pages and platform sites that GenReady checked for the gap list');
+    expect(section).toContain('article, platform or not a gap');
     const retention = asText(html.slice(html.indexOf('7. Data retention')));
+    expect(retention).toContain('Two shared lists of public web data stay');
     expect(retention).toContain('web addresses and titles that AI answers cited');
+    expect(retention).toContain('pages that GenReady checked for the gap list');
+  });
+
+  // ai_briefs and ai_brief_checks cascade from domains (migrations/0032_ai_gaps.sql).
+  it('says that briefs and their weekly checks are deleted with the site', () => {
+    const kept = section.slice(section.indexOf('How long we keep it'));
+    expect(kept).toContain('We delete a brief and its weekly checks with the site.');
+  });
+
+  it('says that the brief writer gets page addresses without "?" or "#" parts', () => {
+    const briefs = section.slice(section.indexOf('Briefs.'), section.indexOf('What we store'));
+    expect(briefs).toContain('without the part after a "?" or "#"');
   });
 
   it('names all that stays after 90 days', () => {
