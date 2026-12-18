@@ -37,6 +37,19 @@ describe('briefContentSchema', () => {
     expect(briefContentSchema.safeParse(value).success).toBe(true);
   });
 
+  it('accepts a pitch body of 1000 characters and rejects 1001', () => {
+    const withBody = (body: string) => ({ ...article, pitch: { ...article.pitch, body } });
+    expect(briefContentSchema.safeParse(withBody('a'.repeat(1000))).success).toBe(true);
+    expect(briefContentSchema.safeParse(withBody('a'.repeat(1001))).success).toBe(false);
+  });
+
+  it('keeps the pitch subject and the other strings at 600 characters', () => {
+    const subject = { ...article, pitch: { ...article.pitch, subject: 'a'.repeat(601) } };
+    expect(briefContentSchema.safeParse(subject).success).toBe(false);
+    const listItem = { ...article, offer: ['a'.repeat(601)] };
+    expect(briefContentSchema.safeParse(listItem).success).toBe(false);
+  });
+
   it('rejects a platform brief with 2 ideas', () => {
     const bad = { ...platform, ideas: platform.ideas.slice(0, 2) };
     expect(briefContentSchema.safeParse(bad).success).toBe(false);

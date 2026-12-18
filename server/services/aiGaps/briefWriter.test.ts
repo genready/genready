@@ -97,6 +97,15 @@ describe('writeBrief', () => {
     expect(options.schema.schema.additionalProperties).toBe(false);
   });
 
+  it('accepts a 120-word pitch of about 800 characters', async () => {
+    const body = Array.from({ length: 120 }, () => 'sixwrd').join(' ');
+    expect(body.length).toBeGreaterThan(800);
+    const { llm, complete } = llmReturning(article({ pitch: { subject: 'Your list', body } }));
+    expect((await writeBrief(llm, input())).kind).toBe('article');
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(complete.mock.calls[0][0]).toContain('The pitch body is at most 1000 characters');
+  });
+
   it('writes platform and own_site briefs, with no pitch for own_site', async () => {
     const p = llmReturning(platform);
     expect((await writeBrief(p.llm, input({ kind: 'platform' }))).kind).toBe('platform');

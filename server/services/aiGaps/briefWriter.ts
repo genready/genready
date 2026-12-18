@@ -61,7 +61,7 @@ Write:
 - "whyItMatters": why it matters for the site (the prompts, the engines, the count of answers).
 - "listsNow": what the page lists now.
 - "offer": what the site should offer the author (the facts, the angle, the proof) so the page adds the site.
-- "pitch": an email from the site owner to the author, ready to copy. Rules: a subject line and at most ${PITCH_MAX_WORDS} words in the body; it names the author's page and gives one concrete reason the site fits it; one clear ask; no flattery, no hype words, no em dashes, no "I hope this finds you well". Write it in a simple, concise, professional, human voice.
+- "pitch": an email from the site owner to the author, ready to copy. Rules: a subject line and at most ${PITCH_MAX_WORDS} words in the body; it names the author's page and gives one concrete reason the site fits it; one clear ask; no flattery, no hype words, no em dashes, no "I hope this finds you well". Write it in a simple, concise, professional, human voice. The pitch body is at most 1000 characters (the one text that may be longer than 600).
 If "previousProblems" is in the data, its labels mean: "invalid_shape" is a wrong answer shape, "too_long" is a pitch body of more than ${PITCH_MAX_WORDS} words, "em_dash" is a dash in the pitch, "filler" is a banned phrase in the pitch, "no_subject" is an empty subject.
 Set "kind" to "article".`;
 

@@ -4,6 +4,8 @@ import type { GapKind } from './aiGaps';
 /** Types of the gap list API and the Zod schema of the brief text (phase 3b). */
 
 const text = z.string().max(600);
+/** 120 words of a pitch do not fit in 600 characters. */
+const pitchBody = z.string().max(1000);
 const list = z.array(text).max(10);
 
 const articleBrief = z.object({
@@ -12,7 +14,7 @@ const articleBrief = z.object({
   whyItMatters: text,
   listsNow: list,
   offer: list,
-  pitch: z.object({ subject: text, body: text }),
+  pitch: z.object({ subject: text, body: pitchBody }),
 });
 
 const platformBrief = z.object({
