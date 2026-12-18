@@ -5,6 +5,7 @@ import type { TrackingLlm } from '../aiTracking/llm';
 import { dataTag } from '../aiTracking/dataTag';
 import { errorLabel } from '../aiTracking/queue';
 import type { Candidate } from './candidates';
+import { isHostKey } from './places';
 
 const REASON_MAX_CHARS = 300;
 /** Prompts shown to the model for one place, and the length of each. */
@@ -125,24 +126,20 @@ async function askModel(
 async function storeVerdicts(verdicts: readonly Verdict[], now: Date): Promise<void> {
   if (verdicts.length === 0) return;
   await pool.query(
-    `INSERT INTO ai_gap_places (place_key, kind_model, model_reason, checked_at)
-     SELECT t.k, t.m, t.r, $4::timestamptz
-       FROM unnest($1::text[], $2::text[], $3::text[]) AS t(k, m, r)
+    `INSERT INTO ai_gap_places (place_key, kind_model, checked_at)
+     SELECT t.k, t.m, $3::timestamptz
+       FROM unnest($1::text[], $2::text[]) AS t(k, m)
      ON CONFLICT (place_key) DO NOTHING`,
-    [
-      verdicts.map((v) => v.placeKey),
-      verdicts.map((v) => v.kind),
-      verdicts.map((v) => v.reason),
-      now,
-    ],
+    [verdicts.map((v) => v.placeKey), verdicts.map((v) => v.kind), now],
   );
 }
 
 /**
  * Applies the stored check of each place, and asks the model once, for all places
- * that have none. A stored `not_a_gap` or a model `not_a_gap` removes the place. The
- * kind that the rules found as `own_site` stays (it comes from the answers of this
- * site) and is never stored. A model `own_site` counts for this call only. A failed
+ * that have none. A stored `not_a_gap` or a model `not_a_gap` removes the place. A stored
+ * or model `article` wins over a rule `own_site`, and is not stored for that place. A
+ * model `own_site` counts for this call only and is never stored. A `host:` place keeps
+ * `platform`: only `not_a_gap` changes it, and no other kind is stored for it. A failed
  * or invalid answer keeps the rule kinds and stores nothing.
  */
 export async function classifyPlaces(
@@ -171,7 +168,9 @@ export async function classifyPlaces(
       verdicts = answer;
       const ruleOwn = new Set(fresh.filter((c) => c.kind === 'own_site').map((c) => c.placeKey));
       await storeVerdicts(
-        [...verdicts.values()].filter((v) => STORED_KINDS.has(v.kind) && !ruleOwn.has(v.placeKey)),
+        [...verdicts.values()].filter(
+          (v) => STORED_KINDS.has(v.kind) && !ruleOwn.has(v.placeKey) && storable(v),
+        ),
         now,
       );
     }
@@ -183,15 +182,29 @@ export async function classifyPlaces(
       ? stored.get(candidate.placeKey)
       : verdicts.get(candidate.placeKey)?.kind;
     if (kindModel === 'not_a_gap') continue;
-    // The own_site of this site wins over a stored or model article, or platform.
-    const keepOwn = candidate.kind === 'own_site' && kindModel !== undefined;
-    if (!kindModel || keepOwn || !isGapKind(kindModel)) {
-      out.push({ ...candidate });
-    } else {
-      out.push({ ...candidate, kind: kindModel });
-    }
+    out.push({ ...candidate, kind: kindOf(candidate, kindModel) });
   }
   return out;
+}
+
+/** A `host:` place is a platform. The model can only drop it, never give it another kind. */
+function storable(verdict: Verdict): boolean {
+  return (
+    !isHostKey(verdict.placeKey) || verdict.kind === 'platform' || verdict.kind === 'not_a_gap'
+  );
+}
+
+/**
+ * The kind of a place after the model check. A host key keeps `platform`. For the
+ * rest, a model or stored kind wins over the rule kind, except that a `platform`
+ * or `own_site` verdict does not take away a rule `own_site`: that kind comes from
+ * the answers of this site.
+ */
+function kindOf(candidate: Candidate, kindModel: string | undefined): Candidate['kind'] {
+  if (isHostKey(candidate.placeKey)) return 'platform';
+  if (!kindModel || !isGapKind(kindModel)) return candidate.kind;
+  if (candidate.kind === 'own_site' && kindModel !== 'article') return 'own_site';
+  return kindModel;
 }
 
 function isGapKind(kind: string): kind is 'article' | 'platform' | 'own_site' {

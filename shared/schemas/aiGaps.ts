@@ -25,7 +25,6 @@ export const aiGapPlaces = pgTable('ai_gap_places', {
   placeKey: text('place_key').primaryKey(),
   /** 'article' | 'platform' | 'not_a_gap' */
   kindModel: varchar('kind_model', { length: 16 }),
-  modelReason: text('model_reason'),
   checkedAt: timestamp('checked_at', { withTimezone: true }).notNull(),
 });
 

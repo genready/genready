@@ -4,8 +4,7 @@
  *
  * The limit is 4 briefs per site per UTC calendar month. Every status counts,
  * a dismissed brief too. A failed write inserts nothing, so it does not count.
- * `ai_gap_places.model_reason` is a table that all sites share: nothing here
- * reads it.
+ * `ai_gap_places` is a table that all sites share: nothing here reads it.
  */
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';

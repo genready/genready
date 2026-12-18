@@ -64,7 +64,8 @@ export function isOwnHost(host: string, siteHost: string): boolean {
 
 /**
  * True when a brand that the answer names owns the host.
- * Text: the label (first label of the registrable host) appears in an answer text, from 4 letters.
+ * Text: the label (first label of the registrable host) appears in an answer text as a
+ * whole word, from 4 letters.
  * Entities: an entity equals the label or the registrable host without dots.
  */
 export function ownSiteByText(
@@ -82,5 +83,18 @@ export function ownSiteByText(
   });
   if (byEntity) return true;
   if (label.length < MIN_TEXT_LABEL) return false;
-  return answerTexts.some((text) => lettersAndDigits(text).includes(label));
+  const pattern = labelPattern(label);
+  return answerTexts.some((text) => pattern.test(text));
+}
+
+/**
+ * The label as a whole word: its characters, with an optional space, dot or hyphen
+ * between them, and no letter or digit before or after. "higgsfield" matches
+ * "Higgs Field" and "higgsfield.ai", and "apple" never matches inside "pineapple".
+ * A label that is also a plain word ("time") still matches that word: the rule
+ * cannot tell, and the model check of the place decides.
+ */
+function labelPattern(label: string): RegExp {
+  const chars = Array.from(label).map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`(?<![\\p{L}\\p{N}])${chars.join('[\\s.\\-]?')}(?![\\p{L}\\p{N}])`, 'iu');
 }

@@ -50,11 +50,11 @@ function llmAnswering(
 
 /** The INSERT calls of ai_gap_places. */
 const inserts = () => h.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO'));
-/** What was stored: place key -> [kind, reason]. */
-function storedRows(): Record<string, [string, string]> {
-  const out: Record<string, [string, string]> = {};
-  for (const [, [keys, kinds, reasons]] of inserts()) {
-    keys.forEach((key: string, i: number) => (out[key] = [kinds[i], reasons[i]]));
+/** What was stored: place key -> [kind]. The reason is not stored. */
+function storedRows(): Record<string, [string]> {
+  const out: Record<string, [string]> = {};
+  for (const [, [keys, kinds]] of inserts()) {
+    keys.forEach((key: string, i: number) => (out[key] = [kinds[i]]));
   }
   return out;
 }
@@ -97,7 +97,7 @@ describe('classifyPlaces', () => {
       [C, 'platform'],
     ]);
     expect(Object.keys(storedRows())).toEqual([B, C]);
-    expect(storedRows()[B]).toEqual(['article', 'a reason']);
+    expect(storedRows()[B]).toEqual(['article']);
   });
 
   it('makes no model call when every place has a stored check', async () => {
@@ -143,7 +143,7 @@ describe('classifyPlaces', () => {
     );
     const result = await classifyPlaces(llm, [candidate(A), candidate(B)], ['Acme'], NOW);
     expect(keysOf(result)).toEqual([B]);
-    expect(storedRows()[A]).toEqual(['not_a_gap', 'a login page']);
+    expect(storedRows()[A]).toEqual(['not_a_gap']);
   });
 
   it('a stored not_a_gap removes the place for a later build', async () => {
@@ -199,7 +199,7 @@ describe('classifyPlaces', () => {
       expect(Object.keys(storedRows())).toEqual([B]);
     });
 
-    it('a place that the rules called own_site is sent, kept and not stored', async () => {
+    it('a place that the rules called own_site is sent, a model article wins, and it is not stored', async () => {
       const llm = llmAnswering(verdicts(verdict(A, 'article'), verdict(B, 'article')));
       const result = await classifyPlaces(
         llm,
@@ -209,18 +209,71 @@ describe('classifyPlaces', () => {
       );
       expect(sentPlaces(llm).map((p) => p.placeKey)).toEqual([A, B]);
       expect(result.map((c) => [c.placeKey, c.kind])).toEqual([
-        [A, 'own_site'],
+        [A, 'article'],
         [B, 'article'],
       ]);
       expect(Object.keys(storedRows())).toEqual([B]);
     });
 
-    it('the own_site of this site wins over a stored article', async () => {
+    it('a rule own_site stays when the model also says own_site', async () => {
+      const llm = llmAnswering(verdicts(verdict(A, 'own_site')));
+      const result = await classifyPlaces(llm, [candidate(A, { kind: 'own_site' })], ['Acme'], NOW);
+      expect(result.map((c) => c.kind)).toEqual(['own_site']);
+      expect(inserts()).toHaveLength(0);
+    });
+
+    it('a stored article wins over a rule own_site', async () => {
       h.stored = [{ place_key: A, kind_model: 'article' }];
       const llm = llmAnswering(verdicts());
       const result = await classifyPlaces(llm, [candidate(A, { kind: 'own_site' })], ['Acme'], NOW);
-      expect(result.map((c) => c.kind)).toEqual(['own_site']);
+      expect(result.map((c) => c.kind)).toEqual(['article']);
       expect(llm.complete).not.toHaveBeenCalled();
+    });
+
+    it('a stored platform does not beat a rule own_site', async () => {
+      h.stored = [{ place_key: A, kind_model: 'platform' }];
+      const llm = llmAnswering(verdicts());
+      const result = await classifyPlaces(llm, [candidate(A, { kind: 'own_site' })], ['Acme'], NOW);
+      expect(result.map((c) => c.kind)).toEqual(['own_site']);
+    });
+  });
+
+  describe('host places', () => {
+    const H = 'host:reddit.com';
+    const host = (over: Partial<Candidate> = {}) => candidate(H, { kind: 'platform', ...over });
+
+    it('keep platform when the model gives another kind, and nothing else is stored', async () => {
+      const llm = llmAnswering(verdicts(verdict(H, 'article')));
+      const result = await classifyPlaces(llm, [host()], ['Acme'], NOW);
+      expect(result.map((c) => c.kind)).toEqual(['platform']);
+      expect(inserts()).toHaveLength(0);
+    });
+
+    it('ignore a model own_site', async () => {
+      const llm = llmAnswering(verdicts(verdict(H, 'own_site')));
+      const result = await classifyPlaces(llm, [host()], ['Acme'], NOW);
+      expect(result.map((c) => c.kind)).toEqual(['platform']);
+      expect(inserts()).toHaveLength(0);
+    });
+
+    it('ignore a stored article', async () => {
+      h.stored = [{ place_key: H, kind_model: 'article' }];
+      const llm = llmAnswering(verdicts());
+      const result = await classifyPlaces(llm, [host()], ['Acme'], NOW);
+      expect(result.map((c) => c.kind)).toEqual(['platform']);
+    });
+
+    it('let the model drop the host with not_a_gap, and store that', async () => {
+      const llm = llmAnswering(verdicts(verdict(H, 'not_a_gap')));
+      const result = await classifyPlaces(llm, [host()], ['Acme'], NOW);
+      expect(result).toEqual([]);
+      expect(Object.keys(storedRows())).toEqual([H]);
+    });
+
+    it('store a model platform for a host', async () => {
+      const llm = llmAnswering(verdicts(verdict(H, 'platform')));
+      await classifyPlaces(llm, [host()], ['Acme'], NOW);
+      expect(storedRows()[H]).toEqual(['platform']);
     });
   });
 

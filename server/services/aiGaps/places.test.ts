@@ -37,6 +37,22 @@ describe('places', () => {
     expect(ownSiteByText('zapier.com', ['Use a meeting assistant.'], [])).toBe(false);
   });
 
+  it('does not match the label inside ordinary words', () => {
+    expect(ownSiteByText('time.com', ['it sometimes rains', 'times are hard'], [])).toBe(false);
+    expect(ownSiteByText('wired.com', ['a hardwired setup', 'wireds'], [])).toBe(false);
+    expect(ownSiteByText('apple.com', ['a pineapple pizza'], [])).toBe(false);
+    expect(ownSiteByText('sonar.com', ['it is on a rocket'], [])).toBe(false);
+  });
+
+  it('matches the brand as a word, with a space, dot or hyphen inside, in any case', () => {
+    expect(ownSiteByText('higgsfield.ai', ['Higgsfield makes video'], [])).toBe(true);
+    expect(ownSiteByText('higgsfield.ai', ['try higgs field today'], [])).toBe(true);
+    expect(ownSiteByText('higgsfield.ai', ['see higgsfield.ai now'], [])).toBe(true);
+    expect(ownSiteByText('higgsfield.ai', ['HIGGS-FIELD, great'], [])).toBe(true);
+    expect(ownSiteByText('magichour.ai', ['Magic Hour is a tool'], [])).toBe(true);
+    expect(ownSiteByText('magichour.ai', ['(Magic Hour)'], [])).toBe(true);
+  });
+
   it('a label shorter than 4 letters matches only by entities', () => {
     expect(ownSiteByText('x.ai', ['X is a site'], [])).toBe(false);
     expect(ownSiteByText('go.dev', ['Go is fast'], [])).toBe(false);

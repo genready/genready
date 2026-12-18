@@ -21,7 +21,6 @@
 CREATE TABLE IF NOT EXISTS ai_gap_places (
   place_key text PRIMARY KEY NOT NULL,
   kind_model varchar(16),
-  model_reason text,
   checked_at timestamp with time zone NOT NULL
 );
 

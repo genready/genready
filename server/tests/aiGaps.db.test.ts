@@ -28,8 +28,8 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
     const week = '2001-03-05';
 
     await t.pool.query(
-      `INSERT INTO ai_gap_places (place_key, kind_model, model_reason, checked_at)
-       VALUES ($1, 'article', 'a list page', NOW())`,
+      `INSERT INTO ai_gap_places (place_key, kind_model, checked_at)
+       VALUES ($1, 'article', NOW())`,
       [key],
     );
     await t.pool.query(
@@ -288,15 +288,15 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       ]);
       expect((await build()).places).toBe(1);
       const checks = (
-        await t.pool.query(
-          'SELECT place_key, kind_model, model_reason FROM ai_gap_places WHERE place_key LIKE $1',
-          [`https://${t.sourceHost}/build-%`],
-        )
+        await t.pool.query('SELECT * FROM ai_gap_places WHERE place_key LIKE $1', [
+          `https://${t.sourceHost}/build-%`,
+        ])
       ).rows;
-      // own_site is never stored.
-      expect(checks).toEqual([
-        { place_key: keyOf('build-a'), kind_model: 'not_a_gap', model_reason: 'a login page' },
-      ]);
+      // own_site is never stored, and the reason of the model is not stored at all.
+      expect(checks).toHaveLength(1);
+      expect(checks[0]).toMatchObject({ place_key: keyOf('build-a'), kind_model: 'not_a_gap' });
+      expect(Object.keys(checks[0]).sort()).toEqual(['checked_at', 'kind_model', 'place_key']);
+      expect(JSON.stringify(checks)).not.toContain('login page');
     });
 
     it('purgeOldGapWeeks deletes lists and builds older than 26 weeks', async () => {
@@ -653,14 +653,14 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       vi.restoreAllMocks();
     });
 
-    it('the list holds no model reason, and a brief status shows at its place', async () => {
+    it('a brief status shows at its place, and the list holds nothing of the model check', async () => {
       const { getGapList } = await import('../services/aiGaps/briefs');
       const site = await t.site('list');
       const promptId = await t.prompt(site.domainId);
       const key = `https://${t.sourceHost}/list-page`;
       await t.pool.query(
-        `INSERT INTO ai_gap_places (place_key, kind_model, model_reason, checked_at)
-         VALUES ($1, 'article', 'SECRET reason of another site', NOW())`,
+        `INSERT INTO ai_gap_places (place_key, kind_model, checked_at)
+         VALUES ($1, 'article', NOW())`,
         [key],
       );
       await t.gapWeek(site.domainId, week, [
@@ -672,7 +672,7 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
         { createdAt: '2026-12-03T00:00:00Z', status: 'done', placeKey: 'host:reddit.com' },
       ]);
       const list = await getGapList(site.domainId, now);
-      expect(JSON.stringify(list)).not.toContain('SECRET');
+      expect(JSON.stringify(list)).not.toMatch(/reason|kind_model|kindModel/);
       expect(list).toMatchObject({ weekStart: week, briefsLeft: 2, monthLabel: 'December' });
       expect(list.places).toEqual([
         {

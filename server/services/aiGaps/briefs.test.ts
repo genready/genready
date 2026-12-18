@@ -376,10 +376,10 @@ describe('getGapList', () => {
     );
   });
 
-  it('never reads the model reason of the shared place table', async () => {
+  it('never reads the shared place table', async () => {
     await getGapList(DOMAIN, NOW);
     for (const [sql] of h.query.mock.calls) {
-      expect(String(sql)).not.toMatch(/model_reason|ai_gap_places/);
+      expect(String(sql)).not.toMatch(/ai_gap_places/);
     }
   });
 });
