@@ -2,6 +2,7 @@
 import * as cheerio from 'cheerio';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { GENREADY_BOT_USER_AGENT } from '../../utils/crawlerIdentity';
+import { readBoundedBody } from '../../utils/boundedBody';
 
 const TIMEOUT_MS = 10_000;
 const MAX_BODY_BYTES = 300 * 1024;
@@ -13,30 +14,6 @@ export interface FetchedPage {
   status: number | null;
   /** Null when the page has no readable text. */
   text: string | null;
-}
-
-/** Reads the stream up to `MAX_BODY_BYTES`, then stops and releases the connection. */
-async function readLimited(response: Response): Promise<string> {
-  if (!response.body) return '';
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let text = '';
-  let bytes = 0;
-  try {
-    while (bytes < MAX_BODY_BYTES) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const chunk =
-        bytes + value.byteLength > MAX_BODY_BYTES
-          ? value.subarray(0, MAX_BODY_BYTES - bytes)
-          : value;
-      bytes += chunk.byteLength;
-      text += decoder.decode(chunk, { stream: true });
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-  return text + decoder.decode();
 }
 
 function textOf(body: string, contentType: string): string | null {
@@ -55,10 +32,13 @@ function textOf(body: string, contentType: string): string | null {
 
 /**
  * The status and the start of the text of one page. The fetch has the SSRF guard.
- * Never throws: any error gives a null status. A status of 400 or more, and a type
- * that is not HTML or plain text, give no text, and the body is not read.
+ * Never throws: any error gives a null status, also a body that is not read in 10 s.
+ * A status of 400 or more, and a type that is not HTML or plain text, give no text,
+ * and the body is not read.
  */
 export async function fetchPage(url: string): Promise<FetchedPage> {
+  // One deadline for the headers and the body: the timer of fetchWithTimeout stops at the headers.
+  const deadline = Date.now() + TIMEOUT_MS;
   try {
     const response = await fetchWithTimeout(
       url,
@@ -67,10 +47,11 @@ export async function fetchPage(url: string): Promise<FetchedPage> {
     );
     const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
     if (!response.ok || !TEXT_TYPES.some((type) => contentType.startsWith(type))) {
-      await response.body?.cancel().catch(() => undefined);
+      void response.body?.cancel().catch(() => undefined);
       return { status: response.status, text: null };
     }
-    return { status: response.status, text: textOf(await readLimited(response), contentType) };
+    const { body } = await readBoundedBody(response, MAX_BODY_BYTES, deadline);
+    return { status: response.status, text: textOf(body, contentType) };
   } catch {
     return { status: null, text: null };
   }

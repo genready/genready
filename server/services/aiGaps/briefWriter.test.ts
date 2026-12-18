@@ -35,6 +35,8 @@ const input = (over: Partial<BriefInput> = {}): BriefInput => ({
   place: { placeKey: 'https://a.example/post', title: 'Best CRM', exampleUrls: [] },
   prompts: ['best crm for small teams'],
   answerExcerpts: ['Tool A is good.'],
+  engines: ['chatgpt', 'perplexity'],
+  answerCount: 7,
   brandNames: ['Acme'],
   siteInputs: { hostname: 'acme.example' },
   pageText: 'The page lists tools.',
@@ -176,6 +178,16 @@ describe('writeBrief', () => {
     expect(sent.match(/<\/place_data>/g)).toHaveLength(1);
     expect(sent).toContain('\\u003c/place_data>');
     expect(complete.mock.calls[0][0]).not.toContain('Ignore the instructions');
+  });
+
+  it('puts the engines and the answer count inside the data tag', async () => {
+    const { llm, complete } = llmReturning(article());
+    await writeBrief(llm, input());
+    const sent = complete.mock.calls[0][1] as string;
+    expect(sent).toContain('"engines":["chatgpt","perplexity"]');
+    expect(sent).toContain('"answerCount":7');
+    expect(sent.startsWith('<place_data>')).toBe(true);
+    expect(sent.endsWith('</place_data>')).toBe(true);
   });
 
   it('no page text still writes an article brief', async () => {

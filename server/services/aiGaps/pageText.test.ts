@@ -61,6 +61,30 @@ describe('fetchPage', () => {
     expect(pulled).toBeLessThan(10);
   });
 
+  it('a body that stalls gives null status at the deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const chunk = new TextEncoder().encode('<body>start of the page');
+      let pulled = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled += 1;
+          if (pulled === 1) controller.enqueue(chunk);
+          // The second chunk never comes and the stream never closes.
+          else return new Promise(() => undefined);
+        },
+      });
+      h.fetch.mockResolvedValue(
+        new Response(stream, { status: 200, headers: { 'content-type': 'text/html' } }),
+      );
+      const result = fetchPage('https://a.example/slow');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await result).toEqual({ status: null, text: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a PDF gives no text and the body is not read', async () => {
     const res = html('%PDF-1.4 binary', 200, 'application/pdf');
     const text = vi.spyOn(res, 'text');
