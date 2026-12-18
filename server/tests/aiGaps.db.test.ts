@@ -814,6 +814,23 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       await answer(site.domainId, active, '2026-12-05', { mentioned: true });
       await answer(site.domainId, retired, '2026-12-07', { mentioned: true });
       await answer(site.domainId, active, '2026-12-09', { mentioned: false });
+      // Not counted by 3a, in both windows: no AI Overview shown, an empty answer.
+      for (const runDate of ['2026-11-18', '2026-12-04']) {
+        const noOverview = await answer(site.domainId, active, runDate, {
+          mentioned: false,
+          engine: 'aioverview',
+        });
+        await t.pool.query('UPDATE ai_tracking_runs SET aio_present = FALSE WHERE id = $1', [
+          noOverview,
+        ]);
+        const empty = await answer(site.domainId, retired, runDate, {
+          mentioned: false,
+          engine: 'gemini',
+        });
+        await t.pool.query('UPDATE ai_tracking_runs SET empty_answer = TRUE WHERE id = $1', [
+          empty,
+        ]);
+      }
       // Not counted: before the window, other prompts, other kinds, runs that are not done.
       await answer(site.domainId, active, '2026-11-02', { mentioned: true, cited: true });
       await answer(site.domainId, unrelated, '2026-12-03', { mentioned: true, cited: true });

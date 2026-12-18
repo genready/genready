@@ -11,6 +11,7 @@
 import { pool } from '../../db';
 import { GAP_WINDOW_DAYS, type GapKind } from '../../../shared/aiGaps';
 import type { ProveView, Share } from '../../../shared/aiGapTypes';
+import { COUNTED_RUN_SQL } from '../aiTracking/analysis';
 import { errorLabel } from '../aiTracking/queue';
 import { addDays, todayUtc } from '../aiTracking/schedule';
 import { readPageImpressions } from '../searchConsole/liveData';
@@ -91,8 +92,8 @@ const shareOf = (answers: number, mentioned: number, cited: number): Share => ({
 
 /**
  * The share of answers that name and cite the brand, for the 28 days before
- * Done and from Done to now (28 days at most). The runs are the done `track`
- * runs of the brief's prompts, also of a prompt that is retired now.
+ * Done and from Done to now (28 days at most). The runs are the counted `track`
+ * runs (the same rule as 3a: COUNTED_RUN_SQL) of the brief's prompts, also of a prompt that is retired now.
  */
 export async function readSignal2(
   domainId: string,
@@ -121,7 +122,7 @@ export async function readSignal2(
          count(*) FILTER (WHERE r.run_date >= $4::date AND r.cited IS TRUE)::int AS after_cited
         FROM ai_tracking_runs r
        WHERE r.domain_id = $1 AND r.prompt_id = ANY($2::uuid[])
-         AND r.kind = 'track' AND r.status = 'done'
+         AND r.kind = 'track' AND ${COUNTED_RUN_SQL}
          AND r.run_date >= $3::date AND r.run_date < $5::date`,
       [domainId, brief.promptIds, beforeStart, doneDay, afterEnd],
     ),
@@ -153,7 +154,7 @@ async function countPlaceNamesYou(
        JOIN ai_answer_sources s ON s.run_id = r.id
        JOIN ai_source_urls u ON u.id = s.source_url_id
       WHERE r.domain_id = $1 AND r.prompt_id = ANY($2::uuid[])
-        AND r.kind = 'track' AND r.status = 'done' AND r.mentioned IS TRUE
+        AND r.kind = 'track' AND ${COUNTED_RUN_SQL} AND r.mentioned IS TRUE
         AND r.run_date >= $3::date AND r.run_date < $4::date
         AND ${match}`,
     [domainId, brief.promptIds, doneDay, afterEnd, platform ?? brief.placeKey],
