@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   readPageImpressions: vi.fn(),
 }));
 vi.mock('../../db', () => ({ pool: { query: h.query } }));
-vi.mock('./pageText', () => ({ fetchPage: h.fetchPage }));
+vi.mock('./pageText', () => ({ fetchPageForCheck: h.fetchPage }));
 vi.mock('../searchConsole/liveData', () => ({ readPageImpressions: h.readPageImpressions }));
 
 import { checkBriefs, namesBrand, signal1Of } from './prove';

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock('../../utils/fetchWithTimeout', () => ({ fetchWithTimeout: h.fetch }));
 
-import { fetchPage } from './pageText';
+import { fetchPage, fetchPageForCheck } from './pageText';
 
 const html = (body: string, status = 200, type = 'text/html; charset=utf-8') =>
   new Response(body, { status, headers: { 'content-type': type } });
@@ -103,5 +103,67 @@ describe('fetchPage', () => {
   it('a throw gives null status', async () => {
     h.fetch.mockRejectedValue(new Error('Unsafe URL: private address'));
     expect(await fetchPage('http://127.0.0.1/')).toEqual({ status: null, text: null });
+  });
+});
+
+describe('text extraction', () => {
+  it('puts a space between block elements, so minified lists keep their words apart', async () => {
+    h.fetch.mockResolvedValue(html('<body><ul><li>GenReady</li><li>Other</li></ul></body>'));
+    expect((await fetchPage('https://a.example/l')).text).toBe('GenReady Other');
+    h.fetch.mockResolvedValue(html('<body><p>One</p><p>Two<br>Three</p></body>'));
+    expect((await fetchPage('https://a.example/p')).text).toBe('One Two Three');
+  });
+
+  it('keeps inline elements joined', async () => {
+    h.fetch.mockResolvedValue(html('<body><p>Gen<b>Ready</b> tool</p></body>'));
+    expect((await fetchPage('https://a.example/i')).text).toBe('GenReady tool');
+  });
+
+  it('an empty main falls through to article, then body', async () => {
+    h.fetch.mockResolvedValueOnce(
+      html('<body><main></main><article>The article</article><p>Body</p></body>'),
+    );
+    expect((await fetchPage('https://a.example/1')).text).toBe('The article');
+    h.fetch.mockResolvedValueOnce(html('<body><main>  </main><p>Body text</p></body>'));
+    expect((await fetchPage('https://a.example/2')).text).toBe('Body text');
+  });
+});
+
+describe('fetchPageForCheck', () => {
+  it('keeps the whole bounded text, with no cut at 8,000 chars', async () => {
+    h.fetch.mockResolvedValue(
+      html(`<body><p>${'word '.repeat(5000)}</p><p>GenReady is here</p></body>`),
+    );
+    const page = await fetchPageForCheck('https://a.example/long');
+    expect(page.status).toBe(200);
+    expect(page.text!.length).toBeGreaterThan(8000);
+    expect(page.text).toContain('GenReady is here');
+  });
+
+  it('adds the title, the description and the og tags', async () => {
+    h.fetch.mockResolvedValue(
+      html(
+        `<html><head><title>Plain title</title>
+         <meta name="description" content="A desc">
+         <meta property="og:title" content="GenReady review">
+         <meta property="og:description" content="OG desc"></head>
+         <body><div id="root"></div></body></html>`,
+      ),
+    );
+    const page = await fetchPageForCheck('https://a.example/js');
+    expect(page.text).toContain('GenReady review');
+    expect(page.text).toContain('Plain title');
+    expect(page.text).toContain('A desc');
+    expect(page.text).toContain('OG desc');
+  });
+
+  it('a 403 gives the status and no text', async () => {
+    h.fetch.mockResolvedValue(html('<body>Forbidden</body>', 403));
+    expect(await fetchPageForCheck('https://a.example/x')).toEqual({ status: 403, text: null });
+  });
+
+  it('a throw gives null status', async () => {
+    h.fetch.mockRejectedValue(new Error('Unsafe URL'));
+    expect(await fetchPageForCheck('http://127.0.0.1/')).toEqual({ status: null, text: null });
   });
 });

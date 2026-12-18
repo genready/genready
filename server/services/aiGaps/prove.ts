@@ -15,7 +15,7 @@ import { COUNTED_RUN_SQL } from '../aiTracking/analysis';
 import { errorLabel } from '../aiTracking/queue';
 import { addDays, todayUtc } from '../aiTracking/schedule';
 import { readPageImpressions } from '../searchConsole/liveData';
-import { fetchPage } from './pageText';
+import { fetchPageForCheck } from './pageText';
 import { isHostKey, platformOf, HOST_PREFIX } from './places';
 
 /** Prove runs for 4 weeks. */
@@ -257,7 +257,7 @@ async function checkOne(c: Candidate, today: string): Promise<void> {
   let httpStatus: number | null = null;
   let impressions: number | null = null;
   if (url) {
-    const page = await fetchPage(url);
+    const page = await fetchPageForCheck(url);
     httpStatus = page.status;
     named = page.text === null ? null : namesBrand(page.text, c.brand_names ?? []);
     if (c.kind === 'own_site') {

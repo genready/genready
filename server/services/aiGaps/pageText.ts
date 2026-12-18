@@ -16,18 +16,45 @@ export interface FetchedPage {
   text: string | null;
 }
 
-function textOf(body: string, contentType: string): string | null {
-  let text: string;
-  if (contentType.startsWith('text/plain')) {
-    text = body;
-  } else {
-    const $ = loadHtml(body);
-    $('script, style, nav').remove();
-    const root = ['main', 'article', 'body'].map((s) => $(s).first()).find((el) => el.length > 0);
-    text = root ? root.text() : '';
+/** Elements that end a line of text: a space goes after each, so "<li>A</li><li>B</li>" reads "A B". */
+const BLOCK_SELECTOR =
+  'address, article, aside, blockquote, br, dd, div, dl, dt, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, li, main, ol, p, pre, section, table, td, th, tr, ul';
+
+const collapse = (value: string): string => value.replace(/\s+/g, ' ').trim();
+
+/** The title, the description and the Open Graph title and description of a page. */
+function metaTextOf($: ReturnType<typeof loadHtml>): string {
+  const parts = [
+    $('title').first().text(),
+    $('meta[name="description"]').first().attr('content'),
+    $('meta[property="og:title"]').first().attr('content'),
+    $('meta[property="og:description"]').first().attr('content'),
+  ];
+  return collapse(parts.filter((part): part is string => typeof part === 'string').join(' '));
+}
+
+/** The visible text of an HTML body. The root is the first of main, article, body with text. */
+function bodyTextOf($: ReturnType<typeof loadHtml>): string {
+  $('script, style, nav').remove();
+  $(BLOCK_SELECTOR).after(' ');
+  for (const selector of ['main', 'article', 'body']) {
+    const text = collapse($(selector).first().text());
+    if (text !== '') return text;
   }
-  const clean = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT_CHARS);
-  return clean === '' ? null : clean;
+  return '';
+}
+
+function textOf(body: string, contentType: string, withMeta: boolean): string | null {
+  if (contentType.startsWith('text/plain')) {
+    const clean = collapse(body);
+    return clean === '' ? null : withMeta ? clean : clean.slice(0, MAX_TEXT_CHARS);
+  }
+  const $ = loadHtml(body);
+  const meta = withMeta ? metaTextOf($) : '';
+  const text = bodyTextOf($);
+  if (!withMeta) return text === '' ? null : text.slice(0, MAX_TEXT_CHARS);
+  const all = collapse(`${meta} ${text}`);
+  return all === '' ? null : all;
 }
 
 /**
@@ -36,7 +63,20 @@ function textOf(body: string, contentType: string): string | null {
  * A status of 400 or more, and a type that is not HTML or plain text, give no text,
  * and the body is not read.
  */
-export async function fetchPage(url: string): Promise<FetchedPage> {
+export function fetchPage(url: string): Promise<FetchedPage> {
+  return fetchText(url, false);
+}
+
+/**
+ * The status and the whole bounded text of one page, with its title, description and
+ * Open Graph title and description. For the Prove check, which looks for a brand name
+ * anywhere on the page. Never throws.
+ */
+export function fetchPageForCheck(url: string): Promise<FetchedPage> {
+  return fetchText(url, true);
+}
+
+async function fetchText(url: string, withMeta: boolean): Promise<FetchedPage> {
   // One deadline for the headers and the body: the timer of fetchWithTimeout stops at the headers.
   const deadline = Date.now() + TIMEOUT_MS;
   try {
@@ -51,7 +91,7 @@ export async function fetchPage(url: string): Promise<FetchedPage> {
       return { status: response.status, text: null };
     }
     const { body } = await readBoundedBody(response, MAX_BODY_BYTES, deadline);
-    return { status: response.status, text: textOf(body, contentType) };
+    return { status: response.status, text: textOf(body, contentType, withMeta) };
   } catch {
     return { status: null, text: null };
   }
