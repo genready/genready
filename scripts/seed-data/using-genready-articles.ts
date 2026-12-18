@@ -288,8 +288,9 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li>Open the domain from the <a href="/domains">Domains</a> page. The <strong>AI visibility</strong> section is above Google Search.</li>
 <li>Click <strong>Set up tracking</strong>. The first screen says which scan GenReady reads. Open the list under the text to see its pages.</li>
 <li>Click <strong>Suggest prompts</strong>. This can take up to 2 minutes.</li>
-<li>Read the prompts. Change or delete the ones that your customers would not ask. Add the ones that are missing.</li>
-<li>Check the brand names and the country. The engines answer as if the person is in that country.</li>
+<li><strong>Prompts:</strong> read the prompts. Change or delete the ones that your customers would not ask. Add the ones that are missing. Click <strong>Next</strong>.</li>
+<li><strong>Brand:</strong> check the brand names. An answer counts as named when it contains one of them. Click <strong>Next</strong>.</li>
+<li><strong>Country:</strong> choose the country where your customers are. The engines answer as if the person is in that country.</li>
 <li>Click <strong>Start tracking</strong>.</li>
 </ol>
 <p>GenReady suggests ${SETUP_PROMPTS} prompts. You can track up to ${MAX_TRACK_PROMPTS} prompts for each site, so you have ${MAX_TRACK_PROMPTS - SETUP_PROMPTS} places for prompts of your own.</p>
@@ -325,7 +326,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <h2>Change your prompts</h2>
 <ol>
 <li>Click <strong>Edit prompts</strong> in the AI visibility section.</li>
-<li>Add, change or delete prompts. You can also change the brand names and the country.</li>
+<li>Add, change or delete prompts. Click <strong>Brand</strong> or <strong>Country</strong> at the top to change the brand names or the country.</li>
 <li>Click <strong>Save prompts</strong>.</li>
 </ol>
 <p>GenReady asks the new prompts on the next check day. A prompt that you change counts as a new prompt, and earlier weeks keep the numbers of the old one. New brand names count from the next answers. Many changes at once make 2 weeks hard to compare, so change a few prompts at a time.</p>

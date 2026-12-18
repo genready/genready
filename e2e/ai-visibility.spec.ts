@@ -227,6 +227,10 @@ test.describe('AI visibility section', () => {
     await expect(dialog.getByText(PROBLEM_PROMPT)).toBeVisible();
     await dialog.getByRole('button', { name: `Delete prompt: ${BEST_PROMPT}` }).click();
     await expect(dialog.getByText('1 of 25 prompts')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Choose your brand names' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Choose the country' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Start tracking' }).click();
 
     await expect(dialog).toBeHidden();

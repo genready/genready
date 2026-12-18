@@ -43,6 +43,13 @@ export const COPY = {
   // Review dialog, step 2
   reviewTitle: 'Choose the prompts to track',
   editTitle: 'Edit the prompts you track',
+  stepLabels: ['Prompts', 'Brand', 'Country'],
+  brandTitle: 'Choose your brand names',
+  brandText: 'Check the names that people use for your brand. Delete the ones that are wrong.',
+  countryTitle: 'Choose the country',
+  countryText: 'Choose the country where your customers are.',
+  next: 'Next',
+  back: 'Back',
   reviewText:
     'GenReady asks these prompts in ChatGPT, Gemini, Google AI Mode and Google Search 3 times a week. Edit or delete the ones that do not fit.',
   noPrompts: 'No prompts yet. Add the first one.',

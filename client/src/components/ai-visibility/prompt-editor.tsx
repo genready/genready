@@ -22,6 +22,7 @@ import {
 } from '@/lib/prompt-form';
 import { BrandNamesField } from './brand-names-field';
 import { PromptList } from './prompt-list';
+import { SetupSteps } from './setup-steps';
 import type { CloseGuard } from './prompt-review-dialog';
 import {
   bodyText,
@@ -88,6 +89,32 @@ function CountryField({ value, error, onChange }: CountryFieldProps) {
 
 const NO_ERRORS: FormErrors = { byPrompt: {} };
 
+/** Prompts, brand, country. */
+const LAST_STEP = 2;
+const STEP_TITLES = [COPY.reviewTitle, COPY.brandTitle, COPY.countryTitle] as const;
+const STEP_TEXTS = [COPY.reviewText, COPY.brandText, COPY.countryText] as const;
+
+const hasPromptErrors = (e: FormErrors) => Boolean(e.prompts) || Object.keys(e.byPrompt).length > 0;
+
+/** The step that shows the first error, or null. */
+function stepOf(errors: FormErrors): number | null {
+  if (hasPromptErrors(errors)) return 0;
+  if (errors.brandNames) return 1;
+  if (errors.country) return 2;
+  return null;
+}
+
+/** The errors that block a step: the prompts on step 1, also the brand names on step 2. */
+function errorsUpTo(errors: FormErrors, step: number): FormErrors | null {
+  const found: FormErrors = {
+    byPrompt: errors.byPrompt,
+    prompts: errors.prompts,
+    ...(step >= 1 ? { brandNames: errors.brandNames } : {}),
+  };
+  const s = stepOf(found);
+  return s !== null && s <= step ? found : null;
+}
+
 export function PromptEditor(props: PromptEditorProps) {
   const { domainId, initial, firstSave, onGuard, onCancel, onClose } = props;
   const [form, setForm] = useState(initial);
@@ -97,6 +124,9 @@ export function PromptEditor(props: PromptEditorProps) {
   const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
   const [formError, setFormError] = useState<string | null>(null);
   const [failures, setFailures] = useState(0);
+  const [step, setStep] = useState(0);
+  // The edit may open every step. The setup opens a step after the checks of the ones before it.
+  const [reached, setReached] = useState(firstSave ? 0 : LAST_STEP);
   const added = useRef(0);
   const body = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -110,8 +140,11 @@ export function PromptEditor(props: PromptEditorProps) {
   const guard: CloseGuard = save.isPending ? 'saving' : unsaved ? 'changed' : 'none';
   useEffect(() => onGuard(guard), [guard, onGuard]);
 
-  // Step 1 is gone, and the focus with it.
-  useEffect(() => title.current?.focus(), []);
+  // The step before is gone, and the focus with it.
+  useEffect(() => {
+    title.current?.focus();
+    body.current?.scrollTo?.({ top: 0 });
+  }, [step]);
   useEffect(() => {
     if (failures === 0) return;
     const first = body.current?.querySelector<HTMLElement>('[aria-invalid], [data-error]');
@@ -119,7 +152,13 @@ export function PromptEditor(props: PromptEditorProps) {
     first?.scrollIntoView?.({ block: 'center' });
   }, [failures]);
 
+  const goTo = (target: number) => {
+    setStep(target);
+    setReached((prev) => Math.max(prev, target));
+  };
+
   const fail = (next: FormErrors, text: string) => {
+    setStep((current) => stepOf(next) ?? current);
     setErrors(next);
     setFormError(text);
     setFailures((n) => n + 1);
@@ -154,17 +193,36 @@ export function PromptEditor(props: PromptEditorProps) {
     setOpen((prev) => ({ ...prev, [key]: 'new' }));
   };
 
+  /** A name that is typed and not added yet is meant to be in the list. Null after a refused name. */
+  const withTypedName = (): PromptForm | null => {
+    const typed = toSingleLine(nameInput);
+    if (!typed) return form;
+    const problem = brandNameProblem(typed, form.brandNames);
+    if (problem) {
+      fail({ byPrompt: {}, brandNames: problem }, COPY.checkFields);
+      return null;
+    }
+    const complete = { ...form, brandNames: [...form.brandNames, typed] };
+    setForm(complete);
+    setNameInput('');
+    return complete;
+  };
+
+  const goOn = () => {
+    const complete = step === 1 ? withTypedName() : form;
+    if (!complete) return;
+    const checked = checkForm(complete);
+    const blocking = checked.ok ? null : errorsUpTo(checked.errors, step);
+    if (blocking) return fail(blocking, COPY.checkFields);
+    setErrors(NO_ERRORS);
+    setFormError(null);
+    goTo(step + 1);
+  };
+
   const submit = () => {
     if (busy.current) return;
-    // A name that is typed and not added yet is meant to be in the list.
-    const typed = toSingleLine(nameInput);
-    const problem = typed && brandNameProblem(typed, form.brandNames);
-    if (problem) return fail({ byPrompt: {}, brandNames: problem }, COPY.checkFields);
-    const complete = typed ? { ...form, brandNames: [...form.brandNames, typed] } : form;
-    if (typed) {
-      setForm(complete);
-      setNameInput('');
-    }
+    const complete = withTypedName();
+    if (!complete) return;
     const checked = checkForm(complete);
     if (!checked.ok) return fail(checked.errors, COPY.checkFields);
     setErrors(NO_ERRORS);
@@ -192,72 +250,81 @@ export function PromptEditor(props: PromptEditorProps) {
       {/* Above the scroll area, so the close button never covers a prompt. */}
       <DialogHeader className={`border-b p-5 pr-12 text-left sm:px-6 ${divider}`}>
         <DialogTitle ref={title} tabIndex={-1} className="focus:outline-none">
-          {firstSave ? COPY.reviewTitle : COPY.editTitle}
+          {firstSave ? STEP_TITLES[step] : COPY.editTitle}
         </DialogTitle>
+        <SetupSteps labels={COPY.stepLabels} step={step} reached={reached} onGo={goTo} />
       </DialogHeader>
       <div ref={body} className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
         <DialogDescription className={`leading-relaxed ${bodyText}`}>
-          {COPY.reviewText}
+          {STEP_TEXTS[step]}
         </DialogDescription>
 
-        <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          <BrandNamesField
-            names={form.brandNames}
-            input={nameInput}
-            error={errors.brandNames}
-            onInput={setNameInput}
-            onChange={changeNames}
-          />
-          <CountryField
-            value={form.country}
-            error={errors.country}
-            onChange={(country) => {
-              update({ country });
-              setErrors((prev) => ({ ...prev, country: undefined }));
-            }}
-          />
-        </div>
-
-        <div className={`mt-6 border-t pt-5 ${divider}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className={`font-semibold tabular-nums ${strongText}`} aria-live="polite">
-              {promptCountLine(count, MAX_TRACK_PROMPTS)}
-            </h3>
-            <button
-              type="button"
-              onClick={addPrompt}
-              disabled={count >= MAX_TRACK_PROMPTS}
-              className={secondaryButton}
-            >
-              <Plus className="h-4 w-4" aria-hidden />
-              {COPY.addPrompt}
-            </button>
+        {step === 1 && (
+          <div className="mt-5 max-w-md">
+            <BrandNamesField
+              names={form.brandNames}
+              input={nameInput}
+              error={errors.brandNames}
+              onInput={setNameInput}
+              onChange={changeNames}
+            />
           </div>
-          {errors.prompts && (
-            <p data-error tabIndex={-1} className={`mt-2 focus:outline-none ${errorText}`}>
-              {errors.prompts}
-            </p>
-          )}
-          {count === 0 && <p className={`mt-3 text-sm ${quietText}`}>{COPY.noPrompts}</p>}
-          <PromptList
-            prompts={form.prompts}
-            open={open}
-            errors={errors.byPrompt}
-            onOpen={setOpen}
-            onEdit={(key, change) =>
-              changePrompts(
-                form.prompts.map((p) => (p.key === key ? editPrompt(p, change) : p)),
-                key,
-              )
-            }
-            onDelete={(key) =>
-              changePrompts(
-                form.prompts.filter((p) => p.key !== key),
-                key,
-              )
-            }
-          />
-        </div>
+        )}
+        {step === 2 && (
+          <div className="mt-5 max-w-md">
+            <CountryField
+              value={form.country}
+              error={errors.country}
+              onChange={(country) => {
+                update({ country });
+                setErrors((prev) => ({ ...prev, country: undefined }));
+              }}
+            />
+          </div>
+        )}
+
+        {step === 0 && (
+          <div className="mt-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className={`font-semibold tabular-nums ${strongText}`} aria-live="polite">
+                {promptCountLine(count, MAX_TRACK_PROMPTS)}
+              </h3>
+              <button
+                type="button"
+                onClick={addPrompt}
+                disabled={count >= MAX_TRACK_PROMPTS}
+                className={secondaryButton}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                {COPY.addPrompt}
+              </button>
+            </div>
+            {errors.prompts && (
+              <p data-error tabIndex={-1} className={`mt-2 focus:outline-none ${errorText}`}>
+                {errors.prompts}
+              </p>
+            )}
+            {count === 0 && <p className={`mt-3 text-sm ${quietText}`}>{COPY.noPrompts}</p>}
+            <PromptList
+              prompts={form.prompts}
+              open={open}
+              errors={errors.byPrompt}
+              onOpen={setOpen}
+              onEdit={(key, change) =>
+                changePrompts(
+                  form.prompts.map((p) => (p.key === key ? editPrompt(p, change) : p)),
+                  key,
+                )
+              }
+              onDelete={(key) =>
+                changePrompts(
+                  form.prompts.filter((p) => p.key !== key),
+                  key,
+                )
+              }
+            />
+          </div>
+        )}
       </div>
 
       <div
@@ -268,20 +335,42 @@ export function PromptEditor(props: PromptEditorProps) {
             {formError}
           </p>
         )}
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={save.isPending}
-          className={secondaryButton}
-        >
-          Cancel
-        </button>
-        <button type="button" onClick={submit} disabled={save.isPending} className={primaryButton}>
-          {save.isPending && (
-            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
-          )}
-          {save.isPending ? COPY.saving : firstSave ? COPY.start : COPY.save}
-        </button>
+        {firstSave && step > 0 ? (
+          <button
+            type="button"
+            onClick={() => goTo(step - 1)}
+            disabled={save.isPending}
+            className={secondaryButton}
+          >
+            {COPY.back}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={save.isPending}
+            className={secondaryButton}
+          >
+            Cancel
+          </button>
+        )}
+        {firstSave && step < LAST_STEP ? (
+          <button type="button" onClick={goOn} className={primaryButton}>
+            {COPY.next}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={submit}
+            disabled={save.isPending}
+            className={primaryButton}
+          >
+            {save.isPending && (
+              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
+            )}
+            {save.isPending ? COPY.saving : firstSave ? COPY.start : COPY.save}
+          </button>
+        )}
       </div>
     </>
   );
