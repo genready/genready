@@ -6,10 +6,12 @@ import {
   isOwnHost,
   mondayOf,
   nextCheckLine,
+  progressLine,
   safeHttpUrl,
   sampleLine,
   saveErrorOf,
   setupErrorText,
+  setupSourceText,
 } from './ai-visibility';
 
 const week = (over: Partial<WeekView> = {}): WeekView => ({
@@ -77,5 +79,67 @@ describe('the errors', () => {
       text: 'Could not check the country.',
     });
     expect(saveErrorOf(undefined, '<html>').text).not.toContain('<html>');
+  });
+});
+
+describe('setupSourceText', () => {
+  const ASK = 'and suggests questions that your customers could ask AI.';
+
+  it('names the number of pages and the day of the site analysis', () => {
+    const pages = Array.from({ length: 10 }, (_, i) => `https://example.com/${i}`);
+    expect(setupSourceText({ kind: 'site_analysis', day: '2026-12-12', pages })).toBe(
+      `GenReady reads the start of 10 main pages from your site analysis of 12 Dec ${ASK}`,
+    );
+    expect(setupSourceText({ kind: 'site_analysis', day: '2026-12-12', pages: [pages[0]] })).toBe(
+      `GenReady reads the start of 1 main page from your site analysis of 12 Dec ${ASK}`,
+    );
+  });
+
+  it('names the page report when there is no site analysis', () => {
+    expect(
+      setupSourceText({ kind: 'page_report', day: '2026-12-10', pages: ['https://example.com/'] }),
+    ).toBe(`GenReady reads the start of your page report of 10 Dec ${ASK}`);
+  });
+
+  it('asks for a scan when there is none', () => {
+    expect(setupSourceText({ kind: 'none', day: null, pages: [] })).toBe(
+      'Scan this site first. GenReady suggests prompts from the text of its pages. You can also add prompts by hand.',
+    );
+  });
+
+  it('says it in general words while the source is not known', () => {
+    expect(setupSourceText(undefined)).toBe(
+      `GenReady reads the start of the main pages of your last scan ${ASK}`,
+    );
+  });
+});
+
+describe('progressLine', () => {
+  const line = (eta: Parameters<typeof progressLine>[0]['eta'], done = 69) =>
+    progressLine({ done, total: 96, eta });
+
+  it('gives the measured time', () => {
+    expect(line({ kind: 'minutes', minutes: 8 })).toBe(
+      '69 of 96 answers are in. About 8 minutes left. You can close this page.',
+    );
+    expect(line({ kind: 'minutes', minutes: 1 })).toBe(
+      '69 of 96 answers are in. About 1 minute left. You can close this page.',
+    );
+  });
+
+  it('gives a range before the speed is known', () => {
+    expect(line({ kind: 'range', low: 10, high: 35 }, 0)).toBe(
+      '0 of 96 answers are in. About 10 to 35 minutes left. You can close this page.',
+    );
+  });
+
+  it('gives no time when the answers do not move', () => {
+    expect(line({ kind: 'none' }, 9)).toBe(
+      '9 of 96 answers are in. The other answers are delayed. You can close this page.',
+    );
+  });
+
+  it('says "is in" for 1 answer', () => {
+    expect(line({ kind: 'none' }, 1)).toMatch(/^1 of 96 answers is in\./);
   });
 });

@@ -17,6 +17,7 @@ import type {
   ProfileSaveResult,
   ProfileView,
   SetupDraft,
+  SetupSource,
   SnapshotView,
 } from '@shared/aiVisibilityTypes';
 
@@ -31,6 +32,7 @@ export const aiVisibilityKeys = {
   answer: (domainId: string, runId: string | null) =>
     ['ai-visibility', domainId, 'answer', runId] as const,
   snapshot: (domainId: string) => ['ai-visibility', domainId, 'snapshot'] as const,
+  setupSource: (domainId: string) => ['ai-visibility', domainId, 'setup-source'] as const,
   countries: ['ai-visibility', 'countries'] as const,
 };
 
@@ -83,6 +85,7 @@ function isMoving(
 ): boolean {
   if (openRun) return true;
   if (!overview) return false;
+  if (overview.progress) return true;
   if (overview.state === 'draft') return true;
   // The prompts did not load (yet), so nothing says that the first answers are complete.
   return openRun === undefined && overview.state === 'active' && overview.latestWeek === null;
@@ -99,6 +102,15 @@ export function useAiVisibility(domainId: string, range: OverviewRange, enabled:
     refetchInterval: (query) => (isMoving(query.state.data, openRun) ? POLL_MS : false),
     // The old range stays on screen while the new one loads, never another domain.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === domainId ? prev : undefined),
+  });
+}
+
+/** What the setup reads. Loaded once for each open of step 1: a scan can finish in between. */
+export function useSetupSource(domainId: string) {
+  return useQuery({
+    queryKey: aiVisibilityKeys.setupSource(domainId),
+    queryFn: () => getData<SetupSource>(`/api/domains/${domainId}/ai-visibility/setup-source`),
+    staleTime: 0,
   });
 }
 

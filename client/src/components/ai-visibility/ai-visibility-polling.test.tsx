@@ -144,6 +144,16 @@ describe('AiVisibilitySection: polling while answers arrive', () => {
     expect(allFailed.total()).toBe(total);
   });
 
+  it('follows the progress of a run day, also before the prompts show an open run', async () => {
+    const progress = { done: 9, total: 96, eta: { kind: 'minutes', minutes: 20 } } as const;
+    const server = await show(noWeek({ progress }), closed);
+    const first = server.overviews();
+    server.set({ [BASE]: ok(noWeek({ progress: { ...progress, done: 30 } })) });
+    await minutes(1);
+    expect(server.overviews()).toBe(first + 1);
+    expect(pageText()).toContain('30 of 96 answers are in.');
+  });
+
   it('does not poll while the page is hidden', async () => {
     const server = await show(weekOf(40), open);
     focusManager.setFocused(false);

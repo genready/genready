@@ -15,7 +15,7 @@ import {
   useAiVisibility,
   useTrackingProgress,
 } from '@/hooks/use-ai-visibility';
-import { COPY, nextCheckLine } from '@/lib/ai-visibility';
+import { COPY, nextCheckLine, progressLine } from '@/lib/ai-visibility';
 import { PromptResultsTable } from './prompt-results-table';
 import { PromptReviewDialog } from './prompt-review-dialog';
 import { SnapshotCard } from './snapshot-card';
@@ -100,7 +100,7 @@ function Prompts({ domainId }: { domainId: string }) {
 }
 
 function Tracking({ domainId, hostname, verified, overview, onEdit }: TrackingProps) {
-  const { latestWeek, state } = overview;
+  const { latestWeek, state, progress } = overview;
   const status = statusLine(overview, verified);
   const firstDay = verified && state === 'active' && overview.capacity === 'ok';
   return (
@@ -112,8 +112,20 @@ function Tracking({ domainId, hostname, verified, overview, onEdit }: TrackingPr
             {COPY.editPrompts}
           </button>
         </div>
+        {progress && (
+          <p
+            role="status"
+            className={
+              latestWeek
+                ? `mb-4 text-sm tabular-nums ${bodyText}`
+                : `text-lg font-semibold tabular-nums ${strongText}`
+            }
+          >
+            {progressLine(progress)}
+          </p>
+        )}
         {latestWeek && <VisibilityHeadline week={latestWeek} hostname={hostname} />}
-        {!latestWeek && firstDay && (
+        {!latestWeek && !progress && firstDay && (
           <p className={`text-lg font-semibold ${strongText}`}>{COPY.firstAnswersSoon}</p>
         )}
       </Part>

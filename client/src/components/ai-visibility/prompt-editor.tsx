@@ -192,7 +192,7 @@ export function PromptEditor(props: PromptEditorProps) {
       {/* Above the scroll area, so the close button never covers a prompt. */}
       <DialogHeader className={`border-b p-5 pr-12 text-left sm:px-6 ${divider}`}>
         <DialogTitle ref={title} tabIndex={-1} className="focus:outline-none">
-          {COPY.reviewTitle}
+          {firstSave ? COPY.reviewTitle : COPY.editTitle}
         </DialogTitle>
       </DialogHeader>
       <div ref={body} className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">

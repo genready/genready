@@ -4,6 +4,7 @@
  *   GET  /api/domains/:id/ai-visibility                   the overview (paid)
  *   GET  /api/domains/:id/ai-visibility/prompts           the settings and the prompts (paid)
  *   GET  /api/domains/:id/ai-visibility/answers/:runId    one answer and its sources (paid)
+ *   GET  /api/domains/:id/ai-visibility/setup-source      what the setup reads (paid)
  *   POST /api/domains/:id/ai-visibility/setup             a draft of the prompts (paid)
  *   PUT  /api/domains/:id/ai-visibility/profile           save the reviewed prompts (paid)
  *   GET  /api/domains/:id/ai-visibility/snapshot          the free snapshot (any plan)
@@ -18,7 +19,7 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { AI_ENGINES, MAX_BRANDED_PROMPTS, MAX_TRACK_PROMPTS } from '@shared/aiTracking';
+import { AI_ENGINES, MAX_BRANDED_PROMPTS, SETUP_PROMPTS } from '@shared/aiTracking';
 import {
   OVERVIEW_RANGES,
   profileSaveBodySchema,
@@ -40,7 +41,7 @@ import {
   saveProfile,
 } from '../services/aiTracking/profile';
 import { errorLabel, hasTracking } from '../services/aiTracking/queue';
-import { collectSetupInputs } from '../services/aiTracking/setupInputs';
+import { collectSetupInputs, describeSetupSource } from '../services/aiTracking/setupInputs';
 import { getSnapshotView, requestSnapshot } from '../services/aiTracking/snapshot';
 import { getAnswer, getOverview, getProfileView } from '../services/aiTracking/views';
 import { trackEvent, trackEventOnce } from '../services/analyticsService';
@@ -220,6 +221,14 @@ router.get(
 );
 
 router.get(
+  `${BASE}/setup-source`,
+  ...onPaidDomain,
+  read('the setup source', async (req, res) =>
+    ok(res, await describeSetupSource(req.user!.id, domainOf(res).id)),
+  ),
+);
+
+router.get(
   COUNTRIES_PATH,
   ...signedIn,
   requirePlan as never,
@@ -258,7 +267,7 @@ async function makeDraft(
   }
   sendEvent(trackEvent, req, res, 'ai_tracking_setup_started');
   try {
-    const draft = await draftSetup(inputs, llm, MAX_TRACK_PROMPTS);
+    const draft = await draftSetup(inputs, llm, SETUP_PROMPTS);
     const checked: SetupDraft = { ...draft, country: await supportedOrDefault(draft.country) };
     ok(res, checked);
   } catch (err) {

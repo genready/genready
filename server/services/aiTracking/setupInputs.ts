@@ -3,6 +3,7 @@
  * consent of the user, its top Search Console queries. The query list goes to
  * the caller only: never to the database, a log line or an error message.
  */
+import type { SetupSource } from '../../../shared/aiVisibilityTypes';
 import { alpha3ToAlpha2 } from '../../../shared/countryCodes';
 import { pool } from '../../db';
 import { withAccessToken } from '../searchConsole/connections';
@@ -28,12 +29,17 @@ export interface SetupInputs {
 }
 
 type Page = SetupInputs['pages'][number];
+/** A page with the UTC day of its scan. The day never goes to the LLM. */
+type DatedPage = Page & { day: string | null };
 
 /** The most important pages of the latest complete site analysis. */
-async function readSitePages(domainId: string): Promise<Page[]> {
-  const { rows } = await pool.query<Page>(
-    `SELECT p.url, left(r.markdown_content, $2) AS excerpt
-     FROM site_analysis_pages p JOIN analysis_reports r ON r.id = p.analysis_report_id
+async function readSitePages(domainId: string): Promise<DatedPage[]> {
+  const { rows } = await pool.query<DatedPage>(
+    `SELECT p.url, left(r.markdown_content, $2) AS excerpt,
+            (a.completed_at AT TIME ZONE 'UTC')::date::text AS day
+     FROM site_analysis_pages p
+     JOIN analysis_reports r ON r.id = p.analysis_report_id
+     JOIN site_analyses a ON a.id = p.site_analysis_id
      WHERE p.site_analysis_id = (
          SELECT id FROM site_analyses WHERE domain_id = $1 AND status = 'complete'
          ORDER BY completed_at DESC NULLS LAST LIMIT 1)
@@ -52,9 +58,10 @@ function hostUrlPattern(hostname: string): string {
 }
 
 /** The latest complete page report of the user on the host. */
-async function readLatestReport(userId: string, hostname: string): Promise<Page[]> {
-  const { rows } = await pool.query<Page>(
-    `SELECT r.url, left(r.markdown_content, $3) AS excerpt
+async function readLatestReport(userId: string, hostname: string): Promise<DatedPage[]> {
+  const { rows } = await pool.query<DatedPage>(
+    `SELECT r.url, left(r.markdown_content, $3) AS excerpt,
+            (r.created_at AT TIME ZONE 'UTC')::date::text AS day
      FROM analysis_reports r
      WHERE r.user_id = $1 AND r.url ~* $2 AND r.status = 'complete' AND r.markdown_content <> ''
      ORDER BY r.created_at DESC
@@ -99,6 +106,43 @@ async function readSearchConsole(userId: string, domainId: string): Promise<Sear
   }
 }
 
+interface SetupDomain {
+  hostname: string;
+  display_name: string | null;
+  consent: boolean;
+}
+
+/** Throws DomainNotFoundError when the domain is not a live domain of the user. */
+async function readDomain(userId: string, domainId: string): Promise<SetupDomain> {
+  const { rows } = await pool.query<SetupDomain>(
+    `SELECT d.hostname, d.display_name, p.search_console_consent_at IS NOT NULL AS consent
+     FROM domains d LEFT JOIN ai_tracking_profiles p ON p.domain_id = d.id
+     WHERE d.id = $1 AND d.user_id = $2 AND d.archived_at IS NULL`,
+    [domainId, userId],
+  );
+  if (!rows[0]) throw new DomainNotFoundError();
+  return rows[0];
+}
+
+/** The pages of the newest site analysis, else of the newest page report. */
+async function readPages(
+  userId: string,
+  domainId: string,
+  hostname: string,
+): Promise<{ kind: SetupSource['kind']; pages: DatedPage[] }> {
+  const sitePages = await readSitePages(domainId);
+  if (sitePages.length > 0) return { kind: 'site_analysis', pages: sitePages };
+  const report = await readLatestReport(userId, hostname);
+  return { kind: report.length > 0 ? 'page_report' : 'none', pages: report };
+}
+
+/** What collectSetupInputs reads, for the setup screen. Never reads Search Console. */
+export async function describeSetupSource(userId: string, domainId: string): Promise<SetupSource> {
+  const domain = await readDomain(userId, domainId);
+  const { kind, pages } = await readPages(userId, domainId, domain.hostname);
+  return { kind, day: pages[0]?.day ?? null, pages: pages.map((p) => p.url) };
+}
+
 /**
  * Throws DomainNotFoundError when the domain is not a live domain of the user.
  * Search Console is read only when the caller asks for it AND the profile holds
@@ -110,20 +154,9 @@ export async function collectSetupInputs(
   domainId: string,
   opts: { useSearchConsole: boolean },
 ): Promise<SetupInputs> {
-  const { rows } = await pool.query<{
-    hostname: string;
-    display_name: string | null;
-    consent: boolean;
-  }>(
-    `SELECT d.hostname, d.display_name, p.search_console_consent_at IS NOT NULL AS consent
-     FROM domains d LEFT JOIN ai_tracking_profiles p ON p.domain_id = d.id
-     WHERE d.id = $1 AND d.user_id = $2 AND d.archived_at IS NULL`,
-    [domainId, userId],
-  );
-  const domain = rows[0];
-  if (!domain) throw new DomainNotFoundError();
-  const sitePages = await readSitePages(domainId);
-  const pages = sitePages.length > 0 ? sitePages : await readLatestReport(userId, domain.hostname);
+  const domain = await readDomain(userId, domainId);
+  const read = await readPages(userId, domainId, domain.hostname);
+  const pages = read.pages.map(({ url, excerpt }) => ({ url, excerpt }));
   const searchConsole =
     opts.useSearchConsole && domain.consent && pages.length > 0
       ? await readSearchConsole(userId, domainId)

@@ -218,6 +218,38 @@ describe.skipIf(!DB_TESTS)('ai tracking views on a real database', { timeout: 60
     expect(await views.getAnswer(other.domainId, runId, NOW)).toBeNull();
   });
 
+  it('the progress counts the newest open run day of the track runs only', async () => {
+    const site = await newSite();
+    const progress = (now = NOW) =>
+      import('../services/aiTracking/progress').then((m) =>
+        m.readProgress(site.domainId, now, { paused: false }),
+      );
+    const TODAY = '2001-03-07';
+    expect(await progress()).toBeNull();
+    // A complete day, a snapshot run, and an open day before yesterday: none counts.
+    await done(site, { runDate: '2001-03-06' });
+    await t.run(site.domainId, { kind: 'snapshot', runDate: TODAY, status: 'pending' });
+    await t.run(site.domainId, { runDate: MONDAY, status: 'pending' });
+    expect(await progress()).toBeNull();
+    const submitted = new Date(NOW.getTime() - 10 * 60_000);
+    for (let i = 0; i < 10; i++) {
+      const id = await done(site, { runDate: TODAY, submittedAt: submitted });
+      await t.pool.query('UPDATE ai_tracking_runs SET completed_at = $2 WHERE id = $1', [
+        id,
+        new Date(NOW.getTime() - 60_000),
+      ]);
+    }
+    for (const status of ['pending', 'submitted', 'skipped', 'failed']) {
+      await t.run(site.domainId, { runDate: TODAY, status, submittedAt: submitted });
+    }
+    // 11 of 13 are in (10 done, 1 failed), the skipped run is not counted, 2 left at 1.1 a minute.
+    expect(await progress()).toEqual({
+      done: 11,
+      total: 13,
+      eta: { kind: 'minutes', minutes: 2 },
+    });
+  });
+
   it('an event that is sent once is stored once, also by a process that did not send it', async () => {
     const site = await newSite();
     const event = { userId: site.userId, eventType: 'ai_snapshot_seen' };

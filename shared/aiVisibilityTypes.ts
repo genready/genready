@@ -130,6 +130,32 @@ export interface AiVisibilityOverview {
   topSources: { host: string; count: number }[];
   /** The domain has a Search Console property that the setup can read. */
   searchConsoleAvailable: boolean;
+  /** The newest run day that still has open runs. Null when no run is open. */
+  progress: RunProgress | null;
+}
+
+/**
+ * The time left of a run day. 'range' before the speed is known. 'none' when
+ * the runs do not move: paused, out of credits, or no answer for a while.
+ */
+export type ProgressEta =
+  | { kind: 'minutes'; minutes: number }
+  | { kind: 'range'; low: number; high: number }
+  | { kind: 'none' };
+
+export interface RunProgress {
+  /** Done or failed: the runs that will not change any more. */
+  done: number;
+  total: number;
+  eta: ProgressEta;
+}
+
+/** What the prompt setup reads. `pages` are the URLs, in the order of the setup. */
+export interface SetupSource {
+  kind: 'site_analysis' | 'page_report' | 'none';
+  /** The UTC day of the scan. Null for 'none'. */
+  day: string | null;
+  pages: string[];
 }
 
 /** 'failed' is also an answer without usable content: it is not in the percentages. */

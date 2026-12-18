@@ -36,6 +36,9 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 const { PromptReviewDialog } = await import('./prompt-review-dialog');
 
 const SETUP = `${BASE}/setup`;
+const SOURCE = `${BASE}/setup-source`;
+const PAGES = ['https://example.com/', 'https://example.com/pricing'];
+const analysis = ok({ kind: 'site_analysis', day: '2026-12-12', pages: PAGES });
 const PROFILE = `${BASE}/profile`;
 const onClose = vi.fn();
 const saved: Reply = ok({ status: 'active', activated: true });
@@ -52,6 +55,7 @@ async function show(
     ...csrf,
     [COUNTRIES]: ok(['BG', 'DE', 'US']),
     [PROFILE]: saved,
+    [SOURCE]: analysis,
     ...routes,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -159,7 +163,50 @@ describe('PromptReviewDialog, step 1', () => {
   });
 });
 
+describe('PromptReviewDialog, step 1: what GenReady reads', () => {
+  it('names the pages of the site analysis, and lists them on request', async () => {
+    await show({});
+    expect(pageText()).toContain(
+      'GenReady reads the start of 2 main pages from your site analysis of 12 Dec',
+    );
+    const list = document.querySelector('details');
+    expect(list?.querySelector('summary')?.textContent).toBe('Show the 2 pages');
+    expect([...list!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(PAGES);
+  });
+
+  it('without a scan it asks for one, and offers the prompts by hand', async () => {
+    await show({ [SOURCE]: ok({ kind: 'none', day: null, pages: [] }) });
+    expect(pageText()).toContain('Scan this site first.');
+    expect(buttonByName('Suggest prompts')?.disabled).toBe(true);
+    await click(buttonByName('Add prompts by hand'));
+    expect(pageText()).toContain('0 of 25 prompts');
+  });
+
+  it('keeps the suggestions when the source does not load', async () => {
+    await show({ [SOURCE]: apiFailure(503, 'SERVICE_UNAVAILABLE') });
+    expect(pageText()).toContain('GenReady reads the start of the main pages of your last scan');
+    expect(buttonByName('Suggest prompts')?.disabled).toBe(false);
+    expect(document.querySelector('details')).toBeNull();
+  });
+});
+
 describe('PromptReviewDialog, step 2', () => {
+  it('the setup asks to choose the prompts, and says how often GenReady asks them', async () => {
+    await suggest(3);
+    const title = document.querySelector('[role="dialog"] h2')?.textContent;
+    expect(title).toBe('Choose the prompts to track');
+    expect(pageText()).toContain(
+      'GenReady asks these prompts in ChatGPT, Gemini, Google AI Mode and Google Search 3 times a week. Edit or delete the ones that do not fit.',
+    );
+  });
+
+  it('the edit has its own heading', async () => {
+    await edit();
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe(
+      'Edit the prompts you track',
+    );
+  });
+
   it('shows the real number of suggested prompts', async () => {
     await suggest(18);
     expect(pageText()).toContain('18 of 25 prompts');
