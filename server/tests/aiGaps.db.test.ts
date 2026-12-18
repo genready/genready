@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { AiTrackingDb, DB_TESTS, OPEN_TIMEOUT_MS } from './helpers/aiTrackingDb';
+import { addDays, todayUtc } from '../services/aiTracking/schedule';
 
 /** The 3b tables on a real database: each takes a row, and one open brief per place holds. */
 describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000 }, () => {
@@ -83,5 +84,36 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
        VALUES ($1, $2, 'article', '{}', '{}', '{}')`,
       [site.domainId, key],
     );
+  });
+
+  it('readCitedRows reads 28 days of done, non-branded track runs', async () => {
+    const { readCitedRows } = await import('../services/aiGaps/candidates');
+    const now = new Date('2026-12-18T10:00:00Z');
+    const today = todayUtc(now);
+    const site = await t.site('cited');
+    const answered = (runDate: string, o: { branded?: boolean; kind?: string; status?: string }) =>
+      t.citedRun(site.domainId, `${runDate}-${o.branded ? 'b' : 'n'}-${o.kind}-${o.status}`, {
+        runDate,
+        ...o,
+      });
+
+    await answered(addDays(today, -27), { kind: 'track', status: 'done' });
+    await answered(addDays(today, -28), { kind: 'track', status: 'done' });
+    await answered(addDays(today, -1), { kind: 'track', status: 'done', branded: true });
+    await answered(addDays(today, -1), { kind: 'snapshot', status: 'done' });
+    await answered(addDays(today, -1), { kind: 'track', status: 'failed' });
+
+    const rows = await readCitedRows(site.domainId, now);
+    expect(rows.map((r) => r.url)).toEqual([
+      `https://${t.sourceHost}/${addDays(today, -27)}-n-track-done`,
+    ]);
+    expect(rows[0]).toMatchObject({
+      host: t.sourceHost,
+      label: 'label',
+      mentioned: false,
+      runDate: addDays(today, -27),
+      text: 'the answer text',
+      entities: ['Acme'],
+    });
   });
 });

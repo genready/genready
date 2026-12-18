@@ -178,6 +178,57 @@ export class AiTrackingDb {
     );
   }
 
+  /**
+   * A done run with the facts, an answer text and one cited URL. The URL is
+   * `https://<sourceHost>/<slug>`. Returns the run id.
+   */
+  async citedRun(
+    domainId: string,
+    slug: string,
+    o: {
+      runDate: string;
+      kind?: string;
+      status?: string;
+      branded?: boolean;
+      mentioned?: boolean;
+      text?: string | null;
+      entities?: string[];
+    },
+  ): Promise<string> {
+    const kind = o.kind ?? 'track';
+    const promptId = await this.insert(
+      `INSERT INTO ai_tracking_prompts (domain_id, text, search_query, "group", source, kind, branded)
+       VALUES ($1, 'the prompt', 'the query', 'topic', 'user', $2, $3) RETURNING id`,
+      [domainId, kind, o.branded ?? false],
+    );
+    const runId = await this.run(domainId, {
+      promptId,
+      kind,
+      runDate: o.runDate,
+      status: o.status ?? 'done',
+    });
+    await this.pool.query(
+      'UPDATE ai_tracking_runs SET mentioned = $2, entities = $3 WHERE id = $1',
+      [runId, o.mentioned ?? false, o.entities ?? ['Acme']],
+    );
+    if (o.text !== null) {
+      await this.pool.query('INSERT INTO ai_answer_texts (run_id, text) VALUES ($1, $2)', [
+        runId,
+        o.text ?? 'the answer text',
+      ]);
+    }
+    const urlId = await this.insert(
+      `INSERT INTO ai_source_urls (url, host, first_label) VALUES ($1, $2, 'label')
+       ON CONFLICT (url) DO UPDATE SET host = EXCLUDED.host RETURNING id`,
+      [`https://${this.sourceHost}/${slug}`, this.sourceHost],
+    );
+    await this.pool.query(
+      'INSERT INTO ai_answer_sources (run_id, position, source_url_id) VALUES ($1, 1, $2)',
+      [runId, urlId],
+    );
+    return runId;
+  }
+
   /** A run that waits for an answer. No claim can take it. */
   submittedRun(domainId: string, o: RunOptions = {}): Promise<string> {
     return this.run(domainId, {
