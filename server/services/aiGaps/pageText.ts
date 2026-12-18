@@ -1,5 +1,5 @@
 /** One cited page, fetched once and reduced to its text, for the brief writer (phase 3b). */
-import * as cheerio from 'cheerio';
+import { loadHtml } from '../../utils/htmlDepth';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { GENREADY_BOT_USER_AGENT } from '../../utils/crawlerIdentity';
 import { readBoundedBody } from '../../utils/boundedBody';
@@ -21,7 +21,7 @@ function textOf(body: string, contentType: string): string | null {
   if (contentType.startsWith('text/plain')) {
     text = body;
   } else {
-    const $ = cheerio.load(body);
+    const $ = loadHtml(body);
     $('script, style, nav').remove();
     const root = ['main', 'article', 'body'].map((s) => $(s).first()).find((el) => el.length > 0);
     text = root ? root.text() : '';
