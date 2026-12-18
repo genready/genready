@@ -21,6 +21,7 @@ import { weekStartOf } from '../aiTracking/analysis';
 import { errorLabel } from '../aiTracking/queue';
 import { addDays, todayUtc } from '../aiTracking/schedule';
 import type { TrackingLlm } from '../aiTracking/llm';
+import { pageAddress } from '../aiTracking/draft';
 import { collectSetupInputs } from '../aiTracking/setupInputs';
 import { inTransaction } from '../aiTracking/transaction';
 import { writeBrief, type BriefInput } from './briefWriter';
@@ -440,7 +441,12 @@ async function briefInputOf(
     answerCount: row.answers,
     brandNames,
     // The Search Console queries never go to the model.
-    siteInputs: { hostname: site.hostname, displayName: site.displayName, pages: site.pages },
+    siteInputs: {
+      hostname: site.hostname,
+      displayName: site.displayName,
+      // A query string and a fragment can hold private values.
+      pages: site.pages.map((p) => ({ ...p, url: pageAddress(p.url) })),
+    },
     pageText: page?.text ?? null,
   };
 }

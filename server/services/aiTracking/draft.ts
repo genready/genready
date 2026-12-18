@@ -148,7 +148,7 @@ Rules for each prompt:
 }
 
 /** A query string and a fragment can hold private values, and the LLM does not need them. */
-function pageAddress(url: string): string {
+export function pageAddress(url: string): string {
   try {
     const { origin, pathname } = new URL(url);
     return origin + pathname;

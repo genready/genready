@@ -247,6 +247,26 @@ describe('createBrief', () => {
     });
   });
 
+  it('sends the pages of the site without a query string or a fragment', async () => {
+    h.collectSetupInputs.mockResolvedValue({
+      hostname: 'mysite.example',
+      displayName: 'My Site',
+      pages: [
+        { url: 'https://mysite.example/pricing?token=SECRET#frag', excerpt: 'prices' },
+        { url: 'not a url', excerpt: 'odd' },
+      ],
+      queries: ['secret query'],
+      topCountry: 'BG',
+    });
+    await createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW);
+    const { siteInputs } = h.writeBrief.mock.calls[0][1];
+    expect(siteInputs.pages).toEqual([
+      { url: 'https://mysite.example/pricing', excerpt: 'prices' },
+      { url: '', excerpt: 'odd' },
+    ]);
+    expect(JSON.stringify(h.writeBrief.mock.calls[0][1])).not.toContain('SECRET');
+  });
+
   it('a platform brief has no page text and reads the citing answers by the platform host', async () => {
     s.place = gapRow({ place_key: 'host:reddit.com', kind: 'platform', title: null });
     s.citations = [
