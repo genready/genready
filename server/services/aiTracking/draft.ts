@@ -25,6 +25,7 @@ import {
 import { isBrandedPrompt } from './analysis';
 import { LlmAnswerError, type TrackingLlm } from './llm';
 import type { SetupInputs } from './setupInputs';
+import { dataTag } from './dataTag';
 
 /** How many prompts of each group the LLM is asked for, by the total. */
 const MIXES: ReadonlyMap<number, Readonly<Record<PromptGroup, number>>> = new Map([
@@ -158,13 +159,12 @@ function pageAddress(url: string): string {
 
 /** "<" is escaped, so no text of the site can close the tag. */
 function inputFor(inputs: SetupInputs): string {
-  const json = JSON.stringify({
+  return dataTag('site_data', {
     hostname: inputs.hostname,
     displayName: inputs.displayName,
     pages: inputs.pages.map((page) => ({ ...page, url: pageAddress(page.url) })),
     searchQueries: inputs.queries,
   });
-  return `<site_data>${json.replace(/</g, '\\u003c')}</site_data>`;
 }
 
 /** The HTTP status or the class of the error. Never its message, which can echo the request. */

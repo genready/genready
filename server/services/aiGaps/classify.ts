@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { pool } from '../../db';
 import type { TrackingLlm } from '../aiTracking/llm';
+import { dataTag } from '../aiTracking/dataTag';
 import { errorLabel } from '../aiTracking/queue';
 import type { Candidate } from './candidates';
 
@@ -66,7 +67,7 @@ function inputFor(
   brandNames: readonly string[],
   places: readonly { candidate: Candidate; prompts: string[] }[],
 ): string {
-  const json = JSON.stringify({
+  return dataTag('gap_data', {
     brandNames,
     places: places.map(({ candidate, prompts }) => ({
       placeKey: candidate.placeKey,
@@ -75,7 +76,6 @@ function inputFor(
       prompts,
     })),
   });
-  return `<gap_data>${json.replace(/</g, '\\u003c')}</gap_data>`;
 }
 
 /** Place key to stored kind. A row without a kind counts as not checked. */
