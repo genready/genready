@@ -434,7 +434,7 @@ test.describe('AI visibility section', () => {
     await row.getByRole('button', { name: 'Make a brief' }).click();
 
     const dialog = page.getByRole('dialog');
-    expect(made).toEqual({ placeKey: GAP_URL });
+    await expect.poll(() => made).toEqual({ placeKey: GAP_URL });
     await expect(dialog.getByRole('heading', { name: GAP_TITLE })).toBeVisible();
     await expect(dialog.getByRole('heading', { name: 'Pitch email' })).toBeVisible();
     await expect(dialog).toContainText(PITCH_SUBJECT);
@@ -447,7 +447,7 @@ test.describe('AI visibility section', () => {
     await dialog.getByLabel('Link (optional)').fill(RESULT_URL);
     await dialog.getByRole('button', { name: 'Mark as done' }).click();
 
-    expect(patched).toEqual({ action: 'done', resultUrl: RESULT_URL });
+    await expect.poll(() => patched).toEqual({ action: 'done', resultUrl: RESULT_URL });
     await expect(dialog.getByRole('heading', { name: 'Did it work?' })).toBeVisible();
     await expect(dialog).toContainText('First check within a week');
     await expect(dialog.getByRole('button', { name: 'I did it' })).toBeHidden();

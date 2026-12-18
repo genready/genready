@@ -346,7 +346,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <ul>
 <li><strong>Article</strong>: one page that AI cites, for example a review or a guide of another site.</li>
 <li><strong>Platform</strong>: a site where people post their own content, such as Reddit or YouTube. GenReady shows up to ${PLATFORM_EXAMPLES} examples of the cited pages.</li>
-<li><strong>Your site</strong>: one of your own pages. AI cites the page but does not name you.</li>
+<li><strong>Your site</strong>: AI cites the own page of another brand, for example its product page or a how-to. The brief helps you write a page like it on your site.</li>
 </ul>
 
 <h3>Make a brief</h3>
@@ -358,7 +358,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <ul>
 <li>An article brief says what the page lists now and what to offer its author. It has a short pitch email.</li>
 <li>A platform brief has 3 ideas for a post or a video.</li>
-<li>A brief for your site lists the questions the page must answer, what other pages cover that yours does not, and a heading outline.</li>
+<li>A brief for a Your site place describes the page to write on your site. It lists the questions the page must answer, what other pages cover that yours does not, and a heading outline.</li>
 </ul>
 <p>You can make ${BRIEFS_PER_MONTH} briefs for each site in a calendar month (UTC). A brief that you dismiss counts. A brief that GenReady fails to write does not count, so you can try again. The count starts again on the first day of the next month.</p>
 
@@ -369,15 +369,15 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>When you did the work, click <strong>I did it</strong>.</p>
 <ul>
 <li>For an article, the link is optional. Add it if you have the address of the new page.</li>
-<li>For a platform or for your site, GenReady needs the link to your post, your video or your new page.</li>
+<li>For a platform or for your site, GenReady needs the link to your post, your video or your new page. A platform link must be on that platform. A link for your site must be on your own site.</li>
 </ul>
 <p>If you do not plan to act on a place, click <strong>Dismiss</strong>.</p>
 
 <h3>Prove: did it work?</h3>
 <p>After you click <strong>I did it</strong>, GenReady watches the result for ${PROVE_WEEKS} weeks. The brief shows 2 signals:</p>
 <ul>
-<li><strong>The place names you.</strong> GenReady reads the page once a week and checks for your brand name. For your own page, it checks that the page is live. If you connected Search Console, it also shows the impressions of the page. At the start the signal says "First check within a week". If GenReady cannot read a page, the signal says "Could not read the page". That says nothing about your work.</li>
-<li><strong>AI names you.</strong> The share of AI answers that name your brand before and after you clicked <strong>I did it</strong>. GenReady takes the numbers from the answers it already tracks. It asks no new prompts for this.</li>
+<li><strong>The place names you.</strong> GenReady reads the page once a week and checks for your brand name. For an article, it reads the cited page. For a platform, it reads the link you gave. For Your site, it reads the new page you linked and checks that the page is live. If you connected Search Console, it also shows the impressions of that page. At the start the signal says "First check within a week". If GenReady cannot read a page, the signal says "Could not read the page". That says nothing about your work.</li>
+<li><strong>AI names you.</strong> The share of AI answers to the prompts of this brief that name your brand, before and after you clicked <strong>I did it</strong>. GenReady takes the numbers from the answers it already tracks. It asks no new prompts for this.</li>
 </ul>
 <p>Treat the second signal with care. AI answers change from one check to the next, and a gain of a few points can be chance.</p>
 
