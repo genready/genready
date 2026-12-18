@@ -102,6 +102,11 @@ describe('signal1Of', () => {
     expect(signal1Of('own_site', check(null, 403, null)).state).toBe('unreadable');
   });
 
+  it('calls an own-site page live at 200 without a brand match, unreadable at 404', () => {
+    expect(signal1Of('own_site', check(null, 200, 5)).state).toBe('live');
+    expect(signal1Of('own_site', check(null, 404, null)).state).toBe('unreadable');
+  });
+
   it('does not call an own-site page live for a status other than 200', () => {
     expect(signal1Of('own_site', check(false, 404, null)).state).toBe('not_named');
   });
