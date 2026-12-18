@@ -25,8 +25,13 @@ import {
   type ClaimedRun,
   type PollableRun,
 } from '../services/aiTracking/queue';
-import { addDays, todayUtc } from '../services/aiTracking/schedule';
+import { addDays } from '../services/aiTracking/schedule';
 import { processSnapshots } from '../services/aiTracking/snapshotProcess';
+import {
+  pauseSubmits as pauseVendorSubmits,
+  resetSubmitPause,
+  submitsPaused,
+} from '../services/aiTracking/submitPause';
 import {
   listWeeksWithAnswers,
   recomputeWeek,
@@ -65,8 +70,6 @@ const RELEASE_LABELS: ReadonlySet<string> = new Set([
 
 /** The tick that runs now, or null. */
 let current: { startedAt: Date; reported: boolean } | null = null;
-/** The UTC day on which no more batches are sent, or null. */
-let submitsPausedOn: string | null = null;
 let repairListed = false;
 /** Weeks with a new answer, by domain and week. */
 const answeredWeeks = new Map<string, DomainWeek>();
@@ -76,7 +79,7 @@ const repairWeeks = new Map<string, DomainWeek>();
 /** Tests only. */
 export function resetAiTrackingJobState(): void {
   current = null;
-  submitsPausedOn = null;
+  resetSubmitPause();
   repairListed = false;
   answeredWeeks.clear();
   repairWeeks.clear();
@@ -151,7 +154,7 @@ function toTask(run: ClaimedRun): VendorTask {
 
 /** No more batches on this UTC day. The pause also makes the mail one per process and UTC day. */
 async function pauseSubmits(reason: 'out_of_credits' | 'auth', now: Date): Promise<void> {
-  submitsPausedOn = todayUtc(now);
+  pauseVendorSubmits(now);
   if (reason === 'out_of_credits') {
     await sendOpsAlert(
       'AI tracking: no credits at cloro',
@@ -222,7 +225,7 @@ async function handleSubmitError(err: unknown, runIds: string[], now: Date): Pro
 
 async function submitWaiting(vendor: AnswerVendor, now: Date): Promise<void> {
   // A claim takes reservations, so a pause also stops the claims.
-  if (submitsPausedOn === todayUtc(now)) return;
+  if (submitsPaused(now)) return;
   const { runs } = await claimRuns(now, CLAIM_LIMIT, spendLimits());
   if (runs.length === 0) return;
   let results: VendorSubmitResult[];

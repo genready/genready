@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { draftSetup } from './draft';
+import { SETUP_PROMPTS } from '../../../shared/aiTracking';
 import { createTrackingLlm, LlmAnswerError } from './llm';
 
 /** The real openai SDK on a fake fetch, so the test sees the request that leaves the server. */
@@ -111,7 +112,9 @@ describe('createTrackingLlm', () => {
         providerFailed: true,
       });
       const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      await expect(draftSetup(INPUTS, llm, 25)).rejects.toMatchObject({ requestFailed: true });
+      await expect(draftSetup(INPUTS, llm, SETUP_PROMPTS)).rejects.toMatchObject({
+        requestFailed: true,
+      });
       logged.mockRestore();
     });
 
@@ -120,7 +123,7 @@ describe('createTrackingLlm', () => {
       const llm = createTrackingLlm(ENV)!;
       await expect(llm.complete('a', 'b')).resolves.toBe('{"brandNames":["A"');
       const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      await expect(draftSetup(INPUTS, llm, 25)).rejects.toMatchObject({
+      await expect(draftSetup(INPUTS, llm, SETUP_PROMPTS)).rejects.toMatchObject({
         message: 'invalid JSON',
         requestFailed: false,
       });

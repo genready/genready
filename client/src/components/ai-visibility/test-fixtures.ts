@@ -61,6 +61,7 @@ export function overview(over: Partial<AiVisibilityOverview> = {}): AiVisibility
       { host: 'blog.example.com', count: 12 },
     ],
     searchConsoleAvailable: false,
+    progress: null,
     ...over,
   };
 }

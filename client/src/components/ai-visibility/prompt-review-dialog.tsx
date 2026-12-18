@@ -22,8 +22,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { apiErrorCode, useAiProfile, useSetupDraft } from '@/hooks/use-ai-visibility';
-import { COPY, setupErrorText } from '@/lib/ai-visibility';
+import {
+  apiErrorCode,
+  useAiProfile,
+  useSetupDraft,
+  useSetupSource,
+} from '@/hooks/use-ai-visibility';
+import { COPY, setupErrorText, setupSourceText } from '@/lib/ai-visibility';
 import { emptyForm, formFromDraft, formFromProfile, type PromptForm } from '@/lib/prompt-form';
 import { PromptEditor } from './prompt-editor';
 import { useReturnFocus } from './use-return-focus';
@@ -67,7 +72,10 @@ function SuggestStep(props: SuggestStepProps) {
   const { domainId, onGuard, searchConsoleAvailable, onDraft, onByHand } = props;
   const [useSearchConsole, setUseSearchConsole] = useState(false);
   const setup = useSetupDraft(domainId);
+  const source = useSetupSource(domainId).data;
   const { isPending, error } = setup;
+  const noScan = source?.kind === 'none';
+  const byHand = noScan || (error && !isPending);
   // isPending reaches the button one render later, so a double click needs its own lock.
   const busy = useRef(false);
   useEffect(() => onGuard(isPending ? 'waiting' : 'none'), [isPending, onGuard]);
@@ -88,9 +96,21 @@ function SuggestStep(props: SuggestStepProps) {
       <DialogHeader className="pr-6 text-left">
         <DialogTitle>{COPY.setupTitle}</DialogTitle>
         <DialogDescription className={`leading-relaxed ${bodyText}`}>
-          {COPY.setupText}
+          {setupSourceText(source)}
         </DialogDescription>
       </DialogHeader>
+      {source && source.pages.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer rounded font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400">
+            {COPY.showPages(source.pages.length)}
+          </summary>
+          <ul className={`mt-2 space-y-1 break-all pl-4 ${quietText}`}>
+            {source.pages.map((url) => (
+              <li key={url}>{url}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {searchConsoleAvailable && (
         <div className="flex items-start gap-3">
           <input
@@ -118,13 +138,18 @@ function SuggestStep(props: SuggestStepProps) {
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={suggest} disabled={isPending} className={primaryButton}>
+        <button
+          type="button"
+          onClick={suggest}
+          disabled={isPending || noScan}
+          className={primaryButton}
+        >
           {isPending && (
             <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
           )}
           {error && !isPending ? COPY.retry : COPY.suggest}
         </button>
-        {error && !isPending && (
+        {byHand && (
           <button type="button" onClick={onByHand} className={secondaryButton}>
             {COPY.addByHand}
           </button>
@@ -167,7 +192,7 @@ function EditFlow(step: StepProps) {
   return (
     <div className="space-y-5 p-5 sm:p-6">
       <DialogHeader className="pr-6 text-left">
-        <DialogTitle>{COPY.reviewTitle}</DialogTitle>
+        <DialogTitle>{COPY.editTitle}</DialogTitle>
         <DialogDescription className={bodyText}>{COPY.reviewText}</DialogDescription>
       </DialogHeader>
       {profile.isError && !profile.isFetching ? (

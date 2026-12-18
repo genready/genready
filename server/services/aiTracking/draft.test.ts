@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SETUP_PROMPTS } from '../../../shared/aiTracking';
 import { profileSaveBodySchema } from '../../../shared/aiVisibilityTypes';
 import { draftSetup, normalizeDraft, SetupDraftError } from './draft';
 import { LlmAnswerError, type TrackingLlm } from './llm';
@@ -138,17 +139,18 @@ describe('draftSetup', () => {
   });
   afterEach(() => errors.mockRestore());
 
-  it('asks for the mix of 25 and of 5', async () => {
+  it('asks for the setup mix of 20 and the snapshot mix of 5', async () => {
     complete.mockResolvedValue(good);
-    await draftSetup(inputs(), llm, 25);
+    await draftSetup(inputs(), llm, SETUP_PROMPTS);
     await draftSetup(inputs(), llm, 5);
     const [track, snapshot] = complete.mock.calls.map(([instructions]) => instructions);
-    expect(track).toContain('exactly 25 prompts');
+    expect(SETUP_PROMPTS).toBe(20);
+    expect(track).toContain('exactly 20 prompts');
     for (const part of [
-      '8 "problem"',
-      '6 "best"',
-      '4 "topic"',
-      '3 "alternatives"',
+      '6 "problem"',
+      '5 "best"',
+      '3 "topic"',
+      '2 "alternatives"',
       '4 "branded"',
     ]) {
       expect(track).toContain(part);
@@ -157,7 +159,7 @@ describe('draftSetup', () => {
     for (const part of ['2 "problem"', '2 "best"', '1 "topic"', '0 "branded"']) {
       expect(snapshot).toContain(part);
     }
-    await expect(draftSetup(inputs(), llm, 7)).rejects.toThrow(RangeError);
+    await expect(draftSetup(inputs(), llm, 25)).rejects.toThrow(RangeError);
   });
 
   it('puts the site text and the queries into the input only, inside tags they cannot close', async () => {
@@ -169,7 +171,7 @@ describe('draftSetup', () => {
         queries: ['secret query'],
       }),
       llm,
-      25,
+      SETUP_PROMPTS,
     );
     const [instructions, input] = complete.mock.calls[0];
     expect(instructions).not.toContain('secret query');
@@ -192,7 +194,7 @@ describe('draftSetup', () => {
       'not a url?private4#private5',
     ];
     const site = inputs({ pages: urls.map((url) => ({ url, excerpt: 'text' })) });
-    await draftSetup(site, llm, 25);
+    await draftSetup(site, llm, SETUP_PROMPTS);
     const input = complete.mock.calls[0][1] as string;
     expect(input).not.toContain('private');
     const json = input.slice('<site_data>'.length, -'</site_data>'.length);
@@ -217,11 +219,13 @@ describe('draftSetup', () => {
     ['no usable prompt', async () => JSON.stringify(raw([prompt(' ')]))],
   ])('retries once after %s', async (_name, bad) => {
     complete.mockImplementationOnce(bad).mockResolvedValueOnce(good);
-    await expect(draftSetup(inputs(), llm, 25)).resolves.toMatchObject({ language: 'en' });
+    await expect(draftSetup(inputs(), llm, SETUP_PROMPTS)).resolves.toMatchObject({
+      language: 'en',
+    });
     expect(complete).toHaveBeenCalledTimes(2);
 
     complete.mockReset().mockImplementation(bad);
-    const failure = await draftSetup(inputs(), llm, 25).catch((e) => e);
+    const failure = await draftSetup(inputs(), llm, SETUP_PROMPTS).catch((e) => e);
     expect(failure).toBeInstanceOf(SetupDraftError);
     expect(failure.requestFailed).toBe(false);
     expect(complete).toHaveBeenCalledTimes(2);
@@ -230,9 +234,11 @@ describe('draftSetup', () => {
   it('a request error is not retried, and no text of it leaves the function', async () => {
     const err = Object.assign(new Error('echo: secret query'), { status: 429 });
     complete.mockRejectedValue(err);
-    const failure = await draftSetup(inputs({ queries: ['secret query'] }), llm, 25).catch(
-      (e) => e,
-    );
+    const failure = await draftSetup(
+      inputs({ queries: ['secret query'] }),
+      llm,
+      SETUP_PROMPTS,
+    ).catch((e) => e);
     expect(failure).toBeInstanceOf(SetupDraftError);
     expect(failure.requestFailed).toBe(true);
     expect(complete).toHaveBeenCalledTimes(1);
@@ -244,7 +250,7 @@ describe('draftSetup', () => {
 
   it('an error of the provider in a 200 response is tried again and is a failed request', async () => {
     complete.mockRejectedValue(new LlmAnswerError('no choice', true));
-    const failure = await draftSetup(inputs(), llm, 25).catch((e) => e);
+    const failure = await draftSetup(inputs(), llm, SETUP_PROMPTS).catch((e) => e);
     expect(failure).toBeInstanceOf(SetupDraftError);
     expect(failure.requestFailed).toBe(true);
     expect(complete).toHaveBeenCalledTimes(2);
@@ -252,7 +258,7 @@ describe('draftSetup', () => {
 
   it('accepts fewer prompts than asked', async () => {
     complete.mockResolvedValue(good);
-    expect((await draftSetup(inputs(), llm, 25)).prompts).toHaveLength(1);
+    expect((await draftSetup(inputs(), llm, SETUP_PROMPTS)).prompts).toHaveLength(1);
     expect(complete).toHaveBeenCalledTimes(1);
   });
 });

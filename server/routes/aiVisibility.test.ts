@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   getProfileView: vi.fn(),
   getAnswer: vi.fn(),
   collectSetupInputs: vi.fn(),
+  describeSetupSource: vi.fn(),
   createTrackingLlm: vi.fn(),
   draftSetup: vi.fn(),
   recordSearchConsoleConsent: vi.fn(),
@@ -50,7 +51,10 @@ vi.mock('../services/aiTracking/views', () => ({
   getProfileView: h.getProfileView,
   getAnswer: h.getAnswer,
 }));
-vi.mock('../services/aiTracking/setupInputs', () => ({ collectSetupInputs: h.collectSetupInputs }));
+vi.mock('../services/aiTracking/setupInputs', () => ({
+  collectSetupInputs: h.collectSetupInputs,
+  describeSetupSource: h.describeSetupSource,
+}));
 vi.mock('../services/aiTracking/llm', async () => ({
   ...(await vi.importActual<object>('../services/aiTracking/llm')),
   createTrackingLlm: h.createTrackingLlm,
@@ -82,6 +86,7 @@ import aiVisibilityRouter from './aiVisibility';
 
 const RUN_ID = '44444444-4444-4444-8444-444444444444';
 const ENV = { CLORO_API_KEY: randomUUID(), AI_TRACKING_ENABLED: '1' };
+const SOURCE = { kind: 'site_analysis', day: '2026-12-12', pages: ['https://example.com/'] };
 const INPUTS = {
   hostname: 'example.com',
   displayName: null,
@@ -137,6 +142,7 @@ const DOMAIN_ROUTES: [string, boolean, DomainCall][] = [
   ['overview', true, (id, o) => call('get', base(id), o)],
   ['prompts', true, (id, o) => call('get', `${base(id)}/prompts`, o)],
   ['answer', true, (id, o) => call('get', `${base(id)}/answers/${RUN_ID}`, o)],
+  ['setup source', true, (id, o) => call('get', `${base(id)}/setup-source`, o)],
   [
     'setup',
     true,
@@ -150,6 +156,7 @@ const SERVICES = [
   'getProfileView',
   'getAnswer',
   'collectSetupInputs',
+  'describeSetupSource',
   'draftSetup',
   'recordSearchConsoleConsent',
   'saveProfile',
@@ -180,6 +187,7 @@ beforeEach(() => {
   h.getProfileView.mockResolvedValue({ prompts: [] });
   h.getAnswer.mockResolvedValue({ runId: RUN_ID });
   h.collectSetupInputs.mockResolvedValue(INPUTS);
+  h.describeSetupSource.mockResolvedValue(SOURCE);
   h.createTrackingLlm.mockReturnValue({ complete: vi.fn() });
   h.draftSetup.mockResolvedValue(DRAFT);
   h.saveProfile.mockResolvedValue({ status: 'active', activated: true });
@@ -325,13 +333,21 @@ describe('the read routes', () => {
   });
 });
 
+describe('GET setup source', () => {
+  it('says what the setup reads, for the user and the domain', async () => {
+    const res = await call('get', `${base()}/setup-source`);
+    expect(res.body).toEqual({ success: true, data: SOURCE });
+    expect(h.describeSetupSource).toHaveBeenCalledWith(user, domainId);
+  });
+});
+
 describe('POST setup', () => {
   it('returns the draft and sends the event', async () => {
     const res = await setup();
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ success: true, data: DRAFT });
     expect(h.collectSetupInputs).toHaveBeenCalledWith(user, domainId, { useSearchConsole: false });
-    expect(h.draftSetup).toHaveBeenCalledWith(INPUTS, expect.anything(), 25);
+    expect(h.draftSetup).toHaveBeenCalledWith(INPUTS, expect.anything(), 20);
     expect(h.trackEvent).toHaveBeenCalledWith({
       userId: user,
       eventType: 'ai_tracking_setup_started',

@@ -10,7 +10,7 @@ import {
   type AiEngine,
   type PromptGroup,
 } from '@shared/aiTracking';
-import type { RunResult, WeekView } from '@shared/aiVisibilityTypes';
+import type { RunProgress, RunResult, SetupSource, WeekView } from '@shared/aiVisibilityTypes';
 import { formatCount, formatDay, plural } from './search-console';
 
 export const COPY = {
@@ -32,8 +32,7 @@ export const COPY = {
 
   // Review dialog, step 1
   setupTitle: 'Set up AI visibility tracking',
-  setupText:
-    'GenReady reads your last site scan and suggests questions that your customers could ask AI. You check them before the tracking starts.',
+  showPages: (count: number) => `Show the ${plural(count, 'page', 'pages')}`,
   useSearchConsole: 'Use my Search Console queries to suggest prompts',
   useSearchConsoleHint:
     'GenReady sends your top 100 queries of the last 28 days to an AI model. It does not store the list, and the model is not trained on it.',
@@ -42,8 +41,17 @@ export const COPY = {
   addByHand: 'Add prompts by hand',
 
   // Review dialog, step 2
-  reviewTitle: 'Review your prompts',
-  reviewText: 'GenReady asks every prompt in ChatGPT, Gemini, Google AI Mode and Google Search.',
+  reviewTitle: 'Choose the prompts to track',
+  editTitle: 'Edit the prompts you track',
+  stepLabels: ['Prompts', 'Brand', 'Country'],
+  brandTitle: 'Choose your brand names',
+  brandText: 'Check the names that people use for your brand. Delete the ones that are wrong.',
+  countryTitle: 'Choose the country',
+  countryText: 'Choose the country where your customers are.',
+  next: 'Next',
+  back: 'Back',
+  reviewText:
+    'GenReady asks these prompts in ChatGPT, Gemini, Google AI Mode and Google Search 3 times a week. Edit or delete the ones that do not fit.',
   noPrompts: 'No prompts yet. Add the first one.',
   addPrompt: 'Add prompt',
   promptLabel: 'Prompt',
@@ -155,6 +163,36 @@ export function brandedLine(branded: NonNullable<WeekView['branded']>): string {
 
 export function snapshotLine(mentioned: number, answers: number): string {
   return `Your brand appears in ${formatCount(mentioned)} of ${formatCount(answers)} AI answers`;
+}
+
+const ASK_LINE = 'and suggests questions that your customers could ask AI.';
+
+/** What step 1 of the setup reads. Undefined while the source loads or when it does not load. */
+export function setupSourceText(source: SetupSource | undefined): string {
+  if (!source) return `GenReady reads the start of the main pages of your last scan ${ASK_LINE}`;
+  const day = source.day ? formatDay(source.day, false) : '';
+  switch (source.kind) {
+    case 'site_analysis': {
+      const pages = plural(source.pages.length, 'main page', 'main pages');
+      return `GenReady reads the start of ${pages} from your site analysis of ${day} ${ASK_LINE}`;
+    }
+    case 'page_report':
+      return `GenReady reads the start of your page report of ${day} ${ASK_LINE}`;
+    case 'none':
+      return 'Scan this site first. GenReady suggests prompts from the text of its pages. You can also add prompts by hand.';
+  }
+}
+
+/** "69 of 96 answers are in. About 8 minutes left. You can close this page." */
+export function progressLine({ done, total, eta }: RunProgress): string {
+  const count = `${formatCount(done)} of ${formatCount(total)} answers ${done === 1 ? 'is' : 'are'} in.`;
+  const time =
+    eta.kind === 'minutes'
+      ? `About ${plural(eta.minutes, 'minute', 'minutes')} left.`
+      : eta.kind === 'range'
+        ? `About ${eta.low} to ${eta.high} minutes left.`
+        : 'The other answers are delayed.';
+  return `${count} ${time} You can close this page.`;
 }
 
 export function promptCountLine(count: number, max: number): string {

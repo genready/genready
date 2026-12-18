@@ -10,6 +10,7 @@ import {
   ANSWER_TEXT_RETENTION_DAYS,
   MAX_BRANDED_PROMPTS,
   MAX_TRACK_PROMPTS,
+  SETUP_PROMPTS,
   SNAPSHOT_PROMPTS,
 } from '../../shared/aiTracking';
 import type { SeedArticle } from './help-articles';
@@ -285,19 +286,21 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>Verify the domain and scan the site first. GenReady uses the text of your pages to suggest prompts. See <a href="/help/adding-and-verifying-your-domain">Adding and Verifying Your Domain</a>.</p>
 <ol>
 <li>Open the domain from the <a href="/domains">Domains</a> page. The <strong>AI visibility</strong> section is above Google Search.</li>
-<li>Click <strong>Set up tracking</strong>, then <strong>Suggest prompts</strong>. This can take up to 2 minutes.</li>
-<li>Read the prompts. Change or delete the ones that your customers would not ask. Add the ones that are missing.</li>
-<li>Check the brand names and the country. The engines answer as if the person is in that country.</li>
+<li>Click <strong>Set up tracking</strong>. The first screen says which scan GenReady reads. Open the list under the text to see its pages.</li>
+<li>Click <strong>Suggest prompts</strong>. This can take up to 2 minutes.</li>
+<li><strong>Prompts:</strong> read the prompts. Change or delete the ones that your customers would not ask. Add the ones that are missing. Click <strong>Next</strong>.</li>
+<li><strong>Brand:</strong> check the brand names. An answer counts as named when it contains one of them. Click <strong>Next</strong>.</li>
+<li><strong>Country:</strong> choose the country where your customers are. The engines answer as if the person is in that country.</li>
 <li>Click <strong>Start tracking</strong>.</li>
 </ol>
-<p>You can track up to ${MAX_TRACK_PROMPTS} prompts for each site.</p>
+<p>GenReady suggests ${SETUP_PROMPTS} prompts. You can track up to ${MAX_TRACK_PROMPTS} prompts for each site, so you have ${MAX_TRACK_PROMPTS - SETUP_PROMPTS} places for prompts of your own.</p>
 
 <h3>The Search Console box</h3>
 <p>If a connected Google account has a property for the domain, you see the box <strong>Use my Search Console queries to suggest prompts</strong>. It is not ticked. If you tick it, GenReady sends your top 100 search queries of the last 28 days to an AI model, so the prompts are closer to what people search for. GenReady does not store the list. Without the box, GenReady uses only your site: its address and name, and the addresses and text of up to 10 pages.</p>
 <p>The prompts you save stay when you disconnect Google. The <a href="/privacy#ai-visibility">privacy policy</a> says what we send and to whom.</p>
 
 <h2>When GenReady checks</h2>
-<p>The first check runs on the day the tracking starts. After that, each site has 3 check days a week: Monday, Wednesday and Friday, or Tuesday, Thursday and Saturday. GenReady picks the days for you, and the section shows the next one. On a check day, GenReady asks each prompt once in each engine.</p>
+<p>The first check runs on the day the tracking starts. After that, each site has 3 check days a week: Monday, Wednesday and Friday, or Tuesday, Thursday and Saturday. GenReady picks the days for you, and the section shows the next one. On a check day, GenReady asks each prompt once in each engine. While a check runs, the section shows how many answers are in and about how long the rest takes. You can close the page.</p>
 <p>A week starts on Monday, and all days are in UTC. GenReady does not make up for a missed check day, so that week has fewer answers.</p>
 
 <h2>Read the number and the range</h2>
@@ -323,7 +326,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <h2>Change your prompts</h2>
 <ol>
 <li>Click <strong>Edit prompts</strong> in the AI visibility section.</li>
-<li>Add, change or delete prompts. You can also change the brand names and the country.</li>
+<li>Add, change or delete prompts. Click <strong>Brand</strong> or <strong>Country</strong> at the top to change the brand names or the country.</li>
 <li>Click <strong>Save prompts</strong>.</li>
 </ol>
 <p>GenReady asks the new prompts on the next check day. A prompt that you change counts as a new prompt, and earlier weeks keep the numbers of the old one. New brand names count from the next answers. Many changes at once make 2 weeks hard to compare, so change a few prompts at a time.</p>

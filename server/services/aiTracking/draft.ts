@@ -11,8 +11,8 @@ import {
   MAX_BRANDED_PROMPTS,
   MAX_PROMPT_CHARS,
   MAX_SEARCH_QUERY_CHARS,
-  MAX_TRACK_PROMPTS,
   PROMPT_GROUPS,
+  SETUP_PROMPTS,
   SNAPSHOT_PROMPTS,
   type PromptGroup,
 } from '../../../shared/aiTracking';
@@ -28,7 +28,7 @@ import type { SetupInputs } from './setupInputs';
 
 /** How many prompts of each group the LLM is asked for, by the total. */
 const MIXES: ReadonlyMap<number, Readonly<Record<PromptGroup, number>>> = new Map([
-  [MAX_TRACK_PROMPTS, { problem: 8, best: 6, topic: 4, alternatives: 3, branded: 4 }],
+  [SETUP_PROMPTS, { problem: 6, best: 5, topic: 3, alternatives: 2, branded: 4 }],
   [SNAPSHOT_PROMPTS, { problem: 2, best: 2, topic: 1, alternatives: 0, branded: 0 }],
 ]);
 
@@ -195,7 +195,7 @@ async function tryDraft(
 }
 
 /**
- * Asks the LLM for `count` prompts (25 for the setup, 5 for the snapshot). The
+ * Asks the LLM for `count` prompts (20 for the setup, 5 for the snapshot). The
  * draft can hold fewer. An answer that cannot be used is asked for once more.
  * Throws SetupDraftError when there is no draft.
  */

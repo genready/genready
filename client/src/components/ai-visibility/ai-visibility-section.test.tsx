@@ -143,6 +143,41 @@ describe('AiVisibilitySection: before the first numbers', () => {
   });
 });
 
+describe('AiVisibilitySection: the progress of a run day', () => {
+  const progress = (eta: object, done = 69) => ({ done, total: 96, eta }) as never;
+
+  it('shows how many answers are in and the time left, in place of "arrive soon"', async () => {
+    const data = overview({
+      latestWeek: null,
+      series: [],
+      topSources: [],
+      progress: progress({ kind: 'minutes', minutes: 8 }),
+    });
+    await show(paid(data));
+    expect(pageText()).toContain(
+      '69 of 96 answers are in. About 8 minutes left. You can close this page.',
+    );
+    expect(pageText()).not.toContain('arrive soon');
+  });
+
+  it('shows the progress also above the numbers of a week', async () => {
+    await show(paid(overview({ progress: progress({ kind: 'range', low: 10, high: 35 }, 0) })));
+    expect(pageText()).toContain('0 of 96 answers are in. About 10 to 35 minutes left.');
+    expect(pageText()).toContain('Named in 34% of AI answers');
+  });
+
+  it('gives no time when the answers do not move', async () => {
+    const data = overview({
+      latestWeek: null,
+      series: [],
+      progress: progress({ kind: 'none' }, 9),
+    });
+    await show(paid(data));
+    expect(pageText()).toContain('9 of 96 answers are in. The other answers are delayed.');
+    expect(pageText()).not.toMatch(/minutes? left/);
+  });
+});
+
 describe('AiVisibilitySection: the first day with a delay', () => {
   it('does not promise the first answers when the checks are delayed', async () => {
     const data = overview({ latestWeek: null, series: [], topSources: [], capacity: 'delayed' });

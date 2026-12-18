@@ -36,6 +36,9 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 const { PromptReviewDialog } = await import('./prompt-review-dialog');
 
 const SETUP = `${BASE}/setup`;
+const SOURCE = `${BASE}/setup-source`;
+const PAGES = ['https://example.com/', 'https://example.com/pricing'];
+const analysis = ok({ kind: 'site_analysis', day: '2026-12-12', pages: PAGES });
 const PROFILE = `${BASE}/profile`;
 const onClose = vi.fn();
 const saved: Reply = ok({ status: 'active', activated: true });
@@ -52,6 +55,7 @@ async function show(
     ...csrf,
     [COUNTRIES]: ok(['BG', 'DE', 'US']),
     [PROFILE]: saved,
+    [SOURCE]: analysis,
     ...routes,
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -75,6 +79,11 @@ async function suggest(count: number, routes: Routes = {}) {
   await click(buttonByName('Suggest prompts'));
   return out;
 }
+const title = () => document.querySelector('[role="dialog"] h2')?.textContent;
+const steps = () => [...document.querySelectorAll('[aria-label="Setup steps"] li')];
+const currentStep = () =>
+  document.querySelector('[aria-label="Setup steps"] [aria-current="step"]')?.textContent;
+const next = () => click(buttonByName('Next'));
 const checkbox = () => document.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
 afterEach(cleanup);
@@ -140,6 +149,8 @@ describe('PromptReviewDialog, step 1', () => {
     expect(pageText()).toContain('0 of 25 prompts');
     await click(buttonByName('Add prompt'));
     await setValue(field('Prompt'), 'What is a good tool?');
+    await next();
+    await next();
     await click(buttonByName('Start tracking'));
     expect(sentBodies(mock, PROFILE)).toEqual([
       {
@@ -159,20 +170,119 @@ describe('PromptReviewDialog, step 1', () => {
   });
 });
 
-describe('PromptReviewDialog, step 2', () => {
-  it('shows the real number of suggested prompts', async () => {
-    await suggest(18);
-    expect(pageText()).toContain('18 of 25 prompts');
+describe('PromptReviewDialog, step 1: what GenReady reads', () => {
+  it('names the pages of the site analysis, and lists them on request', async () => {
+    await show({});
+    expect(pageText()).toContain(
+      'GenReady reads the start of 2 main pages from your site analysis of 12 Dec',
+    );
+    const list = document.querySelector('details');
+    expect(list?.querySelector('summary')?.textContent).toBe('Show the 2 pages');
+    expect([...list!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(PAGES);
   });
 
-  it('accepts all prompts with one click, then closes', async () => {
+  it('without a scan it asks for one, and offers the prompts by hand', async () => {
+    await show({ [SOURCE]: ok({ kind: 'none', day: null, pages: [] }) });
+    expect(pageText()).toContain('Scan this site first.');
+    expect(buttonByName('Suggest prompts')?.disabled).toBe(true);
+    await click(buttonByName('Add prompts by hand'));
+    expect(pageText()).toContain('0 of 25 prompts');
+  });
+
+  it('keeps the suggestions when the source does not load', async () => {
+    await show({ [SOURCE]: apiFailure(503, 'SERVICE_UNAVAILABLE') });
+    expect(pageText()).toContain('GenReady reads the start of the main pages of your last scan');
+    expect(buttonByName('Suggest prompts')?.disabled).toBe(false);
+    expect(document.querySelector('details')).toBeNull();
+  });
+});
+
+describe('PromptReviewDialog, the 3 steps', () => {
+  it('the setup goes through the prompts, the brand and the country, then starts', async () => {
     const { mock } = await suggest(4);
+    expect(steps().map((li) => li.textContent)).toEqual(['1Prompts', '2Brand', '3Country']);
+    expect(currentStep()).toContain('Prompts');
+    expect(buttonByName('Start tracking')).toBeUndefined();
+    await next();
+    expect(title()).toBe('Choose your brand names');
+    expect(currentStep()).toContain('Brand');
+    expect(field('Brand names')).toBeDefined();
+    expect(pageText()).not.toContain('of 25 prompts');
+    await next();
+    expect(title()).toBe('Choose the country');
+    expect(buttonByName('Next')).toBeUndefined();
     await click(buttonByName('Start tracking'));
     const [body] = sentBodies(mock, PROFILE) as [{ prompts: unknown[]; country: string }];
     expect(body.prompts).toHaveLength(4);
     expect(body.country).toBe('BG');
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({ title: 'Tracking started' });
+  });
+
+  it('goes back, and opens a step from the bar only when the user reached it', async () => {
+    await suggest(3);
+    expect(buttonByName('Back')).toBeUndefined();
+    expect(buttonByName('Country')).toBeUndefined();
+    await next();
+    await next();
+    await click(buttonByName('Back'));
+    expect(currentStep()).toContain('Brand');
+    await click(buttonByName('Prompts'));
+    expect(title()).toBe('Choose the prompts to track');
+    await click(buttonByName('Country'));
+    expect(title()).toBe('Choose the country');
+  });
+
+  it('checks the prompts before it goes on', async () => {
+    const { mock } = await suggest(3);
+    await click(buttonByName('Add prompt'));
+    await next();
+    expect(currentStep()).toContain('Prompts');
+    expect(pageText()).toContain('Write the prompt.');
+    expect(sentBodies(mock, PROFILE)).toEqual([]);
+  });
+
+  it('adds a typed brand name when the user goes on', async () => {
+    const { mock } = await suggest(3);
+    await next();
+    await setValue(field('Brand names'), 'Example Ltd');
+    await next();
+    await click(buttonByName('Start tracking'));
+    const [body] = sentBodies(mock, PROFILE) as [{ brandNames: string[] }];
+    expect(body.brandNames).toContain('Example Ltd');
+  });
+
+  it('the edit opens every step from the bar and saves from each', async () => {
+    const { mock } = await edit();
+    expect(title()).toBe('Edit the prompts you track');
+    await click(buttonByName('Country'));
+    expect(field('Country')).toBeDefined();
+    expect(buttonByName('Next')).toBeUndefined();
+    await click(buttonByName('Save prompts'));
+    expect(sentBodies(mock, PROFILE)).toHaveLength(1);
+  });
+});
+
+describe('PromptReviewDialog, step 2', () => {
+  it('the setup asks to choose the prompts, and says how often GenReady asks them', async () => {
+    await suggest(3);
+    const title = document.querySelector('[role="dialog"] h2')?.textContent;
+    expect(title).toBe('Choose the prompts to track');
+    expect(pageText()).toContain(
+      'GenReady asks these prompts in ChatGPT, Gemini, Google AI Mode and Google Search 3 times a week. Edit or delete the ones that do not fit.',
+    );
+  });
+
+  it('the edit has its own heading', async () => {
+    await edit();
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe(
+      'Edit the prompts you track',
+    );
+  });
+
+  it('shows the real number of suggested prompts', async () => {
+    await suggest(18);
+    expect(pageText()).toContain('18 of 25 prompts');
   });
 
   it('review dialog blocks a 26th prompt', async () => {
@@ -254,6 +364,7 @@ describe('PromptReviewDialog, step 2', () => {
 
   it('adds and removes brand names, and refuses a short one', async () => {
     const { mock } = await edit();
+    await click(buttonByName('Brand'));
     await setValue(field('Brand names'), 'x');
     await click(buttonByName('Add name'));
     expect(pageText()).toContain('Write at least 2 characters.');
@@ -266,6 +377,7 @@ describe('PromptReviewDialog, step 2', () => {
 
   it('a name that is typed but not added is saved too', async () => {
     const { mock } = await edit();
+    await click(buttonByName('Brand'));
     await setValue(field('Brand names'), 'Example Ltd');
     await click(buttonByName('Save prompts'));
     expect(sentBodies(mock, PROFILE)).toMatchObject([{ brandNames: ['Example', 'Example Ltd'] }]);
@@ -280,15 +392,18 @@ describe('PromptReviewDialog, step 2', () => {
     await setValue(field('Prompt'), 'Is Example good?');
     await click(buttonByName('Save prompts'));
     expect(pageText()).toContain(text);
-    expect(field('Prompt').value).toBe('Is Example good?');
     expect(onClose).not.toHaveBeenCalled();
     if (code === 'INVALID_COUNTRY') {
+      expect(currentStep()).toContain('Country');
       expect(field('Country').getAttribute('aria-invalid')).toBe('true');
+      await click(buttonByName('Prompts'));
     }
+    expect(field('Prompt').value).toBe('Is Example good?');
   });
 
   it('keeps the current country when the list cannot be loaded', async () => {
     const { mock } = await edit(profile(), { [COUNTRIES]: apiFailure(503, 'SERVICE_UNAVAILABLE') });
+    await click(buttonByName('Country'));
     const select = field('Country') as unknown as HTMLSelectElement;
     expect(select.value).toBe('BG');
     expect([...select.options].map((o) => o.value)).toEqual(['BG', 'US']);

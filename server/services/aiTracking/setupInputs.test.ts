@@ -20,7 +20,7 @@ vi.mock('../searchConsole/googleClient', async (original) => ({
 import { GoogleApiError } from '../searchConsole/googleClient';
 import { DomainNotFoundError, summaryRange } from '../searchConsole/liveData';
 import { hostPageFilter } from '../searchConsole/matching';
-import { collectSetupInputs } from './setupInputs';
+import { collectSetupInputs, describeSetupSource } from './setupInputs';
 
 const PAGE = { url: 'https://example.com/', excerpt: 'Home' };
 const REPORT = { url: 'https://example.com/a', excerpt: 'One page' };
@@ -193,5 +193,50 @@ describe('collectSetupInputs', () => {
     database({ domain: false });
     await expect(collect(true)).rejects.toThrow(DomainNotFoundError);
     expect(h.loadTarget).not.toHaveBeenCalled();
+  });
+});
+
+describe('describeSetupSource', () => {
+  const describeSource = () => describeSetupSource('u1', 'd1');
+  const dated = (page: { url: string; excerpt: string }, day: string) => ({ ...page, day });
+
+  it('names the pages and the day of the newest site analysis', async () => {
+    const second = { url: 'https://example.com/pricing', excerpt: 'Prices' };
+    database({ site: [dated(PAGE, '2026-12-12'), dated(second, '2026-12-12')] });
+    expect(await describeSource()).toEqual({
+      kind: 'site_analysis',
+      day: '2026-12-12',
+      pages: ['https://example.com/', 'https://example.com/pricing'],
+    });
+  });
+
+  it('names the page report when there is no site analysis', async () => {
+    database({ site: [], report: [dated(REPORT, '2026-12-10')] });
+    expect(await describeSource()).toEqual({
+      kind: 'page_report',
+      day: '2026-12-10',
+      pages: ['https://example.com/a'],
+    });
+  });
+
+  it('says none when there is no scan', async () => {
+    database({ site: [], report: [] });
+    expect(await describeSource()).toEqual({ kind: 'none', day: null, pages: [] });
+  });
+
+  it('never reads Search Console', async () => {
+    database({ consent: true });
+    await describeSource();
+    expect(h.loadTarget).not.toHaveBeenCalled();
+  });
+
+  it('throws for a domain that is not a live domain of the user', async () => {
+    database({ domain: false });
+    await expect(describeSource()).rejects.toThrow(DomainNotFoundError);
+  });
+
+  it('the day of the scan does not go into the setup inputs', async () => {
+    database({ site: [dated(PAGE, '2026-12-12')] });
+    expect((await collect(false)).pages).toEqual([PAGE]);
   });
 });

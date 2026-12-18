@@ -7,12 +7,16 @@ const h = vi.hoisted(() => ({
   getFixMarkers: vi.fn(),
   loadTarget: vi.fn(),
   searchConsoleState: vi.fn(),
+  readProgress: vi.fn(),
+  submitsPaused: vi.fn(),
 }));
 vi.mock('../../db', () => ({ pool: { query: h.query }, db: {} }));
 vi.mock('./spend', () => ({ getSpendStatus: h.getSpendStatus }));
 vi.mock('../searchConsole/history', () => ({ getFixMarkers: h.getFixMarkers }));
 vi.mock('../searchConsole/liveData', () => ({ loadTarget: h.loadTarget }));
 vi.mock('../searchConsole/googleClient', () => ({ searchConsoleState: h.searchConsoleState }));
+vi.mock('./progress', () => ({ readProgress: h.readProgress }));
+vi.mock('./submitPause', () => ({ submitsPaused: h.submitsPaused }));
 
 import { getAnswer, getOverview, getProfileView } from './views';
 
@@ -75,6 +79,8 @@ beforeEach(() => {
   h.getFixMarkers.mockResolvedValue([]);
   h.loadTarget.mockResolvedValue('no_property');
   h.searchConsoleState.mockReturnValue('enabled');
+  h.readProgress.mockResolvedValue(null);
+  h.submitsPaused.mockReturnValue(false);
 });
 
 describe('getOverview', () => {
@@ -94,6 +100,7 @@ describe('getOverview', () => {
         promptChanges: [],
         topSources: [],
         searchConsoleAvailable: false,
+        progress: null,
       });
     }
   });
@@ -211,6 +218,34 @@ describe('getOverview', () => {
     h.loadTarget.mockResolvedValue({ connectionStatus: 'active' });
     h.searchConsoleState.mockReturnValue('disabled');
     expect(await available()).toBe(false);
+  });
+});
+
+describe('getOverview: the progress of a run day', () => {
+  const PROGRESS = { done: 69, total: 96, eta: { kind: 'minutes', minutes: 8 } };
+
+  it('a domain that is not set up has no progress and no progress read', async () => {
+    database({ profile: null });
+    expect((await getOverview('u1', 'd1', '12w', NOW)).progress).toBeNull();
+    expect(h.readProgress).not.toHaveBeenCalled();
+  });
+
+  it('passes the progress of the open run day', async () => {
+    database({});
+    h.readProgress.mockResolvedValue(PROGRESS);
+    expect((await getOverview('u1', 'd1', '12w', NOW)).progress).toEqual(PROGRESS);
+    expect(h.readProgress).toHaveBeenCalledWith('d1', NOW, { paused: false });
+  });
+
+  it('reads the progress as paused when the checks are delayed or the submits paused', async () => {
+    database({});
+    h.getSpendStatus.mockResolvedValue({ level: 'capped', usedUsd: 100, capUsd: 100 });
+    await getOverview('u1', 'd1', '12w', NOW);
+    expect(h.readProgress).toHaveBeenLastCalledWith('d1', NOW, { paused: true });
+    h.getSpendStatus.mockResolvedValue({ level: 'ok', usedUsd: 1, capUsd: 100 });
+    h.submitsPaused.mockReturnValue(true);
+    await getOverview('u1', 'd1', '12w', NOW);
+    expect(h.readProgress).toHaveBeenLastCalledWith('d1', NOW, { paused: true });
   });
 });
 

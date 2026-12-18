@@ -269,6 +269,7 @@ describe.skipIf(!DB_TESTS)('ai tracking profile on a real database', { timeout: 
     const read = () =>
       setupInputs.collectSetupInputs(site.userId, site.domainId, { useSearchConsole: false });
     const url = `https://www.${site.hostname}`;
+    const source = () => setupInputs.describeSetupSource(site.userId, site.domainId);
     const report = async (
       path: string,
       text: string | null,
@@ -283,10 +284,16 @@ describe.skipIf(!DB_TESTS)('ai tracking profile on a real database', { timeout: 
         )
       ).rows[0].id as string;
     expect((await read()).pages).toEqual([]);
+    expect(await source()).toEqual({ kind: 'none', day: null, pages: [] });
     const about = await report('/about', 'x'.repeat(2000), '2001-01-02');
     const home = await report('/', 'Home text', '2001-01-01');
     await report('/new', 'half done', '2001-01-03', 'processing');
     expect((await read()).pages).toEqual([{ url: `${url}/about`, excerpt: 'x'.repeat(1500) }]);
+    expect(await source()).toEqual({
+      kind: 'page_report',
+      day: '2001-01-02',
+      pages: [`${url}/about`],
+    });
 
     for (const [status, completedAt, reports] of [
       [
@@ -314,5 +321,11 @@ describe.skipIf(!DB_TESTS)('ai tracking profile on a real database', { timeout: 
       }
     }
     expect((await read()).pages.map((p) => p.url)).toEqual([`${url}/`, `${url}/about`]);
+    expect(Object.keys((await read()).pages[0]).sort()).toEqual(['excerpt', 'url']);
+    expect(await source()).toEqual({
+      kind: 'site_analysis',
+      day: '2001-01-05',
+      pages: [`${url}/`, `${url}/about`],
+    });
   });
 });
