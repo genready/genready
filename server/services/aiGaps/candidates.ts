@@ -14,8 +14,6 @@ export interface CitedRow {
   /** True when the answer names the brand. */
   mentioned: boolean;
   runDate: string;
-  text: string | null;
-  entities: string[];
 }
 
 export interface Candidate {
@@ -28,24 +26,38 @@ export interface Candidate {
   exampleUrls: string[];
   lastCited: string;
   score: number;
+  /**
+   * Article: the ids of all window runs that cite its URL, also those that name the brand
+   * (sorted). Platform: empty. `applyOwnSite` reads the answers of these runs.
+   */
+  citingRunIds: string[];
+}
+
+interface CitedDbRow {
+  url: string;
+  host: string;
+  label: string | null;
+  run_id: string;
+  prompt_id: string;
+  mentioned: boolean;
+  run_date: string;
 }
 
 /**
  * Every (answer, URL) pair of the last 28 days of done `track` runs of the
  * non-branded prompts. Day TODAY-27 is in, TODAY-28 is out. A URL cited at two
- * positions of one answer comes back once.
+ * positions of one answer comes back once. No answer text: see `readAnswerFacts`.
  */
 export async function readCitedRows(domainId: string, now: Date): Promise<CitedRow[]> {
   const after = addDays(todayUtc(now), -GAP_WINDOW_DAYS);
-  const { rows } = await pool.query(
+  const { rows } = await pool.query<CitedDbRow>(
     `SELECT DISTINCT u.url, u.host, u.first_label AS label, r.id AS run_id,
             r.prompt_id, COALESCE(r.mentioned, FALSE) AS mentioned,
-            r.run_date::text AS run_date, t.text, COALESCE(r.entities, '{}') AS entities
+            r.run_date::text AS run_date
        FROM ai_tracking_runs r
        JOIN ai_tracking_prompts p ON p.id = r.prompt_id
        JOIN ai_answer_sources s ON s.run_id = r.id
        JOIN ai_source_urls u ON u.id = s.source_url_id
-       LEFT JOIN ai_answer_texts t ON t.run_id = r.id
       WHERE r.domain_id = $1
         AND r.kind = 'track'
         AND r.status = 'done'
@@ -61,44 +73,56 @@ export async function readCitedRows(domainId: string, now: Date): Promise<CitedR
     promptId: row.prompt_id,
     mentioned: row.mentioned === true,
     runDate: row.run_date,
-    text: row.text ?? null,
-    entities: row.entities ?? [],
   }));
 }
 
-interface UrlFacts {
-  host: string;
-  label: string | null;
-  texts: string[];
+export interface AnswerFacts {
+  text: string | null;
   entities: string[];
 }
 
-function byUrl(rows: readonly CitedRow[]): Map<string, UrlFacts> {
-  const facts = new Map<string, UrlFacts>();
-  for (const row of rows) {
-    let f = facts.get(row.url);
-    if (!f) {
-      f = { host: row.host, label: row.label, texts: [], entities: [] };
-      facts.set(row.url, f);
-    }
-    if (row.text) f.texts.push(row.text);
-    f.entities.push(...row.entities);
-  }
+/** The text and the entities of the given runs. A run without a stored text has `text: null`. */
+export async function readAnswerFacts(
+  runIds: readonly string[],
+): Promise<Map<string, AnswerFacts>> {
+  const facts = new Map<string, AnswerFacts>();
+  if (runIds.length === 0) return facts;
+  const { rows } = await pool.query<{ id: string; text: string | null; entities: string[] | null }>(
+    `SELECT r.id, t.text, r.entities
+       FROM ai_tracking_runs r
+       LEFT JOIN ai_answer_texts t ON t.run_id = r.id
+      WHERE r.id = ANY($1::uuid[])`,
+    [runIds],
+  );
+  for (const row of rows)
+    facts.set(row.id, { text: row.text ?? null, entities: row.entities ?? [] });
   return facts;
 }
 
 interface Place {
   placeKey: string;
+  host: string;
+  label: string | null;
   urls: Map<string, Set<string>>;
   runs: Set<string>;
   prompts: Set<string>;
   lastCited: string;
 }
 
-/** Groups the rows into places and scores them. Best first. */
+function compare(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Groups the rows into places and scores them. Best first. Kind is `article` or `platform`. */
 export function groupCandidates(rows: readonly CitedRow[], siteHost: string): Candidate[] {
   const foreign = rows.filter((row) => !isOwnHost(row.host, siteHost));
-  const facts = byUrl(foreign);
+  // All window runs of each URL, also the ones that name the brand.
+  const runsOfUrl = new Map<string, Set<string>>();
+  for (const row of foreign) {
+    const runs = runsOfUrl.get(row.url) ?? new Set<string>();
+    runs.add(row.runId);
+    runsOfUrl.set(row.url, runs);
+  }
   const places = new Map<string, Place>();
 
   for (const row of foreign) {
@@ -108,6 +132,8 @@ export function groupCandidates(rows: readonly CitedRow[], siteHost: string): Ca
     if (!place) {
       place = {
         placeKey: key,
+        host: row.host,
+        label: row.label,
         urls: new Map(),
         runs: new Set(),
         prompts: new Set(),
@@ -125,29 +151,25 @@ export function groupCandidates(rows: readonly CitedRow[], siteHost: string): Ca
 
   const out: Candidate[] = [];
   for (const place of places.values()) {
-    const first = [...place.urls.keys()][0] as string;
-    const f = facts.get(first) as UrlFacts;
-    const platform = platformOf(f.host) !== null;
-    let kind: GapKind = 'article';
-    if (platform) kind = 'platform';
-    else if (ownSiteByText(f.host, f.texts, f.entities)) kind = 'own_site';
-
+    const platform = platformOf(place.host) !== null;
+    // A non-platform place is one URL, so its key is that URL.
     const exampleUrls = platform
       ? [...place.urls.entries()]
-          .sort((a, b) => b[1].size - a[1].size || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+          .sort((a, b) => b[1].size - a[1].size || compare(a[0], b[0]))
           .slice(0, PLATFORM_EXAMPLES)
           .map(([url]) => url)
-      : [first];
+      : [place.placeKey];
     const answers = place.runs.size;
     out.push({
       placeKey: place.placeKey,
-      kind,
-      title: platform ? null : f.label,
+      kind: platform ? 'platform' : 'article',
+      title: platform ? null : place.label,
       answers,
       promptIds: [...place.prompts],
       exampleUrls,
       lastCited: place.lastCited,
       score: answers * place.prompts.size,
+      citingRunIds: platform ? [] : [...(runsOfUrl.get(place.placeKey) ?? [])].sort(compare),
     });
   }
 
@@ -155,7 +177,42 @@ export function groupCandidates(rows: readonly CitedRow[], siteHost: string): Ca
     (a, b) =>
       b.score - a.score ||
       b.answers - a.answers ||
-      (a.lastCited < b.lastCited ? 1 : a.lastCited > b.lastCited ? -1 : 0) ||
-      (a.placeKey < b.placeKey ? -1 : a.placeKey > b.placeKey ? 1 : 0),
+      compare(b.lastCited, a.lastCited) ||
+      compare(a.placeKey, b.placeKey),
   );
+}
+
+function hostOfUrl(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Turns an article into `own_site` when the answers that cite it name its brand
+ * (texts and entities of all its citing runs, also those that name the site's brand).
+ * Returns new objects. A platform never changes.
+ */
+export function applyOwnSite(
+  candidates: readonly Candidate[],
+  facts: ReadonlyMap<string, AnswerFacts>,
+): Candidate[] {
+  return candidates.map((candidate) => {
+    if (candidate.kind !== 'article') return { ...candidate };
+    const host = hostOfUrl(candidate.placeKey);
+    if (!host) return { ...candidate };
+    const texts: string[] = [];
+    const entities: string[] = [];
+    for (const runId of candidate.citingRunIds) {
+      const fact = facts.get(runId);
+      if (!fact) continue;
+      if (fact.text) texts.push(fact.text);
+      entities.push(...fact.entities);
+    }
+    return ownSiteByText(host, texts, entities)
+      ? { ...candidate, kind: 'own_site' }
+      : { ...candidate };
+  });
 }

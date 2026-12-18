@@ -102,18 +102,50 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
     await answered(addDays(today, -1), { kind: 'track', status: 'done', branded: true });
     await answered(addDays(today, -1), { kind: 'snapshot', status: 'done' });
     await answered(addDays(today, -1), { kind: 'track', status: 'failed' });
+    // An answer that names the brand is still read (the grouping counts it apart).
+    const namedRun = await t.citedRun(site.domainId, 'named', {
+      runDate: addDays(today, -2),
+      mentioned: true,
+    });
+    // One run that cites one URL at 2 positions comes back once.
+    const twiceRun = await t.citedRun(site.domainId, 'twice', {
+      runDate: addDays(today, -3),
+      extraPosition: true,
+    });
 
     const rows = await readCitedRows(site.domainId, now);
-    expect(rows.map((r) => r.url)).toEqual([
-      `https://${t.sourceHost}/${addDays(today, -27)}-n-track-done`,
-    ]);
-    expect(rows[0]).toMatchObject({
+    const byUrl = (slug: string) => `https://${t.sourceHost}/${slug}`;
+    expect(rows.map((r) => r.url).sort()).toEqual(
+      [byUrl(`${addDays(today, -27)}-n-track-done`), byUrl('named'), byUrl('twice')].sort(),
+    );
+    expect(rows.filter((r) => r.runId === twiceRun)).toHaveLength(1);
+    expect(rows.find((r) => r.runId === namedRun)).toMatchObject({
+      mentioned: true,
+      runDate: addDays(today, -2),
+    });
+    expect(rows.find((r) => r.url === byUrl(`${addDays(today, -27)}-n-track-done`))).toEqual({
+      url: byUrl(`${addDays(today, -27)}-n-track-done`),
       host: t.sourceHost,
       label: 'label',
+      runId: expect.any(String),
+      promptId: expect.any(String),
       mentioned: false,
       runDate: addDays(today, -27),
-      text: 'the answer text',
-      entities: ['Acme'],
     });
+  });
+
+  it('readAnswerFacts returns null text for a run without a stored text', async () => {
+    const { readAnswerFacts } = await import('../services/aiGaps/candidates');
+    const site = await t.site('facts');
+    const withText = await t.citedRun(site.domainId, 'facts-a', { runDate: '2026-12-01' });
+    const noText = await t.citedRun(site.domainId, 'facts-b', {
+      runDate: '2026-12-01',
+      text: null,
+      entities: ['Beta'],
+    });
+    const facts = await readAnswerFacts([withText, noText]);
+    expect(facts.get(withText)).toEqual({ text: 'the answer text', entities: ['Acme'] });
+    expect(facts.get(noText)).toEqual({ text: null, entities: ['Beta'] });
+    expect((await readAnswerFacts([])).size).toBe(0);
   });
 });

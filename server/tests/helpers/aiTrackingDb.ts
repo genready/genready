@@ -193,6 +193,8 @@ export class AiTrackingDb {
       mentioned?: boolean;
       text?: string | null;
       entities?: string[];
+      /** Cite the same URL a second time, at position 2 of the same run. */
+      extraPosition?: boolean;
     },
   ): Promise<string> {
     const kind = o.kind ?? 'track';
@@ -226,6 +228,12 @@ export class AiTrackingDb {
       'INSERT INTO ai_answer_sources (run_id, position, source_url_id) VALUES ($1, 1, $2)',
       [runId, urlId],
     );
+    if (o.extraPosition) {
+      await this.pool.query(
+        'INSERT INTO ai_answer_sources (run_id, position, source_url_id) VALUES ($1, 2, $2)',
+        [runId, urlId],
+      );
+    }
     return runId;
   }
 

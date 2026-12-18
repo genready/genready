@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('../../db', () => ({ pool: { query: h.query }, db: {} }));
 
-import { groupCandidates, readCitedRows, type CitedRow } from './candidates';
+import {
+  applyOwnSite,
+  groupCandidates,
+  readAnswerFacts,
+  readCitedRows,
+  type CitedRow,
+} from './candidates';
 
 let seq = 0;
 function row(over: Partial<CitedRow> = {}): CitedRow {
@@ -16,8 +22,6 @@ function row(over: Partial<CitedRow> = {}): CitedRow {
     promptId: 'p1',
     mentioned: false,
     runDate: '2026-12-10',
-    text: null,
-    entities: [],
     ...over,
   };
 }
@@ -102,32 +106,8 @@ describe('groupCandidates', () => {
     ]);
   });
 
-  it('own_site comes from the answer text', () => {
-    const url = 'https://magichour.ai/';
-    const rows = [row({ url, host: 'magichour.ai', text: 'Try Magic Hour for this.' })];
-    const [c] = groupCandidates(rows, SITE);
-    expect(c.kind).toBe('own_site');
-    expect(c.exampleUrls).toEqual([url]);
-  });
-
-  it('own_site reads the texts of the answers that name the brand too', () => {
-    const url = 'https://magichour.ai/';
-    const rows = [
-      row({ url, host: 'magichour.ai' }),
-      row({ url, host: 'magichour.ai', mentioned: true, text: 'Magic Hour is a tool.' }),
-    ];
-    expect(groupCandidates(rows, SITE)[0].kind).toBe('own_site');
-  });
-
-  it('a platform is never own_site', () => {
-    const rows = [
-      row({ url: 'https://www.youtube.com/a', host: 'www.youtube.com', text: 'youtube' }),
-    ];
-    expect(groupCandidates(rows, SITE)[0].kind).toBe('platform');
-  });
-
   it('a plain article has kind article', () => {
-    expect(groupCandidates([row({ text: 'nothing here' })], SITE)[0].kind).toBe('article');
+    expect(groupCandidates([row()], SITE)[0].kind).toBe('article');
   });
 
   it('title is the first label of the URL', () => {
@@ -168,8 +148,6 @@ describe('readCitedRows', () => {
           prompt_id: 'p1',
           mentioned: false,
           run_date: '2026-12-01',
-          text: null,
-          entities: null,
         },
       ],
     });
@@ -186,9 +164,110 @@ describe('readCitedRows', () => {
         promptId: 'p1',
         mentioned: false,
         runDate: '2026-12-01',
-        text: null,
-        entities: [],
       },
     ]);
+  });
+});
+
+describe('citingRunIds', () => {
+  it('an article lists all its window runs, also the ones that name the brand, sorted', () => {
+    const url = 'https://zapier.com/x';
+    const rows = [
+      row({ url, runId: 'r2' }),
+      row({ url, runId: 'r3', mentioned: true }),
+      row({ url, runId: 'r1' }),
+    ];
+    const [c] = groupCandidates(rows, SITE);
+    expect(c.citingRunIds).toEqual(['r1', 'r2', 'r3']);
+    expect(c.answers).toBe(2);
+  });
+
+  it('a platform has no citing run ids', () => {
+    const rows = [row({ url: 'https://www.youtube.com/a', host: 'www.youtube.com' })];
+    expect(groupCandidates(rows, SITE)[0].citingRunIds).toEqual([]);
+  });
+});
+
+describe('applyOwnSite', () => {
+  const article = (url: string, host: string, runIds: string[]) =>
+    groupCandidates(
+      runIds.map((runId) => row({ url, host, runId })),
+      SITE,
+    )[0];
+
+  it('own_site comes from the answer text', () => {
+    const c = article('https://magichour.ai/', 'magichour.ai', ['r1']);
+    const out = applyOwnSite(
+      [c],
+      new Map([['r1', { text: 'Try Magic Hour for this.', entities: [] }]]),
+    );
+    expect(out[0].kind).toBe('own_site');
+    expect(out[0].exampleUrls).toEqual(['https://magichour.ai/']);
+  });
+
+  it('own_site comes from the entities', () => {
+    const c = article('https://x.ai/', 'x.ai', ['r1']);
+    const out = applyOwnSite([c], new Map([['r1', { text: null, entities: ['X.ai'] }]]));
+    expect(out[0].kind).toBe('own_site');
+  });
+
+  it('applyOwnSite reads the texts of mentioned answers too', () => {
+    const url = 'https://magichour.ai/';
+    const rows = [
+      row({ url, host: 'magichour.ai', runId: 'r1' }),
+      row({ url, host: 'magichour.ai', runId: 'r2', mentioned: true }),
+    ];
+    const [c] = groupCandidates(rows, SITE);
+    const facts = new Map([
+      ['r1', { text: 'nothing', entities: [] }],
+      ['r2', { text: 'Magic Hour is a tool.', entities: [] }],
+    ]);
+    expect(applyOwnSite([c], facts)[0].kind).toBe('own_site');
+  });
+
+  it('applyOwnSite does not change a platform', () => {
+    const [c] = groupCandidates(
+      [row({ url: 'https://www.youtube.com/a', host: 'www.youtube.com', runId: 'r1' })],
+      SITE,
+    );
+    const out = applyOwnSite([c], new Map([['r1', { text: 'youtube', entities: ['youtube'] }]]));
+    expect(out[0].kind).toBe('platform');
+  });
+
+  it('keeps an article without a match and does not mutate the input', () => {
+    const c = article('https://zapier.com/x', 'zapier.com', ['r1']);
+    const before = JSON.stringify(c);
+    const out = applyOwnSite([c], new Map([['r1', { text: 'a meeting tool', entities: [] }]]));
+    expect(out[0].kind).toBe('article');
+    expect(out[0]).not.toBe(c);
+    expect(JSON.stringify(c)).toBe(before);
+  });
+
+  it('does not mutate the input when the kind changes', () => {
+    const c = article('https://magichour.ai/', 'magichour.ai', ['r1']);
+    applyOwnSite([c], new Map([['r1', { text: 'Magic Hour', entities: [] }]]));
+    expect(c.kind).toBe('article');
+  });
+});
+
+describe('readAnswerFacts', () => {
+  it('returns an empty map without a query for no ids', async () => {
+    h.query.mockClear();
+    expect((await readAnswerFacts([])).size).toBe(0);
+    expect(h.query).not.toHaveBeenCalled();
+  });
+
+  it('sends the ids as one parameter and maps the rows', async () => {
+    h.query.mockClear();
+    h.query.mockResolvedValueOnce({
+      rows: [
+        { id: 'r1', text: 'hello', entities: ['A'] },
+        { id: 'r2', text: null, entities: null },
+      ],
+    });
+    const facts = await readAnswerFacts(['r1', 'r2']);
+    expect(h.query.mock.calls[0][1]).toEqual([['r1', 'r2']]);
+    expect(facts.get('r1')).toEqual({ text: 'hello', entities: ['A'] });
+    expect(facts.get('r2')).toEqual({ text: null, entities: [] });
   });
 });
