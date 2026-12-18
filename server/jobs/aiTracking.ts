@@ -11,6 +11,7 @@
  */
 import type { AiRunKind } from '../../shared/aiTracking';
 import { buildDueGapLists } from '../services/aiGaps/build';
+import { checkBriefs } from '../services/aiGaps/prove';
 import { weekStartOf } from '../services/aiTracking/analysis';
 import { recordAnswer, recordFailure, type RecordedRun } from '../services/aiTracking/answers';
 import { aiTrackingState, spendLimits, workerMode } from '../services/aiTracking/config';
@@ -352,6 +353,7 @@ async function runSteps(vendor: AnswerVendor, now: Date): Promise<void> {
   await attempt('the snapshot step', () => processSnapshots(now));
   // After the snapshots: the weekly lists are not urgent, and each can wait for the LLM.
   await attempt('the gap lists', () => buildDueGapLists(now));
+  await attempt('the brief checks', () => checkBriefs(now));
 }
 
 /** One line and one mail for each tick that blocks the next ones for too long. */

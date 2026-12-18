@@ -13,6 +13,11 @@ const TWO_PART_SUFFIXES: ReadonlySet<string> = new Set([
   'co.za',
 ]);
 
+/** A host key (`host:<platform>`) names a platform, not one URL. */
+export const HOST_PREFIX = 'host:';
+
+export const isHostKey = (placeKey: string): boolean => placeKey.startsWith(HOST_PREFIX);
+
 /** Minimum letters in a label for a match by answer text. */
 const MIN_TEXT_LABEL = 4;
 

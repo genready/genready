@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   activateWaitingProfiles: vi.fn(),
   processSnapshots: vi.fn(),
   buildDueGapLists: vi.fn(),
+  checkBriefs: vi.fn(),
   planDueRuns: vi.fn(),
   claimRuns: vi.fn(),
   markSubmitted: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock('../services/aiTracking/profile', () => ({
 }));
 vi.mock('../services/aiTracking/snapshotProcess', () => ({ processSnapshots: h.processSnapshots }));
 vi.mock('../services/aiGaps/build', () => ({ buildDueGapLists: h.buildDueGapLists }));
+vi.mock('../services/aiGaps/prove', () => ({ checkBriefs: h.checkBriefs }));
 vi.mock('../services/aiTracking/answers', () => ({
   recordAnswer: h.recordAnswer,
   recordFailure: h.recordFailure,
@@ -596,6 +598,27 @@ describe('tick', () => {
     // The paid steps of that tick ran before it.
     expect(h.expireStale).toHaveBeenCalledTimes(2);
     expect(h.processSnapshots).toHaveBeenCalledTimes(2);
+  });
+
+  it('the brief check step runs last and an error in it is logged', async () => {
+    await tick();
+    expect(h.checkBriefs).toHaveBeenCalledTimes(1);
+    expect(h.checkBriefs).toHaveBeenCalledWith(NOW);
+    expect(h.checkBriefs.mock.invocationCallOrder[0]).toBeGreaterThan(
+      h.buildDueGapLists.mock.invocationCallOrder[0],
+    );
+
+    h.checkBriefs.mockRejectedValueOnce(
+      Object.assign(new Error('secret detail'), { code: '57014' }),
+    );
+    await tick();
+    expect(logged()).toEqual(['[ai-tracking] the brief checks failed: 57014']);
+  });
+
+  it('an error in the gap step does not stop the brief checks', async () => {
+    h.buildDueGapLists.mockRejectedValueOnce(new Error('x'));
+    await tick();
+    expect(h.checkBriefs).toHaveBeenCalledTimes(1);
   });
 
   it('an error in an earlier step does not stop the gap step', async () => {

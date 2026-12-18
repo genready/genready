@@ -25,7 +25,8 @@ import { collectSetupInputs } from '../aiTracking/setupInputs';
 import { inTransaction } from '../aiTracking/transaction';
 import { writeBrief, type BriefInput } from './briefWriter';
 import { fetchPage } from './pageText';
-import { isOwnHost, platformOf, registrableHost } from './places';
+import { readProves } from './prove';
+import { HOST_PREFIX, isHostKey, isOwnHost, platformOf, registrableHost } from './places';
 
 export type BriefErrorCode =
   | 'NOT_IN_LIST'
@@ -49,7 +50,6 @@ export class BriefError extends Error {
   }
 }
 
-const HOST_PREFIX = 'host:';
 const MAX_PROMPTS = 10;
 const MAX_EXCERPTS = 3;
 const EXCERPT_CHARS = 600;
@@ -86,8 +86,6 @@ function monthBounds(now: Date): { from: Date; to: Date } {
   return { from: new Date(Date.UTC(year, month, 1)), to: new Date(Date.UTC(year, month + 1, 1)) };
 }
 
-const isHostKey = (placeKey: string) => placeKey.startsWith(HOST_PREFIX);
-
 // --- The limit ------------------------------------------------------------------
 
 interface Queryable {
@@ -113,6 +111,7 @@ export async function briefsLeft(domainId: string, now: Date): Promise<number> {
 
 interface BriefRow {
   id: string;
+  domain_id: string;
   place_key: string;
   kind: string;
   title: string | null;
@@ -125,7 +124,7 @@ interface BriefRow {
   done_at: Date | null;
 }
 
-const BRIEF_COLUMNS = `id, place_key, kind, title, prompt_ids, example_urls, content, status,
+const BRIEF_COLUMNS = `id, domain_id, place_key, kind, title, prompt_ids, example_urls, content, status,
   result_url, created_at, done_at`;
 
 interface PromptRow {
@@ -146,11 +145,24 @@ async function readPrompts(ids: readonly string[]): Promise<PromptRow[]> {
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-async function viewsOf(rows: readonly BriefRow[]): Promise<BriefView[]> {
-  const prompts = new Map(
-    (await readPrompts([...new Set(rows.flatMap((row) => row.prompt_ids))])).map((p) => [p.id, p]),
-  );
-  return rows.map((row) => ({
+async function viewsOf(rows: readonly BriefRow[], now: Date): Promise<BriefView[]> {
+  const [promptRows, proves] = await Promise.all([
+    readPrompts([...new Set(rows.flatMap((row) => row.prompt_ids))]),
+    readProves(
+      rows.map((row) => ({
+        id: row.id,
+        domainId: row.domain_id,
+        status: row.status,
+        placeKey: row.place_key,
+        kind: row.kind as GapKind,
+        promptIds: row.prompt_ids,
+        doneAt: row.done_at ?? new Date(0),
+      })),
+      now,
+    ),
+  ]);
+  const prompts = new Map(promptRows.map((p) => [p.id, p]));
+  return rows.map((row, index) => ({
     id: row.id,
     placeKey: row.place_key,
     kind: row.kind as GapKind,
@@ -165,22 +177,21 @@ async function viewsOf(rows: readonly BriefRow[]): Promise<BriefView[]> {
     resultUrl: row.result_url,
     createdAt: row.created_at.toISOString(),
     doneAt: row.done_at ? row.done_at.toISOString() : null,
-    // Task 8 reads Prove here.
-    prove: null,
+    prove: proves[index] ?? null,
   }));
 }
 
-async function viewOf(row: BriefRow): Promise<BriefView> {
-  return (await viewsOf([row]))[0]!;
+async function viewOf(row: BriefRow, now: Date): Promise<BriefView> {
+  return (await viewsOf([row], now))[0]!;
 }
 
-export async function listBriefs(domainId: string): Promise<BriefView[]> {
+export async function listBriefs(domainId: string, now: Date = new Date()): Promise<BriefView[]> {
   const { rows } = await pool.query<BriefRow>(
     `SELECT ${BRIEF_COLUMNS} FROM ai_briefs
       WHERE domain_id = $1 ORDER BY created_at DESC, id LIMIT 200`,
     [domainId],
   );
-  return viewsOf(rows);
+  return viewsOf(rows, now);
 }
 
 async function readBriefRow(domainId: string, briefId: string): Promise<BriefRow | null> {
@@ -192,9 +203,13 @@ async function readBriefRow(domainId: string, briefId: string): Promise<BriefRow
 }
 
 /** Null when the brief does not exist or belongs to another domain. */
-export async function getBrief(domainId: string, briefId: string): Promise<BriefView | null> {
+export async function getBrief(
+  domainId: string,
+  briefId: string,
+  now: Date = new Date(),
+): Promise<BriefView | null> {
   const row = await readBriefRow(domainId, briefId);
-  return row ? viewOf(row) : null;
+  return row ? viewOf(row, now) : null;
 }
 
 // --- The list of the week -------------------------------------------------------
@@ -435,7 +450,7 @@ export async function storeBrief(brief: NewBrief, now: Date): Promise<BriefView>
     if (!rows[0]) throw new BriefError('OPEN_BRIEF');
     return rows[0];
   });
-  return viewOf(row);
+  return viewOf(row, now);
 }
 
 /**
@@ -553,7 +568,7 @@ export async function markDone(
     [briefId, domainId, now, url],
   );
   if (!rows[0]) throw new BriefError('NOT_OPEN');
-  return viewOf(rows[0]);
+  return viewOf(rows[0], now);
 }
 
 /** Closes an open brief. It still counts for the month. */
@@ -568,5 +583,5 @@ export async function dismiss(domainId: string, briefId: string, now: Date): Pro
     [briefId, domainId, now],
   );
   if (!rows[0]) throw new BriefError('NOT_OPEN');
-  return viewOf(rows[0]);
+  return viewOf(rows[0], now);
 }

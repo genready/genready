@@ -344,3 +344,33 @@ export async function getSummary(
     return { status: 'error', range };
   }
 }
+
+/**
+ * The Search Console impressions of one page between two days (YYYY-MM-DD,
+ * inclusive), read live. For the Prove job of an own-site brief. Null without a
+ * property, with a revoked connection, and on any error: a background job
+ * calls it, so it never throws. It logs nothing, so no URL reaches a log.
+ */
+export async function readPageImpressions(
+  userId: string,
+  domainId: string,
+  url: string,
+  start: string,
+  end: string,
+): Promise<number | null> {
+  try {
+    const target = await loadTarget(userId, domainId);
+    if (target === 'no_property' || target.connectionStatus === 'revoked') return null;
+    const rows = await withAccessToken(target.connectionId, (token) =>
+      queryAnalytics(token, target.siteUrl, {
+        startDate: start,
+        endDate: end,
+        scope: 'overall',
+        pageEquals: url,
+      }),
+    );
+    return rows.reduce((sum, row) => sum + row.impressions, 0);
+  } catch {
+    return null;
+  }
+}

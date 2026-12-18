@@ -35,7 +35,13 @@ import {
 } from '@shared/schemas/searchConsole';
 import { GoogleApiError, GrantRevokedError } from './googleClient';
 import { hostPageFilter } from './matching';
-import { DomainNotFoundError, getSummary, clearSummaryCache, summaryRange } from './liveData';
+import {
+  DomainNotFoundError,
+  getSummary,
+  clearSummaryCache,
+  readPageImpressions,
+  summaryRange,
+} from './liveData';
 
 const NOW = new Date('2026-12-10T12:00:00Z');
 const USER = randomUUID();
@@ -419,5 +425,64 @@ describe('getSummary', () => {
         DomainNotFoundError,
       );
     });
+  });
+});
+
+describe('readPageImpressions', () => {
+  const PAGE = 'https://example.com/new-page';
+
+  it('sends a page equals filter and sums impressions', async () => {
+    seedAll();
+    h.queryAnalytics.mockResolvedValue([
+      { keys: [], clicks: 2, impressions: 30 },
+      { keys: [], clicks: 1, impressions: 12 },
+    ]);
+    expect(await readPageImpressions(USER, domainId, PAGE, '2026-11-20', '2026-12-18')).toBe(42);
+    expect(h.queryAnalytics).toHaveBeenCalledTimes(1);
+    const [token, siteUrl, query] = h.queryAnalytics.mock.calls[0]!;
+    expect(token).toBe('token');
+    expect(siteUrl).toBe('sc-domain:example.com');
+    expect(query).toMatchObject({
+      startDate: '2026-11-20',
+      endDate: '2026-12-18',
+      scope: 'overall',
+      pageEquals: PAGE,
+    });
+    expect(query.pageRegex).toBeUndefined();
+  });
+
+  it('gives 0 when Google has no row for the page', async () => {
+    seedAll();
+    h.queryAnalytics.mockResolvedValue([]);
+    expect(await readPageImpressions(USER, domainId, PAGE, '2026-11-20', '2026-12-18')).toBe(0);
+  });
+
+  it('gives null without a property, for another user, and for a revoked connection', async () => {
+    const d = fakeDb.seed(domains, { userId: USER, hostname: 'example.com', archivedAt: null });
+    expect(await readPageImpressions(USER, d.id as string, PAGE, '2026-11-20', '2026-12-18')).toBe(
+      null,
+    );
+    fakeDb.reset();
+    seedAll();
+    expect(await readPageImpressions(OTHER, domainId, PAGE, '2026-11-20', '2026-12-18')).toBe(null);
+    fakeDb.reset();
+    seedAll({ connectionStatus: 'revoked' });
+    expect(await readPageImpressions(USER, domainId, PAGE, '2026-11-20', '2026-12-18')).toBe(null);
+    expect(h.queryAnalytics).not.toHaveBeenCalled();
+  });
+
+  it('gives null on any error and logs nothing that holds the URL', async () => {
+    seedAll();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.queryAnalytics.mockRejectedValue(new GoogleApiError(500, `failed for ${PAGE}`));
+    expect(await readPageImpressions(USER, domainId, PAGE, '2026-11-20', '2026-12-18')).toBe(null);
+    h.queryAnalytics.mockRejectedValue(new GrantRevokedError());
+    expect(await readPageImpressions(USER, domainId, PAGE, '2026-11-20', '2026-12-18')).toBe(null);
+    for (const call of [...warn.mock.calls, ...error.mock.calls]) {
+      expect(String(call[0])).not.toContain('example.com/new-page');
+    }
+    warn.mockRestore();
+    error.mockRestore();
   });
 });

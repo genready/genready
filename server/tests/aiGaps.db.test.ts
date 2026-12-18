@@ -769,4 +769,194 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       expect(done.status).toBe('done');
     });
   });
+
+  describe('prove', () => {
+    const doneAt = new Date('2026-12-01T10:00:00Z');
+    const now = new Date('2026-12-18T10:00:00Z');
+
+    /** A done run of a prompt with the facts. */
+    async function answer(
+      domainId: string,
+      promptId: string,
+      runDate: string,
+      o: { mentioned: boolean; cited?: boolean; engine?: string; kind?: string; status?: string },
+    ): Promise<string> {
+      const runId = await t.run(domainId, {
+        promptId,
+        runDate,
+        engine: o.engine ?? 'chatgpt',
+        kind: o.kind ?? 'track',
+        status: o.status ?? 'done',
+      });
+      await t.pool.query('UPDATE ai_tracking_runs SET mentioned = $2, cited = $3 WHERE id = $1', [
+        runId,
+        o.mentioned,
+        o.cited ?? false,
+      ]);
+      return runId;
+    }
+
+    it('readSignal2 splits before and after Done and keeps a retired prompt', async () => {
+      const { readSignal2 } = await import('../services/aiGaps/prove');
+      const site = await t.site('signal2');
+      const other = await t.site('signal2-other');
+      const active = await t.prompt(site.domainId);
+      const retired = await t.prompt(site.domainId, 'track', true);
+      const unrelated = await t.prompt(site.domainId);
+      const foreign = await t.prompt(other.domainId);
+      // The 28 days before Done (11-03 to 11-30): 1 of 4 name, 2 of 4 cite.
+      await answer(site.domainId, active, '2026-11-10', { mentioned: true, cited: true });
+      await answer(site.domainId, active, '2026-11-12', { mentioned: false, cited: true });
+      await answer(site.domainId, retired, '2026-11-14', { mentioned: false });
+      await answer(site.domainId, retired, '2026-11-16', { mentioned: false });
+      // From Done (12-01): 3 of 4 name, 1 of 4 cite.
+      await answer(site.domainId, active, '2026-12-01', { mentioned: true, cited: true });
+      await answer(site.domainId, active, '2026-12-05', { mentioned: true });
+      await answer(site.domainId, retired, '2026-12-07', { mentioned: true });
+      await answer(site.domainId, active, '2026-12-09', { mentioned: false });
+      // Not counted: before the window, other prompts, other kinds, runs that are not done.
+      await answer(site.domainId, active, '2026-11-02', { mentioned: true, cited: true });
+      await answer(site.domainId, unrelated, '2026-12-03', { mentioned: true, cited: true });
+      await answer(other.domainId, foreign, '2026-12-03', { mentioned: true, cited: true });
+      await answer(site.domainId, active, '2026-12-11', {
+        mentioned: true,
+        kind: 'prove',
+      });
+      await answer(site.domainId, active, '2026-12-13', { mentioned: true, status: 'failed' });
+      // After 28 days: not counted when `now` is later.
+      await answer(site.domainId, active, '2026-12-30', { mentioned: true });
+
+      const brief = {
+        promptIds: [active, retired],
+        placeKey: 'https://example.org/page',
+        kind: 'article' as const,
+        doneAt,
+      };
+      const out = await readSignal2(site.domainId, brief, now);
+      expect(out.before).toEqual({ answers: 4, mentionedPct: 25, citedPct: 50 });
+      expect(out.after).toEqual({ answers: 4, mentionedPct: 75, citedPct: 25 });
+
+      const later = await readSignal2(site.domainId, brief, new Date('2027-01-10T10:00:00Z'));
+      expect(later.after.answers).toBe(4);
+
+      const none = await readSignal2(site.domainId, { ...brief, promptIds: [] }, now);
+      expect(none.before).toEqual({ answers: 0, mentionedPct: null, citedPct: null });
+      expect(none.after).toEqual({ answers: 0, mentionedPct: null, citedPct: null });
+    });
+
+    it('placeNamesYou counts cited and mentioned answers after Done', async () => {
+      const { readSignal2 } = await import('../services/aiGaps/prove');
+      const site = await t.site('placenames');
+      const page = 'named-page';
+      const placeKey = `https://${t.sourceHost}/${page}`;
+      const run = (runDate: string, mentioned: boolean, slug = page) =>
+        t.citedRun(site.domainId, slug, { runDate, mentioned, text: null });
+      const counted = [
+        await run('2026-12-03', true),
+        await run('2026-12-06', true),
+        // The same URL twice in one answer is one answer.
+        await t.citedRun(site.domainId, page, {
+          runDate: '2026-12-08',
+          mentioned: true,
+          text: null,
+          extraPosition: true,
+        }),
+      ];
+      const ignored = [
+        // Cites the place but does not name you.
+        await run('2026-12-04', false),
+        // Names you but cites another page.
+        await run('2026-12-05', true, 'other-page'),
+        // Before Done.
+        await run('2026-11-20', true),
+      ];
+      const ids = (
+        await t.pool.query('SELECT prompt_id FROM ai_tracking_runs WHERE id = ANY($1::uuid[])', [
+          [...counted, ...ignored],
+        ])
+      ).rows.map((r) => r.prompt_id as string);
+
+      const brief = { promptIds: ids, placeKey, kind: 'article' as const, doneAt };
+      expect((await readSignal2(site.domainId, brief, now)).placeNamesYou).toBe(3);
+      expect(
+        (await readSignal2(site.domainId, { ...brief, kind: 'own_site' }, now)).placeNamesYou,
+      ).toBeNull();
+    });
+
+    it('getBrief of a done brief returns Prove, an open brief returns null', async () => {
+      const { getBrief } = await import('../services/aiGaps/briefs');
+      const site = await t.site('getbrief');
+      const promptId = await t.prompt(site.domainId);
+      await answer(site.domainId, promptId, '2026-11-20', { mentioned: false });
+      await answer(site.domainId, promptId, '2026-12-03', { mentioned: true, cited: true });
+      const insert = async (status: string, placeKey: string, doneOn: Date | null) =>
+        (
+          await t.pool.query(
+            `INSERT INTO ai_briefs
+               (domain_id, place_key, kind, prompt_ids, example_urls, content, status, done_at)
+             VALUES ($1, $2, 'article', $3::uuid[], '{}', '{}', $4, $5) RETURNING id`,
+            [site.domainId, placeKey, [promptId], status, doneOn],
+          )
+        ).rows[0].id as string;
+      const doneId = await insert('done', 'https://p.example/done', doneAt);
+      const openId = await insert('open', 'https://p.example/open', null);
+      await t.pool.query(
+        `INSERT INTO ai_brief_checks (brief_id, checked_on, named, http_status, impressions)
+         VALUES ($1, '2026-12-08', FALSE, 200, NULL), ($1, '2026-12-15', TRUE, 200, NULL)`,
+        [doneId],
+      );
+
+      expect((await getBrief(site.domainId, doneId, now))!.prove).toEqual({
+        doneOn: '2026-12-01',
+        endsOn: '2026-12-29',
+        signal1: { state: 'named', checkedOn: '2026-12-15', impressions: null },
+        signal2: {
+          before: { answers: 1, mentionedPct: 0, citedPct: 0 },
+          after: { answers: 1, mentionedPct: 100, citedPct: 100 },
+          placeNamesYou: 0,
+        },
+      });
+      expect((await getBrief(site.domainId, openId, now))!.prove).toBeNull();
+    });
+
+    it('checkBriefs stores one check a day, then closes a brief after 4 weeks', async () => {
+      const { checkBriefs } = await import('../services/aiGaps/prove');
+      const site = await t.site('checks');
+      const make = async (placeKey: string, doneOn: Date) =>
+        (
+          await t.pool.query(
+            `INSERT INTO ai_briefs
+               (domain_id, place_key, kind, prompt_ids, example_urls, content, status, done_at)
+             VALUES ($1, $2, 'article', '{}', '{}', '{}', 'done', $3) RETURNING id`,
+            [site.domainId, placeKey, doneOn],
+          )
+        ).rows[0].id as string;
+      const young = await make('https://young.example/a', new Date('2026-12-10T10:00:00Z'));
+      const old = await make('https://old.example/a', new Date('2026-11-20T10:00:00Z'));
+      const checksOf = async (id: string) =>
+        (
+          await t.pool.query(
+            'SELECT checked_on::text AS day, named, http_status FROM ai_brief_checks WHERE brief_id = $1',
+            [id],
+          )
+        ).rows;
+      const statusOf = async (id: string) =>
+        (await t.pool.query('SELECT status, closed_at FROM ai_briefs WHERE id = $1', [id])).rows[0];
+
+      await checkBriefs(now);
+      expect(await checksOf(young)).toEqual([
+        { day: '2026-12-18', named: false, http_status: 200 },
+      ]);
+      expect(await checksOf(old)).toHaveLength(1);
+      expect((await statusOf(young)).status).toBe('done');
+      const closed = await statusOf(old);
+      expect(closed.status).toBe('closed');
+      expect(closed.closed_at.toISOString()).toBe(now.toISOString());
+
+      // A second pass the same day adds nothing. The closed place is free again.
+      await checkBriefs(now);
+      expect(await checksOf(young)).toHaveLength(1);
+      expect(await checksOf(old)).toHaveLength(1);
+    });
+  });
 });
