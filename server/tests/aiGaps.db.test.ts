@@ -7,6 +7,7 @@ import type { TrackingLlm } from '../services/aiTracking/llm';
 // The cited page is not fetched in these tests.
 vi.mock('../services/aiGaps/pageText', () => ({
   fetchPage: async () => ({ status: 200, text: 'The text of the page.' }),
+  fetchPageForCheck: async () => ({ status: 200, text: 'The text of the page.' }),
 }));
 
 /** The 3b tables on a real database: each takes a row, and one open brief per place holds. */
@@ -675,7 +676,7 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       ]);
       const list = await getGapList(site.domainId, now);
       expect(JSON.stringify(list)).not.toMatch(/reason|kind_model|kindModel/);
-      expect(list).toMatchObject({ weekStart: week, briefsLeft: 2, monthLabel: 'December' });
+      expect(list).toMatchObject({ weekStart: week, briefsLeft: 1, monthLabel: 'December' });
       // The briefs part: newest first, a done and a closed brief show, a dismissed one does not.
       expect(list.briefs.map((b) => [b.placeKey, b.status, b.host])).toEqual([
         ['host:reddit.com', 'done', 'reddit.com'],
@@ -714,6 +715,7 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
         builtAt: null,
         places: [],
         briefsLeft: 4,
+        briefs: [],
         monthLabel: 'December',
       });
       await t.pool.query('DELETE FROM ai_gap_places WHERE place_key = $1', [key]);
