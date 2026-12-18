@@ -1,0 +1,98 @@
+import { z } from 'zod';
+import type { GapKind } from './aiGaps';
+
+/** Types of the gap list API and the Zod schema of the brief text (phase 3b). */
+
+const text = z.string().max(600);
+const list = z.array(text).max(10);
+
+const articleBrief = z.object({
+  kind: z.literal('article'),
+  summary: text,
+  whyItMatters: text,
+  listsNow: list,
+  offer: list,
+  pitch: z.object({ subject: text, body: text }),
+});
+
+const platformBrief = z.object({
+  kind: z.literal('platform'),
+  summary: text,
+  whyItMatters: text,
+  ideas: z.array(z.object({ title: text, points: list })).length(3),
+});
+
+const ownSiteBrief = z.object({
+  kind: z.literal('own_site'),
+  summary: text,
+  whyItMatters: text,
+  questions: list,
+  coveredByOthers: list,
+  outline: list,
+});
+
+export const briefContentSchema = z.discriminatedUnion('kind', [
+  articleBrief,
+  platformBrief,
+  ownSiteBrief,
+]);
+export type BriefContent = z.infer<typeof briefContentSchema>;
+
+export type BriefStatus = 'open' | 'done' | 'dismissed' | 'closed';
+
+export interface GapPlace {
+  placeKey: string;
+  kind: GapKind;
+  rank: number;
+  title: string | null;
+  host: string;
+  /** Null for a platform. */
+  url: string | null;
+  answers: number;
+  /** The prompt texts. */
+  prompts: string[];
+  exampleUrls: string[];
+  brief: { id: string; status: BriefStatus } | null;
+}
+
+export interface GapList {
+  weekStart: string | null;
+  builtAt: string | null;
+  places: GapPlace[];
+  briefsLeft: number;
+  monthLabel: string;
+}
+
+/** The answers of a period: how many, and the share that name or cite the brand. */
+export interface Share {
+  answers: number;
+  mentionedPct: number | null;
+  citedPct: number | null;
+}
+
+/** Prove: did the work help? Built by the server in a later task. */
+export interface ProveView {
+  doneOn: string;
+  endsOn: string;
+  signal1: {
+    state: 'named' | 'not_named' | 'unreadable' | 'live' | 'waiting';
+    checkedOn: string | null;
+    impressions: number | null;
+  };
+  signal2: { before: Share; after: Share; placeNamesYou: number | null };
+}
+
+export interface BriefView {
+  id: string;
+  placeKey: string;
+  kind: GapKind;
+  title: string | null;
+  prompts: { text: string; tracked: boolean }[];
+  exampleUrls: string[];
+  content: BriefContent;
+  status: BriefStatus;
+  resultUrl: string | null;
+  createdAt: string;
+  doneAt: string | null;
+  prove: ProveView | null;
+}
