@@ -16,6 +16,7 @@ import {
   useTrackingProgress,
 } from '@/hooks/use-ai-visibility';
 import { COPY, nextCheckLine, progressLine } from '@/lib/ai-visibility';
+import { GapList } from './gap-list';
 import { PromptResultsTable } from './prompt-results-table';
 import { PromptReviewDialog } from './prompt-review-dialog';
 import { SnapshotCard } from './snapshot-card';
@@ -142,6 +143,7 @@ function Tracking({ domainId, hostname, verified, overview, onEdit }: TrackingPr
           <TopSourcesList sources={overview.topSources} hostname={hostname} />
         </Part>
       )}
+      {state === 'active' && <GapList domainId={domainId} />}
     </>
   );
 }

@@ -1,6 +1,6 @@
 /** The frame, the messages and the shared classes of the AI visibility section. */
 import type { ReactNode } from 'react';
-import { COPY } from '@/lib/ai-visibility';
+import { COPY, safeHttpUrl, urlLabel } from '@/lib/ai-visibility';
 
 const buttonBase =
   'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-50';
@@ -60,5 +60,22 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
         {COPY.retry}
       </button>
     </div>
+  );
+}
+
+export const linkClass =
+  'rounded break-all text-blue-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400';
+
+/**
+ * A URL from our data or from an AI engine. A link only for http and https,
+ * else plain text. The text is the host and the path, never the raw href.
+ */
+export function SafeLink({ url, children }: { url: string; children?: ReactNode }) {
+  const href = safeHttpUrl(url);
+  if (!href) return <span className="break-all">{children ?? url}</span>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
+      {children ?? urlLabel(href)}
+    </a>
   );
 }

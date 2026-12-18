@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WeekView } from '@shared/aiVisibilityTypes';
 import {
+  COPY,
   formatPct,
   headline,
   isOwnHost,
@@ -12,6 +13,7 @@ import {
   saveErrorOf,
   setupErrorText,
   setupSourceText,
+  urlLabel,
 } from './ai-visibility';
 
 const week = (over: Partial<WeekView> = {}): WeekView => ({
@@ -141,5 +143,35 @@ describe('progressLine', () => {
 
   it('says "is in" for 1 answer', () => {
     expect(line({ kind: 'none' }, 1)).toMatch(/^1 of 96 answers is in\./);
+  });
+});
+
+describe('gap list copy', () => {
+  it('citedIn counts the answers', () => {
+    expect(COPY.citedIn(1)).toBe('Cited in 1 answer in 4 weeks');
+    expect(COPY.citedIn(7)).toBe('Cited in 7 answers in 4 weeks');
+    expect(COPY.citedIn(1200)).toBe('Cited in 1,200 answers in 4 weeks');
+  });
+
+  it('briefsLeft names the current month', () => {
+    expect(COPY.briefsLeft(2, 'December')).toBe('2 of 4 briefs left in December');
+    expect(COPY.briefsLeft(0, 'January')).toBe('0 of 4 briefs left in January');
+  });
+
+  it('the new copy has no em dash', () => {
+    const text = JSON.stringify(COPY);
+    expect(text).not.toContain('\u2014');
+  });
+});
+
+describe('urlLabel', () => {
+  it('shows the host and the path, without the protocol, www, query or trailing slash', () => {
+    expect(urlLabel('https://www.youtube.com/watch?v=1')).toBe('youtube.com/watch');
+    expect(urlLabel('https://zapier.com/')).toBe('zapier.com');
+    expect(urlLabel('https://zapier.com/blog/best/')).toBe('zapier.com/blog/best');
+  });
+
+  it('returns a text that is not a URL as it is', () => {
+    expect(urlLabel('not a url')).toBe('not a url');
   });
 });

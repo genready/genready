@@ -26,6 +26,7 @@ import {
   snapshot,
   thisWeek,
   week,
+  gapList,
 } from './test-fixtures';
 
 vi.mock('recharts', async (importOriginal) => ({
@@ -76,7 +77,9 @@ describe('AiVisibilitySection: who sees what', () => {
 
   it('a paid user never calls the snapshot route', async () => {
     const mock = await show(paid());
-    expect(requestedPaths(mock).sort()).toEqual([`${BASE}/prompts`, `${BASE}?range=12w`].sort());
+    expect(requestedPaths(mock).sort()).toEqual(
+      [`${BASE}/gaps`, `${BASE}/prompts`, `${BASE}?range=12w`].sort(),
+    );
   });
 
   it('a free user calls only the snapshot route', async () => {
@@ -355,5 +358,28 @@ describe('AiVisibilitySection: prompts and answers', () => {
     expect(pageText()).toContain('Named in 34% of AI answers');
     expect(pageText()).toContain('Could not load AI visibility.');
     expect(buttonByName('Try again')).toBeDefined();
+  });
+});
+
+describe('AiVisibilitySection: where AI looks', () => {
+  it('shows the gap list of an active site', async () => {
+    await show({ ...paid(), [`${BASE}/gaps`]: ok(gapList()) });
+    expect(pageText()).toContain('Where AI looks');
+    expect(pageText()).toContain('The best AI tools');
+  });
+
+  it('asks for no gap list before the tracking is active', async () => {
+    const mock = await show({ [BASE]: ok(notSetUp()) });
+    expect(requestedPaths(mock)).not.toContain(`${BASE}/gaps`);
+    expect(pageText()).not.toContain('Where AI looks');
+    cleanup();
+    const draftMock = await show(paid(overview({ state: 'draft', latestWeek: null, series: [] })));
+    expect(requestedPaths(draftMock)).not.toContain(`${BASE}/gaps`);
+  });
+
+  it('hides the list on a 404 and keeps the rest of the section', async () => {
+    await show(paid());
+    expect(pageText()).not.toContain('Where AI looks');
+    expect(pageText()).toContain('Week by week');
   });
 });

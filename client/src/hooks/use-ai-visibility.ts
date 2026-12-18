@@ -33,14 +33,17 @@ export const aiVisibilityKeys = {
     ['ai-visibility', domainId, 'answer', runId] as const,
   snapshot: (domainId: string) => ['ai-visibility', domainId, 'snapshot'] as const,
   setupSource: (domainId: string) => ['ai-visibility', domainId, 'setup-source'] as const,
+  gaps: (domainId: string) => ['ai-visibility', domainId, 'gaps'] as const,
+  brief: (domainId: string, briefId: string | null) =>
+    ['ai-visibility', domainId, 'brief', briefId] as const,
   countries: ['ai-visibility', 'countries'] as const,
 };
 
-async function readData<T>(res: Response): Promise<T> {
+export async function readData<T>(res: Response): Promise<T> {
   return ((await res.json()) as { data: T }).data;
 }
 
-async function getData<T>(url: string): Promise<T> {
+export async function getData<T>(url: string): Promise<T> {
   return readData<T>(await apiRequest(url, 'GET'));
 }
 

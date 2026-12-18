@@ -10,6 +10,7 @@ import type {
   SnapshotView,
   WeekView,
 } from '@shared/aiVisibilityTypes';
+import type { BriefContent, BriefView, GapList, GapPlace, ProveView } from '@shared/aiGapTypes';
 import { mondayOf } from '@/lib/ai-visibility';
 import { settle, type Reply, type Routes } from '../search-console/test-utils';
 
@@ -166,4 +167,94 @@ export function sentBodies(
   return mock.mock.calls
     .filter(([input, init]) => String(input).endsWith(path) && init?.body)
     .map(([, init]) => JSON.parse(String(init?.body)));
+}
+
+// --- Phase 3b: the gap list and the briefs -------------------------------------------
+
+export const BRIEF_ID = '66666666-6666-4666-8666-666666666666';
+
+export function gapPlace(over: Partial<GapPlace> = {}): GapPlace {
+  return {
+    placeKey: 'https://zapier.com/blog/best-ai-tools',
+    kind: 'article',
+    rank: 1,
+    title: 'The best AI tools',
+    host: 'zapier.com',
+    url: 'https://zapier.com/blog/best-ai-tools',
+    answers: 7,
+    prompts: ['best ai tools', 'ai tools for teams'],
+    exampleUrls: [],
+    brief: null,
+    ...over,
+  };
+}
+
+export function gapList(over: Partial<GapList> = {}): GapList {
+  return {
+    weekStart: '2026-12-14',
+    builtAt: '2026-12-14T04:00:00Z',
+    places: [gapPlace()],
+    briefsLeft: 3,
+    monthLabel: 'December',
+    ...over,
+  };
+}
+
+export const articleContent: BriefContent = {
+  kind: 'article',
+  summary: 'A list of tools by Zapier.',
+  whyItMatters: 'It is cited in 7 answers.',
+  listsNow: ['Tool A', 'Tool B'],
+  offer: ['Your benchmark data'],
+  pitch: { subject: 'A fact for your list', body: 'Hello Sam,\nYour page lists 9 tools.' },
+};
+
+export const platformContent: BriefContent = {
+  kind: 'platform',
+  summary: 'Videos that explain AI tools.',
+  whyItMatters: 'YouTube is cited in 39 answers.',
+  ideas: [1, 2, 3].map((n) => ({ title: `Idea ${n}`, points: [`Point ${n}a`, `Point ${n}b`] })),
+};
+
+export const ownSiteContent: BriefContent = {
+  kind: 'own_site',
+  summary: 'A how-to page.',
+  whyItMatters: 'Others answer it.',
+  questions: ['How do I start?'],
+  coveredByOthers: ['Pricing table'],
+  outline: ['Intro', 'Steps'],
+};
+
+export function prove(over: Partial<ProveView> = {}): ProveView {
+  return {
+    doneOn: '2026-12-18',
+    endsOn: '2027-01-15',
+    signal1: { state: 'waiting', checkedOn: null, impressions: null },
+    signal2: {
+      before: { answers: 40, mentionedPct: 10, citedPct: 5 },
+      after: { answers: 12, mentionedPct: 25, citedPct: 8 },
+      placeNamesYou: null,
+    },
+    ...over,
+  };
+}
+
+export function briefView(over: Partial<BriefView> = {}): BriefView {
+  const content = over.content ?? articleContent;
+  return {
+    id: BRIEF_ID,
+    placeKey:
+      content.kind === 'platform' ? 'host:youtube.com' : 'https://zapier.com/blog/best-ai-tools',
+    kind: content.kind,
+    title: 'The best AI tools',
+    prompts: [{ text: 'best ai tools', tracked: true }],
+    exampleUrls: [],
+    content,
+    status: 'open',
+    resultUrl: null,
+    createdAt: '2026-12-18T10:00:00Z',
+    doneAt: null,
+    prove: null,
+    ...over,
+  };
 }

@@ -3,6 +3,7 @@
  * (client/src/components/ai-visibility/). No React here, so each rule is
  * tested on its own.
  */
+import { BRIEFS_PER_MONTH, PROVE_WEEKS } from '@shared/aiGaps';
 import {
   ANSWER_TEXT_RETENTION_DAYS,
   MAX_BRANDED_PROMPTS,
@@ -99,6 +100,72 @@ export const COPY = {
   upgradeTitle: 'Track your brand in AI answers',
   upgradeText: `Paid plans ask up to ${MAX_TRACK_PROMPTS} prompts 3 times a week and show how often AI names and cites your site.`,
   seePlans: 'See plans',
+
+  // Where AI looks (the gap list)
+  gapsTitle: 'Where AI looks',
+  gapsIntro:
+    'Places that AI cites for your prompts, where your brand is missing. Pick the ones you can act on.',
+  gapsEmpty: 'No gaps yet. The list fills after the first week of answers.',
+  kindLabel: { article: 'Article', platform: 'Platform', own_site: 'Your site' },
+  citedIn: (n: number) => `Cited in ${plural(n, 'answer', 'answers')} in ${PROVE_WEEKS} weeks`,
+  briefsLeft: (n: number, month: string) => `${n} of ${BRIEFS_PER_MONTH} briefs left in ${month}`,
+  noBriefsLeft: `You made ${BRIEFS_PER_MONTH} briefs for this site this month. The count starts again next month.`,
+  morePrompts: (n: number) => `+${n} more`,
+  showExamples: (n: number) => `Show the ${plural(n, 'cited page', 'cited pages')}`,
+  makeBrief: 'Make a brief',
+  writingBrief: 'Writing the brief...',
+  writingBriefHint: 'GenReady is writing the brief. This can take up to 2 minutes.',
+  briefFailed: 'Could not write the brief. Try again in a few minutes. It does not count.',
+  viewBrief: 'View brief',
+  briefStatus: { open: 'Brief open', done: 'Done', dismissed: 'Dismissed', closed: 'Closed' },
+
+  // The brief
+  markDone: 'I did it',
+  confirmDone: 'Mark as done',
+  cancel: 'Cancel',
+  dismiss: 'Dismiss',
+  resultUrlLabel: {
+    article: 'Link (optional)',
+    platform: 'Link to your post or video',
+    own_site: 'Link to the new page',
+  },
+  actionFailed: 'Could not save. Try again.',
+  briefLoadError: 'Could not load the brief.',
+  promptsHeading: 'Prompts that cite it',
+  notTracked: 'No longer tracked',
+  examplesHeading: 'Cited examples',
+  whyItMatters: 'Why it matters',
+  listsNow: 'What the page lists now',
+  offer: 'What to offer the author',
+  ideasHeading: 'Three ideas',
+  questionsHeading: 'Questions the page must answer',
+  coveredByOthers: 'What other pages cover that yours does not',
+  outlineHeading: 'Heading outline',
+  pitchHeading: 'Pitch email',
+  pitchSubject: 'Subject',
+  copyPitch: 'Copy the email',
+  copied: 'Copied',
+  copyFailed: 'Could not copy. Select the text and copy it by hand.',
+
+  // Prove
+  proveTitle: 'Did it work?',
+  proveDates: (doneOn: string, endsOn: string) =>
+    `Done on ${formatDay(doneOn)}. GenReady checks until ${formatDay(endsOn)}.`,
+  signal1Title: 'The place names you',
+  signal2Title: 'AI names you',
+  proveWaiting: 'First check within a week',
+  proveLive: 'Live',
+  proveNamed: 'Names you',
+  proveNotNamed: 'Does not name you yet',
+  unreadable: 'Could not read the page',
+  checkedOn: (day: string) => `Checked on ${formatDay(day)}`,
+  impressions: (n: number) => `${formatCount(n)} Search Console impressions`,
+  before: 'Before',
+  after: 'After',
+  ofAnswers: (n: number) => `from ${plural(n, 'answer', 'answers')}`,
+  linkRequired: 'Add the link to what you made.',
+  noAnswers: 'No answers',
+  placeNamesYou: (n: number) => `${plural(n, 'answer', 'answers')} now cite the place and name you`,
 } as const;
 
 export const ENGINE_LABELS: Record<AiEngine, string> = {
@@ -236,6 +303,16 @@ export function isOwnHost(host: string, hostname: string): boolean {
   const own = hostname.toLowerCase().replace(/^www\./, '');
   const other = host.toLowerCase().replace(/^www\./, '');
   return other === own || other.endsWith(`.${own}`);
+}
+
+/** "youtube.com/watch": the host and the path of a URL, as link text. Other text stays as it is. */
+export function urlLabel(url: string): string {
+  try {
+    const { host, pathname } = new URL(url);
+    return `${host.replace(/^www\./, '')}${pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return url;
+  }
 }
 
 // --- Errors -------------------------------------------------------------------------

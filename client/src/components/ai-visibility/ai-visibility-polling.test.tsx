@@ -136,7 +136,8 @@ describe('AiVisibilitySection: polling while answers arrive', () => {
   it('does not poll when nothing is open', async () => {
     const withWeek = await show(weekOf(100), closed);
     await minutes(5);
-    expect(withWeek.total()).toBe(2);
+    // The overview, the prompts and the gap list, once each.
+    expect(withWeek.total()).toBe(3);
     cleanup();
     const allFailed = await show(noWeek(), profile([promptRow(1, { chatgpt: 'failed' })]));
     const total = allFailed.total();
