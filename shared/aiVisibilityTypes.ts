@@ -132,6 +132,11 @@ export interface AiVisibilityOverview {
   searchConsoleAvailable: boolean;
   /** The newest run day that still has open runs. Null when no run is open. */
   progress: RunProgress | null;
+  /**
+   * A reviewed draft that waits for the start limit of the plan: the starts allowed
+   * in 30 days, and the day (UTC) when this domain can start. Null otherwise.
+   */
+  startLimit: { limit: number; nextStart: string } | null;
 }
 
 /**

@@ -294,6 +294,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li>Click <strong>Start tracking</strong>.</li>
 </ol>
 <p>GenReady suggests ${SETUP_PROMPTS} prompts. You can track up to ${MAX_TRACK_PROMPTS} prompts for each site, so you have ${MAX_TRACK_PROMPTS - SETUP_PROMPTS} places for prompts of your own.</p>
+<p>Your plan can start tracking on the number of its sites + 2 new sites in 30 days. A site that you delete and add again counts as a new site. When you reach the limit, GenReady saves your prompts, and the section shows the day when tracking of the site starts. On that day it starts without a click from you.</p>
 
 <h3>The Search Console box</h3>
 <p>If a connected Google account has a property for the domain, you see the box <strong>Use my Search Console queries to suggest prompts</strong>. It is not ticked. If you tick it, GenReady sends your top 100 search queries of the last 28 days to an AI model, so the prompts are closer to what people search for. GenReady does not store the list. Without the box, GenReady uses only your site: its address and name, and the addresses and text of up to 10 pages.</p>

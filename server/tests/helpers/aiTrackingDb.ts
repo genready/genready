@@ -127,6 +127,24 @@ export class AiTrackingDb {
     return { userId, domainId, hostname };
   }
 
+  /** One more domain of an account, without a profile. */
+  domain(
+    userId: string,
+    name: string,
+    o: { archived?: boolean; hostname?: string } = {},
+  ): Promise<string> {
+    return this.insert(
+      `INSERT INTO domains (user_id, hostname, verification_token, verification_status, archived_at)
+       VALUES ($1, $2, $3, 'verified', $4) RETURNING id`,
+      [
+        userId,
+        o.hostname ?? `${this.tag}-${name}.example.com`,
+        randomBytes(8).toString('hex'),
+        o.archived ? new Date() : null,
+      ],
+    );
+  }
+
   prompt(domainId: string, kind = 'track', retired = false): Promise<string> {
     return this.insert(
       `INSERT INTO ai_tracking_prompts (domain_id, text, search_query, "group", source, kind, retired_at)

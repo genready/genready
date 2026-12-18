@@ -122,6 +122,15 @@ describe('AiVisibilitySection: before the first numbers', () => {
     expect(buttonByName('Edit prompts')).toBeDefined();
   });
 
+  it('a reviewed draft at the start limit says when it starts', async () => {
+    const startLimit = { limit: 5, nextStart: '2027-01-02' };
+    await show(paid(notSetUp({ state: 'draft', capacity: 'waiting', startLimit })));
+    expect(pageText()).toContain(
+      'Your plan starts tracking on up to 5 new sites in 30 days. This site starts on 2 Jan.',
+    );
+    expect(pageText()).not.toContain('capacity');
+  });
+
   it('a reviewed draft with capacity starts in minutes', async () => {
     await show(paid(notSetUp({ state: 'draft' })));
     expect(pageText()).toContain('Tracking starts in about 2 minutes.');

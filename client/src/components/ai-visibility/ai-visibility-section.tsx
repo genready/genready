@@ -45,6 +45,8 @@ interface AiVisibilitySectionProps {
 function statusLine(overview: AiVisibilityOverview, verified: boolean): string | null {
   if (!verified) return COPY.verifyFirst;
   if (overview.state === 'draft') {
+    const { startLimit } = overview;
+    if (startLimit) return COPY.startLimit(startLimit.limit, startLimit.nextStart);
     return overview.capacity === 'waiting' ? COPY.waitingForCapacity : COPY.startsSoon;
   }
   if (overview.capacity === 'delayed') return COPY.nextCheckDelayed;
