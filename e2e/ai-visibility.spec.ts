@@ -371,6 +371,20 @@ test.describe('AI visibility section', () => {
           brief: brief ? { id: brief.id, status: brief.status } : null,
         },
       ],
+      briefs: brief
+        ? [
+            {
+              id: brief.id,
+              placeKey: GAP_URL,
+              kind: 'article',
+              title: GAP_TITLE,
+              host: 'robots.example.org',
+              status: brief.status,
+              createdAt: brief.createdAt,
+              doneAt: brief.doneAt,
+            },
+          ]
+        : [],
     });
     const openBrief = (): BriefView => ({
       id: BRIEF_ID,

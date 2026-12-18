@@ -10,7 +10,14 @@ import type {
   SnapshotView,
   WeekView,
 } from '@shared/aiVisibilityTypes';
-import type { BriefContent, BriefView, GapList, GapPlace, ProveView } from '@shared/aiGapTypes';
+import type {
+  BriefContent,
+  BriefSummary,
+  BriefView,
+  GapList,
+  GapPlace,
+  ProveView,
+} from '@shared/aiGapTypes';
 import { mondayOf } from '@/lib/ai-visibility';
 import { settle, type Reply, type Routes } from '../search-console/test-utils';
 
@@ -196,6 +203,21 @@ export function gapList(over: Partial<GapList> = {}): GapList {
     places: [gapPlace()],
     briefsLeft: 3,
     monthLabel: 'December',
+    briefs: [],
+    ...over,
+  };
+}
+
+export function briefSummary(over: Partial<BriefSummary> = {}): BriefSummary {
+  return {
+    id: BRIEF_ID,
+    placeKey: 'https://zapier.com/blog/best-ai-tools',
+    kind: 'article',
+    title: 'The best AI tools',
+    host: 'zapier.com',
+    status: 'done',
+    createdAt: '2026-12-10T08:00:00Z',
+    doneAt: '2026-12-12T08:00:00Z',
     ...over,
   };
 }

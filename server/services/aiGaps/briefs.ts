@@ -12,6 +12,7 @@ import { BRIEFS_PER_MONTH, GAP_WINDOW_DAYS, type GapKind } from '../../../shared
 import type {
   BriefContent,
   BriefStatus,
+  BriefSummary,
   BriefView,
   GapList,
   GapPlace,
@@ -250,15 +251,53 @@ function hostOfKey(placeKey: string): string {
   }
 }
 
+/** Briefs shown in the "Your briefs" part. */
+const BRIEFS_SHOWN = 20;
+
+interface SummaryRow {
+  id: string;
+  place_key: string;
+  kind: string;
+  title: string | null;
+  status: BriefStatus;
+  created_at: Date;
+  done_at: Date | null;
+}
+
+/** The open, done and closed briefs of the site, newest first. A dismissed brief is not shown. */
+async function readBriefSummaries(domainId: string): Promise<BriefSummary[]> {
+  const { rows } = await pool.query<SummaryRow>(
+    `SELECT id, place_key, kind, title, status, created_at, done_at FROM ai_briefs
+      WHERE domain_id = $1 AND status IN ('open', 'done', 'closed')
+      ORDER BY created_at DESC, id LIMIT ${BRIEFS_SHOWN}`,
+    [domainId],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    placeKey: row.place_key,
+    kind: row.kind as GapKind,
+    title: row.title,
+    host: hostOfKey(row.place_key),
+    status: row.status,
+    createdAt: row.created_at.toISOString(),
+    doneAt: row.done_at ? row.done_at.toISOString() : null,
+  }));
+}
+
 /** The list of the week that the dashboard shows. Before the first build the list is empty. */
 export async function getGapList(domainId: string, now: Date): Promise<GapList> {
-  const [build, left] = await Promise.all([usedBuild(domainId, now), briefsLeft(domainId, now)]);
+  const [build, left, briefs] = await Promise.all([
+    usedBuild(domainId, now),
+    briefsLeft(domainId, now),
+    readBriefSummaries(domainId),
+  ]);
   const empty: GapList = {
     weekStart: null,
     builtAt: null,
     places: [],
     briefsLeft: left,
     monthLabel: monthName(now),
+    briefs,
   };
   if (!build) return empty;
   const { rows } = await pool.query<GapRow>(

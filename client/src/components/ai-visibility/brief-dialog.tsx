@@ -30,9 +30,12 @@ import {
   strongText,
 } from './ui';
 
+/** What the dialog needs of a place: a place of the list or a brief of the site. */
+export type BriefPlace = Pick<GapPlace, 'placeKey' | 'kind' | 'title' | 'host'>;
+
 interface BriefDialogProps {
   domainId: string;
-  place: GapPlace;
+  place: BriefPlace;
   briefId: string;
   onClose: () => void;
 }
@@ -203,7 +206,9 @@ export function BriefDialog({ domainId, place, briefId, onClose }: BriefDialogPr
           {view ? (
             <>
               <BriefContentView view={view} />
-              {view.prove && <BriefProve ref={prove} prove={view.prove} />}
+              {view.prove && (
+                <BriefProve ref={prove} prove={view.prove} resultUrl={view.resultUrl} />
+              )}
             </>
           ) : error ? (
             <LoadError onRetry={() => void refetch()} />

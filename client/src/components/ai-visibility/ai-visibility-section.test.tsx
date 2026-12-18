@@ -26,6 +26,7 @@ import {
   snapshot,
   thisWeek,
   week,
+  briefSummary,
   gapList,
 } from './test-fixtures';
 
@@ -366,6 +367,15 @@ describe('AiVisibilitySection: where AI looks', () => {
     await show({ ...paid(), [`${BASE}/gaps`]: ok(gapList()) });
     expect(pageText()).toContain('Where AI looks');
     expect(pageText()).toContain('The best AI tools');
+  });
+
+  it('shows the gap list and the briefs of a paused site', async () => {
+    await show({
+      ...paid(overview({ state: 'paused' })),
+      [`${BASE}/gaps`]: ok(gapList({ briefs: [briefSummary()] })),
+    });
+    expect(pageText()).toContain('Where AI looks');
+    expect(pageText()).toContain('Your briefs');
   });
 
   it('asks for no gap list before the tracking is active', async () => {

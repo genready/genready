@@ -670,10 +670,17 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       await seedBriefs(site.domainId, [
         { createdAt: '2026-12-02T00:00:00Z', status: 'dismissed', placeKey: key },
         { createdAt: '2026-12-03T00:00:00Z', status: 'done', placeKey: 'host:reddit.com' },
+        // A place that left the list: its closed brief still shows.
+        { createdAt: '2026-12-01T00:00:00Z', status: 'closed', placeKey: 'https://gone.example/x' },
       ]);
       const list = await getGapList(site.domainId, now);
       expect(JSON.stringify(list)).not.toMatch(/reason|kind_model|kindModel/);
       expect(list).toMatchObject({ weekStart: week, briefsLeft: 2, monthLabel: 'December' });
+      // The briefs part: newest first, a done and a closed brief show, a dismissed one does not.
+      expect(list.briefs.map((b) => [b.placeKey, b.status, b.host])).toEqual([
+        ['host:reddit.com', 'done', 'reddit.com'],
+        ['https://gone.example/x', 'closed', 'gone.example'],
+      ]);
       expect(list.places).toEqual([
         {
           placeKey: key,

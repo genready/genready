@@ -52,6 +52,7 @@ interface State {
   citations: { run_id: string; engine: string; host: string; excerpt: string | null }[];
   brief: Record<string, unknown> | null;
   hostname: string;
+  summaries: Record<string, unknown>[];
 }
 let s: State;
 
@@ -74,6 +75,7 @@ function fakePool(sql: string, params: unknown[] = []): { rows: unknown[]; rowCo
     const n = s.created.filter((d) => d >= from && d < to).length;
     return { rows: [{ used: n }] };
   }
+  if (sql.includes('FROM ai_briefs') && sql.includes("'closed')")) return { rows: s.summaries };
   if (sql.includes('FROM ai_briefs') && sql.includes("status IN ('open', 'done')")) {
     return { rows: s.live ? [{ id: 'live' }] : [] };
   }
@@ -102,6 +104,7 @@ beforeEach(() => {
     citations: [],
     brief: null,
     hostname: 'mysite.example',
+    summaries: [],
   };
   h.query
     .mockReset()
@@ -366,7 +369,60 @@ describe('getGapList', () => {
       places: [],
       briefsLeft: 4,
       monthLabel: 'December',
+      briefs: [],
     });
+  });
+
+  it('lists the briefs of the site, also those of places that left the list', async () => {
+    s.summaries = [
+      {
+        id: 'b-done',
+        place_key: 'host:reddit.com',
+        kind: 'platform',
+        title: null,
+        status: 'done',
+        created_at: new Date('2026-12-10T08:00:00Z'),
+        done_at: new Date('2026-12-12T08:00:00Z'),
+      },
+      {
+        id: 'b-closed',
+        place_key: 'https://old.example/post',
+        kind: 'article',
+        title: 'Old post',
+        status: 'closed',
+        created_at: new Date('2026-11-01T08:00:00Z'),
+        done_at: new Date('2026-11-02T08:00:00Z'),
+      },
+    ];
+    const list = await getGapList(DOMAIN, NOW);
+    expect(list.briefs).toEqual([
+      {
+        id: 'b-done',
+        placeKey: 'host:reddit.com',
+        kind: 'platform',
+        title: null,
+        host: 'reddit.com',
+        status: 'done',
+        createdAt: '2026-12-10T08:00:00.000Z',
+        doneAt: '2026-12-12T08:00:00.000Z',
+      },
+      {
+        id: 'b-closed',
+        placeKey: 'https://old.example/post',
+        kind: 'article',
+        title: 'Old post',
+        host: 'old.example',
+        status: 'closed',
+        createdAt: '2026-11-01T08:00:00.000Z',
+        doneAt: '2026-11-02T08:00:00.000Z',
+      },
+    ]);
+    // The query is for this domain, without dismissed briefs, newest first, at most 20.
+    const call = h.query.mock.calls.find(([sql]) => String(sql).includes("'closed')"))!;
+    expect(call[1]).toEqual([DOMAIN]);
+    expect(String(call[0])).toMatch(/ORDER BY created_at DESC/);
+    expect(String(call[0])).toMatch(/LIMIT 20/);
+    expect(String(call[0])).not.toMatch(/dismissed/);
   });
 
   it('the month label is the current UTC month, also on the last day', async () => {

@@ -57,12 +57,26 @@ export interface GapPlace {
   brief: { id: string; status: BriefStatus } | null;
 }
 
+/** One brief of the site in the "Your briefs" part: open, done or closed, not dismissed. */
+export interface BriefSummary {
+  id: string;
+  placeKey: string;
+  kind: GapKind;
+  title: string | null;
+  host: string;
+  status: BriefStatus;
+  createdAt: string;
+  doneAt: string | null;
+}
+
 export interface GapList {
   weekStart: string | null;
   builtAt: string | null;
   places: GapPlace[];
   briefsLeft: number;
   monthLabel: string;
+  /** The briefs of the site, newest first, at most 20. They stay when the place leaves the list. */
+  briefs: BriefSummary[];
 }
 
 /** The answers of a period: how many, and the share that name or cite the brand. */

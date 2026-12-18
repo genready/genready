@@ -64,7 +64,7 @@ export function LoadError({ onRetry }: { onRetry: () => void }) {
 }
 
 export const linkClass =
-  'rounded break-all text-blue-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400';
+  'rounded break-words text-blue-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400';
 
 /**
  * A URL from our data or from an AI engine. A link only for http and https,
@@ -72,9 +72,16 @@ export const linkClass =
  */
 export function SafeLink({ url, children }: { url: string; children?: ReactNode }) {
   const href = safeHttpUrl(url);
-  if (!href) return <span className="break-all">{children ?? url}</span>;
+  // A title breaks at words. A bare address has no spaces, so it may break anywhere.
+  const wrap = children === undefined ? ' [overflow-wrap:anywhere]' : '';
+  if (!href) return <span className={`break-words${wrap}`}>{children ?? url}</span>;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className={`${linkClass}${wrap}`}
+    >
       {children ?? urlLabel(href)}
     </a>
   );

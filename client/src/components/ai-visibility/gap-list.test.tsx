@@ -15,6 +15,7 @@ import {
   apiFailure,
   BASE,
   BRIEF_ID,
+  briefSummary,
   briefView,
   csrf,
   DOMAIN,
@@ -185,5 +186,89 @@ describe('GapList', () => {
       'Could not write the brief. It does not count.',
     );
     expect((buttonByName('Make a brief') as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe('GapList: your briefs', () => {
+  const doneBrief = briefSummary({ status: 'done' });
+  const closedBrief = briefSummary({
+    id: '99999999-9999-4999-8999-999999999999',
+    placeKey: 'host:youtube.com',
+    kind: 'platform',
+    title: null,
+    host: 'youtube.com',
+    status: 'closed',
+  });
+
+  it('shows no part when the site has no briefs', async () => {
+    await show(gapList({ briefs: [] }));
+    expect(pageText()).not.toContain('Your briefs');
+  });
+
+  it('lists the briefs under the list with the place, the kind and the status', async () => {
+    // The place of the briefs left the top 20: the list is empty, the briefs stay.
+    await show(gapList({ places: [], briefs: [doneBrief, closedBrief] }));
+    const part = document.querySelector('[aria-labelledby="aiv-briefs-heading"]');
+    expect(part?.querySelector('h3')?.textContent).toBe('Your briefs');
+    const rows = [...(part?.querySelectorAll('li') ?? [])];
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('The best AI tools');
+    expect(rows[0].textContent).toContain('Article');
+    expect(rows[0].textContent).toContain('Done');
+    expect(rows[1].textContent).toContain('youtube.com');
+    expect(rows[1].textContent).toContain('Platform');
+    expect(rows[1].textContent).toContain('Closed');
+    expect(pageText()).toContain('No gaps yet.');
+  });
+
+  it('View brief opens the brief dialog of a place that is not in the list', async () => {
+    await show(gapList({ places: [], briefs: [closedBrief] }), {
+      [`${BRIEFS}/${closedBrief.id}`]: ok(
+        briefView({
+          id: closedBrief.id,
+          content: platformContent,
+          status: 'closed',
+          placeKey: 'host:youtube.com',
+        }),
+      ),
+    });
+    await click(buttonByName('View brief'));
+    await settle();
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('youtube.com');
+    expect(dialog?.textContent).toContain('Closed');
+    expect(dialog?.textContent).toContain('Videos that explain AI tools.');
+  });
+});
+
+describe('GapList: link classes', () => {
+  it('a titled link breaks at words and a bare URL breaks anywhere', async () => {
+    await show(
+      gapList({
+        places: [
+          gapPlace({ title: 'A very long title of a page' }),
+          gapPlace({
+            rank: 2,
+            placeKey: 'host:youtube.com',
+            kind: 'platform',
+            title: null,
+            host: 'youtube.com',
+            url: null,
+            exampleUrls: ['https://youtube.com/watch?v=abc'],
+          }),
+        ],
+      }),
+    );
+    const titled = [...document.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('A very long title'),
+    );
+    expect(titled?.className).toContain('break-words');
+    expect(titled?.className).not.toContain('break-all');
+    expect(titled?.className).not.toContain('overflow-wrap:anywhere');
+    const bare = [...document.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('youtube.com/watch'),
+    );
+    expect(bare?.className).toContain('[overflow-wrap:anywhere]');
+    expect(bare?.className).not.toContain('break-all');
   });
 });

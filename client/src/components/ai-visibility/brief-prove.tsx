@@ -7,7 +7,7 @@ import { forwardRef, type ReactNode } from 'react';
 import { CheckCircle2, Circle, Clock, HelpCircle } from 'lucide-react';
 import type { ProveView, Share } from '@shared/aiGapTypes';
 import { COPY, formatPct } from '@/lib/ai-visibility';
-import { bodyText, divider, quietText, strongText } from './ui';
+import { bodyText, divider, quietText, SafeLink, strongText } from './ui';
 
 type Signal1 = ProveView['signal1']['state'];
 
@@ -70,6 +70,11 @@ function Period({ label, share, better }: { label: string; share: Share; better?
       {share.mentionedPct !== null && (
         <p className={`text-xs tabular-nums ${quietText}`}>{COPY.ofAnswers(share.answers)}</p>
       )}
+      {share.citedPct !== null && (
+        <p className={`text-xs tabular-nums ${quietText}`}>
+          {COPY.proveCited(Math.round(share.citedPct))}
+        </p>
+      )}
     </div>
   );
 }
@@ -93,8 +98,14 @@ function Signal2Row({ signal2 }: { signal2: ProveView['signal2'] }) {
   );
 }
 
-export const BriefProve = forwardRef<HTMLHeadingElement, { prove: ProveView }>(function BriefProve(
-  { prove },
+interface BriefProveProps {
+  prove: ProveView;
+  /** The link that the user gave when the brief was marked done. */
+  resultUrl?: string | null;
+}
+
+export const BriefProve = forwardRef<HTMLHeadingElement, BriefProveProps>(function BriefProve(
+  { prove, resultUrl },
   headingRef,
 ) {
   return (
@@ -108,6 +119,11 @@ export const BriefProve = forwardRef<HTMLHeadingElement, { prove: ProveView }>(f
         {COPY.proveTitle}
       </h3>
       <p className={`mb-2 text-sm ${quietText}`}>{COPY.proveDates(prove.doneOn, prove.endsOn)}</p>
+      {resultUrl && (
+        <p className={`mb-2 text-sm ${bodyText}`}>
+          {COPY.yourLink}: <SafeLink url={resultUrl} />
+        </p>
+      )}
       <dl className="m-0">
         <Signal1Row signal1={prove.signal1} />
         <Signal2Row signal2={prove.signal2} />

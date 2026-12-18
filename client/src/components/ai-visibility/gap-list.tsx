@@ -9,7 +9,8 @@ import type { GapPlace } from '@shared/aiGapTypes';
 import { apiMessage, useCreateBrief, useGapList } from '@/hooks/use-ai-gaps';
 import { isUnavailable } from '@/hooks/use-ai-visibility';
 import { COPY, urlLabel } from '@/lib/ai-visibility';
-import { BriefDialog } from './brief-dialog';
+import { BriefDialog, type BriefPlace } from './brief-dialog';
+import { YourBriefs } from './your-briefs';
 import {
   bodyText,
   divider,
@@ -149,7 +150,7 @@ function Row(props: RowProps) {
 }
 
 interface OpenBrief {
-  place: GapPlace;
+  place: BriefPlace;
   briefId: string;
 }
 
@@ -222,6 +223,10 @@ export function GapList({ domainId }: { domainId: string }) {
                 ))}
               </ol>
             )}
+            <YourBriefs
+              briefs={data.briefs}
+              onOpen={(brief) => setOpen({ place: brief, briefId: brief.id })}
+            />
           </>
         ) : error ? (
           <div className="mt-3">

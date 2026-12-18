@@ -117,6 +117,7 @@ export const COPY = {
   writingBriefHint: 'GenReady is writing the brief. This can take up to 2 minutes.',
   briefFailed: 'Could not write the brief. Try again in a few minutes. It does not count.',
   viewBrief: 'View brief',
+  yourBriefsTitle: 'Your briefs',
   briefStatus: { open: 'Brief open', done: 'Done', dismissed: 'Dismissed', closed: 'Closed' },
 
   // The brief
@@ -162,6 +163,8 @@ export const COPY = {
   impressions: (n: number) => `${formatCount(n)} Search Console impressions`,
   before: 'Before',
   after: 'After',
+  proveCited: (pct: number) => `Cites your site in ${pct}%`,
+  yourLink: 'Your link',
   ofAnswers: (n: number) => `from ${plural(n, 'answer', 'answers')}`,
   linkRequired: 'Add the link to what you made.',
   noAnswers: 'No answers',

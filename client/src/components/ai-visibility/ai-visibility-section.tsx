@@ -143,7 +143,7 @@ function Tracking({ domainId, hostname, verified, overview, onEdit }: TrackingPr
           <TopSourcesList sources={overview.topSources} hostname={hostname} />
         </Part>
       )}
-      {state === 'active' && <GapList domainId={domainId} />}
+      {(state === 'active' || state === 'paused') && <GapList domainId={domainId} />}
     </>
   );
 }

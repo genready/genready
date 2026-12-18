@@ -267,6 +267,44 @@ describe('BriefDialog: Prove', () => {
     expect(pageText()).toContain('1,234 Search Console impressions');
   });
 
+  it('signal 2 shows the share of answers that cite the site, and none for a null share', async () => {
+    await show(
+      briefView({
+        ...base,
+        prove: prove({
+          signal2: {
+            before: { answers: 40, mentionedPct: 10, citedPct: 5 },
+            after: { answers: 0, mentionedPct: null, citedPct: null },
+            placeNamesYou: null,
+          },
+        }),
+      }),
+    );
+    const text = document.querySelector('[data-signal="2"]')?.textContent ?? '';
+    expect(text).toContain('Cites your site in 5%');
+    expect(text.match(/Cites your site/g)).toHaveLength(1);
+  });
+
+  it('a done brief shows the link of the user as a safe link', async () => {
+    await show(briefView({ ...base, resultUrl: 'https://me.example/post?x=1', prove: prove() }));
+    const link = [...document.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('me.example'),
+    );
+    expect(pageText()).toContain('Your link');
+    expect(link?.getAttribute('href')).toBe('https://me.example/post?x=1');
+    expect(link?.rel).toBe('noopener noreferrer nofollow');
+  });
+
+  it('a javascript: link is text, not a link', async () => {
+    await show(briefView({ ...base, resultUrl: 'javascript:alert(1)', prove: prove() }));
+    expect(document.querySelector('a[href^="javascript"]')).toBeNull();
+  });
+
+  it('shows no link line when the user gave none', async () => {
+    await show(briefView({ ...base, resultUrl: null, prove: prove() }));
+    expect(pageText()).not.toContain('Your link');
+  });
+
   it('signal 2 shows Before and After, and No answers for a null share', async () => {
     await show(
       briefView({

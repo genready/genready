@@ -55,7 +55,12 @@ import aiGapsRouter from './aiGaps';
 const ENV = { CLORO_API_KEY: randomUUID(), AI_TRACKING_ENABLED: '1' };
 const BRIEF_ID = '44444444-4444-4444-8444-444444444444';
 const ARTICLE = 'https://a.example/post';
-const LIST = { weekStart: '2026-12-14', builtAt: '2026-12-15T04:00:00.000Z', places: [] };
+const LIST = {
+  weekStart: '2026-12-14',
+  builtAt: '2026-12-15T04:00:00.000Z',
+  places: [],
+  briefs: [],
+};
 const VIEW = { id: BRIEF_ID, placeKey: ARTICLE, status: 'open', prove: null };
 
 const app = express();
