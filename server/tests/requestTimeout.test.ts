@@ -86,4 +86,11 @@ describe('request timeout overrides', () => {
     expect(setup?.timeoutMs).toBe(AI_SETUP_MAX_MS);
     expect(AI_SETUP_MAX_MS).toBeGreaterThan(2 * 60_000);
   });
+
+  it('gives the brief write the same time as the setup', () => {
+    const brief = REQUEST_TIMEOUT_OVERRIDES.find(
+      (o) => o.method === 'POST' && o.path === '/api/domains/:id/ai-visibility/briefs',
+    );
+    expect(brief?.timeoutMs).toBe(AI_SETUP_MAX_MS);
+  });
 });

@@ -1,0 +1,448 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TrackingLlm } from '../aiTracking/llm';
+
+/**
+ * The brief store with a fake pool. The SQL itself is proven in
+ * server/tests/aiGaps.db.test.ts. Here: the rules around it.
+ */
+const h = vi.hoisted(() => ({
+  query: vi.fn(),
+  clientQuery: vi.fn(),
+  writeBrief: vi.fn(),
+  fetchPage: vi.fn(),
+  collectSetupInputs: vi.fn(),
+}));
+vi.mock('../../db', () => ({ pool: { query: h.query } }));
+vi.mock('../aiTracking/transaction', () => ({
+  inTransaction: async (fn: (client: unknown) => Promise<unknown>) => fn({ query: h.clientQuery }),
+}));
+vi.mock('./pageText', () => ({ fetchPage: h.fetchPage }));
+vi.mock('../aiTracking/setupInputs', () => ({ collectSetupInputs: h.collectSetupInputs }));
+vi.mock('./briefWriter', async (original) => ({
+  ...(await original<typeof import('./briefWriter')>()),
+  writeBrief: h.writeBrief,
+}));
+
+import { BriefWriteError } from './briefWriter';
+import {
+  BriefError,
+  briefsLeft,
+  createBrief,
+  dismiss,
+  getGapList,
+  markDone,
+  nextMonthName,
+} from './briefs';
+
+const NOW = new Date('2026-12-18T10:00:00Z');
+const LLM: TrackingLlm = { complete: vi.fn() };
+const DOMAIN = 'domain-1';
+const ARTICLE = 'https://a.example/post';
+const P1 = '11111111-1111-4111-8111-111111111111';
+const P2 = '22222222-2222-4222-8222-222222222222';
+const CONTENT = { kind: 'article', summary: 's' };
+
+interface State {
+  build: { week_start: string; built_at: Date } | null;
+  place: Record<string, unknown> | null;
+  live: boolean;
+  /** created_at of the briefs of the domain. */
+  created: Date[];
+  citations: { run_id: string; engine: string; host: string; excerpt: string | null }[];
+  brief: Record<string, unknown> | null;
+  hostname: string;
+}
+let s: State;
+
+const gapRow = (over: Record<string, unknown> = {}) => ({
+  place_key: ARTICLE,
+  kind: 'article',
+  rank: 1,
+  title: 'Best CRM',
+  answers: 7,
+  prompt_ids: [P1, P2],
+  example_urls: [],
+  ...over,
+});
+
+function fakePool(sql: string, params: unknown[] = []): { rows: unknown[]; rowCount?: number } {
+  if (sql.includes('FROM ai_gap_builds')) return { rows: s.build ? [s.build] : [] };
+  if (sql.includes('FROM ai_gap_weeks')) return { rows: s.place ? [s.place] : [] };
+  if (sql.includes('FROM ai_briefs') && sql.includes('count(*)')) {
+    const [, from, to] = params as [string, Date, Date];
+    const n = s.created.filter((d) => d >= from && d < to).length;
+    return { rows: [{ used: n }] };
+  }
+  if (sql.includes('FROM ai_briefs') && sql.includes("status IN ('open', 'done')")) {
+    return { rows: s.live ? [{ id: 'live' }] : [] };
+  }
+  if (sql.includes('FROM ai_tracking_prompts')) {
+    return {
+      rows: [
+        { id: P1, text: 'best crm', tracked: true },
+        { id: P2, text: 'crm for teams', tracked: false },
+      ],
+    };
+  }
+  if (sql.includes('ai_answer_sources')) return { rows: s.citations };
+  if (sql.includes('FROM ai_tracking_profiles')) return { rows: [{ brand_names: ['Acme'] }] };
+  if (sql.includes('FROM domains')) return { rows: [{ hostname: s.hostname }] };
+  if (sql.includes('FROM ai_briefs')) return { rows: s.brief ? [s.brief] : [] };
+  if (sql.startsWith('UPDATE ai_briefs')) return { rows: s.brief ? [s.brief] : [], rowCount: 1 };
+  throw new Error(`unexpected sql: ${sql}`);
+}
+
+beforeEach(() => {
+  s = {
+    build: { week_start: '2026-12-14', built_at: new Date('2026-12-15T04:00:00Z') },
+    place: gapRow(),
+    live: false,
+    created: [],
+    citations: [],
+    brief: null,
+    hostname: 'mysite.example',
+  };
+  h.query
+    .mockReset()
+    .mockImplementation(async (sql: string, params: unknown[]) => fakePool(sql, params));
+  h.clientQuery.mockReset().mockImplementation(async (sql: string, params: unknown[]) => {
+    if (sql.includes('count(*)')) return fakePool(sql, params);
+    if (sql.startsWith('INSERT INTO ai_briefs')) {
+      return {
+        rows: [briefRow({ content: CONTENT })],
+        rowCount: 1,
+      };
+    }
+    return { rows: [] };
+  });
+  h.writeBrief.mockReset().mockResolvedValue(CONTENT);
+  h.fetchPage.mockReset().mockResolvedValue({ status: 200, text: 'The page lists tools.' });
+  h.collectSetupInputs.mockReset().mockResolvedValue({
+    hostname: 'mysite.example',
+    displayName: 'My Site',
+    pages: [{ url: 'https://mysite.example/', excerpt: 'text' }],
+    queries: ['secret query'],
+    topCountry: 'BG',
+  });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+function briefRow(over: Record<string, unknown> = {}) {
+  return {
+    id: 'b1',
+    domain_id: DOMAIN,
+    place_key: ARTICLE,
+    kind: 'article',
+    title: 'Best CRM',
+    prompt_ids: [P1, P2],
+    example_urls: [],
+    content: CONTENT,
+    status: 'open',
+    result_url: null,
+    created_at: NOW,
+    done_at: null,
+    ...over,
+  };
+}
+
+const code = async (p: Promise<unknown>) => {
+  try {
+    await p;
+  } catch (err) {
+    if (err instanceof BriefError) return err.code;
+    throw err;
+  }
+  return null;
+};
+
+describe('briefsLeft', () => {
+  it('the month is the UTC calendar month', async () => {
+    s.created = [1, 2, 3].map((n) => new Date(`2026-12-31T23:3${n}:00Z`));
+    // 3 briefs on Dec 31 count in December, not in January.
+    expect(await briefsLeft(DOMAIN, new Date('2027-01-01T00:10:00Z'))).toBe(4);
+    expect(await briefsLeft(DOMAIN, new Date('2026-12-31T23:59:00Z'))).toBe(1);
+  });
+
+  it('never goes below 0', async () => {
+    s.created = Array.from({ length: 6 }, () => new Date('2026-12-02T00:00:00Z'));
+    expect(await briefsLeft(DOMAIN, NOW)).toBe(0);
+  });
+
+  it('a dismissed brief counts: the count has no status filter', async () => {
+    await briefsLeft(DOMAIN, NOW);
+    const sql = String(h.query.mock.calls[0][0]);
+    expect(sql).toContain('count(*)');
+    expect(sql).not.toMatch(/status/);
+  });
+});
+
+describe('nextMonthName', () => {
+  it('is the English name of the next UTC month', () => {
+    expect(nextMonthName(new Date('2026-12-31T23:59:00Z'))).toBe('January');
+    expect(nextMonthName(new Date('2026-01-01T00:00:00Z'))).toBe('February');
+  });
+});
+
+describe('createBrief', () => {
+  it('stores the brief that the writer made', async () => {
+    const view = await createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW);
+    expect(view).toMatchObject({
+      id: 'b1',
+      placeKey: ARTICLE,
+      kind: 'article',
+      status: 'open',
+      prove: null,
+      prompts: [
+        { text: 'best crm', tracked: true },
+        { text: 'crm for teams', tracked: false },
+      ],
+    });
+    const insert = h.clientQuery.mock.calls.find(([sql]) => String(sql).startsWith('INSERT'))!;
+    expect(String(h.clientQuery.mock.calls[0][0])).toContain('pg_advisory_xact_lock');
+    expect(String(h.clientQuery.mock.calls[0][0])).toContain("'ai-brief:'");
+    expect(insert[1]).toContain(DOMAIN);
+  });
+
+  it('fills the writer input from the gap row and the citing answers', async () => {
+    s.place = gapRow({ answers: 9, prompt_ids: [P1, P2], example_urls: ['https://e.example/x'] });
+    s.citations = [
+      { run_id: 'r1', engine: 'perplexity', host: 'a.example', excerpt: 'x'.repeat(600) },
+      { run_id: 'r2', engine: 'chatgpt', host: 'a.example', excerpt: 'second' },
+      { run_id: 'r3', engine: 'chatgpt', host: 'a.example', excerpt: null },
+      { run_id: 'r4', engine: 'chatgpt', host: 'a.example', excerpt: 'third' },
+      { run_id: 'r5', engine: 'chatgpt', host: 'a.example', excerpt: 'fourth' },
+    ];
+    await createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW);
+    expect(h.writeBrief).toHaveBeenCalledWith(LLM, {
+      kind: 'article',
+      place: { placeKey: ARTICLE, title: 'Best CRM', exampleUrls: ['https://e.example/x'] },
+      prompts: ['best crm', 'crm for teams'],
+      answerExcerpts: ['x'.repeat(600), 'second', 'third'],
+      engines: ['chatgpt', 'perplexity'],
+      answerCount: 9,
+      brandNames: ['Acme'],
+      siteInputs: {
+        hostname: 'mysite.example',
+        displayName: 'My Site',
+        pages: [{ url: 'https://mysite.example/', excerpt: 'text' }],
+      },
+      pageText: 'The page lists tools.',
+    });
+    expect(h.fetchPage).toHaveBeenCalledWith(ARTICLE);
+    // No Search Console, so no network call beyond the page.
+    expect(h.collectSetupInputs).toHaveBeenCalledWith('user-1', DOMAIN, {
+      useSearchConsole: false,
+    });
+  });
+
+  it('a platform brief has no page text and reads the citing answers by the platform host', async () => {
+    s.place = gapRow({ place_key: 'host:reddit.com', kind: 'platform', title: null });
+    s.citations = [
+      { run_id: 'r1', engine: 'chatgpt', host: 'www.reddit.com', excerpt: 'on reddit' },
+      { run_id: 'r2', engine: 'chatgpt', host: 'old.reddit.com', excerpt: 'again' },
+      // medium.com subdomains are not the platform; a foreign host is not either.
+      { run_id: 'r3', engine: 'gemini', host: 'evilreddit.com', excerpt: 'other' },
+    ];
+    await createBrief('user-1', DOMAIN, 'host:reddit.com', LLM, NOW);
+    expect(h.fetchPage).not.toHaveBeenCalled();
+    const input = h.writeBrief.mock.calls[0][1];
+    expect(input.pageText).toBeNull();
+    expect(input.engines).toEqual(['chatgpt']);
+    expect(input.answerExcerpts).toEqual(['on reddit', 'again']);
+  });
+
+  it('a page that cannot be read still gives a brief', async () => {
+    h.fetchPage.mockResolvedValue({ status: null, text: null });
+    await createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW);
+    expect(h.writeBrief.mock.calls[0][1].pageText).toBeNull();
+  });
+
+  it('refuses a place that is not in the list: NOT_IN_LIST', async () => {
+    s.place = null;
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('NOT_IN_LIST');
+    expect(h.writeBrief).not.toHaveBeenCalled();
+  });
+
+  it('refuses when no list is built: NOT_IN_LIST', async () => {
+    s.build = null;
+    s.place = null;
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('NOT_IN_LIST');
+  });
+
+  it('refuses a place with an open or done brief: OPEN_BRIEF', async () => {
+    s.live = true;
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('OPEN_BRIEF');
+    expect(h.writeBrief).not.toHaveBeenCalled();
+  });
+
+  it('refuses after 4 briefs this month: LIMIT, before the model call', async () => {
+    s.created = Array.from({ length: 4 }, () => new Date('2026-12-02T00:00:00Z'));
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('LIMIT');
+    expect(h.writeBrief).not.toHaveBeenCalled();
+    expect(h.collectSetupInputs).not.toHaveBeenCalled();
+  });
+
+  it('checks the list before the open brief and the open brief before the limit', async () => {
+    s.place = null;
+    s.live = true;
+    s.created = Array.from({ length: 4 }, () => new Date('2026-12-02T00:00:00Z'));
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('NOT_IN_LIST');
+    s.place = gapRow();
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('OPEN_BRIEF');
+    s.live = false;
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('LIMIT');
+  });
+
+  it('a second brief of the site while one is written is BUSY, and the flag is cleared after', async () => {
+    let release: (value: unknown) => void = () => {};
+    h.writeBrief.mockReturnValueOnce(new Promise((resolve) => (release = resolve)));
+    const first = createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW);
+    await vi.waitFor(() => expect(h.writeBrief).toHaveBeenCalledTimes(1));
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('BUSY');
+    // Another site is not blocked.
+    h.writeBrief.mockResolvedValueOnce(CONTENT);
+    await createBrief('user-2', 'domain-2', ARTICLE, LLM, NOW);
+    release(CONTENT);
+    await first;
+    await createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW);
+    expect(h.writeBrief).toHaveBeenCalledTimes(3);
+  });
+
+  it('a failed write does not count and inserts nothing', async () => {
+    h.writeBrief.mockRejectedValueOnce(new BriefWriteError(['invalid_shape']));
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('WRITE_FAILED');
+    expect(h.clientQuery).not.toHaveBeenCalled();
+    expect(s.created).toHaveLength(0);
+    // The flag is clear: the next try is not BUSY.
+    expect(await createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW)).toMatchObject({ id: 'b1' });
+  });
+
+  it('a request error of the model is also WRITE_FAILED, and the log holds the label only', async () => {
+    const err = Object.assign(new Error(`failed for ${ARTICLE} The page lists tools.`), {
+      name: 'APIConnectionError',
+    });
+    h.writeBrief.mockRejectedValueOnce(err);
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('WRITE_FAILED');
+    expect(h.clientQuery).not.toHaveBeenCalled();
+    const logged = JSON.stringify(vi.mocked(console.error).mock.calls);
+    expect(logged).toContain('[ai-gaps] a brief of domain domain-1 failed: APIConnectionError');
+    expect(logged).not.toContain('a.example');
+    expect(logged).not.toContain('page lists');
+  });
+
+  it('the limit is checked again in the transaction: LIMIT, nothing inserted', async () => {
+    h.clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('count(*)')) return { rows: [{ used: 4 }] };
+      return { rows: [] };
+    });
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('LIMIT');
+    expect(h.clientQuery.mock.calls.some(([sql]) => String(sql).startsWith('INSERT'))).toBe(false);
+  });
+
+  it('a brief that took the place while the model wrote is OPEN_BRIEF', async () => {
+    h.clientQuery.mockImplementation(async (sql: string) => {
+      if (sql.includes('count(*)')) return { rows: [{ used: 0 }] };
+      return { rows: [], rowCount: 0 };
+    });
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('OPEN_BRIEF');
+  });
+});
+
+describe('getGapList', () => {
+  it('an empty list before the first build', async () => {
+    s.build = null;
+    expect(await getGapList(DOMAIN, NOW)).toEqual({
+      weekStart: null,
+      builtAt: null,
+      places: [],
+      briefsLeft: 4,
+      monthLabel: 'January',
+    });
+  });
+
+  it('never reads the model reason of the shared place table', async () => {
+    await getGapList(DOMAIN, NOW);
+    for (const [sql] of h.query.mock.calls) {
+      expect(String(sql)).not.toMatch(/model_reason|ai_gap_places/);
+    }
+  });
+});
+
+describe('markDone and dismiss', () => {
+  const open = (over: Record<string, unknown> = {}) => (s.brief = briefRow(over));
+
+  it('an article needs no URL, and a URL must be http or https', async () => {
+    open();
+    expect(await markDone(DOMAIN, 'b1', null, NOW)).toMatchObject({ id: 'b1' });
+    expect(await code(markDone(DOMAIN, 'b1', 'ftp://a.example/x', NOW))).toBe('URL_INVALID');
+    expect(await code(markDone(DOMAIN, 'b1', 'javascript:alert(1)', NOW))).toBe('URL_INVALID');
+    expect(await code(markDone(DOMAIN, 'b1', 'not a url', NOW))).toBe('URL_INVALID');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://u:p@a.example/x', NOW))).toBe('URL_INVALID');
+    expect(await markDone(DOMAIN, 'b1', 'https://a.example/x', NOW)).toMatchObject({ id: 'b1' });
+  });
+
+  it('a platform brief needs a URL on the platform host', async () => {
+    open({ kind: 'platform', place_key: 'host:reddit.com' });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('URL_REQUIRED');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://x.com/post', NOW))).toBe('URL_WRONG_HOST');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://evilreddit.com/x', NOW))).toBe(
+      'URL_WRONG_HOST',
+    );
+    expect(await markDone(DOMAIN, 'b1', 'https://www.reddit.com/r/crm/x', NOW)).toMatchObject({
+      id: 'b1',
+    });
+  });
+
+  it('the platform rule follows the key, not the kind', async () => {
+    open({ kind: 'article', place_key: 'host:reddit.com' });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('URL_REQUIRED');
+  });
+
+  it('an own-site brief needs a URL on the site host or its subdomain', async () => {
+    open({ kind: 'own_site', place_key: 'https://other.example/crm' });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('URL_REQUIRED');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://other.example/new', NOW))).toBe(
+      'URL_WRONG_HOST',
+    );
+    expect(await code(markDone(DOMAIN, 'b1', 'https://notmysite.example/new', NOW))).toBe(
+      'URL_WRONG_HOST',
+    );
+    expect(await markDone(DOMAIN, 'b1', 'https://blog.mysite.example/new', NOW)).toMatchObject({
+      id: 'b1',
+    });
+    expect(await markDone(DOMAIN, 'b1', 'https://mysite.example/new', NOW)).toMatchObject({
+      id: 'b1',
+    });
+  });
+
+  it('a done brief cannot be done again, and a dismissed one cannot be done', async () => {
+    open({ status: 'done' });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('NOT_OPEN');
+    expect(await code(dismiss(DOMAIN, 'b1', NOW))).toBe('NOT_OPEN');
+    open({ status: 'dismissed' });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('NOT_OPEN');
+  });
+
+  it('a lost race on the update is NOT_OPEN', async () => {
+    open();
+    h.query.mockImplementation(async (sql: string, params: unknown[]) =>
+      sql.startsWith('UPDATE ai_briefs') ? { rows: [], rowCount: 0 } : fakePool(sql, params),
+    );
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('NOT_OPEN');
+    expect(await code(dismiss(DOMAIN, 'b1', NOW))).toBe('NOT_OPEN');
+  });
+
+  it('a brief of another domain is NOT_FOUND', async () => {
+    s.brief = null;
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('NOT_FOUND');
+    expect(await code(dismiss(DOMAIN, 'b1', NOW))).toBe('NOT_FOUND');
+  });
+
+  it('dismiss closes an open brief', async () => {
+    open();
+    expect(await dismiss(DOMAIN, 'b1', NOW)).toMatchObject({ id: 'b1' });
+    const update = h.query.mock.calls.find(([sql]) => String(sql).startsWith('UPDATE'))!;
+    expect(String(update[0])).toContain("'dismissed'");
+  });
+});

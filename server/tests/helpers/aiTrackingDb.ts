@@ -237,6 +237,44 @@ export class AiTrackingDb {
     return runId;
   }
 
+  /** The built list of one week of a site: one ai_gap_builds row and one ai_gap_weeks row per place. */
+  async gapWeek(
+    domainId: string,
+    weekStart: string,
+    places: {
+      placeKey: string;
+      kind?: string;
+      answers?: number;
+      promptIds?: string[];
+      exampleUrls?: string[];
+      title?: string | null;
+    }[],
+  ): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO ai_gap_builds (domain_id, week_start, built_at, places)
+       VALUES ($1, $2, NOW(), $3)`,
+      [domainId, weekStart, places.length],
+    );
+    for (const [index, place] of places.entries()) {
+      await this.pool.query(
+        `INSERT INTO ai_gap_weeks
+           (domain_id, week_start, place_key, kind, rank, answers, prompt_ids, example_urls, title)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::uuid[], $8::text[], $9)`,
+        [
+          domainId,
+          weekStart,
+          place.placeKey,
+          place.kind ?? 'platform',
+          index + 1,
+          place.answers ?? 3,
+          place.promptIds ?? [],
+          place.exampleUrls ?? [],
+          place.title ?? null,
+        ],
+      );
+    }
+  }
+
   /** A run that waits for an answer. No claim can take it. */
   submittedRun(domainId: string, o: RunOptions = {}): Promise<string> {
     return this.run(domainId, {
