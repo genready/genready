@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import type { BriefView, GapList } from '../shared/aiGapTypes';
 import type {
   AiVisibilityOverview,
   AnswerView,
@@ -21,6 +22,8 @@ import { FIXTURE_DOMAIN, openFixtureDomain } from './fixtures';
  * the spec against a local server on the e2e test database, never against
  * production. No request of the spec reaches an AI visibility route.
  *
+ * The gap list and the briefs have their own mocked routes (gaps, briefs).
+ *
  * Setup:
  *   E2E_ENABLED=1
  *   BASE_URL=http://localhost:5055
@@ -37,6 +40,9 @@ const SETUP = /\/api\/domains\/[^/]+\/ai-visibility\/setup$/;
 const SETUP_SOURCE = /\/api\/domains\/[^/]+\/ai-visibility\/setup-source$/;
 const PROFILE = /\/api\/domains\/[^/]+\/ai-visibility\/profile$/;
 const COUNTRIES = /\/api\/ai-visibility\/countries$/;
+const GAPS = /\/api\/domains\/[^/]+\/ai-visibility\/gaps$/;
+const BRIEFS = /\/api\/domains\/[^/]+\/ai-visibility\/briefs$/;
+const BRIEF = /\/api\/domains\/[^/]+\/ai-visibility\/briefs\/[^/]+$/;
 
 const ENGINES = ['chatgpt', 'aioverview', 'aimode', 'gemini'] as const;
 const DAY_MS = 86_400_000;
@@ -44,6 +50,13 @@ const DAY_MS = 86_400_000;
 const PROBLEM_PROMPT = 'How do I choose a robot for a small warehouse?';
 const BEST_PROMPT = 'What is the best delivery robot for a hotel?';
 const ANSWER_TEXT = 'Start with the weight of your goods. HD Robots compares the common models.';
+
+const GAP_URL = 'https://robots.example.org/best-warehouse-robots';
+const GAP_TITLE = 'The best robots for a small warehouse';
+const BRIEF_ID = '66666666-6666-4666-8666-666666666666';
+const PITCH_SUBJECT = 'A robot comparison for your warehouse list';
+const PITCH_BODY = 'Hello, I read your list of warehouse robots. It has no model under 50 kg.';
+const RESULT_URL = 'https://robots.example.org/new-page';
 
 function json(data: unknown) {
   return { contentType: 'application/json', body: JSON.stringify({ success: true, data }) };
@@ -330,5 +343,118 @@ test.describe('AI visibility section', () => {
     await expect(section.getByText('Next check delayed', { exact: true })).toBeVisible();
     await expect(section).not.toContainText('Next check:');
     await expect(section.getByText('Named in 34% of AI answers (28-40%)')).toBeVisible();
+  });
+
+  test('a gap becomes a brief with a pitch, is marked done, and Prove waits', async ({ page }) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const endsOn = new Date(Date.now() + 28 * DAY_MS).toISOString().slice(0, 10);
+    let brief: BriefView | null = null;
+    let made: unknown;
+    let patched: unknown;
+
+    const gapList = (): GapList => ({
+      weekStart: monday(),
+      builtAt: new Date().toISOString(),
+      briefsLeft: brief ? 3 : 4,
+      monthLabel: 'December',
+      places: [
+        {
+          placeKey: GAP_URL,
+          kind: 'article',
+          rank: 1,
+          title: GAP_TITLE,
+          host: 'robots.example.org',
+          url: GAP_URL,
+          answers: 14,
+          prompts: [PROBLEM_PROMPT],
+          exampleUrls: [],
+          brief: brief ? { id: brief.id, status: brief.status } : null,
+        },
+      ],
+    });
+    const openBrief = (): BriefView => ({
+      id: BRIEF_ID,
+      placeKey: GAP_URL,
+      kind: 'article',
+      title: GAP_TITLE,
+      prompts: [{ text: PROBLEM_PROMPT, tracked: true }],
+      exampleUrls: [],
+      content: {
+        kind: 'article',
+        summary: 'This page ranks robots for small warehouses and does not list yours.',
+        whyItMatters: 'AI cites this page for 14 answers and never names your brand.',
+        listsNow: ['6 robots from 3 makers'],
+        offer: ['A tested comparison with your own data'],
+        pitch: { subject: PITCH_SUBJECT, body: PITCH_BODY },
+      },
+      status: 'open',
+      resultUrl: null,
+      createdAt: new Date().toISOString(),
+      doneAt: null,
+      prove: null,
+    });
+
+    await mockAiVisibility(page, () => overview());
+    await page.route(GAPS, (route) => route.fulfill(json(gapList())));
+    await page.route(BRIEFS, (route) => {
+      if (route.request().method() !== 'POST') return route.abort();
+      made = route.request().postDataJSON();
+      brief = openBrief();
+      return route.fulfill(json(brief));
+    });
+    await page.route(BRIEF, (route) => {
+      if (!brief) return route.abort();
+      if (route.request().method() === 'GET') return route.fulfill(json(brief));
+      patched = route.request().postDataJSON();
+      brief = {
+        ...brief,
+        status: 'done',
+        resultUrl: RESULT_URL,
+        doneAt: new Date().toISOString(),
+        prove: {
+          doneOn: today,
+          endsOn,
+          signal1: { state: 'waiting', checkedOn: null, impressions: null },
+          signal2: {
+            before: { answers: 40, mentionedPct: 10, citedPct: 5 },
+            after: { answers: 0, mentionedPct: null, citedPct: null },
+            placeNamesYou: 0,
+          },
+        },
+      };
+      return route.fulfill(json(brief));
+    });
+
+    const section = await openSection(page);
+    await expect(section.getByRole('heading', { name: 'Where AI looks' })).toBeVisible();
+    await expect(section).toContainText('4 of 4 briefs left in December');
+    const row = section.getByRole('listitem').filter({ hasText: GAP_TITLE });
+    await expect(row).toContainText('Article');
+    await expect(row).toContainText(PROBLEM_PROMPT);
+    await row.getByRole('button', { name: 'Make a brief' }).click();
+
+    const dialog = page.getByRole('dialog');
+    expect(made).toEqual({ placeKey: GAP_URL });
+    await expect(dialog.getByRole('heading', { name: GAP_TITLE })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Pitch email' })).toBeVisible();
+    await expect(dialog).toContainText(PITCH_SUBJECT);
+    await expect(dialog).toContainText(PITCH_BODY);
+    await expect(dialog.getByRole('button', { name: 'Copy the email' })).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'I did it' }).click();
+    // An article needs no link.
+    await expect(dialog.getByLabel('Link (optional)')).toBeVisible();
+    await dialog.getByLabel('Link (optional)').fill(RESULT_URL);
+    await dialog.getByRole('button', { name: 'Mark as done' }).click();
+
+    expect(patched).toEqual({ action: 'done', resultUrl: RESULT_URL });
+    await expect(dialog.getByRole('heading', { name: 'Did it work?' })).toBeVisible();
+    await expect(dialog).toContainText('First check within a week');
+    await expect(dialog.getByRole('button', { name: 'I did it' })).toBeHidden();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(section).toContainText('3 of 4 briefs left in December');
+    await expect(row.getByRole('button', { name: 'View brief' })).toBeVisible();
   });
 });

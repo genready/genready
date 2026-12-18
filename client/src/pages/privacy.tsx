@@ -355,6 +355,11 @@ export default function Privacy() {
               prompts.
             </p>
             <p>
+              <strong>Briefs.</strong> To write a brief, GenReady sends the AI answers that cite a
+              place and the public text of the cited page to the same AI model as the prompt setup.
+              It sends no personal data.
+            </p>
+            <p>
               <strong>What we store.</strong> Your prompts, brand names, country and language. For
               each answer: the text, the web addresses it cites and their titles, the brands that
               ChatGPT names, and whether your brand or site is in it.
