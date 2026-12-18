@@ -28,6 +28,7 @@ import { getFixMarkers } from '../searchConsole/history';
 import { loadTarget } from '../searchConsole/liveData';
 import { COUNTED_RUN_SQL, sourceHost, weekStartOf } from './analysis';
 import { addDays, nextScheduledDay, todayUtc } from './schedule';
+import { startBlockOf } from './activations';
 import { readProgress } from './progress';
 import { getSpendStatus } from './spend';
 import { submitsPaused } from './submitPause';
@@ -225,6 +226,7 @@ export async function getOverview(
       topSources: [],
       searchConsoleAvailable: await hasSearchConsole(userId, domainId),
       progress: null,
+      startLimit: null,
     };
   }
   const from = addDays(weekStartOf(now), -7 * (RANGE_WEEKS[range] - 1));
@@ -237,11 +239,12 @@ export async function getOverview(
   const series = weeks.filter((w) => w.weekStart >= from);
   const first = series[0]?.weekStart;
   const paused = capacity === 'delayed' || submitsPaused(now);
-  const [markers, promptChanges, topSources, progress] = await Promise.all([
+  const [markers, promptChanges, topSources, progress, startLimit] = await Promise.all([
     first ? getFixMarkers(domainId, first) : [],
     first ? readPromptChanges(domainId, first) : [],
     latestWeek ? getTopSources(domainId, latestWeek.weekStart) : [],
     readProgress(domainId, now, { paused }),
+    profile.status === 'draft' ? startBlockOf(userId, domainId, now) : null,
   ]);
   return {
     state: profile.status,
@@ -254,6 +257,7 @@ export async function getOverview(
     topSources,
     searchConsoleAvailable,
     progress,
+    startLimit,
   };
 }
 

@@ -17,6 +17,7 @@ import {
 } from '../../../shared/aiTracking';
 import type { ProfileSaveBody } from '../../../shared/aiVisibilityTypes';
 import { pool } from '../../db';
+import { checkStart } from './activations';
 import { isBrandedPrompt } from './analysis';
 import { createRunsForDay, errorLabel, hasTracking } from './queue';
 import { addDays, nextScheduledDay, schedulePatternFor, todayUtc } from './schedule';
@@ -52,17 +53,28 @@ export async function recordSearchConsoleConsent(
 
 // --- Start of the tracking ------------------------------------------------------
 
+interface Owner {
+  userId: string;
+  plan: string | null;
+  role: string;
+}
+
 /**
- * Starts the tracking of a locked draft profile: the runs of today and the next
- * run day. Both are in the transaction of the caller, so a profile is never
- * active without its first runs.
+ * Starts the tracking of a locked draft profile when the start limit of the
+ * owner allows it: the runs of today and the next run day. Both are in the
+ * transaction of the caller, so a profile is never active without its first
+ * runs. The same site again in 30 days gets no runs today. False: the profile
+ * stays draft and activateWaitingProfiles starts it later.
  */
 async function activateProfile(
   client: PoolClient,
   domainId: string,
   schedule: Schedule,
+  owner: Owner,
   now: Date,
-): Promise<void> {
+): Promise<boolean> {
+  const decision = await checkStart(client, owner, domainId, now);
+  if (!decision.allowed) return false;
   const today = todayUtc(now);
   await client.query(
     `UPDATE ai_tracking_profiles
@@ -70,22 +82,31 @@ async function activateProfile(
      WHERE domain_id = $1`,
     [domainId, nextScheduledDay(schedule, addDays(today, 1)), now],
   );
-  await createRunsForDay(domainId, today, 'track', client);
+  if (decision.firstDay) await createRunsForDay(domainId, today, 'track', client);
+  return true;
 }
 
-/** False: the profile no longer waits, or a save or another worker holds it now. */
+/** False: the profile no longer waits, a save or another worker holds it now, or the start limit is reached. */
 function activateIfWaiting(domainId: string, now: Date): Promise<boolean> {
   return inTransaction(async (client) => {
-    const { rows } = await client.query<{ schedule: Schedule }>(
-      `SELECT p.schedule FROM ai_tracking_profiles p JOIN domains d ON d.id = p.domain_id
+    const { rows } = await client.query<{
+      schedule: Schedule;
+      user_id: string;
+      plan: string | null;
+      role: string;
+    }>(
+      `SELECT p.schedule, d.user_id, u.plan, u.role
+       FROM ai_tracking_profiles p JOIN domains d ON d.id = p.domain_id
+       JOIN users u ON u.id = d.user_id
        WHERE p.domain_id = $1 AND p.status = 'draft' AND p.reviewed_at IS NOT NULL
          AND d.verification_status = 'verified' AND d.archived_at IS NULL
        FOR UPDATE OF p SKIP LOCKED`,
       [domainId],
     );
-    if (!rows[0]) return false;
-    await activateProfile(client, domainId, rows[0].schedule, now);
-    return true;
+    const row = rows[0];
+    if (!row) return false;
+    const owner = { userId: row.user_id, plan: row.plan, role: row.role };
+    return activateProfile(client, domainId, row.schedule, owner, now);
   });
 }
 
@@ -264,7 +285,8 @@ async function hasCapacity(now: Date): Promise<boolean> {
 
 /**
  * Saves the reviewed settings and starts the tracking of a draft profile when the
- * spend is ok, the domain is verified and the owner has the feature. Otherwise the
+ * spend is ok, the domain is verified, the owner has the feature and the start
+ * limit of the owner allows it (activations.ts). Otherwise the
  * profile stays draft and activateWaitingProfiles starts it later. Throws
  * ProfileSaveError.
  */
@@ -303,7 +325,8 @@ export async function saveProfile(
       domain.verification_status === 'verified' &&
       hasTracking(domain);
     if (!start) return { status, activated: false };
-    await activateProfile(client, domainId, schedule, now);
-    return { status: 'active', activated: true };
+    const owner = { userId, plan: domain.plan, role: domain.role };
+    const activated = await activateProfile(client, domainId, schedule, owner, now);
+    return activated ? { status: 'active', activated } : { status, activated };
   });
 }

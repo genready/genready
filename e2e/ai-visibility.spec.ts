@@ -92,6 +92,7 @@ function overview(over: Partial<AiVisibilityOverview> = {}): AiVisibilityOvervie
     ],
     searchConsoleAvailable: true,
     progress: null,
+    startLimit: null,
     ...over,
   };
 }

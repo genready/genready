@@ -25,6 +25,8 @@ export const COPY = {
   setUp: 'Set up tracking',
   verifyFirst: 'Verify this domain to track it',
   waitingForCapacity: 'Tracking starts when capacity is available',
+  startLimit: (limit: number, day: string) =>
+    `Your plan starts tracking on up to ${limit} new sites in 30 days. This site starts on ${formatDay(day, false)}.`,
   startsSoon: 'Tracking starts in about 2 minutes.',
   firstAnswersSoon: 'The first answers arrive soon.',
   nextCheckDelayed: 'Next check delayed',

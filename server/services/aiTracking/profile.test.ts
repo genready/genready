@@ -9,6 +9,7 @@ const h = vi.hoisted(() => {
     connect: vi.fn(async () => ({ query, release: vi.fn() })),
     getSpendStatus: vi.fn(),
     createRunsForDay: vi.fn(),
+    checkStart: vi.fn(),
   };
 });
 vi.mock('../../db', () => ({ pool: { query: h.query, connect: h.connect }, db: {} }));
@@ -20,6 +21,8 @@ vi.mock('./queue', async (original) => ({
   ...(await original<typeof import('./queue')>()),
   createRunsForDay: h.createRunsForDay,
 }));
+
+vi.mock('./activations', () => ({ checkStart: h.checkStart }));
 
 import { activateWaitingProfiles, ProfileSaveError, saveProfile } from './profile';
 
@@ -75,7 +78,10 @@ const save = (b: ProfileSaveBody) => saveProfile('u1', 'd1', b, NOW);
 let errors: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  for (const mock of [h.query, h.getSpendStatus, h.createRunsForDay]) mock.mockReset();
+  for (const mock of [h.query, h.getSpendStatus, h.createRunsForDay, h.checkStart]) {
+    mock.mockReset();
+  }
+  h.checkStart.mockResolvedValue({ allowed: true, firstDay: true });
   h.getSpendStatus.mockResolvedValue({ level: 'ok', usedUsd: 0, capUsd: 100 });
   h.createRunsForDay.mockResolvedValue(4);
   database();
@@ -118,6 +124,37 @@ describe('saveProfile', () => {
     expect(h.createRunsForDay.mock.calls[0].slice(0, 3)).toEqual(['d1', '2026-12-14', 'track']);
     expect(params("SET status = 'active'")).toEqual(['d1', '2026-12-16', NOW]);
     expect(statements().at(-1)).toBe('COMMIT');
+  });
+
+  it('checks the start limit of the owner in the transaction', async () => {
+    await save(body([prompt('one')]));
+    expect(h.checkStart).toHaveBeenCalledTimes(1);
+    const [client, owner, domainId, now] = h.checkStart.mock.calls[0];
+    expect(client).toHaveProperty('query');
+    expect(owner).toEqual({ userId: 'u1', plan: 'pro', role: 'user' });
+    expect([domainId, now]).toEqual(['d1', NOW]);
+  });
+
+  it('at the start limit the save keeps the draft and creates no runs', async () => {
+    h.checkStart.mockResolvedValue({ allowed: false, nextStart: '2027-01-02' });
+    expect(await save(body([prompt('one')]))).toEqual({ status: 'draft', activated: false });
+    expect(inserted()).toHaveLength(1);
+    expect(params("SET status = 'active'")).toBeUndefined();
+    expect(h.createRunsForDay).not.toHaveBeenCalled();
+    expect(statements().at(-1)).toBe('COMMIT');
+  });
+
+  it('the same site again starts without the runs of the first day', async () => {
+    h.checkStart.mockResolvedValue({ allowed: true, firstDay: false });
+    expect(await save(body([prompt('one')]))).toEqual({ status: 'active', activated: true });
+    expect(params("SET status = 'active'")).toEqual(['d1', '2026-12-16', NOW]);
+    expect(h.createRunsForDay).not.toHaveBeenCalled();
+  });
+
+  it('an active profile does not check the start limit', async () => {
+    database({ status: 'active' });
+    await save(body([prompt('one')]));
+    expect(h.checkStart).not.toHaveBeenCalled();
   });
 
   it('a failed insert of the first runs leaves nothing behind', async () => {
@@ -168,7 +205,9 @@ describe('saveProfile', () => {
 describe('activateWaitingProfiles', () => {
   const waiting = (rows: unknown[]) =>
     h.query.mockImplementation(async (text: string) => {
-      if (text.includes('FOR UPDATE')) return { rows: [{ schedule: 'mwf' }] };
+      if (text.includes('FOR UPDATE')) {
+        return { rows: [{ schedule: 'mwf', user_id: 'u1', plan: 'pro', role: 'user' }] };
+      }
       if (text.includes('FROM ai_tracking_profiles')) return { rows };
       return { rows: [], rowCount: 1 };
     });
@@ -177,6 +216,19 @@ describe('activateWaitingProfiles', () => {
     waiting([]);
     expect(await activateWaitingProfiles(NOW)).toBe(0);
     expect(h.getSpendStatus).not.toHaveBeenCalled();
+  });
+
+  it('a profile at the start limit waits', async () => {
+    waiting([
+      { domain_id: 'd1', plan: 'pro', role: 'user' },
+      { domain_id: 'd2', plan: 'pro', role: 'user' },
+    ]);
+    h.checkStart
+      .mockResolvedValueOnce({ allowed: false, nextStart: '2027-01-02' })
+      .mockResolvedValueOnce({ allowed: true, firstDay: true });
+    expect(await activateWaitingProfiles(NOW)).toBe(1);
+    expect(h.createRunsForDay.mock.calls.map(([id]) => id)).toEqual(['d2']);
+    expect(h.checkStart.mock.calls[0][1]).toEqual({ userId: 'u1', plan: 'pro', role: 'user' });
   });
 
   it('one failed profile does not stop the others', async () => {

@@ -62,6 +62,7 @@ export function overview(over: Partial<AiVisibilityOverview> = {}): AiVisibility
     ],
     searchConsoleAvailable: false,
     progress: null,
+    startLimit: null,
     ...over,
   };
 }

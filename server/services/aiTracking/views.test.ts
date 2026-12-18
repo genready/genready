@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   searchConsoleState: vi.fn(),
   readProgress: vi.fn(),
   submitsPaused: vi.fn(),
+  startBlockOf: vi.fn(),
 }));
 vi.mock('../../db', () => ({ pool: { query: h.query }, db: {} }));
 vi.mock('./spend', () => ({ getSpendStatus: h.getSpendStatus }));
@@ -17,6 +18,7 @@ vi.mock('../searchConsole/liveData', () => ({ loadTarget: h.loadTarget }));
 vi.mock('../searchConsole/googleClient', () => ({ searchConsoleState: h.searchConsoleState }));
 vi.mock('./progress', () => ({ readProgress: h.readProgress }));
 vi.mock('./submitPause', () => ({ submitsPaused: h.submitsPaused }));
+vi.mock('./activations', () => ({ startBlockOf: h.startBlockOf }));
 
 import { getAnswer, getOverview, getProfileView } from './views';
 
@@ -81,6 +83,7 @@ beforeEach(() => {
   h.searchConsoleState.mockReturnValue('enabled');
   h.readProgress.mockResolvedValue(null);
   h.submitsPaused.mockReturnValue(false);
+  h.startBlockOf.mockResolvedValue(null);
 });
 
 describe('getOverview', () => {
@@ -101,8 +104,23 @@ describe('getOverview', () => {
         topSources: [],
         searchConsoleAvailable: false,
         progress: null,
+        startLimit: null,
       });
     }
+    expect(h.startBlockOf).not.toHaveBeenCalled();
+  });
+
+  it('a draft at the start limit has the limit and the day of its start', async () => {
+    database({ profile: { status: 'draft', next_run_date: null } });
+    h.startBlockOf.mockResolvedValue({ limit: 5, nextStart: '2027-01-02' });
+    expect((await overview()).startLimit).toEqual({ limit: 5, nextStart: '2027-01-02' });
+    expect(h.startBlockOf).toHaveBeenCalledWith('u1', 'd1', NOW);
+  });
+
+  it('an active profile does not read the start limit', async () => {
+    database({ profile: { status: 'active' } });
+    expect((await overview()).startLimit).toBeNull();
+    expect(h.startBlockOf).not.toHaveBeenCalled();
   });
 
   it('overview capacity is waiting for a draft at high spend and delayed when capped', async () => {
