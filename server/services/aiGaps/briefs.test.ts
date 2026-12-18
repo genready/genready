@@ -31,6 +31,7 @@ import {
   dismiss,
   getGapList,
   markDone,
+  monthName,
   nextMonthName,
 } from './briefs';
 
@@ -174,6 +175,13 @@ describe('briefsLeft', () => {
     const sql = String(h.query.mock.calls[0][0]);
     expect(sql).toContain('count(*)');
     expect(sql).not.toMatch(/status/);
+  });
+});
+
+describe('monthName', () => {
+  it('is the English name of the UTC month', () => {
+    expect(monthName(new Date('2026-12-31T23:30:00Z'))).toBe('December');
+    expect(monthName(new Date('2027-01-01T00:00:00Z'))).toBe('January');
   });
 });
 
@@ -357,8 +365,15 @@ describe('getGapList', () => {
       builtAt: null,
       places: [],
       briefsLeft: 4,
-      monthLabel: 'January',
+      monthLabel: 'December',
     });
+  });
+
+  it('the month label is the current UTC month, also on the last day', async () => {
+    s.build = null;
+    expect((await getGapList(DOMAIN, new Date('2026-12-31T23:30:00Z'))).monthLabel).toBe(
+      'December',
+    );
   });
 
   it('never reads the model reason of the shared place table', async () => {
@@ -390,6 +405,29 @@ describe('markDone and dismiss', () => {
       'URL_WRONG_HOST',
     );
     expect(await markDone(DOMAIN, 'b1', 'https://www.reddit.com/r/crm/x', NOW)).toMatchObject({
+      id: 'b1',
+    });
+  });
+
+  it('a platform brief on a URL key: the page is fetched and Done needs a URL on the same host', async () => {
+    s.place = gapRow({ place_key: 'https://forum.example/thread/1', kind: 'platform' });
+    await createBrief('user-1', DOMAIN, 'https://forum.example/thread/1', LLM, NOW);
+    expect(h.fetchPage).toHaveBeenCalledWith('https://forum.example/thread/1');
+    expect(h.writeBrief.mock.calls[0][1].pageText).toBe('The page lists tools.');
+
+    open({ kind: 'platform', place_key: 'https://forum.example/thread/1' });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('URL_REQUIRED');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://other.example/post', NOW))).toBe(
+      'URL_WRONG_HOST',
+    );
+    expect(await code(markDone(DOMAIN, 'b1', 'https://notforum.example/post', NOW))).toBe(
+      'URL_WRONG_HOST',
+    );
+    expect(await code(markDone(DOMAIN, 'b1', 'ftp://forum.example/post', NOW))).toBe('URL_INVALID');
+    expect(await markDone(DOMAIN, 'b1', 'https://www.forum.example/post', NOW)).toMatchObject({
+      id: 'b1',
+    });
+    expect(await markDone(DOMAIN, 'b1', 'https://sub.forum.example/post', NOW)).toMatchObject({
       id: 'b1',
     });
   });

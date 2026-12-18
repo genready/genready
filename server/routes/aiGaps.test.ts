@@ -119,7 +119,7 @@ beforeEach(() => {
   domainId = seedDomain();
   for (const mock of Object.values(h)) mock.mockReset();
   h.query.mockResolvedValue({ rows: [] });
-  h.getGapList.mockResolvedValue({ ...LIST, briefsLeft: 3, monthLabel: 'January' });
+  h.getGapList.mockResolvedValue({ ...LIST, briefsLeft: 3, monthLabel: 'December' });
   h.createBrief.mockResolvedValue(VIEW);
   h.getBrief.mockResolvedValue(VIEW);
   h.markDone.mockResolvedValue({ ...VIEW, status: 'done' });
@@ -209,7 +209,7 @@ describe('GET gaps', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       success: true,
-      data: { ...LIST, briefsLeft: 3, monthLabel: 'January' },
+      data: { ...LIST, briefsLeft: 3, monthLabel: 'December' },
     });
     expect(h.getGapList).toHaveBeenCalledWith(domainId, expect.any(Date));
   });
@@ -259,7 +259,7 @@ describe('POST briefs', () => {
   });
 
   it('LIMIT is 409 BRIEF_LIMIT and names the next month', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-18T10:00:00Z') });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:30:00Z') });
     h.createBrief.mockRejectedValue(new BriefError('LIMIT'));
     const res = await make();
     expect(res.status).toBe(409);

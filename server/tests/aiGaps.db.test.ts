@@ -673,7 +673,7 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       ]);
       const list = await getGapList(site.domainId, now);
       expect(JSON.stringify(list)).not.toContain('SECRET');
-      expect(list).toMatchObject({ weekStart: week, briefsLeft: 2, monthLabel: 'January' });
+      expect(list).toMatchObject({ weekStart: week, briefsLeft: 2, monthLabel: 'December' });
       expect(list.places).toEqual([
         {
           placeKey: key,
@@ -707,7 +707,7 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
         builtAt: null,
         places: [],
         briefsLeft: 4,
-        monthLabel: 'January',
+        monthLabel: 'December',
       });
       await t.pool.query('DELETE FROM ai_gap_places WHERE place_key = $1', [key]);
     });

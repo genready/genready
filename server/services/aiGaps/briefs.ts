@@ -25,7 +25,7 @@ import { collectSetupInputs } from '../aiTracking/setupInputs';
 import { inTransaction } from '../aiTracking/transaction';
 import { writeBrief, type BriefInput } from './briefWriter';
 import { fetchPage } from './pageText';
-import { isOwnHost, platformOf } from './places';
+import { isOwnHost, platformOf, registrableHost } from './places';
 
 export type BriefErrorCode =
   | 'NOT_IN_LIST'
@@ -69,6 +69,11 @@ const MONTHS = [
   'November',
   'December',
 ];
+
+/** The English name of the UTC month of `now`. */
+export function monthName(now: Date): string {
+  return MONTHS[now.getUTCMonth()]!;
+}
 
 /** The English name of the month after the UTC month of `now`. */
 export function nextMonthName(now: Date): string {
@@ -239,7 +244,7 @@ export async function getGapList(domainId: string, now: Date): Promise<GapList> 
     builtAt: null,
     places: [],
     briefsLeft: left,
-    monthLabel: nextMonthName(now),
+    monthLabel: monthName(now),
   };
   if (!build) return empty;
   const { rows } = await pool.query<GapRow>(
@@ -369,8 +374,7 @@ async function briefInputOf(
   const cited = [...runs.values()];
   const kind = row.kind as GapKind;
   // The URL or the host comes from the shape of the key, never from the kind.
-  const readsPage = !isHostKey(row.place_key) && kind !== 'platform';
-  const page = readsPage ? await fetchPage(row.place_key) : null;
+  const page = isHostKey(row.place_key) ? null : await fetchPage(row.place_key);
   return {
     kind,
     place: { placeKey: row.place_key, title: row.title, exampleUrls: row.example_urls },
@@ -492,8 +496,10 @@ async function siteHostOf(domainId: string): Promise<string> {
 
 /**
  * The URL to store, or null. Http and https only. Required for a platform
- * brief (on the platform) and an own-site brief (on the site). The platform
- * follows the shape of the key.
+ * brief and an own-site brief. A `host:` key must get a URL on that platform.
+ * A platform brief on a URL key (the model can set that kind) must get a URL
+ * on the registrable host of the key. An own-site brief must get a URL on the
+ * site.
  */
 async function checkResultUrl(
   row: BriefRow,
@@ -501,7 +507,7 @@ async function checkResultUrl(
   domainId: string,
 ): Promise<string | null> {
   const platform = isHostKey(row.place_key) ? row.place_key.slice(HOST_PREFIX.length) : null;
-  const needsUrl = platform !== null || row.kind === 'own_site';
+  const needsUrl = platform !== null || row.kind === 'platform' || row.kind === 'own_site';
   if (resultUrl === null) {
     if (needsUrl) throw new BriefError('URL_REQUIRED');
     return null;
@@ -515,12 +521,16 @@ async function checkResultUrl(
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw new BriefError('URL_INVALID');
   }
-  if (platform !== null && platformOf(url.hostname) !== platform) {
-    throw new BriefError('URL_WRONG_HOST');
-  }
-  if (platform === null && row.kind === 'own_site') {
-    if (!isOwnHost(url.hostname, await siteHostOf(domainId)))
+  if (platform !== null) {
+    if (platformOf(url.hostname) !== platform) throw new BriefError('URL_WRONG_HOST');
+  } else if (row.kind === 'platform') {
+    if (registrableHost(url.hostname) !== registrableHost(hostOfKey(row.place_key))) {
       throw new BriefError('URL_WRONG_HOST');
+    }
+  } else if (row.kind === 'own_site') {
+    if (!isOwnHost(url.hostname, await siteHostOf(domainId))) {
+      throw new BriefError('URL_WRONG_HOST');
+    }
   }
   return url.href;
 }
