@@ -34,11 +34,14 @@ const later = (hours: number) => new Date(NOW.getTime() + hours * HOUR_MS);
 
 type Reply = { rows?: unknown[]; rowCount?: number };
 let deleteReplies: (() => Reply)[];
+let gapReplies: (() => Reply)[];
 let databaseBytes: unknown;
 let tables: unknown[];
 
 const isDelete = ([sql]: unknown[]) => String(sql).includes('DELETE FROM ai_answer_texts');
 const deletes = () => h.query.mock.calls.filter(isDelete);
+const gapDeletes = (table?: string) =>
+  h.query.mock.calls.filter(([sql]) => String(sql).includes(`DELETE FROM ${table ?? 'ai_gap_'}`));
 const sizeReads = () =>
   h.query.mock.calls.filter(([sql]) => String(sql).includes('pg_database_size'));
 
@@ -53,6 +56,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.stubEnv('DB_SIZE_ALERT_GB', '10');
   deleteReplies = [];
+  gapReplies = [];
   databaseBytes = String(2 * GB);
   tables = [
     { name: 'app_events', bytes: '219000000' },
@@ -64,6 +68,9 @@ beforeEach(async () => {
   h.query.mockReset().mockImplementation(async (sql: string) => {
     if (sql.includes('DELETE FROM ai_answer_texts')) {
       return (deleteReplies.shift() ?? (() => ({ rowCount: 0 })))();
+    }
+    if (sql.includes('DELETE FROM ai_gap_')) {
+      return (gapReplies.shift() ?? (() => ({ rowCount: 0 })))();
     }
     if (sql.includes('pg_database_size')) return { rows: [{ bytes: databaseBytes }] };
     return { rows: tables };
@@ -103,6 +110,37 @@ describe('purgeOldAnswerTexts', () => {
     const total = await cleanup.purgeOldAnswerTexts(NOW);
     expect(total).toBe(deletes().length * 5000);
     expect(deletes().length).toBeLessThanOrEqual(50);
+  });
+});
+
+describe('purgeOldGapWeeks', () => {
+  // NOW is Wednesday 2026-12-16, so its week starts on 2026-12-14, and 26 weeks before is 2026-06-15.
+  const CUTOFF = '2026-06-15';
+
+  it('deletes the lists and the build rows of weeks older than 26 weeks, in batches', async () => {
+    gapReplies = [batchOf(5000), batchOf(3), batchOf(12)];
+    expect(await cleanup.purgeOldGapWeeks(NOW)).toBe(5015);
+
+    const weeks = gapDeletes('ai_gap_weeks');
+    const builds = gapDeletes('ai_gap_builds');
+    expect(weeks).toHaveLength(2);
+    expect(builds).toHaveLength(1);
+    for (const [sql, params] of [...weeks, ...builds]) {
+      expect(String(sql)).toContain('week_start < $1');
+      expect(params).toEqual([CUTOFF, 5000]);
+    }
+  });
+
+  it('stops at the limit of batches, so one run always ends', async () => {
+    gapReplies = Array.from({ length: 1000 }, () => batchOf(5000));
+    await cleanup.purgeOldGapWeeks(NOW);
+    expect(gapDeletes().length).toBeLessThanOrEqual(40);
+  });
+
+  it('touches no other table', async () => {
+    await cleanup.purgeOldGapWeeks(NOW);
+    const tables = h.query.mock.calls.map(([sql]) => String(sql).match(/DELETE FROM (\w+)/)![1]);
+    expect(tables.sort()).toEqual(['ai_gap_builds', 'ai_gap_weeks']);
   });
 });
 
@@ -205,6 +243,31 @@ describe('the daily part of runCleanup', () => {
     vi.setSystemTime(later(2));
     await cleanup.runCleanup();
     expect(deletes()).toHaveLength(first + 1);
+  });
+
+  it('purges the gap lists once a UTC day, and an error in it stops nothing else', async () => {
+    await cleanup.runCleanup();
+    vi.setSystemTime(later(1));
+    await cleanup.runCleanup();
+    expect(gapDeletes('ai_gap_weeks')).toHaveLength(1);
+
+    gapReplies = [
+      () => {
+        throw Object.assign(new Error('a SECRET in the message'), { code: '42P01' });
+      },
+    ];
+    vi.setSystemTime(later(14)); // 2026-12-17T00:00Z
+    await cleanup.runCleanup();
+    expect(warned().filter((line: string) => line.includes('gap lists'))).toEqual([
+      '[cleanup] Purge of AI gap lists failed: 42P01',
+    ]);
+    expect(sizeLines()).toHaveLength(2);
+    expect(deletes()).toHaveLength(2);
+
+    // Not done on that day: the next hour tries again.
+    vi.setSystemTime(later(15));
+    await cleanup.runCleanup();
+    expect(gapDeletes('ai_gap_weeks')).toHaveLength(3);
   });
 
   it('cleanup continues when the size check fails', async () => {

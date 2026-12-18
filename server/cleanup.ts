@@ -7,10 +7,13 @@ import { users } from '@shared/schemas/auth';
 import { domains } from '@shared/schemas/domains';
 import { lt, lte, eq, or, sql, and, isNull, inArray } from 'drizzle-orm';
 import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/searchConsole';
+import { GAP_WEEKS_KEPT } from '@shared/aiGaps';
 import { ANSWER_TEXT_RETENTION_DAYS } from '@shared/aiTracking';
 import { hasFeature } from '@shared/plans';
+import { weekStartOf } from './services/aiTracking/analysis';
 import { dbSizeAlertGb } from './services/aiTracking/config';
 import { errorLabel } from './services/aiTracking/queue';
+import { addDays } from './services/aiTracking/schedule';
 import { sendOpsAlert } from './services/opsAlert';
 import { resolveEffectivePlan } from './services/usageService';
 import { storage } from './storage';
@@ -23,6 +26,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const ANSWER_TEXT_BATCH = 5_000;
 /** 100,000 texts a run, so one run always ends. The next hourly run deletes the rest. */
 const MAX_ANSWER_TEXT_BATCHES = 20;
+const GAP_BATCH = 5_000;
+/** Per table: 100,000 rows a run. The next hourly run deletes the rest. */
+const MAX_GAP_BATCHES = 20;
 const BYTES_PER_GB = 1e9;
 
 async function cleanupExpiredSessions(): Promise<number> {
@@ -169,6 +175,32 @@ export async function purgeOldAnswerTexts(now: Date = new Date()): Promise<numbe
   return total;
 }
 
+/**
+ * The stored gap lists and their build rows of weeks older than 26 weeks. Same
+ * batches as the answer texts. Returns how many rows are gone.
+ */
+export async function purgeOldGapWeeks(now: Date = new Date()): Promise<number> {
+  const cutoff = addDays(weekStartOf(now), -GAP_WEEKS_KEPT * 7);
+  const deleteBatch = {
+    ai_gap_weeks: `DELETE FROM ai_gap_weeks WHERE (domain_id, week_start, place_key) IN (
+         SELECT domain_id, week_start, place_key FROM ai_gap_weeks
+          WHERE week_start < $1 ORDER BY week_start LIMIT $2)`,
+    ai_gap_builds: `DELETE FROM ai_gap_builds WHERE (domain_id, week_start) IN (
+         SELECT domain_id, week_start FROM ai_gap_builds
+          WHERE week_start < $1 ORDER BY week_start LIMIT $2)`,
+  };
+  let total = 0;
+  for (const sql of Object.values(deleteBatch)) {
+    for (let batch = 0; batch < MAX_GAP_BATCHES; batch++) {
+      const { rowCount } = await pool.query(sql, [cutoff, GAP_BATCH]);
+      const deleted = rowCount ?? 0;
+      total += deleted;
+      if (deleted < GAP_BATCH) break;
+    }
+  }
+  return total;
+}
+
 /** Postgres sends a bigint as text. */
 const byteCount = z.string().regex(/^\d+$/).transform(Number);
 const databaseSizeRows = z.tuple([z.object({ bytes: byteCount })]);
@@ -181,6 +213,7 @@ const utcDay = (now: Date) => now.toISOString().slice(0, 10);
 let sizeAlertedOn: string | null = null;
 /** The UTC day on which the daily steps succeeded. In memory: after a restart they run again. */
 let textsPurgedOn: string | null = null;
+let gapsPurgedOn: string | null = null;
 let sizeCheckedOn: string | null = null;
 
 /**
@@ -228,6 +261,15 @@ async function runDailySteps(now: Date): Promise<void> {
       if (removed < ANSWER_TEXT_BATCH * MAX_ANSWER_TEXT_BATCHES) textsPurgedOn = today;
     } catch (err) {
       console.warn(`[cleanup] Purge of AI answer texts failed: ${errorLabel(err)}`);
+    }
+  }
+  if (gapsPurgedOn !== today) {
+    try {
+      const removed = await purgeOldGapWeeks(now);
+      // Under the limit of one table, so both tables are empty of old rows.
+      if (removed < GAP_BATCH * MAX_GAP_BATCHES) gapsPurgedOn = today;
+    } catch (err) {
+      console.warn(`[cleanup] Purge of AI gap lists failed: ${errorLabel(err)}`);
     }
   }
   if (sizeCheckedOn !== today) await checkDatabaseSize(now);
