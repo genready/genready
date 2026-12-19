@@ -133,3 +133,12 @@ export async function liveSiteCount(userId: string): Promise<{ active: number; p
   );
   return { active: Number(rows[0]?.active ?? 0), paused: Number(rows[0]?.paused ?? 0) };
 }
+
+/** IDs of the live (not archived) sites of the account, paused or not. */
+export async function listLiveSiteIds(userId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>(
+    'SELECT id FROM domains WHERE user_id = $1 AND archived_at IS NULL',
+    [userId],
+  );
+  return rows.map((r) => r.id);
+}

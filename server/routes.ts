@@ -28,6 +28,7 @@ import scheduledScansRouter from './routes/scheduledScans';
 import analyticsRouter from './routes/analytics';
 import clientErrorsRouter from './routes/clientErrors';
 import polarRouter from './routes/polar';
+import sitePickRouter from './routes/sitePick';
 import mcpRouter from './mcp/router';
 import oauthRouter from './routes/oauth';
 import oauthConnectionsRouter from './routes/oauthConnections';
@@ -110,6 +111,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use('/api/docs', apiDocsRouter);
   app.use('/api/webhooks', webhooksRouter);
   app.use('/api/polar', polarRouter);
+  app.use('/api/sites', sitePickRouter);
   app.use('/mcp', mcpRouter);
   // OAuth discovery, consent and token exchange. Mounted at the root because
   // RFC 9728 and RFC 8414 fix the .well-known paths, and before the SPA

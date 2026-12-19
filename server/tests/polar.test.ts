@@ -26,6 +26,8 @@ const {
   mockUpdateUser,
   mockAuthenticateToken,
   mockAlertPolarIssue,
+  mockSubsGet,
+  mockSubsUpdate,
 } = vi.hoisted(() => {
   const mockAuthFn = vi.fn((_req: any, _res: any, next: any) => next());
   return {
@@ -47,6 +49,8 @@ const {
     mockUpdateUser: vi.fn().mockResolvedValue({}),
     mockAuthenticateToken: mockAuthFn,
     mockAlertPolarIssue: vi.fn().mockResolvedValue(undefined),
+    mockSubsGet: vi.fn(),
+    mockSubsUpdate: vi.fn(),
   };
 });
 
@@ -57,6 +61,7 @@ vi.mock('@polar-sh/sdk', () => {
     checkouts = { create: mockCheckoutsCreate };
     customers = { getStateExternal: mockGetStateExternal, getExternal: mockGetExternal };
     customerSessions = { create: mockSessionsCreate };
+    subscriptions = { get: mockSubsGet, update: mockSubsUpdate };
   }
   return { Polar: MockPolar };
 });
@@ -89,10 +94,25 @@ vi.mock('../services/polarAlerts', () => ({
 
 // ── Mock site limit (needs a database) ────────────────────────
 
-const { mockApplySiteLimit } = vi.hoisted(() => ({
-  mockApplySiteLimit: vi.fn().mockResolvedValue({ paused: [], resumed: [] }),
+const { mockApplySiteLimit, mockSaveSitePick, mockLiveSiteCount, mockListLiveSiteIds } = vi.hoisted(
+  () => ({
+    mockApplySiteLimit: vi.fn().mockResolvedValue({ paused: [], resumed: [] }),
+    mockSaveSitePick: vi.fn().mockResolvedValue(undefined),
+    mockLiveSiteCount: vi.fn().mockResolvedValue({ active: 0, paused: 0 }),
+    mockListLiveSiteIds: vi.fn().mockResolvedValue([]),
+  }),
+);
+vi.mock('../services/siteLimit', () => ({
+  applySiteLimit: mockApplySiteLimit,
+  saveSitePick: mockSaveSitePick,
+  liveSiteCount: mockLiveSiteCount,
+  listLiveSiteIds: mockListLiveSiteIds,
 }));
-vi.mock('../services/siteLimit', () => ({ applySiteLimit: mockApplySiteLimit }));
+
+vi.mock('../services/usageService', () => ({
+  resolveEffectivePlan: (plan?: string | null, role?: string) =>
+    role === 'admin' ? 'internal' : plan || 'free',
+}));
 
 // ── Imports (after mocks) ─────────────────────────────────────
 
@@ -1182,6 +1202,459 @@ describe('polar routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.portalUrl).toBe('https://polar.sh/portal/test');
+    });
+  });
+});
+
+// ══════════════════════════════════════════════════════════════
+// Read, change and undo a subscription (phase 3c)
+// ══════════════════════════════════════════════════════════════
+
+describe('subscription routes', () => {
+  let app: express.Express;
+  let userSeq = 0;
+  let userId = 'sub-user-0';
+  const APPLIES_AT = new Date('2027-01-10T00:00:00.000Z');
+  const siteIds = (n: number) => Array.from({ length: n }, (_, i) => `site-${i + 1}`);
+
+  /** The signed-in account. A new ID per test keeps the hourly limit apart. */
+  function authAs(plan: string, extra: Record<string, unknown> = {}) {
+    userId = `sub-user-${++userSeq}`;
+    const user = { id: userId, email: 'sub@example.com', plan, role: 'user', ...extra };
+    mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+      req.user = user;
+      next();
+    });
+    vi.mocked(storage.getUser).mockResolvedValue(user as any);
+  }
+
+  /** Polar holds one live subscription to this product. */
+  function holds(productId: string, extra: Record<string, unknown> = {}) {
+    const sub = {
+      id: 'sub_1',
+      productId,
+      status: 'active',
+      trialEnd: null,
+      currentPeriodEnd: APPLIES_AT,
+      cancelAtPeriodEnd: false,
+      pendingUpdate: null,
+      ...extra,
+    };
+    mockGetStateExternal.mockResolvedValue({
+      activeSubscriptions: [{ id: 'sub_1', productId, status: 'active', trialEnd: null }],
+    });
+    mockSubsGet.mockResolvedValue(sub);
+    mockSubsUpdate.mockImplementation(async (arg: any) => ({
+      ...sub,
+      productId: arg.subscriptionUpdate.productId ?? sub.productId,
+      pendingUpdate: arg.subscriptionUpdate.productId
+        ? { productId: arg.subscriptionUpdate.productId, appliesAt: APPLIES_AT }
+        : null,
+    }));
+  }
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mockApplySiteLimit.mockResolvedValue({ paused: [], resumed: [] });
+    mockSaveSitePick.mockResolvedValue(undefined);
+    mockLiveSiteCount.mockResolvedValue({ active: 0, paused: 0 });
+    mockListLiveSiteIds.mockResolvedValue([]);
+    mockAlertPolarIssue.mockResolvedValue(undefined);
+    app = await buildApp();
+  });
+
+  describe('POST /api/polar/change', () => {
+    it('downgrade stores the pick and schedules the change at period end', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(5));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month', keepDomainIds: siteIds(3) });
+
+      expect(res.status).toBe(200);
+      expect(mockSaveSitePick).toHaveBeenCalledWith(userId, siteIds(3));
+      expect(mockSubsUpdate).toHaveBeenCalledWith({
+        id: 'sub_1',
+        subscriptionUpdate: { productId: 'prod_pro3_month', prorationBehavior: 'next_period' },
+      });
+      expect(res.body).toEqual({
+        plan: 'pro3',
+        interval: 'month',
+        effective: 'period_end',
+        appliesAt: APPLIES_AT.toISOString(),
+      });
+      expect(mockApplySiteLimit).not.toHaveBeenCalled();
+    });
+
+    it('downgrade without a pick is refused when sites do not fit', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(5));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('BAD_PICK');
+      expect(mockSubsUpdate).not.toHaveBeenCalled();
+      expect(mockSaveSitePick).not.toHaveBeenCalled();
+    });
+
+    it('refuses a pick with the wrong number of sites', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(5));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month', keepDomainIds: siteIds(2) });
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('BAD_PICK');
+      expect(mockSubsUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses a pick with a site of another account', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(5));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({
+          plan: 'pro3',
+          interval: 'month',
+          keepDomainIds: ['site-1', 'site-2', 'other-account-site'],
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('BAD_PICK');
+      expect(mockSaveSitePick).not.toHaveBeenCalled();
+      expect(mockSubsUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses a pick with a duplicate site', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(5));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month', keepDomainIds: ['site-1', 'site-1', 'site-2'] });
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('BAD_PICK');
+    });
+
+    it('needs no pick when the sites already fit the smaller plan', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(2));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.effective).toBe('period_end');
+      expect(mockSaveSitePick).not.toHaveBeenCalled();
+      expect(mockSubsUpdate).toHaveBeenCalledWith({
+        id: 'sub_1',
+        subscriptionUpdate: { productId: 'prod_pro3_month', prorationBehavior: 'next_period' },
+      });
+    });
+
+    it('upgrade changes the plan at once', async () => {
+      authAs('pro3');
+      holds('prod_pro3_month');
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'agency10', interval: 'month' });
+
+      expect(res.status).toBe(200);
+      expect(mockSubsUpdate).toHaveBeenCalledWith({
+        id: 'sub_1',
+        subscriptionUpdate: { productId: 'prod_agency10_month', prorationBehavior: 'invoice' },
+      });
+      expect(mockApplySiteLimit).toHaveBeenCalledWith(userId);
+      expect(res.body).toEqual({
+        plan: 'agency10',
+        interval: 'month',
+        effective: 'now',
+        appliesAt: null,
+      });
+      expect(mockSaveSitePick).not.toHaveBeenCalled();
+    });
+
+    it('an upgrade stays a success when storing the plan fails', async () => {
+      authAs('pro3');
+      holds('prod_pro3_month');
+      mockApplySiteLimit.mockRejectedValueOnce(new Error('db down'));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'agency10', interval: 'month' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.effective).toBe('now');
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'sync_failed',
+        expect.any(String),
+        'db down',
+      );
+    });
+
+    it('month to year is an upgrade', async () => {
+      authAs('pro3');
+      holds('prod_pro3_month');
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'year' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.effective).toBe('now');
+      expect(mockSubsUpdate).toHaveBeenCalledWith({
+        id: 'sub_1',
+        subscriptionUpdate: { productId: 'prod_pro3_year', prorationBehavior: 'invoice' },
+      });
+    });
+
+    it('year to month is a downgrade at period end', async () => {
+      authAs('pro3');
+      holds('prod_pro3_year');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(3));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.effective).toBe('period_end');
+    });
+
+    it('a Polar failure pauses nothing', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(5));
+      mockSubsUpdate.mockRejectedValue(new Error('Polar is down'));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month', keepDomainIds: siteIds(3) });
+
+      expect(res.status).toBe(502);
+      expect(res.body.code).toBe('POLAR_FAILED');
+      expect(mockApplySiteLimit).not.toHaveBeenCalled();
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'change_failed',
+        expect.any(String),
+        expect.stringContaining('Polar is down'),
+      );
+    });
+
+    it('refuses without a live paid subscription', async () => {
+      authAs('free');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ id: 'sub_f', productId: 'prod_free_123', status: 'active' }],
+      });
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('NO_SUBSCRIPTION');
+      expect(mockSubsUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses the plan the account already has', async () => {
+      authAs('pro3');
+      holds('prod_pro3_month');
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('SAME_PLAN');
+      expect(mockSubsUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses and alerts when the account has two live paid subscriptions', async () => {
+      authAs('pro3');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [
+          { id: 'sub_1', productId: 'prod_pro3_month', status: 'active' },
+          { id: 'sub_2', productId: 'prod_pro5_month', status: 'trialing' },
+        ],
+      });
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'agency10', interval: 'month' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('MANY_SUBSCRIPTIONS');
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'many_subscriptions',
+        expect.any(String),
+        expect.stringContaining(userId),
+      );
+      expect(mockSubsUpdate).not.toHaveBeenCalled();
+    });
+
+    it('rejects a body with an unknown plan', async () => {
+      authAs('pro3');
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'free', interval: 'month' });
+
+      expect(res.status).toBe(400);
+      expect(mockGetStateExternal).not.toHaveBeenCalled();
+    });
+
+    it('answers 401 without a user', async () => {
+      mockAuthenticateToken.mockImplementation((_req: any, _res: any, next: any) => next());
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(401);
+    });
+
+    it('allows 10 changes an hour for an account, then answers 429', async () => {
+      authAs('pro3');
+      holds('prod_pro3_month');
+
+      for (let i = 0; i < 10; i++) {
+        const ok = await request(app)
+          .post('/api/polar/change')
+          .send({ plan: 'pro3', interval: 'month' });
+        expect(ok.status).toBe(409);
+      }
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(429);
+      expect(res.body.code).toBe('RATE_LIMITED');
+    });
+  });
+
+  describe('POST /api/polar/change/undo', () => {
+    it('undo clears the pending change', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+
+      const res = await request(app).post('/api/polar/change/undo');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ pendingChange: null });
+      expect(mockSubsUpdate).toHaveBeenCalledWith({
+        id: 'sub_1',
+        subscriptionUpdate: { pendingUpdate: null },
+      });
+    });
+
+    it('refuses without a live paid subscription', async () => {
+      authAs('free');
+      mockGetStateExternal.mockResolvedValue({ activeSubscriptions: [] });
+
+      const res = await request(app).post('/api/polar/change/undo');
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('NO_SUBSCRIPTION');
+    });
+
+    it('answers 502 when Polar fails', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockSubsUpdate.mockRejectedValue(new Error('Polar is down'));
+
+      const res = await request(app).post('/api/polar/change/undo');
+
+      expect(res.status).toBe(502);
+      expect(res.body.code).toBe('POLAR_FAILED');
+    });
+  });
+
+  describe('GET /api/polar/subscription', () => {
+    it('returns null, the site limit and the site counts without a subscription', async () => {
+      authAs('free');
+      mockGetStateExternal.mockResolvedValue({ activeSubscriptions: [] });
+      mockLiveSiteCount.mockResolvedValue({ active: 1, paused: 2 });
+
+      const res = await request(app).get('/api/polar/subscription');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        subscription: null,
+        siteLimit: 1,
+        sites: { active: 1, paused: 2 },
+      });
+    });
+
+    it('treats a missing Polar customer as no subscription', async () => {
+      authAs('free');
+      mockGetStateExternal.mockRejectedValue(Object.assign(new Error('nf'), { statusCode: 404 }));
+
+      const res = await request(app).get('/api/polar/subscription');
+
+      expect(res.status).toBe(200);
+      expect(res.body.subscription).toBeNull();
+    });
+
+    it('reads the pending change', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month', {
+        pendingUpdate: { productId: 'prod_pro3_month', appliesAt: APPLIES_AT },
+        cancelAtPeriodEnd: false,
+      });
+      mockLiveSiteCount.mockResolvedValue({ active: 5, paused: 0 });
+
+      const res = await request(app).get('/api/polar/subscription');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        subscription: {
+          plan: 'pro5',
+          interval: 'month',
+          status: 'active',
+          trialEnd: null,
+          currentPeriodEnd: APPLIES_AT.toISOString(),
+          cancelAtPeriodEnd: false,
+          pendingChange: { plan: 'pro3', interval: 'month', appliesAt: APPLIES_AT.toISOString() },
+        },
+        siteLimit: 5,
+        sites: { active: 5, paused: 0 },
+      });
+    });
+
+    it('has no pending change when none is scheduled', async () => {
+      authAs('pro5');
+      holds('prod_pro5_year');
+
+      const res = await request(app).get('/api/polar/subscription');
+
+      expect(res.body.subscription.interval).toBe('year');
+      expect(res.body.subscription.pendingChange).toBeNull();
+    });
+
+    it('answers 502 when Polar fails', async () => {
+      authAs('pro5');
+      mockGetStateExternal.mockRejectedValue(new Error('Polar is down'));
+
+      const res = await request(app).get('/api/polar/subscription');
+
+      expect(res.status).toBe(502);
+      expect(res.body.code).toBe('POLAR_FAILED');
     });
   });
 });

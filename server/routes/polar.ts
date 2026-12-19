@@ -6,8 +6,13 @@ import { Router, type Request, type Response } from 'express';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { storage } from '../storage';
 import {
+  ManySubscriptionsError,
+  changeSubscription,
+  clearPendingChange,
   createCheckoutSession,
+  getLiveSubscription,
   getProductId,
+  getProductInfo,
   getCustomerByExternalId,
   createCustomerPortalSession,
   getCustomerState,
@@ -18,14 +23,54 @@ import {
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
 import { alertPolarIssue } from '../services/polarAlerts';
 import express from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
-import { applySiteLimit } from '../services/siteLimit';
-import { PAID_PLAN_NAMES, PLAN_RANK, type PlanName, type SoldPaidPlan } from '@shared/plans';
+import {
+  applySiteLimit,
+  liveSiteCount,
+  listLiveSiteIds,
+  saveSitePick,
+} from '../services/siteLimit';
+import { resolveEffectivePlan } from '../services/usageService';
+import {
+  PAID_PLAN_NAMES,
+  PLAN_RANK,
+  PLANS,
+  effectiveSiteLimit,
+  isUpgrade,
+  type BillingInterval,
+  type PlanName,
+  type SoldPaidPlan,
+} from '@shared/plans';
+import { checkPick, pickBodySchema } from './sitePick';
 
 const checkoutBodySchema = z.object({
   // PAID_PLAN_NAMES is a readonly array; z.enum needs a non-empty tuple.
   planName: z.enum(PAID_PLAN_NAMES as unknown as [SoldPaidPlan, ...SoldPaidPlan[]]),
   interval: z.enum(['month', 'year']).default('month'),
+});
+
+const changeBodySchema = z.object({
+  plan: z.enum(PAID_PLAN_NAMES as unknown as [SoldPaidPlan, ...SoldPaidPlan[]]),
+  interval: z.enum(['month', 'year']),
+  keepDomainIds: pickBodySchema.shape.keepDomainIds.optional(),
+});
+
+/** 10 plan changes (and undos) per account per hour. Keyed on the user, so it runs after auth. */
+const CHANGE_WINDOW_MS = 60 * 60 * 1000;
+const changeLimiter = rateLimit({
+  windowMs: CHANGE_WINDOW_MS,
+  limit: 10,
+  keyGenerator: (req) =>
+    (req as unknown as AuthenticatedRequest).user?.id ?? ipKeyGenerator(req.ip ?? ''),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  validate: { trustProxy: false },
+  handler: (_req, res) =>
+    res.status(429).json({
+      code: 'RATE_LIMITED',
+      error: 'You can change your plan 10 times an hour. Try again later.',
+    }),
 });
 
 const router = Router();
@@ -133,6 +178,228 @@ async function reconcilePlan(userId: string, what: string): Promise<void> {
   const { planChanged } = await storeAndApplyLimit(userId, user, { plan, trialEnd });
   if (planChanged) console.log(`[Polar] ${what}: user ${userId} ${user.plan} -> ${plan}`);
 }
+
+// ── Read, change and undo a subscription ─────────────────────
+//
+// Plan changes happen inside GenReady. The CSRF middleware is global
+// (server/index.ts) and these paths are not in its skip list.
+
+const NO_SUBSCRIPTION = {
+  code: 'NO_SUBSCRIPTION',
+  error: 'You have no paid subscription to change.',
+} as const;
+
+const polarFailed = (res: Response) =>
+  res.status(502).json({
+    code: 'POLAR_FAILED',
+    error: 'We could not reach the billing service. Nothing changed. Try again in a minute.',
+  });
+
+/** The live paid subscription, or the answer that was sent instead (null). */
+async function liveSubscriptionOrAnswer(
+  userId: string,
+  res: Response,
+  alertOnMany: boolean,
+): Promise<Awaited<ReturnType<typeof getLiveSubscription>> | null> {
+  try {
+    const subscription = await getLiveSubscription(userId);
+    if (!subscription) res.status(409).json(NO_SUBSCRIPTION);
+    return subscription;
+  } catch (err: any) {
+    if (err instanceof ManySubscriptionsError) {
+      if (alertOnMany) {
+        void alertPolarIssue(
+          'many_subscriptions',
+          'A customer holds more than one live paid subscription. A plan change was refused.',
+          `User: ${userId}. Subscriptions: ${err.subscriptionIds.join(', ')}.`,
+        );
+      }
+      res.status(409).json({
+        code: 'MANY_SUBSCRIPTIONS',
+        error: 'You have more than one subscription. Contact support to fix it.',
+      });
+      return null;
+    }
+    console.error('[Polar] Subscription lookup error:', err?.message);
+    polarFailed(res);
+    return null;
+  }
+}
+
+const iso = (d: Date | string | null | undefined): string | null =>
+  d ? new Date(d).toISOString() : null;
+
+router.get(
+  '/subscription',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    try {
+      const siteLimit = effectiveSiteLimit(
+        resolveEffectivePlan(user.plan, user.role ?? undefined),
+        user.trialEndsAt ?? null,
+        new Date(),
+      );
+      const sites = await liveSiteCount(user.id);
+
+      let subscription: Awaited<ReturnType<typeof getLiveSubscription>>;
+      try {
+        subscription = await getLiveSubscription(user.id);
+      } catch (err: any) {
+        if (err instanceof ManySubscriptionsError) {
+          return res.status(409).json({
+            code: 'MANY_SUBSCRIPTIONS',
+            error: 'You have more than one subscription. Contact support to fix it.',
+          });
+        }
+        console.error('[Polar] Subscription read error:', err?.message);
+        return polarFailed(res);
+      }
+      if (!subscription) return res.json({ subscription: null, siteLimit, sites });
+
+      const current = getProductInfo(subscription.productId);
+      if (!current) return res.json({ subscription: null, siteLimit, sites });
+      const pendingInfo = subscription.pendingUpdate?.productId
+        ? getProductInfo(subscription.pendingUpdate.productId)
+        : undefined;
+      return res.json({
+        subscription: {
+          plan: current.plan,
+          interval: current.interval,
+          status: subscription.status,
+          trialEnd: iso(subscription.trialEnd),
+          currentPeriodEnd: iso(subscription.currentPeriodEnd),
+          cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+          pendingChange:
+            pendingInfo && subscription.pendingUpdate
+              ? {
+                  plan: pendingInfo.plan,
+                  interval: pendingInfo.interval,
+                  appliesAt: iso(subscription.pendingUpdate.appliesAt),
+                }
+              : null,
+        },
+        siteLimit,
+        sites,
+      });
+    } catch (err: any) {
+      console.error('[Polar] Subscription error:', err?.message);
+      return res.status(500).json({ error: 'Failed to read the subscription' });
+    }
+  },
+);
+
+router.post(
+  '/change',
+  authenticateToken as any,
+  changeLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    const body = changeBodySchema.safeParse(req.body ?? {});
+    if (!body.success) {
+      return res.status(400).json({
+        code: 'BAD_REQUEST',
+        error: `Send plan (one of ${PAID_PLAN_NAMES.join(', ')}) and interval (month or year).`,
+      });
+    }
+    const { plan, interval, keepDomainIds } = body.data;
+
+    try {
+      const subscription = await liveSubscriptionOrAnswer(user.id, res, true);
+      if (!subscription) return;
+
+      const current = getProductInfo(subscription.productId);
+      const targetProductId = getProductId(plan, interval);
+      if (!current || targetProductId === subscription.productId) {
+        return res
+          .status(409)
+          .json(
+            current ? { code: 'SAME_PLAN', error: 'You already have this plan.' } : NO_SUBSCRIPTION,
+          );
+      }
+
+      const target = { plan: plan as PlanName, interval: interval as BillingInterval };
+      if (isUpgrade(current, target)) {
+        return await upgrade(user.id, subscription.id, targetProductId, target, res);
+      }
+      return await downgrade(user.id, subscription, targetProductId, target, keepDomainIds, res);
+    } catch (err: any) {
+      console.error('[Polar] Change error:', err?.message);
+      void alertPolarIssue('change_failed', 'A plan change failed.', err?.message);
+      return polarFailed(res);
+    }
+  },
+);
+
+/** Charge now and switch now. */
+async function upgrade(
+  userId: string,
+  subscriptionId: string,
+  productId: string,
+  target: { plan: PlanName; interval: BillingInterval },
+  res: Response,
+) {
+  await changeSubscription(subscriptionId, productId, 'invoice');
+  // Polar has charged and changed the plan. If storing it fails here, the
+  // answer stays a success: the subscription.updated webhook stores it later.
+  try {
+    await reconcilePlan(userId, 'change');
+  } catch (err: any) {
+    console.error('[Polar] Reconcile after upgrade failed:', err?.message);
+    void alertPolarIssue('sync_failed', 'Plan stored late after an upgrade.', err?.message);
+  }
+  return res.json({ ...target, effective: 'now', appliesAt: null });
+}
+
+/** Keep the paid period, switch at its end. The pick is stored first. */
+async function downgrade(
+  userId: string,
+  subscription: NonNullable<Awaited<ReturnType<typeof getLiveSubscription>>>,
+  productId: string,
+  target: { plan: PlanName; interval: BillingInterval },
+  keepDomainIds: string[] | undefined,
+  res: Response,
+) {
+  const limit = PLANS[target.plan].monitoredDomains;
+  const liveIds = await listLiveSiteIds(userId);
+  const mustPick = limit !== null && liveIds.length > limit;
+  if (mustPick || keepDomainIds) {
+    const problem = keepDomainIds
+      ? checkPick(keepDomainIds, liveIds, limit, mustPick)
+      : `Pick the ${limit} sites to keep before you change to this plan.`;
+    if (problem) return res.status(400).json({ code: 'BAD_PICK', error: problem });
+  }
+  if (keepDomainIds) await saveSitePick(userId, keepDomainIds);
+
+  const updated = await changeSubscription(subscription.id, productId, 'next_period');
+  const appliesAt = iso(updated.pendingUpdate?.appliesAt ?? subscription.currentPeriodEnd);
+  return res.json({ ...target, effective: 'period_end', appliesAt });
+}
+
+router.post(
+  '/change/undo',
+  authenticateToken as any,
+  changeLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    try {
+      const subscription = await liveSubscriptionOrAnswer(user.id, res, false);
+      if (!subscription) return;
+      await clearPendingChange(subscription.id);
+      return res.json({ pendingChange: null });
+    } catch (err: any) {
+      console.error('[Polar] Undo error:', err?.message);
+      void alertPolarIssue('change_failed', 'Undoing a plan change failed.', err?.message);
+      return polarFailed(res);
+    }
+  },
+);
 
 // ── POST /checkout — create a Polar checkout session ─────────
 

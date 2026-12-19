@@ -6,8 +6,10 @@
  */
 
 import { Polar } from '@polar-sh/sdk';
+import type { Subscription } from '@polar-sh/sdk/models/components/subscription.js';
 import {
   PAID_PLAN_NAMES,
+  isPaidPlan,
   PLAN_RANK,
   TRIAL_DAYS,
   type BillingInterval,
@@ -259,4 +261,58 @@ export async function createCustomerPortalSession(customerId: string) {
   });
 
   return { portalUrl: session.customerPortalUrl };
+}
+
+// ── Plan changes inside GenReady ──────────────────────────────
+
+/** More than one live paid subscription: a change cannot tell which one to edit. */
+export class ManySubscriptionsError extends Error {
+  constructor(readonly subscriptionIds: string[]) {
+    super(`Customer holds ${subscriptionIds.length} live paid subscriptions`);
+    this.name = 'ManySubscriptionsError';
+  }
+}
+
+/**
+ * The one live paid subscription of a customer, read again from Polar so that
+ * `pendingUpdate` is present. null when there is none: no Polar customer
+ * (404), only the free product, or only unmapped products. The free product
+ * (0 EUR) does not count. Throws ManySubscriptionsError for more than one.
+ */
+export async function getLiveSubscription(userId: string): Promise<Subscription | null> {
+  let subscriptions: readonly (ActiveSubscriptionLike & { id: string })[];
+  try {
+    subscriptions = (await getCustomerState(userId)).activeSubscriptions ?? [];
+  } catch (err: any) {
+    if (err?.statusCode === 404 || err?.status === 404) return null;
+    throw err;
+  }
+  const paid = subscriptions.filter((s) => {
+    const info = isLive(s) ? getProductInfo(s.productId) : undefined;
+    return info !== undefined && isPaidPlan(info.plan);
+  });
+  if (paid.length === 0) return null;
+  if (paid.length > 1) throw new ManySubscriptionsError(paid.map((s) => s.id));
+  return polar.subscriptions.get({ id: paid[0].id });
+}
+
+/**
+ * Move a subscription to another product. 'invoice' charges and changes at
+ * once (upgrade). 'next_period' keeps the paid period and changes at its end
+ * (downgrade).
+ */
+export async function changeSubscription(
+  id: string,
+  productId: string,
+  behavior: 'invoice' | 'next_period',
+): Promise<Subscription> {
+  return polar.subscriptions.update({
+    id,
+    subscriptionUpdate: { productId, prorationBehavior: behavior },
+  });
+}
+
+/** Drop the change that waits for the end of the period. */
+export async function clearPendingChange(id: string): Promise<Subscription> {
+  return polar.subscriptions.update({ id, subscriptionUpdate: { pendingUpdate: null } });
 }
