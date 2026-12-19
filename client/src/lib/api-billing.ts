@@ -41,6 +41,11 @@ export interface ChangePlanResult {
   appliesAt: string | null;
 }
 
+export interface PickSitesResult {
+  paused: string[];
+  resumed: string[];
+}
+
 export const SUBSCRIPTION_KEY = ['/api/polar/subscription'] as const;
 
 export const billingApi = {
@@ -51,6 +56,11 @@ export const billingApi = {
   change: async (input: ChangePlanInput): Promise<ChangePlanResult> => {
     const res = await apiRequest('/api/polar/change', 'POST', input);
     return (await res.json()) as ChangePlanResult;
+  },
+  /** Keep these sites active. The rest pause. */
+  pickSites: async (keepDomainIds: string[]): Promise<PickSitesResult> => {
+    const res = await apiRequest('/api/sites/pick', 'POST', { keepDomainIds });
+    return (await res.json()) as PickSitesResult;
   },
   undo: async (): Promise<{ pendingChange: null }> => {
     const res = await apiRequest('/api/polar/change/undo', 'POST');

@@ -18,6 +18,7 @@ import { DomainIssuesTrend } from '../components/domain-issues-trend';
 import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
 import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-panel';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
+import { PausedSiteNotice } from '../components/paused-sites-banner';
 import { DomainIdentityBar } from '../components/domain-identity-bar';
 import { DomainPdfDownloadDialog } from '../components/domain-pdf-download-dialog';
 import { DomainSiteMenu } from '../components/domain-site-menu';
@@ -117,6 +118,8 @@ export default function DomainDashboardPage() {
   const { domain } = domainData;
   // A link viewer of a public report (server: siteReportAccess) only reads.
   const readOnly = domainData.isOwner === false;
+  // A paused site (over the plan limit) runs no paid work: its run buttons stay off.
+  const paused = !readOnly && !!domain.pausedAt;
   const isUnverified = !readOnly && domain.verificationStatus !== 'verified';
 
   function handleStartAnalysis() {
@@ -225,13 +228,15 @@ export default function DomainDashboardPage() {
           onVerify={readOnly ? undefined : () => setVerifyOpen(true)}
           onRerun={handleStartAnalysis}
           rerunLabel={readOnly ? null : runLabel}
-          rerunDisabled={starting || !!latestIsRunning}
+          rerunDisabled={starting || !!latestIsRunning || paused}
           menu={
             readOnly ? undefined : (
               <DomainSiteMenu domainId={domain.id} hostname={domain.hostname} />
             )
           }
         />
+
+        {paused && <PausedSiteNotice />}
 
         {isUnverified && (
           <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex flex-wrap items-start gap-x-4 gap-y-3">
@@ -281,7 +286,7 @@ export default function DomainDashboardPage() {
             </div>
             <button
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-              disabled={starting}
+              disabled={starting || paused}
               onClick={handleStartAnalysis}
             >
               {starting ? 'Starting…' : 'Run site analysis'}
@@ -338,7 +343,7 @@ export default function DomainDashboardPage() {
                 <button
                   className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
                   onClick={handleStartAnalysis}
-                  disabled={starting}
+                  disabled={starting || paused}
                 >
                   {starting ? 'Retrying…' : 'Retry'}
                 </button>

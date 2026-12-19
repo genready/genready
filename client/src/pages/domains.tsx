@@ -8,6 +8,7 @@ import { canAddSite } from '@/lib/add-domain-errors';
 import { useUsage } from '@/hooks/use-usage';
 import { WordPressBadge, WordPressSubtitle } from '../components/wordpress-site-label';
 import { ConnectionsPanel } from '../components/search-console/connections-panel';
+import { PausedSitesBanner } from '../components/paused-sites-banner';
 import type { Domain } from '../lib/api-domains';
 
 export default function DomainsPage() {
@@ -62,10 +63,13 @@ export default function DomainsPage() {
         </div>
       )}
 
+      <PausedSitesBanner sites={domains} />
+
       <div className="grid gap-3">
         {domains.map((d) => (
           <div
             key={d.id}
+            data-testid="domain-row"
             className="border border-gray-200 rounded-xl p-4 flex justify-between items-center hover:border-gray-300 transition-colors"
           >
             <div>
@@ -73,6 +77,14 @@ export default function DomainsPage() {
                 {d.hostname}
               </Link>
               <WordPressBadge connectedVia={d.connectedVia} />
+              {d.pausedAt && (
+                <span
+                  className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
+                  data-testid="badge-paused"
+                >
+                  Paused
+                </span>
+              )}
               <div className="text-sm text-gray-500 mt-0.5">
                 {d.verificationStatus === 'verified'
                   ? 'Verified'

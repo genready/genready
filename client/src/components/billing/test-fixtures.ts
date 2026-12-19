@@ -5,7 +5,7 @@ export function makeSites(n: number) {
   return Array.from({ length: n }, (_, i) => ({
     id: `d${i + 1}`,
     hostname: `site${i + 1}.example.com`,
-    createdAt: `2026-0${i + 1}-01T00:00:00.000Z`,
+    createdAt: new Date(Date.UTC(2026, i, 1)).toISOString(),
     pausedAt: i === 1 ? '2026-12-01T00:00:00.000Z' : null,
   }));
 }
