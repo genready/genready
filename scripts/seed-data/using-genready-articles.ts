@@ -7,6 +7,12 @@
  * copy limits into this text; nothing would keep them in sync.
  */
 import {
+  BRIEFS_PER_MONTH,
+  GAP_LIST_SIZE,
+  PLATFORM_EXAMPLES,
+  PROVE_WEEKS,
+} from '../../shared/aiGaps';
+import {
   ANSWER_TEXT_RETENTION_DAYS,
   MAX_BRANDED_PROMPTS,
   MAX_TRACK_PROMPTS,
@@ -331,6 +337,49 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li>Click <strong>Save prompts</strong>.</li>
 </ol>
 <p>GenReady asks the new prompts on the next check day. A prompt that you change counts as a new prompt, and earlier weeks keep the numbers of the old one. New brand names count from the next answers. Many changes at once make 2 weeks hard to compare, so change a few prompts at a time.</p>
+
+<h2>Where AI looks and briefs</h2>
+<p>The section <strong>Where AI looks</strong> lists the places that AI cites for your prompts and where your brand is missing. Use it to decide where to work next. The list is on the domain page under the AI visibility numbers. It shows when the tracking is active.</p>
+<p>GenReady builds the list again each week. It reads the answers of the last 4 weeks and keeps up to ${GAP_LIST_SIZE} places. If your site is new, the list can be empty for the first week.</p>
+
+<h3>The 3 kinds of place</h3>
+<ul>
+<li><strong>Article</strong>: one page that AI cites, for example a review or a guide of another site.</li>
+<li><strong>Platform</strong>: a site where people post their own content, such as Reddit or YouTube. GenReady shows up to ${PLATFORM_EXAMPLES} examples of the cited pages.</li>
+<li><strong>Your site</strong>: AI cites the own page of another brand, for example its product page or a how-to. The brief helps you write a page like it on your site.</li>
+</ul>
+
+<h3>Make a brief</h3>
+<ol>
+<li>Click <strong>Make a brief</strong> next to a place. GenReady writes the brief. This can take up to 2 minutes.</li>
+<li>Read the brief in the window that opens. It says why the place matters and what to do.</li>
+</ol>
+<p>The brief depends on the kind of place:</p>
+<ul>
+<li>An article brief says what the page lists now and what to offer its author. It has a short pitch email.</li>
+<li>A platform brief has 3 ideas for a post or a video.</li>
+<li>A brief for a Your site place describes the page to write on your site. It lists the questions the page must answer, what other pages cover that yours does not, and a heading outline.</li>
+</ul>
+<p>You can make ${BRIEFS_PER_MONTH} briefs for each site in a calendar month (UTC). A brief that you dismiss counts. A brief that GenReady fails to write does not count, so you can try again. The count starts again on the first day of the next month.</p>
+
+<h3>Send the pitch email yourself</h3>
+<p>The pitch email has a subject and a short text. Click <strong>Copy the email</strong>, then send it from your own mail. GenReady sends nothing for you. Read the email first and change it if you want.</p>
+
+<h3>Mark the work as done</h3>
+<p>When you did the work, click <strong>I did it</strong>.</p>
+<ul>
+<li>For an article, the link is optional. Add it if you have the address of the new page.</li>
+<li>For a platform or for your site, GenReady needs the link to your post, your video or your new page. A platform link must be on that platform. A link for your site must be on your own site.</li>
+</ul>
+<p>If you do not plan to act on a place, click <strong>Dismiss</strong>.</p>
+
+<h3>Prove: did it work?</h3>
+<p>After you click <strong>I did it</strong>, GenReady watches the result for ${PROVE_WEEKS} weeks. The brief shows 2 signals:</p>
+<ul>
+<li><strong>The place names you.</strong> GenReady reads the page once a week and checks for your brand name. For an article, it reads the cited page. For a platform, it reads the link you gave. For Your site, it reads the new page you linked and checks that the page is live. If you connected Search Console, it also shows the impressions of that page. At the start the signal says "First check within a week". If GenReady cannot read a page, the signal says "Could not read the page". That says nothing about your work.</li>
+<li><strong>AI names you.</strong> The share of AI answers to the prompts of this brief that name your brand, before and after you clicked <strong>I did it</strong>. GenReady takes the numbers from the answers it already tracks. It asks no new prompts for this.</li>
+</ul>
+<p>Treat the second signal with care. AI answers change from one check to the next, and a gain of a few points can be chance.</p>
 
 <h2>The free snapshot</h2>
 <p>A Free account gets 1 snapshot. GenReady asks ${SNAPSHOT_PROMPTS} prompts one time in the 4 engines and shows how many answers name your brand. The prompts do not contain your brand name, and they never use Search Console data. The engines answer as if the person is in the United States.</p>

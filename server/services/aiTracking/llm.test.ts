@@ -80,6 +80,28 @@ describe('createTrackingLlm', () => {
     ]);
   });
 
+  it('names the draft schema by default and sends a schema that the caller passes', async () => {
+    answer(choices('{}', 'stop'));
+    const llm = createTrackingLlm(ENV)!;
+    await llm.complete('a', 'b');
+    expect(sentBody(0).response_format.json_schema.name).toBe('tracking_setup');
+
+    const schema = {
+      type: 'object',
+      required: ['places'],
+      properties: { places: { type: 'array' } },
+    };
+    await llm.complete('a', 'b', { schema: { name: 'gap_kinds', schema } });
+    expect(sentBody(1).response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'gap_kinds', strict: true, schema },
+    });
+    // Everything else of the request stays the same.
+    const { response_format: _a, ...first } = sentBody(0);
+    const { response_format: _b, ...second } = sentBody(1);
+    expect(second).toEqual(first);
+  });
+
   it.each([
     ['no choice', { error: { code: 502, message: 'upstream' } }],
     ['finish_reason error', choices('{', 'error')],

@@ -1,4 +1,4 @@
-/** The LLM of the prompt setup: one OpenRouter request with a fixed answer shape. */
+/** The LLM of the tracking: one OpenRouter request with a JSON answer shape. The default shape is the setup draft. */
 import OpenAI from 'openai';
 import { PROMPT_GROUPS } from '../../../shared/aiTracking';
 import { llmSettings } from './config';
@@ -39,9 +39,22 @@ const DRAFT_SCHEMA = {
   },
 };
 
+/** A strict JSON schema for one call. Strict mode needs every key in `required`. */
+export interface AnswerSchema {
+  name: string;
+  schema: Record<string, unknown>;
+}
+
 export interface TrackingLlm {
-  /** Returns the answer text. The caller checks it: it is untrusted. */
-  complete(instructions: string, input: string): Promise<string>;
+  /**
+   * Returns the answer text. The caller checks it: it is untrusted. Without
+   * `options.schema` the answer has the shape of the setup draft.
+   */
+  complete(
+    instructions: string,
+    input: string,
+    options?: { schema?: AnswerSchema },
+  ): Promise<string>;
 }
 
 /**
@@ -86,7 +99,8 @@ export function createTrackingLlm(
     logLevel: 'off',
   });
   return {
-    async complete(instructions, input) {
+    async complete(instructions, input, callOptions) {
+      const answerSchema = callOptions?.schema ?? { name: 'tracking_setup', schema: DRAFT_SCHEMA };
       const request: DraftRequest = {
         model: settings.model,
         messages: [
@@ -97,7 +111,7 @@ export function createTrackingLlm(
         max_tokens: MAX_TOKENS,
         response_format: {
           type: 'json_schema',
-          json_schema: { name: 'tracking_setup', strict: true, schema: DRAFT_SCHEMA },
+          json_schema: { name: answerSchema.name, strict: true, schema: answerSchema.schema },
         },
         provider: PROVIDER,
       };

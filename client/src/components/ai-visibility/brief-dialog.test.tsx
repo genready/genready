@@ -1,0 +1,328 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  buttonByName,
+  cleanup,
+  click,
+  ok,
+  pageText,
+  render,
+  settle,
+  stubFetch,
+  type Routes,
+} from '../search-console/test-utils';
+import {
+  apiFailure,
+  articleContent,
+  BASE,
+  BRIEF_ID,
+  briefView,
+  csrf,
+  DOMAIN,
+  field,
+  gapPlace,
+  ownSiteContent,
+  platformContent,
+  prove,
+  sentBodies,
+  setValue,
+} from './test-fixtures';
+import type { BriefView } from '@shared/aiGapTypes';
+
+const { BriefDialog } = await import('./brief-dialog');
+
+const BRIEF = `${BASE}/briefs/${BRIEF_ID}`;
+const onClose = vi.fn();
+
+async function show(view: BriefView, extra: Routes = {}, place = gapPlace()) {
+  const mock = stubFetch({ ...csrf, [BRIEF]: ok(view), ...extra });
+  await render(
+    <BriefDialog domainId={DOMAIN} briefId={BRIEF_ID} place={place} onClose={onClose} />,
+  );
+  return mock;
+}
+
+function stubClipboard(writeText: (text: string) => Promise<void>) {
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+}
+
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(navigator, 'clipboard');
+});
+
+describe('BriefDialog: the brief', () => {
+  it('has a title and shows the content of an article brief', async () => {
+    await show(briefView());
+    expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(document.querySelector('h2')?.textContent).toBe('The best AI tools');
+    expect(pageText()).toContain('A list of tools by Zapier.');
+    expect(pageText()).toContain('Tool B');
+    expect(pageText()).toContain('Your benchmark data');
+  });
+
+  it('an article brief shows the pitch and copies it', async () => {
+    const writeText = vi.fn(async () => undefined);
+    stubClipboard(writeText);
+    await show(briefView());
+    expect(pageText()).toContain('A fact for your list');
+    expect(pageText()).toContain('Your page lists 9 tools.');
+    await click(buttonByName('Copy the email'));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0]).toEqual([
+      'Subject: A fact for your list\n\nHello Sam,\nYour page lists 9 tools.',
+    ]);
+    expect(pageText()).toContain('Copied');
+  });
+
+  it('does not say Copied when the clipboard fails', async () => {
+    stubClipboard(async () => {
+      throw new Error('denied');
+    });
+    await show(briefView());
+    await click(buttonByName('Copy the email'));
+    expect(pageText()).not.toContain('Copied');
+    // The text stays on the page, so the user can select it.
+    expect(pageText()).toContain('Your page lists 9 tools.');
+    expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/Select the text/);
+  });
+
+  it('does not fail when the browser has no clipboard', async () => {
+    await show(briefView());
+    await click(buttonByName('Copy the email'));
+    expect(pageText()).not.toContain('Copied');
+  });
+
+  it('shows a platform brief with 3 ideas and its examples', async () => {
+    await show(
+      briefView({
+        content: platformContent,
+        exampleUrls: ['https://youtube.com/watch?v=1', 'javascript:alert(1)'],
+      }),
+      {},
+      gapPlace({
+        placeKey: 'host:youtube.com',
+        kind: 'platform',
+        title: null,
+        host: 'youtube.com',
+        url: null,
+      }),
+    );
+    expect(pageText()).toContain('Idea 3');
+    expect(pageText()).toContain('Point 2b');
+    expect(document.querySelectorAll('a[href^="https://youtube.com"]')).toHaveLength(1);
+    expect(document.querySelector('a[href^="javascript"]')).toBeNull();
+  });
+
+  it('shows an own-site brief', async () => {
+    await show(briefView({ content: ownSiteContent }));
+    expect(pageText()).toContain('How do I start?');
+    expect(pageText()).toContain('Pricing table');
+    expect(pageText()).toContain('Steps');
+  });
+
+  it('marks a prompt that the user deleted', async () => {
+    await show(briefView({ prompts: [{ text: 'old prompt', tracked: false }] }));
+    expect(pageText()).toContain('old prompt');
+    expect(pageText()).toContain('No longer tracked');
+  });
+
+  it('model text with HTML shows as text', async () => {
+    const content = {
+      ...articleContent,
+      summary: '<b>x</b> and <img src=x onerror=alert(1)>',
+      pitch: { subject: '<i>s</i>', body: '<script>alert(1)</script>' },
+    };
+    await show(briefView({ content, title: '<b>t</b>' }), {}, gapPlace({ title: '<b>t</b>' }));
+    expect(pageText()).toContain('<b>x</b> and <img src=x onerror=alert(1)>');
+    expect(pageText()).toContain('<script>alert(1)</script>');
+    expect(document.querySelector('[role="dialog"] b')).toBeNull();
+    expect(document.querySelector('[role="dialog"] img')).toBeNull();
+    expect(document.querySelector('[role="dialog"] script')).toBeNull();
+  });
+
+  it('shows a load error with a retry', async () => {
+    await show(briefView(), { [BRIEF]: apiFailure(500, 'INTERNAL_ERROR') });
+    expect(pageText()).toContain('Could not load');
+    expect(buttonByName('Try again')).toBeDefined();
+  });
+});
+
+describe('BriefDialog: done and dismiss', () => {
+  const platformPlace = gapPlace({
+    placeKey: 'host:youtube.com',
+    kind: 'platform',
+    title: null,
+    host: 'youtube.com',
+    url: null,
+  });
+  const done = briefView({ status: 'done', doneAt: '2026-12-18T12:00:00Z', prove: prove() });
+
+  it('I did it on a platform brief needs a link', async () => {
+    const mock = await show(
+      briefView({ content: platformContent }),
+      { [BRIEF]: ok(briefView({ content: platformContent })) },
+      platformPlace,
+    );
+    await click(buttonByName('I did it'));
+    const input = field('Link to your post or video');
+    expect(input.required).toBe(true);
+    const submit = buttonByName('Mark as done') as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    await setValue(input, 'https://youtube.com/watch?v=mine');
+    expect(submit.disabled).toBe(false);
+    await click(submit);
+    expect(sentBodies(mock, BRIEF)).toEqual([
+      { action: 'done', resultUrl: 'https://youtube.com/watch?v=mine' },
+    ]);
+  });
+
+  it('an article brief can be done without a link', async () => {
+    const mock = await show(briefView());
+    await click(buttonByName('I did it'));
+    expect(field('Link (optional)').required).toBe(false);
+    await click(buttonByName('Mark as done'));
+    expect(sentBodies(mock, BRIEF)).toEqual([{ action: 'done' }]);
+  });
+
+  it('shows the message of the server under the link', async () => {
+    const mock = await show(briefView({ content: ownSiteContent }));
+    await click(buttonByName('I did it'));
+    await setValue(field('Link to the new page'), 'ftp://x');
+    const fallback = mock.getMockImplementation()!;
+    mock.mockImplementation(async (input, init) =>
+      init?.method !== 'PATCH'
+        ? fallback(input, init)
+        : new Response(
+            JSON.stringify(
+              apiFailure(400, 'INVALID_URL', 'The link must start with http:// or https://.').body,
+            ),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          ),
+    );
+    await click(buttonByName('Mark as done'));
+    const input = field('Link to the new page');
+    const message = document.getElementById(input.getAttribute('aria-describedby') ?? '');
+    expect(message?.textContent).toBe('The link must start with http:// or https://.');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('Dismiss sends the action', async () => {
+    const mock = await show(briefView());
+    await click(buttonByName('Dismiss'));
+    expect(sentBodies(mock, BRIEF)).toEqual([{ action: 'dismiss' }]);
+  });
+
+  it('a done brief has no actions and shows Prove', async () => {
+    await show(done);
+    expect(buttonByName('I did it')).toBeUndefined();
+    expect(buttonByName('Dismiss')).toBeUndefined();
+    expect(pageText()).toContain('The place names you');
+    expect(pageText()).toContain('AI names you');
+  });
+});
+
+describe('BriefDialog: Prove', () => {
+  const base = { status: 'done' as const, doneAt: '2026-12-18T12:00:00Z' };
+  const signal = (state: NonNullable<BriefView['prove']>['signal1']['state'], extra = {}) =>
+    briefView({
+      ...base,
+      prove: prove({ signal1: { state, checkedOn: '2026-12-20', impressions: null, ...extra } }),
+    });
+
+  it('signal 1 waiting is neutral text', async () => {
+    await show(signal('waiting'));
+    expect(pageText()).toContain('First check within a week');
+  });
+
+  it('signal 1 unreadable shows the grey text, never an error colour', async () => {
+    await show(signal('unreadable'));
+    const el = [...document.querySelectorAll('[data-signal="1"] *')].find(
+      (e) => e.children.length === 0 && e.textContent === 'Could not read the page',
+    );
+    expect(el).toBeDefined();
+    const classes = (el!.closest('[data-state]') ?? el!).className + ' ' + el!.className;
+    expect(classes).toMatch(/slate/);
+    expect(classes).not.toMatch(/red|rose|orange|amber/);
+    expect(document.querySelector('[data-signal="1"] [role="alert"]')).toBeNull();
+  });
+
+  it.each([
+    ['live', 'Live'],
+    ['named', 'Names you'],
+    ['not_named', 'Does not name you yet'],
+  ] as const)('signal 1 %s reads %s', async (state, text) => {
+    await show(signal(state));
+    expect(document.querySelector('[data-signal="1"]')?.textContent).toContain(text);
+  });
+
+  it('shows the Search Console impressions of an own-site page', async () => {
+    await show(
+      briefView({
+        ...base,
+        content: ownSiteContent,
+        prove: prove({ signal1: { state: 'live', checkedOn: '2026-12-20', impressions: 1234 } }),
+      }),
+    );
+    expect(pageText()).toContain('1,234 Search Console impressions');
+  });
+
+  it('signal 2 shows the share of answers that cite the site, and none for a null share', async () => {
+    await show(
+      briefView({
+        ...base,
+        prove: prove({
+          signal2: {
+            before: { answers: 40, mentionedPct: 10, citedPct: 5 },
+            after: { answers: 0, mentionedPct: null, citedPct: null },
+            placeNamesYou: null,
+          },
+        }),
+      }),
+    );
+    const text = document.querySelector('[data-signal="2"]')?.textContent ?? '';
+    expect(text).toContain('Cites your site in 5%');
+    expect(text.match(/Cites your site/g)).toHaveLength(1);
+  });
+
+  it('a done brief shows the link of the user as a safe link', async () => {
+    await show(briefView({ ...base, resultUrl: 'https://me.example/post?x=1', prove: prove() }));
+    const link = [...document.querySelectorAll('a')].find((a) =>
+      a.textContent?.includes('me.example'),
+    );
+    expect(pageText()).toContain('Your link');
+    expect(link?.getAttribute('href')).toBe('https://me.example/post?x=1');
+    expect(link?.rel).toBe('noopener noreferrer nofollow');
+  });
+
+  it('a javascript: link is text, not a link', async () => {
+    await show(briefView({ ...base, resultUrl: 'javascript:alert(1)', prove: prove() }));
+    expect(document.querySelector('a[href^="javascript"]')).toBeNull();
+  });
+
+  it('shows no link line when the user gave none', async () => {
+    await show(briefView({ ...base, resultUrl: null, prove: prove() }));
+    expect(pageText()).not.toContain('Your link');
+  });
+
+  it('signal 2 shows Before and After, and No answers for a null share', async () => {
+    await show(
+      briefView({
+        ...base,
+        prove: prove({
+          signal2: {
+            before: { answers: 0, mentionedPct: null, citedPct: null },
+            after: { answers: 12, mentionedPct: 25, citedPct: 8 },
+            placeNamesYou: 3,
+          },
+        }),
+      }),
+    );
+    const text = document.querySelector('[data-signal="2"]')?.textContent ?? '';
+    expect(text).toContain('Before');
+    expect(text).toContain('No answers');
+    expect(text).toContain('After');
+    expect(text).toContain('25%');
+    expect(text).toContain('3 answers now cite the place and name you');
+  });
+});

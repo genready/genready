@@ -13,6 +13,7 @@ import fixFilesRouter from './routes/fixFiles';
 import domainsRouter from './routes/domains';
 import searchConsoleRouter from './routes/searchConsole';
 import aiVisibilityRouter from './routes/aiVisibility';
+import aiGapsRouter from './routes/aiGaps';
 import settingsRouter from './routes/settings';
 import articlesRouter from './routes/articles';
 import blogSubcategoriesRouter from './routes/blogSubcategories';
@@ -123,6 +124,7 @@ export async function registerRoutes(app: Express, existingServer?: Server): Pro
   app.use(domainsRouter);
   app.use(searchConsoleRouter);
   app.use(aiVisibilityRouter);
+  app.use(aiGapsRouter);
   app.use(settingsRouter);
   app.use(articlesRouter);
   app.use(blogSubcategoriesRouter);

@@ -16,8 +16,7 @@
  * so no service is called before the owner is checked. The log lines hold ids
  * and error labels only.
  */
-import { Router, type NextFunction, type Request, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { AI_ENGINES, MAX_BRANDED_PROMPTS, SETUP_PROMPTS } from '@shared/aiTracking';
 import {
@@ -29,9 +28,7 @@ import {
   type SetupDraft,
   type SnapshotView,
 } from '@shared/aiVisibilityTypes';
-import type { Domain } from '@shared/schemas/domains';
-import { authenticateToken, type AuthenticatedRequest } from '../auth';
-import { aiTrackingState } from '../services/aiTracking/config';
+import type { AuthenticatedRequest } from '../auth';
 import { checkCountry, readCountries, supportedOrDefault } from '../services/aiTracking/countries';
 import { draftSetup, SetupDraftError } from '../services/aiTracking/draft';
 import { createTrackingLlm } from '../services/aiTracking/llm';
@@ -40,14 +37,27 @@ import {
   recordSearchConsoleConsent,
   saveProfile,
 } from '../services/aiTracking/profile';
-import { errorLabel, hasTracking } from '../services/aiTracking/queue';
 import { collectSetupInputs, describeSetupSource } from '../services/aiTracking/setupInputs';
 import { getSnapshotView, requestSnapshot } from '../services/aiTracking/snapshot';
 import { getAnswer, getOverview, getProfileView } from '../services/aiTracking/views';
 import { trackEvent, trackEventOnce } from '../services/analyticsService';
-import { getDomain } from '../services/domainService';
-import { DomainNotFoundError } from '../services/searchConsole/liveData';
-import { apiError, apiRateLimited, API_ERROR_CODES, zodIssueDetails } from '../utils/apiResponse';
+import { apiError, API_ERROR_CODES } from '../utils/apiResponse';
+import {
+  COULD_NOT_LOAD,
+  domainOf,
+  guarded,
+  invalidBody,
+  isPaid,
+  limiterFor,
+  noSuchDomain,
+  ok,
+  onDomain,
+  onPaidDomain,
+  read,
+  requirePlan,
+  sendEvent,
+  signedIn,
+} from './aiVisibilityGuards';
 
 const router = Router();
 
@@ -55,136 +65,12 @@ const BASE = '/api/domains/:id/ai-visibility';
 const COUNTRIES_PATH = '/api/ai-visibility/countries';
 const uuid = z.string().uuid();
 
-// --- Guards -----------------------------------------------------------------------
-
-function trackingGuard(_req: Request, res: Response, next: NextFunction): void {
-  const state = aiTrackingState();
-  if (state === 'enabled') return next();
-  if (state === 'disabled') {
-    // The client hides the section on this code.
-    return apiError(
-      res,
-      404,
-      API_ERROR_CODES.AI_TRACKING_DISABLED,
-      'AI visibility tracking is turned off.',
-    );
-  }
-  return apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'There is no API endpoint at this path.');
-}
-
-/** Keyed on the user, so it runs after authenticateToken. */
-const limiterFor = (windowMs: number, limit: number, message: string) =>
-  rateLimit({
-    windowMs,
-    limit,
-    keyGenerator: (req) => (req as unknown as AuthenticatedRequest).user!.id,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    validate: { trustProxy: false },
-    handler: (req, res) => apiRateLimited(req, res, message, windowMs / 1000),
-  });
-
-const dataLimiter = limiterFor(
-  15 * 60 * 1000,
-  120,
-  'Too many AI visibility requests. Try again later.',
-);
+// The guards are in aiVisibilityGuards.ts. This limiter is only for the setup.
 const setupLimiter = limiterFor(
   60 * 60 * 1000,
   5,
   'You can ask for new prompt suggestions 5 times an hour. Try again later.',
 );
-
-function noSuchDomain(res: Response): void {
-  apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
-}
-
-type Handler = (req: AuthenticatedRequest, res: Response) => Promise<void>;
-
-/**
- * Runs an async handler. An error becomes one log line and one JSON error, so
- * nothing is ever an unhandled rejection. `failure` is the answer for an error
- * that the handler does not know.
- */
-function guarded(
-  what: string,
-  failure: { status: 500 | 503; message: string },
-  run: (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void>,
-) {
-  return async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      await run(req, res, next);
-    } catch (err) {
-      if (!(err instanceof DomainNotFoundError)) {
-        console.error(`[ai-tracking] ${what} failed: ${errorLabel(err)}`);
-      }
-      // The request timeout can have answered already.
-      if (res.headersSent) return;
-      if (err instanceof DomainNotFoundError) return noSuchDomain(res);
-      const code =
-        failure.status === 503
-          ? API_ERROR_CODES.SERVICE_UNAVAILABLE
-          : API_ERROR_CODES.INTERNAL_ERROR;
-      apiError(res, failure.status, code, failure.message);
-    }
-  };
-}
-
-const COULD_NOT_LOAD = { status: 503, message: 'Could not load. Try again later.' } as const;
-
-/** Puts the live domain of the user in res.locals. Another user's domain is also a 404: a 403 would confirm the id. */
-const loadDomain = guarded('the domain check', COULD_NOT_LOAD, async (req, res, next) => {
-  const id = uuid.safeParse(req.params.id);
-  const domain = id.success ? await getDomain(id.data) : null;
-  if (!domain || domain.userId !== req.user!.id) return noSuchDomain(res);
-  res.locals.domain = domain;
-  next();
-});
-
-const domainOf = (res: Response) => res.locals.domain as Domain;
-
-const isPaid = ({ user }: AuthenticatedRequest) =>
-  hasTracking({ plan: user!.plan ?? null, role: user!.role });
-
-function requirePlan(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  if (isPaid(req)) return next();
-  apiError(
-    res,
-    403,
-    API_ERROR_CODES.PLAN_REQUIRED,
-    'AI visibility tracking is part of the paid plans. See https://genready.ai/pricing.',
-  );
-}
-
-const signedIn = [trackingGuard, authenticateToken as never, dataLimiter] as const;
-const onDomain = [...signedIn, loadDomain as never] as const;
-const onPaidDomain = [...onDomain, requirePlan as never] as const;
-
-const ok = (res: Response, data: unknown) => void res.json({ success: true, data });
-
-const read = (what: string, run: Handler) => guarded(what, COULD_NOT_LOAD, run) as never;
-
-function invalidBody(res: Response, error: z.ZodError): void {
-  apiError(
-    res,
-    400,
-    API_ERROR_CODES.VALIDATION_ERROR,
-    'The request is not valid.',
-    zodIssueDetails(error),
-  );
-}
-
-/** Never delays or fails the answer. */
-function sendEvent(
-  send: typeof trackEventOnce,
-  req: AuthenticatedRequest,
-  res: Response,
-  eventType: string,
-): void {
-  send({ userId: req.user!.id, eventType, eventData: { domainId: domainOf(res).id } }).catch(
-    (err) => console.warn(`[ai-tracking] the event ${eventType} failed: ${errorLabel(err)}`),
-  );
-}
 
 // --- Read ---------------------------------------------------------------------------
 

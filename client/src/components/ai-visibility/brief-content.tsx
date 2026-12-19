@@ -1,0 +1,176 @@
+/**
+ * The text of a brief, by kind. Every string comes from the AI model or from a
+ * cited page, so it is always a React text node: no HTML, no links made from text.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Check, Copy } from 'lucide-react';
+import type { BriefContent, BriefView } from '@shared/aiGapTypes';
+import { COPY } from '@/lib/ai-visibility';
+import { bodyText, errorText, quietText, SafeLink, secondaryButton, strongText } from './ui';
+
+function Block({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className={`mb-1.5 text-sm font-semibold ${strongText}`}>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Items({ items }: { items: string[] }) {
+  return (
+    <ul className={`list-disc space-y-1 pl-5 text-sm leading-relaxed ${bodyText}`}>
+      {items.map((item, i) => (
+        <li key={`${i}-${item}`} className="break-words">
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const Paragraph = ({ children }: { children: string }) => (
+  <p className={`break-words text-sm leading-relaxed ${bodyText}`}>{children}</p>
+);
+
+type Copy = 'idle' | 'copied' | 'failed';
+const COPIED_MS = 2000;
+
+/** The pitch in a read-only block. A failed copy keeps the text selectable. */
+function Pitch({ subject, body }: { subject: string; body: string }) {
+  const [state, setState] = useState<Copy>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  // The clipboard call stays in the click handler: a browser allows it only there.
+  const copy = async () => {
+    clearTimeout(timer.current);
+    try {
+      await navigator.clipboard.writeText(`${COPY.pitchSubject}: ${subject}\n\n${body}`);
+      setState('copied');
+      timer.current = setTimeout(() => setState('idle'), COPIED_MS);
+    } catch {
+      setState('failed');
+    }
+  };
+
+  return (
+    <Block title={COPY.pitchHeading}>
+      <div
+        className={`select-text rounded-lg border bg-slate-50 p-4 text-sm dark:bg-slate-900/40 border-slate-200 dark:border-slate-700 ${bodyText}`}
+      >
+        <p className={`break-words font-medium ${strongText}`}>
+          {COPY.pitchSubject}: {subject}
+        </p>
+        <p className="mt-3 whitespace-pre-wrap break-words leading-relaxed">{body}</p>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => void copy()} className={secondaryButton}>
+          {state === 'copied' ? (
+            <Check className="h-4 w-4" aria-hidden />
+          ) : (
+            <Copy className="h-4 w-4" aria-hidden />
+          )}
+          {COPY.copyPitch}
+        </button>
+        <span role="status" className={`text-sm font-medium ${strongText}`}>
+          {state === 'copied' ? COPY.copied : ''}
+        </span>
+      </div>
+      {state === 'failed' && (
+        <p role="alert" className={`mt-2 ${errorText}`}>
+          {COPY.copyFailed}
+        </p>
+      )}
+    </Block>
+  );
+}
+
+function ByKind({ content }: { content: BriefContent }) {
+  switch (content.kind) {
+    case 'article':
+      return (
+        <>
+          <Block title={COPY.whyItMatters}>
+            <Paragraph>{content.whyItMatters}</Paragraph>
+          </Block>
+          <Block title={COPY.listsNow}>
+            <Items items={content.listsNow} />
+          </Block>
+          <Block title={COPY.offer}>
+            <Items items={content.offer} />
+          </Block>
+          <Pitch subject={content.pitch.subject} body={content.pitch.body} />
+        </>
+      );
+    case 'platform':
+      return (
+        <>
+          <Block title={COPY.whyItMatters}>
+            <Paragraph>{content.whyItMatters}</Paragraph>
+          </Block>
+          <Block title={COPY.ideasHeading}>
+            <ol className="space-y-4">
+              {content.ideas.map((idea, i) => (
+                <li key={`${i}-${idea.title}`}>
+                  <p className={`break-words text-sm font-medium ${strongText}`}>{idea.title}</p>
+                  <div className="mt-1">
+                    <Items items={idea.points} />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Block>
+        </>
+      );
+    case 'own_site':
+      return (
+        <>
+          <Block title={COPY.whyItMatters}>
+            <Paragraph>{content.whyItMatters}</Paragraph>
+          </Block>
+          <Block title={COPY.questionsHeading}>
+            <Items items={content.questions} />
+          </Block>
+          <Block title={COPY.coveredByOthers}>
+            <Items items={content.coveredByOthers} />
+          </Block>
+          <Block title={COPY.outlineHeading}>
+            <Items items={content.outline} />
+          </Block>
+        </>
+      );
+  }
+}
+
+export function BriefContentView({ view }: { view: BriefView }) {
+  return (
+    <div className="space-y-5">
+      <Paragraph>{view.content.summary}</Paragraph>
+      <ByKind content={view.content} />
+      {view.exampleUrls.length > 0 && (
+        <Block title={COPY.examplesHeading}>
+          <ul className="space-y-1 pl-5 text-sm">
+            {view.exampleUrls.map((url) => (
+              <li key={url} className="list-disc">
+                <SafeLink url={url} />
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
+      {view.prompts.length > 0 && (
+        <Block title={COPY.promptsHeading}>
+          <ul className={`space-y-1 text-sm ${bodyText}`}>
+            {view.prompts.map((prompt) => (
+              <li key={prompt.text} className="break-words">
+                {prompt.text}
+                {!prompt.tracked && <span className={`ml-2 ${quietText}`}>{COPY.notTracked}</span>}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
+    </div>
+  );
+}

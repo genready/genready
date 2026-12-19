@@ -20,6 +20,7 @@ const SYNC_WAIT_MARGIN_MS = 15_000;
  * Console, 2 LLM calls of 60 s and 10 s for the country list, plus headroom.
  */
 export const AI_SETUP_MAX_MS = 200_000;
+// The brief write fits in the same time: 1 page fetch of 10 s and 2 LLM calls of 60 s.
 
 export const REQUEST_TIMEOUT_OVERRIDES: readonly TimeoutOverride[] = [
   {
@@ -30,6 +31,11 @@ export const REQUEST_TIMEOUT_OVERRIDES: readonly TimeoutOverride[] = [
   {
     method: 'POST',
     path: '/api/domains/:id/ai-visibility/setup',
+    timeoutMs: AI_SETUP_MAX_MS,
+  },
+  {
+    method: 'POST',
+    path: '/api/domains/:id/ai-visibility/briefs',
     timeoutMs: AI_SETUP_MAX_MS,
   },
 ];

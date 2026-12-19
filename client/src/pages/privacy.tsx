@@ -355,9 +355,19 @@ export default function Privacy() {
               prompts.
             </p>
             <p>
+              <strong>Briefs.</strong> To write a brief, GenReady sends these to the same AI model
+              as the prompt setup: your prompts and brand names, the address and display name of
+              your site, the addresses (without the part after a &quot;?&quot; or &quot;#&quot;) and
+              the start of the text of your scanned pages, parts of the AI answers that cite the
+              place, and the public text of the cited page. It does not send your name, your email
+              address or your Search Console data.
+            </p>
+            <p>
               <strong>What we store.</strong> Your prompts, brand names, country and language. For
               each answer: the text, the web addresses it cites and their titles, the brands that
-              ChatGPT names, and whether your brand or site is in it.
+              ChatGPT names, and whether your brand or site is in it. For each brief, we store its
+              text, the link you give when you mark it done, and the result of each weekly page
+              check.
             </p>
             <p>
               <strong>The free snapshot.</strong> On a free account, we ask 5 prompts one time. This
@@ -378,12 +388,15 @@ export default function Privacy() {
               results (named or not, cited or not), the cited web addresses with their titles, and
               the brand names that ChatGPT gave. If you delete a prompt, we stop asking it, but we
               keep it with its past results. If you remove the site, we stop asking all its prompts.
-              To have this data deleted sooner, email us (see section 8).
+              We delete a brief and its weekly checks with the site. To have this data deleted
+              sooner, email us (see section 8).
             </p>
             <p>
-              When you delete your account, we delete all of this except one shared list of the web
-              addresses and titles that AI answers cited. The list does not show which account or
-              which prompt an address came from. It can include pages of your site.
+              When you delete your account, we delete all of this except two shared lists of public
+              data. One lists the web addresses and titles that AI answers cited. The other lists
+              the pages and platform sites that GenReady checked for the gap list, with the kind it
+              gave each one: article, platform or not a gap. Neither list shows which account, site
+              or prompt an entry came from. Both can include pages of your site.
             </p>
 
             <h2>3. How we use your data</h2>
@@ -580,8 +593,9 @@ export default function Privacy() {
               We retain your personal data{' '}
               <strong>indefinitely for as long as your account is active</strong>. When you delete
               your account, we delete all associated personal data, including scan reports and
-              analysis history. A shared list of the web addresses and titles that AI answers cited
-              stays. It has no link to your account (section 2.10).
+              analysis history. Two shared lists of public web data stay: the web addresses and
+              titles that AI answers cited, and the pages that GenReady checked for the gap list,
+              with their kind. They have no link to your account (section 2.10).
             </p>
             <p>
               If nobody sets the password of an account that the WordPress plugin created within 30
