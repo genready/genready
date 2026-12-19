@@ -15,7 +15,6 @@
  * third shape on one router to fix an inconsistency that did not exist, so
  * these use `apiResponse` like their neighbours.
  */
-import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
@@ -38,6 +37,7 @@ import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
 import { MAX_SITE_ANALYSIS_PAGES, planDisplayName, getSiteAnalysisPageCap } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
+import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import {
   bindingAllowsDomainId,
   bindingAllowsHost,

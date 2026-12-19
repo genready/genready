@@ -15,6 +15,7 @@ import type { trackEventOnce } from '../services/analyticsService';
 import { getDomain } from '../services/domainService';
 import { DomainNotFoundError } from '../services/searchConsole/liveData';
 import { apiError, apiRateLimited, API_ERROR_CODES, zodIssueDetails } from '../utils/apiResponse';
+import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 
 const uuid = z.string().uuid();
 
@@ -111,9 +112,24 @@ export function requirePlan(req: AuthenticatedRequest, res: Response, next: Next
   );
 }
 
+/**
+ * A paused site (plan limit) starts no paid work. Put after loadDomain on every
+ * route that starts LLM or vendor work. The reads stay open.
+ */
+export function refuseWhenPaused(
+  _req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (!domainOf(res).pausedAt) return next();
+  apiError(res, 409, SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE);
+}
+
 export const signedIn = [trackingGuard, authenticateToken as never, dataLimiter] as const;
 export const onDomain = [...signedIn, loadDomain as never] as const;
 export const onPaidDomain = [...onDomain, requirePlan as never] as const;
+/** A paid domain that is not paused: for the routes that start LLM or vendor work. */
+export const onActivePaidDomain = [...onPaidDomain, refuseWhenPaused as never] as const;
 
 export const ok = (res: Response, data: unknown) => void res.json({ success: true, data });
 

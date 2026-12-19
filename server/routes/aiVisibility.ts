@@ -52,6 +52,7 @@ import {
   noSuchDomain,
   ok,
   onDomain,
+  onActivePaidDomain,
   onPaidDomain,
   read,
   requirePlan,
@@ -172,7 +173,7 @@ async function makeDraft(
 /** It can take 2 minutes: AI_SETUP_MAX_MS in server/config/requestTimeouts.ts allows it. */
 router.post(
   `${BASE}/setup`,
-  ...onPaidDomain,
+  ...onActivePaidDomain,
   setupLimiter,
   guarded(
     'the setup',
