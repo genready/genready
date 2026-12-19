@@ -129,6 +129,42 @@ describe('text extraction', () => {
   });
 });
 
+describe('text extraction cost and nesting', () => {
+  it('nested blocks still get spaces', async () => {
+    h.fetch.mockResolvedValue(html('<body><div><p>A</p><p>B</p></div><div>C</div></body>'));
+    expect((await fetchPage('https://a.example/n')).text).toBe('A B C');
+  });
+
+  it('skips script, style, nav, noscript and template subtrees', async () => {
+    h.fetch.mockResolvedValue(
+      html(
+        `<body><p>Keep</p><nav><ul><li>Menu</li></ul></nav><script>var a=1</script>
+         <style>p{}</style><noscript>No JS</noscript><template><p>Tpl</p></template><p>Also</p></body>`,
+      ),
+    );
+    expect((await fetchPage('https://a.example/s')).text).toBe('Keep Also');
+  });
+
+  it('a 300 KB body of flat br elements gives its text in a short time', async () => {
+    // The old code did a DOM insert per element, which is quadratic in the siblings (about 4 s here).
+    const body = `<body>${'<br>'.repeat(75_000)}GenReady${'<br>'.repeat(1000)}</body>`;
+    expect(body.length).toBeGreaterThan(300_000 - 1000);
+    h.fetch.mockResolvedValue(html(body));
+    const started = performance.now();
+    const page = await fetchPageForCheck('https://a.example/br');
+    const elapsed = performance.now() - started;
+    expect(page.text).toBe('GenReady');
+    expect(elapsed).toBeLessThan(500);
+  });
+
+  it('a deeply nested body does not overflow the stack', async () => {
+    h.fetch.mockResolvedValue(
+      html(`<body>${'<div>'.repeat(900)}deep${'</div>'.repeat(900)}</body>`),
+    );
+    expect((await fetchPage('https://a.example/deep')).text).toBe('deep');
+  });
+});
+
 describe('fetchPageForCheck', () => {
   it('keeps the whole bounded text, with no cut at 8,000 chars', async () => {
     h.fetch.mockResolvedValue(

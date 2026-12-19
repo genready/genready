@@ -442,7 +442,8 @@ test.describe('AI visibility section', () => {
     const section = await openSection(page);
     await expect(section.getByRole('heading', { name: 'Where AI looks' })).toBeVisible();
     await expect(section).toContainText('4 of 4 briefs left in December');
-    const row = section.getByRole('listitem').filter({ hasText: GAP_TITLE });
+    // The ranked list is an <ol>. "Your briefs" is a <ul> and shows the same title.
+    const row = section.locator('ol > li').filter({ hasText: GAP_TITLE });
     await expect(row).toContainText('Article');
     await expect(row).toContainText(PROBLEM_PROMPT);
     await row.getByRole('button', { name: 'Make a brief' }).click();

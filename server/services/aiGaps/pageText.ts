@@ -1,4 +1,5 @@
 /** One cited page, fetched once and reduced to its text, for the brief writer (phase 3b). */
+import type { ChildNode, Element, ParentNode, Text as DomText } from 'domhandler';
 import { loadHtml } from '../../utils/htmlDepth';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { GENREADY_BOT_USER_AGENT } from '../../utils/crawlerIdentity';
@@ -17,8 +18,49 @@ export interface FetchedPage {
 }
 
 /** Elements that end a line of text: a space goes after each, so "<li>A</li><li>B</li>" reads "A B". */
-const BLOCK_SELECTOR =
-  'address, article, aside, blockquote, br, dd, div, dl, dt, figcaption, figure, footer, form, h1, h2, h3, h4, h5, h6, header, hr, li, main, ol, p, pre, section, table, td, th, tr, ul';
+const BLOCK_TAGS: ReadonlySet<string> = new Set([
+  'address',
+  'article',
+  'aside',
+  'blockquote',
+  'br',
+  'dd',
+  'div',
+  'dl',
+  'dt',
+  'figcaption',
+  'figure',
+  'footer',
+  'form',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hr',
+  'li',
+  'main',
+  'ol',
+  'p',
+  'pre',
+  'section',
+  'table',
+  'td',
+  'th',
+  'tr',
+  'ul',
+]);
+
+/** Elements whose content is not page text. */
+const SKIPPED_TAGS: ReadonlySet<string> = new Set([
+  'script',
+  'style',
+  'nav',
+  'noscript',
+  'template',
+]);
 
 const collapse = (value: string): string => value.replace(/\s+/g, ' ').trim();
 
@@ -33,12 +75,41 @@ function metaTextOf($: ReturnType<typeof loadHtml>): string {
   return collapse(parts.filter((part): part is string => typeof part === 'string').join(' '));
 }
 
+type Node = ChildNode;
+/** Pushed after the children of a block element: one space. */
+const SPACE = Symbol('space');
+
+/**
+ * The text of one element, in one pass over its subtree with a stack (no recursion, and
+ * no change to the document: an insert per element is quadratic in the siblings).
+ * A block element adds a space after its content. A skipped element adds nothing.
+ */
+function textOfElement(root: ParentNode): string {
+  const parts: string[] = [];
+  const stack: (Node | typeof SPACE)[] = [];
+  for (let i = root.children.length - 1; i >= 0; i--) stack.push(root.children[i]);
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node === SPACE) {
+      parts.push(' ');
+    } else if (node.type === 'text') {
+      parts.push((node as DomText).data);
+    } else if (node.type === 'tag' || node.type === 'script' || node.type === 'style') {
+      const element = node as Element;
+      if (SKIPPED_TAGS.has(element.name)) continue;
+      if (BLOCK_TAGS.has(element.name)) stack.push(SPACE);
+      for (let i = element.children.length - 1; i >= 0; i--) stack.push(element.children[i]);
+    }
+  }
+  return collapse(parts.join(''));
+}
+
 /** The visible text of an HTML body. The root is the first of main, article, body with text. */
 function bodyTextOf($: ReturnType<typeof loadHtml>): string {
-  $('script, style, nav').remove();
-  $(BLOCK_SELECTOR).after(' ');
   for (const selector of ['main', 'article', 'body']) {
-    const text = collapse($(selector).first().text());
+    const root = $(selector).first().get(0);
+    if (!root) continue;
+    const text = textOfElement(root as ParentNode);
     if (text !== '') return text;
   }
   return '';
