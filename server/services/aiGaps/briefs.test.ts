@@ -53,6 +53,8 @@ interface State {
   brief: Record<string, unknown> | null;
   hostname: string;
   summaries: Record<string, unknown>[];
+  /** first_label of the cited links, by URL. */
+  labels: Record<string, string | null>;
 }
 let s: State;
 
@@ -88,6 +90,13 @@ function fakePool(sql: string, params: unknown[] = []): { rows: unknown[]; rowCo
     };
   }
   if (sql.includes('ai_answer_sources')) return { rows: s.citations };
+  if (sql.includes('FROM ai_source_urls')) {
+    const [urls] = params as [string[]];
+    const rows = urls
+      .filter((url) => url in s.labels)
+      .map((url) => ({ url, first_label: s.labels[url] }));
+    return { rows };
+  }
   if (sql.includes('FROM ai_tracking_profiles')) return { rows: [{ brand_names: ['Acme'] }] };
   if (sql.includes('FROM domains')) return { rows: [{ hostname: s.hostname }] };
   if (sql.includes('FROM ai_briefs')) return { rows: s.brief ? [s.brief] : [] };
@@ -105,6 +114,7 @@ beforeEach(() => {
     brief: null,
     hostname: 'mysite.example',
     summaries: [],
+    labels: {},
   };
   h.query
     .mockReset()
@@ -443,6 +453,30 @@ describe('getGapList', () => {
     expect(String(call[0])).toMatch(/ORDER BY created_at DESC/);
     expect(String(call[0])).toMatch(/LIMIT 20/);
     expect(String(call[0])).not.toMatch(/dismissed/);
+  });
+
+  it('gives each example link its title, or null when the link has none', async () => {
+    const [v1, v2, v3] = [1, 2, 3].map((n) => `https://www.youtube.com/watch?v=${n}`);
+    s.place = gapRow({
+      place_key: 'host:youtube.com',
+      kind: 'platform',
+      title: null,
+      example_urls: [v1, v2, v3],
+    });
+    s.labels = { [v1]: 'How to edit a video', [v2]: '  ' };
+    const [place] = (await getGapList(DOMAIN, NOW)).places;
+    expect(place.examples).toEqual([
+      { url: v1, title: 'How to edit a video' },
+      { url: v2, title: null },
+      { url: v3, title: null },
+    ]);
+    expect(place).not.toHaveProperty('exampleUrls');
+  });
+
+  it('reads no link titles when no place has examples', async () => {
+    const list = await getGapList(DOMAIN, NOW);
+    expect(list.places[0].examples).toEqual([]);
+    for (const [sql] of h.query.mock.calls) expect(String(sql)).not.toMatch(/ai_source_urls/);
   });
 
   it('the month label is the current UTC month, also on the last day', async () => {

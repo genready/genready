@@ -362,10 +362,10 @@ describe('AiVisibilitySection: prompts and answers', () => {
   });
 });
 
-describe('AiVisibilitySection: where AI looks', () => {
+describe('AiVisibilitySection: where to add your site', () => {
   it('shows the gap list of an active site', async () => {
     await show({ ...paid(), [`${BASE}/gaps`]: ok(gapList()) });
-    expect(pageText()).toContain('Where AI looks');
+    expect(pageText()).toContain('Where to add your site');
     expect(pageText()).toContain('The best AI tools');
   });
 
@@ -374,14 +374,14 @@ describe('AiVisibilitySection: where AI looks', () => {
       ...paid(overview({ state: 'paused' })),
       [`${BASE}/gaps`]: ok(gapList({ briefs: [briefSummary()] })),
     });
-    expect(pageText()).toContain('Where AI looks');
-    expect(pageText()).toContain('Your briefs');
+    expect(pageText()).toContain('Where to add your site');
+    expect(pageText()).toContain('Your plans');
   });
 
   it('asks for no gap list before the tracking is active', async () => {
     const mock = await show({ [BASE]: ok(notSetUp()) });
     expect(requestedPaths(mock)).not.toContain(`${BASE}/gaps`);
-    expect(pageText()).not.toContain('Where AI looks');
+    expect(pageText()).not.toContain('Where to add your site');
     cleanup();
     const draftMock = await show(paid(overview({ state: 'draft', latestWeek: null, series: [] })));
     expect(requestedPaths(draftMock)).not.toContain(`${BASE}/gaps`);
@@ -389,7 +389,7 @@ describe('AiVisibilitySection: where AI looks', () => {
 
   it('hides the list on a 404 and keeps the rest of the section', async () => {
     await show(paid());
-    expect(pageText()).not.toContain('Where AI looks');
+    expect(pageText()).not.toContain('Where to add your site');
     expect(pageText()).toContain('Week by week');
   });
 });

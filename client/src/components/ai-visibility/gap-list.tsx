@@ -1,151 +1,98 @@
 /**
- * "Where AI looks": the ranked places that AI cites for the prompts of the site,
- * where the brand is missing. The user picks a place and the server writes a
- * brief. The brief opens in a dialog. Model text is always rendered as text.
+ * "Where to add your site": the places that AI cites for the prompts of the site, where
+ * the brand is missing. One tab for each action. The user picks a place and the server
+ * writes a plan (a "brief" in the code). The plan opens in a dialog. Model text is always
+ * rendered as text.
  */
-import { useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import type { GapKind } from '@shared/aiGaps';
 import type { GapPlace } from '@shared/aiGapTypes';
 import { apiMessage, useCreateBrief, useGapList } from '@/hooks/use-ai-gaps';
 import { isUnavailable } from '@/hooks/use-ai-visibility';
-import { COPY, urlLabel } from '@/lib/ai-visibility';
+import { COPY } from '@/lib/ai-visibility';
 import { BriefDialog, type BriefPlace } from './brief-dialog';
+import { GapCard, KIND_COLOR } from './gap-card';
 import { YourBriefs } from './your-briefs';
-import {
-  bodyText,
-  divider,
-  errorText,
-  LoadError,
-  Part,
-  primaryButton,
-  quietText,
-  SafeLink,
-  secondaryButton,
-  strongText,
-} from './ui';
+import { bodyText, errorText, LoadError, Part, quietText, strongText } from './ui';
 
 const LIMIT_ID = 'aiv-gaps-limit';
 const WRITING_ID = 'aiv-gaps-writing';
-const PROMPTS_SHOWN = 3;
-const HOST_PREFIX = 'host:';
+const PANEL_ID = 'aiv-gaps-panel';
+/** The order of the tabs. */
+const TAB_ORDER: readonly GapKind[] = ['platform', 'article', 'own_site'];
 
-/** The key says what the place is: `host:<host>` is a platform, any other key is a URL. */
-function placeOf(place: GapPlace): { host: string; url: string | null } {
-  const { placeKey } = place;
-  return placeKey.startsWith(HOST_PREFIX)
-    ? { host: placeKey.slice(HOST_PREFIX.length), url: null }
-    : { host: place.host, url: placeKey };
+const tabId = (kind: GapKind) => `aiv-gaps-tab-${kind}`;
+
+interface TabsProps {
+  places: GapPlace[];
+  selected: GapKind;
+  onSelect: (kind: GapKind) => void;
 }
 
-interface RowProps {
-  place: GapPlace;
-  /** Why the button is disabled, as the id of the text that says it. */
-  blockedBy: string | null;
-  writing: boolean;
-  onMake: () => void;
-  onOpen: () => void;
-}
-
-function PlaceName({ place }: { place: GapPlace }) {
-  const { host, url } = placeOf(place);
+/**
+ * The tab list of the WAI-ARIA tabs pattern: arrows, Home and End move and select.
+ * On a phone the 3 tabs share one row: a long label breaks into 2 lines, the count goes under it.
+ */
+function Tabs({ places, selected, onSelect }: TabsProps) {
+  const refs = useRef<Partial<Record<GapKind, HTMLButtonElement | null>>>({});
+  const move = (event: KeyboardEvent) => {
+    const at = TAB_ORDER.indexOf(selected);
+    const last = TAB_ORDER.length - 1;
+    const to: Record<string, number> = {
+      ArrowRight: at === last ? 0 : at + 1,
+      ArrowLeft: at === 0 ? last : at - 1,
+      Home: 0,
+      End: last,
+    };
+    if (!(event.key in to)) return;
+    event.preventDefault();
+    const kind = TAB_ORDER[to[event.key]];
+    onSelect(kind);
+    refs.current[kind]?.focus();
+  };
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={`min-w-0 break-words font-semibold ${strongText}`}>
-          {url ? <SafeLink url={url}>{place.title ?? urlLabel(url)}</SafeLink> : host}
-        </span>
-        <span
-          className={`rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium dark:bg-slate-700 ${bodyText}`}
-        >
-          {COPY.kindLabel[place.kind]}
-        </span>
-      </div>
-      {url && <p className={`break-all text-sm ${quietText}`}>{host}</p>}
-    </>
-  );
-}
-
-function PromptLines({ prompts }: { prompts: string[] }) {
-  const more = prompts.length - PROMPTS_SHOWN;
-  return (
-    <ul className={`mt-2 space-y-0.5 text-sm ${bodyText}`}>
-      {prompts.slice(0, PROMPTS_SHOWN).map((prompt) => (
-        <li key={prompt} className="break-words">
-          {prompt}
-        </li>
-      ))}
-      {more > 0 && <li className={quietText}>{COPY.morePrompts(more)}</li>}
-    </ul>
-  );
-}
-
-function Examples({ urls }: { urls: string[] }) {
-  if (urls.length === 0) return null;
-  return (
-    <details className="mt-2 text-sm">
-      <summary className="cursor-pointer rounded font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400">
-        {COPY.showExamples(urls.length)}
-      </summary>
-      <ul className="mt-2 space-y-1 pl-4">
-        {urls.map((url) => (
-          <li key={url}>
-            <SafeLink url={url} />
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-function Action({ place, blockedBy, writing, onMake, onOpen }: RowProps) {
-  const { brief } = place;
-  if (brief) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-        <span className={`text-sm font-medium ${strongText}`}>
-          {COPY.briefStatus[brief.status]}
-        </span>
-        <button type="button" onClick={onOpen} className={secondaryButton}>
-          {COPY.viewBrief}
-        </button>
-      </div>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={onMake}
-      disabled={blockedBy !== null}
-      aria-describedby={blockedBy ?? undefined}
-      className={primaryButton}
+    <div
+      role="tablist"
+      aria-labelledby="aiv-gaps-heading"
+      onKeyDown={move}
+      className="mt-4 grid grid-cols-3 border-b border-slate-200 dark:border-slate-700 sm:flex sm:gap-1"
     >
-      {writing && (
-        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
-      )}
-      {writing ? COPY.writingBrief : COPY.makeBrief}
-    </button>
-  );
-}
-
-function Row(props: RowProps) {
-  const { place } = props;
-  return (
-    <li
-      className={`grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 gap-y-3 border-t py-4 first:border-t-0 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] ${divider}`}
-    >
-      <span className="text-right text-2xl font-semibold leading-tight tabular-nums text-blue-700 dark:text-blue-300">
-        {place.rank}
-      </span>
-      <div className="min-w-0">
-        <PlaceName place={place} />
-        <PromptLines prompts={place.prompts} />
-        <p className={`mt-2 text-sm tabular-nums ${quietText}`}>{COPY.citedIn(place.answers)}</p>
-        {place.kind === 'platform' && <Examples urls={place.exampleUrls} />}
-      </div>
-      <div className="col-start-2 sm:col-start-3 sm:row-start-1">
-        <Action {...props} />
-      </div>
-    </li>
+      {TAB_ORDER.map((kind) => {
+        const on = kind === selected;
+        const count = places.filter((place) => place.kind === kind).length;
+        return (
+          <button
+            key={kind}
+            ref={(el) => {
+              refs.current[kind] = el;
+            }}
+            type="button"
+            role="tab"
+            id={tabId(kind)}
+            aria-selected={on}
+            aria-controls={PANEL_ID}
+            tabIndex={on ? 0 : -1}
+            onClick={() => onSelect(kind)}
+            className={`-mb-px flex min-h-11 flex-col items-center justify-between gap-1 rounded-t-md border-b-[3px] px-1 py-2 text-center text-[13px] leading-tight focus-visible:outline-none sm:flex-row sm:gap-2 sm:px-3 sm:py-0 sm:text-sm focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              on
+                ? `font-semibold ${strongText} ${KIND_COLOR[kind].line}`
+                : `border-transparent font-medium ${bodyText} hover:text-slate-900 dark:hover:text-slate-50`
+            }`}
+          >
+            <span>{COPY.kindLabel[kind]}</span>
+            <span
+              className={`rounded-full px-2 text-xs font-semibold tabular-nums ${
+                on
+                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                  : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+              }`}
+            >
+              {count}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -158,6 +105,7 @@ export function GapList({ domainId }: { domainId: string }) {
   const { data, error, refetch } = useGapList(domainId);
   const create = useCreateBrief(domainId);
   const [open, setOpen] = useState<OpenBrief | null>(null);
+  const [chosen, setChosen] = useState<GapKind | null>(null);
   // isPending reaches the buttons one render later, so a double click needs its own lock.
   const busy = useRef(false);
 
@@ -174,6 +122,10 @@ export function GapList({ domainId }: { domainId: string }) {
     });
   };
 
+  const places = data?.places ?? [];
+  const selected =
+    chosen ?? TAB_ORDER.find((kind) => places.some((p) => p.kind === kind)) ?? TAB_ORDER[0];
+  const shown = places.filter((place) => place.kind === selected);
   const writingKey = create.isPending ? create.variables : null;
   const noneLeft = data !== undefined && data.briefsLeft <= 0;
   const blockedBy = create.isPending ? WRITING_ID : noneLeft ? LIMIT_ID : null;
@@ -181,15 +133,21 @@ export function GapList({ domainId }: { domainId: string }) {
   return (
     <Part>
       <section aria-labelledby="aiv-gaps-heading">
-        <h3 id="aiv-gaps-heading" className={`font-semibold ${strongText}`}>
-          {COPY.gapsTitle}
-        </h3>
-        <p className={`mt-1 max-w-prose text-sm ${bodyText}`}>{COPY.gapsIntro}</p>
-        {data ? (
-          <>
-            <p className={`mt-3 text-sm font-medium tabular-nums ${strongText}`}>
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0 flex-[1_1_20rem]">
+            <h3 id="aiv-gaps-heading" className={`font-semibold ${strongText}`}>
+              {COPY.gapsTitle}
+            </h3>
+            <p className={`mt-1 max-w-prose text-sm ${bodyText}`}>{COPY.gapsIntro}</p>
+          </div>
+          {data && (
+            <p className={`text-sm font-medium tabular-nums ${strongText}`}>
               {COPY.briefsLeft(data.briefsLeft, data.monthLabel)}
             </p>
+          )}
+        </div>
+        {data ? (
+          <>
             {noneLeft && (
               <p id={LIMIT_ID} className={`mt-1 text-sm ${bodyText}`}>
                 {COPY.noBriefsLeft}
@@ -207,21 +165,37 @@ export function GapList({ domainId }: { domainId: string }) {
                 {apiMessage(create.error, COPY.briefFailed)}
               </p>
             )}
-            {data.places.length === 0 ? (
+            {places.length === 0 ? (
               <p className={`mt-4 text-sm ${bodyText}`}>{COPY.gapsEmpty}</p>
             ) : (
-              <ol role="list" className="mt-3 list-none p-0">
-                {data.places.map((place) => (
-                  <Row
-                    key={place.placeKey}
-                    place={place}
-                    blockedBy={blockedBy}
-                    writing={writingKey === place.placeKey}
-                    onMake={() => make(place)}
-                    onOpen={() => place.brief && setOpen({ place, briefId: place.brief.id })}
-                  />
-                ))}
-              </ol>
+              <>
+                <Tabs places={places} selected={selected} onSelect={setChosen} />
+                <div
+                  role="tabpanel"
+                  id={PANEL_ID}
+                  aria-labelledby={tabId(selected)}
+                  className="mt-3"
+                >
+                  <p className={`text-sm ${bodyText}`}>
+                    {shown.length === 0 ? COPY.kindEmpty : COPY.kindIntro[selected]}
+                  </p>
+                  {shown.length > 0 && (
+                    <ol role="list" className="mt-3 list-none space-y-3 p-0">
+                      {shown.map((place, index) => (
+                        <GapCard
+                          key={place.placeKey}
+                          place={place}
+                          num={index + 1}
+                          blockedBy={blockedBy}
+                          writing={writingKey === place.placeKey}
+                          onMake={() => make(place)}
+                          onOpen={() => place.brief && setOpen({ place, briefId: place.brief.id })}
+                        />
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              </>
             )}
             <YourBriefs
               briefs={data.briefs}

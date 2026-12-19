@@ -3,7 +3,7 @@
  * (client/src/components/ai-visibility/). No React here, so each rule is
  * tested on its own.
  */
-import { BRIEFS_PER_MONTH, PROVE_WEEKS } from '@shared/aiGaps';
+import { BRIEFS_PER_MONTH, GAP_WINDOW_DAYS } from '@shared/aiGaps';
 import {
   ANSWER_TEXT_RETENTION_DAYS,
   MAX_BRANDED_PROMPTS,
@@ -101,24 +101,34 @@ export const COPY = {
   upgradeText: `Paid plans ask up to ${MAX_TRACK_PROMPTS} prompts 3 times a week and show how often AI names and cites your site.`,
   seePlans: 'See plans',
 
-  // Where AI looks (the gap list)
-  gapsTitle: 'Where AI looks',
-  gapsIntro:
-    'Places that AI cites for your prompts, where your brand is missing. Pick the ones you can act on.',
-  gapsEmpty: 'No gaps yet. The list fills after the first week of answers.',
-  kindLabel: { article: 'Article', platform: 'Platform', own_site: 'Your site' },
-  citedIn: (n: number) => `Cited in ${plural(n, 'answer', 'answers')} in ${PROVE_WEEKS} weeks`,
-  briefsLeft: (n: number, month: string) => `${n} of ${BRIEFS_PER_MONTH} briefs left in ${month}`,
-  noBriefsLeft: `You made ${BRIEFS_PER_MONTH} briefs for this site this month. The count starts again next month.`,
-  morePrompts: (n: number) => `+${n} more`,
-  showExamples: (n: number) => `Show the ${plural(n, 'cited page', 'cited pages')}`,
-  makeBrief: 'Make a brief',
-  writingBrief: 'Writing the brief...',
-  writingBriefHint: 'GenReady is writing the brief. This can take up to 2 minutes.',
-  briefFailed: 'Could not write the brief. Try again in a few minutes. It does not count.',
-  viewBrief: 'View brief',
-  yourBriefsTitle: 'Your briefs',
-  briefStatus: { open: 'Brief open', done: 'Done', dismissed: 'Dismissed', closed: 'Closed' },
+  // Where to add your site (the gap list). The user sees a brief as a "plan".
+  gapsTitle: 'Where to add your site',
+  gapsIntro: 'AI answers for your prompts cite these places. Your brand is not there yet.',
+  gapsEmpty: 'No places yet. The list fills after the first week of answers.',
+  kindLabel: {
+    platform: 'Post here',
+    article: 'Ask to be listed',
+    own_site: 'Write your own page',
+  },
+  kindIntro: {
+    platform: 'Platforms that AI cites. Post content here that answers your prompts.',
+    article: 'Lists and reviews that AI cites. Ask the author to add your brand.',
+    own_site: 'AI cites these pages of other brands. Write a page like it on your site.',
+  },
+  kindEmpty: 'No places of this kind this week.',
+  examplesOn: (noun: string, platform: string) => `AI cites these ${noun} on ${platform}`,
+  placeLink: { article: 'The list that AI cites', own_site: 'The page of the other brand' },
+  citedIn: (answers: number, prompts: number) =>
+    `AI cited it in ${plural(answers, 'answer', 'answers')}, for ${prompts} of your prompts, in the last ${GAP_WINDOW_DAYS / 7} weeks`,
+  briefsLeft: (n: number, month: string) => `${n} of ${BRIEFS_PER_MONTH} plans left in ${month}`,
+  noBriefsLeft: `You used ${BRIEFS_PER_MONTH} plans for this site this month. The count starts again next month.`,
+  morePrompts: (n: number) => `+${plural(n, 'more prompt', 'more prompts')}`,
+  fewerPrompts: 'Show fewer prompts',
+  writingBrief: 'Writing...',
+  writingBriefHint: 'GenReady is writing your plan. This can take up to 2 minutes.',
+  briefFailed: 'Could not write the plan. Try again in a few minutes. It does not count.',
+  yourBriefsTitle: 'Your plans',
+  briefStatus: { open: 'Plan ready', done: 'Done', dismissed: 'Dismissed', closed: 'Closed' },
 
   // The brief
   markDone: 'I did it',
@@ -131,7 +141,7 @@ export const COPY = {
     own_site: 'Link to the new page',
   },
   actionFailed: 'Could not save. Try again.',
-  briefLoadError: 'Could not load the brief.',
+  briefLoadError: 'Could not load the plan.',
   promptsHeading: 'Prompts that cite it',
   notTracked: 'No longer tracked',
   examplesHeading: 'Cited examples',

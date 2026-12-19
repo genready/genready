@@ -659,6 +659,13 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       const site = await t.site('list');
       const promptId = await t.prompt(site.domainId);
       const key = `https://${t.sourceHost}/list-page`;
+      const titled = 'https://www.reddit.com/r/video/comments/1/titled';
+      const untitled = 'https://www.reddit.com/r/video/comments/2/untitled';
+      await t.pool.query(
+        `INSERT INTO ai_source_urls (url, host, first_label) VALUES ($1, 'reddit.com', 'Best editors'),
+           ($2, 'reddit.com', NULL) ON CONFLICT (url) DO NOTHING`,
+        [titled, untitled],
+      );
       await t.pool.query(
         `INSERT INTO ai_gap_places (place_key, kind_model, checked_at)
          VALUES ($1, 'article', NOW())`,
@@ -666,7 +673,12 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       );
       await t.gapWeek(site.domainId, week, [
         { placeKey: key, kind: 'article', promptIds: [promptId], title: 'T' },
-        { placeKey: 'host:reddit.com', kind: 'platform', promptIds: [promptId] },
+        {
+          placeKey: 'host:reddit.com',
+          kind: 'platform',
+          promptIds: [promptId],
+          exampleUrls: [titled, untitled],
+        },
       ]);
       await seedBriefs(site.domainId, [
         { createdAt: '2026-12-02T00:00:00Z', status: 'dismissed', placeKey: key },
@@ -692,7 +704,7 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
           url: key,
           answers: 3,
           prompts: ['the prompt'],
-          exampleUrls: [],
+          examples: [],
           // A dismissed brief shows no status: the place can get a new brief.
           brief: null,
         },
@@ -705,7 +717,10 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
           url: null,
           answers: 3,
           prompts: ['the prompt'],
-          exampleUrls: [],
+          examples: [
+            { url: titled, title: 'Best editors' },
+            { url: untitled, title: null },
+          ],
           brief: { id: expect.any(String), status: 'done' },
         },
       ]);

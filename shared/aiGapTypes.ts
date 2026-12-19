@@ -53,8 +53,15 @@ export interface GapPlace {
   answers: number;
   /** The prompt texts. */
   prompts: string[];
-  exampleUrls: string[];
+  /** The cited links on a platform, with the link text that the answer gave. Empty for a URL place. */
+  examples: CitedLink[];
   brief: { id: string; status: BriefStatus } | null;
+}
+
+export interface CitedLink {
+  url: string;
+  /** Null when the answer gave no link text. */
+  title: string | null;
 }
 
 /** One brief of the site in the "Your briefs" part: open, done or closed, not dismissed. */

@@ -190,7 +190,7 @@ export function gapPlace(over: Partial<GapPlace> = {}): GapPlace {
     url: 'https://zapier.com/blog/best-ai-tools',
     answers: 7,
     prompts: ['best ai tools', 'ai tools for teams'],
-    exampleUrls: [],
+    examples: [],
     brief: null,
     ...over,
   };

@@ -285,6 +285,21 @@ async function readBriefSummaries(domainId: string): Promise<BriefSummary[]> {
   }));
 }
 
+/** The link text of cited URLs, as the first answer that cited them gave it. Blank text is left out. */
+async function readLinkTitles(urls: readonly string[]): Promise<Map<string, string>> {
+  if (urls.length === 0) return new Map();
+  const { rows } = await pool.query<{ url: string; first_label: string | null }>(
+    'SELECT url, first_label FROM ai_source_urls WHERE url = ANY($1::text[])',
+    [[...new Set(urls)]],
+  );
+  return new Map(
+    rows.flatMap((row) => {
+      const title = row.first_label?.trim();
+      return title ? [[row.url, title] as const] : [];
+    }),
+  );
+}
+
 /** The list of the week that the dashboard shows. Before the first build the list is empty. */
 export async function getGapList(domainId: string, now: Date): Promise<GapList> {
   const [build, left, briefs] = await Promise.all([
@@ -319,6 +334,7 @@ export async function getGapList(domainId: string, now: Date): Promise<GapList> 
   ]);
   const text = new Map(prompts.map((p) => [p.id, p.text]));
   const brief = new Map(live.rows.map((row) => [row.place_key, row]));
+  const titles = await readLinkTitles(rows.flatMap((row) => row.example_urls));
   const places: GapPlace[] = rows.map((row) => {
     const live = brief.get(row.place_key);
     return {
@@ -330,7 +346,7 @@ export async function getGapList(domainId: string, now: Date): Promise<GapList> 
       url: isHostKey(row.place_key) ? null : row.place_key,
       answers: row.answers,
       prompts: row.prompt_ids.flatMap((id) => text.get(id) ?? []),
-      exampleUrls: row.example_urls,
+      examples: row.example_urls.map((url) => ({ url, title: titles.get(url) ?? null })),
       brief: live ? { id: live.id, status: live.status } : null,
     };
   });

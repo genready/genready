@@ -345,7 +345,7 @@ test.describe('AI visibility section', () => {
     await expect(section.getByText('Named in 34% of AI answers (28-40%)')).toBeVisible();
   });
 
-  test('a gap becomes a brief with a pitch, is marked done, and Prove waits', async ({ page }) => {
+  test('a gap becomes a plan with a pitch, is marked done, and Prove waits', async ({ page }) => {
     const today = new Date().toISOString().slice(0, 10);
     const endsOn = new Date(Date.now() + 28 * DAY_MS).toISOString().slice(0, 10);
     let brief: BriefView | null = null;
@@ -367,7 +367,7 @@ test.describe('AI visibility section', () => {
           url: GAP_URL,
           answers: 14,
           prompts: [PROBLEM_PROMPT],
-          exampleUrls: [],
+          examples: [],
           brief: brief ? { id: brief.id, status: brief.status } : null,
         },
       ],
@@ -440,13 +440,17 @@ test.describe('AI visibility section', () => {
     });
 
     const section = await openSection(page);
-    await expect(section.getByRole('heading', { name: 'Where AI looks' })).toBeVisible();
-    await expect(section).toContainText('4 of 4 briefs left in December');
-    // The ranked list is an <ol>. "Your briefs" is a <ul> and shows the same title.
-    const row = section.locator('ol > li').filter({ hasText: GAP_TITLE });
-    await expect(row).toContainText('Article');
+    await expect(section.getByRole('heading', { name: 'Where to add your site' })).toBeVisible();
+    await expect(section).toContainText('4 of 4 plans left in December');
+    // The only place is an article, so its tab opens first.
+    await expect(section.getByRole('tab', { name: /Ask to be listed/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    const row = section.getByRole('tabpanel').locator('ol > li').filter({ hasText: GAP_TITLE });
+    await expect(row.getByRole('link', { name: GAP_TITLE })).toHaveAttribute('href', GAP_URL);
     await expect(row).toContainText(PROBLEM_PROMPT);
-    await row.getByRole('button', { name: 'Make a brief' }).click();
+    await row.getByRole('button', { name: 'Get a pitch email' }).click();
 
     const dialog = page.getByRole('dialog');
     await expect.poll(() => made).toEqual({ placeKey: GAP_URL });
@@ -469,7 +473,7 @@ test.describe('AI visibility section', () => {
 
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect(section).toContainText('3 of 4 briefs left in December');
-    await expect(row.getByRole('button', { name: 'View brief' })).toBeVisible();
+    await expect(section).toContainText('3 of 4 plans left in December');
+    await expect(row.getByRole('button', { name: 'Open the pitch email' })).toBeVisible();
   });
 });

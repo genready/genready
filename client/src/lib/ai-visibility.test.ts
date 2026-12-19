@@ -147,15 +147,42 @@ describe('progressLine', () => {
 });
 
 describe('gap list copy', () => {
-  it('citedIn counts the answers', () => {
-    expect(COPY.citedIn(1)).toBe('Cited in 1 answer in 4 weeks');
-    expect(COPY.citedIn(7)).toBe('Cited in 7 answers in 4 weeks');
-    expect(COPY.citedIn(1200)).toBe('Cited in 1,200 answers in 4 weeks');
+  it('citedIn counts the answers and the prompts', () => {
+    expect(COPY.citedIn(1, 1)).toBe(
+      'AI cited it in 1 answer, for 1 of your prompts, in the last 4 weeks',
+    );
+    expect(COPY.citedIn(7, 3)).toBe(
+      'AI cited it in 7 answers, for 3 of your prompts, in the last 4 weeks',
+    );
+    expect(COPY.citedIn(1200, 18)).toBe(
+      'AI cited it in 1,200 answers, for 18 of your prompts, in the last 4 weeks',
+    );
   });
 
-  it('briefsLeft names the current month', () => {
-    expect(COPY.briefsLeft(2, 'December')).toBe('2 of 4 briefs left in December');
-    expect(COPY.briefsLeft(0, 'January')).toBe('0 of 4 briefs left in January');
+  it('briefsLeft counts plans and names the current month', () => {
+    expect(COPY.briefsLeft(2, 'December')).toBe('2 of 4 plans left in December');
+    expect(COPY.briefsLeft(0, 'January')).toBe('0 of 4 plans left in January');
+  });
+
+  it('the section speaks of plans, never of briefs', () => {
+    expect(COPY.gapsTitle).toBe('Where to add your site');
+    const gapCopy = [
+      COPY.gapsIntro,
+      COPY.gapsEmpty,
+      COPY.noBriefsLeft,
+      COPY.writingBriefHint,
+      COPY.briefFailed,
+      COPY.yourBriefsTitle,
+      COPY.briefLoadError,
+      ...Object.values(COPY.briefStatus),
+    ].join(' ');
+    expect(gapCopy).not.toMatch(/brief/i);
+    expect(COPY.yourBriefsTitle).toBe('Your plans');
+  });
+
+  it('morePrompts counts the hidden prompts', () => {
+    expect(COPY.morePrompts(1)).toBe('+1 more prompt');
+    expect(COPY.morePrompts(15)).toBe('+15 more prompts');
   });
 
   it('the new copy has no em dash', () => {
