@@ -21,6 +21,7 @@ import {
   TRIAL_DAYS,
   effectiveSiteLimit,
   isUpgrade,
+  planDisplayName,
   type PlanName,
 } from '@shared/plans';
 
@@ -433,6 +434,23 @@ describe('plan limits by size', () => {
     expect(PLANS.pro5.apiCallsPerMonth).toBe(2000);
     expect(PLANS.agency10.siteAnalysisPageCap).toBe(5000);
     expect(PLANS.pro1.siteAnalysisPageCap).toBe(1000);
+  });
+});
+
+describe('planDisplayName', () => {
+  it('adds the site count to a sized plan', () => {
+    expect(planDisplayName('pro1')).toBe('Pro 1 site');
+    expect(planDisplayName('pro5')).toBe('Pro 5 sites');
+    expect(planDisplayName('agency25')).toBe('Agency 25 sites');
+    expect(planDisplayName('pro')).toBe('Pro 3 sites');
+    expect(planDisplayName('agency')).toBe('Agency 20 sites');
+  });
+
+  it('keeps the plain label for free and internal, and falls back to Free', () => {
+    expect(planDisplayName('free')).toBe('Free');
+    expect(planDisplayName('internal')).toBe('Internal');
+    expect(planDisplayName(null)).toBe('Free');
+    expect(planDisplayName('bogus')).toBe('Free');
   });
 });
 

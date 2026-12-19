@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
 import { ArrowUpRight, CreditCard, ExternalLink, Loader2 } from 'lucide-react';
-import { PLANS, nextPlanUp, type PlanName } from '@shared/plans';
+import { PLANS, nextPlanUp, planDisplayName, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
 
 export default function ProfileBilling() {
@@ -70,8 +70,8 @@ export default function ProfileBilling() {
             <div>
               <p className="font-medium text-slate-900">Need more sites?</p>
               <p className="text-sm text-slate-500">
-                {upgrade.label} gives you {upgrade.monitoredDomains} client sites for $
-                {upgrade.monthlyPrice}/mo. In the billing portal, choose Change plan.
+                {planDisplayName(upgradeKey)} costs ${upgrade.monthlyPrice}/mo. In the billing
+                portal, choose Change plan.
               </p>
             </div>
             <Button
@@ -81,7 +81,7 @@ export default function ProfileBilling() {
               data-testid="button-upgrade-plan"
             >
               <ArrowUpRight className="mr-2 h-4 w-4" />
-              Upgrade to {upgrade.label}
+              Upgrade to {planDisplayName(upgradeKey)}
             </Button>
           </div>
         )}

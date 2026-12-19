@@ -74,13 +74,13 @@ describe('upgrade links inside the /dashboard nest', () => {
     expect(text('free')).toContain('Your Free plan includes 1 site.');
     expect(text(undefined)).toContain('Your Free plan includes 1 site.');
     const pro = text('pro');
-    expect(pro).toContain('Your Pro plan includes 3 sites.');
+    expect(pro).toContain('Your Pro 3 sites plan includes 3 sites.');
     expect(hrefsOf(pro)).toEqual(['/pricing']);
     const agency = text('agency');
-    expect(agency).toContain('Your Agency plan includes 20 sites.');
+    expect(agency).toContain('Your Agency 20 sites plan includes 20 sites.');
     expect(hrefsOf(agency)).toEqual(['/pricing']);
     const top = text('agency50');
-    expect(top).toContain('Your Agency plan includes 50 sites.');
+    expect(top).toContain('Your Agency 50 sites plan includes 50 sites.');
     expect(top).toContain('kris@genready.ai');
     expect(top).not.toContain('upgrade');
     expect(hrefsOf(top)).toEqual([]);

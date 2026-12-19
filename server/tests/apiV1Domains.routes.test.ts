@@ -765,7 +765,7 @@ describe('POST /api/v1/domains', () => {
     const res = await request(await app())
       .post('/api/v1/domains')
       .send({ hostname: 'b.com' });
-    expect(res.body.error.message).toContain('Your Agency plan');
+    expect(res.body.error.message).toContain('Your Agency 20 sites plan');
     expect(res.body.error.details).toEqual({ plan: 'agency' });
   });
 

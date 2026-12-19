@@ -14,19 +14,19 @@ describe('describeScheduleError', () => {
   it('names the plan limit and the way out on Pro', () => {
     const text = describeScheduleError(limitError('pro', 15));
     expect(text).toBe(
-      'Your Pro plan includes 15 scheduled scans. Delete one to add another, or upgrade to Pro for 25.',
+      'Your Pro 3 sites plan includes 15 scheduled scans. Delete one to add another, or upgrade to Pro 5 sites for 25.',
     );
   });
 
   it('offers the next size on legacy Agency', () => {
     expect(describeScheduleError(limitError('agency', 100))).toBe(
-      'Your Agency plan includes 100 scheduled scans. Delete one to add another, or upgrade to Agency for 125.',
+      'Your Agency 20 sites plan includes 100 scheduled scans. Delete one to add another, or upgrade to Agency 25 sites for 125.',
     );
   });
 
   it('offers no upgrade on Agency, the top plan', () => {
     const text = describeScheduleError(limitError('agency50', 250));
-    expect(text).toContain('Your Agency plan includes 250 scheduled scans');
+    expect(text).toContain('Your Agency 50 sites plan includes 250 scheduled scans');
     expect(text).not.toContain('upgrade');
   });
 

@@ -1,4 +1,4 @@
-import { getPlanLabel, getPlanLimits, nextPlanUp } from '@shared/plans';
+import { planDisplayName, getPlanLimits, nextPlanUp } from '@shared/plans';
 import { ApiError } from './queryClient';
 
 /**
@@ -19,9 +19,9 @@ export function describeScheduleError(err: unknown): string {
       const next = nextPlanUp(plan);
       // The top plan: there is nothing to upgrade to.
       if (!next) {
-        return `Your ${getPlanLabel(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or email kris@genready.ai to talk about more.`;
+        return `Your ${planDisplayName(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or email kris@genready.ai to talk about more.`;
       }
-      return `Your ${getPlanLabel(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or upgrade to ${getPlanLabel(next)} for ${getPlanLimits(next).scheduledScans}.`;
+      return `Your ${planDisplayName(plan)} plan includes ${limit} scheduled scans. Delete one to add another, or upgrade to ${planDisplayName(next)} for ${getPlanLimits(next).scheduledScans}.`;
     }
     case 'scheduled_scans_not_available':
       return 'Scheduled scans are part of the paid plans.';

@@ -296,6 +296,24 @@ export function getPlanLabel(plan: string | undefined | null): string {
   return (config ?? PLANS.free).label;
 }
 
+/**
+ * Name for copy that must tell sizes apart, such as "Pro 5 sites" or
+ * "Agency 25 sites". Free and internal have no size and keep the plain label.
+ */
+export function planDisplayName(plan: string | null | undefined): string {
+  const config = PLANS[(plan ?? 'free') as PlanName] as PlanConfig | undefined;
+  if (!config) return PLANS.free.label;
+  if (
+    config.family === 'free' ||
+    config.family === 'internal' ||
+    config.monitoredDomains === null
+  ) {
+    return config.label;
+  }
+  const sites = config.monitoredDomains;
+  return `${config.label} ${sites} ${sites === 1 ? 'site' : 'sites'}`;
+}
+
 export type DomainLimits = Pick<PlanLimits, 'monitoredDomains' | 'siteAnalysesPerMonth'>;
 
 /** Hard per-run page cap for a site analysis, by plan. */

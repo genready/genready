@@ -5,7 +5,7 @@ describe('describeAddDomainError', () => {
   it('turns the Pro site limit into an upgrade prompt that names the limit', () => {
     const view = describeAddDomainError('domain_limit_reached', 'pro');
     expect(view.text).toBe(
-      'Your Pro plan includes 3 sites. Delete a site to add this one, or upgrade to Pro for 5 sites.',
+      'Your Pro 3 sites plan includes 3 sites. Delete a site to add this one, or upgrade to Pro 5 sites.',
     );
     expect(view.upgrade).toBe(true);
   });
@@ -20,14 +20,14 @@ describe('describeAddDomainError', () => {
 
   it('offers the next size when legacy Agency is full', () => {
     expect(describeAddDomainError('domain_limit_reached', 'agency')).toEqual({
-      text: 'Your Agency plan includes 20 sites. Delete a site to add this one, or upgrade to Agency for 25 sites.',
+      text: 'Your Agency 20 sites plan includes 20 sites. Delete a site to add this one, or upgrade to Agency 25 sites.',
       upgrade: true,
     });
   });
 
   it('does not offer an upgrade on the top plan', () => {
     expect(describeAddDomainError('domain_limit_reached', 'agency50')).toEqual({
-      text: 'Your Agency plan includes 50 sites. Delete a site to add this one, or email kris@genready.ai to talk about more.',
+      text: 'Your Agency 50 sites plan includes 50 sites. Delete a site to add this one, or email kris@genready.ai to talk about more.',
       upgrade: false,
     });
   });

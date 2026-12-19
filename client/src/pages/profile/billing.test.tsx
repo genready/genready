@@ -34,14 +34,14 @@ describe('Billing page upgrade button', () => {
 
   it('offers legacy Agency customers the next size with its sites and price', () => {
     const html = render('agency');
-    expect(html).toContain('Upgrade to Agency');
-    expect(html).toContain('25 client sites for $449/mo');
+    expect(html).toContain('Upgrade to Agency 25 sites');
+    expect(html).toContain('Agency 25 sites costs $449/mo');
   });
 
   it('offers legacy Pro customers the next size', () => {
     const html = render('pro');
-    expect(html).toContain('Upgrade to Pro');
-    expect(html).toContain('5 client sites for $79/mo');
+    expect(html).toContain('Upgrade to Pro 5 sites');
+    expect(html).toContain('Pro 5 sites costs $79/mo');
   });
 
   it('says where to change the plan in the portal', () => {
