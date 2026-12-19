@@ -9,6 +9,7 @@ import { Polar } from '@polar-sh/sdk';
 import {
   PAID_PLAN_NAMES,
   PLAN_RANK,
+  TRIAL_DAYS,
   type BillingInterval,
   type PlanName,
   type SoldPaidPlan,
@@ -122,6 +123,8 @@ export function getPlanForProductId(productId: string): PlanName | undefined {
 export interface ActiveSubscriptionLike {
   productId: string;
   status?: string;
+  /** End of the trial; null or missing when the subscription has none. */
+  trialEnd?: Date | string | null;
 }
 
 /**
@@ -146,6 +149,18 @@ export function unmappedLiveProducts(subscriptions: readonly ActiveSubscriptionL
   return subscriptions
     .filter((s) => isLive(s) && !getPlanForProductId(s.productId))
     .map((s) => s.productId);
+}
+
+/** The newest trial end among the live subscriptions, or null when none has one. */
+export function latestTrialEnd(subscriptions: readonly ActiveSubscriptionLike[]): Date | null {
+  let latest: Date | null = null;
+  for (const subscription of subscriptions) {
+    if (!isLive(subscription) || !subscription.trialEnd) continue;
+    const end = new Date(subscription.trialEnd);
+    if (Number.isNaN(end.getTime())) continue;
+    if (!latest || end.getTime() > latest.getTime()) latest = end;
+  }
+  return latest;
 }
 
 export function resolvePlanFromSubscriptions(
@@ -178,6 +193,7 @@ export async function createCheckoutSession(
   productId: string,
   customerEmail: string,
   userId: string,
+  withTrial: boolean,
 ): Promise<CheckoutResult> {
   const appBaseUrl = process.env.APP_BASE_URL?.replace(/\/$/, '') || 'https://genready.ai';
 
@@ -187,6 +203,10 @@ export async function createCheckoutSession(
     externalCustomerId: userId,
     successUrl: `${appBaseUrl}/profile?checkout=success`,
     embedOrigin: appBaseUrl,
+    // One trial per account: the caller says whether this account still has one.
+    ...(withTrial
+      ? { allowTrial: true, trialInterval: 'day' as const, trialIntervalCount: TRIAL_DAYS }
+      : { allowTrial: false }),
   });
 
   return { checkoutUrl: checkout.url };

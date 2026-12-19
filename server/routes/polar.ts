@@ -7,17 +7,26 @@ import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { storage } from '../storage';
 import {
   createCheckoutSession,
-  getProductIdForPlan,
+  getProductId,
   getCustomerByExternalId,
   createCustomerPortalSession,
   getCustomerState,
+  latestTrialEnd,
   resolvePlanFromSubscriptions,
   unmappedLiveProducts,
 } from '../services/polarService';
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
 import { alertPolarIssue } from '../services/polarAlerts';
 import express from 'express';
-import { PAID_PLAN_NAMES, PLAN_RANK, type PlanName } from '@shared/plans';
+import { z } from 'zod';
+import { applySiteLimit } from '../services/siteLimit';
+import { PAID_PLAN_NAMES, PLAN_RANK, type PlanName, type SoldPaidPlan } from '@shared/plans';
+
+const checkoutBodySchema = z.object({
+  // PAID_PLAN_NAMES is a readonly array; z.enum needs a non-empty tuple.
+  planName: z.enum(PAID_PLAN_NAMES as unknown as [SoldPaidPlan, ...SoldPaidPlan[]]),
+  interval: z.enum(['month', 'year']).default('month'),
+});
 
 const router = Router();
 
@@ -41,18 +50,47 @@ async function alertMissingAccount(externalId: string, what: string): Promise<vo
  * customer, so no subscription. Any other error might be transient, and a
  * guess could revoke a paying customer's access, so it is thrown.
  */
-async function planInPolar(userId: string): Promise<{ plan: PlanName; unmapped: string[] }> {
+async function planInPolar(
+  userId: string,
+): Promise<{ plan: PlanName; unmapped: string[]; trialEnd: Date | null }> {
   try {
     const state = await getCustomerState(userId);
     const subscriptions = state.activeSubscriptions ?? [];
     return {
       plan: resolvePlanFromSubscriptions(subscriptions),
       unmapped: unmappedLiveProducts(subscriptions),
+      trialEnd: latestTrialEnd(subscriptions),
     };
   } catch (err: any) {
-    if (err?.statusCode === 404 || err?.status === 404) return { plan: 'free', unmapped: [] };
+    if (err?.statusCode === 404 || err?.status === 404) {
+      return { plan: 'free', unmapped: [], trialEnd: null };
+    }
     throw err;
   }
+}
+
+/**
+ * Store what changed for a real user, then fit their sites to the plan.
+ * The trial end is written only when Polar reports one and it differs from the
+ * stored value: it keeps the end of the first trial and is never cleared.
+ * applySiteLimit runs even when nothing changed (it is idempotent and catches a
+ * trial that ended). A failure propagates, so the webhook answers 500.
+ */
+async function storeAndApplyLimit(
+  userId: string,
+  stored: { plan?: string | null; trialEndsAt?: Date | null },
+  polar: { plan: PlanName; trialEnd: Date | null },
+): Promise<{ planChanged: boolean }> {
+  const planChanged = polar.plan !== stored.plan;
+  const trialChanged =
+    polar.trialEnd !== null && polar.trialEnd.getTime() !== stored.trialEndsAt?.getTime();
+  const patch: { plan?: PlanName; trialEndsAt?: Date } = {
+    ...(planChanged ? { plan: polar.plan } : {}),
+    ...(trialChanged && polar.trialEnd ? { trialEndsAt: polar.trialEnd } : {}),
+  };
+  if (planChanged || trialChanged) await storage.updateUser(userId, patch);
+  await applySiteLimit(userId);
+  return { planChanged };
 }
 
 /**
@@ -85,16 +123,15 @@ async function reconcilePlan(userId: string, what: string): Promise<void> {
   const user = await storage.getUser(userId);
   if (user?.plan === 'internal') return;
 
-  const { plan, unmapped } = await planInPolar(userId);
+  const { plan, unmapped, trialEnd } = await planInPolar(userId);
   if (user && (await keepPlanForUnmapped(userId, user.plan, plan, unmapped, what))) return;
   if (!user) {
     if (plan !== 'free') await alertMissingAccount(userId, `${what} (${plan})`);
     return;
   }
-  if (plan === user.plan) return;
 
-  await storage.updateUser(userId, { plan });
-  console.log(`[Polar] ${what}: user ${userId} ${user.plan} -> ${plan}`);
+  const { planChanged } = await storeAndApplyLimit(userId, user, { plan, trialEnd });
+  if (planChanged) console.log(`[Polar] ${what}: user ${userId} ${user.plan} -> ${plan}`);
 }
 
 // ── POST /checkout — create a Polar checkout session ─────────
@@ -112,12 +149,16 @@ router.post(
       // Only the paid plans are purchasable. Free is what you get by not
       // paying - minting a checkout for the zero-cost product just creates a
       // confusing empty order and a Polar subscription nobody needs.
-      const { planName } = req.body as { planName?: string };
-      if (!(PAID_PLAN_NAMES as readonly string[]).includes(planName ?? '')) {
-        return res
-          .status(400)
-          .json({ error: `Invalid plan name. Must be one of: ${PAID_PLAN_NAMES.join(', ')}.` });
+      const body = checkoutBodySchema.safeParse(req.body ?? {});
+      if (!body.success) {
+        const badInterval = body.error.issues.some((i) => i.path[0] === 'interval');
+        return res.status(400).json({
+          error: badInterval
+            ? 'Invalid interval. Must be one of: month, year.'
+            : `Invalid plan name. Must be one of: ${PAID_PLAN_NAMES.join(', ')}.`,
+        });
       }
+      const { planName, interval } = body.data;
 
       // A second checkout opens a second subscription and bills twice; plan
       // changes go through the portal. Polar is asked too, because the
@@ -130,8 +171,15 @@ router.post(
         });
       }
 
-      const productId = getProductIdForPlan(planName as PlanName);
-      const { checkoutUrl } = await createCheckoutSession(productId, user.email, user.id);
+      // One trial per account: trialEndsAt keeps the end of the first one.
+      const withTrial = user.trialEndsAt == null;
+      const productId = getProductId(planName, interval);
+      const { checkoutUrl } = await createCheckoutSession(
+        productId,
+        user.email,
+        user.id,
+        withTrial,
+      );
 
       return res.json({ checkoutUrl });
     } catch (err: any) {
@@ -279,16 +327,20 @@ router.post('/sync', authenticateToken as any, async (req: AuthenticatedRequest,
   }
 
   try {
-    const { plan: expectedPlan, unmapped } = await planInPolar(user.id);
+    const { plan: expectedPlan, unmapped, trialEnd } = await planInPolar(user.id);
 
     if (
-      expectedPlan === user.plan ||
+      expectedPlan !== user.plan &&
       (await keepPlanForUnmapped(user.id, user.plan, expectedPlan, unmapped, 'sync'))
     ) {
       return res.json({ plan: user.plan, changed: false });
     }
 
-    await storage.updateUser(user.id, { plan: expectedPlan });
+    const { planChanged } = await storeAndApplyLimit(user.id, user, {
+      plan: expectedPlan,
+      trialEnd,
+    });
+    if (!planChanged) return res.json({ plan: user.plan, changed: false });
     console.log(`[Polar] Reconciled user ${user.id}: ${user.plan} -> ${expectedPlan}`);
     return res.json({ plan: expectedPlan, changed: true });
   } catch (err: any) {

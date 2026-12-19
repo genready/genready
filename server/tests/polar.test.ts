@@ -87,6 +87,13 @@ vi.mock('../services/polarAlerts', () => ({
   alertPolarIssue: mockAlertPolarIssue,
 }));
 
+// ── Mock site limit (needs a database) ────────────────────────
+
+const { mockApplySiteLimit } = vi.hoisted(() => ({
+  mockApplySiteLimit: vi.fn().mockResolvedValue({ paused: [], resumed: [] }),
+}));
+vi.mock('../services/siteLimit', () => ({ applySiteLimit: mockApplySiteLimit }));
+
 // ── Imports (after mocks) ─────────────────────────────────────
 
 import {
@@ -315,7 +322,7 @@ describe('polarService', () => {
 
   describe('createCheckoutSession', () => {
     it('returns a checkout URL', async () => {
-      const result = await createCheckoutSession('prod_pro_123', 'user@test.com', 'user-1');
+      const result = await createCheckoutSession('prod_pro_123', 'user@test.com', 'user-1', true);
       expect(result.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
     });
   });
@@ -350,6 +357,7 @@ describe('polar routes', () => {
     mockSessionsCreate.mockResolvedValue({ customerPortalUrl: 'https://polar.sh/portal/test' });
     mockCheckoutsCreate.mockResolvedValue({ url: 'https://polar.sh/checkout/test-session' });
     mockUpdateUser.mockResolvedValue({});
+    mockApplySiteLimit.mockResolvedValue({ paused: [], resumed: [] });
     app = await buildApp();
   });
 
@@ -509,6 +517,69 @@ describe('polar routes', () => {
       expect(res.status).toBe(200);
     });
 
+    const authFree = (trialEndsAt: Date | null) =>
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free', trialEndsAt };
+        next();
+      });
+
+    it('offers a 7-day trial on the first checkout only', async () => {
+      authFree(null);
+      mockGetStateExternal.mockResolvedValue({ activeSubscriptions: [] });
+      app = await buildApp();
+      const first = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
+      expect(first.status).toBe(200);
+      expect(mockCheckoutsCreate).toHaveBeenLastCalledWith(
+        expect.objectContaining({ allowTrial: true, trialInterval: 'day', trialIntervalCount: 7 }),
+      );
+
+      authFree(new Date('2026-01-08T00:00:00Z'));
+      app = await buildApp();
+      const second = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
+      expect(second.status).toBe(200);
+      const args = mockCheckoutsCreate.mock.calls.at(-1)![0];
+      expect(args.allowTrial).toBe(false);
+      expect(args).not.toHaveProperty('trialInterval');
+      expect(args).not.toHaveProperty('trialIntervalCount');
+    });
+
+    it('checks out the annual product', async () => {
+      authFree(null);
+      mockGetStateExternal.mockResolvedValue({ activeSubscriptions: [] });
+      app = await buildApp();
+
+      const res = await request(app)
+        .post('/api/polar/checkout')
+        .send({ planName: 'pro3', interval: 'year' });
+
+      expect(res.status).toBe(200);
+      expect(mockCheckoutsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ products: ['prod_pro3_year'] }),
+      );
+    });
+
+    it('refuses an unsold plan', async () => {
+      authFree(null);
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
+
+      expect(res.status).toBe(400);
+      expect(mockCheckoutsCreate).not.toHaveBeenCalled();
+    });
+
+    it('refuses an unknown billing interval', async () => {
+      authFree(null);
+      app = await buildApp();
+
+      const res = await request(app)
+        .post('/api/polar/checkout')
+        .send({ planName: 'pro1', interval: 'week' });
+
+      expect(res.status).toBe(400);
+      expect(mockCheckoutsCreate).not.toHaveBeenCalled();
+    });
+
     it('returns checkoutUrl for valid plan', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
         req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
@@ -602,6 +673,109 @@ describe('polar routes', () => {
 
       expect(res.status).toBe(500);
       expect(mockUpdateUser).not.toHaveBeenCalled();
+    });
+
+    describe('trials and site limits', () => {
+      const trialEnd = new Date('2026-12-26T10:00:00Z');
+
+      it('stores the trial end from the live subscription', async () => {
+        storedPlan('free');
+        holds({ productId: 'prod_pro1_month', status: 'trialing', trialEnd } as any);
+
+        const res = await send('subscription.created', customer);
+
+        expect(res.status).toBe(200);
+        expect(mockUpdateUser).toHaveBeenCalledWith('user-1', {
+          plan: 'pro1',
+          trialEndsAt: trialEnd,
+        });
+      });
+
+      it('does not clear the stored trial end when the subscription has none', async () => {
+        vi.mocked(storage.getUser).mockResolvedValue({
+          id: 'user-1',
+          plan: 'pro1',
+          trialEndsAt: trialEnd,
+        } as any);
+        holds({ productId: 'prod_pro1_month', status: 'active', trialEnd: null } as any);
+
+        await send('subscription.updated', customer);
+
+        expect(mockUpdateUser).not.toHaveBeenCalled();
+        expect(mockApplySiteLimit).toHaveBeenCalledWith('user-1');
+      });
+
+      it('writes the trial end only when it differs from the stored one', async () => {
+        vi.mocked(storage.getUser).mockResolvedValue({
+          id: 'user-1',
+          plan: 'pro1',
+          trialEndsAt: new Date(trialEnd.getTime()),
+        } as any);
+        holds({ productId: 'prod_pro1_month', status: 'trialing', trialEnd } as any);
+
+        await send('subscription.updated', customer);
+
+        expect(mockUpdateUser).not.toHaveBeenCalled();
+      });
+
+      it('applies the site limit after every plan change', async () => {
+        storedPlan('pro5');
+        holds({ productId: 'prod_pro3_month', status: 'active' });
+        const order: string[] = [];
+        mockUpdateUser.mockImplementation(async () => void order.push('update'));
+        mockApplySiteLimit.mockImplementation(async () => {
+          order.push('limit');
+          return { paused: [], resumed: [] };
+        });
+
+        const res = await send('subscription.updated', customer);
+
+        expect(res.status).toBe(200);
+        expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro3' });
+        expect(mockApplySiteLimit).toHaveBeenCalledTimes(1);
+        expect(mockApplySiteLimit).toHaveBeenCalledWith('user-1');
+        expect(order).toEqual(['update', 'limit']);
+      });
+
+      it('applies the site limit when the plan is unchanged', async () => {
+        storedPlan('pro');
+        holds({ productId: 'prod_pro_123', status: 'active' });
+
+        await send('subscription.updated', customer);
+
+        expect(mockUpdateUser).not.toHaveBeenCalled();
+        expect(mockApplySiteLimit).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the plan and does not apply a lower limit for an unmapped product', async () => {
+        storedPlan('agency');
+        holds({ productId: 'prod_not_configured', status: 'active' });
+
+        await send('subscription.updated', customer);
+
+        expect(mockUpdateUser).not.toHaveBeenCalled();
+        expect(mockApplySiteLimit).not.toHaveBeenCalled();
+      });
+
+      it('does not apply the site limit for an internal account or a missing user', async () => {
+        storedPlan('internal');
+        holds();
+        await send('subscription.revoked', customer);
+        storedPlan(null);
+        await send('subscription.revoked', customer);
+
+        expect(mockApplySiteLimit).not.toHaveBeenCalled();
+      });
+
+      it('returns 500 when the site limit fails, so Polar retries', async () => {
+        storedPlan('pro');
+        holds({ productId: 'prod_pro_123', status: 'active' });
+        mockApplySiteLimit.mockRejectedValue(new Error('lock timeout'));
+
+        const res = await send('subscription.updated', customer);
+
+        expect(res.status).toBe(500);
+      });
     });
 
     it('sets the plan Polar holds on subscription.created', async () => {
@@ -866,6 +1040,64 @@ describe('polar routes', () => {
       expect(mockUpdateUser).not.toHaveBeenCalled();
     });
 
+    it('applies the site limit after a plan change and when the plan is unchanged', async () => {
+      authAs('free');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ productId: 'prod_pro_123', status: 'active' }],
+      });
+      app = await buildApp();
+      const changed = await request(app).post('/api/polar/sync');
+      expect(changed.body.changed).toBe(true);
+      expect(mockApplySiteLimit).toHaveBeenCalledTimes(1);
+      expect(mockApplySiteLimit).toHaveBeenCalledWith('user-1');
+
+      authAs('pro');
+      app = await buildApp();
+      const same = await request(app).post('/api/polar/sync');
+      expect(same.body.changed).toBe(false);
+      expect(mockApplySiteLimit).toHaveBeenCalledTimes(2);
+    });
+
+    it('stores the trial end from the live subscription', async () => {
+      const trialEnd = new Date('2026-12-26T10:00:00Z');
+      authAs('pro1');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ productId: 'prod_pro1_month', status: 'trialing', trialEnd }],
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.body).toEqual({ plan: 'pro1', changed: false });
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { trialEndsAt: trialEnd });
+    });
+
+    it('does not apply the site limit when the plan is kept for an unmapped product', async () => {
+      authAs('agency');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ productId: 'prod_not_configured', status: 'active' }],
+      });
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.body).toEqual({ plan: 'agency', changed: false });
+      expect(mockApplySiteLimit).not.toHaveBeenCalled();
+    });
+
+    it('answers 500 when the site limit fails', async () => {
+      authAs('pro');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [{ productId: 'prod_pro_123', status: 'active' }],
+      });
+      mockApplySiteLimit.mockRejectedValue(new Error('lock timeout'));
+      app = await buildApp();
+
+      const res = await request(app).post('/api/polar/sync');
+
+      expect(res.status).toBe(500);
+    });
+
     // A 404 is definitive - Polar holds no customer, so no subscription.
     it('downgrades when Polar has no customer record', async () => {
       authAs('pro');
@@ -907,6 +1139,7 @@ describe('polar routes', () => {
       const res = await request(app).post('/api/polar/sync');
 
       expect(res.body).toEqual({ plan: 'internal', changed: false });
+      expect(mockApplySiteLimit).not.toHaveBeenCalled();
       expect(mockGetStateExternal).not.toHaveBeenCalled();
       expect(mockUpdateUser).not.toHaveBeenCalled();
     });
