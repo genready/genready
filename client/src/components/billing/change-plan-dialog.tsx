@@ -5,7 +5,6 @@ import {
   PLANS,
   SOLD_PAID_PLAN_NAMES,
   isUpgrade,
-  planDisplayName,
   type BillingInterval,
   type PlanFamily,
   type SoldPaidPlan,
@@ -26,6 +25,7 @@ import {
   billingApi,
   formatBillingDate,
   planSummary,
+  targetName,
   type ChangePlanInput,
   type SubscriptionView,
 } from '@/lib/api-billing';
@@ -128,9 +128,11 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
   }
 
   const canConfirm = !same && !change.isPending && (!needsPick || keep.length === limit);
-  const label = upgrade
-    ? `Change now to ${planDisplayName(target)}`
-    : `Change on ${date} to ${planDisplayName(target)}`;
+  const targetLabel = targetName(
+    { plan: current, interval: subscription.interval },
+    { plan: target, interval },
+  );
+  const label = upgrade ? `Change now to ${targetLabel}` : `Change on ${date} to ${targetLabel}`;
 
   return (
     <Dialog

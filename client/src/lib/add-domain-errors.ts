@@ -32,12 +32,12 @@ export function describeAddDomainError(
       // The top plan: there is nothing to upgrade to.
       if (!next) {
         return {
-          text: `Your ${planDisplayName(plan)} plan includes ${limit} sites. Delete a site to add this one, or email kris@genready.ai to talk about more.`,
+          text: `Your ${planDisplayName(plan)} plan is full. Delete a site to add this one, or email kris@genready.ai to talk about more.`,
           upgrade: false,
         };
       }
       return {
-        text: `Your ${planDisplayName(plan)} plan includes ${limit} sites. Delete a site to add this one, or upgrade to ${planDisplayName(next)}.`,
+        text: `Your ${planDisplayName(plan)} plan is full. Delete a site to add this one, or upgrade to ${planDisplayName(next)}.`,
         upgrade: true,
       };
     }

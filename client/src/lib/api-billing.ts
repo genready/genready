@@ -1,5 +1,11 @@
 import { apiRequest } from './queryClient';
-import { PLANS, type BillingInterval, type PlanName, type SoldPaidPlan } from '@shared/plans';
+import {
+  PLANS,
+  planDisplayName,
+  type BillingInterval,
+  type PlanName,
+  type SoldPaidPlan,
+} from '@shared/plans';
 
 /** A plan change that waits for the end of the paid period. */
 export interface PendingChange {
@@ -87,4 +93,18 @@ export function planSummary(plan: PlanName, interval: BillingInterval): string {
   const sites = config.monitoredDomains;
   const size = sites === null ? '' : `, ${sites} ${sites === 1 ? 'site' : 'sites'}`;
   return `${config.label}${size}, ${interval === 'year' ? 'annual' : 'monthly'}`;
+}
+
+/**
+ * Name of a plan change target for a confirm text or a pending line, such as
+ * "Pro 3 sites". When the target differs from the current plan only by the
+ * interval, the sizes read the same, so the interval is added: "Pro 3 sites, annual".
+ */
+export function targetName(
+  current: { plan: PlanName; interval: BillingInterval },
+  target: { plan: PlanName; interval: BillingInterval },
+): string {
+  const name = planDisplayName(target.plan);
+  if (target.plan !== current.plan || target.interval === current.interval) return name;
+  return `${name}, ${target.interval === 'year' ? 'annual' : 'monthly'}`;
 }

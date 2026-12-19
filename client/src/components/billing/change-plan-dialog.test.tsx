@@ -119,9 +119,29 @@ describe('ChangePlanDialog', () => {
   it('treats monthly to annual on the same size as an upgrade', async () => {
     const mock = await open(makeSubscription({ plan: 'pro3' }), 3);
     await click(buttonByName('Annual, 2 months free'));
-    expect(confirm()?.textContent).toBe('Change now to Pro 3 sites');
+    expect(confirm()?.textContent).toBe('Change now to Pro 3 sites, annual');
     await click(confirm());
     expect(sentBodies(mock, CHANGE)).toEqual([{ plan: 'pro3', interval: 'year' }]);
+  });
+
+  it('names the interval when only the interval changes, annual to monthly too', async () => {
+    await open(makeSubscription({ plan: 'pro3', interval: 'year' }), 3);
+    await click(buttonByName('Monthly'));
+    expect(confirm()?.textContent).toBe('Change on 19 January 2027 to Pro 3 sites, monthly');
+  });
+
+  it('leaves the interval out when the size changes too', async () => {
+    await open(makeSubscription({ plan: 'pro3' }), 3);
+    await click(size(5));
+    await click(buttonByName('Annual, 2 months free'));
+    expect(confirm()?.textContent).toBe('Change now to Pro 5 sites');
+  });
+
+  it('writes 1 site, not 1 sites', async () => {
+    await open(makeSubscription({ plan: 'pro3' }), 1);
+    await click(size(1));
+    expect(confirm()?.textContent).toBe('Change on 19 January 2027 to Pro 1 site');
+    expect(confirm()?.textContent).not.toContain('1 sites');
   });
 
   it('needs no picker when the live sites already fit the smaller plan', async () => {

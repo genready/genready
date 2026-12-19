@@ -92,6 +92,24 @@ describe('Billing page plan change', () => {
     expect(undone).toHaveLength(1);
   });
 
+  it('names the interval on the pending line when only the interval changes', async () => {
+    const pending = { plan: 'pro5', interval: 'month', appliesAt: '2027-01-19T00:00:00.000Z' };
+    await show({
+      [SUB]: subscription({
+        subscription: makeSubscription({ interval: 'year', pendingChange: pending as never }),
+      }),
+    });
+    expect(pageText()).toContain('Changes to Pro 5 sites, monthly on 19 January 2027.');
+  });
+
+  it('writes 1 site on the pending line, not 1 sites', async () => {
+    const pending = { plan: 'pro1', interval: 'month', appliesAt: '2027-01-19T00:00:00.000Z' };
+    await show({
+      [SUB]: subscription({ subscription: makeSubscription({ pendingChange: pending as never }) }),
+    });
+    expect(pageText()).toContain('Changes to Pro 1 site on 19 January 2027.');
+  });
+
   it('shows the server message when the undo fails', async () => {
     const pending = { plan: 'pro3', interval: 'month', appliesAt: '2027-01-19T00:00:00.000Z' };
     await show({

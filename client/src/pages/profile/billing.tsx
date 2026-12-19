@@ -113,7 +113,10 @@ export default function ProfileBilling() {
         )}
 
         {subscription?.pendingChange && (
-          <PendingChange pendingChange={subscription.pendingChange} />
+          <PendingChange
+            pendingChange={subscription.pendingChange}
+            current={{ plan: subscription.plan, interval: subscription.interval }}
+          />
         )}
 
         <div className="flex flex-wrap gap-3">
