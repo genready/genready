@@ -277,6 +277,9 @@ router.get(
         return res.status(400).json({ message: 'Invalid period' });
 
       const bucket = period === 'week' ? 'week' : period === 'month' ? 'month' : 'day';
+      // Each bucket value is a new bind parameter, so Postgres cannot match a
+      // repeated date_trunc() in GROUP BY to the one in SELECT. Group and sort
+      // by the first output column, the 'YYYY-MM-DD' text, instead.
 
       let query;
       if (metric === 'signups') {
@@ -284,16 +287,16 @@ router.get(
         select date_trunc(${bucket}, created_at)::date::text as date, count(*)::int as value
         from users
         where created_at >= now() - (${days} || ' days')::interval
-        group by date_trunc(${bucket}, created_at)::date
-        order by date_trunc(${bucket}, created_at)::date
+        group by 1
+        order by 1
       `);
       } else if (metric === 'reports') {
         query = db.execute(sql`
         select date_trunc(${bucket}, created_at)::date::text as date, count(*)::int as value
         from analysis_reports
         where created_at >= now() - (${days} || ' days')::interval
-        group by date_trunc(${bucket}, created_at)::date
-        order by date_trunc(${bucket}, created_at)::date
+        group by 1
+        order by 1
       `);
       } else {
         query = db.execute(sql`
@@ -301,8 +304,8 @@ router.get(
         from app_events
         where created_at >= now() - (${days} || ' days')::interval
           and user_id is not null
-        group by date_trunc(${bucket}, created_at)::date
-        order by date_trunc(${bucket}, created_at)::date
+        group by 1
+        order by 1
       `);
       }
 
@@ -480,12 +483,19 @@ router.get(
       const rows = await db.execute(sql`
       select u.id, u.email, u.plan,
              u.created_at as "signupDate",
-             count(ar.id)::int as "totalScans",
-             max(ae.created_at) as "lastActive"
+             coalesce(ar.total, 0)::int as "totalScans",
+             ae.last_active as "lastActive"
       from users u
-      left join analysis_reports ar on ar.user_id = u.id
-      left join app_events ae on ae.user_id = u.id
-      group by u.id, u.email, u.plan, u.created_at
+      -- Aggregate each table on its own. Joining both to the user gave
+      -- scans x events rows: wrong counts and a 30 s timeout.
+      left join (
+        select user_id, count(*) as total from analysis_reports
+        where user_id is not null group by user_id
+      ) ar on ar.user_id = u.id
+      left join (
+        select user_id, max(created_at) as last_active from app_events
+        where user_id is not null group by user_id
+      ) ae on ae.user_id = u.id
       order by "totalScans" desc
       limit 20
     `);
