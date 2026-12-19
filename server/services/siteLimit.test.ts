@@ -47,4 +47,15 @@ describe('chooseKeptSites', () => {
     const sites = [site(1, day(20)), site(2, day(21)), site(3)];
     expect(chooseKeptSites(sites, ['s2'], 2)).toEqual(new Set(['s2', 's3']));
   });
+
+  it('without a pick keeps unpaused sites before paused ones', () => {
+    // Limit 2: A and B active, C paused. A is archived (not passed in), D is new.
+    const sites = [site(2), site(3, day(20)), site(4)];
+    expect(chooseKeptSites(sites, null, 2)).toEqual(new Set(['s2', 's4']));
+  });
+
+  it('without a pick resumes the oldest pause first on an upgrade', () => {
+    const sites = [site(1, day(21)), site(2, day(20)), site(3), site(4)];
+    expect(chooseKeptSites(sites, null, 3)).toEqual(new Set(['s3', 's4', 's2']));
+  });
 });
