@@ -36,15 +36,16 @@ function jsonLdOffers(): Array<{ name: string; price: string; priceCurrency: str
 
 describe('Pricing page', () => {
   it('shows a card for each public plan with its price', () => {
-    for (const name of ['Free', 'Pro', 'Studio', 'Agency']) expect(cards).toContain(name);
-    for (const price of ['$29', '$149', '$299']) expect(cards).toContain(price);
+    for (const name of ['Free', 'Pro', 'Agency']) expect(cards).toContain(name);
+    for (const key of PUBLIC_PLAN_NAMES) {
+      if (PLANS[key].monthlyPrice) expect(cards).toContain(`$${PLANS[key].monthlyPrice}`);
+    }
   });
 
   it('states the site count on every card', () => {
     expect(cards).toContain('1 site');
-    expect(cards).toContain('3 sites');
-    expect(cards).toContain('20 client sites');
-    expect(cards).toContain('50 client sites');
+    for (const sites of [3, 5]) expect(cards).toContain(`${sites} sites`);
+    for (const sites of [10, 25, 50]) expect(cards).toContain(`${sites} client sites`);
   });
 
   // Plan cards compare sites and features. Page caps and credit numbers are
@@ -67,18 +68,16 @@ describe('Pricing page', () => {
     expect(limits).toContain(String(PLANS.agency50.scheduledScans));
   });
 
-  // D6: both agency plans start with a 14-day trial in Polar.
+  // D6: the agency plans start with a 14-day trial in Polar.
   it('says the agency plans start with a 14-day free trial', () => {
-    expect(html).toContain('Studio and Agency start with a 14-day free trial');
+    expect(html).toContain('The Agency plans start with a 14-day free trial');
   });
 
   it('offers every public plan in the JSON-LD at its plan price', () => {
     const usd = jsonLdOffers().filter((o) => o.priceCurrency === 'USD');
-    expect(usd.map((o) => o.name)).toEqual(PUBLIC_PLAN_NAMES.map((k) => PLANS[k].label));
-    for (const key of PUBLIC_PLAN_NAMES) {
-      const offer = usd.find((o) => o.name === PLANS[key].label);
-      expect(offer?.price).toBe(String(PLANS[key].monthlyPrice));
-    }
+    expect(usd.map((o) => [o.name, o.price])).toEqual(
+      PUBLIC_PLAN_NAMES.map((k) => [PLANS[k].label, String(PLANS[k].monthlyPrice)]),
+    );
   });
 
   // E2: a signed-in Free user gets the fix checklist on every scan, so the

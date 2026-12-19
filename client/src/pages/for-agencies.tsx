@@ -12,8 +12,9 @@ import { PLANS } from '@shared/plans';
 import { m } from 'framer-motion';
 import { JsonLd } from '@/components/json-ld';
 
-const AGENCY = PLANS.agency;
-const PRO = PLANS.pro;
+// The smallest and the largest sold size of each family. The pricing page lists all sizes.
+const AGENCY = PLANS.agency10;
+const PRO = PLANS.pro3;
 const AGENCY50 = PLANS.agency50;
 
 /* ─── Data ─── */
@@ -79,7 +80,7 @@ const FAQS = [
   },
   {
     q: 'What does white-label actually change?',
-    a: 'Your company name replaces GenReady throughout the exported PDF, so the document goes straight to the client without an intermediate rebuild step. It is on the Studio and Agency plans.',
+    a: `Your company name replaces GenReady throughout the exported PDF, so the document goes straight to the client without an intermediate rebuild step. It is on the ${AGENCY.label} plans.`,
   },
   {
     q: 'Can I drive this from my own reporting stack?',
@@ -87,7 +88,7 @@ const FAQS = [
   },
   {
     q: 'What if I only manage a couple of sites?',
-    a: `Then Pro is the right plan: ${PRO.monitoredDomains} sites, each checked every week, full recommendations and PDF export. ${AGENCY.label} is for up to ${AGENCY.monitoredDomains} client sites with your own branding on the output, and ${AGENCY50.label} for up to ${AGENCY50.monitoredDomains}.`,
+    a: `Then Pro is the right plan: ${PRO.monitoredDomains} sites, each checked every week, full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites with your own branding on the output.`,
   },
   {
     q: 'Do scans count against a quota?',
@@ -182,7 +183,7 @@ export default function ForAgencies() {
                 href="/pricing"
                 className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-slate-800"
               >
-                See the {AGENCY.label} plan &middot; ${AGENCY.monthlyPrice}/mo
+                See the {AGENCY.label} plan &middot; from ${AGENCY.monthlyPrice}/mo
               </Link>
               <Link
                 href="/docs/api"
@@ -199,8 +200,14 @@ export default function ForAgencies() {
               transition={{ duration: 0.6, delay: 0.3 }}
             >
               {[
-                { v: AGENCY.monitoredDomains, l: `client sites on ${AGENCY.label}` },
-                { v: AGENCY50.monitoredDomains, l: `client sites on ${AGENCY50.label}` },
+                {
+                  v: AGENCY.monitoredDomains,
+                  l: `client sites on the smallest ${AGENCY.label} plan`,
+                },
+                {
+                  v: AGENCY50.monitoredDomains,
+                  l: `client sites on the largest ${AGENCY50.label} plan`,
+                },
                 { v: 'Weekly', l: 'check of every site' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-violet-300 pl-4">
@@ -266,11 +273,11 @@ export default function ForAgencies() {
           </div>
         </section>
 
-        {/* Pro, Studio and Agency */}
+        {/* Pro and Agency */}
         <section className="py-16 md:py-24 bg-white">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
-              Pro, {AGENCY.label} or {AGENCY50.label}
+              Pro or {AGENCY.label}
             </h2>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
               Choose by the number of sites you run and whose name goes on the report.
@@ -308,7 +315,7 @@ export default function ForAgencies() {
                     Your AI agent runs each weekly site check at no extra cost
                   </li>
                   <li className="font-medium">
-                    Need more? {AGENCY50.label}: {AGENCY50.monitoredDomains} client sites for $
+                    Need more? Up to {AGENCY50.monitoredDomains} client sites for $
                     {AGENCY50.monthlyPrice}/mo
                   </li>
                 </ul>

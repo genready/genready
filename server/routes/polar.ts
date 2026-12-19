@@ -17,7 +17,7 @@ import {
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
 import { alertPolarIssue } from '../services/polarAlerts';
 import express from 'express';
-import { PAID_PLAN_NAMES, PLAN_RANK, isPaidPlan, type PlanName } from '@shared/plans';
+import { PAID_PLAN_NAMES, PLAN_RANK, type PlanName } from '@shared/plans';
 
 const router = Router();
 
@@ -113,7 +113,7 @@ router.post(
       // paying - minting a checkout for the zero-cost product just creates a
       // confusing empty order and a Polar subscription nobody needs.
       const { planName } = req.body as { planName?: string };
-      if (!isPaidPlan(planName)) {
+      if (!(PAID_PLAN_NAMES as readonly string[]).includes(planName ?? '')) {
         return res
           .status(400)
           .json({ error: `Invalid plan name. Must be one of: ${PAID_PLAN_NAMES.join(', ')}.` });

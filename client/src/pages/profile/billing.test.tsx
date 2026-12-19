@@ -32,16 +32,16 @@ describe('Billing page upgrade button', () => {
     plan = 'agency';
   });
 
-  it('offers Studio customers the Agency plan with its sites and price', () => {
+  it('offers legacy Agency customers the next size with its sites and price', () => {
     const html = render('agency');
     expect(html).toContain('Upgrade to Agency');
-    expect(html).toContain('50 client sites for $299/mo');
+    expect(html).toContain('25 client sites for $449/mo');
   });
 
-  it('offers Pro customers the Studio plan', () => {
+  it('offers legacy Pro customers the next size', () => {
     const html = render('pro');
-    expect(html).toContain('Upgrade to Studio');
-    expect(html).toContain('20 client sites for $149/mo');
+    expect(html).toContain('Upgrade to Pro');
+    expect(html).toContain('5 client sites for $79/mo');
   });
 
   it('says where to change the plan in the portal', () => {

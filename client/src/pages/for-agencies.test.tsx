@@ -25,13 +25,13 @@ const hero = html.slice(html.indexOf('<dl'), html.indexOf('</dl>'));
 // D4: plan figures compare sites and features. Page caps live in the
 // "Fair use" section of /pricing, not in a headline figure.
 describe('Agencies page hero', () => {
-  it('shows the site counts of Studio and Agency', () => {
-    expect(hero).toContain(`>${PLANS.agency.monitoredDomains}<`);
+  it('shows the site counts of the smallest and largest Agency plan', () => {
+    expect(hero).toContain(`>${PLANS.agency10.monitoredDomains}<`);
     expect(hero).toContain(`>${PLANS.agency50.monitoredDomains}<`);
   });
 
   it('shows no page cap', () => {
     expect(hero).not.toContain('pages');
-    expect(hero).not.toContain(PLANS.agency.siteAnalysisPageCap.toLocaleString('en-US'));
+    expect(hero).not.toContain(PLANS.agency10.siteAnalysisPageCap.toLocaleString('en-US'));
   });
 });

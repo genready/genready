@@ -55,26 +55,39 @@ const PLAN_META: Record<
   { popular?: boolean; popularLabel?: string; cta: string; ctaLink?: string }
 > = {
   free: { cta: 'Start scanning free', ctaLink: '/' },
-  pro: { cta: 'Start your Pro plan' },
-  agency: { cta: `Start ${PLANS.agency.label}`, popular: true, popularLabel: 'For agencies' },
+  pro1: { cta: `Start ${PLANS.pro1.label}` },
+  pro3: { cta: `Start ${PLANS.pro3.label}` },
+  pro5: { cta: `Start ${PLANS.pro5.label}` },
+  agency10: { cta: `Start ${PLANS.agency10.label}`, popular: true, popularLabel: 'For agencies' },
+  agency25: { cta: `Start ${PLANS.agency25.label}` },
   agency50: { cta: `Start ${PLANS.agency50.label}` },
-};
-
-/**
- * Annual monthly-equivalent price per plan. Not derived from monthlyPrice -
- * these are fixed price points (~30% off monthly) for the planned Polar
- * annual products. Display-only until ANNUAL_BILLING_ENABLED flips on.
- */
-const ANNUAL_MONTHLY_PRICE: Record<string, number> = {
-  free: 0,
-  pro: 20,
-  agency: 104,
-  agency50: 209,
 };
 
 // Cards compare sites and features only. Page caps, scan counts and API
 // numbers are in the limits table (#fair-use), so a buyer reads one kind of
 // number per card.
+function proBullets(sites: number): string[] {
+  return [
+    'Everything in Free',
+    `${sites} ${sites === 1 ? 'site' : 'sites'}, each checked every week`,
+    'Ready-to-commit robots.txt, llms.txt and JSON-LD',
+    'Each weekly check shows which fixes worked and which still hold',
+    'Search Console history and fix before/after',
+    'PDF reports with score history',
+    'Works with your AI agent (MCP and API)',
+    'Priority queue: your scans start sooner when we are busy',
+  ];
+}
+
+function agencyBullets(sites: number): string[] {
+  return [
+    'Everything in Pro',
+    `${sites} client sites, each checked every week`,
+    'White-label PDF reports with your brand',
+    'Larger site checks and more scheduled page scans than Pro',
+  ];
+}
+
 const PLAN_BULLETS: Record<string, string[]> = {
   free: [
     'Single page scans with full scores',
@@ -85,26 +98,12 @@ const PLAN_BULLETS: Record<string, string[]> = {
     'Fix checklist on every scan',
     'Works with your AI agent (scores only)',
   ],
-  pro: [
-    'Everything in Free',
-    `${PLANS.pro.monitoredDomains} sites, each checked every week`,
-    'Ready-to-commit robots.txt, llms.txt and JSON-LD',
-    'Each weekly check shows which fixes worked and which still hold',
-    'Search Console history and fix before/after',
-    'PDF reports with score history',
-    'Works with your AI agent (MCP and API)',
-    'Priority queue: your scans start sooner when we are busy',
-  ],
-  agency: [
-    'Everything in Pro',
-    `${PLANS.agency.monitoredDomains} client sites, each checked every week`,
-    'White-label PDF reports with your brand',
-    'Larger site checks and more scheduled page scans than Pro',
-  ],
-  agency50: [
-    `Everything in ${PLANS.agency.label}`,
-    `${PLANS.agency50.monitoredDomains} client sites, each checked every week`,
-  ],
+  pro1: proBullets(PLANS.pro1.monitoredDomains),
+  pro3: proBullets(PLANS.pro3.monitoredDomains),
+  pro5: proBullets(PLANS.pro5.monitoredDomains),
+  agency10: agencyBullets(PLANS.agency10.monitoredDomains),
+  agency25: agencyBullets(PLANS.agency25.monitoredDomains),
+  agency50: agencyBullets(PLANS.agency50.monitoredDomains),
 };
 
 const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
@@ -115,7 +114,8 @@ const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
     name: cfg.label,
     description: cfg.description,
     monthlyPrice: cfg.monthlyPrice ?? 0,
-    annualMonthlyPrice: ANNUAL_MONTHLY_PRICE[key] ?? cfg.monthlyPrice ?? 0,
+    annualMonthlyPrice:
+      cfg.annualPrice != null ? Math.round(cfg.annualPrice / 12) : (cfg.monthlyPrice ?? 0),
     bullets: PLAN_BULLETS[key] ?? [],
     ...meta,
   };
@@ -125,9 +125,9 @@ const plans: Plan[] = PUBLIC_PLAN_NAMES.map((key) => {
 // shared/plans.ts without updating the local maps above.
 if (import.meta.env.DEV) {
   for (const key of PUBLIC_PLAN_NAMES) {
-    if (!(key in PLAN_BULLETS) || !(key in ANNUAL_MONTHLY_PRICE) || !(key in PLAN_META)) {
+    if (!(key in PLAN_BULLETS) || !(key in PLAN_META)) {
       console.warn(
-        `[pricing] Plan "${key}" is missing from PLAN_BULLETS, ANNUAL_MONTHLY_PRICE, or PLAN_META - its card will render incomplete.`,
+        `[pricing] Plan "${key}" is missing from PLAN_BULLETS or PLAN_META - its card will render incomplete.`,
       );
     }
   }
@@ -295,7 +295,7 @@ const faqs = [
   },
   {
     q: 'Is there a free trial?',
-    a: `${PLANS.agency.label} and ${PLANS.agency50.label} start with a 14-day free trial. Free is free forever: up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want weekly site checks, fix files, or more sites.`,
+    a: `The ${PLANS.agency10.label} plans start with a 14-day free trial. Free is free forever: up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card. Upgrade when you want weekly site checks, fix files, or more sites.`,
   },
   {
     q: 'What do the PDF reports look like?',

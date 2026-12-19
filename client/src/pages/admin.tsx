@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getPlanLabel } from '@shared/plans';
+import { PLANS, getPlanLabel, type PlanName } from '@shared/plans';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AuthGuard } from '@/components/auth-guard';
 import { useAuth, useLogout } from '@/hooks/use-auth';
@@ -2504,6 +2504,16 @@ function ArticleEditor({
     </div>
   );
 }
+
+/** Chart slice name: sizes of a family share a label, so add the site count. */
+function planChartName(plan: string): string {
+  const config = PLANS[plan as PlanName];
+  if (!config || config.family === 'free' || config.monitoredDomains === null) {
+    return getPlanLabel(plan);
+  }
+  return `${config.label} ${config.monitoredDomains}${config.sold ? '' : ' (legacy)'}`;
+}
+
 function AnalyticsTab() {
   const { data: overview } = useQuery<any>({ queryKey: ['/api/admin/analytics/overview'] });
   const { data: signupsSeries = [] } = useQuery<any[]>({
@@ -2546,7 +2556,7 @@ function AnalyticsTab() {
 
   const pieData = overview
     ? Object.entries(overview.planDistribution || {}).map(([plan, value]) => ({
-        name: getPlanLabel(plan),
+        name: planChartName(plan),
         value,
       }))
     : [];

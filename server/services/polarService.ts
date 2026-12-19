@@ -20,9 +20,15 @@ const polar = new Polar({
 /** The env var that holds each sold plan's Polar product ID. */
 const PRODUCT_ENV_VAR: Record<Exclude<PlanName, 'internal'>, string> = {
   free: 'POLAR_FREE_PRODUCT_ID',
+  pro1: 'POLAR_PRO1_PRODUCT_ID',
+  pro3: 'POLAR_PRO3_PRODUCT_ID',
+  pro5: 'POLAR_PRO5_PRODUCT_ID',
+  agency10: 'POLAR_AGENCY10_PRODUCT_ID',
+  agency25: 'POLAR_AGENCY25_PRODUCT_ID',
+  agency50: 'POLAR_AGENCY50_PRODUCT_ID',
+  // Legacy keys: live subscriptions still map to them.
   pro: 'POLAR_PRO_PRODUCT_ID',
   agency: 'POLAR_AGENCY_PRODUCT_ID',
-  agency50: 'POLAR_AGENCY50_PRODUCT_ID',
 };
 
 const PLANS_WITH_PRODUCTS = Object.keys(PRODUCT_ENV_VAR) as Exclude<PlanName, 'internal'>[];

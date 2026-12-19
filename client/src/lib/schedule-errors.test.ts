@@ -14,13 +14,13 @@ describe('describeScheduleError', () => {
   it('names the plan limit and the way out on Pro', () => {
     const text = describeScheduleError(limitError('pro', 15));
     expect(text).toBe(
-      'Your Pro plan includes 15 scheduled scans. Delete one to add another, or upgrade to Studio for 100.',
+      'Your Pro plan includes 15 scheduled scans. Delete one to add another, or upgrade to Pro for 25.',
     );
   });
 
-  it('offers Agency on Studio', () => {
+  it('offers the next size on legacy Agency', () => {
     expect(describeScheduleError(limitError('agency', 100))).toBe(
-      'Your Studio plan includes 100 scheduled scans. Delete one to add another, or upgrade to Agency for 250.',
+      'Your Agency plan includes 100 scheduled scans. Delete one to add another, or upgrade to Agency for 125.',
     );
   });
 

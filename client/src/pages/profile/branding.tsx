@@ -11,10 +11,11 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Loader2, ImagePlus, Trash2, Lock } from 'lucide-react';
 
-// "Studio and Agency": the plans that include white-label, by their labels.
-const WHITE_LABEL_PLANS = new Intl.ListFormat('en-US', { type: 'conjunction' }).format(
-  plansWithFeature('report.whiteLabel').map(getPlanLabel),
-);
+// The plans that include white-label, by their labels. Each size of a family
+// shares its label, so the list drops repeats.
+const WHITE_LABEL_PLANS = new Intl.ListFormat('en-US', { type: 'conjunction' }).format([
+  ...new Set(plansWithFeature('report.whiteLabel').map(getPlanLabel)),
+]);
 
 export default function ProfileBranding() {
   const { user } = useAuth();

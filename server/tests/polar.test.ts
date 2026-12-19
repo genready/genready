@@ -4,6 +4,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.hoisted(() => {
   process.env.POLAR_ACCESS_TOKEN = 'test-token';
   process.env.POLAR_FREE_PRODUCT_ID = 'prod_free_123';
+  process.env.POLAR_PRO1_PRODUCT_ID = 'prod_pro1_123';
+  process.env.POLAR_PRO3_PRODUCT_ID = 'prod_pro3_123';
+  process.env.POLAR_PRO5_PRODUCT_ID = 'prod_pro5_123';
+  process.env.POLAR_AGENCY10_PRODUCT_ID = 'prod_agency10_123';
+  process.env.POLAR_AGENCY25_PRODUCT_ID = 'prod_agency25_123';
   process.env.POLAR_PRO_PRODUCT_ID = 'prod_pro_123';
   process.env.POLAR_AGENCY_PRODUCT_ID = 'prod_agency_123';
   process.env.POLAR_AGENCY50_PRODUCT_ID = 'prod_agency50_123';
@@ -236,11 +241,20 @@ describe('polarService', () => {
   describe('missingPaidProductEnvVars', () => {
     it('names every paid plan whose product ID is not set', () => {
       expect(
-        missingPaidProductEnvVars({ POLAR_PRO_PRODUCT_ID: 'a', POLAR_AGENCY_PRODUCT_ID: 'b' }),
+        missingPaidProductEnvVars({
+          POLAR_PRO1_PRODUCT_ID: 'a',
+          POLAR_PRO3_PRODUCT_ID: 'b',
+          POLAR_PRO5_PRODUCT_ID: 'c',
+          POLAR_AGENCY10_PRODUCT_ID: 'd',
+          POLAR_AGENCY25_PRODUCT_ID: 'e',
+        }),
       ).toEqual(['POLAR_AGENCY50_PRODUCT_ID']);
       expect(missingPaidProductEnvVars({})).toEqual([
-        'POLAR_PRO_PRODUCT_ID',
-        'POLAR_AGENCY_PRODUCT_ID',
+        'POLAR_PRO1_PRODUCT_ID',
+        'POLAR_PRO3_PRODUCT_ID',
+        'POLAR_PRO5_PRODUCT_ID',
+        'POLAR_AGENCY10_PRODUCT_ID',
+        'POLAR_AGENCY25_PRODUCT_ID',
         'POLAR_AGENCY50_PRODUCT_ID',
       ]);
     });
@@ -326,6 +340,20 @@ describe('polar routes', () => {
       );
     });
 
+    it('rejects checkout for the legacy keys, which are no longer sold', async () => {
+      mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        next();
+      });
+      app = await buildApp();
+
+      for (const planName of ['pro', 'agency']) {
+        const res = await request(app).post('/api/polar/checkout').send({ planName });
+        expect(res.status).toBe(400);
+      }
+      expect(mockCheckoutsCreate).not.toHaveBeenCalled();
+    });
+
     it('rejects checkout for the internal plan', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
         req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
@@ -376,7 +404,7 @@ describe('polar routes', () => {
       mockCheckoutsCreate.mockRejectedValue(new Error('Polar API unavailable'));
       app = await buildApp();
 
-      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
 
       expect(res.status).toBe(500);
       expect(mockAlertPolarIssue).toHaveBeenCalledWith(
@@ -395,7 +423,7 @@ describe('polar routes', () => {
         next();
       });
       app = await buildApp();
-      const byPlan = await request(app).post('/api/polar/checkout').send({ planName: 'agency' });
+      const byPlan = await request(app).post('/api/polar/checkout').send({ planName: 'agency10' });
       expect(byPlan.status).toBe(409);
       expect(byPlan.body.code).toBe('ALREADY_SUBSCRIBED');
 
@@ -407,7 +435,7 @@ describe('polar routes', () => {
         activeSubscriptions: [{ productId: 'prod_pro_123', status: 'active' }],
       });
       app = await buildApp();
-      const byPolar = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
+      const byPolar = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
       expect(byPolar.status).toBe(409);
 
       expect(mockCheckoutsCreate).not.toHaveBeenCalled();
@@ -423,7 +451,7 @@ describe('polar routes', () => {
       });
       app = await buildApp();
 
-      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
 
       expect(res.status).toBe(200);
     });
@@ -435,7 +463,7 @@ describe('polar routes', () => {
       });
       app = await buildApp();
 
-      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro' });
+      const res = await request(app).post('/api/polar/checkout').send({ planName: 'pro1' });
 
       expect(res.status).toBe(200);
       expect(res.body.checkoutUrl).toBe('https://polar.sh/checkout/test-session');

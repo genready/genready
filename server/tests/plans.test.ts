@@ -16,24 +16,66 @@ import {
   plansWithFeature,
   countUsersByPlan,
   ANON_SCANS_PER_DAY_PER_IP,
+  SOLD_PAID_PLAN_NAMES,
+  AGENCY_TRIAL_SITE_CAP,
+  TRIAL_DAYS,
+  effectiveSiteLimit,
+  isUpgrade,
+  type PlanName,
 } from '@shared/plans';
 
 describe('plan structure after pivot', () => {
-  it('exactly free, pro, agency, agency50 are public', () => {
-    expect([...PUBLIC_PLAN_NAMES].sort()).toEqual(['agency', 'agency50', 'free', 'pro']);
+  it('exactly free and the six sold sizes are public', () => {
+    expect([...PUBLIC_PLAN_NAMES].sort()).toEqual(
+      ['agency10', 'agency25', 'agency50', 'free', 'pro1', 'pro3', 'pro5'].sort(),
+    );
   });
 
-  it('prices: free 0, pro 29, agency 149, agency50 299', () => {
+  it('sells the six sizes at the approved prices', () => {
+    const table: [PlanName, number, number, number, 'pro' | 'agency'][] = [
+      ['pro1', 29, 290, 1, 'pro'],
+      ['pro3', 49, 490, 3, 'pro'],
+      ['pro5', 79, 790, 5, 'pro'],
+      ['agency10', 199, 1990, 10, 'agency'],
+      ['agency25', 449, 4490, 25, 'agency'],
+      ['agency50', 799, 7990, 50, 'agency'],
+    ];
+    for (const [key, monthly, annual, sites, family] of table) {
+      expect(PLANS[key].monthlyPrice).toBe(monthly);
+      expect(PLANS[key].annualPrice).toBe(annual);
+      expect(PLANS[key].monitoredDomains).toBe(sites);
+      expect(PLANS[key].family).toBe(family);
+      expect(PLANS[key].sold).toBe(true);
+    }
     expect(PLANS.free.monthlyPrice).toBe(0);
+    expect(PLANS.free.annualPrice).toBeNull();
+  });
+
+  it('annual price is ten months', () => {
+    for (const key of SOLD_PAID_PLAN_NAMES) {
+      expect(PLANS[key].annualPrice).toBe(PLANS[key].monthlyPrice * 10);
+    }
+  });
+
+  it('keeps legacy keys working but unsold', () => {
+    expect(PLANS.pro.sold).toBe(false);
+    expect(PLANS.agency.sold).toBe(false);
     expect(PLANS.pro.monthlyPrice).toBe(29);
     expect(PLANS.agency.monthlyPrice).toBe(149);
-    expect(PLANS.agency50.monthlyPrice).toBe(299);
+    expect(hasFeature('agency', 'report.whiteLabel')).toBe(true);
+    expect(PUBLIC_PLAN_NAMES).not.toContain('pro');
+    expect(PUBLIC_PLAN_NAMES).not.toContain('agency');
   });
 
-  it('labels: Free, Pro, Studio, Agency', () => {
-    expect(PLANS.pro.label).toBe('Pro');
-    expect(PLANS.agency.label).toBe('Studio');
-    expect(PLANS.agency50.label).toBe('Agency');
+  it('labels come from the family', () => {
+    expect(PLANS.pro3.label).toBe('Pro');
+    expect(PLANS.agency25.label).toBe('Agency');
+    expect(PLANS.agency.label).toBe('Agency');
+  });
+
+  it('trial constants', () => {
+    expect(AGENCY_TRIAL_SITE_CAP).toBe(10);
+    expect(TRIAL_DAYS).toBe(7);
   });
 
   it('free: 1 domain, 30 scans/day guardrail, 30-day history, 100 API calls', () => {
@@ -45,7 +87,7 @@ describe('plan structure after pivot', () => {
     expect(l.siteAnalysisPageCap).toBe(10);
   });
 
-  it('pro: 3 domains, weekly site analyses, 15 scheduled scans, 2000 API, no guardrail', () => {
+  it('legacy pro: 3 domains, weekly site analyses, 15 scheduled scans, 2000 API, no guardrail', () => {
     const l = getPlanLimits('pro');
     expect(l.monitoredDomains).toBe(3);
     expect(l.siteAnalysesPerMonth).toBe('weekly');
@@ -56,7 +98,7 @@ describe('plan structure after pivot', () => {
     expect(l.siteAnalysisPageCap).toBe(1000);
   });
 
-  it('agency: 20 domains, 1 seat, 100 scheduled scans, 10000 API', () => {
+  it('legacy agency: 20 domains, 1 seat, 100 scheduled scans, 10000 API', () => {
     const l = getPlanLimits('agency');
     expect(l.monitoredDomains).toBe(20);
     expect(l.seats).toBe(1);
@@ -66,12 +108,12 @@ describe('plan structure after pivot', () => {
     expect(l.historyDays).toBeNull();
   });
 
-  it('agency50: 50 domains, 1 seat, 250 scheduled scans, 25000 API, agency features', () => {
+  it('agency50: 50 domains, 1 seat, 250 scheduled scans, 50000 API, agency features', () => {
     const l = getPlanLimits('agency50');
     expect(l.monitoredDomains).toBe(50);
     expect(l.seats).toBe(1);
     expect(l.scheduledScans).toBe(250);
-    expect(l.apiCallsPerMonth).toBe(25000);
+    expect(l.apiCallsPerMonth).toBe(50000);
     expect(l.siteAnalysisPageCap).toBe(5000);
     expect(l.siteAnalysesPerMonth).toBe('weekly');
     expect(l.historyDays).toBeNull();
@@ -184,16 +226,29 @@ describe('anonymous limit and fix checklist grants', () => {
   });
 });
 
-// The admin card shows one bar per public plan. A plan missing from the
-// count drops out of the chart without an error.
+// The admin card shows one slice per public plan and legacy key. A plan missing
+// from the count drops out of the chart without an error.
 describe('countUsersByPlan', () => {
-  it('counts every public plan, with 0 for a plan nobody holds', () => {
+  const ZERO_COUNTS = {
+    free: 0,
+    pro1: 0,
+    pro3: 0,
+    pro5: 0,
+    agency10: 0,
+    agency25: 0,
+    agency50: 0,
+    pro: 0,
+    agency: 0,
+  };
+
+  it('counts every public plan and legacy key, with 0 for a plan nobody holds', () => {
     expect(
       countUsersByPlan([
         { plan: 'agency50', count: 2 },
-        { plan: 'pro', count: 5 },
+        { plan: 'pro3', count: 5 },
+        { plan: 'agency', count: 4 },
       ]),
-    ).toEqual({ free: 0, pro: 5, agency: 0, agency50: 2 });
+    ).toEqual({ ...ZERO_COUNTS, pro3: 5, agency50: 2, agency: 4 });
   });
 
   it('leaves out internal and unknown plan keys', () => {
@@ -202,16 +257,18 @@ describe('countUsersByPlan', () => {
         { plan: 'internal', count: 3 },
         { plan: 'legacy', count: 1 },
       ]),
-    ).toEqual({ free: 0, pro: 0, agency: 0, agency50: 0 });
+    ).toEqual(ZERO_COUNTS);
   });
 });
 
 describe('API allowances', () => {
-  it('API allowances: free 100, pro 2000, agency 10000, agency50 25000', () => {
+  it('API allowances: free 100, Pro 2000, Agency 10000 / 25000 / 50000', () => {
     expect(getPlanLimits('free').apiCallsPerMonth).toBe(100);
     expect(getPlanLimits('pro').apiCallsPerMonth).toBe(2000);
     expect(getPlanLimits('agency').apiCallsPerMonth).toBe(10000);
-    expect(getPlanLimits('agency50').apiCallsPerMonth).toBe(25000);
+    expect(getPlanLimits('agency10').apiCallsPerMonth).toBe(10000);
+    expect(getPlanLimits('agency25').apiCallsPerMonth).toBe(25000);
+    expect(getPlanLimits('agency50').apiCallsPerMonth).toBe(50000);
   });
 });
 
@@ -260,7 +317,19 @@ describe('feature entitlements', () => {
     expect(hasFeature('free', 'queue.priority')).toBe(false);
     expect(hasFeature('pro', 'queue.priority')).toBe(true);
     expect(hasFeature('agency', 'queue.priority')).toBe(true);
-    expect([...PRIORITY_QUEUE_PLANS].sort()).toEqual(['agency', 'agency50', 'internal', 'pro']);
+    expect([...PRIORITY_QUEUE_PLANS].sort()).toEqual(
+      [
+        'agency',
+        'agency10',
+        'agency25',
+        'agency50',
+        'internal',
+        'pro',
+        'pro1',
+        'pro3',
+        'pro5',
+      ].sort(),
+    );
   });
 
   it('daily Search Console history is a paid feature, free does not have it', () => {
@@ -289,7 +358,7 @@ describe('feature entitlements', () => {
   });
 
   it('every paid plan grants AI visibility tracking, free does not', () => {
-    for (const plan of ['pro', 'agency', 'agency50', 'internal'] as const) {
+    for (const plan of ['pro', 'pro1', 'agency', 'agency10', 'agency50', 'internal'] as const) {
       expect(hasFeature(plan, 'tracking.citations')).toBe(true);
     }
     expect(hasFeature('free', 'tracking.citations')).toBe(false);
@@ -310,13 +379,18 @@ describe('PLANS shape', () => {
 });
 
 describe('paid plan helpers', () => {
-  it('PAID_PLAN_NAMES lists the plans a customer can buy, cheapest first', () => {
-    expect(PAID_PLAN_NAMES).toEqual(['pro', 'agency', 'agency50']);
+  it('lists sold paid plans by sites', () => {
+    const sold = ['pro1', 'pro3', 'pro5', 'agency10', 'agency25', 'agency50'];
+    expect(SOLD_PAID_PLAN_NAMES).toEqual(sold);
+    expect(PAID_PLAN_NAMES).toEqual(sold);
   });
 
-  it('isPaidPlan is true only for plans a customer pays for', () => {
+  it('isPaidPlan is true for every plan with a price, legacy keys included', () => {
+    for (const key of ['pro1', 'pro3', 'pro5', 'agency10', 'agency25', 'agency50']) {
+      expect(isPaidPlan(key)).toBe(true);
+    }
     expect(isPaidPlan('pro')).toBe(true);
-    expect(isPaidPlan('agency50')).toBe(true);
+    expect(isPaidPlan('agency')).toBe(true);
     expect(isPaidPlan('free')).toBe(false);
     expect(isPaidPlan('internal')).toBe(false);
     expect(isPaidPlan(null)).toBe(false);
@@ -325,22 +399,81 @@ describe('paid plan helpers', () => {
   });
 
   it('PLAN_RANK orders plans by what they include', () => {
-    expect(PLAN_RANK).toEqual({ free: 0, pro: 1, agency: 2, agency50: 3, internal: 4 });
+    expect(PLAN_RANK).toEqual({
+      free: 0,
+      pro1: 1,
+      pro: 2,
+      pro3: 2,
+      pro5: 3,
+      agency10: 4,
+      agency: 5,
+      agency25: 6,
+      agency50: 7,
+      internal: 8,
+    });
   });
 
-  it('nextPlanUp gives the upgrade path and stops at the biggest plan', () => {
-    expect(nextPlanUp('free')).toBe('pro');
-    expect(nextPlanUp('pro')).toBe('agency');
-    expect(nextPlanUp('agency')).toBe('agency50');
+  it('walks up by size', () => {
+    expect(nextPlanUp('free')).toBe('pro1');
+    expect(nextPlanUp(null)).toBe('pro1');
+    expect(nextPlanUp('pro1')).toBe('pro3');
+    expect(nextPlanUp('pro5')).toBe('agency10');
+    expect(nextPlanUp('agency25')).toBe('agency50');
     expect(nextPlanUp('agency50')).toBeNull();
+    expect(nextPlanUp('pro')).toBe('pro5'); // legacy pro has 3 sites
+    expect(nextPlanUp('agency')).toBe('agency25'); // legacy agency has 20 sites
     expect(nextPlanUp('internal')).toBeNull();
-    expect(nextPlanUp(null)).toBe('pro');
+  });
+});
+
+describe('plan limits by size', () => {
+  it('scales limits by size', () => {
+    expect(PLANS.pro3.scheduledScans).toBe(15);
+    expect(PLANS.agency25.apiCallsPerMonth).toBe(25000);
+    expect(PLANS.pro5.apiCallsPerMonth).toBe(2000);
+    expect(PLANS.agency10.siteAnalysisPageCap).toBe(5000);
+    expect(PLANS.pro1.siteAnalysisPageCap).toBe(1000);
+  });
+});
+
+describe('effectiveSiteLimit', () => {
+  const now = new Date('2026-12-19T12:00:00Z');
+  const tomorrow = new Date(now.getTime() + 86400000);
+  const yesterday = new Date(now.getTime() - 86400000);
+
+  it('caps an agency trial at 10 sites', () => {
+    expect(effectiveSiteLimit('agency25', tomorrow, now)).toBe(10);
+    expect(effectiveSiteLimit('agency50', tomorrow, now)).toBe(10);
+    expect(effectiveSiteLimit('agency25', yesterday, now)).toBe(25);
+    expect(effectiveSiteLimit('agency25', null, now)).toBe(25);
+    expect(effectiveSiteLimit('agency10', tomorrow, now)).toBe(10);
+  });
+
+  it('does not cap a Pro trial or other plans', () => {
+    expect(effectiveSiteLimit('pro5', tomorrow, now)).toBe(5);
+    expect(effectiveSiteLimit('internal', null, now)).toBeNull();
+    expect(effectiveSiteLimit('free', null, now)).toBe(1);
+    expect(effectiveSiteLimit(undefined, null, now)).toBe(1);
+  });
+});
+
+describe('isUpgrade', () => {
+  const at = (plan: PlanName, interval: 'month' | 'year') => ({ plan, interval });
+
+  it('tells an upgrade from a downgrade', () => {
+    expect(isUpgrade(at('pro3', 'month'), at('pro5', 'month'))).toBe(true);
+    expect(isUpgrade(at('pro5', 'month'), at('pro3', 'month'))).toBe(false);
+    expect(isUpgrade(at('pro3', 'month'), at('pro3', 'year'))).toBe(true);
+    expect(isUpgrade(at('pro3', 'year'), at('pro3', 'month'))).toBe(false);
+    expect(isUpgrade(at('pro5', 'year'), at('agency10', 'month'))).toBe(true);
+    expect(isUpgrade(at('agency10', 'month'), at('pro5', 'year'))).toBe(false);
+    expect(isUpgrade(at('pro3', 'month'), at('pro3', 'month'))).toBe(false);
   });
 });
 
 describe('plansWithFeature', () => {
   it('lists the public plans that include white-label, cheapest first', () => {
-    expect(plansWithFeature('report.whiteLabel')).toEqual(['agency', 'agency50']);
+    expect(plansWithFeature('report.whiteLabel')).toEqual(['agency10', 'agency25', 'agency50']);
   });
 
   it('never lists internal', () => {

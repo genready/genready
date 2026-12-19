@@ -469,10 +469,10 @@ export default function WordPressPlugin() {
             <div className="relative rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50/60 to-white p-7 md:p-10 shadow-md">
               <SectionHeading id="agencies">For agencies</SectionHeading>
               <p className="text-slate-700 max-w-2xl leading-relaxed">
-                One GenReady account covers all your client sites. The {PLANS.agency.label} plan
-                includes {PLANS.agency.monitoredDomains} sites, and {PLANS.agency50.label} includes{' '}
-                {PLANS.agency50.monitoredDomains}. Each site has its own connection, so a problem on
-                one site does not reach your other sites.
+                One GenReady account covers all your client sites. The {PLANS.agency10.label} plan
+                includes {PLANS.agency10.monitoredDomains} to {PLANS.agency50.monitoredDomains}{' '}
+                sites, by size. Each site has its own connection, so a problem on one site does not
+                reach your other sites.
               </p>
               <Link
                 href="/for-agencies"

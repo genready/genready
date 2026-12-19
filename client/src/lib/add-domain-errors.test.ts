@@ -5,7 +5,7 @@ describe('describeAddDomainError', () => {
   it('turns the Pro site limit into an upgrade prompt that names the limit', () => {
     const view = describeAddDomainError('domain_limit_reached', 'pro');
     expect(view.text).toBe(
-      'Your Pro plan includes 3 sites. Delete a site to add this one, or upgrade to Studio for 20 sites.',
+      'Your Pro plan includes 3 sites. Delete a site to add this one, or upgrade to Pro for 5 sites.',
     );
     expect(view.upgrade).toBe(true);
   });
@@ -18,9 +18,9 @@ describe('describeAddDomainError', () => {
     expect(view.upgrade).toBe(true);
   });
 
-  it('offers Agency when Studio is full', () => {
+  it('offers the next size when legacy Agency is full', () => {
     expect(describeAddDomainError('domain_limit_reached', 'agency')).toEqual({
-      text: 'Your Studio plan includes 20 sites. Delete a site to add this one, or upgrade to Agency for 50 sites.',
+      text: 'Your Agency plan includes 20 sites. Delete a site to add this one, or upgrade to Agency for 25 sites.',
       upgrade: true,
     });
   });
@@ -73,7 +73,7 @@ describe('canAddSite', () => {
     expect(canAddSite('pro', 1)).toBe(true);
     expect(canAddSite('pro', 3)).toBe(false);
   });
-  it('lets Studio add up to 20 sites', () => {
+  it('lets legacy Agency add up to 20 sites', () => {
     expect(canAddSite('agency', 19)).toBe(true);
     expect(canAddSite('agency', 20)).toBe(false);
   });

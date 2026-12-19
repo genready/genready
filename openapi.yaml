@@ -13,8 +13,8 @@ info:
     ChatGPT, Perplexity, and Google AI Overviews.
 
 
-    **Plan allowances:** Free 100, Pro 2,000, Studio 10,000, Agency 25,000 calls
-    a month. Free gets score-only responses, with a
+    **Plan allowances:** Free 100, Pro 2,000, Agency 10,000, Agency 25,000,
+    Agency 50,000 calls a month. Free gets score-only responses, with a
 
     `locked` manifest listing withheld sections. Paid plans get full responses.
     A site analysis
@@ -1171,9 +1171,9 @@ components:
             - remaining
           description: Null `limit` and `remaining` mean unlimited. Monthly count of POST
             /api/v1/analyze calls vs. the plan's allowance (Free 100, Pro 2,000,
-            Studio 10,000, Agency 25,000; Internal unlimited). Every call counts
-            once regardless of scope — there is no per-scope weighting or
-            overage billing yet. A site analysis uses no credits.
+            Agency 10,000, Agency 25,000, Agency 50,000; Internal unlimited).
+            Every call counts once regardless of scope — there is no per-scope
+            weighting or overage billing yet. A site analysis uses no credits.
       required:
         - plan
         - billingPeriod
@@ -2033,10 +2033,10 @@ paths:
 
 
         Every call counts once against your monthly allowance regardless of
-        scope (Free 100, Pro 2,000, Studio 10,000, Agency 25,000 a month — see
-        `GET /api/v1/usage`). Free-tier keys get score-only responses with a
-        `locked` manifest; paid plans get full responses including
-        recommendations and the fix checklist.
+        scope (Free 100, Pro 2,000, Agency 10,000, Agency 25,000, Agency 50,000
+        a month — see `GET /api/v1/usage`). Free-tier keys get score-only
+        responses with a `locked` manifest; paid plans get full responses
+        including recommendations and the fix checklist.
 
 
         **Degraded sync:** the server caps how many `waitForCompletion: true`
@@ -2075,9 +2075,9 @@ paths:
                 example: 1710658800
             X-Credits-Limit: &a4
               description: Monthly API call allowance for this key's plan (Free 100, Pro
-                2,000, Studio 10,000, Agency 25,000). Absent entirely on
-                unlimited plans (e.g. Internal) — do not treat a missing header
-                as zero.
+                2,000, Agency 10,000, Agency 25,000, Agency 50,000). Absent
+                entirely on unlimited plans (e.g. Internal) — do not treat a
+                missing header as zero.
               schema:
                 type: string
                 example: '500'
@@ -2886,8 +2886,8 @@ paths:
       summary: Current billing period usage
       description: "Returns usage statistics for the current billing period: web-UI
         report counts (unlimited under the pivot model) and monthly API call
-        consumption against the plan's allowance (Free 100, Pro 2,000, Studio
-        10,000, Agency 25,000)."
+        consumption against the plan's allowance (Free 100, Pro 2,000, Agency
+        10,000, Agency 25,000, Agency 50,000)."
       security:
         - BearerApiKey: []
       responses:

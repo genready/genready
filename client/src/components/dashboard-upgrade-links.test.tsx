@@ -77,7 +77,7 @@ describe('upgrade links inside the /dashboard nest', () => {
     expect(pro).toContain('Your Pro plan includes 3 sites.');
     expect(hrefsOf(pro)).toEqual(['/pricing']);
     const agency = text('agency');
-    expect(agency).toContain('Your Studio plan includes 20 sites.');
+    expect(agency).toContain('Your Agency plan includes 20 sites.');
     expect(hrefsOf(agency)).toEqual(['/pricing']);
     const top = text('agency50');
     expect(top).toContain('Your Agency plan includes 50 sites.');
