@@ -5,6 +5,7 @@
  */
 
 import { Router, type Response } from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
 import { effectiveSiteLimit } from '@shared/plans';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
@@ -41,35 +42,56 @@ export function checkPick(
   return null;
 }
 
+/** 30 picks per account per hour. Keyed on the user, so it runs after auth. */
+const pickLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  keyGenerator: (req) =>
+    (req as unknown as AuthenticatedRequest).user?.id ?? ipKeyGenerator(req.ip ?? ''),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  validate: { trustProxy: false },
+  handler: (_req, res) =>
+    res.status(429).json({
+      code: 'RATE_LIMITED',
+      error: 'You can pick sites 30 times an hour. Try again later.',
+    }),
+});
+
 const router = Router();
 
-router.post('/pick', authenticateToken as any, async (req: AuthenticatedRequest, res: Response) => {
-  const user = req.user;
-  if (!user) return res.status(401).json({ error: 'Not authenticated' });
+router.post(
+  '/pick',
+  authenticateToken as any,
+  pickLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
 
-  const body = pickBodySchema.safeParse(req.body ?? {});
-  if (!body.success) {
-    return res
-      .status(400)
-      .json({ code: 'BAD_PICK', error: 'Send keepDomainIds as a list of site IDs.' });
-  }
-  const { keepDomainIds } = body.data;
+    const body = pickBodySchema.safeParse(req.body ?? {});
+    if (!body.success) {
+      return res
+        .status(400)
+        .json({ code: 'BAD_PICK', error: 'Send keepDomainIds as a list of site IDs.' });
+    }
+    const { keepDomainIds } = body.data;
 
-  try {
-    const limit = effectiveSiteLimit(
-      resolveEffectivePlan(user.plan, user.role ?? undefined),
-      user.trialEndsAt ?? null,
-      new Date(),
-    );
-    const problem = checkPick(keepDomainIds, await listLiveSiteIds(user.id), limit, false);
-    if (problem) return res.status(400).json({ code: 'BAD_PICK', error: problem });
+    try {
+      const limit = effectiveSiteLimit(
+        resolveEffectivePlan(user.plan, user.role ?? undefined),
+        user.trialEndsAt ?? null,
+        new Date(),
+      );
+      const problem = checkPick(keepDomainIds, await listLiveSiteIds(user.id), limit, false);
+      if (problem) return res.status(400).json({ code: 'BAD_PICK', error: problem });
 
-    await saveSitePick(user.id, keepDomainIds);
-    return res.json(await applySiteLimit(user.id));
-  } catch (err: any) {
-    console.error('[SitePick] Pick failed:', err?.message);
-    return res.status(500).json({ error: 'Failed to save the picked sites' });
-  }
-});
+      await saveSitePick(user.id, keepDomainIds);
+      return res.json(await applySiteLimit(user.id));
+    } catch (err: any) {
+      console.error('[SitePick] Pick failed:', err?.message);
+      return res.status(500).json({ error: 'Failed to save the picked sites' });
+    }
+  },
+);
 
 export default router;

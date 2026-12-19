@@ -244,18 +244,27 @@ router.get(
       );
       const sites = await liveSiteCount(user.id);
 
+      // A billing problem never hides the site counts: the paused-sites
+      // banner needs them. The page shows the problem from `billingIssue`.
       let subscription: Awaited<ReturnType<typeof getLiveSubscription>>;
       try {
         subscription = await getLiveSubscription(user.id);
       } catch (err: any) {
         if (err instanceof ManySubscriptionsError) {
-          return res.status(409).json({
-            code: 'MANY_SUBSCRIPTIONS',
-            error: 'You have more than one subscription. Contact support to fix it.',
+          void alertPolarIssue(
+            'many_subscriptions',
+            'A customer holds more than one live paid subscription.',
+            `User: ${user.id}. Subscriptions: ${err.subscriptionIds.join(', ')}.`,
+          );
+          return res.json({
+            subscription: null,
+            siteLimit,
+            sites,
+            billingIssue: 'MANY_SUBSCRIPTIONS',
           });
         }
         console.error('[Polar] Subscription read error:', err?.message);
-        return polarFailed(res);
+        return res.json({ subscription: null, siteLimit, sites, billingIssue: 'POLAR_FAILED' });
       }
       if (!subscription) return res.json({ subscription: null, siteLimit, sites });
 
@@ -328,12 +337,32 @@ router.post(
       }
       return await downgrade(user.id, subscription, targetProductId, target, keepDomainIds, res);
     } catch (err: any) {
-      console.error('[Polar] Change error:', err?.message);
-      void alertPolarIssue('change_failed', 'A plan change failed.', err?.message);
-      return polarFailed(res);
+      if (err instanceof PolarUpdateError) {
+        console.error('[Polar] Change error:', err.message);
+        void alertPolarIssue('change_failed', 'A plan change failed.', err.message);
+        return polarFailed(res);
+      }
+      // A database or setup failure. Polar was not asked, so nothing changed.
+      console.error('[Polar] Change error (not Polar):', err?.message);
+      return res.status(500).json({ error: 'Failed to change the plan' });
     }
   },
 );
+
+/** The Polar update call failed. Anything else that throws in /change is not Polar's fault. */
+class PolarUpdateError extends Error {}
+
+async function updateInPolar(
+  subscriptionId: string,
+  productId: string,
+  behavior: 'invoice' | 'next_period',
+) {
+  try {
+    return await changeSubscription(subscriptionId, productId, behavior);
+  } catch (err: any) {
+    throw new PolarUpdateError(err?.message ?? 'Polar update failed');
+  }
+}
 
 /** Charge now and switch now. */
 async function upgrade(
@@ -343,7 +372,7 @@ async function upgrade(
   target: { plan: PlanName; interval: BillingInterval },
   res: Response,
 ) {
-  await changeSubscription(subscriptionId, productId, 'invoice');
+  await updateInPolar(subscriptionId, productId, 'invoice');
   // Polar has charged and changed the plan. If storing it fails here, the
   // answer stays a success: the subscription.updated webhook stores it later.
   try {
@@ -375,7 +404,7 @@ async function downgrade(
   }
   if (keepDomainIds) await saveSitePick(userId, keepDomainIds);
 
-  const updated = await changeSubscription(subscription.id, productId, 'next_period');
+  const updated = await updateInPolar(subscription.id, productId, 'next_period');
   const appliesAt = iso(updated.pendingUpdate?.appliesAt ?? subscription.currentPeriodEnd);
   return res.json({ ...target, effective: 'period_end', appliesAt });
 }

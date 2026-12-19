@@ -122,4 +122,21 @@ describe('POST /api/sites/pick', () => {
 
     expect(res.status).toBe(401);
   });
+
+  it('allows 30 picks an hour for an account, then answers 429', async () => {
+    authAs('pro3');
+
+    for (let i = 0; i < 30; i++) {
+      const ok = await request(app)
+        .post('/api/sites/pick')
+        .send({ keepDomainIds: ids(1) });
+      expect(ok.status).toBe(200);
+    }
+    const res = await request(app)
+      .post('/api/sites/pick')
+      .send({ keepDomainIds: ids(1) });
+
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('RATE_LIMITED');
+  });
 });

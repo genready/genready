@@ -1457,6 +1457,45 @@ describe('subscription routes', () => {
       );
     });
 
+    it('a database failure is a 500, not a Polar failure', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockResolvedValue(siteIds(5));
+      mockSaveSitePick.mockRejectedValue(new Error('db down'));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month', keepDomainIds: siteIds(3) });
+
+      expect(res.status).toBe(500);
+      expect(res.body.code).toBeUndefined();
+      expect(res.body.error).toEqual(expect.any(String));
+      expect(mockSubsUpdate).not.toHaveBeenCalled();
+      expect(mockAlertPolarIssue).not.toHaveBeenCalledWith(
+        'change_failed',
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
+    it('a failed site lookup is a 500, not a Polar failure', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockListLiveSiteIds.mockRejectedValue(new Error('db down'));
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(500);
+      expect(mockSubsUpdate).not.toHaveBeenCalled();
+      expect(mockAlertPolarIssue).not.toHaveBeenCalledWith(
+        'change_failed',
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
     it('refuses without a live paid subscription', async () => {
       authAs('free');
       mockGetStateExternal.mockResolvedValue({
@@ -1647,14 +1686,65 @@ describe('subscription routes', () => {
       expect(res.body.subscription.pendingChange).toBeNull();
     });
 
-    it('answers 502 when Polar fails', async () => {
+    it('keeps the site counts and flags a billing issue when Polar fails', async () => {
       authAs('pro5');
       mockGetStateExternal.mockRejectedValue(new Error('Polar is down'));
+      mockLiveSiteCount.mockResolvedValue({ active: 4, paused: 1 });
 
       const res = await request(app).get('/api/polar/subscription');
 
-      expect(res.status).toBe(502);
-      expect(res.body.code).toBe('POLAR_FAILED');
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        subscription: null,
+        siteLimit: 5,
+        sites: { active: 4, paused: 1 },
+        billingIssue: 'POLAR_FAILED',
+      });
+    });
+
+    it('keeps the site counts and flags a billing issue for two live subscriptions', async () => {
+      authAs('pro3');
+      mockGetStateExternal.mockResolvedValue({
+        activeSubscriptions: [
+          { id: 'sub_1', productId: 'prod_pro3_month', status: 'active' },
+          { id: 'sub_2', productId: 'prod_pro5_month', status: 'trialing' },
+        ],
+      });
+      mockLiveSiteCount.mockResolvedValue({ active: 3, paused: 0 });
+
+      const res = await request(app).get('/api/polar/subscription');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        subscription: null,
+        siteLimit: 3,
+        sites: { active: 3, paused: 0 },
+        billingIssue: 'MANY_SUBSCRIPTIONS',
+      });
+      expect(mockAlertPolarIssue).toHaveBeenCalledWith(
+        'many_subscriptions',
+        expect.any(String),
+        expect.stringContaining(userId),
+      );
+    });
+
+    it('has no billingIssue on a normal read', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+
+      const res = await request(app).get('/api/polar/subscription');
+
+      expect(res.body).not.toHaveProperty('billingIssue');
+    });
+
+    it('answers 500 when the site counts cannot be read', async () => {
+      authAs('pro5');
+      holds('prod_pro5_month');
+      mockLiveSiteCount.mockRejectedValue(new Error('db down'));
+
+      const res = await request(app).get('/api/polar/subscription');
+
+      expect(res.status).toBe(500);
     });
   });
 });
