@@ -15,6 +15,8 @@ export interface Domain {
   verificationToken: string;
   verifiedAt: string | null;
   createdAt: string;
+  /** Set when the site is paused after a downgrade. The data is kept. */
+  pausedAt: string | null;
   /** 'wordpress' when the site was connected through the WordPress plugin. */
   connectedVia?: string | null;
   pluginVersion?: string | null;

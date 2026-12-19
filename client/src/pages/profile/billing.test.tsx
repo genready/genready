@@ -13,7 +13,11 @@ vi.mock('@/hooks/use-billing-portal', () => ({
     closeNoSubscriptionDialog: () => {},
   }),
 }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({}) }));
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
+  useQueryClient: () => ({}),
+  useQuery: () => ({ data: undefined, isLoading: false }),
+}));
 vi.mock('@/lib/planSync', () => ({ syncPlanWithPolar: vi.fn(), refreshPlanQueries: vi.fn() }));
 
 function render(p: string): string {
@@ -56,5 +60,13 @@ describe('Billing page upgrade button', () => {
     const html = render('free');
     expect(html).toContain('View Plans');
     expect(html).not.toContain('Upgrade to');
+  });
+});
+
+describe('Billing page portal button', () => {
+  it('labels the portal button for what it still does', () => {
+    const html = render('pro5');
+    expect(html).toContain('Card, invoices and cancel');
+    expect(html).not.toContain('Manage Subscription');
   });
 });

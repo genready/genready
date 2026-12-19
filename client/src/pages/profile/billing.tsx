@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { syncPlanWithPolar, refreshPlanQueries } from '@/lib/planSync';
@@ -7,9 +7,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
+import { Alert } from '@/components/ui/alert';
+import { ChangePlanDialog } from '@/components/billing/change-plan-dialog';
+import { PendingChange } from '@/components/billing/pending-change';
+import { useDomainsList } from '@/hooks/use-domains';
+import { SUBSCRIPTION_KEY, billingApi, type BillingIssue } from '@/lib/api-billing';
 import { ArrowUpRight, CreditCard, ExternalLink, Loader2 } from 'lucide-react';
 import { PLANS, nextPlanUp, planDisplayName, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
+
+const BILLING_ISSUE_TEXT: Record<BillingIssue, string> = {
+  POLAR_FAILED: 'We could not reach the billing service. Try again later.',
+  MANY_SUBSCRIPTIONS:
+    'Your account has more than one subscription. Contact support to change your plan.',
+};
 
 export default function ProfileBilling() {
   const { user } = useAuth();
@@ -39,7 +50,16 @@ export default function ProfileBilling() {
   const planKey = (user?.plan as PlanName) || 'free';
   const planConfig = PLANS[planKey] || PLANS.free;
   const isPaid = planKey !== 'free';
-  // A plan change happens in the Polar portal. Free accounts buy on /pricing.
+  // The plan change happens here (ChangePlanDialog). Free accounts buy on /pricing.
+  const { data: billing, isLoading: billingLoading } = useQuery({
+    queryKey: SUBSCRIPTION_KEY,
+    queryFn: billingApi.subscription,
+    enabled: !!user && isPaid,
+  });
+  const subscription = billing?.subscription ?? null;
+  const billingIssue = billing?.billingIssue;
+  const { data: domainData } = useDomainsList(!!subscription);
+  // Legacy keys have no sized subscription to change here: they keep the portal route.
   const upgradeKey = isPaid ? nextPlanUp(planKey) : null;
   const upgrade = upgradeKey ? PLANS[upgradeKey] : null;
 
@@ -65,7 +85,7 @@ export default function ProfileBilling() {
           </Badge>
         </div>
 
-        {upgrade && (
+        {upgrade && !subscription && !billingLoading && (
           <div className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-medium text-slate-900">Need more sites?</p>
@@ -86,7 +106,20 @@ export default function ProfileBilling() {
           </div>
         )}
 
-        <div className="flex gap-3">
+        {billingIssue && (
+          <Alert variant="warning" className="text-sm">
+            {BILLING_ISSUE_TEXT[billingIssue]}
+          </Alert>
+        )}
+
+        {subscription?.pendingChange && (
+          <PendingChange pendingChange={subscription.pendingChange} />
+        )}
+
+        <div className="flex flex-wrap gap-3">
+          {subscription && domainData && (
+            <ChangePlanDialog subscription={subscription} sites={domainData.domains} />
+          )}
           {isPaid ? (
             <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
               {portalLoading ? (
@@ -94,7 +127,7 @@ export default function ProfileBilling() {
               ) : (
                 <ExternalLink className="mr-2 h-4 w-4" />
               )}
-              Manage Subscription
+              Card, invoices and cancel
             </Button>
           ) : (
             <Button variant="outline" size="sm" asChild>
