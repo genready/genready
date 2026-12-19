@@ -29,7 +29,10 @@ interface TabsProps {
   onSelect: (kind: GapKind) => void;
 }
 
-/** The tab list of the WAI-ARIA tabs pattern: arrows, Home and End move and select. */
+/**
+ * The tab list of the WAI-ARIA tabs pattern: arrows, Home and End move and select.
+ * On a phone the 3 tabs share one row: a long label breaks into 2 lines, the count goes under it.
+ */
 function Tabs({ places, selected, onSelect }: TabsProps) {
   const refs = useRef<Partial<Record<GapKind, HTMLButtonElement | null>>>({});
   const move = (event: KeyboardEvent) => {
@@ -52,7 +55,7 @@ function Tabs({ places, selected, onSelect }: TabsProps) {
       role="tablist"
       aria-labelledby="aiv-gaps-heading"
       onKeyDown={move}
-      className="mt-4 flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-700"
+      className="mt-4 grid grid-cols-3 border-b border-slate-200 dark:border-slate-700 sm:flex sm:gap-1"
     >
       {TAB_ORDER.map((kind) => {
         const on = kind === selected;
@@ -70,7 +73,7 @@ function Tabs({ places, selected, onSelect }: TabsProps) {
             aria-controls={PANEL_ID}
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(kind)}
-            className={`-mb-px inline-flex min-h-11 items-center gap-2 rounded-t-md border-b-[3px] px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`-mb-px flex min-h-11 flex-col items-center justify-between gap-1 rounded-t-md border-b-[3px] px-1 py-2 text-center text-[13px] leading-tight focus-visible:outline-none sm:flex-row sm:gap-2 sm:px-3 sm:py-0 sm:text-sm focus-visible:ring-2 focus-visible:ring-blue-500 ${
               on
                 ? `font-semibold ${strongText} ${KIND_COLOR[kind].line}`
                 : `border-transparent font-medium ${bodyText} hover:text-slate-900 dark:hover:text-slate-50`
