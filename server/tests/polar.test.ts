@@ -4,14 +4,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.hoisted(() => {
   process.env.POLAR_ACCESS_TOKEN = 'test-token';
   process.env.POLAR_FREE_PRODUCT_ID = 'prod_free_123';
-  process.env.POLAR_PRO1_PRODUCT_ID = 'prod_pro1_123';
-  process.env.POLAR_PRO3_PRODUCT_ID = 'prod_pro3_123';
-  process.env.POLAR_PRO5_PRODUCT_ID = 'prod_pro5_123';
-  process.env.POLAR_AGENCY10_PRODUCT_ID = 'prod_agency10_123';
-  process.env.POLAR_AGENCY25_PRODUCT_ID = 'prod_agency25_123';
   process.env.POLAR_PRO_PRODUCT_ID = 'prod_pro_123';
   process.env.POLAR_AGENCY_PRODUCT_ID = 'prod_agency_123';
-  process.env.POLAR_AGENCY50_PRODUCT_ID = 'prod_agency50_123';
+  for (const key of ['PRO1', 'PRO3', 'PRO5', 'AGENCY10', 'AGENCY25', 'AGENCY50']) {
+    process.env[`POLAR_${key}_MONTH_PRODUCT_ID`] = `prod_${key.toLowerCase()}_month`;
+    process.env[`POLAR_${key}_YEAR_PRODUCT_ID`] = `prod_${key.toLowerCase()}_year`;
+  }
   process.env.POLAR_WEBHOOK_SECRET = 'whsec_test_secret';
   process.env.APP_BASE_URL = 'https://test.genready.ai';
 });
@@ -94,6 +92,8 @@ vi.mock('../services/polarAlerts', () => ({
 import {
   getProductIdForPlan,
   getPlanForProductId,
+  getProductId,
+  getProductInfo,
   createCheckoutSession,
   getCustomerByExternalId,
   createCustomerPortalSession,
@@ -140,7 +140,7 @@ describe('polarService', () => {
     });
 
     it('returns correct product ID for agency50 plan', () => {
-      expect(getProductIdForPlan('agency50')).toBe('prod_agency50_123');
+      expect(getProductIdForPlan('agency50')).toBe('prod_agency50_month');
     });
 
     it('throws for unknown plan name', () => {
@@ -173,7 +173,7 @@ describe('polarService', () => {
     });
 
     it('returns agency50 for the agency50 product ID', () => {
-      expect(getPlanForProductId('prod_agency50_123')).toBe('agency50');
+      expect(getPlanForProductId('prod_agency50_year')).toBe('agency50');
     });
 
     it('returns undefined for unknown product ID', () => {
@@ -226,7 +226,7 @@ describe('polarService', () => {
       expect(
         resolvePlanFromSubscriptions([
           { productId: 'prod_agency_123', status: 'active' },
-          { productId: 'prod_agency50_123', status: 'active' },
+          { productId: 'prod_agency50_month', status: 'active' },
         ]),
       ).toBe('agency50');
     });
@@ -238,25 +238,78 @@ describe('polarService', () => {
     });
   });
 
-  describe('missingPaidProductEnvVars', () => {
-    it('names every paid plan whose product ID is not set', () => {
+  describe('getProductId', () => {
+    it('returns the month and year product of a size', () => {
+      expect(getProductId('pro3', 'month')).toBe('prod_pro3_month');
+      expect(getProductId('pro3', 'year')).toBe('prod_pro3_year');
+    });
+
+    it('serves legacy pro and agency in month only', () => {
+      expect(getProductId('pro', 'month')).toBe('prod_pro_123');
+      expect(() => getProductId('pro', 'year')).toThrow('No Polar product ID configured');
+    });
+
+    it('throws for a plan with no product', () => {
+      expect(() => getProductId('enterprise' as never, 'month')).toThrow(
+        'No Polar product ID configured',
+      );
+    });
+  });
+
+  describe('getProductInfo', () => {
+    it('returns plan and interval of a product', () => {
+      expect(getProductInfo('prod_agency25_month')).toEqual({
+        plan: 'agency25',
+        interval: 'month',
+      });
+      expect(getProductInfo('prod_pro5_year')).toEqual({ plan: 'pro5', interval: 'year' });
+    });
+
+    it('maps the legacy product ids to month', () => {
+      expect(getProductInfo('prod_pro_123')).toEqual({ plan: 'pro', interval: 'month' });
+      expect(getProductInfo('prod_agency_123')).toEqual({ plan: 'agency', interval: 'month' });
+    });
+
+    it('returns undefined for an unknown product', () => {
+      expect(getProductInfo('prod_unknown_999')).toBeUndefined();
+    });
+  });
+
+  describe('getPlanForProductId (intervals)', () => {
+    it('maps both intervals of a size to the same plan', () => {
+      expect(getPlanForProductId('prod_pro1_month')).toBe('pro1');
+      expect(getPlanForProductId('prod_pro1_year')).toBe('pro1');
+    });
+  });
+
+  describe('resolvePlanFromSubscriptions (sizes)', () => {
+    it('picks agency10 over pro5', () => {
       expect(
-        missingPaidProductEnvVars({
-          POLAR_PRO1_PRODUCT_ID: 'a',
-          POLAR_PRO3_PRODUCT_ID: 'b',
-          POLAR_PRO5_PRODUCT_ID: 'c',
-          POLAR_AGENCY10_PRODUCT_ID: 'd',
-          POLAR_AGENCY25_PRODUCT_ID: 'e',
-        }),
-      ).toEqual(['POLAR_AGENCY50_PRODUCT_ID']);
-      expect(missingPaidProductEnvVars({})).toEqual([
-        'POLAR_PRO1_PRODUCT_ID',
-        'POLAR_PRO3_PRODUCT_ID',
-        'POLAR_PRO5_PRODUCT_ID',
-        'POLAR_AGENCY10_PRODUCT_ID',
-        'POLAR_AGENCY25_PRODUCT_ID',
-        'POLAR_AGENCY50_PRODUCT_ID',
-      ]);
+        resolvePlanFromSubscriptions([
+          { productId: 'prod_pro5_year', status: 'active' },
+          { productId: 'prod_agency10_month', status: 'active' },
+        ]),
+      ).toBe('agency10');
+    });
+  });
+
+  describe('missingPaidProductEnvVars', () => {
+    it('names the 12 sold variables when none is set', () => {
+      const missing = missingPaidProductEnvVars({});
+      expect(missing).toHaveLength(12);
+      expect(missing).toContain('POLAR_AGENCY50_MONTH_PRODUCT_ID');
+      expect(missing).toContain('POLAR_PRO1_YEAR_PRODUCT_ID');
+      expect(missing).not.toContain('POLAR_PRO_PRODUCT_ID');
+    });
+
+    it('lists only the variables that are not set', () => {
+      const env: Record<string, string> = {};
+      for (const key of ['PRO1', 'PRO3', 'PRO5', 'AGENCY10', 'AGENCY25', 'AGENCY50']) {
+        env[`POLAR_${key}_MONTH_PRODUCT_ID`] = 'x';
+        env[`POLAR_${key}_YEAR_PRODUCT_ID`] = 'y';
+      }
+      delete env.POLAR_AGENCY50_YEAR_PRODUCT_ID;
+      expect(missingPaidProductEnvVars(env)).toEqual(['POLAR_AGENCY50_YEAR_PRODUCT_ID']);
     });
   });
 
@@ -336,7 +389,7 @@ describe('polar routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.checkoutUrl).toBe('https://polar.sh/checkout/test-session');
       expect(mockCheckoutsCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ products: ['prod_agency50_123'] }),
+        expect.objectContaining({ products: ['prod_agency50_month'] }),
       );
     });
 

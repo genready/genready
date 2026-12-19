@@ -6,7 +6,13 @@
  */
 
 import { Polar } from '@polar-sh/sdk';
-import { PAID_PLAN_NAMES, PLAN_RANK, type PlanName } from '@shared/plans';
+import {
+  PAID_PLAN_NAMES,
+  PLAN_RANK,
+  type BillingInterval,
+  type PlanName,
+  type SoldPaidPlan,
+} from '@shared/plans';
 
 // ── Polar client ──────────────────────────────────────────────
 
@@ -17,38 +23,54 @@ const polar = new Polar({
 
 // ── Plan ↔ Product mapping ────────────────────────────────────
 
-/** The env var that holds each sold plan's Polar product ID. */
-const PRODUCT_ENV_VAR: Record<Exclude<PlanName, 'internal'>, string> = {
-  free: 'POLAR_FREE_PRODUCT_ID',
-  pro1: 'POLAR_PRO1_PRODUCT_ID',
-  pro3: 'POLAR_PRO3_PRODUCT_ID',
-  pro5: 'POLAR_PRO5_PRODUCT_ID',
-  agency10: 'POLAR_AGENCY10_PRODUCT_ID',
-  agency25: 'POLAR_AGENCY25_PRODUCT_ID',
-  agency50: 'POLAR_AGENCY50_PRODUCT_ID',
-  // Legacy keys: live subscriptions still map to them.
-  pro: 'POLAR_PRO_PRODUCT_ID',
-  agency: 'POLAR_AGENCY_PRODUCT_ID',
+/** The env var that holds each sold plan's Polar product ID, by billing interval. */
+export const PRODUCT_ENV_VARS: Record<SoldPaidPlan, Record<BillingInterval, string>> = {
+  pro1: { month: 'POLAR_PRO1_MONTH_PRODUCT_ID', year: 'POLAR_PRO1_YEAR_PRODUCT_ID' },
+  pro3: { month: 'POLAR_PRO3_MONTH_PRODUCT_ID', year: 'POLAR_PRO3_YEAR_PRODUCT_ID' },
+  pro5: { month: 'POLAR_PRO5_MONTH_PRODUCT_ID', year: 'POLAR_PRO5_YEAR_PRODUCT_ID' },
+  agency10: { month: 'POLAR_AGENCY10_MONTH_PRODUCT_ID', year: 'POLAR_AGENCY10_YEAR_PRODUCT_ID' },
+  agency25: { month: 'POLAR_AGENCY25_MONTH_PRODUCT_ID', year: 'POLAR_AGENCY25_YEAR_PRODUCT_ID' },
+  agency50: { month: 'POLAR_AGENCY50_MONTH_PRODUCT_ID', year: 'POLAR_AGENCY50_YEAR_PRODUCT_ID' },
 };
 
-const PLANS_WITH_PRODUCTS = Object.keys(PRODUCT_ENV_VAR) as Exclude<PlanName, 'internal'>[];
+interface ProductEntry {
+  plan: Exclude<PlanName, 'internal'>;
+  interval: BillingInterval;
+  envVar: string;
+}
 
-/** Map plan names → Polar product IDs (env vars). */
-const PLAN_TO_PRODUCT: Record<string, string | undefined> = Object.fromEntries(
-  PLANS_WITH_PRODUCTS.map((plan) => [plan, process.env[PRODUCT_ENV_VAR[plan]]]),
-);
+/** Every product: the 12 sold ones, the free one, and the unsold legacy monthly ones. */
+const PRODUCT_ENTRIES: readonly ProductEntry[] = [
+  { plan: 'free', interval: 'month', envVar: 'POLAR_FREE_PRODUCT_ID' },
+  ...PAID_PLAN_NAMES.flatMap((plan) =>
+    (['month', 'year'] as const).map((interval) => ({
+      plan,
+      interval,
+      envVar: PRODUCT_ENV_VARS[plan][interval],
+    })),
+  ),
+  // Legacy keys: live subscriptions still map to them.
+  { plan: 'pro', interval: 'month', envVar: 'POLAR_PRO_PRODUCT_ID' },
+  { plan: 'agency', interval: 'month', envVar: 'POLAR_AGENCY_PRODUCT_ID' },
+];
 
-/** Map Polar product IDs → GenReady plan names (env vars). */
-export const POLAR_PRODUCT_TO_PLAN: Record<string, PlanName> = Object.fromEntries(
-  PLANS_WITH_PRODUCTS.flatMap((plan) => {
-    const id = process.env[PRODUCT_ENV_VAR[plan]];
-    return id ? [[id, plan]] : [];
-  }),
-);
+/** Product ID by plan and interval (read from env at load). */
+const PLAN_TO_PRODUCT = new Map<string, string>();
+/** Plan and interval by Polar product ID (read from env at load). */
+const PRODUCT_INFO = new Map<string, { plan: PlanName; interval: BillingInterval }>();
+for (const { plan, interval, envVar } of PRODUCT_ENTRIES) {
+  const id = process.env[envVar];
+  if (!id) continue;
+  PLAN_TO_PRODUCT.set(`${plan}:${interval}`, id);
+  PRODUCT_INFO.set(id, { plan, interval });
+}
 
-/** The env vars of paid plans that have no product ID in `env`. */
+/** The sold product env vars that have no value in `env`. */
 export function missingPaidProductEnvVars(env: Record<string, string | undefined>): string[] {
-  return PAID_PLAN_NAMES.map((plan) => PRODUCT_ENV_VAR[plan]).filter((name) => !env[name]);
+  return PAID_PLAN_NAMES.flatMap((plan) => [
+    PRODUCT_ENV_VARS[plan].month,
+    PRODUCT_ENV_VARS[plan].year,
+  ]).filter((name) => !env[name]);
 }
 
 // Startup warning: paid product IDs must be configured in production so
@@ -63,15 +85,27 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 /**
- * Resolve the Polar product ID for a given plan name.
- * Throws if the plan isn't mapped or env var is missing.
+ * Resolve the Polar product ID for a plan and billing interval.
+ * Throws if the product is not mapped or its env var is missing.
  */
-export function getProductIdForPlan(planName: string): string {
-  const productId = PLAN_TO_PRODUCT[planName];
+export function getProductId(plan: PlanName, interval: BillingInterval): string {
+  const productId = PLAN_TO_PRODUCT.get(`${plan}:${interval}`);
   if (!productId) {
-    throw new Error(`No Polar product ID configured for plan "${planName}"`);
+    throw new Error(`No Polar product ID configured for plan "${plan}" (${interval})`);
   }
   return productId;
+}
+
+/** Monthly product of a plan. Checkout uses it until it takes an interval. */
+export function getProductIdForPlan(planName: string): string {
+  return getProductId(planName as PlanName, 'month');
+}
+
+/** Plan and billing interval of a Polar product ID. Undefined if not mapped. */
+export function getProductInfo(
+  productId: string,
+): { plan: PlanName; interval: BillingInterval } | undefined {
+  return PRODUCT_INFO.get(productId);
 }
 
 /**
@@ -79,7 +113,7 @@ export function getProductIdForPlan(planName: string): string {
  * Returns undefined if not mapped.
  */
 export function getPlanForProductId(productId: string): PlanName | undefined {
-  return POLAR_PRODUCT_TO_PLAN[productId];
+  return PRODUCT_INFO.get(productId)?.plan;
 }
 
 // ── Plan reconciliation ───────────────────────────────────────
