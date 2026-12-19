@@ -50,6 +50,7 @@ import { loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { isExtrapolatedRun } from '../services/runRegime';
 import { pageScores, runForCurationPage, runSummary } from '../services/siteAnalysisPayload';
 import type { SiteChecks } from '@shared/siteChecks';
+import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { pdfExportLimiter } from '../middleware/pdfRateLimit';
 import { resolveBranding, brandingAccountId } from '../utils/pdfBranding';
@@ -239,9 +240,8 @@ router.post(
 /** A paused site (plan limit) starts no paid analysis. It keeps its data. */
 function sitePaused(res: Response) {
   return res.status(409).json({
-    error: 'SITE_PAUSED',
-    message:
-      'This site is paused. Your plan has fewer sites than your account. Pick the sites to keep on the Sites page.',
+    error: SITE_PAUSED_CODE,
+    message: SITE_PAUSED_MESSAGE,
   });
 }
 

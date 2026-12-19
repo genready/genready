@@ -15,6 +15,7 @@
  * third shape on one router to fix an inconsistency that did not exist, so
  * these use `apiResponse` like their neighbours.
  */
+import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
@@ -385,6 +386,7 @@ router.post(
       if (!domain || domain.userId !== req.user!.id) {
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
       }
+      if (domain.pausedAt) return apiError(res, 409, SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE);
 
       const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       // The limit check and the run insert run under one lock, so a parallel

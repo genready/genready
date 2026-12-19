@@ -368,6 +368,23 @@ describe('POST /api/v1/domains/:id/site-analyses', () => {
     expect(mockStartDiscovery).toHaveBeenCalled();
   });
 
+  // 3c: a paused site (plan limit) starts no paid analysis, whatever the caller.
+  it('refuses a paused site with 409 SITE_PAUSED', async () => {
+    mockGetDomain.mockResolvedValue(domain({ pausedAt: new Date() }));
+
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('SITE_PAUSED');
+    expect(res.body.error.message).toBe(
+      'This site is paused. Your plan has fewer sites than your account. Pick the sites to keep on the Sites page.',
+    );
+    expect(mockCanStartSiteAnalysis).not.toHaveBeenCalled();
+    expect(mockStartDiscovery).not.toHaveBeenCalled();
+  });
+
   it('refuses a second run in the same week with 429', async () => {
     mockCanStartSiteAnalysis.mockResolvedValue({ allowed: false, reason: 'weekly_cap_reached' });
 
