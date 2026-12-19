@@ -14,6 +14,8 @@ export interface SitePickerProps {
   limit: number;
   value: string[];
   onChange: (ids: string[]) => void;
+  /** True (default): exactly `limit` is right. False: any count from 1 to `limit` is. */
+  exact?: boolean;
 }
 
 /** The `limit` oldest sites by creation date: the default pick. */
@@ -25,7 +27,7 @@ export function oldestSiteIds(sites: readonly PickerSite[], limit: number): stri
 }
 
 /** Pick the sites to keep. Native checkboxes in a fieldset: keyboard and screen readers work as is. */
-export function SitePicker({ sites, limit, value, onChange }: SitePickerProps) {
+export function SitePicker({ sites, limit, value, onChange, exact = true }: SitePickerProps) {
   const baseId = useId();
   const picked = new Set(value);
   const toggle = (id: string, checked: boolean) =>
@@ -34,7 +36,7 @@ export function SitePicker({ sites, limit, value, onChange }: SitePickerProps) {
         ? sites.filter((s) => picked.has(s.id) || s.id === id).map((s) => s.id)
         : value.filter((v) => v !== id),
     );
-  const fits = value.length === limit;
+  const fits = exact ? value.length === limit : value.length >= 1 && value.length <= limit;
 
   return (
     <fieldset className="rounded-lg border border-slate-200 p-4" data-testid="site-picker">

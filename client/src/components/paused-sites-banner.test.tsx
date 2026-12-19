@@ -13,6 +13,7 @@ import {
   type Routes,
 } from './search-console/test-utils';
 import { csrf, sentBodies } from './ai-visibility/test-fixtures';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SubscriptionResponse } from '@/lib/api-billing';
 import { makeSites } from './billing/test-fixtures';
 import { PausedSiteNotice, PausedSitesBanner } from './paused-sites-banner';
@@ -130,6 +131,44 @@ describe('PausedSitesBanner', () => {
     expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain(
       'Too many changes. Try again later.',
     );
+  });
+});
+
+describe('PausedSitesBanner: after a pick', () => {
+  it('invalidates the open site pages, so a dashboard drops its notice', async () => {
+    stubFetch({ ...csrf, [SUBSCRIPTION]: subscription(), [PICK]: picked });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    });
+    client.setQueryData(['domain', 'd2'], { domain: { id: 'd2', pausedAt: '2026-12-01' } });
+    await render(
+      <QueryClientProvider client={client}>
+        <PausedSitesBanner sites={sitesWithPaused(5, [1, 3])} />
+      </QueryClientProvider>,
+    );
+    expect(client.getQueryState(['domain', 'd2'])?.isInvalidated).toBe(false);
+    await click(buttonByName('Pick the sites to keep'));
+    await click(confirm());
+    expect(client.getQueryState(['domain', 'd2'])?.isInvalidated).toBe(true);
+  });
+});
+
+describe('paused notices are polite', () => {
+  it('the banner and the dashboard notice are status regions, not alerts', async () => {
+    await open();
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('2 sites are paused');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    cleanup();
+    stubFetch({
+      ...csrf,
+      '/api/domains': { body: { domains: sitesWithPaused(5, [1]) } },
+      [SUBSCRIPTION]: subscription(),
+    });
+    await render(<PausedSiteNotice />);
+    expect(document.querySelector('[role="status"]')?.textContent).toContain(
+      'This site is paused.',
+    );
+    expect(document.querySelector('[role="alert"]')).toBeNull();
   });
 });
 

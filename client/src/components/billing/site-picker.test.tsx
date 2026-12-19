@@ -60,3 +60,37 @@ describe('SitePicker', () => {
     expect(pageText()).toContain('3 of 3 selected');
   });
 });
+
+describe('SitePicker count line', () => {
+  const line = () => document.querySelector('[aria-live="polite"]');
+  const amber = () => line()?.className.includes('text-amber-700');
+
+  function Free({ exact }: { exact?: boolean }) {
+    const [value, setValue] = useState(oldestSiteIds(sites, 3));
+    return <SitePicker sites={sites} limit={3} value={value} onChange={setValue} exact={exact} />;
+  }
+
+  it('is amber when the count is not the limit, by default', async () => {
+    await render(<Free />);
+    expect(amber()).toBe(false);
+    await act(async () => boxes()[0].click());
+    expect(amber()).toBe(true);
+  });
+
+  it('with exact off is neutral from one to the limit, amber at zero or above it', async () => {
+    await render(<Free exact={false} />);
+    await act(async () => boxes()[0].click());
+    expect(pageText()).toContain('2 of 3 selected');
+    expect(amber()).toBe(false);
+    await act(async () => boxes()[1].click());
+    await act(async () => boxes()[2].click());
+    expect(pageText()).toContain('0 of 3 selected');
+    expect(amber()).toBe(true);
+    await act(async () => boxes()[0].click());
+    await act(async () => boxes()[1].click());
+    await act(async () => boxes()[2].click());
+    await act(async () => boxes()[3].click());
+    expect(pageText()).toContain('4 of 3 selected');
+    expect(amber()).toBe(true);
+  });
+});

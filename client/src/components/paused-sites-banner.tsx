@@ -15,7 +15,11 @@ export function PausedSitesBanner({ sites }: { sites: PickerSite[] }) {
   if (paused === 0 || limit === null || pausedCount === 0) return null;
 
   return (
-    <Alert variant="warning" className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+    <Alert
+      variant="warning"
+      role="status"
+      className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3"
+    >
       <PauseCircle className="h-5 w-5" aria-hidden />
       <p className="min-w-[12rem] flex-1 text-sm" data-testid="paused-sites-banner">
         Your plan has {plural(limit, 'site', 'sites')}.{' '}
@@ -33,7 +37,11 @@ export function PausedSiteNotice() {
   const sites = data?.domains ?? [];
 
   return (
-    <Alert variant="warning" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+    <Alert
+      variant="warning"
+      role="status"
+      className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3"
+    >
       <PauseCircle className="h-5 w-5" aria-hidden />
       <div className="min-w-[12rem] flex-1 text-sm">
         <div className="font-semibold">This site is paused.</div>

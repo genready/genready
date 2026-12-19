@@ -40,6 +40,8 @@ export function PickSitesDialog({ sites, limit, triggerClassName }: PickSitesDia
       setOpen(false);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['domains'] }),
+        // Prefix match: every open site page, whose notice and buttons follow pausedAt.
+        queryClient.invalidateQueries({ queryKey: ['domain'] }),
         queryClient.invalidateQueries({ queryKey: SUBSCRIPTION_KEY }),
       ]);
     },
@@ -72,7 +74,7 @@ export function PickSitesDialog({ sites, limit, triggerClassName }: PickSitesDia
             GenReady tracks and checks these sites. The others pause and keep their data.
           </DialogDescription>
         </DialogHeader>
-        <SitePicker sites={sites} limit={limit} value={keep} onChange={setPicked} />
+        <SitePicker sites={sites} limit={limit} value={keep} onChange={setPicked} exact={false} />
         {error && (
           <Alert variant="destructive" className="text-sm">
             {error}
