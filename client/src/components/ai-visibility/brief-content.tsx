@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { BriefContent, BriefView } from '@shared/aiGapTypes';
 import { COPY } from '@/lib/ai-visibility';
+import { shortUrl } from '@/lib/gap-places';
 import { bodyText, errorText, quietText, SafeLink, secondaryButton, strongText } from './ui';
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
@@ -153,7 +154,7 @@ export function BriefContentView({ view }: { view: BriefView }) {
           <ul className="space-y-1 pl-5 text-sm">
             {view.exampleUrls.map((url) => (
               <li key={url} className="list-disc">
-                <SafeLink url={url} />
+                <SafeLink url={url} label={shortUrl(url)} />
               </li>
             ))}
           </ul>

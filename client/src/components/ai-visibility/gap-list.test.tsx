@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { GapPlace } from '@shared/aiGapTypes';
 import {
   buttonByName,
   cleanup,
@@ -30,123 +32,274 @@ const { GapList } = await import('./gap-list');
 const GAPS = `${BASE}/gaps`;
 const BRIEFS = `${BASE}/briefs`;
 
+const youtube = (over: Partial<GapPlace> = {}): GapPlace =>
+  gapPlace({
+    placeKey: 'host:youtube.com',
+    kind: 'platform',
+    rank: 1,
+    title: null,
+    host: 'youtube.com',
+    url: null,
+    answers: 39,
+    ...over,
+  });
+
+const ownSite = (over: Partial<GapPlace> = {}): GapPlace =>
+  gapPlace({
+    placeKey: 'https://heygen.com/',
+    kind: 'own_site',
+    rank: 5,
+    title: 'Visit HeyGen',
+    host: 'heygen.com',
+    url: 'https://heygen.com/',
+    ...over,
+  });
+
 async function show(list = gapList(), extra: Routes = {}) {
   const mock = stubFetch({ ...csrf, [GAPS]: ok(list), ...extra });
   await render(<GapList domainId={DOMAIN} />);
   return mock;
 }
 
+const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+const panel = () => document.querySelector('[role="tabpanel"]');
+const cards = () => [...document.querySelectorAll('[role="tabpanel"] ol > li')];
+
+async function press(el: Element, key: string) {
+  await act(async () => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  });
+}
+
 afterEach(cleanup);
 
-describe('GapList', () => {
+describe('GapList: the section', () => {
+  it('names the section from the point of view of the user and counts plans', async () => {
+    await show();
+    expect(document.querySelector('h3')?.textContent).toBe('Where to add your site');
+    expect(pageText()).toContain('AI answers for your prompts cite these places.');
+    expect(pageText()).toContain('3 of 4 plans left in December');
+  });
+
   it('shows the empty text when there are no places', async () => {
     await show(gapList({ places: [] }));
-    expect(pageText()).toContain('No gaps yet. The list fills after the first week of answers.');
+    expect(pageText()).toContain('No places yet. The list fills after the first week of answers.');
     expect(document.querySelector('[role="alert"]')).toBeNull();
-    expect(document.querySelector('ol')).toBeNull();
+    expect(document.querySelector('[role="tablist"]')).toBeNull();
+  });
+});
+
+describe('GapList: tabs', () => {
+  const list = () =>
+    gapList({
+      places: [
+        gapPlace({ rank: 2 }),
+        youtube({ rank: 1 }),
+        ownSite({ rank: 3 }),
+        gapPlace({
+          rank: 4,
+          placeKey: 'https://b.example/top',
+          title: 'Top tools',
+          host: 'b.example',
+        }),
+      ],
+    });
+
+  it('shows one tab for each action, Post here first, with the count of places', async () => {
+    await show(list());
+    expect(tabs().map((t) => t.textContent)).toEqual([
+      'Post here1',
+      'Ask to be listed2',
+      'Write your own page1',
+    ]);
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    expect(panel()?.getAttribute('aria-labelledby')).toBe(tabs()[0].id);
+    expect(pageText()).toContain(
+      'Platforms that AI cites. Post content here that answers your prompts.',
+    );
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0].textContent).toContain('YouTube');
   });
 
-  it('shows the rank, place, kind word and cited-in line', async () => {
+  it('a click on a tab shows its places, numbered from 1 in rank order', async () => {
+    await show(list());
+    await click(tabs()[1]);
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('false');
+    expect(cards().map((c) => c.querySelector('[data-num]')?.textContent)).toEqual(['1', '2']);
+    expect(cards()[0].textContent).toContain('The best AI tools');
+    expect(cards()[1].textContent).toContain('Top tools');
+    expect(pageText()).toContain('Ask the author to add your brand.');
+  });
+
+  it('opens on the first tab that has places', async () => {
+    await show(gapList({ places: [gapPlace()] }));
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(cards()).toHaveLength(1);
+  });
+
+  it('an empty tab says so', async () => {
+    await show(gapList({ places: [gapPlace()] }));
+    await click(tabs()[0]);
+    expect(cards()).toHaveLength(0);
+    expect(panel()?.textContent).toContain('No places of this kind this week.');
+  });
+
+  it('the arrow keys, Home and End move between the tabs', async () => {
+    await show(list());
+    // Only the selected tab is in the tab order.
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+    await press(tabs()[0], 'ArrowRight');
+    expect(tabs()[1].getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tabs()[1]);
+    await press(tabs()[1], 'End');
+    expect(tabs()[2].getAttribute('aria-selected')).toBe('true');
+    await press(tabs()[2], 'ArrowRight');
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+    await press(tabs()[0], 'ArrowLeft');
+    expect(tabs()[2].getAttribute('aria-selected')).toBe('true');
+    await press(tabs()[2], 'Home');
+    expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('GapList: the card', () => {
+  it('shows the name, the cited line and 3 prompts, and shows the rest on request', async () => {
+    await show(
+      gapList({
+        places: [gapPlace({ answers: 1, prompts: ['p1', 'p2', 'p3', 'p4', 'p5'] })],
+      }),
+    );
+    const [card] = cards();
+    expect(card.textContent).toContain('The best AI tools');
+    expect(card.textContent).toContain(
+      'AI cited it in 1 answer, for 5 of your prompts, in the last 4 weeks',
+    );
+    expect(card.textContent).toContain('p3');
+    expect(card.textContent).not.toContain('p4');
+    const more = buttonByName('+2 more prompts')!;
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    await click(more);
+    expect(card.textContent).toContain('p5');
+    const fewer = buttonByName('Show fewer prompts')!;
+    expect(fewer.getAttribute('aria-expanded')).toBe('true');
+    await click(fewer);
+    expect(card.textContent).not.toContain('p4');
+  });
+
+  it('a platform card shows all its links with their titles, never in a collapsed part', async () => {
+    const urls = [1, 2, 3, 4].map((n) => `https://www.youtube.com/watch?v=${n}`);
     await show(
       gapList({
         places: [
-          gapPlace({ rank: 1 }),
-          gapPlace({
-            rank: 2,
-            placeKey: 'https://magichour.ai/how-to',
-            kind: 'own_site',
-            title: 'How to make a video',
-            host: 'magichour.ai',
-            url: 'https://magichour.ai/how-to',
-            answers: 1,
-            prompts: ['p1', 'p2', 'p3', 'p4', 'p5'],
+          youtube({
+            examples: [
+              { url: urls[0], title: 'Edit a video with AI - YouTube' },
+              { url: urls[1], title: null },
+              { url: urls[2], title: 'YouTube' },
+              { url: urls[3], title: 'Best AI editors' },
+              { url: 'javascript:alert(1)', title: 'Bad' },
+            ],
           }),
         ],
       }),
     );
-    const items = [...document.querySelectorAll('ol > li')];
-    expect(items).toHaveLength(2);
-    expect(items[0].textContent).toContain('1');
-    expect(items[0].textContent).toContain('The best AI tools');
-    expect(items[0].textContent).toContain('zapier.com');
-    expect(items[0].textContent).toContain('Article');
-    expect(items[0].textContent).toContain('Cited in 7 answers in 4 weeks');
-    expect(items[1].textContent).toContain('Your site');
-    expect(items[1].textContent).toContain('Cited in 1 answer in 4 weeks');
-    // Up to 3 prompts, then the rest as a count.
-    expect(items[1].textContent).toContain('p3');
-    expect(items[1].textContent).not.toContain('p4');
-    expect(items[1].textContent).toContain('+2 more');
-    expect(pageText()).toContain('Where AI looks');
-    expect(pageText()).toContain('3 of 4 briefs left in December');
-  });
-
-  it('a platform row lists its 5 examples', async () => {
-    const examples = [1, 2, 3, 4, 5].map((n) => `https://www.youtube.com/watch?v=${n}`);
-    await show(
-      gapList({
-        places: [
-          gapPlace({
-            placeKey: 'host:youtube.com',
-            kind: 'platform',
-            title: null,
-            host: 'youtube.com',
-            url: null,
-            exampleUrls: [...examples.slice(0, 4), 'javascript:alert(1)'],
-          }),
-        ],
-      }),
-    );
-    expect(document.querySelectorAll('ol > li')[0].textContent).toContain('Platform');
-    const links = [...document.querySelectorAll<HTMLAnchorElement>('ol a')];
-    expect(links).toHaveLength(4);
+    const [card] = cards();
+    expect(card.querySelector('details')).toBeNull();
+    expect(card.textContent).toContain('AI cites these videos on YouTube');
+    const links = [...card.querySelectorAll<HTMLAnchorElement>('a')];
+    expect(links.map((a) => a.textContent)).toEqual([
+      'Edit a video with AI',
+      'youtube.com/watch?v=2',
+      'youtube.com/watch?v=3',
+      'Best AI editors',
+    ]);
     for (const a of links) {
       expect(a.rel).toBe('noopener noreferrer nofollow');
       expect(a.target).toBe('_blank');
     }
-    expect(links[0].textContent).toBe('youtube.com/watch');
+    // A titled link also shows its address, so two videos never look the same.
+    expect(card.textContent).toContain('youtube.com/watch?v=1');
     // An unsafe URL is not a link and never becomes an href.
     expect(document.querySelector('a[href^="javascript"]')).toBeNull();
-    expect(pageText()).toContain('javascript:alert(1)');
   });
 
-  it('Make a brief is disabled with the reason at 0 left', async () => {
+  it('a page card links the page with its title and address', async () => {
+    await show(gapList({ places: [gapPlace()] }));
+    const [card] = cards();
+    expect(card.textContent).toContain('The list that AI cites');
+    const link = card.querySelector<HTMLAnchorElement>('a')!;
+    expect(link.textContent).toBe('The best AI tools');
+    expect(link.href).toBe('https://zapier.com/blog/best-ai-tools');
+    expect(card.textContent).toContain('zapier.com/blog/best-ai-tools');
+  });
+
+  it('a page of another brand with link text for a title shows the host', async () => {
+    await show(gapList({ places: [ownSite()] }));
+    const [card] = cards();
+    expect(card.querySelector('[data-name]')?.textContent).toBe('heygen.com');
+    expect(card.textContent).toContain('The page of the other brand');
+    expect(card.textContent).not.toContain('Visit HeyGen');
+  });
+});
+
+describe('GapList: the button', () => {
+  it('names what the user gets, as a secondary button', async () => {
+    await show(
+      gapList({
+        places: [
+          youtube(),
+          youtube({ rank: 2, placeKey: 'host:reddit.com', host: 'reddit.com' }),
+          gapPlace({ rank: 3 }),
+          ownSite({ rank: 4 }),
+        ],
+      }),
+    );
+    const names = async (tab: number) => {
+      await click(tabs()[tab]);
+      return cards().map((c) => c.querySelector('button')?.textContent);
+    };
+    expect(await names(0)).toEqual(['Get 3 video ideas', 'Get 3 post ideas']);
+    expect(await names(1)).toEqual(['Get a pitch email']);
+    expect(await names(2)).toEqual(['Get a page outline']);
+    const button = buttonByName('Get a page outline')!;
+    expect(button.className).toContain('border');
+    expect(button.className).not.toContain('bg-blue-600');
+  });
+
+  it('is disabled with the reason at 0 left', async () => {
     await show(gapList({ briefsLeft: 0 }));
-    const button = buttonByName('Make a brief');
+    const button = buttonByName('Get a pitch email');
     expect(button?.disabled).toBe(true);
     const reason = document.getElementById(button!.getAttribute('aria-describedby') ?? '');
-    expect(reason?.textContent).toMatch(/4 briefs/);
-    expect(pageText()).toContain('0 of 4 briefs left in December');
+    expect(reason?.textContent).toBe(
+      'You used 4 plans for this site this month. The count starts again next month.',
+    );
+    expect(pageText()).toContain('0 of 4 plans left in December');
   });
 
-  it('a place with a brief shows its status in place of the button', async () => {
-    await show(gapList({ places: [gapPlace({ brief: { id: BRIEF_ID, status: 'done' } })] }), {
+  it('a place with a plan shows its status and the open button in place of the button', async () => {
+    await show(gapList({ places: [gapPlace({ brief: { id: BRIEF_ID, status: 'open' } })] }), {
       [`${BRIEFS}/${BRIEF_ID}`]: ok(briefView()),
     });
-    expect(buttonByName('Make a brief')).toBeUndefined();
-    expect(document.querySelector('ol > li')?.textContent).toContain('Done');
-    expect(buttonByName('View brief')).toBeDefined();
+    expect(buttonByName('Get a pitch email')).toBeUndefined();
+    expect(cards()[0].textContent).toContain('Plan ready');
+    await click(buttonByName('Open the pitch email'));
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
-  it('Make a brief sends the place key and opens the brief', async () => {
-    const place = gapPlace({
-      placeKey: 'host:youtube.com',
-      kind: 'platform',
-      host: 'youtube.com',
-      title: null,
-      url: null,
-    });
-    const mock = await show(gapList({ places: [place] }), {
+  it('sends the place key and opens the plan', async () => {
+    const mock = await show(gapList({ places: [youtube()] }), {
       [BRIEFS]: ok(briefView({ content: platformContent, placeKey: 'host:youtube.com' })),
       [`${BRIEFS}/${BRIEF_ID}`]: ok(briefView({ content: platformContent })),
     });
-    await click(buttonByName('Make a brief'));
+    await click(buttonByName('Get 3 video ideas'));
     expect(sentBodies(mock, BRIEFS)).toEqual([{ placeKey: 'host:youtube.com' }]);
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(pageText()).toContain('Idea 1');
   });
 
-  it('disables every Make a brief button while one brief is written', async () => {
+  it('disables every button while one plan is written', async () => {
     let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -160,7 +313,7 @@ describe('GapList', () => {
       if (init?.method === 'POST') {
         await gate;
         return json(
-          apiFailure(502, 'BRIEF_FAILED', 'Could not write the brief. It does not count.').body,
+          apiFailure(502, 'BRIEF_FAILED', 'Could not write the plan. It does not count.').body,
           502,
         );
       }
@@ -173,23 +326,24 @@ describe('GapList', () => {
     vi.stubGlobal('fetch', mock);
     await render(<GapList domainId={DOMAIN} />);
     const [first] = [...document.querySelectorAll('button')].filter(
-      (b) => b.textContent === 'Make a brief',
+      (b) => b.textContent === 'Get a pitch email',
     );
     await click(first);
-    const buttons = [...document.querySelectorAll('ol button')] as HTMLButtonElement[];
+    const buttons = cards().map((c) => c.querySelector('button')!);
     expect(buttons.every((b) => b.disabled)).toBe(true);
-    expect(pageText()).toContain('Writing the brief...');
+    expect(buttons[0].textContent).toBe('Writing...');
+    expect(pageText()).toContain('GenReady is writing your plan.');
     release?.();
     await settle();
     // The server message of a failed write is shown, and the buttons work again.
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-      'Could not write the brief. It does not count.',
+      'Could not write the plan. It does not count.',
     );
-    expect((buttonByName('Make a brief') as HTMLButtonElement).disabled).toBe(false);
+    expect((buttonByName('Get a pitch email') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 
-describe('GapList: your briefs', () => {
+describe('GapList: your plans', () => {
   const doneBrief = briefSummary({ status: 'done' });
   const closedBrief = briefSummary({
     id: '99999999-9999-4999-8999-999999999999',
@@ -200,28 +354,30 @@ describe('GapList: your briefs', () => {
     status: 'closed',
   });
 
-  it('shows no part when the site has no briefs', async () => {
+  it('shows no part when the site has no plans', async () => {
     await show(gapList({ briefs: [] }));
-    expect(pageText()).not.toContain('Your briefs');
+    expect(pageText()).not.toContain('Your plans');
   });
 
-  it('lists the briefs under the list with the place, the kind and the status', async () => {
-    // The place of the briefs left the top 20: the list is empty, the briefs stay.
+  it('lists the plans under the list with the place, the action and the status', async () => {
+    // The place of the plans left the top 20: the list is empty, the plans stay.
     await show(gapList({ places: [], briefs: [doneBrief, closedBrief] }));
     const part = document.querySelector('[aria-labelledby="aiv-briefs-heading"]');
-    expect(part?.querySelector('h3')?.textContent).toBe('Your briefs');
+    expect(part?.querySelector('h3')?.textContent).toBe('Your plans');
     const rows = [...(part?.querySelectorAll('li') ?? [])];
     expect(rows).toHaveLength(2);
     expect(rows[0].textContent).toContain('The best AI tools');
-    expect(rows[0].textContent).toContain('Article');
+    expect(rows[0].textContent).toContain('Ask to be listed');
     expect(rows[0].textContent).toContain('Done');
-    expect(rows[1].textContent).toContain('youtube.com');
-    expect(rows[1].textContent).toContain('Platform');
+    expect(rows[0].querySelector('button')?.textContent).toBe('Open the pitch email');
+    expect(rows[1].textContent).toContain('YouTube');
+    expect(rows[1].textContent).toContain('Post here');
     expect(rows[1].textContent).toContain('Closed');
-    expect(pageText()).toContain('No gaps yet.');
+    expect(rows[1].querySelector('button')?.textContent).toBe('Open the ideas');
+    expect(pageText()).toContain('No places yet.');
   });
 
-  it('View brief opens the brief dialog of a place that is not in the list', async () => {
+  it('the open button opens the plan of a place that is not in the list', async () => {
     await show(gapList({ places: [], briefs: [closedBrief] }), {
       [`${BRIEFS}/${closedBrief.id}`]: ok(
         briefView({
@@ -232,43 +388,34 @@ describe('GapList: your briefs', () => {
         }),
       ),
     });
-    await click(buttonByName('View brief'));
+    await click(buttonByName('Open the ideas'));
     await settle();
     const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain('youtube.com');
+    expect(dialog?.textContent).toContain('YouTube');
     expect(dialog?.textContent).toContain('Closed');
     expect(dialog?.textContent).toContain('Videos that explain AI tools.');
   });
 });
 
 describe('GapList: link classes', () => {
-  it('a titled link breaks at words and a bare URL breaks anywhere', async () => {
+  it('a titled link breaks at words and a bare address breaks anywhere', async () => {
     await show(
       gapList({
         places: [
-          gapPlace({ title: 'A very long title of a page' }),
-          gapPlace({
-            rank: 2,
-            placeKey: 'host:youtube.com',
-            kind: 'platform',
-            title: null,
-            host: 'youtube.com',
-            url: null,
-            exampleUrls: ['https://youtube.com/watch?v=abc'],
+          youtube({
+            examples: [
+              { url: 'https://youtube.com/watch?v=abc', title: null },
+              { url: 'https://youtube.com/watch?v=def', title: 'A very long title of a video' },
+            ],
           }),
         ],
       }),
     );
-    const titled = [...document.querySelectorAll('a')].find((a) =>
-      a.textContent?.includes('A very long title'),
-    );
-    expect(titled?.className).toContain('break-words');
-    expect(titled?.className).not.toContain('break-all');
-    expect(titled?.className).not.toContain('overflow-wrap:anywhere');
-    const bare = [...document.querySelectorAll('a')].find((a) =>
-      a.textContent?.includes('youtube.com/watch'),
-    );
-    expect(bare?.className).toContain('[overflow-wrap:anywhere]');
-    expect(bare?.className).not.toContain('break-all');
+    const [bare, titled] = [...document.querySelectorAll('[role="tabpanel"] a')];
+    expect(titled.className).toContain('break-words');
+    expect(titled.className).not.toContain('break-all');
+    expect(titled.className).not.toContain('overflow-wrap:anywhere');
+    expect(bare.className).toContain('[overflow-wrap:anywhere]');
+    expect(bare.className).not.toContain('break-all');
   });
 });

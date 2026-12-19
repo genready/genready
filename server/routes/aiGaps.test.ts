@@ -270,7 +270,7 @@ describe('POST briefs', () => {
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('BRIEF_LIMIT');
     expect(res.body.error.message).toBe(
-      'You made 4 briefs for this site this month. Make the next one in January.',
+      'You used 4 plans for this site this month. Make the next one in January.',
     );
   });
 
@@ -293,7 +293,7 @@ describe('POST briefs', () => {
     h.createBrief.mockRejectedValue(new BriefError('WRITE_FAILED'));
     const res = await make();
     expect(res.body.error.message).toBe(
-      'Could not write the brief. Try again in a few minutes. It does not count.',
+      'Could not write the plan. Try again in a few minutes. It does not count.',
     );
   });
 

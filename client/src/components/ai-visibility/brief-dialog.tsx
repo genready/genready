@@ -14,7 +14,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { apiMessage, useBrief, useUpdateBrief } from '@/hooks/use-ai-gaps';
-import { COPY, urlLabel } from '@/lib/ai-visibility';
+import { COPY } from '@/lib/ai-visibility';
+import { placeName, shortUrl } from '@/lib/gap-places';
 import { BriefContentView } from './brief-content';
 import { BriefProve } from './brief-prove';
 import { useReturnFocus } from './use-return-focus';
@@ -184,7 +185,7 @@ export function BriefDialog({ domainId, place, briefId, onClose }: BriefDialogPr
       >
         <DialogHeader className={`border-b p-5 pr-12 text-left sm:p-6 sm:pr-12 ${divider}`}>
           <DialogTitle ref={title} tabIndex={-1} className="break-words focus:outline-none">
-            {place.title ?? host}
+            {placeName({ kind: place.kind, host, title: place.title })}
           </DialogTitle>
           <DialogDescription asChild>
             <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${bodyText}`}>
@@ -194,7 +195,7 @@ export function BriefDialog({ domainId, place, briefId, onClose }: BriefDialogPr
               {isPlatform ? (
                 <span>{host}</span>
               ) : (
-                <SafeLink url={place.placeKey}>{urlLabel(place.placeKey)}</SafeLink>
+                <SafeLink url={place.placeKey} label={shortUrl(place.placeKey)} />
               )}
               {view && view.status !== 'open' && (
                 <span className={`font-medium ${strongText}`}>{COPY.briefStatus[view.status]}</span>

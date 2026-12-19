@@ -45,7 +45,7 @@ const uuid = z.string().uuid();
 const briefLimiter = limiterFor(
   60 * 60 * 1000,
   10,
-  'You can make 10 briefs an hour. Try again later.',
+  'You can get 10 plans an hour. Try again later.',
 );
 
 const makeBodySchema = z.object({ placeKey: z.string().min(1).max(2100) });
@@ -55,7 +55,7 @@ const patchBodySchema = z.discriminatedUnion('action', [
 ]);
 
 const noSuchBrief = (res: Parameters<typeof apiError>[0]) =>
-  apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such brief.');
+  apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such plan.');
 
 interface ErrorAnswer {
   status: number;
@@ -68,12 +68,12 @@ const ANSWERS: Record<BriefErrorCode, ErrorAnswer> = {
     status: 409,
     code: API_ERROR_CODES.BRIEF_LIMIT,
     message: (now) =>
-      `You made ${BRIEFS_PER_MONTH} briefs for this site this month. Make the next one in ${nextMonthName(now)}.`,
+      `You used ${BRIEFS_PER_MONTH} plans for this site this month. Make the next one in ${nextMonthName(now)}.`,
   },
   OPEN_BRIEF: {
     status: 409,
     code: API_ERROR_CODES.BRIEF_EXISTS,
-    message: () => 'This place has a brief already.',
+    message: () => 'This place has a plan already.',
   },
   NOT_IN_LIST: {
     status: 400,
@@ -83,22 +83,22 @@ const ANSWERS: Record<BriefErrorCode, ErrorAnswer> = {
   BUSY: {
     status: 409,
     code: API_ERROR_CODES.BRIEF_IN_PROGRESS,
-    message: () => 'A brief of this site is being written. Wait until it ends.',
+    message: () => 'GenReady is writing a plan for this site. Wait until it ends.',
   },
   WRITE_FAILED: {
     status: 502,
     code: API_ERROR_CODES.BRIEF_FAILED,
-    message: () => 'Could not write the brief. Try again in a few minutes. It does not count.',
+    message: () => 'Could not write the plan. Try again in a few minutes. It does not count.',
   },
   NOT_FOUND: {
     status: 404,
     code: API_ERROR_CODES.NOT_FOUND,
-    message: () => 'No such brief.',
+    message: () => 'No such plan.',
   },
   NOT_OPEN: {
     status: 409,
     code: API_ERROR_CODES.BRIEF_NOT_OPEN,
-    message: () => 'This brief is not open any more.',
+    message: () => 'This plan is not open any more.',
   },
   URL_REQUIRED: {
     status: 400,
@@ -113,7 +113,7 @@ const ANSWERS: Record<BriefErrorCode, ErrorAnswer> = {
   URL_WRONG_HOST: {
     status: 400,
     code: API_ERROR_CODES.INVALID_URL,
-    message: () => 'The link is not on the right site for this brief.',
+    message: () => 'The link is not on the right site for this plan.',
   },
 };
 
@@ -139,13 +139,13 @@ router.post(
   briefLimiter,
   guarded(
     'the brief',
-    { status: 500, message: 'Could not make the brief. Try again later.' },
+    { status: 500, message: 'Could not make the plan. Try again later.' },
     async (req, res) => {
       const body = makeBodySchema.safeParse(req.body);
       if (!body.success) return invalidBody(res, body.error);
       const llm = createTrackingLlm();
       if (!llm) {
-        const message = 'Briefs are not available on this server.';
+        const message = 'Plans are not available on this server.';
         return apiError(res, 503, API_ERROR_CODES.LLM_UNAVAILABLE, message);
       }
       try {

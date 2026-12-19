@@ -1,17 +1,11 @@
 /**
- * "Your briefs": the open, done and closed briefs of the site. A brief stays here when
- * its place leaves the list of the week, so a done brief and its Prove stay reachable.
+ * "Your plans": the open, done and closed plans (briefs) of the site. A plan stays here
+ * when its place leaves the list of the week, so a done plan and its Prove stay reachable.
  */
 import type { BriefSummary } from '@shared/aiGapTypes';
-import { COPY, urlLabel } from '@/lib/ai-visibility';
+import { COPY } from '@/lib/ai-visibility';
+import { actionLabels, placeName } from '@/lib/gap-places';
 import { bodyText, divider, quietText, secondaryButton, strongText } from './ui';
-
-const HOST_PREFIX = 'host:';
-
-function nameOf(brief: BriefSummary): string {
-  if (brief.title) return brief.title;
-  return brief.placeKey.startsWith(HOST_PREFIX) ? brief.host : urlLabel(brief.placeKey);
-}
 
 export function YourBriefs({
   briefs,
@@ -33,7 +27,7 @@ export function YourBriefs({
             className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t py-3 first:border-t-0 ${divider}`}
           >
             <div className="min-w-0 flex-1">
-              <p className={`break-words text-sm font-medium ${strongText}`}>{nameOf(brief)}</p>
+              <p className={`break-words text-sm font-medium ${strongText}`}>{placeName(brief)}</p>
               <p className={`text-sm ${quietText}`}>
                 <span className={bodyText}>{COPY.kindLabel[brief.kind]}</span>
                 {' · '}
@@ -41,7 +35,7 @@ export function YourBriefs({
               </p>
             </div>
             <button type="button" onClick={() => onOpen(brief)} className={secondaryButton}>
-              {COPY.viewBrief}
+              {actionLabels(brief.kind, brief.host).open}
             </button>
           </li>
         ))}
