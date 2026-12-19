@@ -130,6 +130,7 @@ export async function planDueRuns(now: Date): Promise<number> {
      JOIN domains d ON d.id = p.domain_id
      JOIN users u ON u.id = d.user_id
      WHERE p.status = 'active' AND d.verification_status = 'verified' AND d.archived_at IS NULL
+       AND d.paused_at IS NULL
        AND (p.next_run_date IS NULL OR p.next_run_date <= $1::date)
      ORDER BY p.domain_id`,
     [today],
@@ -189,7 +190,8 @@ const SKIP_SQL = `
     JOIN domains d ON d.id = r.domain_id
     LEFT JOIN ai_tracking_profiles p ON p.domain_id = r.domain_id
     WHERE ${WAITING}
-      AND (q.retired_at IS NOT NULL OR d.archived_at IS NOT NULL OR p.domain_id IS NULL
+      AND (q.retired_at IS NOT NULL OR d.archived_at IS NOT NULL OR d.paused_at IS NOT NULL
+        OR p.domain_id IS NULL
         OR (r.kind = 'track' AND (d.verification_status <> 'verified'
           OR d.user_id = ANY($2::uuid[]) OR r.run_date < $3::date)))
     FOR UPDATE OF r SKIP LOCKED

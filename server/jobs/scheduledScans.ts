@@ -1,11 +1,13 @@
 import { pool, db } from '../db';
 import { scheduledScans } from '@shared/schemas/scheduledScans';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { domains } from '@shared/schemas/domains';
 import { storage } from '../storage';
 import { runAnalysisJobAndWait } from '../workers/analysisWorker';
 import { computeNextRunAt, type Cadence } from '../services/scheduledScanUtils';
 import { sendScheduledScanCompletedEmail } from '../services/emailNotifications';
 import { resolveEffectivePlan } from '../services/usageService';
+import { findSameSite } from '../services/domainService';
 import { getPlanLimits, hasFeature } from '@shared/plans';
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -84,6 +86,21 @@ async function processScheduledScans(): Promise<void> {
   }
 }
 
+/** True when the URL is on a paused site of the user. A URL that is not a valid host is not. */
+async function isOnPausedSite(userId: string, url: string): Promise<boolean> {
+  const paused = await db
+    .select({ hostname: domains.hostname })
+    .from(domains)
+    .where(
+      and(eq(domains.userId, userId), isNull(domains.archivedAt), isNotNull(domains.pausedAt)),
+    );
+  try {
+    return findSameSite(paused, url).match !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 async function processSingleScan(row: {
   id: string;
   user_id: string;
@@ -119,6 +136,13 @@ async function processSingleScan(row: {
         console.log(`[scheduled-scans] Skipped ${row.id}: beyond the plan's ${slots} slots`);
         return;
       }
+    }
+
+    // A site over the plan limit is paused and does no paid work. The row
+    // stays, so the schedule runs again when the site is active.
+    if (await isOnPausedSite(row.user_id, row.url)) {
+      console.log(`[scheduled-scans] Skipped ${row.id}: site paused`);
+      return;
     }
 
     const report = await storage.createAnalysisReport({ userId: row.user_id, url: row.url });

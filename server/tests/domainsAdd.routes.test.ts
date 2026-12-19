@@ -64,6 +64,7 @@ describe('POST /api/domains', () => {
     expect(mockEnsure).toHaveBeenCalledWith({
       userId: 'u1',
       plan: 'pro',
+      trialEndsAt: null,
       hostname: 'example.com',
       displayName: 'Ex',
     });

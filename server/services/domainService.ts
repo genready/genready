@@ -7,7 +7,7 @@ import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/s
 import { users } from '@shared/schemas/auth';
 import { siteReportAccess } from '../utils/siteReportAccess';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { getDomainLimits } from '@shared/plans';
+import { effectiveSiteLimit } from '@shared/plans';
 import { openTags } from '../workers/analysis/htmlStrip';
 import { checkSearchConsoleOwnership } from './searchConsole/verification';
 import { isSearchConsoleConfigured } from './searchConsole/googleClient';
@@ -564,6 +564,8 @@ async function markConnected(
 interface EnsureDomainInput {
   userId: string;
   plan: string;
+  /** users.trial_ends_at: an Agency trial caps the sites at 10. */
+  trialEndsAt: Date | null;
   hostname: string;
   displayName?: string | null;
   connectedVia?: 'wordpress' | null;
@@ -598,8 +600,10 @@ export async function ensureDomainForUser(input: EnsureDomainInput): Promise<Ens
     return { ok: false, reason: 'invalid_hostname' };
   }
   if (same.match) return useExistingDomain(same.match, input);
-  const limits = getDomainLimits(input.plan);
-  if (limits.monitoredDomains !== null && existing.length >= limits.monitoredDomains) {
+  // A paused site holds no place: only the unpaused sites count toward the limit.
+  const limit = effectiveSiteLimit(input.plan, input.trialEndsAt, new Date());
+  const unpaused = existing.filter((site) => !site.pausedAt).length;
+  if (limit !== null && unpaused >= limit) {
     return { ok: false, reason: 'limit_reached', plan: input.plan };
   }
   const holder = await verifiedHolderOf(same.hostname);

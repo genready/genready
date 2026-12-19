@@ -582,6 +582,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
     const ensured = await ensureDomainForUser({
       userId: payload.userId,
       plan,
+      trialEndsAt: owner?.trialEndsAt ?? null,
       hostname: siteHostOf(payload.clientId),
       connectedVia: 'wordpress',
       pluginVersion: payload.softwareVersion,

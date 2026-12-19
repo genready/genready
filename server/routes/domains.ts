@@ -106,6 +106,7 @@ router.post(
       const result = await ensureDomainForUser({
         userId: req.user!.id,
         plan,
+        trialEndsAt: req.user!.trialEndsAt ?? null,
         hostname: parsed.data.hostname,
         displayName: parsed.data.displayName,
       });
@@ -235,6 +236,15 @@ router.post(
 
 // --- Site analyses ---
 
+/** A paused site (plan limit) starts no paid analysis. It keeps its data. */
+function sitePaused(res: Response) {
+  return res.status(409).json({
+    error: 'SITE_PAUSED',
+    message:
+      'This site is paused. Your plan has fewer sites than your account. Pick the sites to keep on the Sites page.',
+  });
+}
+
 const startSiteAnalysisSchema = z.object({
   seedUrls: z.array(z.string().url()).max(200).optional(),
 });
@@ -252,6 +262,8 @@ router.post(
     if (!domain || domain.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
+
+    if (domain.pausedAt) return sitePaused(res);
 
     const plan = req.user!.plan ?? 'free';
     // The limit check and the run insert run under one lock, so a parallel
@@ -290,6 +302,8 @@ router.post(
     if (!domain || domain.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
+
+    if (domain.pausedAt) return sitePaused(res);
 
     // A re-scan of the pages behind an issue. It has its own daily cap and
     // does not use the weekly site analysis (see canStartRescan).

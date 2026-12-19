@@ -295,7 +295,7 @@ export async function checkBriefs(now: Date): Promise<number> {
        LEFT JOIN LATERAL (
          SELECT max(checked_on)::text AS last_check FROM ai_brief_checks WHERE brief_id = b.id
        ) c ON TRUE
-      WHERE b.status = 'done'
+      WHERE b.status = 'done' AND d.paused_at IS NULL
         AND (c.last_check IS NULL OR c.last_check::date <= $1::date OR b.done_at <= $2)
       ORDER BY c.last_check NULLS FIRST, b.done_at, b.id
       LIMIT ${MAX_CANDIDATES}`,

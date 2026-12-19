@@ -14,6 +14,7 @@ const {
   mockSendEmail,
   mockComputeNextRunAt,
   mockSlotIds,
+  mockPausedHosts,
 } = vi.hoisted(() => {
   const mockQuery = vi.fn();
   const mockRelease = vi.fn();
@@ -35,6 +36,8 @@ const {
     mockComputeNextRunAt: vi.fn().mockReturnValue(new Date('2026-07-06T00:00:00Z')),
     // Ids of the user's schedules inside the plan's slot count, oldest first.
     mockSlotIds: vi.fn(() => ['scan-uuid-1']),
+    // Hostnames of the paused sites of the user.
+    mockPausedHosts: vi.fn((): string[] => []),
   };
 });
 
@@ -46,14 +49,18 @@ vi.mock('../db', () => ({
     update: mockDbUpdate,
     select: () => ({
       from: () => ({
-        where: () => ({
-          orderBy: () => ({
-            limit: async (n: number) =>
-              mockSlotIds()
-                .slice(0, n)
-                .map((id: string) => ({ id })),
-          }),
-        }),
+        where: () =>
+          Object.assign(
+            Promise.resolve(mockPausedHosts().map((hostname: string) => ({ hostname }))),
+            {
+              orderBy: () => ({
+                limit: async (n: number) =>
+                  mockSlotIds()
+                    .slice(0, n)
+                    .map((id: string) => ({ id })),
+              }),
+            },
+          ),
       }),
     }),
   },
@@ -141,6 +148,31 @@ describe('processScheduledScans', () => {
     mockSendEmail.mockResolvedValue(undefined);
     mockComputeNextRunAt.mockReturnValue(new Date('2026-07-06T00:00:00Z'));
     mockSlotIds.mockReturnValue(['scan-uuid-1']);
+    mockPausedHosts.mockReturnValue([]);
+  });
+
+  // 3c: a paused site does no paid work. The schedule keeps its row, so the
+  // scan runs again once the site is active.
+  it('skips a schedule whose site is paused', async () => {
+    mockPausedHosts.mockReturnValue(['example.com']);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    setupRunWithRow({ ...dueRow, url: 'https://www.Example.com/pricing' });
+
+    await processScheduledScans();
+
+    expect(mockCreateAnalysisReport).not.toHaveBeenCalled();
+    expect(mockRunAnalysisJobAndWait).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith('[scheduled-scans] Skipped scan-uuid-1: site paused');
+    log.mockRestore();
+  });
+
+  it('runs a schedule whose host is not a paused site', async () => {
+    mockPausedHosts.mockReturnValue(['other.com']);
+    setupRunWithRow();
+
+    await processScheduledScans();
+
+    expect(mockCreateAnalysisReport).toHaveBeenCalled();
   });
 
   // The plan was checked only when the schedule was created, so a customer

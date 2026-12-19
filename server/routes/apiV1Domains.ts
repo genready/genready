@@ -160,6 +160,7 @@ router.post(
       const result = await ensureDomainForUser({
         userId: req.user!.id,
         plan,
+        trialEndsAt: req.user!.trialEndsAt ?? null,
         hostname: host,
         displayName: parsed.data.displayName ?? null,
       });

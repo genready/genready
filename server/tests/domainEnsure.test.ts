@@ -52,6 +52,7 @@ describe('ensureDomainForUser', () => {
     h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com' }]];
     const r = await ensureDomainForUser({
       userId: 'u1',
+      trialEndsAt: null,
       plan: 'free',
       hostname: 'www.example.com',
     });
@@ -64,6 +65,7 @@ describe('ensureDomainForUser', () => {
     h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com' }]];
     const r = await ensureDomainForUser({
       userId: 'u1',
+      trialEndsAt: null,
       plan: 'free',
       hostname: 'example.com',
       connectedVia: 'wordpress',
@@ -82,6 +84,7 @@ describe('ensureDomainForUser', () => {
     ];
     const r = await ensureDomainForUser({
       userId: 'u1',
+      trialEndsAt: null,
       plan: 'free',
       hostname: 'example.com',
       connectedVia: 'wordpress',
@@ -97,6 +100,7 @@ describe('ensureDomainForUser', () => {
     h.state.selectQueue = [[{ id: 'd1', hostname: 'example.com', displayName: 'Old' }]];
     const r = await ensureDomainForUser({
       userId: 'u1',
+      trialEndsAt: null,
       plan: 'free',
       hostname: 'example.com',
       displayName: 'New',
@@ -107,7 +111,12 @@ describe('ensureDomainForUser', () => {
 
   it('refuses a new site past the plan limit', async () => {
     h.state.selectQueue = [[{ id: 'd1', hostname: 'a.com' }]];
-    const r = await ensureDomainForUser({ userId: 'u1', plan: 'free', hostname: 'b.com' });
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      trialEndsAt: null,
+      plan: 'free',
+      hostname: 'b.com',
+    });
     expect(r).toEqual({ ok: false, reason: 'limit_reached', plan: 'free' });
     expect(h.db.insert).not.toHaveBeenCalled();
   });
@@ -121,7 +130,12 @@ describe('ensureDomainForUser', () => {
         { id: 'd2', hostname: 'b.com' },
       ],
     ];
-    const r = await ensureDomainForUser({ userId: 'u1', plan: 'free', hostname: 'c.com' });
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      trialEndsAt: null,
+      plan: 'free',
+      hostname: 'c.com',
+    });
     expect(r).toEqual({ ok: false, reason: 'limit_reached', plan: 'free' });
     expect(h.db.insert).not.toHaveBeenCalled();
     expect(h.state.updates).toEqual([]);
@@ -129,14 +143,24 @@ describe('ensureDomainForUser', () => {
 
   it('refuses a site another account verified', async () => {
     h.state.selectQueue = [[], [{ userId: 'someone-else' }]];
-    const r = await ensureDomainForUser({ userId: 'u1', plan: 'pro', hostname: 'c.com' });
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      trialEndsAt: null,
+      plan: 'pro',
+      hostname: 'c.com',
+    });
     expect(r).toEqual({ ok: false, reason: 'verified_elsewhere' });
     expect(h.db.insert).not.toHaveBeenCalled();
   });
 
   it('refuses an invalid hostname', async () => {
     h.state.selectQueue = [[]];
-    const r = await ensureDomainForUser({ userId: 'u1', plan: 'pro', hostname: 'not a domain' });
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      trialEndsAt: null,
+      plan: 'pro',
+      hostname: 'not a domain',
+    });
     expect(r).toEqual({ ok: false, reason: 'invalid_hostname' });
   });
 
@@ -145,6 +169,7 @@ describe('ensureDomainForUser', () => {
     h.state.insertReturn = [{ id: 'd2', hostname: 'c.com' }];
     const r = await ensureDomainForUser({
       userId: 'u1',
+      trialEndsAt: null,
       plan: 'pro',
       hostname: 'c.com',
       connectedVia: 'wordpress',
@@ -164,8 +189,69 @@ describe('ensureDomainForUser', () => {
   it('creates a plain web row without the WordPress label', async () => {
     h.state.selectQueue = [[], []];
     h.state.insertReturn = [{ id: 'd3', hostname: 'd.com' }];
-    const r = await ensureDomainForUser({ userId: 'u1', plan: 'pro', hostname: 'd.com' });
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      trialEndsAt: null,
+      plan: 'pro',
+      hostname: 'd.com',
+    });
     expect(r).toMatchObject({ ok: true, created: true });
     expect(h.state.updates).toEqual([]);
+  });
+
+  it('counts only unpaused sites toward the limit', async () => {
+    // pro1 holds 1 site. The one site of the account is paused, so a new one fits.
+    h.state.selectQueue = [[{ id: 'd1', hostname: 'a.com', pausedAt: new Date() }], []];
+    h.state.insertReturn = [{ id: 'd2', hostname: 'b.com' }];
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      plan: 'pro1',
+      trialEndsAt: null,
+      hostname: 'b.com',
+    });
+    expect(r).toMatchObject({ ok: true, created: true });
+  });
+
+  it('refuses a new site when the unpaused sites fill the plan', async () => {
+    h.state.selectQueue = [
+      [
+        { id: 'd1', hostname: 'a.com', pausedAt: new Date() },
+        { id: 'd2', hostname: 'b.com', pausedAt: null },
+      ],
+    ];
+    const r = await ensureDomainForUser({
+      userId: 'u1',
+      plan: 'pro1',
+      trialEndsAt: null,
+      hostname: 'c.com',
+    });
+    expect(r).toEqual({ ok: false, reason: 'limit_reached', plan: 'pro1' });
+  });
+
+  it('applies the agency trial cap when adding a site', async () => {
+    const live = Array.from({ length: 10 }, (_, i) => ({
+      id: `d${i}`,
+      hostname: `s${i}.com`,
+      pausedAt: null,
+    }));
+    h.state.selectQueue = [live];
+    const inTrial = await ensureDomainForUser({
+      userId: 'u1',
+      plan: 'agency25',
+      trialEndsAt: new Date(Date.now() + 86_400_000),
+      hostname: 'new.com',
+    });
+    expect(inTrial).toEqual({ ok: false, reason: 'limit_reached', plan: 'agency25' });
+
+    // After the trial the plan limit of 25 sites applies.
+    h.state.selectQueue = [live, []];
+    h.state.insertReturn = [{ id: 'dn', hostname: 'new.com' }];
+    const after = await ensureDomainForUser({
+      userId: 'u1',
+      plan: 'agency25',
+      trialEndsAt: new Date(Date.now() - 86_400_000),
+      hostname: 'new.com',
+    });
+    expect(after).toMatchObject({ ok: true, created: true });
   });
 });

@@ -52,6 +52,7 @@ export async function sitesDue(
        JOIN domains d ON d.id = p.domain_id
        JOIN users u ON u.id = d.user_id
       WHERE p.status = 'active' AND d.verification_status = 'verified' AND d.archived_at IS NULL
+        AND d.paused_at IS NULL
         AND EXISTS (
           SELECT 1 FROM ai_tracking_runs r
            WHERE r.domain_id = d.id AND r.kind = 'track' AND r.status = 'done'
