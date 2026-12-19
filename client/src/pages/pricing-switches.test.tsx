@@ -57,7 +57,7 @@ describe('Pricing switches', () => {
     await click(buttonByName(ANNUAL));
     expect(cardText('pro')).toContain(`$${PLANS.pro3.annualPrice}`);
     expect(cardText('pro')).toContain('$490');
-    expect(cardText('agency')).toContain('$1990');
+    expect(cardText('agency')).toContain('$1,990');
     expect(cardText('pro')).toContain('per year');
   });
 
@@ -68,7 +68,7 @@ describe('Pricing switches', () => {
     await click(buttonByName(ANNUAL));
     expect(cardText('pro')).toContain('$790');
     await click(inCard('agency', '50 sites'));
-    expect(cardText('agency')).toContain('$7990');
+    expect(cardText('agency')).toContain('$7,990');
   });
 
   // 290 / 12 = 24.1666...: a whole-dollar round would say $24 and under-state the yearly price.

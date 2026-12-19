@@ -69,15 +69,15 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
   const [open, setOpen] = useState(false);
   const [family, setFamily] = useState<Family>(PLANS[current].family as Family);
   const [target, setTarget] = useState<SoldPaidPlan>(current);
-  const [interval, setInterval] = useState<BillingInterval>(subscription.interval);
+  const [billing, setBilling] = useState<BillingInterval>(subscription.interval);
   const [picked, setPicked] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const limit = sitesOf(target);
-  const same = target === current && interval === subscription.interval;
+  const same = target === current && billing === subscription.interval;
   const upgrade = isUpgrade(
     { plan: current, interval: subscription.interval },
-    { plan: target, interval },
+    { plan: target, interval: billing },
   );
   const needsPick = !same && !upgrade && sites.length > limit;
   const keep = picked ?? oldestSiteIds(sites, limit);
@@ -101,7 +101,7 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
   function reset() {
     setFamily(PLANS[current].family as Family);
     setTarget(current);
-    setInterval(subscription.interval);
+    setBilling(subscription.interval);
     setPicked(null);
     setError(null);
     change.reset();
@@ -122,7 +122,7 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
     setError(null);
     change.mutate({
       plan: target,
-      interval,
+      interval: billing,
       ...(needsPick ? { keepDomainIds: keep } : {}),
     });
   }
@@ -130,7 +130,7 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
   const canConfirm = !same && !change.isPending && (!needsPick || keep.length === limit);
   const targetLabel = targetName(
     { plan: current, interval: subscription.interval },
-    { plan: target, interval },
+    { plan: target, interval: billing },
   );
   const label = upgrade ? `Change now to ${targetLabel}` : `Change on ${date} to ${targetLabel}`;
 
@@ -173,7 +173,7 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
           <div role="group" aria-label="Number of sites" className="grid grid-cols-3 gap-2">
             {sizesOf(family).map((name) => {
               const price =
-                interval === 'year'
+                billing === 'year'
                   ? `$${PLANS[name].annualPrice}/yr`
                   : `$${PLANS[name].monthlyPrice}/mo`;
               return (
@@ -201,10 +201,10 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
               <button
                 key={value}
                 type="button"
-                aria-pressed={interval === value}
-                className={choiceClass(interval === value)}
+                aria-pressed={billing === value}
+                className={choiceClass(billing === value)}
                 onClick={() => {
-                  setInterval(value);
+                  setBilling(value);
                   setError(null);
                 }}
               >

@@ -144,7 +144,7 @@ describe('Pricing page', () => {
   it('lists the monthly and yearly price of every paid plan in the limits table', () => {
     for (const key of SOLD_PAID_PLAN_NAMES) {
       expect(limits).toContain(`$${PLANS[key].monthlyPrice}`);
-      expect(limits).toContain(`$${PLANS[key].annualPrice}`);
+      expect(limits).toContain(`$${PLANS[key].annualPrice.toLocaleString('en-US')}`);
     }
   });
 

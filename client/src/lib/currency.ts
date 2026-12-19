@@ -84,5 +84,12 @@ export function detectDisplayCurrency(): DisplayCurrency {
 
 export function formatMoney(amount: number, currency: DisplayCurrency): string {
   const symbol = CURRENCY_SYMBOL[currency];
-  return amount % 1 === 0 ? `${symbol}${amount}` : `${symbol}${amount.toFixed(2)}`;
+  // en-US grouping on purpose: it does not depend on the visitor's locale, so
+  // the server HTML and the first client render match.
+  const digits = amount % 1 === 0 ? 0 : 2;
+  const text = amount.toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return `${symbol}${text}`;
 }

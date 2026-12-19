@@ -101,7 +101,7 @@ const INTERVAL_CHOICES = [
 /* ─── Main Component ─── */
 
 export default function Pricing() {
-  const [interval, setInterval] = useState<BillingInterval>('month');
+  const [billing, setBilling] = useState<BillingInterval>('month');
   const [sizes, setSizes] = useState<Record<PaidFamily, SoldPaidPlan>>(DEFAULT_SIZE);
   const { user } = useAuth();
   const autoTriggeredRef = useRef(false);
@@ -123,7 +123,7 @@ export default function Pricing() {
   useEffect(() => {
     const intent = checkoutIntentFromSearch(window.location.search);
     if (!intent) return;
-    setInterval(intent.interval);
+    setBilling(intent.interval);
     const plan = intent.plan;
     if (plan) setSizes((current) => ({ ...current, [PLANS[plan].family]: plan }));
   }, []);
@@ -140,11 +140,11 @@ export default function Pricing() {
   const handleStart = async (planName: SoldPaidPlan) => {
     // If not authenticated, redirect to auth with plan and interval
     if (!user) {
-      window.location.href = pricingLoginPath(planName, interval);
+      window.location.href = pricingLoginPath(planName, billing);
       return;
     }
     if (subscriberPlan) return;
-    await startCheckout(planName, interval);
+    await startCheckout(planName, billing);
   };
 
   // The server refuses a second subscription (409): send the customer to the
@@ -219,8 +219,8 @@ export default function Pricing() {
           <ChoiceSwitch
             label="Billing period"
             choices={INTERVAL_CHOICES}
-            value={interval}
-            onChange={setInterval}
+            value={billing}
+            onChange={setBilling}
           />
         </div>
 
@@ -234,7 +234,7 @@ export default function Pricing() {
                 family={family}
                 selected={sizes[family]}
                 onSelect={(plan) => setSizes((current) => ({ ...current, [family]: plan }))}
-                annual={interval === 'year'}
+                annual={billing === 'year'}
                 currency={currency}
                 subscriberPlan={subscriberPlan}
                 loadingPlan={loadingPlan}

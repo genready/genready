@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { postLoginPath } from '@shared/post-login';
 import { checkoutIntentFromSearch, pricingLoginPath } from './pricing-links';
 
 describe('pricingLoginPath', () => {
@@ -10,17 +11,20 @@ describe('pricingLoginPath', () => {
     expect(url.searchParams.get('returnTo')).toBe('/pricing?interval=year');
   });
 
+  // Chains the real sign-in redirect: login URL -> returnTo + plan -> postLoginPath -> page URL.
   it('lands back on a pricing URL that the page reads', () => {
-    const returnTo = new URL(
-      pricingLoginPath('pro3', 'month'),
-      'https://genready.ai',
-    ).searchParams.get('returnTo');
-    expect(
-      checkoutIntentFromSearch(`${returnTo!.slice(returnTo!.indexOf('?'))}&plan=pro3`),
-    ).toEqual({
-      plan: 'pro3',
-      interval: 'month',
-    });
+    for (const interval of ['month', 'year'] as const) {
+      const login = new URL(pricingLoginPath('pro3', interval), 'https://genready.ai');
+      const landing = postLoginPath({
+        returnTo: login.searchParams.get('returnTo'),
+        plan: login.searchParams.get('plan'),
+      });
+      expect(landing.startsWith('/pricing?')).toBe(true);
+      expect(checkoutIntentFromSearch(landing.slice(landing.indexOf('?')))).toEqual({
+        plan: 'pro3',
+        interval,
+      });
+    }
   });
 });
 
