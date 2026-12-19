@@ -54,7 +54,8 @@ describe('ChangePlanDialog', () => {
     await click(buttonByName('Agency'));
     expect(size(10)?.textContent).toContain('$199');
     await click(buttonByName('Annual, 2 months free'));
-    expect(size(10)?.textContent).toContain('$1990');
+    expect(size(10)?.textContent).toContain('$1,990/yr');
+    expect(size(50)?.textContent).toContain('$7,990/yr');
   });
 
   it('keeps the current plan selected, so confirm is disabled until the target differs', async () => {

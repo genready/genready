@@ -29,6 +29,7 @@ import {
   type ChangePlanInput,
   type SubscriptionView,
 } from '@/lib/api-billing';
+import { formatMoney } from '@/lib/currency';
 import { refreshPlanQueries } from '@/lib/planSync';
 import { cn } from '@/lib/utils';
 import { SitePicker, oldestSiteIds, type PickerSite } from './site-picker';
@@ -174,8 +175,8 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
             {sizesOf(family).map((name) => {
               const price =
                 billing === 'year'
-                  ? `$${PLANS[name].annualPrice}/yr`
-                  : `$${PLANS[name].monthlyPrice}/mo`;
+                  ? `${formatMoney(PLANS[name].annualPrice, 'USD')}/yr`
+                  : `${formatMoney(PLANS[name].monthlyPrice, 'USD')}/mo`;
               return (
                 <button
                   key={name}
