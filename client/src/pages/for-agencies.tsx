@@ -8,14 +8,15 @@ import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
-import { PLANS } from '@shared/plans';
+import { AGENCY_TRIAL_SITE_CAP, PLANS, TRIAL_DAYS } from '@shared/plans';
 import { m } from 'framer-motion';
 import { JsonLd } from '@/components/json-ld';
 
 // The smallest and the largest sold size of each family. The pricing page lists all sizes.
 const AGENCY = PLANS.agency10;
-const PRO = PLANS.pro3;
 const AGENCY50 = PLANS.agency50;
+const PRO = PLANS.pro1;
+const PRO5 = PLANS.pro5;
 
 /* ─── Data ─── */
 
@@ -88,7 +89,11 @@ const FAQS = [
   },
   {
     q: 'What if I only manage a couple of sites?',
-    a: `Then Pro is the right plan: ${PRO.monitoredDomains} sites, each checked every week, full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites with your own branding on the output.`,
+    a: `Then Pro is the right plan. It covers ${PRO.monitoredDomains} to ${PRO5.monitoredDomains} sites, each checked every week, with full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites with your own branding on the output.`,
+  },
+  {
+    q: 'Can I try it before I pay?',
+    a: `Yes. Every paid plan starts with a ${TRIAL_DAYS}-day free trial. A card is needed. The first charge is on day ${TRIAL_DAYS + 1}, and if you cancel before then you pay nothing. A trial on ${AGENCY.label} covers up to ${AGENCY_TRIAL_SITE_CAP} sites, whatever size you pick.`,
   },
   {
     q: 'Do scans count against a quota?',
@@ -286,11 +291,14 @@ export default function ForAgencies() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
                 <h3 className="text-xl font-bold text-slate-900">
-                  Pro <span className="text-slate-500 font-medium">${PRO.monthlyPrice}/mo</span>
+                  Pro{' '}
+                  <span className="text-slate-500 font-medium">from ${PRO.monthlyPrice}/mo</span>
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
-                  <li>{PRO.monitoredDomains} sites, each checked every week</li>
+                  <li>
+                    {PRO.monitoredDomains} to {PRO5.monitoredDomains} sites, each checked every week
+                  </li>
                   <li>Ready-to-commit fix files</li>
                   <li>PDF export with score history</li>
                   <li>Works with your AI agent (MCP and API)</li>
@@ -303,28 +311,27 @@ export default function ForAgencies() {
                 </span>
                 <h3 className="text-xl font-bold text-slate-900">
                   {AGENCY.label}{' '}
-                  <span className="text-slate-500 font-medium">${AGENCY.monthlyPrice}/mo</span>
+                  <span className="text-slate-500 font-medium">from ${AGENCY.monthlyPrice}/mo</span>
                 </h3>
                 <p className="mt-1 text-sm text-slate-500">{AGENCY.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-700">
                   <li className="font-medium">
-                    {AGENCY.monitoredDomains} client sites, each checked every week
+                    {AGENCY.monitoredDomains} to {AGENCY50.monitoredDomains} client sites, each
+                    checked every week
                   </li>
-                  <li className="font-medium">White-label PDF export with your branding</li>
-                  <li className="font-medium">
-                    Your AI agent runs each weekly site check at no extra cost
-                  </li>
-                  <li className="font-medium">
-                    Need more? Up to {AGENCY50.monitoredDomains} client sites for $
-                    {AGENCY50.monthlyPrice}/mo
-                  </li>
+                  <li className="font-medium">White-label PDF report with your brand</li>
+                  <li className="font-medium">Priority support</li>
                 </ul>
                 <Link
                   href="/pricing"
                   className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-violet-700"
                 >
-                  Start with {AGENCY.label}
+                  See {AGENCY.label} sizes and prices
                 </Link>
+                <p className="mt-3 text-center text-xs text-slate-500">
+                  {TRIAL_DAYS}-day free trial. Card needed. The first charge is on day{' '}
+                  {TRIAL_DAYS + 1}. Cancel before and you pay nothing.
+                </p>
               </div>
             </div>
           </div>

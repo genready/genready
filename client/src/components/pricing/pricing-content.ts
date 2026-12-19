@@ -1,0 +1,297 @@
+import {
+  PLANS,
+  PUBLIC_PLAN_NAMES,
+  RESCANS_PER_SITE_PER_DAY,
+  TRIAL_DAYS,
+  AGENCY_TRIAL_SITE_CAP,
+  SOLD_PAID_PLAN_NAMES,
+  hasFeature,
+  planDisplayName,
+  type PlanFamily,
+  type SoldPaidPlan,
+} from '@shared/plans';
+import { formatMoney, type DisplayCurrency } from '@/lib/currency';
+
+/* ─── Plan families and sizes (all numbers come from PLANS) ─── */
+
+export type PaidFamily = Extract<PlanFamily, 'pro' | 'agency'>;
+
+export const PAID_FAMILIES: readonly PaidFamily[] = ['pro', 'agency'];
+
+/** The sizes of a family on sale, smallest first. */
+export const sizesOf = (family: PaidFamily): SoldPaidPlan[] =>
+  SOLD_PAID_PLAN_NAMES.filter((key) => PLANS[key].family === family);
+
+/** The size each card shows before a visitor picks one: the middle Pro, the smallest Agency. */
+export const DEFAULT_SIZE: Record<PaidFamily, SoldPaidPlan> = {
+  pro: 'pro3',
+  agency: 'agency10',
+};
+
+export const siteWord = (n: number): string => `${n} ${n === 1 ? 'site' : 'sites'}`;
+
+/** The smallest and largest site count of all paid plans, for page copy. */
+const paidSites = SOLD_PAID_PLAN_NAMES.map((key) => PLANS[key].monitoredDomains);
+export const SMALLEST_PAID_SITES = Math.min(...paidSites);
+export const LARGEST_PAID_SITES = Math.max(...paidSites);
+
+/** Text under every paid button. The day of the first charge follows the trial length. */
+export const TRIAL_BUTTON = `Start ${TRIAL_DAYS}-day free trial`;
+export const TRIAL_TERMS = `Card needed. The first charge is on day ${TRIAL_DAYS + 1}. Cancel before and you pay nothing.`;
+
+/* ─── Prices ─── */
+
+/** The yearly price as a monthly figure, with cents: $290 a year is $24.17 a month, not $24. */
+export function monthlyEquivalent(annualPrice: number): number {
+  return Math.round((annualPrice / 12) * 100) / 100;
+}
+
+/* ─── Card bullets ─── */
+
+// Cards compare sites and features only. Page caps, scan counts and API
+// numbers are in the limits table (#fair-use), so a buyer reads one kind of
+// number per card.
+export function proBullets(sites: number): string[] {
+  return [
+    'Everything in Free',
+    `${siteWord(sites)}, each checked every week`,
+    'Ready-to-commit robots.txt, llms.txt and JSON-LD',
+    'Each weekly check shows which fixes worked and which still hold',
+    'Search Console history and fix before/after',
+    'PDF reports with score history',
+    'Works with your AI agent (MCP and API)',
+    'Priority queue: your scans start sooner when we are busy',
+  ];
+}
+
+// Agency sells client sites, the white-label PDF report and priority support.
+export function agencyBullets(sites: number): string[] {
+  return [
+    'Everything in Pro',
+    `${sites} client sites, each checked every week`,
+    'White-label PDF report with your brand',
+    'Priority support',
+  ];
+}
+
+export const FREE_BULLETS: string[] = [
+  'Single page scans with full scores',
+  'Google AI totals (28 days)',
+  'JavaScript rendering gap: what AI crawlers never receive',
+  'Agent Readiness checks',
+  `${PLANS.free.monitoredDomains} site you can add and verify`,
+  'Fix checklist on every scan',
+  'Works with your AI agent (scores only)',
+];
+
+export function bulletsFor(plan: SoldPaidPlan): string[] {
+  const { family, monitoredDomains } = PLANS[plan];
+  return family === 'agency' ? agencyBullets(monitoredDomains) : proBullets(monitoredDomains);
+}
+
+/* ─── Limits table ─── */
+
+export type CellValue = string | boolean;
+
+interface FeatureRow {
+  label: string;
+  /** One value per public plan, in PUBLIC_PLAN_NAMES order. */
+  values: CellValue[];
+}
+
+export interface FeatureGroup {
+  category: string;
+  rows: FeatureRow[];
+}
+
+type PublicPlan = (typeof PLANS)[(typeof PUBLIC_PLAN_NAMES)[number]];
+
+/** A row read from the plan table, one cell per public plan. */
+const perPlan = (cell: (plan: PublicPlan) => CellValue) =>
+  PUBLIC_PLAN_NAMES.map((key) => cell(PLANS[key]));
+
+const paidOnly = (value: CellValue) => perPlan((p) => (p.monthlyPrice ? value : false));
+const fmt = (n: number) => n.toLocaleString('en-US');
+
+// Only rows that differ between plans belong here. Every plan runs the same
+// crawlability, content-intelligence, and agent-readiness checks (see the
+// callout above the table) - listing 40+ identical checkmark rows added
+// noise without helping anyone decide.
+export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
+  return [
+    {
+      category: 'Price',
+      rows: [
+        {
+          label: 'Monthly plan',
+          values: perPlan((p) =>
+            p.monthlyPrice ? `${formatMoney(p.monthlyPrice, currency)} a month` : 'Free',
+          ),
+        },
+        {
+          label: 'Annual plan (2 months free)',
+          values: perPlan((p) =>
+            p.annualPrice ? `${formatMoney(p.annualPrice, currency)} a year` : '-',
+          ),
+        },
+        { label: `Free trial (${TRIAL_DAYS} days, card needed)`, values: paidOnly(true) },
+      ],
+    },
+    {
+      category: 'Single-Page Scans',
+      rows: [
+        {
+          label: 'Scans with full scores',
+          values: perPlan((p) =>
+            p.scansPerDayPerUser ? `${p.scansPerDayPerUser} a day` : 'Unlimited',
+          ),
+        },
+        { label: "What AI crawlers can't see (JS rendering gap)", values: perPlan(() => true) },
+        { label: 'Fix checklist', values: perPlan(() => 'Every scan') },
+        {
+          label: 'Score history',
+          values: perPlan((p) => (p.historyDays ? `${p.historyDays} days` : 'Unlimited')),
+        },
+        { label: 'Priority queue at busy times', values: paidOnly(true) },
+      ],
+    },
+    {
+      // Free is hard-blocked from whole-site analysis (siteAnalysesPerMonth: 0).
+      category: 'Whole-Site Analysis',
+      rows: [
+        { label: 'Sites you can add', values: perPlan((p) => String(p.monitoredDomains)) },
+        {
+          label: 'Pages per site check',
+          values: perPlan((p) =>
+            p.siteAnalysesPerMonth ? fmt(p.siteAnalysisPageCap) : 'Not included',
+          ),
+        },
+        {
+          // From the dashboard or from an agent: both use the same weekly check.
+          label: 'Site checks (dashboard or agent)',
+          values: perPlan((p) => (p.siteAnalysesPerMonth ? '1 per site a week' : 'Not included')),
+        },
+        {
+          label: 'Pages you can scan on a schedule',
+          values: perPlan((p) => (p.scheduledScans ? fmt(p.scheduledScans) : 'None')),
+        },
+        { label: 'Score changes between checks', values: paidOnly(true) },
+      ],
+    },
+    {
+      category: 'Agent protocol checks',
+      rows: [
+        'MCP',
+        'A2A',
+        'webMCP',
+        'NLWeb',
+        'Markdown negotiation',
+        'Agent skills',
+        'UCP',
+        'x402',
+      ].map((label) => ({ label, values: perPlan(() => true) })),
+    },
+    {
+      category: 'Google Search Console',
+      rows: [
+        {
+          label: 'Google numbers on the domain dashboard',
+          values: PUBLIC_PLAN_NAMES.map((key) =>
+            hasFeature(key, 'searchConsole.history')
+              ? 'Search Console history and fix before/after'
+              : 'Google AI totals (28 days)',
+          ),
+        },
+      ],
+    },
+    {
+      category: 'PDF Reports',
+      rows: [
+        { label: 'PDF export with score history', values: paidOnly(true) },
+        {
+          label: 'White-label PDF branding',
+          values: PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'report.whiteLabel')),
+        },
+      ],
+    },
+    {
+      category: 'Your AI agent (MCP and API)',
+      rows: [
+        {
+          label: 'Single-page scans by your agent, a month',
+          values: perPlan((p) => fmt(p.apiCallsPerMonth ?? 0)),
+        },
+        { label: 'Full recommendations for your agent', values: paidOnly(true) },
+      ],
+    },
+    {
+      category: 'Support',
+      rows: [{ label: 'Priority support', values: paidOnly(true) }],
+    },
+  ];
+}
+
+/* ─── FAQ ─── */
+
+export const faqs = [
+  {
+    q: "What's the difference between a free scan and a full report?",
+    a: "Every scan gives you your complete AI-readiness score and every sub-metric behind it, for free. A full report adds the prioritized fix checklist: what's wrong, why it matters, and how to fix it. A free account gets one on every scan.",
+  },
+  {
+    q: 'What are fix files?',
+    a: "Files you can commit as they are: a robots.txt that lets AI crawlers in and leaves your other rules alone, JSON-LD for the page you scanned, and an llms.txt built from your site analysis. We only fill in what we measured. Anything we couldn't check, like an author's name, is marked for you to fill in. Every scan shows what the files would change; downloading them is part of every paid plan.",
+  },
+  {
+    q: 'What is Agent Readiness and which plan includes it?',
+    a: 'Every plan, including Free. It checks whether AI agents - not just AI search - can discover, query, and transact with your site, across eight emerging standards (MCP, A2A, webMCP, NLWeb, Markdown negotiation, Agent Skills, UCP, x402).',
+  },
+  {
+    q: 'Is the JavaScript rendering check on the free plan?',
+    a: 'Yes, on every scan including anonymous ones. We load your page as the raw HTML a crawler receives and again in a headless browser that runs your JavaScript, then report the gap as a percentage and name the framework. Anonymous scans show you the number. A free account adds the fix checklist.',
+  },
+  {
+    q: 'What is the Site Health Report?',
+    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's part of every paid plan, not Free. You start a check from the site's dashboard or ask your AI agent to start it, once a week per site. The plan limits table above shows how many pages a check reads on each plan. Each check is compared with the previous one, so you can see what changed. After a fix, re-scan just the pages behind an issue: up to ${RESCANS_PER_SITE_PER_DAY} times a day per site, without using the weekly run.`,
+  },
+  {
+    q: 'How does my AI agent use GenReady, and what are the limits?',
+    a: `Connect your agent over MCP or the API. It can do what you do in the dashboard. A weekly site check costs the same from the agent as from the dashboard: nothing extra. Single-page scans by the agent have a monthly allowance, shown in the plan limits table. Reading reports and findings, and verifying fixes, is free. Free returns scores only; paid plans return the full report. Scanning in the app has no cap on paid plans, and a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day on Free. Monthly allowances do not roll over.`,
+  },
+  {
+    q: 'Can I change plans or cancel anytime?',
+    a: 'Yes. Change plan on the billing page. A move to a bigger plan, or from monthly to annual, applies at once. A move to a smaller plan, or from annual to monthly, applies when your paid period ends, so you keep what you paid for. If the smaller plan has fewer sites, you choose which sites stay active. The others pause and keep their data. You can cancel at any time. There are no contracts and no cancellation fees.',
+  },
+  {
+    q: 'How does billing work?',
+    a: 'Paid plans bill monthly or yearly. A year costs ten months, so you get two months free. Your billing starts when the free trial ends. We accept all major credit and debit cards, processed securely through Polar (polar.sh).',
+  },
+  {
+    q: 'Is there a free trial?',
+    a: `Paid plans start with a ${TRIAL_DAYS}-day free trial. You add a card to start it. The first charge is on day ${TRIAL_DAYS + 1}, and if you cancel before then you pay nothing. Each account gets one trial. An Agency trial covers up to ${AGENCY_TRIAL_SITE_CAP} sites, whatever size you pick. Free is free forever: up to ${PLANS.free.scansPerDayPerUser} scans a day, full scores, no credit card.`,
+  },
+  {
+    q: 'What do the PDF reports look like?',
+    a: 'Paid plans can download a PDF of any report: score, crawlability and content breakdowns, fix checklist, and score history. On the Agency plans the PDFs are white-label: your branding replaces ours, so you can hand them straight to a client.',
+  },
+  {
+    q: 'Why should I pay for AI readiness analysis?',
+    a: 'Scanning is free, so start there. Pay when you want your AI agent to do the work. Add GenReady to your agent and it runs the analysis and the fixes. The weekly check then shows whether each fix still holds.',
+  },
+];
+
+/* ─── JSON-LD ─── */
+
+// Derived from PLANS so the structured data search engines quote cannot
+// drift from the plan config. Each offer carries its sized name, so the six
+// paid offers are not three "Pro" and three "Agency".
+export const OFFER_TIERS = PUBLIC_PLAN_NAMES.map((key) => {
+  const p = PLANS[key];
+  return {
+    name: planDisplayName(key),
+    price: String(p.monthlyPrice),
+    description: p.monthlyPrice
+      ? `${siteWord(p.monitoredDomains)}, each checked every week. ${p.description}`
+      : `Single page scans with full scores, ${siteWord(p.monitoredDomains)}, fix checklist on every scan`,
+  };
+});

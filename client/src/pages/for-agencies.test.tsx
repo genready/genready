@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
-import { PLANS } from '@shared/plans';
+import { PLANS, TRIAL_DAYS } from '@shared/plans';
 import ForAgencies from './for-agencies';
 
 vi.mock('@/components/header', () => ({ Header: () => null }));
@@ -33,5 +33,35 @@ describe('Agencies page hero', () => {
   it('shows no page cap', () => {
     expect(hero).not.toContain('pages');
     expect(hero).not.toContain(PLANS.agency10.siteAnalysisPageCap.toLocaleString('en-US'));
+  });
+});
+
+describe('Agencies page plans', () => {
+  const plans = html.slice(html.indexOf('Pro or Agency'), html.indexOf('Questions people ask'));
+
+  it('prices both families from their smallest size', () => {
+    expect(plans).toContain(`from $${PLANS.pro1.monthlyPrice}/mo`);
+    expect(plans).toContain(`from $${PLANS.agency10.monthlyPrice}/mo`);
+  });
+
+  it('sells only client sites, the white-label PDF report and priority support on Agency', () => {
+    expect(plans).toContain(
+      `${PLANS.agency10.monitoredDomains} to ${PLANS.agency50.monitoredDomains} client sites`,
+    );
+    expect(plans).toContain('White-label PDF report');
+    expect(plans).toContain('Priority support');
+    expect(html).not.toMatch(/client login|seats?\b|client report/i);
+  });
+
+  it('never names the old Studio plan or an old price', () => {
+    expect(html).not.toContain('Studio');
+    expect(html).not.toContain('$149');
+    expect(html).not.toContain('$299');
+  });
+
+  it('says every paid plan starts with a 7-day free trial and takes a card', () => {
+    expect(html).toContain(`${TRIAL_DAYS}-day free trial`);
+    expect(html).toContain(`The first charge is on day ${TRIAL_DAYS + 1}`);
+    expect(html).not.toMatch(/14-day/);
   });
 });
