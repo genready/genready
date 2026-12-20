@@ -4,7 +4,6 @@ import { VendorError } from '../services/aiTracking/vendors/types';
 import type { BrightData, DatasetCall } from '../services/listen/brightdata';
 import type { TrackingLlm } from '../services/aiTracking/llm';
 import { sendOpsAlert } from '../services/opsAlert';
-import { COMMENTS_INPUT_LIMITS } from '../services/listen/comments';
 
 vi.mock('../services/opsAlert', () => ({ sendOpsAlert: vi.fn().mockResolvedValue(undefined) }));
 
@@ -49,7 +48,13 @@ describe.skipIf(!DB_TESTS)(
     const thread = (id: string) => `https://www.reddit.com/r/lsel/comments/${id}/`;
     const xPost = 'https://x.com/someone/status/12345';
 
-    beforeAll(() => t.open(), OPEN_TIMEOUT_MS);
+    // Loaded here, not at the top: the comments module opens the database pool on import.
+    let COMMENTS_INPUT_LIMITS: (typeof import('../services/listen/comments'))['COMMENTS_INPUT_LIMITS'];
+
+    beforeAll(async () => {
+      ({ COMMENTS_INPUT_LIMITS } = await import('../services/listen/comments'));
+      await t.open();
+    }, OPEN_TIMEOUT_MS);
     afterEach(async () => {
       const { resetListenPause } = await import('../services/listen/pause');
       resetListenPause();
