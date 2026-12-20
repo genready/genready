@@ -11,6 +11,7 @@ import {
 } from '@shared/plans';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 import {
   Dialog,
   DialogContent,
@@ -27,6 +28,7 @@ import {
   planSummary,
   targetName,
   type ChangePlanInput,
+  type ChangePlanResult,
   type SubscriptionView,
 } from '@/lib/api-billing';
 import { formatMoney } from '@/lib/currency';
@@ -66,6 +68,7 @@ const choiceClass = (selected: boolean) =>
 
 export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps) {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const current = subscription.plan as SoldPaidPlan;
   const [open, setOpen] = useState(false);
   const [family, setFamily] = useState<Family>(PLANS[current].family as Family);
@@ -83,12 +86,17 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
   const needsPick = !same && !upgrade && sites.length > limit;
   const keep = picked ?? oldestSiteIds(sites, limit);
   const date = formatBillingDate(subscription.currentPeriodEnd);
+  const trialDate =
+    subscription.status === 'trialing' && subscription.trialEnd
+      ? formatBillingDate(subscription.trialEnd)
+      : null;
   const pausing = needsPick ? sites.filter((s) => !keep.includes(s.id)).map((s) => s.hostname) : [];
 
   const change = useMutation({
     mutationFn: (input: ChangePlanInput) => billingApi.change(input),
-    onSuccess: async () => {
+    onSuccess: async (result: ChangePlanResult) => {
       setOpen(false);
+      toast(changedMessage(result));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: SUBSCRIPTION_KEY }),
         queryClient.invalidateQueries({ queryKey: ['domains'] }),
@@ -133,7 +141,23 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
     { plan: current, interval: subscription.interval },
     { plan: target, interval: billing },
   );
-  const label = upgrade ? `Change now to ${targetLabel}` : `Change on ${date} to ${targetLabel}`;
+  const label = same
+    ? 'This is your plan'
+    : upgrade
+      ? `Change now to ${targetLabel}`
+      : `Change on ${date} to ${targetLabel}`;
+
+  function changedMessage(result: ChangePlanResult) {
+    if (result.effective === 'now') {
+      const trial = trialDate ? ` Your trial runs until ${trialDate}.` : '';
+      return { title: 'Plan changed', description: `Your plan is now ${targetLabel}.${trial}` };
+    }
+    const when = result.appliesAt ? formatBillingDate(result.appliesAt) : date;
+    return {
+      title: 'Plan change scheduled',
+      description: `Your plan changes to ${targetLabel} on ${when}.`,
+    };
+  }
 
   return (
     <Dialog
@@ -223,6 +247,12 @@ export function ChangePlanDialog({ subscription, sites }: ChangePlanDialogProps)
               {pausing.length > 0
                 ? `You keep your current plan until ${date}. Then these sites pause: ${pausing.join(', ')}. Paused sites keep their data.`
                 : `You keep your current plan until ${date}.`}
+            </p>
+          )}
+
+          {!same && upgrade && trialDate && (
+            <p className="text-sm text-slate-600">
+              {`Your trial continues until ${trialDate}. The first charge is on that day.`}
             </p>
           )}
 

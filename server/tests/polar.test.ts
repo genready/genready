@@ -700,6 +700,37 @@ describe('polar routes', () => {
       expect(mockUpdateUser).not.toHaveBeenCalled();
     });
 
+    // Polar's customer state lags a product change by some seconds. Seen in
+    // production on 2026-12-20: an upgrade from Pro 1 to Pro 3 stayed Pro 1,
+    // because the webhook and the upgrade route both read the old state.
+    it('stores the product of the subscription itself, not the lagging customer state', async () => {
+      storedPlan('pro1');
+      holds({ id: 'sub_1', productId: 'prod_pro1_month', status: 'trialing' } as any);
+      mockSubsGet.mockResolvedValue({
+        id: 'sub_1',
+        productId: 'prod_pro3_month',
+        status: 'active',
+        trialEnd: null,
+      });
+
+      const res = await send('subscription.updated', customer);
+
+      expect(res.status).toBe(200);
+      expect(mockSubsGet).toHaveBeenCalledWith({ id: 'sub_1' });
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro3' });
+    });
+
+    it('falls back to the customer state when the subscription read fails', async () => {
+      storedPlan('free');
+      holds({ id: 'sub_1', productId: 'prod_pro1_month', status: 'active' } as any);
+      mockSubsGet.mockRejectedValue(new Error('Polar API timeout'));
+
+      const res = await send('subscription.created', customer);
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro1' });
+    });
+
     describe('trials and site limits', () => {
       const trialEnd = new Date('2026-12-26T10:00:00Z');
 
@@ -1292,6 +1323,44 @@ describe('subscription routes', () => {
         appliesAt: APPLIES_AT.toISOString(),
       });
       expect(mockApplySiteLimit).not.toHaveBeenCalled();
+    });
+
+    // Seen in production on 2026-12-20: a product change ends Polar's trial
+    // unless the update carries the trial end. Kris: the trial keeps its
+    // first end date, and the first charge comes after it.
+    it('upgrade during a trial keeps the trial end of the first plan', async () => {
+      const trialEnd = new Date('2026-12-27T14:40:33.000Z');
+      authAs('pro1', { trialEndsAt: trialEnd });
+      holds('prod_pro1_month', { status: 'trialing', trialEnd });
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(200);
+      expect(mockSubsUpdate).toHaveBeenCalledWith({
+        id: 'sub_1',
+        subscriptionUpdate: {
+          productId: 'prod_pro3_month',
+          prorationBehavior: 'invoice',
+          trialEnd,
+        },
+      });
+    });
+
+    it('upgrade of a paid subscription sends no trial end', async () => {
+      authAs('pro1');
+      holds('prod_pro1_month');
+
+      const res = await request(app)
+        .post('/api/polar/change')
+        .send({ plan: 'pro3', interval: 'month' });
+
+      expect(res.status).toBe(200);
+      expect(mockSubsUpdate).toHaveBeenCalledWith({
+        id: 'sub_1',
+        subscriptionUpdate: { productId: 'prod_pro3_month', prorationBehavior: 'invoice' },
+      });
     });
 
     it('downgrade without a pick is refused when sites do not fit', async () => {
