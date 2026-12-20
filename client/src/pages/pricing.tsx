@@ -10,7 +10,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { Check, X } from 'lucide-react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import {
@@ -22,12 +22,11 @@ import {
   type SoldPaidPlan,
 } from '@shared/plans';
 import { useEmbeddedCheckout } from '@/hooks/use-embedded-checkout';
-import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { detectDisplayCurrency, type DisplayCurrency } from '@/lib/currency';
 import { checkoutIntentFromSearch, pricingLoginPath } from '@/lib/pricing-links';
 import { JsonLd } from '@/components/json-ld';
 import { ApiError } from '@/lib/queryClient';
-import { ChoiceSwitch, FreeCard, PaidCard } from '@/components/pricing/plan-cards';
+import { BILLING_PATH, ChoiceSwitch, FreeCard, PaidCard } from '@/components/pricing/plan-cards';
 import {
   DEFAULT_SIZE,
   LARGEST_PAID_SITES,
@@ -106,7 +105,7 @@ export default function Pricing() {
   const { user } = useAuth();
   const autoTriggeredRef = useRef(false);
   const { openCheckout, loading: loadingPlan } = useEmbeddedCheckout();
-  const { openPortal } = useBillingPortal();
+  const [, navigate] = useLocation();
 
   // Polar charges the same number in EUR or USD depending on where the customer
   // is, so a hardcoded "$" was the wrong price for every European visitor.
@@ -136,6 +135,8 @@ export default function Pricing() {
   // page and the "Change plan" link appears only once the client knows the user.
   const currentPlan = user?.plan ?? null;
   const subscriberPlan = isPaidPlan(currentPlan) ? currentPlan : null;
+  // Same rule: an account that used its trial sees plain buttons, after mount only.
+  const trialUsed = !!user?.trialUsed;
 
   const handleStart = async (planName: SoldPaidPlan) => {
     // If not authenticated, redirect to auth with plan and interval
@@ -148,12 +149,12 @@ export default function Pricing() {
   };
 
   // The server refuses a second subscription (409): send the customer to the
-  // portal, which changes the plan instead of adding one.
+  // billing page, where Change plan replaces the plan and asks for the sites to keep.
   const startCheckout = async (planName: string, planInterval: BillingInterval) => {
     try {
       await openCheckout(planName, planInterval);
     } catch (err: any) {
-      if (err instanceof ApiError && err.status === 409) return openPortal();
+      if (err instanceof ApiError && err.status === 409) return navigate(BILLING_PATH);
       console.error('Checkout error:', err);
       alert(err.message || 'Something went wrong. Please try again.');
     }
@@ -237,6 +238,7 @@ export default function Pricing() {
                 annual={billing === 'year'}
                 currency={currency}
                 subscriberPlan={subscriberPlan}
+                trialUsed={trialUsed}
                 loadingPlan={loadingPlan}
                 onStart={handleStart}
               />

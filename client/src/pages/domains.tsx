@@ -4,7 +4,8 @@ import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainUpgradePrompt } from '../components/domain-upgrade-prompt';
-import { canAddSite } from '@/lib/add-domain-errors';
+import { activeSiteCount, canAddSite } from '@/lib/add-domain-errors';
+import { useAuth } from '@/hooks/use-auth';
 import { useUsage } from '@/hooks/use-usage';
 import { WordPressBadge, WordPressSubtitle } from '../components/wordpress-site-label';
 import { ConnectionsPanel } from '../components/search-console/connections-panel';
@@ -14,13 +15,16 @@ import type { Domain } from '../lib/api-domains';
 export default function DomainsPage() {
   const { data, isLoading } = useDomainsList();
   const { data: usage } = useUsage();
+  const { user } = useAuth();
   const [, navigate] = useLocation();
   const [addOpen, setAddOpen] = useState(false);
   const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
 
-  const siteCount = data?.domains?.length ?? 0;
-  const canAddDomain = canAddSite(usage?.plan, siteCount);
+  // A paused site holds no place, and an Agency trial counts at most 10 sites: as on the server.
+  const canAddDomain = canAddSite(usage?.plan, activeSiteCount(data?.domains), {
+    trialEndsAt: user?.trialEndsAt,
+  });
 
   function handleAddClick() {
     if (!canAddDomain) {
@@ -117,6 +121,7 @@ export default function DomainsPage() {
         open={upgradePromptOpen}
         onOpenChange={setUpgradePromptOpen}
         plan={usage?.plan}
+        trialEndsAt={user?.trialEndsAt}
       />
       {verifyDomain && (
         <DomainVerificationModal

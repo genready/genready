@@ -35,7 +35,12 @@ import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
 import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
-import { MAX_SITE_ANALYSIS_PAGES, planDisplayName, getSiteAnalysisPageCap } from '@shared/plans';
+import {
+  MAX_SITE_ANALYSIS_PAGES,
+  planDisplayName,
+  getSiteAnalysisPageCap,
+  trialCapText,
+} from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import {
@@ -171,8 +176,15 @@ router.post(
             res,
             402,
             'DOMAIN_LIMIT_REACHED',
-            `Your ${planDisplayName(result.plan)} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
-            { plan: result.plan },
+            result.trial
+              ? trialCapText(result.plan, result.trialEndsAt)
+              : `Your ${planDisplayName(result.plan)} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
+            {
+              plan: result.plan,
+              limit: result.limit,
+              trial: result.trial,
+              trialEndsAt: result.trialEndsAt ? result.trialEndsAt.toISOString() : null,
+            },
           );
         }
         if (result.reason === 'verified_elsewhere') {

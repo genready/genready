@@ -14,6 +14,7 @@ import {
   getReadableDomain,
   getReadableSiteAnalysis,
 } from '../services/domainService';
+import { resumeSitesAfterRemoval } from '../services/resumeAfterRemoval';
 import { clientNameSchema } from '../utils/brandingValidation';
 import {
   startDiscovery,
@@ -116,7 +117,13 @@ router.post(
           return res.status(400).json({ error: 'invalid input' });
         }
         if (result.reason === 'limit_reached') {
-          return res.status(402).json({ error: 'domain_limit_reached', plan: result.plan });
+          return res.status(402).json({
+            error: 'domain_limit_reached',
+            plan: result.plan,
+            limit: result.limit,
+            trial: result.trial,
+            trialEndsAt: result.trialEndsAt ? result.trialEndsAt.toISOString() : null,
+          });
         }
         return res.status(409).json({ error: 'verified_elsewhere' });
       }
@@ -178,6 +185,7 @@ router.delete(
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     await archiveDomain(req.params.id, req.user!.id);
+    await resumeSitesAfterRemoval(req.user!.id);
     return res.status(204).end();
   },
 );

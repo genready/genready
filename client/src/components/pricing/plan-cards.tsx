@@ -6,6 +6,7 @@ import { formatMoney, type DisplayCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 import {
   FREE_BULLETS,
+  PLAIN_TERMS,
   TRIAL_BUTTON,
   TRIAL_TERMS,
   bulletsFor,
@@ -185,6 +186,8 @@ export interface PaidCardProps {
   currency: DisplayCurrency;
   /** The plan key of a signed-in paid subscriber, or null. Only known on the client. */
   subscriberPlan: string | null;
+  /** true when the signed-in account used its one trial. Only known on the client. */
+  trialUsed?: boolean;
   /** The plan key whose checkout is opening, if any. */
   loadingPlan: string | null;
   onStart: (plan: SoldPaidPlan) => void;
@@ -197,6 +200,7 @@ export function PaidCard({
   annual,
   currency,
   subscriberPlan,
+  trialUsed = false,
   loadingPlan,
   onStart,
 }: PaidCardProps) {
@@ -274,9 +278,15 @@ export function PaidCard({
               disabled={loadingPlan !== null}
               onClick={() => onStart(selected)}
             >
-              {loadingPlan === selected ? 'Loading…' : TRIAL_BUTTON}
+              {loadingPlan === selected
+                ? 'Loading…'
+                : trialUsed
+                  ? `Start ${planDisplayName(selected)}`
+                  : TRIAL_BUTTON}
             </Button>
-            <p className="text-center text-xs leading-relaxed text-slate-500">{TRIAL_TERMS}</p>
+            <p className="text-center text-xs leading-relaxed text-slate-500">
+              {trialUsed ? PLAIN_TERMS : TRIAL_TERMS}
+            </p>
           </div>
         )}
       </div>

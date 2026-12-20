@@ -117,7 +117,14 @@ describe('ensureDomainForUser', () => {
       plan: 'free',
       hostname: 'b.com',
     });
-    expect(r).toEqual({ ok: false, reason: 'limit_reached', plan: 'free' });
+    expect(r).toEqual({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'free',
+      limit: 1,
+      trial: false,
+      trialEndsAt: null,
+    });
     expect(h.db.insert).not.toHaveBeenCalled();
   });
 
@@ -136,7 +143,14 @@ describe('ensureDomainForUser', () => {
       plan: 'free',
       hostname: 'c.com',
     });
-    expect(r).toEqual({ ok: false, reason: 'limit_reached', plan: 'free' });
+    expect(r).toEqual({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'free',
+      limit: 1,
+      trial: false,
+      trialEndsAt: null,
+    });
     expect(h.db.insert).not.toHaveBeenCalled();
     expect(h.state.updates).toEqual([]);
   });
@@ -225,7 +239,14 @@ describe('ensureDomainForUser', () => {
       trialEndsAt: null,
       hostname: 'c.com',
     });
-    expect(r).toEqual({ ok: false, reason: 'limit_reached', plan: 'pro1' });
+    expect(r).toEqual({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'pro1',
+      limit: 1,
+      trial: false,
+      trialEndsAt: null,
+    });
   });
 
   it('applies the agency trial cap when adding a site', async () => {
@@ -235,13 +256,22 @@ describe('ensureDomainForUser', () => {
       pausedAt: null,
     }));
     h.state.selectQueue = [live];
+    const trialEnd = new Date(Date.now() + 86_400_000);
     const inTrial = await ensureDomainForUser({
       userId: 'u1',
       plan: 'agency25',
-      trialEndsAt: new Date(Date.now() + 86_400_000),
+      trialEndsAt: trialEnd,
       hostname: 'new.com',
     });
-    expect(inTrial).toEqual({ ok: false, reason: 'limit_reached', plan: 'agency25' });
+    // The refusal says the cap is the trial cap, and when the trial ends.
+    expect(inTrial).toEqual({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'agency25',
+      limit: 10,
+      trial: true,
+      trialEndsAt: trialEnd,
+    });
 
     // After the trial the plan limit of 25 sites applies.
     h.state.selectQueue = [live, []];

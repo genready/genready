@@ -72,6 +72,9 @@ vi.mock('../services/issueCountsCache', () => ({
   deleteCachedIssueCounts: mockDeleteCachedIssueCounts,
 }));
 
+const { mockResume } = vi.hoisted(() => ({ mockResume: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../services/resumeAfterRemoval', () => ({ resumeSitesAfterRemoval: mockResume }));
+
 vi.mock('../services/fixPlanService', () => ({
   deleteCachedFixPlan: mockDeleteCachedFixPlan,
 }));
@@ -257,6 +260,7 @@ describe('POST /api/admin/domains/:id/archive', () => {
     expect(info).toHaveBeenCalledWith(
       `[admin] domain ${DOMAIN_ID} (hdrobots.com) removed from user owner-9 by admin-1`,
     );
+    expect(mockResume).toHaveBeenCalledWith('owner-9');
     info.mockRestore();
   });
 

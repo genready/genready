@@ -7,7 +7,7 @@ import { SidebarDomainsSection } from './sidebar-domains-section';
 import { hostnameOf } from '@/lib/sidebar-domains';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 import { getScoreColor } from '@/lib/score-color';
-import { canAddSite } from '@/lib/add-domain-errors';
+import { activeSiteCount, canAddSite } from '@/lib/add-domain-errors';
 import { useUsage } from '@/hooks/use-usage';
 import { useDomainsList } from '@/hooks/use-domains';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -252,7 +252,9 @@ export function AnalysisSidebar({
   const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const canAddDomain = canAddSite(usage?.plan, domainsData?.domains?.length ?? 0);
+  const canAddDomain = canAddSite(usage?.plan, activeSiteCount(domainsData?.domains), {
+    trialEndsAt: user?.trialEndsAt,
+  });
 
   function handleAddDomainClick() {
     if (!canAddDomain) {
@@ -601,6 +603,7 @@ export function AnalysisSidebar({
           open={upgradePromptOpen}
           onOpenChange={setUpgradePromptOpen}
           plan={usage?.plan}
+          trialEndsAt={user?.trialEndsAt}
         />
       </>
     );
@@ -970,6 +973,7 @@ export function AnalysisSidebar({
         open={upgradePromptOpen}
         onOpenChange={setUpgradePromptOpen}
         plan={usage?.plan}
+        trialEndsAt={user?.trialEndsAt}
       />
     </TooltipProvider>
   );

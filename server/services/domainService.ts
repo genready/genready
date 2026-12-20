@@ -7,7 +7,7 @@ import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/s
 import { users } from '@shared/schemas/auth';
 import { siteReportAccess } from '../utils/siteReportAccess';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { effectiveSiteLimit } from '@shared/plans';
+import { effectiveSiteLimit, getPlanLimits } from '@shared/plans';
 import { openTags } from '../workers/analysis/htmlStrip';
 import { checkSearchConsoleOwnership } from './searchConsole/verification';
 import { isSearchConsoleConfigured } from './searchConsole/googleClient';
@@ -542,7 +542,17 @@ export async function findVerifiedDomainForUrl(
 
 export type EnsureDomainResult =
   | { ok: true; domain: Domain; created: boolean }
-  | { ok: false; reason: 'limit_reached'; plan: string }
+  | {
+      ok: false;
+      reason: 'limit_reached';
+      plan: string;
+      /** The sites the account may track now. During an Agency trial this is the trial cap. */
+      limit: number;
+      /** true when the trial cap, not the plan size, is the limit. */
+      trial: boolean;
+      /** End of the trial when `trial` is true, else null. */
+      trialEndsAt: Date | null;
+    }
   | { ok: false; reason: 'verified_elsewhere' }
   | { ok: false; reason: 'invalid_hostname' };
 
@@ -604,7 +614,15 @@ export async function ensureDomainForUser(input: EnsureDomainInput): Promise<Ens
   const limit = effectiveSiteLimit(input.plan, input.trialEndsAt, new Date());
   const unpaused = existing.filter((site) => !site.pausedAt).length;
   if (limit !== null && unpaused >= limit) {
-    return { ok: false, reason: 'limit_reached', plan: input.plan };
+    const trial = limit < (getPlanLimits(input.plan).monitoredDomains ?? limit);
+    return {
+      ok: false,
+      reason: 'limit_reached',
+      plan: input.plan,
+      limit,
+      trial,
+      trialEndsAt: trial ? input.trialEndsAt : null,
+    };
   }
   const holder = await verifiedHolderOf(same.hostname);
   if (holder && holder !== input.userId) return { ok: false, reason: 'verified_elsewhere' };

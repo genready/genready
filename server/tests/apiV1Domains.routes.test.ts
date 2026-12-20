@@ -768,22 +768,66 @@ describe('POST /api/v1/domains', () => {
   });
 
   it('says the plan is full', async () => {
-    mockEnsure.mockResolvedValue({ ok: false, reason: 'limit_reached', plan: 'free' });
+    mockEnsure.mockResolvedValue({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'free',
+      limit: 1,
+      trial: false,
+      trialEndsAt: null,
+    });
     const res = await request(await app())
       .post('/api/v1/domains')
       .send({ hostname: 'b.com' });
     expect(res.status).toBe(402);
     expect(res.body.error.code).toBe('DOMAIN_LIMIT_REACHED');
-    expect(res.body.error.details).toEqual({ plan: 'free' });
+    expect(res.body.error.details).toEqual({
+      plan: 'free',
+      limit: 1,
+      trial: false,
+      trialEndsAt: null,
+    });
+  });
+
+  it('says the Agency trial caps the sites and when the plan opens fully', async () => {
+    mockEnsure.mockResolvedValue({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'agency25',
+      limit: 10,
+      trial: true,
+      trialEndsAt: new Date('2026-12-27T00:00:00.000Z'),
+    });
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'b.com' });
+    expect(res.status).toBe(402);
+    expect(res.body.error.code).toBe('DOMAIN_LIMIT_REACHED');
+    expect(res.body.error.message).toBe(
+      'During the trial, Agency tracks up to 10 sites. All 25 open on 27 December 2026.',
+    );
+    expect(res.body.error.details).toEqual({
+      plan: 'agency25',
+      limit: 10,
+      trial: true,
+      trialEndsAt: '2026-12-27T00:00:00.000Z',
+    });
   });
 
   it('names the plan by its label, not its key', async () => {
-    mockEnsure.mockResolvedValue({ ok: false, reason: 'limit_reached', plan: 'agency' });
+    mockEnsure.mockResolvedValue({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'agency',
+      limit: 20,
+      trial: false,
+      trialEndsAt: null,
+    });
     const res = await request(await app())
       .post('/api/v1/domains')
       .send({ hostname: 'b.com' });
     expect(res.body.error.message).toContain('Your Agency 20 sites plan');
-    expect(res.body.error.details).toEqual({ plan: 'agency' });
+    expect(res.body.error.details).toMatchObject({ plan: 'agency' });
   });
 
   it('says another account holds the site', async () => {

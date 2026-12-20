@@ -5,6 +5,7 @@ import { domains, siteAnalyses, siteAnalysisPages } from '@shared/schemas/domain
 import { users } from '@shared/schemas/auth';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { deleteCachedIssueCounts } from '../services/issueCountsCache';
+import { resumeSitesAfterRemoval } from '../services/resumeAfterRemoval';
 import { deleteCachedFixPlan } from '../services/fixPlanService';
 
 const router = Router();
@@ -217,6 +218,7 @@ router.post(
         return res.json({ message: 'This site was already removed.', alreadyRemoved: true });
       }
 
+      await resumeSitesAfterRemoval(archived.userId);
       console.info(
         `[admin] domain ${id} (${archived.hostname}) removed from user ${archived.userId} by ${req.user?.id ?? 'unknown'}`,
       );

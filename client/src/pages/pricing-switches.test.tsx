@@ -8,10 +8,11 @@ import {
   pageText,
   render,
 } from '@/components/search-console/test-utils';
+import { ApiError } from '@/lib/queryClient';
 import Pricing from './pricing';
 
 const state = vi.hoisted(() => ({
-  user: null as { plan: string } | null,
+  user: null as { plan: string; trialUsed?: boolean } | null,
   openCheckout: vi.fn(),
   openPortal: vi.fn(),
 }));
@@ -144,6 +145,51 @@ describe('Pricing checkout', () => {
     state.user = { plan: 'free' };
     await render(<Pricing />);
     expect(state.openCheckout).not.toHaveBeenCalled();
+  });
+});
+
+describe('Pricing for an account that used its trial', () => {
+  it('shows a plain Start button and the billed-today line, not the trial', async () => {
+    state.user = { plan: 'free', trialUsed: true };
+    await render(<Pricing />);
+    expect(inCard('pro', 'Start Pro 3 sites')).toBeTruthy();
+    expect(inCard('agency', 'Start Agency 10 sites')).toBeTruthy();
+    expect(pageText()).not.toContain(trial);
+    expect(cardText('pro')).toContain('Billed today. Cancel anytime on the billing page.');
+    expect(cardText('pro')).not.toContain('The first charge is on day');
+  });
+
+  it('follows the size switch in the button name', async () => {
+    state.user = { plan: 'free', trialUsed: true };
+    await render(<Pricing />);
+    await click(inCard('pro', '5 sites'));
+    expect(inCard('pro', 'Start Pro 5 sites')).toBeTruthy();
+  });
+
+  it('still starts checkout from the plain button', async () => {
+    state.user = { plan: 'free', trialUsed: true };
+    await render(<Pricing />);
+    await click(inCard('pro', 'Start Pro 3 sites'));
+    expect(state.openCheckout).toHaveBeenCalledWith('pro3', 'month');
+  });
+
+  it('keeps the trial button for a signed-in account with no trial yet', async () => {
+    state.user = { plan: 'free', trialUsed: false };
+    await render(<Pricing />);
+    expect(inCard('pro', trial)).toBeTruthy();
+  });
+});
+
+describe('Pricing when checkout answers 409', () => {
+  it('sends the customer to the billing page, not the portal', async () => {
+    state.user = { plan: 'free' };
+    state.openCheckout.mockRejectedValueOnce(
+      new ApiError(409, {}, 'You already have a subscription.'),
+    );
+    await render(<Pricing />);
+    await click(inCard('pro', trial));
+    expect(state.openPortal).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/profile/billing');
   });
 });
 

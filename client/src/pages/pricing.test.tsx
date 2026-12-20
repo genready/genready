@@ -9,6 +9,7 @@ import {
   planDisplayName,
 } from '@shared/plans';
 import Pricing from './pricing';
+import { comparisonData } from '@/components/pricing/pricing-content';
 
 vi.mock('@/components/header', () => ({ Header: () => null }));
 vi.mock('@/components/footer', () => ({ Footer: () => null }));
@@ -106,12 +107,30 @@ describe('Pricing page', () => {
     expect(agency).not.toMatch(/client login|seat|client report/i);
   });
 
+  it('ticks priority support for the Agency sizes only in the comparison table', () => {
+    const row = comparisonData('USD')
+      .flatMap((g) => g.rows)
+      .find((r) => r.label === 'Priority support');
+    expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => PLANS[k].family === 'agency'));
+  });
+
+  it('gives Pro standard email support and Agency priority email support', () => {
+    for (const k of SOLD_PAID_PLAN_NAMES) {
+      expect(PLANS[k].display.support).toBe(
+        PLANS[k].family === 'agency' ? 'Priority email' : 'Email',
+      );
+    }
+  });
+
   // The page HTML is cached and served to everyone: nothing may depend on who is signed in.
   it('renders the signed-out buttons on the server, never "Change plan"', () => {
     const markup = cards.slice(cards.indexOf('data-testid="plan-card-free"'));
     expect(markup).not.toContain('Change plan');
     expect(html).not.toContain('/profile/billing');
     expect(html).not.toContain('Your plan:');
+    // trialUsed only changes the buttons after mount: the server shows the trial.
+    expect(html).not.toContain('Billed today');
+    expect(cards).not.toMatch(/>Start (Pro|Agency) \d+ sites?</);
   });
 
   // Plan cards compare sites and features. Page caps and credit numbers are

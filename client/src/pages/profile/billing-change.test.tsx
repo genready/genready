@@ -110,6 +110,65 @@ describe('Billing page plan change', () => {
     expect(pageText()).toContain('Changes to Pro 1 site on 19 January 2027.');
   });
 
+  it('lists the sites that pause when the pending change starts', async () => {
+    const pending = {
+      plan: 'pro1',
+      interval: 'month',
+      appliesAt: '2027-01-19T00:00:00.000Z',
+      pausing: [
+        { id: 'd2', hostname: 'site2.example.com' },
+        { id: 'd3', hostname: 'site3.example.com' },
+      ],
+    };
+    await show({
+      [SUB]: subscription({ subscription: makeSubscription({ pendingChange: pending as never }) }),
+    });
+    expect(pageText()).toContain(
+      'Changes to Pro 1 site on 19 January 2027. These sites pause then: site2.example.com, site3.example.com.',
+    );
+    expect(buttonByName('Keep my current plan')).toBeTruthy();
+  });
+
+  it('does not mention paused sites when every site fits', async () => {
+    const pending = {
+      plan: 'pro3',
+      interval: 'month',
+      appliesAt: '2027-01-19T00:00:00.000Z',
+      pausing: [],
+    };
+    await show({
+      [SUB]: subscription({ subscription: makeSubscription({ pendingChange: pending as never }) }),
+    });
+    expect(pageText()).toContain('Changes to Pro 3 sites on 19 January 2027.');
+    expect(pageText()).not.toContain('These sites pause then');
+  });
+
+  it('names the sized plan and the yearly price for an annual subscriber', async () => {
+    await show({
+      [SUB]: subscription({ subscription: makeSubscription({ plan: 'pro5', interval: 'year' }) }),
+    });
+    expect(pageText()).toContain('Pro 5 sites plan');
+    expect(pageText()).toContain('$790/yr');
+    expect(pageText()).not.toContain('$79/mo');
+  });
+
+  it('names the sized plan and the monthly price for a monthly subscriber', async () => {
+    await show({ [SUB]: subscription() });
+    expect(pageText()).toContain('Pro 5 sites plan');
+    expect(pageText()).toContain('$79/mo');
+  });
+
+  it('says when the plan ends and hides Change plan after a cancellation', async () => {
+    await show({
+      [SUB]: subscription({
+        subscription: makeSubscription({ cancelAtPeriodEnd: true }),
+      }),
+    });
+    expect(pageText()).toContain('Your plan ends on 19 January 2027.');
+    expect(buttonByName('Change plan')).toBeUndefined();
+    expect(buttonByName(/Card, invoices and cancel/)).toBeTruthy();
+  });
+
   it('shows the server message when the undo fails', async () => {
     const pending = { plan: 'pro3', interval: 'month', appliesAt: '2027-01-19T00:00:00.000Z' };
     await show({

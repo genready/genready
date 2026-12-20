@@ -80,10 +80,44 @@ describe('POST /api/domains', () => {
   });
 
   it('402 domain_limit_reached with the plan', async () => {
-    mockEnsure.mockResolvedValue({ ok: false, reason: 'limit_reached', plan: 'pro' });
+    mockEnsure.mockResolvedValue({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'pro',
+      limit: 3,
+      trial: false,
+      trialEndsAt: null,
+    });
     const res = await post();
     expect(res.status).toBe(402);
-    expect(res.body).toEqual({ error: 'domain_limit_reached', plan: 'pro' });
+    expect(res.body).toEqual({
+      error: 'domain_limit_reached',
+      plan: 'pro',
+      limit: 3,
+      trial: false,
+      trialEndsAt: null,
+    });
+  });
+
+  it('402 domain_limit_reached during an Agency trial carries the trial and its end date', async () => {
+    const trialEnd = new Date('2026-12-27T00:00:00.000Z');
+    mockEnsure.mockResolvedValue({
+      ok: false,
+      reason: 'limit_reached',
+      plan: 'agency25',
+      limit: 10,
+      trial: true,
+      trialEndsAt: trialEnd,
+    });
+    const res = await post();
+    expect(res.status).toBe(402);
+    expect(res.body).toEqual({
+      error: 'domain_limit_reached',
+      plan: 'agency25',
+      limit: 10,
+      trial: true,
+      trialEndsAt: trialEnd.toISOString(),
+    });
   });
 
   it('409 verified_elsewhere', async () => {

@@ -23,6 +23,7 @@ export function PendingChange({
   current: { plan: PlanName; interval: BillingInterval };
 }) {
   const queryClient = useQueryClient();
+  const pausing = pendingChange.pausing ?? [];
   const [error, setError] = useState<string | null>(null);
   const undo = useMutation({
     mutationFn: () => billingApi.undo(),
@@ -43,6 +44,8 @@ export function PendingChange({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-900">
           {`Changes to ${targetName(current, pendingChange)} on ${formatBillingDate(pendingChange.appliesAt)}.`}
+          {pausing.length > 0 &&
+            ` These sites pause then: ${pausing.map((site) => site.hostname).join(', ')}.`}
         </p>
         <Button
           variant="outline"

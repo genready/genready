@@ -39,6 +39,9 @@ export const LARGEST_PAID_SITES = Math.max(...paidSites);
 export const TRIAL_BUTTON = `Start ${TRIAL_DAYS}-day free trial`;
 export const TRIAL_TERMS = `Card needed. The first charge is on day ${TRIAL_DAYS + 1}. Cancel before and you pay nothing.`;
 
+/** The line under the button for an account that already used its trial. */
+export const PLAIN_TERMS = 'Billed today. Cancel anytime on the billing page.';
+
 /* ─── Prices ─── */
 
 /** The yearly price as a monthly figure, with cents: $290 a year is $24.17 a month, not $24. */
@@ -226,7 +229,12 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
     },
     {
       category: 'Support',
-      rows: [{ label: 'Priority support', values: paidOnly(true) }],
+      rows: [
+        {
+          label: 'Priority support',
+          values: perPlan((p) => p.family === 'agency'),
+        },
+      ],
     },
   ];
 }

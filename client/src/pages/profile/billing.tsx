@@ -11,8 +11,14 @@ import { Alert } from '@/components/ui/alert';
 import { ChangePlanDialog } from '@/components/billing/change-plan-dialog';
 import { PendingChange } from '@/components/billing/pending-change';
 import { useDomainsList } from '@/hooks/use-domains';
-import { SUBSCRIPTION_KEY, billingApi, type BillingIssue } from '@/lib/api-billing';
+import {
+  SUBSCRIPTION_KEY,
+  billingApi,
+  formatBillingDate,
+  type BillingIssue,
+} from '@/lib/api-billing';
 import { ArrowUpRight, CreditCard, ExternalLink, Loader2 } from 'lucide-react';
+import { formatMoney } from '@/lib/currency';
 import { PLANS, nextPlanUp, planDisplayName, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
 
@@ -59,9 +65,24 @@ export default function ProfileBilling() {
   const subscription = billing?.subscription ?? null;
   const billingIssue = billing?.billingIssue;
   const { data: domainData } = useDomainsList(!!subscription);
-  // Legacy keys have no sized subscription to change here: they keep the portal route.
+  // With a subscription, the Change plan dialog is the way to change plan: it asks which
+  // sites to keep. The card below is for a paid account whose subscription we could not read.
   const upgradeKey = isPaid ? nextPlanUp(planKey) : null;
   const upgrade = upgradeKey ? PLANS[upgradeKey] : null;
+  // A sized plan reads "Pro 5 sites" with the price of its billing interval.
+  const planName = subscription ? planDisplayName(subscription.plan) : planConfig.label;
+  const subscribedConfig = subscription ? PLANS[subscription.plan] : null;
+  const price = subscription
+    ? subscription.interval === 'year'
+      ? subscribedConfig?.annualPrice != null
+        ? `${formatMoney(subscribedConfig.annualPrice, 'USD')}/yr`
+        : null
+      : subscribedConfig?.monthlyPrice != null
+        ? `${formatMoney(subscribedConfig.monthlyPrice, 'USD')}/mo`
+        : null
+    : planConfig.monthlyPrice != null
+      ? `${formatMoney(planConfig.monthlyPrice, 'USD')}/mo`
+      : null;
 
   return (
     <Card>
@@ -76,22 +97,22 @@ export default function ProfileBilling() {
           <div className="flex items-center gap-3">
             <CreditCard className="h-5 w-5 text-slate-600" />
             <div>
-              <p className="font-medium text-slate-900">{planConfig.label} Plan</p>
+              <p className="font-medium text-slate-900">{planName} plan</p>
               <p className="text-sm text-slate-500">{planConfig.description}</p>
             </div>
           </div>
           <Badge variant={isPaid ? 'default' : 'secondary'}>
-            {isPaid && planConfig.monthlyPrice != null ? `$${planConfig.monthlyPrice}/mo` : 'Free'}
+            {isPaid && price ? price : 'Free'}
           </Badge>
         </div>
 
-        {upgrade && !subscription && !billingLoading && (
+        {upgrade && !subscription && !billingLoading && !billingIssue && (
           <div className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-medium text-slate-900">Need more sites?</p>
               <p className="text-sm text-slate-500">
-                {planDisplayName(upgradeKey)} costs ${upgrade.monthlyPrice}/mo. In the billing
-                portal, choose Change plan.
+                {planDisplayName(upgradeKey)} costs {formatMoney(upgrade.monthlyPrice ?? 0, 'USD')}
+                /mo.
               </p>
             </div>
             <Button
@@ -112,6 +133,12 @@ export default function ProfileBilling() {
           </Alert>
         )}
 
+        {subscription?.cancelAtPeriodEnd && (
+          <p className="text-sm text-slate-900" data-testid="text-plan-ends">
+            Your plan ends on {formatBillingDate(subscription.currentPeriodEnd)}.
+          </p>
+        )}
+
         {subscription?.pendingChange && (
           <PendingChange
             pendingChange={subscription.pendingChange}
@@ -120,7 +147,7 @@ export default function ProfileBilling() {
         )}
 
         <div className="flex flex-wrap gap-3">
-          {subscription && domainData && (
+          {subscription && !subscription.cancelAtPeriodEnd && domainData && (
             <ChangePlanDialog subscription={subscription} sites={domainData.domains} />
           )}
           {isPaid ? (

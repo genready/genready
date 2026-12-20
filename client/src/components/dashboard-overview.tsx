@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
-import { canAddSite } from '@/lib/add-domain-errors';
+import { activeSiteCount, canAddSite } from '@/lib/add-domain-errors';
+import { useAuth } from '@/hooks/use-auth';
 import { useUsage } from '@/hooks/use-usage';
 import { useDomainsList } from '@/hooks/use-domains';
 import { analyzeUrl } from '@/lib/api';
@@ -42,6 +43,7 @@ function displayDomain(rawUrl: string): string {
 
 export function DashboardOverview() {
   const { data: usage } = useUsage();
+  const { user } = useAuth();
   const { data: domainsData } = useDomainsList();
   const { data: recentData } = useQuery({
     queryKey: ['/api/my-reports', 'recent-5'],
@@ -60,7 +62,9 @@ export function DashboardOverview() {
 
   const domains = domainsData?.domains ?? [];
   const recent = recentData?.reports ?? [];
-  const canAddDomain = canAddSite(usage?.plan, domainsData?.domains?.length ?? 0);
+  const canAddDomain = canAddSite(usage?.plan, activeSiteCount(domainsData?.domains), {
+    trialEndsAt: user?.trialEndsAt,
+  });
 
   function handleAddSiteClick() {
     if (!canAddDomain) {
@@ -251,6 +255,7 @@ export function DashboardOverview() {
         open={upgradePromptOpen}
         onOpenChange={setUpgradePromptOpen}
         plan={usage?.plan}
+        trialEndsAt={user?.trialEndsAt}
       />
     </div>
   );

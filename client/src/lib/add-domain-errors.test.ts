@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canAddSite, describeAddDomainError } from './add-domain-errors';
+import { activeSiteCount, canAddSite, describeAddDomainError } from './add-domain-errors';
 
 describe('describeAddDomainError', () => {
   it('turns the Pro site limit into an upgrade prompt that names the limit', () => {
@@ -38,6 +38,38 @@ describe('describeAddDomainError', () => {
       text: 'Your Agency 50 sites plan is full. Delete a site to add this one, or email kris@genready.ai to talk about more.',
       upgrade: false,
     });
+  });
+
+  it('says the Agency trial caps the sites and names the date all of them open', () => {
+    const trialEndsAt = new Date(Date.now() + 3 * 86_400_000);
+    const view = describeAddDomainError('domain_limit_reached', 'agency25', { trialEndsAt });
+    expect(view.upgrade).toBe(false);
+    expect(view.text).toMatch(
+      /^During the trial, Agency tracks up to 10 sites\. All 25 open on \d{1,2} [A-Z][a-z]+ \d{4}\.$/,
+    );
+  });
+
+  it('reads the trial date from the ISO string the server sends', () => {
+    const view = describeAddDomainError('domain_limit_reached', 'agency50', {
+      trialEndsAt: '2099-01-19T00:00:00.000Z',
+    });
+    expect(view.text).toBe(
+      'During the trial, Agency tracks up to 10 sites. All 50 open on 19 January 2099.',
+    );
+  });
+
+  it('uses the normal full-plan text once the trial has ended', () => {
+    const view = describeAddDomainError('domain_limit_reached', 'agency25', {
+      trialEndsAt: new Date(Date.now() - 86_400_000),
+    });
+    expect(view.text).toContain('plan is full');
+  });
+
+  it('uses the normal text for Agency 10, where the trial cap equals the plan', () => {
+    const view = describeAddDomainError('domain_limit_reached', 'agency10', {
+      trialEndsAt: new Date(Date.now() + 86_400_000),
+    });
+    expect(view.text).toContain('plan is full');
   });
 
   it('says the site is already there instead of adding it twice', () => {
@@ -89,8 +121,29 @@ describe('canAddSite', () => {
     expect(canAddSite('agency50', 49)).toBe(true);
     expect(canAddSite('agency50', 50)).toBe(false);
   });
+  it('stops an Agency trial at 10 sites, whatever the plan size', () => {
+    const trial = { trialEndsAt: new Date(Date.now() + 86_400_000) };
+    expect(canAddSite('agency25', 9, trial)).toBe(true);
+    expect(canAddSite('agency25', 10, trial)).toBe(false);
+    expect(canAddSite('agency25', 10, { trialEndsAt: new Date(Date.now() - 86_400_000) })).toBe(
+      true,
+    );
+    expect(canAddSite('agency25', 10, { trialEndsAt: null })).toBe(true);
+  });
+  it('does not cap a Pro trial below the plan', () => {
+    expect(canAddSite('pro5', 4, { trialEndsAt: new Date(Date.now() + 86_400_000) })).toBe(true);
+  });
   it('allows the click while usage is loading, so the server decides', () => {
     expect(canAddSite(undefined, 3)).toBe(true);
     expect(canAddSite(null, 10)).toBe(true);
+  });
+});
+
+describe('activeSiteCount', () => {
+  it('counts the sites that are not paused', () => {
+    expect(
+      activeSiteCount([{ pausedAt: null }, { pausedAt: '2026-12-01T00:00:00.000Z' }, {}]),
+    ).toBe(2);
+    expect(activeSiteCount(undefined)).toBe(0);
   });
 });

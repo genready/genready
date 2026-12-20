@@ -39,11 +39,11 @@ sold and not shown on the pricing page. `internal` is staff only.
 | `agency25` | Agency 25 sites | 25    | $449    | $4,490             | 125                  | 25,000 (full)         | 5,000               |
 | `agency50` | Agency 50 sites | 50    | $799    | $7,990             | 250                  | 50,000 (full)         | 5,000               |
 
-Every paid plan has the same features apart from the white-label PDF report,
-which only Agency has. Every paid plan has weekly site analysis per site, trends,
-alerts, fix verification, PDF export, history while subscribed and priority
-support. Free has the fix checklist on every signed-in scan, 30 days of history
-and community support. Every plan has 1 seat (team accounts are not built).
+Every paid plan has the same features apart from the white-label PDF report and
+priority support, which only Agency has. Every paid plan has weekly site analysis
+per site, trends, alerts, fix verification, PDF export, history while subscribed
+and email support (Agency: priority email). Free has the fix checklist on every
+signed-in scan, 30 days of history and community support. Every plan has 1 seat (team accounts are not built).
 
 Legacy keys: `pro` is 3 sites at $29 a month, `agency` is 20 sites at $149 a
 month (the old Studio plan). Both are monthly only.
@@ -171,8 +171,10 @@ script after changing descriptions there).
 Before this pricing model takes live payments:
 
 - Create 12 Polar products: Pro 1 / 3 / 5 sites and Agency 10 / 25 / 50 sites, each
-  monthly and annual, at the prices in the table above. Give every product a 7-day
-  trial.
+  monthly and annual, at the prices in the table above. Set no trial on a product: the
+  checkout sets the 7-day trial, and only for an account that has not used it.
+- Give each product a different ID. When two env vars hold the same ID, the first
+  mapping stays and the server logs a warning and emails an alert.
 - Set the 12 product IDs, one for each `POLAR_<KEY>_<MONTH|YEAR>_PRODUCT_ID` name:
   `POLAR_PRO1_MONTH_PRODUCT_ID`, `POLAR_PRO1_YEAR_PRODUCT_ID`, and the same for
   `PRO3`, `PRO5`, `AGENCY10`, `AGENCY25` and `AGENCY50`. See `.env.example`.

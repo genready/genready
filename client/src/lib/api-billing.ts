@@ -12,6 +12,8 @@ export interface PendingChange {
   plan: PlanName;
   interval: BillingInterval;
   appliesAt: string | null;
+  /** Live sites that pause when the change starts. Empty when all fit. */
+  pausing?: { id: string; hostname: string }[];
 }
 
 /** The paid subscription as GET /api/polar/subscription reports it. */

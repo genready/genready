@@ -151,7 +151,7 @@ function familyPlan(
       apiCredits,
       overageReport: '-',
       overageApi: '-',
-      support: 'Priority email',
+      support: family === 'agency' ? 'Priority email' : 'Email',
       history: 'Unlimited',
     },
   };
@@ -424,6 +424,29 @@ export function effectiveSiteLimit(
   const inTrial = trialEndsAt !== null && trialEndsAt.getTime() > now.getTime();
   if (sites === null || config?.family !== 'agency' || !inTrial) return sites;
   return Math.min(sites, AGENCY_TRIAL_SITE_CAP);
+}
+
+/** "27 December 2026". UTC, so the day does not move with the viewer's zone. */
+export function formatPlanDate(value: Date | string): string | null {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/**
+ * Why an Agency trial refuses a site the plan would allow, such as
+ * "During the trial, Agency tracks up to 10 sites. All 25 open on 27 December 2026."
+ */
+export function trialCapText(plan: string, trialEndsAt: Date | string | null): string {
+  const config = PLANS[plan as PlanName] as PlanConfig | undefined;
+  const sites = config?.monitoredDomains ?? AGENCY_TRIAL_SITE_CAP;
+  const date = trialEndsAt ? formatPlanDate(trialEndsAt) : null;
+  return `During the trial, ${config?.label ?? 'Agency'} tracks up to ${AGENCY_TRIAL_SITE_CAP} sites. All ${sites} open ${date ? `on ${date}` : 'when the trial ends'}.`;
 }
 
 /** true when `to` has more sites than `from`, or the same sites and the change is month to year. */

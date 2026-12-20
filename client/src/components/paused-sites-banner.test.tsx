@@ -88,6 +88,15 @@ describe('PausedSitesBanner', () => {
     expect(confirm()?.disabled).toBe(false);
   });
 
+  // A pick of fewer sites than the limit leaves the rest to the fill rule, so "the others" is wrong.
+  it('says that sites over the plan limit pause, not "the others"', async () => {
+    await open();
+    await click(buttonByName('Pick the sites to keep'));
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Sites over your plan limit pause and keep their data.');
+    expect(text).not.toContain('The others pause');
+  });
+
   it('disables confirm when no site or too many sites are checked', async () => {
     await open();
     await click(buttonByName('Pick the sites to keep'));

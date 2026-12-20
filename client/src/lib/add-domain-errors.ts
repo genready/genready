@@ -1,4 +1,21 @@
-import { planDisplayName, getDomainLimits, nextPlanUp } from '@shared/plans';
+import {
+  effectiveSiteLimit,
+  getDomainLimits,
+  nextPlanUp,
+  planDisplayName,
+  trialCapText,
+} from '@shared/plans';
+
+/** What the client knows about the account's trial. `trialEndsAt` is an ISO string from the server. */
+export interface TrialInfo {
+  trialEndsAt?: string | Date | null;
+}
+
+function parseTrialEnd(info: TrialInfo | undefined): Date | null {
+  if (!info?.trialEndsAt) return null;
+  const date = new Date(info.trialEndsAt);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
 
 export interface AddDomainErrorView {
   text: string;
@@ -15,10 +32,17 @@ export interface AddDomainErrorView {
 export function describeAddDomainError(
   message: string,
   plan: string | null | undefined,
+  trial?: TrialInfo,
 ): AddDomainErrorView {
   switch (message) {
     case 'domain_limit_reached': {
       const limit = getDomainLimits(plan).monitoredDomains;
+      const trialEnd = parseTrialEnd(trial);
+      // An Agency trial holds fewer sites than the plan: more open when it ends.
+      const cap = effectiveSiteLimit(plan, trialEnd, new Date());
+      if (limit && cap !== null && cap < limit && plan) {
+        return { text: trialCapText(plan, trialEnd), upgrade: false };
+      }
       if (!limit) {
         return { text: 'Full-site analysis is part of the paid plans.', upgrade: true };
       }
@@ -61,12 +85,24 @@ export function describeAddDomainError(
 }
 
 /**
- * May this account try to add another site? An unknown plan (usage still
- * loading) counts as allowed: the server enforces the limit, and a wrong
- * Free default would block paid users.
+ * May this account try to add another site? `activeSites` counts only the
+ * sites that are not paused, as the server does. During an Agency trial the
+ * cap is 10 sites. An unknown plan (usage still loading) counts as allowed:
+ * the server enforces the limit, and a wrong Free default would block paid users.
  */
-export function canAddSite(plan: string | null | undefined, siteCount: number): boolean {
+export function canAddSite(
+  plan: string | null | undefined,
+  activeSites: number,
+  trial?: TrialInfo,
+): boolean {
   if (!plan) return true;
-  const limit = getDomainLimits(plan).monitoredDomains;
-  return limit === null || siteCount < limit;
+  const limit = effectiveSiteLimit(plan, parseTrialEnd(trial), new Date());
+  return limit === null || activeSites < limit;
+}
+
+/** Sites that count toward the plan: a paused site holds no place. */
+export function activeSiteCount(
+  sites: readonly { pausedAt?: string | Date | null }[] | undefined,
+): number {
+  return (sites ?? []).filter((site) => !site.pausedAt).length;
 }

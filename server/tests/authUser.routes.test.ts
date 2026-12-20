@@ -108,6 +108,19 @@ describe('GET /api/auth/user', () => {
     expect(res.body).not.toHaveProperty('password');
   });
 
+  it('returns trialUsed true when the account has had a trial, false when not', async () => {
+    const app = await makeApp();
+    const cookie = `auth-token=${tokenFor(USER.id)}`;
+
+    storageMock.getUser.mockResolvedValue({ ...USER, trialEndsAt: new Date('2026-12-01') });
+    const used = await request(app).get('/api/auth/user').set('Cookie', cookie);
+    expect(used.body.trialUsed).toBe(true);
+
+    storageMock.getUser.mockResolvedValue({ ...USER, trialEndsAt: null });
+    const unused = await request(app).get('/api/auth/user').set('Cookie', cookie);
+    expect(unused.body.trialUsed).toBe(false);
+  });
+
   it('returns marketingConsent true when consent is stored, without the time or text', async () => {
     storageMock.getUser.mockResolvedValue({
       ...USER,

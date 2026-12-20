@@ -71,7 +71,8 @@ export function PickSitesDialog({ sites, limit, triggerClassName }: PickSitesDia
         <DialogHeader>
           <DialogTitle>Pick the sites to keep</DialogTitle>
           <DialogDescription>
-            GenReady tracks and checks these sites. The others pause and keep their data.
+            GenReady tracks and checks these sites. Sites over your plan limit pause and keep their
+            data.
           </DialogDescription>
         </DialogHeader>
         <SitePicker sites={sites} limit={limit} value={keep} onChange={setPicked} exact={false} />

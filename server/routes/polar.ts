@@ -29,8 +29,10 @@ import {
   applySiteLimit,
   liveSiteCount,
   listLiveSiteIds,
+  listLiveSites,
   saveSitePick,
 } from '../services/siteLimit';
+import { chooseKeptSites } from '../services/chooseKeptSites';
 import { resolveEffectivePlan } from '../services/usageService';
 import {
   PAID_PLAN_NAMES,
@@ -189,11 +191,62 @@ const NO_SUBSCRIPTION = {
   error: 'You have no paid subscription to change.',
 } as const;
 
-const polarFailed = (res: Response) =>
-  res.status(502).json({
+/** HTTP status of an SDK error, when it has one. */
+function polarStatus(err: unknown): number | undefined {
+  const e = err as { statusCode?: unknown; status?: unknown } | null;
+  const status = e?.statusCode ?? e?.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+/**
+ * The reason Polar gave for a 4xx answer, with ids and tokens removed. null
+ * when the error is not a 4xx or carries no readable reason.
+ */
+function polarRefusalDetail(err: unknown): string | null {
+  const status = polarStatus(err);
+  if (status === undefined || status < 400 || status >= 500) return null;
+  const e = err as { detail?: unknown; body?: unknown };
+  let detail: unknown = e?.detail;
+  if (detail === undefined && typeof e?.body === 'string') {
+    try {
+      detail = (JSON.parse(e.body) as { detail?: unknown }).detail;
+    } catch {
+      detail = undefined;
+    }
+  }
+  if (Array.isArray(detail)) {
+    detail = detail
+      .map((d) =>
+        typeof (d as { msg?: unknown })?.msg === 'string' ? (d as { msg: string }).msg : '',
+      )
+      .filter(Boolean)
+      .join(' ');
+  }
+  const text =
+    typeof detail === 'string'
+      ? detail
+          .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]')
+          .replace(/\b(?:polar_[a-z]+_|sub_|prod_|cus_)[A-Za-z0-9_]+/g, '[id]')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 200)
+      : '';
+  return text || 'The request was not accepted.';
+}
+
+const polarFailed = (res: Response, err?: unknown) => {
+  const detail = polarRefusalDetail(err);
+  if (detail !== null) {
+    return res.status(502).json({
+      code: 'POLAR_REFUSED',
+      error: `The billing service refused the change: ${detail}`,
+    });
+  }
+  return res.status(502).json({
     code: 'POLAR_FAILED',
     error: 'We could not reach the billing service. Nothing changed. Try again in a minute.',
   });
+};
 
 /** The live paid subscription, or the answer that was sent instead (null). */
 async function liveSubscriptionOrAnswer(
@@ -221,13 +274,29 @@ async function liveSubscriptionOrAnswer(
       return null;
     }
     console.error('[Polar] Subscription lookup error:', err?.message);
-    polarFailed(res);
+    polarFailed(res, err);
     return null;
   }
 }
 
 const iso = (d: Date | string | null | undefined): string | null =>
   d ? new Date(d).toISOString() : null;
+
+/**
+ * The live sites that pause when the pending plan starts: the ones the site
+ * picker would not keep under that plan's limit. Empty when all fit.
+ */
+async function sitesThatPause(
+  user: NonNullable<AuthenticatedRequest['user']>,
+  plan: PlanName,
+  appliesAt: Date | string | null | undefined,
+): Promise<{ id: string; hostname: string }[]> {
+  const when = appliesAt ? new Date(appliesAt) : new Date();
+  const limit = effectiveSiteLimit(plan, user.trialEndsAt ?? null, when);
+  const sites = await listLiveSites(user.id);
+  const kept = chooseKeptSites(sites, user.sitePick ?? null, limit);
+  return sites.filter((s) => !kept.has(s.id)).map((s) => ({ id: s.id, hostname: s.hostname }));
+}
 
 router.get(
   '/subscription',
@@ -273,6 +342,9 @@ router.get(
       const pendingInfo = subscription.pendingUpdate?.productId
         ? getProductInfo(subscription.pendingUpdate.productId)
         : undefined;
+      const pausing = pendingInfo
+        ? await sitesThatPause(user, pendingInfo.plan, subscription.pendingUpdate?.appliesAt)
+        : [];
       return res.json({
         subscription: {
           plan: current.plan,
@@ -287,6 +359,7 @@ router.get(
                   plan: pendingInfo.plan,
                   interval: pendingInfo.interval,
                   appliesAt: iso(subscription.pendingUpdate.appliesAt),
+                  pausing,
                 }
               : null,
         },
@@ -333,14 +406,14 @@ router.post(
 
       const target = { plan: plan as PlanName, interval: interval as BillingInterval };
       if (isUpgrade(current, target)) {
-        return await upgrade(user.id, subscription.id, targetProductId, target, res);
+        return await upgrade(user.id, subscription, targetProductId, target, res);
       }
       return await downgrade(user.id, subscription, targetProductId, target, keepDomainIds, res);
     } catch (err: any) {
       if (err instanceof PolarUpdateError) {
         console.error('[Polar] Change error:', err.message);
         void alertPolarIssue('change_failed', 'A plan change failed.', err.message);
-        return polarFailed(res);
+        return polarFailed(res, err.cause);
       }
       // A database or setup failure. Polar was not asked, so nothing changed.
       console.error('[Polar] Change error (not Polar):', err?.message);
@@ -350,7 +423,14 @@ router.post(
 );
 
 /** The Polar update call failed. Anything else that throws in /change is not Polar's fault. */
-class PolarUpdateError extends Error {}
+class PolarUpdateError extends Error {
+  constructor(
+    message: string,
+    readonly cause?: unknown,
+  ) {
+    super(message);
+  }
+}
 
 async function updateInPolar(
   subscriptionId: string,
@@ -360,19 +440,30 @@ async function updateInPolar(
   try {
     return await changeSubscription(subscriptionId, productId, behavior);
   } catch (err: any) {
-    throw new PolarUpdateError(err?.message ?? 'Polar update failed');
+    throw new PolarUpdateError(err?.message ?? 'Polar update failed', err);
+  }
+}
+
+async function clearInPolar(subscriptionId: string) {
+  try {
+    return await clearPendingChange(subscriptionId);
+  } catch (err: any) {
+    throw new PolarUpdateError(err?.message ?? 'Polar update failed', err);
   }
 }
 
 /** Charge now and switch now. */
 async function upgrade(
   userId: string,
-  subscriptionId: string,
+  subscription: NonNullable<Awaited<ReturnType<typeof getLiveSubscription>>>,
   productId: string,
   target: { plan: PlanName; interval: BillingInterval },
   res: Response,
 ) {
-  await updateInPolar(subscriptionId, productId, 'invoice');
+  // A downgrade that waits for the period end would still run after this
+  // upgrade and undo it. Drop it first.
+  if (subscription.pendingUpdate) await clearInPolar(subscription.id);
+  await updateInPolar(subscription.id, productId, 'invoice');
   // Polar has charged and changed the plan. If storing it fails here, the
   // answer stays a success: the subscription.updated webhook stores it later.
   try {
@@ -425,7 +516,7 @@ router.post(
     } catch (err: any) {
       console.error('[Polar] Undo error:', err?.message);
       void alertPolarIssue('change_failed', 'Undoing a plan change failed.', err?.message);
-      return polarFailed(res);
+      return polarFailed(res, err);
     }
   },
 );
@@ -463,7 +554,7 @@ router.post(
       if (user.plan !== 'free' || inPolar?.plan !== 'free' || inPolar.unmapped.length > 0) {
         return res.status(409).json({
           code: 'ALREADY_SUBSCRIBED',
-          error: 'You already have a subscription. Change plans in the billing portal.',
+          error: 'You already have a subscription. Change plan on the billing page.',
         });
       }
 

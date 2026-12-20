@@ -145,4 +145,19 @@ describe.skipIf(!RUN)('site limit on a real database', { timeout: TIMEOUT_MS }, 
       resumed: [],
     });
   });
+
+  it('lists the live sites with their names and pause state, not the archived ones', async () => {
+    const { userId, ids } = await account('list', 'pro3', 3);
+    await m.db.execute(m.sql`UPDATE domains SET archived_at = now() WHERE id = ${ids[0]}`);
+    await m.db.execute(m.sql`UPDATE domains SET paused_at = now() WHERE id = ${ids[2]}`);
+
+    const sites = (await m.limit.listLiveSites(userId)).sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+    );
+
+    expect(sites.map((s) => s.id)).toEqual([ids[1], ids[2]]);
+    expect(sites[0].hostname).toBe(host('list', 1));
+    expect(sites[0].pausedAt).toBeNull();
+    expect(sites[1].pausedAt).toBeInstanceOf(Date);
+  });
 });

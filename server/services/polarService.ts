@@ -57,15 +57,64 @@ const PRODUCT_ENTRIES: readonly ProductEntry[] = [
   { plan: 'agency', interval: 'month', envVar: 'POLAR_AGENCY_PRODUCT_ID' },
 ];
 
-/** Product ID by plan and interval (read from env at load). */
-const PLAN_TO_PRODUCT = new Map<string, string>();
-/** Plan and interval by Polar product ID (read from env at load). */
-const PRODUCT_INFO = new Map<string, { plan: PlanName; interval: BillingInterval }>();
-for (const { plan, interval, envVar } of PRODUCT_ENTRIES) {
-  const id = process.env[envVar];
-  if (!id) continue;
-  PLAN_TO_PRODUCT.set(`${plan}:${interval}`, id);
-  PRODUCT_INFO.set(id, { plan, interval });
+export interface ProductMaps {
+  /** Product ID by `plan:interval`. */
+  planToProduct: Map<string, string>;
+  /** Plan and interval by Polar product ID. The first env var that names an ID wins. */
+  info: Map<string, { plan: PlanName; interval: BillingInterval }>;
+  /** IDs that two env vars share. The second mapping is ignored. */
+  duplicates: { id: string; first: string; second: string }[];
+}
+
+/**
+ * Read the product IDs from `env`. When one ID sits in two env vars, the first
+ * mapping stays and `warn` names both env vars (the ID is not secret, but the
+ * variable names are enough to fix it).
+ */
+export function mapProductIds(
+  env: Record<string, string | undefined>,
+  warn: (message: string) => void = console.warn,
+): ProductMaps {
+  const planToProduct = new Map<string, string>();
+  const info = new Map<string, { plan: PlanName; interval: BillingInterval }>();
+  const owner = new Map<string, string>();
+  const duplicates: ProductMaps['duplicates'] = [];
+  for (const { plan, interval, envVar } of PRODUCT_ENTRIES) {
+    const id = env[envVar];
+    if (!id) continue;
+    planToProduct.set(`${plan}:${interval}`, id);
+    const first = owner.get(id);
+    if (first) {
+      duplicates.push({ id, first, second: envVar });
+      warn(
+        `[Polar] ${first} and ${envVar} hold the same product ID. The mapping of ${first} is kept and ${envVar} is ignored for webhook plan lookup. Fix one of them.`,
+      );
+      continue;
+    }
+    owner.set(id, envVar);
+    info.set(id, { plan, interval });
+  }
+  return { planToProduct, info, duplicates };
+}
+
+const {
+  planToProduct: PLAN_TO_PRODUCT,
+  info: PRODUCT_INFO,
+  duplicates: DUPLICATE_PRODUCTS,
+} = mapProductIds(process.env);
+
+// polarAlerts imports ../auth, which can reach this module again. A dynamic
+// import at load time keeps that cycle out of module start.
+if (DUPLICATE_PRODUCTS.length > 0) {
+  void import('./polarAlerts')
+    .then(({ alertPolarIssue }) =>
+      alertPolarIssue(
+        'duplicate_product',
+        'Two Polar product env vars hold the same product ID. Webhook plan lookup uses the first one only.',
+        DUPLICATE_PRODUCTS.map((d) => `${d.first} and ${d.second}`).join('; '),
+      ),
+    )
+    .catch(() => undefined);
 }
 
 /** The sold product env vars that have no value in `env`. */
@@ -97,11 +146,6 @@ export function getProductId(plan: PlanName, interval: BillingInterval): string 
     throw new Error(`No Polar product ID configured for plan "${plan}" (${interval})`);
   }
   return productId;
-}
-
-/** Monthly product of a plan. Checkout uses it until it takes an interval. */
-export function getProductIdForPlan(planName: string): string {
-  return getProductId(planName as PlanName, 'month');
 }
 
 /** Plan and billing interval of a Polar product ID. Undefined if not mapped. */
