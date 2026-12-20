@@ -1,6 +1,7 @@
 /** Which sites are due, and the build of the weekly gap list of one site (phase 3b). */
 import { pool } from '../../db';
 import { GAP_LIST_SIZE, GAP_MODEL_TOP, GAP_WINDOW_DAYS } from '../../../shared/aiGaps';
+import { BUILD_WAIT_HOURS, type Selection } from '../../../shared/listen';
 import { weekStartOf } from '../aiTracking/analysis';
 import { createTrackingLlm, type TrackingLlm } from '../aiTracking/llm';
 import { errorLabel, hasTracking } from '../aiTracking/queue';
@@ -13,6 +14,7 @@ import {
   readCitedRows,
   type Candidate,
 } from './candidates';
+import { listenState } from '../listen/config';
 import { classifyPlaces } from './classify';
 
 /** One build can take minutes for the model, and the paid tracking steps run before it. */
@@ -81,7 +83,7 @@ async function readBrandNames(domainId: string): Promise<string[]> {
   return rows[0]?.brand_names ?? [];
 }
 
-const COLUMNS_PER_PLACE = 9;
+const COLUMNS_PER_PLACE = 10;
 
 /** Replaces the rows of the week and writes the build row, in one transaction. */
 async function storeWeek(
@@ -108,13 +110,14 @@ async function storeWeek(
           place.promptIds,
           place.exampleUrls,
           place.title,
+          place.note ?? null,
         );
         const n = index * COLUMNS_PER_PLACE;
-        return `($${n + 1}, $${n + 2}::date, $${n + 3}, $${n + 4}, $${n + 5}, $${n + 6}, $${n + 7}::uuid[], $${n + 8}::text[], $${n + 9})`;
+        return `($${n + 1}, $${n + 2}::date, $${n + 3}, $${n + 4}, $${n + 5}, $${n + 6}, $${n + 7}::uuid[], $${n + 8}::text[], $${n + 9}, $${n + 10})`;
       });
       await client.query(
         `INSERT INTO ai_gap_weeks
-           (domain_id, week_start, place_key, kind, rank, answers, prompt_ids, example_urls, title)
+           (domain_id, week_start, place_key, kind, rank, answers, prompt_ids, example_urls, title, note)
          VALUES ${tuples.join(', ')}`,
         params,
       );
@@ -127,6 +130,92 @@ async function storeWeek(
       [domainId, weekStart, now, list.length],
     );
   });
+}
+
+// --- Listen (phase 3d) -----------------------------------------------------------
+
+/**
+ * True while Listen collects for the week of this site and its job is younger than
+ * BUILD_WAIT_HOURS: the list waits for the cards. An older job is failed by
+ * expireJobs, and the list builds without cards.
+ */
+export async function listenBlocksBuild(
+  domainId: string,
+  weekStart: string,
+  now: Date,
+): Promise<boolean> {
+  if (listenState() !== 'enabled') return false;
+  const { rows } = await pool.query(
+    `SELECT 1 FROM ai_listen_jobs
+      WHERE domain_id = $1 AND week_start = $2::date
+        AND status IN ('waiting', 'collecting') AND created_at > $3
+      LIMIT 1`,
+    [domainId, weekStart, new Date(now.getTime() - BUILD_WAIT_HOURS * 3_600_000)],
+  );
+  return rows.length > 0;
+}
+
+interface ListenPostRow {
+  url: string;
+  title: string | null;
+  cited_answers: number;
+}
+
+/**
+ * The Listen cards of the week, from the selection of the `done` job. A thread card has the
+ * thread URL as its key, exactly as `ai_listen_posts.url` holds it. A thread without a stored
+ * post is dropped. A skipped or failed job has no cards.
+ */
+export async function listenCards(domainId: string, weekStart: string): Promise<Candidate[]> {
+  const { rows: jobs } = await pool.query<{ selection: Selection | null }>(
+    `SELECT selection FROM ai_listen_jobs
+      WHERE domain_id = $1 AND week_start = $2::date AND status = 'done'`,
+    [domainId, weekStart],
+  );
+  const selection = jobs[0]?.selection;
+  if (!selection) return [];
+  const urls = selection.threads.map((thread) => thread.url);
+  const posts = new Map<string, ListenPostRow>();
+  if (urls.length > 0) {
+    const { rows } = await pool.query<ListenPostRow>(
+      `SELECT url, title, cited_answers FROM ai_listen_posts
+        WHERE domain_id = $1 AND week_start = $2::date AND url = ANY($3::text[])`,
+      [domainId, weekStart, urls],
+    );
+    for (const row of rows) posts.set(row.url, row);
+  }
+  const cards: Candidate[] = [];
+  for (const thread of selection.threads) {
+    const post = posts.get(thread.url);
+    if (!post) continue;
+    cards.push({
+      placeKey: thread.url,
+      kind: 'listen_thread',
+      title: post.title,
+      answers: post.cited_answers,
+      promptIds: thread.promptIds,
+      exampleUrls: [thread.url],
+      note: thread.fit,
+      lastCited: weekStart,
+      score: 0,
+      citingRunIds: [],
+    });
+  }
+  selection.topics.forEach((topic, index) => {
+    cards.push({
+      placeKey: `topic:${weekStart}:${index + 1}`,
+      kind: 'listen_topic',
+      title: topic.title,
+      answers: 0,
+      promptIds: topic.promptIds,
+      exampleUrls: topic.postUrls,
+      note: topic.question,
+      lastCited: weekStart,
+      score: 0,
+      citingRunIds: [],
+    });
+  });
+  return cards;
 }
 
 /**
@@ -150,8 +239,12 @@ export async function buildWeek(
   const classified = llm
     ? await classifyPlaces(llm, checked, await readBrandNames(domainId), now)
     : checked;
-  const list = classified.slice(0, GAP_LIST_SIZE);
-  await storeWeek(domainId, weekStartOf(now), list, now);
+  const gaps = classified.slice(0, GAP_LIST_SIZE);
+  const week = weekStartOf(now);
+  const taken = new Set(gaps.map((place) => place.placeKey));
+  const cards = (await listenCards(domainId, week)).filter((card) => !taken.has(card.placeKey));
+  const list = [...gaps, ...cards];
+  await storeWeek(domainId, week, list, now);
   return list.length;
 }
 
@@ -163,9 +256,17 @@ export async function buildWeek(
 export async function buildDueGapLists(now: Date): Promise<number> {
   const time = now.getTime();
   for (const [domainId, retryAt] of failedUntil) if (retryAt <= time) failedUntil.delete(domainId);
-  // Ask for the sites that wait for a retry too, so they do not take the places of the others.
-  const due = await sitesDue(now, MAX_SITES_PER_TICK + failedUntil.size);
-  const sites = due.filter((site) => !failedUntil.has(site.domainId)).slice(0, MAX_SITES_PER_TICK);
+  // Ask for all due sites: those that wait for a retry or for Listen must not take a place.
+  const due = await sitesDue(now, Number.POSITIVE_INFINITY);
+  const week = weekStartOf(now);
+  const sites: typeof due = [];
+  for (const site of due) {
+    if (sites.length >= MAX_SITES_PER_TICK) break;
+    if (failedUntil.has(site.domainId)) continue;
+    // Not a failure and no retry delay: the next tick asks again.
+    if (await listenBlocksBuild(site.domainId, week, now)) continue;
+    sites.push(site);
+  }
   if (sites.length === 0) return 0;
   const llm = createTrackingLlm();
   let built = 0;

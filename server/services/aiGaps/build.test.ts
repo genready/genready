@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   readAnswerFacts: vi.fn(),
   classifyPlaces: vi.fn(),
   createTrackingLlm: vi.fn(),
+  listenState: vi.fn(),
 }));
 vi.mock('../../db', () => ({ pool: { query: h.query } }));
 vi.mock('../usageService', () => ({
@@ -18,6 +19,7 @@ vi.mock('../aiTracking/transaction', () => ({
   inTransaction: async (fn: (client: unknown) => Promise<unknown>) => fn({ query: h.clientQuery }),
 }));
 vi.mock('../aiTracking/llm', () => ({ createTrackingLlm: h.createTrackingLlm }));
+vi.mock('../listen/config', () => ({ listenState: h.listenState }));
 vi.mock('./classify', () => ({ classifyPlaces: h.classifyPlaces }));
 vi.mock('./candidates', async (original) => ({
   ...(await original<typeof import('./candidates')>()),
@@ -25,7 +27,14 @@ vi.mock('./candidates', async (original) => ({
   readAnswerFacts: h.readAnswerFacts,
 }));
 
-import { buildDueGapLists, buildWeek, resetGapBuildState, sitesDue } from './build';
+import {
+  buildDueGapLists,
+  buildWeek,
+  listenBlocksBuild,
+  listenCards,
+  resetGapBuildState,
+  sitesDue,
+} from './build';
 
 // Friday 2026-12-18: the week starts on Monday 2026-12-14.
 const NOW = new Date('2026-12-18T10:00:00Z');
@@ -64,6 +73,7 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(async (_llm, candidates: Candidate[]) => candidates);
   h.createTrackingLlm.mockReset().mockReturnValue(LLM);
+  h.listenState.mockReset().mockReturnValue('disabled');
 });
 
 describe('buildWeek', () => {
@@ -91,9 +101,9 @@ describe('buildWeek', () => {
 
     const inserted = clientCalls('INSERT INTO ai_gap_weeks')[0];
     const params = inserted[1] as unknown[];
-    // 9 values per row: domain, week, key, kind, rank, answers, prompts, urls, title.
-    expect(params).toHaveLength(20 * 9);
-    const ranks = params.filter((_, i) => i % 9 === 4);
+    // 10 values per row: domain, week, key, kind, rank, answers, prompts, urls, title, note.
+    expect(params).toHaveLength(20 * 10);
+    const ranks = params.filter((_, i) => i % 10 === 4);
     expect(ranks).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
     expect(params[0]).toBe('d1');
     expect(params[1]).toBe(WEEK);
@@ -141,7 +151,7 @@ describe('buildWeek', () => {
 
     expect(h.classifyPlaces).not.toHaveBeenCalled();
     const params = clientCalls('INSERT INTO ai_gap_weeks')[0][1] as unknown[];
-    expect(params.filter((_, i) => i % 9 === 3)).toEqual(['article', 'article', 'article']);
+    expect(params.filter((_, i) => i % 10 === 3)).toEqual(['article', 'article', 'article']);
   });
 
   it('turns an article into own_site when the answers that cite it name its brand', async () => {
@@ -285,5 +295,192 @@ describe('buildDueGapLists', () => {
     await buildDueGapLists(NOW);
     expect(h.classifyPlaces).not.toHaveBeenCalled();
     expect(clientCalls('INSERT INTO ai_gap_builds')).toHaveLength(3);
+  });
+});
+
+// --- Listen (phase 3d) ----------------------------------------------------------
+
+const SELECTION = {
+  threads: [
+    {
+      url: 'https://www.reddit.com/r/crm/comments/aaa/',
+      fit: 'Asks which CRM to use',
+      promptIds: ['p1'],
+      cited: true,
+    },
+    {
+      url: 'https://www.reddit.com/r/crm/comments/bbb/',
+      fit: 'Wants a cheap tool',
+      promptIds: [],
+      cited: false,
+    },
+  ],
+  topics: [
+    {
+      title: 'CRM for tiny teams',
+      question: 'What should a team of 3 use?',
+      postUrls: ['https://x.com/a/status/1', 'https://x.com/b/status/2'],
+      promptIds: ['p2'],
+    },
+  ],
+};
+
+const POSTS = [
+  { url: 'https://www.reddit.com/r/crm/comments/aaa/', title: 'Best CRM?', cited_answers: 4 },
+  { url: 'https://www.reddit.com/r/crm/comments/bbb/', title: 'Cheap CRM', cited_answers: 0 },
+];
+
+/** Routes the pool by SQL: due sites, brand names, the listen job and its posts. */
+function routePool(over: { selection?: unknown; open?: Set<string>; posts?: unknown[] } = {}) {
+  h.query.mockImplementation(async (sql: string, params: unknown[] = []) => {
+    const text = String(sql);
+    if (text.includes('brand_names')) return { rows: [{ brand_names: ['Acme'] }] };
+    if (text.includes('ai_listen_posts')) return { rows: over.posts ?? POSTS };
+    if (text.includes("'waiting', 'collecting'")) {
+      return { rows: over.open?.has(String(params[0])) ? [{ one: 1 }] : [] };
+    }
+    if (text.includes('ai_listen_jobs')) {
+      return { rows: over.selection === undefined ? [] : [{ selection: over.selection }] };
+    }
+    return { rows: ['d1', 'd2', 'd3', 'd4', 'd5'].map((id) => dueRow(id)) };
+  });
+}
+
+describe('listenBlocksBuild', () => {
+  it('is false and asks nothing when Listen is not enabled', async () => {
+    routePool({ open: new Set(['d1']) });
+    await expect(listenBlocksBuild('d1', WEEK, NOW)).resolves.toBe(false);
+    expect(h.query).not.toHaveBeenCalled();
+  });
+
+  it('is true for a waiting or collecting job that is younger than 6 hours', async () => {
+    h.listenState.mockReturnValue('enabled');
+    routePool({ open: new Set(['d1']) });
+    await expect(listenBlocksBuild('d1', WEEK, NOW)).resolves.toBe(true);
+    await expect(listenBlocksBuild('d2', WEEK, NOW)).resolves.toBe(false);
+    const [sql, params] = h.query.mock.calls[0];
+    expect(String(sql)).toMatch(/status IN \('waiting', 'collecting'\)/);
+    expect(String(sql)).toMatch(/created_at > \$3/);
+    expect(params).toEqual(['d1', WEEK, new Date('2026-12-18T04:00:00Z')]);
+  });
+});
+
+describe('listenCards', () => {
+  it('turns the selection into candidates: threads first, then topics', async () => {
+    routePool({ selection: SELECTION });
+    const cards = await listenCards('d1', WEEK);
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toMatchObject({
+      placeKey: 'https://www.reddit.com/r/crm/comments/aaa/',
+      kind: 'listen_thread',
+      answers: 4,
+      promptIds: ['p1'],
+      exampleUrls: ['https://www.reddit.com/r/crm/comments/aaa/'],
+      title: 'Best CRM?',
+      note: 'Asks which CRM to use',
+    });
+    expect(cards[1]).toMatchObject({ answers: 0, title: 'Cheap CRM', note: 'Wants a cheap tool' });
+    expect(cards[2]).toMatchObject({
+      placeKey: `topic:${WEEK}:1`,
+      kind: 'listen_topic',
+      answers: 0,
+      promptIds: ['p2'],
+      exampleUrls: ['https://x.com/a/status/1', 'https://x.com/b/status/2'],
+      title: 'CRM for tiny teams',
+      note: 'What should a team of 3 use?',
+    });
+    // Only a done job counts.
+    expect(String(h.query.mock.calls[0][0])).toMatch(/status = 'done'/);
+  });
+
+  it('is empty without a done job, and for a job with no selection', async () => {
+    routePool();
+    await expect(listenCards('d1', WEEK)).resolves.toEqual([]);
+    routePool({ selection: null });
+    await expect(listenCards('d1', WEEK)).resolves.toEqual([]);
+  });
+
+  it('drops a thread whose post row is gone', async () => {
+    routePool({ selection: SELECTION, posts: [POSTS[1]] });
+    const cards = await listenCards('d1', WEEK);
+    expect(cards.map((c) => c.kind)).toEqual(['listen_thread', 'listen_topic']);
+  });
+});
+
+describe('buildWeek with Listen cards', () => {
+  it('stores the 3b places, then the cards ranked after them, with the note', async () => {
+    routePool({ selection: SELECTION });
+    h.readCitedRows.mockResolvedValue(rowsFor(2));
+    await expect(buildWeek('d1', 'mysite.example', null, NOW)).resolves.toBe(5);
+    const params = clientCalls('INSERT INTO ai_gap_weeks')[0][1] as unknown[];
+    expect(params).toHaveLength(5 * 10);
+    const at = (row: number, col: number) => params[row * 10 + col];
+    expect([0, 1, 2, 3, 4].map((r) => at(r, 4))).toEqual([1, 2, 3, 4, 5]);
+    expect([0, 1, 2, 3, 4].map((r) => at(r, 3))).toEqual([
+      'article',
+      'article',
+      'listen_thread',
+      'listen_thread',
+      'listen_topic',
+    ]);
+    expect(at(0, 9)).toBeNull();
+    expect(at(2, 2)).toBe('https://www.reddit.com/r/crm/comments/aaa/');
+    expect(at(2, 5)).toBe(4);
+    expect(at(2, 9)).toBe('Asks which CRM to use');
+    expect(clientCalls('INSERT INTO ai_gap_builds')[0][1]).toEqual(['d1', WEEK, NOW, 5]);
+  });
+
+  it('keeps the 20 places of 3b and adds the cards after them', async () => {
+    routePool({ selection: SELECTION });
+    h.readCitedRows.mockResolvedValue(rowsFor(40));
+    await expect(buildWeek('d1', 'mysite.example', null, NOW)).resolves.toBe(23);
+  });
+
+  it('skips a card whose key is already in the 3b list', async () => {
+    routePool({ selection: SELECTION });
+    h.readCitedRows.mockResolvedValue([
+      {
+        url: 'https://www.reddit.com/r/crm/comments/aaa/',
+        host: 'www.reddit.com',
+        label: 'Same',
+        runId: 'r1',
+        promptId: 'p1',
+        mentioned: false,
+        runDate: '2026-12-10',
+      },
+    ]);
+    const count = await buildWeek('d1', 'mysite.example', null, NOW);
+    const params = clientCalls('INSERT INTO ai_gap_weeks')[0][1] as unknown[];
+    const keys = params.filter((_, i) => i % 10 === 2);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(count).toBe(keys.length);
+  });
+});
+
+describe('buildDueGapLists with Listen', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.listenState.mockReturnValue('enabled');
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('skips a blocked site without a failure, and it does not take one of the 3 slots', async () => {
+    routePool({ open: new Set(['d1']) });
+    await expect(buildDueGapLists(NOW)).resolves.toBe(3);
+    expect(h.readCitedRows.mock.calls.map(([id]) => id)).toEqual(['d2', 'd3', 'd4']);
+    expect((console.error as ReturnType<typeof vi.fn>).mock.calls).toEqual([]);
+
+    // One minute later the job is done: no retry delay, the site is built at once.
+    routePool();
+    h.readCitedRows.mockClear();
+    await buildDueGapLists(new Date(NOW.getTime() + 60_000));
+    expect(h.readCitedRows.mock.calls.map(([id]) => id)).toEqual(['d1', 'd2', 'd3']);
+  });
+
+  it('builds nothing when every due site is blocked, and makes no llm', async () => {
+    routePool({ open: new Set(['d1', 'd2', 'd3', 'd4', 'd5']) });
+    await expect(buildDueGapLists(NOW)).resolves.toBe(0);
+    expect(h.createTrackingLlm).not.toHaveBeenCalled();
   });
 });

@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   processSnapshots: vi.fn(),
   buildDueGapLists: vi.fn(),
   checkBriefs: vi.fn(),
+  runListenSteps: vi.fn(),
   planDueRuns: vi.fn(),
   claimRuns: vi.fn(),
   markSubmitted: vi.fn(),
@@ -42,6 +43,7 @@ vi.mock('../services/aiTracking/profile', () => ({
 vi.mock('../services/aiTracking/snapshotProcess', () => ({ processSnapshots: h.processSnapshots }));
 vi.mock('../services/aiGaps/build', () => ({ buildDueGapLists: h.buildDueGapLists }));
 vi.mock('../services/aiGaps/prove', () => ({ checkBriefs: h.checkBriefs }));
+vi.mock('../services/listen/step', () => ({ runListenSteps: h.runListenSteps }));
 vi.mock('../services/aiTracking/answers', () => ({
   recordAnswer: h.recordAnswer,
   recordFailure: h.recordFailure,
@@ -597,6 +599,28 @@ describe('tick', () => {
     expect(logged()).toEqual(['[ai-tracking] the gap lists failed: 57014']);
     // The paid steps of that tick ran before it.
     expect(h.expireStale).toHaveBeenCalledTimes(2);
+    expect(h.processSnapshots).toHaveBeenCalledTimes(2);
+  });
+
+  it('the listen steps run after the poll step and before the expire step, and an error is logged', async () => {
+    await tick();
+    expect(h.runListenSteps).toHaveBeenCalledTimes(1);
+    expect(h.runListenSteps).toHaveBeenCalledWith(NOW);
+    expect(h.runListenSteps.mock.invocationCallOrder[0]).toBeGreaterThan(
+      h.listPollable.mock.invocationCallOrder[0],
+    );
+    expect(h.runListenSteps.mock.invocationCallOrder[0]).toBeLessThan(
+      h.expireStale.mock.invocationCallOrder[0],
+    );
+    expect(h.runListenSteps.mock.invocationCallOrder[0]).toBeLessThan(
+      h.processSnapshots.mock.invocationCallOrder[0],
+    );
+
+    h.runListenSteps.mockRejectedValueOnce(
+      Object.assign(new Error('secret detail'), { code: '57014' }),
+    );
+    await tick();
+    expect(logged()).toEqual(['[ai-tracking] the listen steps failed: 57014']);
     expect(h.processSnapshots).toHaveBeenCalledTimes(2);
   });
 

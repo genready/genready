@@ -11,6 +11,7 @@
  */
 import type { AiRunKind } from '../../shared/aiTracking';
 import { buildDueGapLists } from '../services/aiGaps/build';
+import { runListenSteps } from '../services/listen/step';
 import { checkBriefs } from '../services/aiGaps/prove';
 import { weekStartOf } from '../services/aiTracking/analysis';
 import { recordAnswer, recordFailure, type RecordedRun } from '../services/aiTracking/answers';
@@ -346,6 +347,7 @@ async function runSteps(vendor: AnswerVendor, now: Date): Promise<void> {
   await attempt('the plan step', () => planDueRuns(now));
   await attempt('the submit step', () => submitWaiting(vendor, now));
   await attempt('the poll step', () => pollSubmitted(vendor, now));
+  await attempt('the listen steps', () => runListenSteps(now));
   await attempt('the expire step', () => expireStale(now));
   await attempt('the list of weeks to repair', () => listRepairWeeks(now));
   await updateTotals();

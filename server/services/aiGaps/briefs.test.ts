@@ -55,6 +55,7 @@ interface State {
   summaries: Record<string, unknown>[];
   /** first_label of the cited links, by URL. */
   labels: Record<string, string | null>;
+  listenPosts: Record<string, unknown>[];
 }
 let s: State;
 
@@ -70,6 +71,7 @@ const gapRow = (over: Record<string, unknown> = {}) => ({
 });
 
 function fakePool(sql: string, params: unknown[] = []): { rows: unknown[]; rowCount?: number } {
+  if (sql.includes('FROM ai_listen_posts')) return { rows: s.listenPosts };
   if (sql.includes('FROM ai_gap_builds')) return { rows: s.build ? [s.build] : [] };
   if (sql.includes('FROM ai_gap_weeks')) return { rows: s.place ? [s.place] : [] };
   if (sql.includes('FROM ai_briefs') && sql.includes('count(*)')) {
@@ -115,6 +117,7 @@ beforeEach(() => {
     hostname: 'mysite.example',
     summaries: [],
     labels: {},
+    listenPosts: [],
   };
   h.query
     .mockReset()
@@ -471,6 +474,40 @@ describe('getGapList', () => {
       { url: v3, title: null },
     ]);
     expect(place).not.toHaveProperty('exampleUrls');
+  });
+
+  it('gives a listen thread its note and its post facts, and other kinds null', async () => {
+    const url = 'https://www.reddit.com/r/crm/comments/aaa/';
+    s.place = gapRow({
+      place_key: url,
+      kind: 'listen_thread',
+      example_urls: [url],
+      note: 'Asks which CRM to use',
+    });
+    s.listenPosts = [
+      {
+        url,
+        source: 'reddit',
+        community: 'r/crm',
+        posted_at: new Date('2026-12-16T08:00:00Z'),
+      },
+    ];
+    const [place] = (await getGapList(DOMAIN, NOW)).places;
+    expect(place.note).toBe('Asks which CRM to use');
+    expect(place.listen).toEqual({
+      source: 'reddit',
+      community: 'r/crm',
+      postedAt: '2026-12-16T08:00:00.000Z',
+    });
+    const call = h.query.mock.calls.find(([sql]) => String(sql).includes('ai_listen_posts'))!;
+    expect(call[1]).toEqual([DOMAIN, '2026-12-14', [url]]);
+  });
+
+  it('a 3b place has note null and listen null, and the listen table is not read', async () => {
+    const [place] = (await getGapList(DOMAIN, NOW)).places;
+    expect(place.note).toBeNull();
+    expect(place.listen).toBeNull();
+    for (const [sql] of h.query.mock.calls) expect(String(sql)).not.toMatch(/ai_listen_posts/);
   });
 
   it('reads no link titles when no place has examples', async () => {

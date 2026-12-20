@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { AiTrackingDb, DB_TESTS, OPEN_TIMEOUT_MS } from './helpers/aiTrackingDb';
 import { addDays, todayUtc } from '../services/aiTracking/schedule';
 import { weekStartOf } from '../services/aiTracking/analysis';
@@ -325,6 +325,205 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
         );
         expect(rows).toEqual([{ week_start: keptWeek }]);
       }
+    });
+  });
+
+  describe('the Listen cards (phase 3d)', () => {
+    // A far week: no real job or list of today is in the way.
+    const now = new Date('2031-03-12T10:00:00Z');
+    const week = weekStartOf(now);
+    const today = todayUtc(now);
+    const hoursAgo = (n: number) => new Date(now.getTime() - n * 3_600_000);
+
+    beforeEach(() => {
+      vi.stubEnv('BRIGHTDATA_API_KEY', 'test-key');
+      vi.stubEnv('LISTEN_ENABLED', '1');
+      vi.stubEnv('CLORO_API_KEY', 'test-key');
+      vi.stubEnv('AI_TRACKING_ENABLED', '1');
+    });
+    afterEach(async () => {
+      vi.unstubAllEnvs();
+      await t.removeSites();
+    });
+
+    async function site(name: string) {
+      const s = await t.site(name, { profileStatus: 'active' });
+      await t.citedRun(s.domainId, `${name}-a`, { runDate: addDays(today, -1) });
+      return s;
+    }
+
+    async function job(
+      domainId: string,
+      status: string,
+      o: { createdAt?: Date; selection?: unknown } = {},
+    ) {
+      await t.pool.query(
+        `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, selection, created_at)
+         VALUES ($1, $2, '{}', $3, $4::jsonb, $5)`,
+        [
+          domainId,
+          week,
+          status,
+          o.selection === undefined ? null : JSON.stringify(o.selection),
+          o.createdAt ?? hoursAgo(1),
+        ],
+      );
+    }
+
+    const THREAD_A = 'https://www.reddit.com/r/crm/comments/aaa111/';
+    const THREAD_B = 'https://www.reddit.com/r/crm/comments/bbb222/';
+
+    async function posts(domainId: string) {
+      const insert = (url: string, cited: number, title: string) =>
+        t.pool.query(
+          `INSERT INTO ai_listen_posts
+             (domain_id, week_start, source, url, cited_answers, community, title, excerpt, posted_at)
+           VALUES ($1, $2, 'reddit', $3, $4, 'r/crm', $5, 'An excerpt', $6)`,
+          [domainId, week, url, cited, title, hoursAgo(30)],
+        );
+      await insert(THREAD_A, 4, 'Best CRM?');
+      await insert(THREAD_B, 0, 'Cheap CRM');
+    }
+
+    const SELECTION = {
+      threads: [
+        { url: THREAD_A, fit: 'Asks which CRM to use', promptIds: [], cited: true },
+        { url: THREAD_B, fit: 'Wants a cheap tool', promptIds: [], cited: false },
+      ],
+      topics: [
+        {
+          title: 'CRM for tiny teams',
+          question: 'What should a team of 3 use?',
+          postUrls: [THREAD_A, THREAD_B],
+          promptIds: [],
+        },
+      ],
+    };
+
+    async function weekRows(domainId: string) {
+      return (
+        await t.pool.query(
+          `SELECT place_key, kind, rank, answers, title, note, example_urls
+             FROM ai_gap_weeks WHERE domain_id = $1 AND week_start = $2 ORDER BY rank`,
+          [domainId, week],
+        )
+      ).rows;
+    }
+
+    it('listenBlocksBuild: true for a waiting or collecting job younger than 6 hours only', async () => {
+      const { listenBlocksBuild } = await import('../services/aiGaps/build');
+      const young = await site('block-young');
+      await job(young.domainId, 'collecting', { createdAt: hoursAgo(1) });
+      const waiting = await site('block-waiting');
+      await job(waiting.domainId, 'waiting', { createdAt: hoursAgo(5) });
+      const old = await site('block-old');
+      await job(old.domainId, 'collecting', { createdAt: hoursAgo(7) });
+      const done = await site('block-done');
+      await job(done.domainId, 'done', { createdAt: hoursAgo(1), selection: SELECTION });
+      const skipped = await site('block-skipped');
+      await job(skipped.domainId, 'skipped', { createdAt: hoursAgo(1) });
+      const none = await site('block-none');
+
+      const blocks = (id: string) => listenBlocksBuild(id, week, now);
+      expect(await blocks(young.domainId)).toBe(true);
+      expect(await blocks(waiting.domainId)).toBe(true);
+      for (const s of [old, done, skipped, none]) expect(await blocks(s.domainId)).toBe(false);
+
+      vi.stubEnv('LISTEN_ENABLED', '0');
+      expect(await blocks(young.domainId)).toBe(false);
+    });
+
+    it('stores the 3b rows, then the cards ranked after them, with the thread url as key', async () => {
+      const { buildWeek } = await import('../services/aiGaps/build');
+      const s = await site('cards');
+      await job(s.domainId, 'done', { selection: SELECTION });
+      await posts(s.domainId);
+
+      await expect(buildWeek(s.domainId, s.hostname, null, now)).resolves.toBe(4);
+
+      const rows = await weekRows(s.domainId);
+      expect(rows.map((r) => [r.kind, r.rank])).toEqual([
+        ['article', 1],
+        ['listen_thread', 2],
+        ['listen_thread', 3],
+        ['listen_topic', 4],
+      ]);
+      expect(rows[0].note).toBeNull();
+      expect(rows[1]).toMatchObject({
+        place_key: THREAD_A,
+        answers: 4,
+        title: 'Best CRM?',
+        note: 'Asks which CRM to use',
+        example_urls: [THREAD_A],
+      });
+      expect(rows[2]).toMatchObject({
+        place_key: THREAD_B,
+        answers: 0,
+        note: 'Wants a cheap tool',
+      });
+      expect(rows[3]).toMatchObject({
+        place_key: `topic:${week}:1`,
+        answers: 0,
+        title: 'CRM for tiny teams',
+        note: 'What should a team of 3 use?',
+        example_urls: [THREAD_A, THREAD_B],
+      });
+      // The key of a thread card is the url of its post, exactly. Task 6 compares them.
+      const { rows: join } = await t.pool.query(
+        `SELECT g.place_key FROM ai_gap_weeks g
+           JOIN ai_listen_posts p ON p.domain_id = g.domain_id AND p.week_start = g.week_start
+                                 AND p.url = g.place_key
+          WHERE g.domain_id = $1 AND g.week_start = $2 AND g.kind = 'listen_thread'
+          ORDER BY g.rank`,
+        [s.domainId, week],
+      );
+      expect(join.map((r) => r.place_key)).toEqual([THREAD_A, THREAD_B]);
+      const { rows: builds } = await t.pool.query(
+        'SELECT places FROM ai_gap_builds WHERE domain_id = $1 AND week_start = $2',
+        [s.domainId, week],
+      );
+      expect(builds[0].places).toBe(4);
+    });
+
+    it('a skipped job gives a list with no Listen rows, at once', async () => {
+      const { buildWeek, listenBlocksBuild } = await import('../services/aiGaps/build');
+      const s = await site('capped');
+      await job(s.domainId, 'skipped');
+      expect(await listenBlocksBuild(s.domainId, week, now)).toBe(false);
+      await expect(buildWeek(s.domainId, s.hostname, null, now)).resolves.toBe(1);
+      expect((await weekRows(s.domainId)).map((r) => r.kind)).toEqual(['article']);
+    });
+
+    it('a job that is older than 6 hours is built without cards', async () => {
+      const { buildWeek, listenBlocksBuild } = await import('../services/aiGaps/build');
+      const s = await site('late');
+      await job(s.domainId, 'collecting', { createdAt: hoursAgo(7) });
+      expect(await listenBlocksBuild(s.domainId, week, now)).toBe(false);
+      await buildWeek(s.domainId, s.hostname, null, now);
+      expect((await weekRows(s.domainId)).map((r) => r.kind)).toEqual(['article']);
+    });
+
+    it('getGapList gives note and listen facts to thread rows and null to 3b rows', async () => {
+      const { buildWeek } = await import('../services/aiGaps/build');
+      const { getGapList } = await import('../services/aiGaps/briefs');
+      const s = await site('list');
+      await job(s.domainId, 'done', { selection: SELECTION });
+      await posts(s.domainId);
+      await buildWeek(s.domainId, s.hostname, null, now);
+
+      const list = await getGapList(s.domainId, now);
+      expect(list.places.map((p) => p.kind)).toEqual([
+        'article',
+        'listen_thread',
+        'listen_thread',
+        'listen_topic',
+      ]);
+      expect(list.places[0]).toMatchObject({ note: null, listen: null });
+      expect(list.places[1]).toMatchObject({
+        note: 'Asks which CRM to use',
+        listen: { source: 'reddit', community: 'r/crm', postedAt: hoursAgo(30).toISOString() },
+      });
+      expect(list.places[3]).toMatchObject({ note: 'What should a team of 3 use?', listen: null });
     });
   });
 

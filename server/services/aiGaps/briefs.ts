@@ -9,6 +9,7 @@
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
 import { BRIEFS_PER_MONTH, GAP_WINDOW_DAYS, type GapKind } from '../../../shared/aiGaps';
+import type { ListenSource } from '../../../shared/listen';
 import type {
   BriefContent,
   BriefStatus,
@@ -239,9 +240,10 @@ interface GapRow {
   answers: number;
   prompt_ids: string[];
   example_urls: string[];
+  note: string | null;
 }
 
-const GAP_COLUMNS = 'place_key, kind, rank, title, answers, prompt_ids, example_urls';
+const GAP_COLUMNS = 'place_key, kind, rank, title, answers, prompt_ids, example_urls, note';
 
 function hostOfKey(placeKey: string): string {
   if (isHostKey(placeKey)) return placeKey.slice(HOST_PREFIX.length);
@@ -300,6 +302,36 @@ async function readLinkTitles(urls: readonly string[]): Promise<Map<string, stri
   );
 }
 
+interface ListenPostInfoRow {
+  url: string;
+  source: ListenSource;
+  community: string | null;
+  posted_at: Date | null;
+}
+
+/** The source, community and date of the posts of the thread cards, by thread URL. */
+async function readListenInfo(
+  domainId: string,
+  weekStart: string,
+  urls: string[],
+): Promise<Map<string, NonNullable<GapPlace['listen']>>> {
+  const info = new Map<string, NonNullable<GapPlace['listen']>>();
+  if (urls.length === 0) return info;
+  const { rows } = await pool.query<ListenPostInfoRow>(
+    `SELECT url, source, community, posted_at FROM ai_listen_posts
+      WHERE domain_id = $1 AND week_start = $2::date AND url = ANY($3::text[])`,
+    [domainId, weekStart, urls],
+  );
+  for (const row of rows) {
+    info.set(row.url, {
+      source: row.source,
+      community: row.community,
+      postedAt: row.posted_at ? row.posted_at.toISOString() : null,
+    });
+  }
+  return info;
+}
+
 /** The list of the week that the dashboard shows. Before the first build the list is empty. */
 export async function getGapList(domainId: string, now: Date): Promise<GapList> {
   const [build, left, briefs] = await Promise.all([
@@ -322,7 +354,7 @@ export async function getGapList(domainId: string, now: Date): Promise<GapList> 
     [domainId, build.week_start],
   );
   const keys = rows.map((row) => row.place_key);
-  const [prompts, live] = await Promise.all([
+  const [prompts, live, listen] = await Promise.all([
     readPrompts([...new Set(rows.flatMap((row) => row.prompt_ids))]),
     keys.length === 0
       ? { rows: [] }
@@ -331,6 +363,11 @@ export async function getGapList(domainId: string, now: Date): Promise<GapList> 
             WHERE domain_id = $1 AND place_key = ANY($2::text[]) AND status IN ('open', 'done')`,
           [domainId, keys],
         ),
+    readListenInfo(
+      domainId,
+      build.week_start,
+      rows.filter((row) => row.kind === 'listen_thread').map((row) => row.place_key),
+    ),
   ]);
   const text = new Map(prompts.map((p) => [p.id, p.text]));
   const brief = new Map(live.rows.map((row) => [row.place_key, row]));
@@ -348,8 +385,8 @@ export async function getGapList(domainId: string, now: Date): Promise<GapList> 
       prompts: row.prompt_ids.flatMap((id) => text.get(id) ?? []),
       examples: row.example_urls.map((url) => ({ url, title: titles.get(url) ?? null })),
       brief: live ? { id: live.id, status: live.status } : null,
-      note: null,
-      listen: null,
+      note: row.note ?? null,
+      listen: listen.get(row.place_key) ?? null,
     };
   });
   return { ...empty, weekStart: build.week_start, builtAt: build.built_at.toISOString(), places };

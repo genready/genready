@@ -56,6 +56,79 @@ describe.skipIf(!DB_TESTS)('ai tracking cleanup on a real database', { timeout: 
     expect(sources).toEqual([{ position: 1 }]);
   });
 
+  it('Listen: a post of 91 days ago loses its text, a young post keeps it, old rows go at 27 weeks', async () => {
+    const now = new Date('2031-03-12T10:00:00Z');
+    const site = await t.site('listen');
+    const day = (daysAgo: number) =>
+      new Date(now.getTime() - daysAgo * DAY_MS).toISOString().slice(0, 10);
+    const post = async (weekStart: string, url: string) =>
+      t.pool.query(
+        `INSERT INTO ai_listen_posts
+           (domain_id, week_start, source, url, community, title, excerpt, top_comments, score)
+         VALUES ($1, $2, 'reddit', $3, 'r/crm', 'A title', 'An excerpt', '[{"text":"c","score":2}]', 7)`,
+        [site.domainId, weekStart, url],
+      );
+    const old = 'https://www.reddit.com/r/crm/comments/old1/';
+    const young = 'https://www.reddit.com/r/crm/comments/young1/';
+    await post(day(91), old);
+    await post(day(89), young);
+
+    expect(await cleanup.purgeOldListenText(now)).toBeGreaterThanOrEqual(1);
+
+    const { rows } = await t.pool.query(
+      `SELECT url, title, excerpt, top_comments, community, score FROM ai_listen_posts
+        WHERE domain_id = $1 ORDER BY url`,
+      [site.domainId],
+    );
+    expect(rows).toEqual([
+      {
+        url: old,
+        title: null,
+        excerpt: null,
+        top_comments: null,
+        community: 'r/crm',
+        score: 7,
+      },
+      {
+        url: young,
+        title: 'A title',
+        excerpt: 'An excerpt',
+        top_comments: [{ text: 'c', score: 2 }],
+        community: 'r/crm',
+        score: 7,
+      },
+    ]);
+
+    // Rows older than 26 weeks go: a job of 27 weeks, a job of 25 weeks stays.
+    const week = '2031-03-10';
+    const weeksAgo = (n: number) => day(n * 7 + 2);
+    expect(weeksAgo(0)).toBe(week);
+    for (const n of [27, 25]) {
+      await t.pool.query(
+        `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status)
+         VALUES ($1, $2, '{}', 'done')`,
+        [site.domainId, weeksAgo(n)],
+      );
+    }
+    await post(weeksAgo(27), 'https://www.reddit.com/r/crm/comments/gone1/');
+    await post(weeksAgo(25), 'https://www.reddit.com/r/crm/comments/kept1/');
+    await cleanup.purgeOldGapWeeks(now);
+    const jobs = await t.pool.query(
+      'SELECT week_start::text AS week_start FROM ai_listen_jobs WHERE domain_id = $1',
+      [site.domainId],
+    );
+    expect(jobs.rows).toEqual([{ week_start: weeksAgo(25) }]);
+    const left = await t.pool.query(
+      'SELECT url FROM ai_listen_posts WHERE domain_id = $1 ORDER BY url',
+      [site.domainId],
+    );
+    expect(left.rows.map((r) => r.url)).toEqual([
+      'https://www.reddit.com/r/crm/comments/kept1/',
+      old,
+      young,
+    ]);
+  });
+
   it('reads the size of the database and of 5 tables', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubEnv('DB_SIZE_ALERT_GB', '1000000');

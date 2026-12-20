@@ -26,6 +26,8 @@ export interface Candidate {
   exampleUrls: string[];
   lastCited: string;
   score: number;
+  /** A short line of the card (phase 3d: the fit of a thread, the question of a topic). */
+  note?: string | null;
   /**
    * Article: the ids of all window runs that cite its URL, also those that name the brand
    * (sorted). Platform: empty. `applyOwnSite` reads the answers of these runs.
