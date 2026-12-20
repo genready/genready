@@ -461,6 +461,7 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
       'https://x.com/zed/status/555',
     ]);
     expect(rows[0]).toMatchObject({ community: null, title: null, score: 7, comments: 1 });
+    expect(rows.map((r) => r.topic)).toEqual(['crm tools', 'invoice software']);
     expect((await jobOf(site.domainId)).counts).toMatchObject({ xFound: 3, xKept: 2 });
   });
 

@@ -311,7 +311,7 @@ function recordCount(raw: unknown): number {
   return Array.isArray(data) ? data.length : 0;
 }
 
-function toRow(post: ListenPost, url: string, citedAnswers: number): PostRow {
+function toRow(post: ListenPost, url: string, citedAnswers: number, topic: string | null): PostRow {
   return {
     source: post.source,
     url,
@@ -322,7 +322,7 @@ function toRow(post: ListenPost, url: string, citedAnswers: number): PostRow {
     score: toInt(post.score),
     comments: toInt(post.comments),
     postedAt: post.postedAt,
-    topic: post.keyword,
+    topic,
   };
 }
 
@@ -383,6 +383,14 @@ async function storeSnapshot(
 ): Promise<void> {
   const isX = ref.call === 'x_posts_url';
   const posts = isX ? parseXPosts(raw) : parseRedditPosts(raw);
+  // The X record has no keyword. The SERP refs know which keyword found each status link.
+  const keywordOf = new Map<string, string>();
+  if (isX) {
+    for (const r of job.snapshots) {
+      if (r.call !== 'serp' || !r.keyword) continue;
+      for (const url of r.urls ?? []) if (!keywordOf.has(url)) keywordOf.set(url, r.keyword);
+    }
+  }
   const rows = new Map<string, PostRow>();
   let kept = 0;
   for (const post of posts) {
@@ -392,7 +400,7 @@ async function storeSnapshot(
     const answers = isX ? 0 : (cited.get(key) ?? 0);
     if (!keepPost(post, job.hostname, now, answers > 0)) continue;
     kept += 1;
-    rows.set(key, toRow(post, key, answers));
+    rows.set(key, toRow(post, key, answers, post.keyword ?? keywordOf.get(key) ?? null));
   }
   const found = ref.call === 'reddit_posts_url' ? 'citedFound' : isX ? 'xFound' : 'redditFound';
   const keptKey = isX ? 'xKept' : 'redditKept';
