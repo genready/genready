@@ -5,6 +5,7 @@
  * expireJobs fails the ones that run too long. Every function is safe with 2
  * callers at the same time.
  */
+import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
 import { JOB_MAX_HOURS, type Selection } from '../../../shared/listen';
 import type { TrackingLlm } from '../aiTracking/llm';
@@ -19,6 +20,14 @@ import { makeTopics } from './topics';
 /** Jobs that one call of createDueJobs makes. */
 export const MAX_JOBS_PER_TICK = 3;
 const LEASE_MS = 10 * 60_000;
+/** A site whose job failed to be made waits this long. Lost on restart: that is safe. */
+const RETRY_AFTER_MS = 60 * 60_000;
+const failedUntil = new Map<string, number>();
+
+/** For tests: forget the sites that wait for a retry. */
+export function resetListenJobState(): void {
+  failedUntil.clear();
+}
 
 /** The estimate of one job: Reddit posts and comments, and the X posts. Never zero. */
 function jobEstimate(withX: boolean): ListenCounts {
@@ -107,16 +116,20 @@ const INSERT_JOB = `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, s
  * Makes the job of this week for up to MAX_JOBS_PER_TICK due sites. A site with
  * no prompts, or one that does not fit under the cap, gets a skipped job
  * (error no_prompts or capped), so it is not looked at again this week.
- * Returns how many rows it inserted. A site that fails is logged and left for
- * the next call.
+ * The cap check counts the estimate of every waiting or collecting job, because
+ * their spend is not in the ledger yet. Returns how many rows it inserted. A site
+ * that fails is logged and left alone for an hour, so it cannot keep a slot.
  */
 export async function createDueJobs(now: Date, llm: TrackingLlm | null): Promise<number> {
-  const sites = await sitesDueForListen(now, MAX_JOBS_PER_TICK);
+  const time = now.getTime();
+  for (const [domainId, retryAt] of failedUntil) if (retryAt <= time) failedUntil.delete(domainId);
+  // Ask for the sites that wait for a retry too, so they do not take the places of the others.
+  const due = await sitesDueForListen(now, MAX_JOBS_PER_TICK + failedUntil.size);
+  const sites = due.filter((site) => !failedUntil.has(site.domainId)).slice(0, MAX_JOBS_PER_TICK);
   const week = weekStartOf(now);
   const limits = listenLimits();
   const estimate = jobEstimate(xEnabled());
   let inserted = 0;
-  let accepted = 0;
   for (const site of sites) {
     try {
       const { prompts, language } = await readPromptsAndLanguage(site.domainId);
@@ -125,13 +138,15 @@ export async function createDueJobs(now: Date, llm: TrackingLlm | null): Promise
         continue;
       }
       const topics = await makeTopics(llm, prompts, language);
-      // The jobs of this call are not in the ledger yet: count their estimates too.
-      const planned: ListenCounts = {
-        records: estimate.records * (accepted + 1),
-        serp: estimate.serp * (accepted + 1),
-      };
       const rows = await inTransaction(async (client) => {
         await lockListenSpend(client);
+        // A job that waits or collects has spent nothing in the ledger yet. Count the
+        // estimate of each one (also those made earlier in this call), and of this job.
+        const pending = await countOpenJobs(client);
+        const planned: ListenCounts = {
+          records: estimate.records * (pending + 1),
+          serp: estimate.serp * (pending + 1),
+        };
         const fits = await canSpend(client, now, limits, planned);
         const status = fits ? 'waiting' : 'skipped';
         const { rowCount } = await client.query(INSERT_JOB, [
@@ -141,15 +156,22 @@ export async function createDueJobs(now: Date, llm: TrackingLlm | null): Promise
           status,
           fits ? null : 'capped',
         ]);
-        return { rows: rowCount ?? 0, fits };
+        return rowCount ?? 0;
       });
-      inserted += rows.rows;
-      if (rows.fits && rows.rows > 0) accepted += 1;
+      inserted += rows;
     } catch (err) {
+      failedUntil.set(site.domainId, time + RETRY_AFTER_MS);
       console.error(`[listen] job of domain ${site.domainId} not created: ${errorLabel(err)}`);
     }
   }
   return inserted;
+}
+
+async function countOpenJobs(client: PoolClient): Promise<number> {
+  const { rows } = await client.query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM ai_listen_jobs WHERE status IN ('waiting', 'collecting')`,
+  );
+  return rows[0].n;
 }
 
 async function insertJob(

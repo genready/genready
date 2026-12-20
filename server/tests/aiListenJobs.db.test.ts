@@ -14,6 +14,8 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
 
   beforeAll(() => t.open(), OPEN_TIMEOUT_MS);
   afterEach(async () => {
+    const { resetListenJobState } = await import('../services/listen/jobs');
+    resetListenJobState();
     await t.removeSites();
     await t.pool.query(
       `DELETE FROM ai_spend_daily WHERE day >= '2031-01-01' AND day < '2032-01-01'`,
@@ -113,6 +115,79 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
       status: 'skipped',
       error: 'no_prompts',
     });
+  });
+
+  /** Month spend that leaves room for `jobs` jobs and a half. Reads the limits and the estimate the code uses. */
+  async function leaveRoomFor(jobs: number) {
+    const { listenLimits, xEnabled } = await import('../services/listen/config');
+    const limits = listenLimits();
+    const perJob = 95 + 25 + (xEnabled() ? 60 : 0);
+    const serpPerJob = xEnabled() ? 10 : 0;
+    const usdPerJob = (perJob * limits.usdPer1kRecords + serpPerJob * limits.usdPer1kSerp) / 1000;
+    const spentUsd = limits.capUsd - (jobs + 0.5) * usdPerJob;
+    await t.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
+      [week, Math.floor((spentUsd / limits.usdPer1kRecords) * 1000)],
+    );
+  }
+
+  it('counts the jobs of earlier ticks: a pending job and a ledger row near the cap skip the next job', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    const pendingSite = await activeSite('pending');
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics) VALUES ($1, '2031-03-03', ARRAY['a b'])`,
+      [pendingSite.domainId],
+    );
+    // Room for exactly 1 job, and the pending one takes it.
+    await leaveRoomFor(1);
+    const site = await activeSite('next');
+    await createDueJobs(now, brokenLlm);
+    expect((await jobsOf(site.domainId))[0]).toMatchObject({ status: 'skipped', error: 'capped' });
+  });
+
+  it('in one call, room for 2 jobs and 3 due sites gives 2 waiting and 1 capped', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    await leaveRoomFor(2);
+    const sites: Awaited<ReturnType<typeof activeSite>>[] = [];
+    for (const n of ['r1', 'r2', 'r3']) sites.push(await activeSite(n));
+    expect(await createDueJobs(now, brokenLlm)).toBe(3);
+    const statuses: string[] = [];
+    for (const s of sites) statuses.push((await jobsOf(s.domainId))[0].status);
+    expect(statuses.filter((x) => x === 'waiting')).toHaveLength(2);
+    expect(statuses.filter((x) => x === 'skipped')).toHaveLength(1);
+  });
+
+  it('a site that fails keeps no slot: the others still get a job, and it is tried again after an hour', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    const broken: Awaited<ReturnType<typeof activeSite>>[] = [];
+    for (const n of ['b1', 'b2', 'b3']) {
+      const s = await t.site(n, { profileStatus: 'active' });
+      await t.prompt(s.domainId, 'track', false, { text: 'BROKEN prompt' });
+      broken.push(s);
+    }
+    const healthy = [await activeSite('h1'), await activeSite('h2')];
+    // The topics of a broken site hold a NUL byte: Postgres refuses the insert.
+    const seen: string[] = [];
+    const llm = {
+      complete: (_i: string, input: string) => {
+        seen.push(input);
+        if (!input.includes('BROKEN')) return Promise.reject(new LlmAnswerError('empty'));
+        const topics = Array.from({ length: 10 }, (_, i) => `broken\u0000 topic ${i}`);
+        return Promise.resolve(JSON.stringify({ topics }));
+      },
+    } as TrackingLlm;
+    const brokenCalls = () => seen.filter((i) => i.includes('BROKEN')).length;
+    for (let tick = 0; tick < 3; tick++) await createDueJobs(now, llm);
+    for (const s of healthy) expect(await jobsOf(s.domainId)).toHaveLength(1);
+    for (const s of broken) expect(await jobsOf(s.domainId)).toEqual([]);
+    const before = brokenCalls();
+    expect(before).toBe(3);
+    // Within the hour the broken sites are not tried again.
+    await createDueJobs(new Date(now.getTime() + 30 * 60_000), llm);
+    expect(brokenCalls()).toBe(before);
+    // After the hour they are.
+    await createDueJobs(new Date(now.getTime() + 61 * 60_000), llm);
+    expect(brokenCalls()).toBe(before + 3);
   });
 
   it('creates at most 3 jobs in one call', async () => {
