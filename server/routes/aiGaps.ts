@@ -116,6 +116,11 @@ const ANSWERS: Record<BriefErrorCode, ErrorAnswer> = {
     code: API_ERROR_CODES.INVALID_URL,
     message: () => 'The link is not on the right site for this plan.',
   },
+  URL_WRONG_THREAD: {
+    status: 400,
+    code: API_ERROR_CODES.INVALID_URL,
+    message: () => 'Use the link of your reply in this thread.',
+  },
 };
 
 /** The answer for a BriefError. Any other error goes on to the handler guard. */

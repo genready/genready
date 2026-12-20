@@ -8,12 +8,14 @@ const h = vi.hoisted(() => ({
   query: vi.fn(),
   fetchPage: vi.fn(),
   readPageImpressions: vi.fn(),
+  proveReply: vi.fn(),
 }));
 vi.mock('../../db', () => ({ pool: { query: h.query } }));
 vi.mock('./pageText', () => ({ fetchPageForCheck: h.fetchPage }));
 vi.mock('../searchConsole/liveData', () => ({ readPageImpressions: h.readPageImpressions }));
+vi.mock('../listen/prove', () => ({ proveReply: h.proveReply }));
 
-import { checkBriefs, namesBrand, signal1Of } from './prove';
+import { checkBriefs, namesBrand, readSignal2, signal1Of } from './prove';
 
 const NOW = new Date('2026-12-18T10:00:00Z');
 const TODAY = '2026-12-18';
@@ -69,6 +71,7 @@ beforeEach(() => {
   });
   h.fetchPage.mockReset().mockResolvedValue({ status: 200, text: 'GenReady is here' });
   h.readPageImpressions.mockReset().mockResolvedValue(null);
+  h.proveReply.mockReset().mockResolvedValue({ live: true, score: 12 });
   vi.spyOn(console, 'error').mockImplementation((line: string) => void logged.push(line));
   vi.spyOn(console, 'warn').mockImplementation((line: string) => void warned.push(line));
 });
@@ -300,5 +303,136 @@ describe('checkBriefs', () => {
     for (const line of [...warned, ...logged]) {
       expect(line).not.toMatch(/a\.example|GenReady|here/);
     }
+  });
+});
+
+describe('Listen kinds', () => {
+  const check = (named: boolean | null, httpStatus: number | null, impressions: number | null) => ({
+    checkedOn: '2026-12-15',
+    named,
+    httpStatus,
+    impressions,
+  });
+  const REPLY = 'https://www.reddit.com/r/s/comments/a1/t/c1/';
+
+  it('signal1Of: a reply is live with its score, removed, or unreadable', () => {
+    expect(signal1Of('listen_thread', check(true, null, 12))).toEqual({
+      state: 'live',
+      checkedOn: '2026-12-15',
+      impressions: null,
+      score: 12,
+    });
+    expect(signal1Of('listen_thread', check(false, null, null)).state).toBe('removed');
+    expect(signal1Of('listen_thread', check(null, null, null)).state).toBe('unreadable');
+  });
+
+  it('signal1Of: a topic page is live at 200, as an own-site page is', () => {
+    expect(signal1Of('listen_topic', check(null, 200, 5)).state).toBe('live');
+    expect(signal1Of('listen_topic', check(null, 404, null)).state).toBe('unreadable');
+  });
+
+  it('checks a reply with the Listen check: live in named, the score in impressions', async () => {
+    candidates = [
+      candidate({
+        kind: 'listen_thread',
+        place_key: 'https://www.reddit.com/r/s/comments/a1/',
+        result_url: REPLY,
+      }),
+    ];
+    await checkBriefs(NOW);
+    expect(h.proveReply).toHaveBeenCalledWith(REPLY);
+    expect(h.fetchPage).not.toHaveBeenCalled();
+    expect(inserts).toEqual([['b1', TODAY, true, null, 12]]);
+  });
+
+  it('a reply check that cannot run stores unknowns', async () => {
+    h.proveReply.mockResolvedValue({ live: null, score: null });
+    candidates = [
+      candidate({
+        kind: 'listen_thread',
+        place_key: 'https://www.reddit.com/r/s/comments/a1/',
+        result_url: REPLY,
+      }),
+    ];
+    await checkBriefs(NOW);
+    expect(inserts).toEqual([['b1', TODAY, null, null, null]]);
+  });
+
+  it('a topic page goes the own-site way: fetch and Search Console impressions', async () => {
+    candidates = [
+      candidate({
+        kind: 'listen_topic',
+        place_key: 'topic:2026-12-14:1',
+        result_url: 'https://own.example/new',
+      }),
+    ];
+    h.readPageImpressions.mockResolvedValue(9);
+    await checkBriefs(NOW);
+    expect(h.fetchPage).toHaveBeenCalledWith('https://own.example/new');
+    expect(h.readPageImpressions).toHaveBeenCalled();
+    expect(inserts[0][4]).toBe(9);
+    expect(h.proveReply).not.toHaveBeenCalled();
+  });
+});
+
+describe('readSignal2 for Listen kinds', () => {
+  const ZERO = {
+    before_answers: 0,
+    before_mentioned: 0,
+    before_cited: 0,
+    after_answers: 0,
+    after_mentioned: 0,
+    after_cited: 0,
+  };
+
+  it('counts the answers since Done that cite the thread, by thread key', async () => {
+    const thread = 'https://www.reddit.com/r/saas/comments/1abc2d/';
+    h.query.mockReset().mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT DISTINCT r.id AS run_id')) {
+        return {
+          rows: [
+            {
+              run_id: 'r1',
+              host: 'reddit.com',
+              url: 'https://www.reddit.com/r/SaaS/comments/1abc2d/which_crm/',
+            },
+            {
+              run_id: 'r1',
+              host: 'reddit.com',
+              url: 'https://reddit.com/r/saas/comments/1abc2d/which_crm/kx9z1/',
+            },
+            {
+              run_id: 'r2',
+              host: 'reddit.com',
+              url: 'https://www.reddit.com/r/saas/comments/1abc2d99/other/',
+            },
+            {
+              run_id: 'r3',
+              host: 'reddit.com',
+              url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/',
+            },
+          ],
+        };
+      }
+      return { rows: [ZERO] };
+    });
+    const doneAt = new Date('2026-12-10T10:00:00Z');
+    const out = await readSignal2(
+      'd1',
+      { promptIds: ['p1'], placeKey: thread, kind: 'listen_thread', doneAt },
+      NOW,
+    );
+    expect(out.placeNamesYou).toBe(2);
+  });
+
+  it('a topic plan has no placeNamesYou, as an own-site plan', async () => {
+    h.query.mockReset().mockResolvedValue({ rows: [ZERO] });
+    const doneAt = new Date('2026-12-10T10:00:00Z');
+    const out = await readSignal2(
+      'd1',
+      { promptIds: ['p1'], placeKey: 'topic:2026-12-14:1', kind: 'listen_topic', doneAt },
+      NOW,
+    );
+    expect(out.placeNamesYou).toBeNull();
   });
 });

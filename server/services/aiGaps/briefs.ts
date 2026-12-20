@@ -8,8 +8,18 @@
  */
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
-import { BRIEFS_PER_MONTH, GAP_WINDOW_DAYS, type GapKind } from '../../../shared/aiGaps';
-import type { ListenSource } from '../../../shared/listen';
+import {
+  BRIEFS_PER_MONTH,
+  GAP_WINDOW_DAYS,
+  isListenKind,
+  type GapKind,
+} from '../../../shared/aiGaps';
+import {
+  redditCommentId,
+  redditThreadKey,
+  xStatusKey,
+  type ListenSource,
+} from '../../../shared/listen';
 import type {
   BriefContent,
   BriefStatus,
@@ -25,6 +35,7 @@ import type { TrackingLlm } from '../aiTracking/llm';
 import { pageAddress } from '../aiTracking/draft';
 import { collectSetupInputs } from '../aiTracking/setupInputs';
 import { inTransaction } from '../aiTracking/transaction';
+import { listenBriefInput } from '../listen/briefInput';
 import { writeBrief, type BriefInput } from './briefWriter';
 import { fetchPage } from './pageText';
 import { readProves } from './prove';
@@ -41,7 +52,8 @@ export type BriefErrorCode =
   | 'NOT_OPEN'
   | 'URL_REQUIRED'
   | 'URL_INVALID'
-  | 'URL_WRONG_HOST';
+  | 'URL_WRONG_HOST'
+  | 'URL_WRONG_THREAD';
 
 export class BriefError extends Error {
   readonly code: BriefErrorCode;
@@ -232,7 +244,7 @@ async function usedBuild(domainId: string, now: Date): Promise<BuildRow | null> 
   return rows[0] ?? null;
 }
 
-interface GapRow {
+export interface GapRow {
   place_key: string;
   kind: string;
   rank: number;
@@ -245,7 +257,11 @@ interface GapRow {
 
 const GAP_COLUMNS = 'place_key, kind, rank, title, answers, prompt_ids, example_urls, note';
 
+const TOPIC_PREFIX = 'topic:';
+
 function hostOfKey(placeKey: string): string {
+  // A topic card of Listen has no address: its key is not a URL.
+  if (placeKey.startsWith(TOPIC_PREFIX)) return '';
   if (isHostKey(placeKey)) return placeKey.slice(HOST_PREFIX.length);
   try {
     return new URL(placeKey).hostname;
@@ -380,7 +396,7 @@ export async function getGapList(domainId: string, now: Date): Promise<GapList> 
       rank: row.rank,
       title: row.title,
       host: hostOfKey(row.place_key),
-      url: isHostKey(row.place_key) ? null : row.place_key,
+      url: isHostKey(row.place_key) || row.kind === 'listen_topic' ? null : row.place_key,
       answers: row.answers,
       prompts: row.prompt_ids.flatMap((id) => text.get(id) ?? []),
       examples: row.example_urls.map((url) => ({ url, title: titles.get(url) ?? null })),
@@ -572,7 +588,9 @@ export async function createBrief(
   if (writing.has(domainId)) throw new BriefError('BUSY');
   writing.add(domainId);
   try {
-    const input = await briefInputOf(userId, domainId, row, now);
+    const input = isListenKind(row.kind as GapKind)
+      ? await listenBriefInput(userId, domainId, row, now)
+      : await briefInputOf(userId, domainId, row, now);
     let content: BriefContent;
     try {
       content = await writeBrief(llm, input);
@@ -608,6 +626,26 @@ async function siteHostOf(domainId: string): Promise<string> {
   return rows[0]?.hostname ?? '';
 }
 
+const NEEDS_URL: ReadonlySet<string> = new Set([
+  'platform',
+  'own_site',
+  'listen_thread',
+  'listen_topic',
+]);
+
+/**
+ * A reply must be a comment in the thread of the card. Reddit: the thread key of the link is the
+ * key of the card and the link holds a comment id (a thread link and a /s/ share link have none).
+ * X: any post, but not the post of the card itself.
+ */
+function isReplyInThread(placeKey: string, replyUrl: string): boolean {
+  const thread = redditThreadKey(placeKey);
+  if (thread) return redditThreadKey(replyUrl) === thread && redditCommentId(replyUrl) !== null;
+  const post = xStatusKey(placeKey);
+  const reply = xStatusKey(replyUrl);
+  return post !== null && reply !== null && reply !== post;
+}
+
 /**
  * The URL to store, or null. Http and https only. Required for a platform
  * brief and an own-site brief. A `host:` key must get a URL on that platform.
@@ -621,7 +659,7 @@ async function checkResultUrl(
   domainId: string,
 ): Promise<string | null> {
   const platform = isHostKey(row.place_key) ? row.place_key.slice(HOST_PREFIX.length) : null;
-  const needsUrl = platform !== null || row.kind === 'platform' || row.kind === 'own_site';
+  const needsUrl = platform !== null || NEEDS_URL.has(row.kind);
   if (resultUrl === null) {
     if (needsUrl) throw new BriefError('URL_REQUIRED');
     return null;
@@ -637,11 +675,13 @@ async function checkResultUrl(
   }
   if (platform !== null) {
     if (platformOf(url.hostname) !== platform) throw new BriefError('URL_WRONG_HOST');
+  } else if (row.kind === 'listen_thread') {
+    if (!isReplyInThread(row.place_key, url.href)) throw new BriefError('URL_WRONG_THREAD');
   } else if (row.kind === 'platform') {
     if (registrableHost(url.hostname) !== registrableHost(hostOfKey(row.place_key))) {
       throw new BriefError('URL_WRONG_HOST');
     }
-  } else if (row.kind === 'own_site') {
+  } else if (row.kind === 'own_site' || row.kind === 'listen_topic') {
     if (!isOwnHost(url.hostname, await siteHostOf(domainId))) {
       throw new BriefError('URL_WRONG_HOST');
     }
@@ -649,7 +689,7 @@ async function checkResultUrl(
   return url.href;
 }
 
-/** Marks an open brief done. Throws BriefError NOT_FOUND, NOT_OPEN, URL_REQUIRED, URL_INVALID or URL_WRONG_HOST. */
+/** Marks an open brief done. Throws BriefError NOT_FOUND, NOT_OPEN, URL_REQUIRED, URL_INVALID, URL_WRONG_HOST or URL_WRONG_THREAD. */
 export async function markDone(
   domainId: string,
   briefId: string,

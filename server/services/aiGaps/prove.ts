@@ -10,11 +10,14 @@
  */
 import { pool } from '../../db';
 import { GAP_WINDOW_DAYS, type GapKind } from '../../../shared/aiGaps';
+import { redditThreadKey, xStatusKey } from '../../../shared/listen';
 import type { ProveView, Share } from '../../../shared/aiGapTypes';
 import { COUNTED_RUN_SQL } from '../aiTracking/analysis';
 import { errorLabel } from '../aiTracking/queue';
 import { addDays, todayUtc } from '../aiTracking/schedule';
 import { readPageImpressions } from '../searchConsole/liveData';
+import { proveReply } from '../listen/prove';
+import { namesBrand } from './brandMatch';
 import { fetchPageForCheck } from './pageText';
 import { isHostKey, platformOf, HOST_PREFIX } from './places';
 
@@ -37,31 +40,26 @@ export interface ProveCheck {
   impressions: number | null;
 }
 
+/** A page of the site: an own-site plan, and a topic plan of Listen. */
+const isOwnPageKind = (kind: GapKind): boolean => kind === 'own_site' || kind === 'listen_topic';
+
 export function signal1Of(kind: GapKind, latest: ProveCheck | null): ProveView['signal1'] {
   if (!latest) return { state: 'waiting', checkedOn: null, impressions: null, score: null };
   const base = { checkedOn: latest.checkedOn, impressions: latest.impressions, score: null };
+  // A reply: `named` holds "the reply is live". Its score sits in the `impressions` column
+  // (no new column) and is shown as `score`, never as impressions.
+  if (kind === 'listen_thread') {
+    const reply = { checkedOn: latest.checkedOn, impressions: null, score: latest.impressions };
+    if (latest.named === null) return { state: 'unreadable', ...reply };
+    return { state: latest.named ? 'live' : 'removed', ...reply };
+  }
   // Your own page needs no brand match: it is green when it answers.
-  if (kind === 'own_site' && latest.httpStatus === 200) return { state: 'live', ...base };
+  if (isOwnPageKind(kind) && latest.httpStatus === 200) return { state: 'live', ...base };
   if (latest.named === null) return { state: 'unreadable', ...base };
   return { state: latest.named ? 'named' : 'not_named', ...base };
 }
 
-const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * True when the text holds a brand name as a whole word, case ignored. The
- * edge of a name can be a symbol ("C++", "AT&T"), where `\b` fails, so the
- * test is "no letter or digit next to it".
- */
-export function namesBrand(text: string, brandNames: readonly string[]): boolean {
-  return brandNames.some((name) => {
-    const clean = name.trim();
-    if (clean === '') return false;
-    return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(clean)}(?![\\p{L}\\p{N}])`, 'iu').test(
-      text,
-    );
-  });
-}
+export { namesBrand };
 
 // --- Signal 2 -------------------------------------------------------------------
 
@@ -107,7 +105,7 @@ export async function readSignal2(
   const empty = {
     before: shareOf(0, 0, 0),
     after: shareOf(0, 0, 0),
-    placeNamesYou: brief.kind === 'own_site' ? null : 0,
+    placeNamesYou: isOwnPageKind(brief.kind) ? null : 0,
   };
   if (brief.promptIds.length === 0) return empty;
 
@@ -126,9 +124,11 @@ export async function readSignal2(
          AND r.run_date >= $3::date AND r.run_date < $5::date`,
       [domainId, brief.promptIds, beforeStart, doneDay, afterEnd],
     ),
-    brief.kind === 'own_site'
+    isOwnPageKind(brief.kind)
       ? Promise.resolve(null)
-      : countPlaceNamesYou(domainId, brief, doneDay, afterEnd),
+      : brief.kind === 'listen_thread'
+        ? countThreadNamesYou(domainId, brief, doneDay, afterEnd)
+        : countPlaceNamesYou(domainId, brief, doneDay, afterEnd),
   ]);
   const row = shares.rows[0];
   if (!row) return { ...empty, placeNamesYou };
@@ -162,6 +162,44 @@ async function countPlaceNamesYou(
   // The SQL takes any subdomain: the platform rules decide which host counts.
   const kept = platform ? rows.filter((row) => platformOf(row.host) === platform) : rows;
   return new Set(kept.map((row) => row.run_id)).size;
+}
+
+/**
+ * The answers after Done that cite the thread of a reply and name the brand. The SQL narrows by
+ * the id of the thread. The thread key decides: a comment link, a slug and a host variant of the
+ * same thread all count, another thread with the same id prefix does not.
+ */
+async function countThreadNamesYou(
+  domainId: string,
+  brief: ProveBrief,
+  doneDay: string,
+  afterEnd: string,
+): Promise<number> {
+  const needle = threadNeedle(brief.placeKey);
+  if (!needle) return 0;
+  const { rows } = await pool.query<{ run_id: string; url: string }>(
+    `SELECT DISTINCT r.id AS run_id, u.url
+       FROM ai_tracking_runs r
+       JOIN ai_answer_sources s ON s.run_id = r.id
+       JOIN ai_source_urls u ON u.id = s.source_url_id
+      WHERE r.domain_id = $1 AND r.prompt_id = ANY($2::uuid[])
+        AND r.kind = 'track' AND ${COUNTED_RUN_SQL} AND r.mentioned IS TRUE
+        AND r.run_date >= $3::date AND r.run_date < $4::date
+        AND u.url ILIKE '%' || $5 || '%'`,
+    [domainId, brief.promptIds, doneDay, afterEnd, needle],
+  );
+  const key = threadKeyOf(brief.placeKey);
+  return new Set(rows.filter((row) => threadKeyOf(row.url) === key).map((row) => row.run_id)).size;
+}
+
+const threadKeyOf = (url: string): string | null => redditThreadKey(url) ?? xStatusKey(url);
+
+/** The part of a thread URL that holds its id: "/comments/<id>/" or "/status/<id>". */
+function threadNeedle(placeKey: string): string | null {
+  const reddit = redditThreadKey(placeKey);
+  if (reddit) return `/comments/${reddit.split('/')[6]}`;
+  const x = xStatusKey(placeKey);
+  return x ? `/status/${x.split('/')[5]}` : null;
 }
 
 // --- The view -------------------------------------------------------------------
@@ -247,7 +285,8 @@ interface Candidate {
  */
 function urlToRead(c: Candidate): string | null {
   if (c.kind === 'article' && !isHostKey(c.place_key)) return c.place_key;
-  if (c.kind === 'platform' || c.kind === 'own_site') return c.result_url;
+  if (c.kind === 'platform' || isOwnPageKind(c.kind as GapKind)) return c.result_url;
+  // A reply is not a page: Listen reads it with its own check.
   return null;
 }
 
@@ -256,11 +295,16 @@ async function checkOne(c: Candidate, today: string): Promise<void> {
   let named: boolean | null = null;
   let httpStatus: number | null = null;
   let impressions: number | null = null;
-  if (url) {
+  if (c.kind === 'listen_thread') {
+    // `named` holds "the reply is live" and `impressions` holds its score.
+    const reply = await proveReply(c.result_url);
+    named = reply.live;
+    impressions = reply.score;
+  } else if (url) {
     const page = await fetchPageForCheck(url);
     httpStatus = page.status;
     named = page.text === null ? null : namesBrand(page.text, c.brand_names ?? []);
-    if (c.kind === 'own_site') {
+    if (isOwnPageKind(c.kind as GapKind)) {
       impressions = await readPageImpressions(
         c.user_id,
         c.domain_id,

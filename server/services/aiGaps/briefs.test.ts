@@ -631,3 +631,85 @@ describe('markDone and dismiss', () => {
     expect(String(update[0])).toContain("'dismissed'");
   });
 });
+
+describe('Listen kinds', () => {
+  const open = (over: Record<string, unknown> = {}) => (s.brief = briefRow(over));
+  const THREAD = 'https://www.reddit.com/r/saas/comments/1abc2d/';
+
+  it('a Reddit reply needs the link of a comment in the thread of the card', async () => {
+    open({ kind: 'listen_thread', place_key: THREAD });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('URL_REQUIRED');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://reddit.com/r/saas/s/AbCd', NOW))).toBe(
+      'URL_WRONG_THREAD',
+    );
+    expect(
+      await code(
+        markDone(DOMAIN, 'b1', 'https://www.reddit.com/r/saas/comments/9zzz/t/kx9z1/', NOW),
+      ),
+    ).toBe('URL_WRONG_THREAD');
+    expect(await code(markDone(DOMAIN, 'b1', THREAD, NOW))).toBe('URL_WRONG_THREAD');
+    expect(
+      await code(
+        markDone(DOMAIN, 'b1', 'https://example.com/r/saas/comments/1abc2d/t/kx9z1/', NOW),
+      ),
+    ).toBe('URL_WRONG_THREAD');
+    expect(await code(markDone(DOMAIN, 'b1', 'ftp://reddit.com/x', NOW))).toBe('URL_INVALID');
+    expect(
+      await markDone(DOMAIN, 'b1', 'https://www.reddit.com/r/saas/comments/1abc2d/t/kx9z1/', NOW),
+    ).toMatchObject({ id: 'b1' });
+  });
+
+  it('an X reply needs a status link, and not the post of the card', async () => {
+    open({ kind: 'listen_thread', place_key: 'https://x.com/acme/status/100' });
+    expect(await code(markDone(DOMAIN, 'b1', 'https://x.com/acme', NOW))).toBe('URL_WRONG_THREAD');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://x.com/acme/status/100', NOW))).toBe(
+      'URL_WRONG_THREAD',
+    );
+    expect(await markDone(DOMAIN, 'b1', 'https://x.com/me/status/555', NOW)).toMatchObject({
+      id: 'b1',
+    });
+  });
+
+  it('a topic plan needs a URL on the site, as an own-site plan does', async () => {
+    open({ kind: 'listen_topic', place_key: 'topic:2026-12-14:1' });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('URL_REQUIRED');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://other.example/new', NOW))).toBe(
+      'URL_WRONG_HOST',
+    );
+    expect(await markDone(DOMAIN, 'b1', 'https://mysite.example/new', NOW)).toMatchObject({
+      id: 'b1',
+    });
+  });
+
+  it('getGapList gives a topic row no url and no host', async () => {
+    s.place = gapRow({
+      place_key: 'topic:2026-12-14:1',
+      kind: 'listen_topic',
+      title: 'CRM for small teams',
+      example_urls: [],
+      note: 'Which CRM fits 5 people?',
+    });
+    const [place] = (await getGapList(DOMAIN, NOW)).places;
+    expect(place.url).toBeNull();
+    expect(place.host).toBe('');
+    expect(place.note).toBe('Which CRM fits 5 people?');
+  });
+
+  it('createBrief builds the Listen input and never fetches the thread page', async () => {
+    const thread = 'https://www.reddit.com/r/saas/comments/1abc2d/';
+    s.place = gapRow({
+      place_key: thread,
+      kind: 'listen_thread',
+      example_urls: [thread],
+      answers: 0,
+      note: 'fit',
+    });
+    await createBrief('user-1', DOMAIN, thread, LLM, NOW);
+    expect(h.fetchPage).not.toHaveBeenCalled();
+    expect(h.writeBrief.mock.calls[0][1]).toMatchObject({
+      kind: 'listen_thread',
+      note: 'fit',
+      siteHost: 'mysite.example',
+    });
+  });
+});

@@ -31,7 +31,7 @@ import { selectForJob } from './select';
 import { canSpend, lockListenSpend, recordListenSpend } from './spend';
 
 /** AI cites old threads, so the comments request looks far back. */
-const COMMENTS_DAYS_BACK = 3650;
+export const COMMENTS_DAYS_BACK = 3650;
 /**
  * The size limits of one comments input: comments per thread, and no replies of replies.
  * UNCONFIRMED: the field names and values wait for the live probe of Task 11. A wrong name is

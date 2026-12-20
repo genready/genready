@@ -1127,6 +1127,51 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       ).toBeNull();
     });
 
+    it('placeNamesYou of a reply counts the answers that cite its thread, by thread key', async () => {
+      const { readSignal2 } = await import('../services/aiGaps/prove');
+      const site = await t.site('reply-names');
+      const sub = `t${site.userId}`;
+      const thread = `https://www.reddit.com/r/${sub}/comments/1abc2d/`;
+      const promptId = await t.prompt(site.domainId);
+      const cite = async (url: string, runDate: string, mentioned: boolean) => {
+        const runId = await answer(site.domainId, promptId, runDate, { mentioned });
+        const urlId = (
+          await t.pool.query(
+            `INSERT INTO ai_source_urls (url, host, first_label) VALUES ($1, 'www.reddit.com', 'l')
+             ON CONFLICT (url) DO UPDATE SET host = EXCLUDED.host RETURNING id`,
+            [url],
+          )
+        ).rows[0].id as string;
+        await t.pool.query(
+          'INSERT INTO ai_answer_sources (run_id, position, source_url_id) VALUES ($1, 1, $2)',
+          [runId, urlId],
+        );
+      };
+      try {
+        // Counted: the thread with a slug, and the thread again with a comment, in 2 answers.
+        await cite(`${thread}which_crm/`, '2026-12-03', true);
+        await cite(
+          `https://old.reddit.com/r/${sub}/comments/1abc2d/which_crm/kx9z1/`,
+          '2026-12-05',
+          true,
+        );
+        // Not counted: another thread with the same id prefix, no brand name, before Done.
+        await cite(`https://www.reddit.com/r/${sub}/comments/1abc2dxx/other/`, '2026-12-06', true);
+        await cite(`${thread}x/`, '2026-12-07', false);
+        await cite(`${thread}y/`, '2026-11-20', true);
+        const brief = {
+          promptIds: [promptId],
+          placeKey: thread,
+          kind: 'listen_thread' as const,
+          doneAt,
+        };
+        expect((await readSignal2(site.domainId, brief, now)).placeNamesYou).toBe(2);
+      } finally {
+        await t.pool.query('DELETE FROM ai_tracking_runs WHERE domain_id = $1', [site.domainId]);
+        await t.pool.query(`DELETE FROM ai_source_urls WHERE url LIKE $1`, [`%/r/${sub}/%`]);
+      }
+    });
+
     it('getBrief of a done brief returns Prove, an open brief returns null', async () => {
       const { getBrief } = await import('../services/aiGaps/briefs');
       const site = await t.site('getbrief');
