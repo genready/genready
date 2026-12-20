@@ -39,6 +39,8 @@ export interface SnapshotRef {
   snapshotId: string | null;
   state: 'running' | 'ready' | 'failed' | 'stored';
   keyword?: string;
+  /** A SERP ref only: the X status links of the keyword, so a restart does not repeat the call. */
+  urls?: string[];
 }
 
 export interface ListenJobRow {
