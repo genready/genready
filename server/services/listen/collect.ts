@@ -81,7 +81,7 @@ export function keepPost(post: ListenPost, siteHost: string, now: Date, cited: b
  * so every site waits. `later`: try again next tick. `other`: this request cannot work.
  * An error that is not a VendorError is thrown again.
  */
-async function classify(err: unknown, now: Date): Promise<'pause' | 'later' | 'other'> {
+export async function classify(err: unknown, now: Date): Promise<'pause' | 'later' | 'other'> {
   if (!(err instanceof VendorError)) throw err;
   if (err.kind === 'auth' || err.kind === 'out_of_credits') {
     if (!listenPaused(now)) {
@@ -294,7 +294,7 @@ interface PostRow {
 }
 
 /** Cuts to `max` characters, without a lone half of a surrogate pair at the end. */
-function cut(text: string, max: number): string {
+export function cut(text: string, max: number): string {
   const part = text.slice(0, max);
   return /[\uD800-\uDBFF]$/.test(part) ? part.slice(0, -1) : part;
 }
@@ -305,7 +305,7 @@ function toInt(n: number | null): number | null {
 }
 
 /** The number of records in a downloaded list: a bare array, or an object with the list in `data`. */
-function recordCount(raw: unknown): number {
+export function recordCount(raw: unknown): number {
   if (Array.isArray(raw)) return raw.length;
   const data = raw && typeof raw === 'object' ? (raw as { data?: unknown }).data : undefined;
   return Array.isArray(data) ? data.length : 0;
@@ -340,7 +340,7 @@ const UPSERT_POST = `INSERT INTO ai_listen_posts
     topic = COALESCE(ai_listen_posts.topic, EXCLUDED.topic)`;
 
 /** Locks the job row. Returns its refs and counts, or null when the ref is not `running` any more. */
-async function lockedState(
+export async function lockedState(
   client: PoolClient,
   job: ListenJobRow,
   ref: SnapshotRef,
@@ -356,10 +356,10 @@ async function lockedState(
   return { refs, counts: rows[0].counts ?? {} };
 }
 
-const withState = (refs: SnapshotRef[], ref: SnapshotRef, state: SnapshotRef['state']) =>
+export const withState = (refs: SnapshotRef[], ref: SnapshotRef, state: SnapshotRef['state']) =>
   refs.map((r) => (r.call === ref.call && r.snapshotId === ref.snapshotId ? { ...r, state } : r));
 
-async function markFailed(job: ListenJobRow, ref: SnapshotRef): Promise<void> {
+export async function markFailed(job: ListenJobRow, ref: SnapshotRef): Promise<void> {
   await inTransaction(async (client) => {
     const state = await lockedState(client, job, ref);
     if (!state) return;
