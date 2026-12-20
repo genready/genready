@@ -314,4 +314,34 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
     expect((await jobsOf(young.domainId))[0].status).toBe('waiting');
     expect((await jobsOf(doneOld.domainId))[0].status).toBe('done');
   });
+
+  it('expireJobs counts the estimate of each ref that still runs: Bright Data bills it', async () => {
+    const { expireJobs } = await import('../services/listen/jobs');
+    const site = await activeSite('expire-spend');
+    const refs = [
+      { call: 'reddit_posts_keyword', snapshotId: 'k-1', state: 'running' },
+      { call: 'reddit_posts_url', snapshotId: 'u-1', state: 'stored' },
+      { call: 'serp', snapshotId: null, state: 'stored', keyword: 'a b', urls: [] },
+      { call: 'x_posts_url', snapshotId: 'x-1', state: 'running' },
+    ];
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, snapshots, created_at)
+       VALUES ($1, $2, ARRAY['a b'], 'collecting', $3::jsonb, $4)`,
+      [site.domainId, week, JSON.stringify(refs), new Date(now.getTime() - 8 * 3_600_000)],
+    );
+    await expireJobs(now);
+    const { rows } = await t.pool.query(
+      `SELECT kind, credits::int AS n FROM ai_spend_daily WHERE day = $1 ORDER BY kind`,
+      [week],
+    );
+    // 10 topics x 9 Reddit posts, and 10 topics x 6 X posts.
+    expect(rows).toEqual([{ kind: 'listen', n: 150 }]);
+    // A second call finds nothing to expire and counts nothing more.
+    await expireJobs(now);
+    const again = await t.pool.query(
+      `SELECT SUM(credits)::int AS n FROM ai_spend_daily WHERE day = $1`,
+      [week],
+    );
+    expect(again.rows[0].n).toBe(150);
+  });
 });

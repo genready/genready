@@ -5,6 +5,17 @@
  */
 import { VendorError } from '../aiTracking/vendors/types';
 
+/** The end of the message of a 2xx answer that cannot be read. */
+const UNPARSEABLE = 'unparseable_response';
+
+/**
+ * True for the error of a 2xx answer whose body cannot be read. Bright Data bills such a call, so
+ * the caller counts an estimate in the ledger.
+ */
+export function isUnparseable(err: unknown): boolean {
+  return err instanceof VendorError && err.kind === 'other' && err.message.endsWith(UNPARSEABLE);
+}
+
 const DEFAULT_BASE_URL = 'https://api.brightdata.com';
 const REQUEST_TIMEOUT_MS = 30_000;
 /** A snapshot download and a sync scrape can be slow. */
@@ -141,8 +152,7 @@ export function createBrightData(
       throw new VendorError('unavailable', `brightdata ${call} not ready (202)`);
     }
     const json = readJson(raw.text);
-    if (json === undefined)
-      throw new VendorError('other', `brightdata ${call} unparseable_response`);
+    if (json === undefined) throw new VendorError('other', `brightdata ${call} ${UNPARSEABLE}`);
     return json;
   }
 

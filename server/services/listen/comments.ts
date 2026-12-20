@@ -14,13 +14,15 @@ import {
 import type { TrackingLlm } from '../aiTracking/llm';
 import { errorLabel } from '../aiTracking/queue';
 import { inTransaction } from '../aiTracking/transaction';
-import type { BrightData } from './brightdata';
+import { isUnparseable, type BrightData } from './brightdata';
 import { parseRedditComments } from './brightdataRecords';
+import { commentsInput, threadCommentEstimate, type ThreadStat } from './commentsInput';
 import { classify, cut, lockedState, markFailed, recordCount, withState } from './collect';
 import {
   MAX_JOBS_PER_TICK,
   claimJobs,
   finishJob,
+  refEstimate,
   releaseJob,
   type ListenJobRow,
   type SnapshotRef,
@@ -30,16 +32,9 @@ import { listenPaused } from './pause';
 import { selectForJob } from './select';
 import { canSpend, lockListenSpend, recordListenSpend } from './spend';
 
-/** AI cites old threads, so the comments request looks far back. */
-export const COMMENTS_DAYS_BACK = 3650;
-/**
- * The size limits of one comments input: comments per thread, and no replies of replies.
- * UNCONFIRMED: the field names and values wait for the live probe of Task 11. A wrong name is
- * ignored by Bright Data, so the spend check below is the guard that does not depend on them.
- */
-export const COMMENTS_INPUT_LIMITS = { comment_limit: 25, load_all_replies: false } as const;
-/** The estimate of the spend check, in records for each thread. */
-const COMMENT_RECORDS_PER_THREAD = 25;
+// The input and the estimate live in commentsInput.ts, which has no database, for the probe.
+export { COMMENTS_INPUT_LIMITS } from './commentsInput';
+
 /**
  * Jobs that one tick looks at. Most are not ready and cost nothing, so the number is larger than
  * MAX_JOBS_PER_TICK, and a job that waits for its posts cannot block a ready one behind it.
@@ -63,22 +58,33 @@ function redditThreadsOf(selection: Selection): string[] {
 
 // --- Comments ---------------------------------------------------------------
 
-/** True when the estimate of the comments of these threads fits under the monthly cap. */
-async function commentsFit(threads: number, now: Date): Promise<boolean> {
+/** True when the estimate fits under the monthly cap. The spend lock is taken first (R5). */
+async function commentsFit(records: number, now: Date): Promise<boolean> {
   return inTransaction(async (client) => {
     await lockListenSpend(client);
-    return canSpend(client, now, listenLimits(), {
-      records: Math.max(1, threads) * COMMENT_RECORDS_PER_THREAD,
-      serp: 0,
-    });
+    return canSpend(client, now, listenLimits(), { records: Math.max(1, records), serp: 0 });
   });
+}
+
+/** The stored comment count and date of each thread of the job. */
+async function threadStats(job: ListenJobRow, urls: string[]): Promise<Map<string, ThreadStat>> {
+  const { rows } = await pool.query<{
+    url: string;
+    comments: number | null;
+    posted_at: Date | null;
+  }>(
+    `SELECT url, comments, posted_at FROM ai_listen_posts
+      WHERE domain_id = $1 AND week_start = $2::date AND url = ANY($3::text[])`,
+    [job.domainId, job.weekStart, urls],
+  );
+  return new Map(rows.map((r) => [r.url, { comments: r.comments, postedAt: r.posted_at }]));
 }
 
 /** Stores a ref (and counts) of the comments step. */
 async function addCommentsRef(
   job: ListenJobRow,
   ref: SnapshotRef,
-  counts: Record<string, boolean> = {},
+  counts: Record<string, boolean | number> = {},
 ): Promise<void> {
   await pool.query(
     `UPDATE ai_listen_jobs SET snapshots = snapshots || $3::jsonb, counts = counts || $4::jsonb
@@ -88,39 +94,53 @@ async function addCommentsRef(
 }
 
 /**
- * Starts the one comments request of a job. The snapshot id is stored at once. Over the cap, no
+ * Starts the one comments request of a job. The snapshot id and the threads asked for are stored
+ * at once. A thread that is too large gets no request. Over the cap, or with no thread left, no
  * request starts: the ref is `failed`, so the job ends with its cards and without comments.
+ * Returns false when nothing changed (Bright Data is busy or Listen paused).
  */
 async function triggerComments(
   bd: BrightData,
   job: ListenJobRow,
   urls: string[],
   now: Date,
-): Promise<void> {
+): Promise<boolean> {
   const failed: SnapshotRef = { call: 'reddit_comments_url', snapshotId: null, state: 'failed' };
-  if (!(await commentsFit(urls.length, now))) {
+  const stats = await threadStats(job, urls);
+  const asked: string[] = [];
+  let estimate = 0;
+  for (const url of urls) {
+    const records = threadCommentEstimate(stats.get(url)?.comments ?? null);
+    if (records === null) continue;
+    asked.push(url);
+    estimate += records;
+  }
+  const tooLarge = urls.length - asked.length;
+  if (asked.length === 0) {
+    await addCommentsRef(job, failed, { commentsTooLarge: tooLarge });
+    return true;
+  }
+  if (!(await commentsFit(estimate, now))) {
     await addCommentsRef(job, failed, { commentsCapped: true });
-    return;
+    return true;
   }
   let ref: SnapshotRef;
   try {
-    const inputs = urls.map((url) => ({
-      url,
-      days_back: COMMENTS_DAYS_BACK,
-      ...COMMENTS_INPUT_LIMITS,
-    }));
+    const inputs = asked.map((url) => commentsInput(url, stats.get(url)?.postedAt ?? null, now));
     ref = {
       call: 'reddit_comments_url',
       snapshotId: await bd.trigger('reddit_comments_url', inputs),
       state: 'running',
+      urls: asked,
     };
   } catch (err) {
     const kind = await classify(err, now);
-    if (kind !== 'other') return;
+    if (kind !== 'other') return false;
     console.error(`[listen] reddit_comments_url trigger failed: ${errorLabel(err)}`);
     ref = failed;
   }
-  await addCommentsRef(job, ref);
+  await addCommentsRef(job, ref, tooLarge > 0 ? { commentsTooLarge: tooLarge } : {});
+  return true;
 }
 
 interface StoredComment {
@@ -184,51 +204,55 @@ async function storeComments(
   });
 }
 
-/** Reads the running comments snapshot of a job once. The ref stays `running` when Bright Data is busy. */
+/**
+ * Reads the running comments snapshot of a job once. The ref stays `running` when Bright Data is
+ * busy. Returns false when nothing changed. The comments are stored for the threads asked for.
+ */
 async function pollComments(
   bd: BrightData,
   job: ListenJobRow,
   ref: SnapshotRef,
   threads: string[],
   now: Date,
-): Promise<void> {
-  if (ref.state !== 'running' || !ref.snapshotId) return;
+): Promise<boolean> {
+  if (ref.state !== 'running' || !ref.snapshotId) return false;
   try {
     const status = await bd.progress(ref.snapshotId);
-    if (status === 'running') return;
+    if (status === 'running') return false;
     if (status === 'failed') {
       await markFailed(job, ref);
-      return;
+      return true;
     }
     const raw = await bd.download(ref.snapshotId);
-    await storeComments(job, ref, raw, threads, now);
+    await storeComments(job, ref, raw, ref.urls ?? threads, now);
+    return true;
   } catch (err) {
     const kind = await classify(err, now);
-    if (kind !== 'other') return;
+    if (kind !== 'other') return false;
     console.error(`[listen] reddit_comments_url snapshot failed: ${errorLabel(err)}`);
-    await markFailed(job, ref);
+    // An answer that cannot be read is billed: count the estimate of the ref.
+    await markFailed(job, ref, isUnparseable(err) ? { now, counts: refEstimate(ref.call) } : null);
+    return true;
   }
 }
 
 /**
  * One step of the comments of a job: trigger the request when there is none, or read the running
  * snapshot. A busy vendor leaves the ref `running` for the next tick. The top comments of each
- * Reddit thread of the selection go into `ai_listen_posts.top_comments`.
+ * Reddit thread that was asked for go into `ai_listen_posts.top_comments`. Returns false when
+ * nothing changed.
  */
 export async function readComments(
   bd: BrightData,
   job: ListenJobRow,
   selection: Selection,
   now: Date = new Date(),
-): Promise<void> {
+): Promise<boolean> {
   const threads = redditThreadsOf(selection);
-  if (threads.length === 0) return;
+  if (threads.length === 0) return false;
   const ref = commentsRef(job.snapshots);
-  if (!ref) {
-    await triggerComments(bd, job, threads, now);
-    return;
-  }
-  await pollComments(bd, job, ref, threads, now);
+  if (!ref) return triggerComments(bd, job, threads, now);
+  return pollComments(bd, job, ref, threads, now);
 }
 
 // --- Finish -----------------------------------------------------------------

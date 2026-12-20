@@ -20,7 +20,7 @@ import { errorLabel, hasTracking } from '../aiTracking/queue';
 import { inTransaction } from '../aiTracking/transaction';
 import { VendorError } from '../aiTracking/vendors/types';
 import { sendOpsAlert } from '../opsAlert';
-import type { BrightData, DatasetCall } from './brightdata';
+import { isUnparseable, type BrightData, type DatasetCall } from './brightdata';
 import {
   parseRedditPosts,
   parseSerpLinks,
@@ -28,17 +28,24 @@ import {
   type ListenPost,
 } from './brightdataRecords';
 import { citedRedditThreads } from './citedThreads';
-import { xEnabled } from './config';
+import { listenLimits, xEnabled } from './config';
 import {
   MAX_JOBS_PER_TICK,
   claimJobs,
   finishJob,
+  refEstimate,
   releaseJob,
   type ListenJobRow,
   type SnapshotRef,
 } from './jobs';
 import { listenPaused, pauseListen } from './pause';
-import { recordListenSpend } from './spend';
+import {
+  listenLevel,
+  listenUsedUsd,
+  lockListenSpend,
+  recordListenSpend,
+  type ListenCounts,
+} from './spend';
 
 const DAY_MS = 86_400_000;
 /** A SERP call that keeps failing is given up this long after the job was made. */
@@ -121,6 +128,15 @@ async function siteIsActive(domainId: string): Promise<boolean> {
   return rows.length > 0 && hasTracking(rows[0]);
 }
 
+/** True when the month spend is at the cap. The spend lock is taken first (R5). */
+async function monthCapped(now: Date): Promise<boolean> {
+  const limits = listenLimits();
+  return inTransaction(async (client) => {
+    await lockListenSpend(client);
+    return listenLevel(await listenUsedUsd(client, now, limits), limits) === 'capped';
+  });
+}
+
 const SAVE_REFS = `UPDATE ai_listen_jobs SET snapshots = $3::jsonb
    WHERE domain_id = $1 AND week_start = $2::date`;
 
@@ -140,8 +156,19 @@ async function triggerOne(
     await finishJob(job.domainId, job.weekStart, 'failed', { error: 'no_topics' });
     return 'ended';
   }
+  // A job that has not started yet waits for no money: at the cap it is skipped. A job that has
+  // started goes on, because its estimate was counted when it was made.
+  if (job.snapshots.length === 0 && (await monthCapped(now))) {
+    await finishJob(job.domainId, job.weekStart, 'skipped', { error: 'capped' });
+    return 'ended';
+  }
   let refs: SnapshotRef[] = [...job.snapshots];
   const save = () => pool.query(SAVE_REFS, [job.domainId, job.weekStart, JSON.stringify(refs)]);
+  const saveAndCount = (counts: ListenCounts) =>
+    inTransaction(async (client) => {
+      await client.query(SAVE_REFS, [job.domainId, job.weekStart, JSON.stringify(refs)]);
+      await recordListenSpend(client, now, counts);
+    });
 
   /** One dataset request. The snapshot id is stored before anything else happens. */
   async function trigger(
@@ -238,15 +265,14 @@ async function triggerOne(
         console.error(`[listen] serp failed: ${errorLabel(err)}`);
         ref = { call: 'serp', snapshotId: null, state: 'failed', keyword };
         refs = [...refs, ref];
-        await save();
+        // An answer that cannot be read is billed: the ref and the count go in together.
+        if (isUnparseable(err)) await saveAndCount(refEstimate('serp'));
+        else await save();
         continue;
       }
       refs = [...refs, ref];
       // The call is paid for, so the ref and the count go in together.
-      await inTransaction(async (client) => {
-        await client.query(SAVE_REFS, [job.domainId, job.weekStart, JSON.stringify(refs)]);
-        await recordListenSpend(client, now, { records: 0, serp: 1 });
-      });
+      await saveAndCount({ records: 0, serp: 1 });
     }
     // A keyword that is down for an hour is given up, so Reddit is not held back by X.
     const giveUp = now.getTime() - job.createdAt.getTime() > SERP_GIVE_UP_MS;
@@ -359,10 +385,19 @@ export async function lockedState(
 export const withState = (refs: SnapshotRef[], ref: SnapshotRef, state: SnapshotRef['state']) =>
   refs.map((r) => (r.call === ref.call && r.snapshotId === ref.snapshotId ? { ...r, state } : r));
 
-export async function markFailed(job: ListenJobRow, ref: SnapshotRef): Promise<void> {
+/**
+ * Marks a running ref `failed`. `spend`: a billed call whose records were not read. Its estimate
+ * goes in the ledger in the same transaction, once (only while the ref is still running).
+ */
+export async function markFailed(
+  job: ListenJobRow,
+  ref: SnapshotRef,
+  spend: { now: Date; counts: ListenCounts } | null = null,
+): Promise<void> {
   await inTransaction(async (client) => {
     const state = await lockedState(client, job, ref);
     if (!state) return;
+    if (spend) await recordListenSpend(client, spend.now, spend.counts);
     const refs = withState(state.refs, ref, 'failed');
     const counts = { ...state.counts, failedSnapshots: failedSnapshotCount(refs) };
     await client.query(
@@ -471,7 +506,9 @@ async function pollOne(
       if (kind === 'pause') return { stored, pause: true };
       if (kind === 'other') {
         console.error(`[listen] ${ref.call} snapshot failed: ${errorLabel(err)}`);
-        await markFailed(job, ref);
+        // An answer that cannot be read is billed: count the estimate of the ref.
+        const spend = isUnparseable(err) ? { now, counts: refEstimate(ref.call) } : null;
+        await markFailed(job, ref, spend);
       }
     }
   }

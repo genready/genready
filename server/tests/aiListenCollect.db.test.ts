@@ -287,6 +287,48 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
     expect(bd.triggers).toHaveLength(1);
   });
 
+  it('ends a job skipped with error capped before its first trigger when the month is at the cap', async () => {
+    const { triggerJobs } = await modules();
+    const site = await activeSite('capfirst');
+    await addJob(site.domainId);
+    await t.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
+      [week, 100_000_000],
+    );
+    const bd = new FakeBd();
+    expect(await triggerJobs(bd, now)).toBe(0);
+    expect(bd.triggers).toEqual([]);
+    expect(await jobOf(site.domainId)).toMatchObject({
+      status: 'skipped',
+      error: 'capped',
+      lease_until: null,
+    });
+  });
+
+  it('a job that has started is not stopped by the cap: its spend was counted when it was made', async () => {
+    const { triggerJobs } = await modules();
+    const site = await activeSite('capstarted');
+    await citedThread(site.domainId, 'aaa111');
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, snapshots, created_at)
+       VALUES ($1, $2, '{crm tools}', 'waiting', $3::jsonb, $4)`,
+      [
+        site.domainId,
+        week,
+        JSON.stringify([{ call: 'reddit_posts_keyword', snapshotId: 'k-1', state: 'running' }]),
+        now,
+      ],
+    );
+    await t.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
+      [week, 100_000_000],
+    );
+    const bd = new FakeBd();
+    await triggerJobs(bd, now);
+    expect(bd.count('reddit_posts_url')).toBe(1);
+    expect((await jobOf(site.domainId)).status).toBe('collecting');
+  });
+
   // --- poll ------------------------------------------------------------------
 
   it('polls a newer job with a running snapshot when older collecting jobs have none', async () => {
@@ -435,6 +477,34 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
     expect(await postsOf(site.domainId)).toHaveLength(1);
   });
 
+  it('counts the estimate of a download whose 2xx answer cannot be read, once', async () => {
+    const { triggerJobs, pollJobs } = await modules();
+    const site = await activeSite('unparse');
+    await addJob(site.domainId);
+    const bd = new FakeBd();
+    await triggerJobs(bd, now);
+    bd.failDownload = new VendorError('other', 'brightdata download unparseable_response');
+    await pollJobs(bd, now);
+    const job = await jobOf(site.domainId);
+    expect(job.snapshots[0].state).toBe('failed');
+    // 10 topics x 9 posts: the estimate of the keyword request.
+    expect(await credits('listen')).toBe(90);
+    await pollJobs(bd, new Date(now.getTime() + 10 * 60_000));
+    expect(await credits('listen')).toBe(90);
+  });
+
+  it('counts nothing for a download that fails with another error', async () => {
+    const { triggerJobs, pollJobs } = await modules();
+    const site = await activeSite('badreq');
+    await addJob(site.domainId);
+    const bd = new FakeBd();
+    await triggerJobs(bd, now);
+    bd.failDownload = new VendorError('other', 'brightdata download returned HTTP 400');
+    await pollJobs(bd, now);
+    expect((await jobOf(site.domainId)).snapshots[0].state).toBe('failed');
+    expect(await credits('listen')).toBe(0);
+  });
+
   it('does not touch the comments ref', async () => {
     const { pollJobs } = await modules();
     const site = await activeSite('comments');
@@ -579,6 +649,26 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
     expect(job.status).toBe('collecting');
     expect(job.counts.serpLinks).toBe(1);
     expect(await credits('listen_serp')).toBe(1);
+  });
+
+  it('counts 1 SERP call for a SERP answer that cannot be read', async () => {
+    vi.stubEnv('LISTEN_X_ENABLED', '1');
+    vi.stubEnv('BRIGHTDATA_SERP_ZONE', 'zone1');
+    const { triggerJobs } = await modules();
+    const site = await activeSite('serpparse');
+    await addJob(site.domainId, ['crm tools', 'invoice software']);
+    const bd = new FakeBd();
+    bd.failSerp.set('crm tools', new VendorError('other', 'brightdata serp unparseable_response'));
+    await triggerJobs(bd, now);
+    const job = await jobOf(site.domainId);
+    expect(job.snapshots).toContainEqual({
+      call: 'serp',
+      snapshotId: null,
+      state: 'failed',
+      keyword: 'crm tools',
+    });
+    // The failed keyword and the good one, which found nothing.
+    expect(await credits('listen_serp')).toBe(2);
   });
 
   // --- pause -----------------------------------------------------------------

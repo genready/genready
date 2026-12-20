@@ -1,20 +1,22 @@
 /**
  * Prove for a reply (phase 3d): is the reply still live? One Bright Data scrape for each check.
  * It never throws: a check that cannot run gives `live: null`, which is "unreadable" in the view.
- * It never starts a call when Listen is paused or the monthly cap is reached.
+ * It never starts a call when Listen is paused or the estimate of the call does not fit the cap.
  */
 import { pool } from '../../db';
 import { redditCommentId, xStatusKey, redditThreadKey } from '../../../shared/listen';
 import { errorLabel } from '../aiTracking/queue';
+import { VendorError } from '../aiTracking/vendors/types';
 import { inTransaction } from '../aiTracking/transaction';
-import type { BrightData, DatasetCall } from './brightdata';
+import type { BrightData } from './brightdata';
+import { isUnparseable } from './brightdata';
 import { parseRedditComments, parseXPosts } from './brightdataRecords';
 import { classify, recordCount } from './collect';
-import { COMMENTS_DAYS_BACK, COMMENTS_INPUT_LIMITS } from './comments';
+import { replyCheckCall, type ThreadStat } from './commentsInput';
 import { createBrightData } from './brightdata';
 import { listenLimits, listenState } from './config';
 import { listenPaused } from './pause';
-import { listenLevel, listenUsedUsd, recordListenSpend } from './spend';
+import { canSpend, lockListenSpend, recordListenSpend } from './spend';
 
 export interface ReplyCheck {
   live: boolean | null;
@@ -23,45 +25,36 @@ export interface ReplyCheck {
 
 const UNKNOWN: ReplyCheck = { live: null, score: null };
 
+/** The stored post of the thread of a Reddit reply, the newest week first. Null when none is stored. */
+async function threadStatOf(resultUrl: string): Promise<ThreadStat | null> {
+  const key = redditThreadKey(resultUrl);
+  if (!key) return null;
+  const { rows } = await pool.query<{ comments: number | null; posted_at: Date | null }>(
+    `SELECT comments, posted_at FROM ai_listen_posts WHERE url = $1
+      ORDER BY week_start DESC LIMIT 1`,
+    [key],
+  );
+  return rows[0] ? { comments: rows[0].comments, postedAt: rows[0].posted_at } : null;
+}
+
 /**
- * The one place that shapes the input of a reply check. UNCONFIRMED until the live probe of Task
- * 11: the comments dataset takes the URL of the reply comment itself, with the size limits of
- * comments.ts. A wrong field name is ignored by Bright Data, and the result is then read as
- * "unreadable" or "gone" by the id of the comment, so the check never invents a live reply.
+ * True when the estimate fits under the monthly cap. The spend lock is taken first (R5). A spend
+ * that cannot be read does not fit: the guard never fails open.
  */
-function replyCheckCall(resultUrl: string): {
-  dataset: DatasetCall;
-  inputs: Record<string, unknown>[];
-} | null {
-  if (redditThreadKey(resultUrl) && redditCommentId(resultUrl)) {
-    return {
-      dataset: 'reddit_comments_url',
-      inputs: [{ url: resultUrl, days_back: COMMENTS_DAYS_BACK, ...COMMENTS_INPUT_LIMITS }],
-    };
-  }
-  if (xStatusKey(resultUrl)) return { dataset: 'x_posts_url', inputs: [{ url: resultUrl }] };
-  return null;
-}
-
-/** True when the cap is reached. A spend that cannot be read counts as reached: the guard never fails open. */
-async function capReached(now: Date): Promise<boolean> {
+async function estimateFits(records: number, now: Date): Promise<boolean> {
   try {
-    const limits = listenLimits();
-    const client = await pool.connect();
-    try {
-      return listenLevel(await listenUsedUsd(client, now, limits), limits) === 'capped';
-    } finally {
-      client.release();
-    }
+    return await inTransaction(async (client) => {
+      await lockListenSpend(client);
+      return canSpend(client, now, listenLimits(), { records, serp: 0 });
+    });
   } catch {
-    return true;
+    return false;
   }
 }
 
-/** Counts the records that the call returned, and at least 1: a call that succeeded was not free. */
-async function countSpend(raw: unknown, now: Date): Promise<void> {
+/** Adds records to the ledger. A ledger error is logged: the check result still counts. */
+async function countRecords(records: number, now: Date): Promise<void> {
   try {
-    const records = Math.max(1, recordCount(raw));
     await inTransaction((client) => recordListenSpend(client, now, { records, serp: 0 }));
   } catch (err) {
     console.error(`[listen] the spend of a reply check was not recorded: ${errorLabel(err)}`);
@@ -117,19 +110,31 @@ const scoreOf = (score: number | null): number | null =>
  * Is the reply at `resultUrl` live? One `scrape` call: `reddit_comments_url` for a Reddit reply
  * (find its comment id in the records), `x_posts_url` for a post on X. Reddit: gone only when the
  * id returns as removed or deleted, else unknown. X: records without the post mean gone. No
- * records, an error, a pause or the cap: unknown.
+ * records, an error, a pause, a thread over the ceiling or an estimate over the cap: unknown.
+ * The spend check takes the lock and the estimate of the call (R5). A billed failure counts the
+ * estimate in the ledger.
  */
 export async function checkReply(
   bd: BrightData,
   resultUrl: string,
   now: Date = new Date(),
 ): Promise<ReplyCheck> {
-  const call = replyCheckCall(resultUrl);
-  if (!call || listenPaused(now) || (await capReached(now))) return UNKNOWN;
+  if (listenPaused(now)) return UNKNOWN;
+  let call: ReturnType<typeof replyCheckCall>;
+  try {
+    call = replyCheckCall(resultUrl, await threadStatOf(resultUrl), now);
+  } catch (err) {
+    console.error(`[listen] a reply check failed: ${errorLabel(err)}`);
+    return UNKNOWN;
+  }
+  if (!call || !(await estimateFits(call.estimate, now))) return UNKNOWN;
   let raw: unknown;
   try {
     raw = await bd.scrape(call.dataset, call.inputs);
   } catch (err) {
+    // A 202, a timeout or an answer that cannot be read is billed: count the estimate.
+    const billed = (err instanceof VendorError && err.kind === 'unavailable') || isUnparseable(err);
+    if (billed) await countRecords(call.estimate, now);
     try {
       // A bad key or no credits pauses Listen, as in every other step.
       if ((await classify(err, now)) === 'other') {
@@ -140,7 +145,8 @@ export async function checkReply(
     }
     return UNKNOWN;
   }
-  await countSpend(raw, now);
+  // A call that succeeded was not free: at least 1 record.
+  await countRecords(Math.max(1, recordCount(raw)), now);
   return call.dataset === 'x_posts_url' ? readX(raw, resultUrl) : readReddit(raw, resultUrl);
 }
 

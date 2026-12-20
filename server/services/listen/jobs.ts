@@ -7,14 +7,21 @@
  */
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
-import { JOB_MAX_HOURS, type Selection } from '../../../shared/listen';
+import {
+  CITED_THREADS_MAX,
+  JOB_MAX_HOURS,
+  LISTEN_TOPICS,
+  REDDIT_POSTS_PER_TOPIC,
+  X_POSTS_PER_TOPIC,
+  type Selection,
+} from '../../../shared/listen';
 import type { TrackingLlm } from '../aiTracking/llm';
 import { hasTracking, errorLabel } from '../aiTracking/queue';
 import { weekStartOf } from '../aiTracking/analysis';
 import { inTransaction } from '../aiTracking/transaction';
 import type { DatasetCall } from './brightdata';
 import { listenLimits, xEnabled } from './config';
-import { canSpend, lockListenSpend, type ListenCounts } from './spend';
+import { canSpend, lockListenSpend, recordListenSpend, type ListenCounts } from './spend';
 import { makeTopics } from './topics';
 
 /** Jobs that one call of createDueJobs makes. */
@@ -29,9 +36,39 @@ export function resetListenJobState(): void {
   failedUntil.clear();
 }
 
+/** The estimate of each request of a job, in records (SERP: calls). */
+const REDDIT_KEYWORD_RECORDS = LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC;
+const REDDIT_CITED_RECORDS = CITED_THREADS_MAX;
+const COMMENT_RECORDS = 25;
+const X_RECORDS = LISTEN_TOPICS * X_POSTS_PER_TOPIC;
+const SERP_CALLS = LISTEN_TOPICS;
+
 /** The estimate of one job: Reddit posts and comments, and the X posts. Never zero. */
 function jobEstimate(withX: boolean): ListenCounts {
-  return { records: 95 + 25 + (withX ? 60 : 0), serp: withX ? 10 : 0 };
+  return {
+    records:
+      REDDIT_KEYWORD_RECORDS + REDDIT_CITED_RECORDS + COMMENT_RECORDS + (withX ? X_RECORDS : 0),
+    serp: withX ? SERP_CALLS : 0,
+  };
+}
+
+/**
+ * The estimate of one request of a job, from the same numbers as jobEstimate. Counted for a call
+ * that Bright Data bills but whose records were never read. A SERP ref is 1 call.
+ */
+export function refEstimate(call: SnapshotRef['call']): ListenCounts {
+  switch (call) {
+    case 'reddit_posts_keyword':
+      return { records: REDDIT_KEYWORD_RECORDS, serp: 0 };
+    case 'reddit_posts_url':
+      return { records: REDDIT_CITED_RECORDS, serp: 0 };
+    case 'reddit_comments_url':
+      return { records: COMMENT_RECORDS, serp: 0 };
+    case 'x_posts_url':
+      return { records: X_RECORDS, serp: 0 };
+    case 'serp':
+      return { records: 0, serp: 1 };
+  }
 }
 
 export interface SnapshotRef {
@@ -261,7 +298,7 @@ export async function releaseJob(domainId: string, weekStart: string): Promise<v
 export async function finishJob(
   domainId: string,
   weekStart: string,
-  status: 'done' | 'failed',
+  status: 'done' | 'failed' | 'skipped',
   patch: { error?: string; counts?: object; selection?: object },
 ): Promise<void> {
   await pool.query(
@@ -280,13 +317,28 @@ export async function finishJob(
   );
 }
 
-/** Fails the waiting and collecting jobs that are older than JOB_MAX_HOURS. Returns how many. */
+/**
+ * Fails the waiting and collecting jobs that are older than JOB_MAX_HOURS. Returns how many.
+ * Bright Data bills a request that still runs, so the estimate of each running ref goes in the
+ * ledger, in the same transaction.
+ */
 export async function expireJobs(now: Date): Promise<number> {
-  const { rowCount } = await pool.query(
-    `UPDATE ai_listen_jobs
-        SET status = 'failed', error = 'timeout', lease_until = NULL, done_at = $1
-      WHERE status IN ('waiting', 'collecting') AND created_at < $2`,
-    [now, new Date(now.getTime() - JOB_MAX_HOURS * 3_600_000)],
-  );
-  return rowCount ?? 0;
+  return inTransaction(async (client) => {
+    const { rows } = await client.query<{ snapshots: SnapshotRef[] | null }>(
+      `UPDATE ai_listen_jobs
+          SET status = 'failed', error = 'timeout', lease_until = NULL, done_at = $1
+        WHERE status IN ('waiting', 'collecting') AND created_at < $2
+        RETURNING snapshots`,
+      [now, new Date(now.getTime() - JOB_MAX_HOURS * 3_600_000)],
+    );
+    const spend: ListenCounts = { records: 0, serp: 0 };
+    for (const ref of rows.flatMap((r) => r.snapshots ?? [])) {
+      if (ref.state !== 'running' || !ref.snapshotId) continue;
+      const one = refEstimate(ref.call);
+      spend.records += one.records;
+      spend.serp += one.serp;
+    }
+    if (spend.records > 0 || spend.serp > 0) await recordListenSpend(client, now, spend);
+    return rows.length;
+  });
 }

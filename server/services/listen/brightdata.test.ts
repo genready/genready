@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { VendorError } from '../aiTracking/vendors/types';
-import { createBrightData, type BrightData } from './brightdata';
+import { createBrightData, isUnparseable, type BrightData } from './brightdata';
 
 const KEY = 'bd-test-key-9876';
 
@@ -191,6 +191,17 @@ describe('download', () => {
   it('fails with kind other for a body that is not JSON', async () => {
     const { bd } = setup(() => reply(200, '<html>oops</html>'));
     await expect(bd.download('s_1')).rejects.toMatchObject({ kind: 'other' });
+  });
+});
+
+describe('isUnparseable', () => {
+  it('is true for a 2xx answer that cannot be read, and false for any other error', async () => {
+    const { bd } = setup(() => reply(200, '<html>oops</html>'));
+    const err = await bd.download('s_1').catch((e: unknown) => e);
+    expect(isUnparseable(err)).toBe(true);
+    expect(isUnparseable(await failure((b) => b.download('s_1'), 400))).toBe(false);
+    expect(isUnparseable(await failure((b) => b.download('s_1'), 503))).toBe(false);
+    expect(isUnparseable(new Error('unparseable_response'))).toBe(false);
   });
 });
 
