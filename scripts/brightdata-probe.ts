@@ -1,14 +1,24 @@
 /**
- * One-off probe: record the real shapes of Bright Data answers, to build the fixtures of Listen.
+ * One-off probe: record the real shapes of Bright Data answers, to build the fixtures of Listen,
+ * and check the inputs that production sends but that are not confirmed.
  *
  * Usage:
- *   BRIGHTDATA_API_KEY=... BRIGHTDATA_SERP_ZONE=... npx tsx scripts/brightdata-probe.ts <output-dir> [keyword]
+ *   BRIGHTDATA_API_KEY=... BRIGHTDATA_SERP_ZONE=... npx tsx scripts/brightdata-probe.ts <output-dir> [keyword] [thread-url]
  *
- * It sends 1 keyword trigger (2 posts), 1 comments trigger for the first post, 1 SERP query and
- * 1 X collect for the first X link of the SERP result. It polls each snapshot and writes the raw
- * downloads to <output-dir>. Use a folder outside the repo: the raw files hold author names.
- * Strip the author fields before a file becomes a fixture.
- * It prints counts and field names only. It never prints a record value, the key or the zone.
+ * It sends:
+ * 1. 1 keyword trigger (2 posts): is num_of_posts kept? Which removed, locked, archived and NSFW
+ *    flag fields does a post have?
+ * 2. 1 comments trigger with the exact production input (commentsInput: days_back and
+ *    COMMENTS_INPUT_LIMITS) for the thread-url, or for the post with the most comments. Give a
+ *    thread with many comments: then the count shows if comment_limit is kept.
+ * 3. 1 sync scrape with the exact input of a reply check (replyCheckCall) for one comment of that
+ *    thread: is the comment in the answer, and how many records does it cost?
+ * 4. 1 SERP query and 1 X collect for the first X link of the SERP result: the X fields, and any
+ *    error code (is there a signal for a deleted post?).
+ * It polls each snapshot and writes the raw downloads to <output-dir>. Use a folder outside the
+ * repo: the raw files hold author names. Strip the author fields before a file becomes a fixture.
+ * It prints counts, field names and error codes only. It never prints a record value, the key or
+ * the zone. It imports no module that opens the database.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,13 +27,34 @@ import {
   type BrightData,
   type DatasetCall,
 } from '../server/services/listen/brightdata';
-import { xStatusKey } from '../shared/listen';
+import {
+  COMMENTS_INPUT_LIMITS,
+  COMMENTS_LIMIT_CONFIRMED,
+  commentsInput,
+  replyCheckCall,
+} from '../server/services/listen/commentsInput';
+import { redditCommentId, redditThreadKey, xStatusKey } from '../shared/listen';
 
 const POLL_MS = 10_000;
 const MAX_POLLS = 90;
+const POSTS_ASKED = 2;
+/** The flag fields that the post parser reads (brightdataRecords.ts). */
+const POST_FLAG_FIELDS = [
+  'is_removed',
+  'removed',
+  'is_deleted',
+  'is_locked',
+  'locked',
+  'is_archived',
+  'archived',
+  'is_nsfw',
+  'nsfw',
+  'over_18',
+];
 
 const outDir = process.argv[2];
 const keyword = process.argv[3] ?? 'llms.txt';
+const threadArg = process.argv[4];
 const bd = createBrightData(process.env);
 
 if (!bd || !outDir) {
@@ -32,19 +63,33 @@ if (!bd || !outDir) {
 }
 mkdirSync(outDir, { recursive: true });
 
+type Rec = Record<string, unknown>;
+
+function recordsOf(raw: unknown): Rec[] {
+  const list = Array.isArray(raw) ? raw : (raw as { data?: unknown } | null)?.data;
+  return Array.isArray(list) ? list.filter((r): r is Rec => !!r && typeof r === 'object') : [];
+}
+
 function fieldNames(records: unknown): string[] {
   const names = new Set<string>();
-  if (Array.isArray(records)) {
-    for (const r of records) {
-      if (r && typeof r === 'object') for (const k of Object.keys(r)) names.add(k);
-    }
-  }
+  for (const r of recordsOf(records)) for (const k of Object.keys(r)) names.add(k);
   return [...names].sort();
 }
 
+/** The error codes of the records (labels of Bright Data, never a value of a post). */
+function errorCodes(records: unknown): string[] {
+  const codes = new Set<string>();
+  for (const r of recordsOf(records)) {
+    if (typeof r.error_code === 'string') codes.add(r.error_code);
+  }
+  return [...codes].sort();
+}
+
 function report(label: string, records: unknown): void {
-  const count = Array.isArray(records) ? records.length : 0;
+  const count = recordsOf(records).length;
   console.log(`${label}: ${count} records; fields: ${fieldNames(records).join(', ') || '(none)'}`);
+  const codes = errorCodes(records);
+  if (codes.length > 0) console.log(`${label}: error codes: ${codes.join(', ')}`);
 }
 
 async function collect(
@@ -69,21 +114,110 @@ async function collect(
   throw new Error(`${label}: not ready after ${(MAX_POLLS * POLL_MS) / 60_000} minutes`);
 }
 
-async function main(client: BrightData): Promise<void> {
-  const posts = await collect(client, 'reddit-posts', 'reddit_posts_keyword', [
-    { keyword, date: 'Past week', num_of_posts: 2 },
-  ]);
-  const firstUrl = Array.isArray(posts)
-    ? (posts.find((p) => typeof p?.url === 'string') as { url: string } | undefined)?.url
-    : undefined;
-  if (firstUrl) {
-    await collect(client, 'reddit-comments', 'reddit_comments_url', [
-      { url: firstUrl, days_back: 7 },
-    ]);
-  } else {
-    console.log('reddit-comments: skipped, no post url');
-  }
+const numberOf = (v: unknown): number | null => {
+  const n = typeof v === 'string' ? Number(v.replace(/,/g, '')) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+};
 
+function dateOf(r: Rec | undefined): Date | null {
+  const v = r?.date_posted ?? r?.created_at ?? r?.posted_at;
+  if (typeof v !== 'string') return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** The comment count of a post record, by the field names that the parser reads. */
+function commentCountOf(r: Rec | undefined): number | null {
+  return (
+    numberOf(r?.num_comments) ?? numberOf(r?.number_of_comments) ?? numberOf(r?.comments_count)
+  );
+}
+
+async function probePosts(client: BrightData): Promise<Rec[]> {
+  const posts = recordsOf(
+    await collect(client, 'reddit-posts', 'reddit_posts_keyword', [
+      { keyword, date: 'Past week', num_of_posts: POSTS_ASKED },
+    ]),
+  );
+  const kept = posts.length <= POSTS_ASKED ? 'yes' : 'NO';
+  console.log(
+    `reddit-posts: num_of_posts kept: ${kept} (asked ${POSTS_ASKED}, got ${posts.length})`,
+  );
+  const fields = new Set(fieldNames(posts));
+  const present = POST_FLAG_FIELDS.filter((f) => fields.has(f));
+  const missing = POST_FLAG_FIELDS.filter((f) => !fields.has(f));
+  console.log(`reddit-posts: flag fields present: ${present.join(', ') || '(none)'}`);
+  console.log(`reddit-posts: flag fields missing: ${missing.join(', ') || '(none)'}`);
+  return posts;
+}
+
+/** The comments request of production for one thread. Returns the records. */
+async function probeComments(
+  client: BrightData,
+  posts: Rec[],
+): Promise<{
+  records: Rec[];
+  thread: string;
+  stat: { comments: number | null; postedAt: Date | null };
+} | null> {
+  const byComments = [...posts].sort(
+    (a, b) => (commentCountOf(b) ?? -1) - (commentCountOf(a) ?? -1),
+  );
+  const source = threadArg ?? (typeof byComments[0]?.url === 'string' ? byComments[0].url : null);
+  const thread = source ? redditThreadKey(source) : null;
+  if (!thread) {
+    console.log('reddit-comments: skipped, no thread url');
+    return null;
+  }
+  const post = posts.find((p) => typeof p.url === 'string' && redditThreadKey(p.url) === thread);
+  const stat = { comments: commentCountOf(post), postedAt: dateOf(post) };
+  const now = new Date();
+  const input = commentsInput(thread, stat.postedAt, now);
+  console.log(
+    `reddit-comments: input fields: ${Object.keys(input).join(', ')}; days_back ${String(input.days_back)}; thread comments (post record) ${stat.comments ?? 'unknown'}`,
+  );
+  const records = recordsOf(
+    await collect(client, 'reddit-comments', 'reddit_comments_url', [input]),
+  );
+  const limit = COMMENTS_INPUT_LIMITS.comment_limit;
+  const kept = records.length <= limit ? 'yes (or the thread is small)' : 'NO';
+  console.log(
+    `reddit-comments: comment_limit kept: ${kept} (asked ${limit}, got ${records.length}); COMMENTS_LIMIT_CONFIRMED is ${String(COMMENTS_LIMIT_CONFIRMED)}`,
+  );
+  return { records, thread, stat };
+}
+
+/** One sync scrape with the input of a reply check, for one comment of the thread. */
+async function probeReplyCheck(
+  client: BrightData,
+  comments: Rec[],
+  stat: { comments: number | null; postedAt: Date | null },
+): Promise<void> {
+  const commentUrl = comments
+    .map((c) => c.url)
+    .find((u): u is string => typeof u === 'string' && redditCommentId(u) !== null);
+  if (!commentUrl) {
+    console.log('reply-check: skipped, no comment url with a comment id');
+    return;
+  }
+  const call = replyCheckCall(commentUrl, stat, new Date());
+  if (!call) {
+    console.log('reply-check: skipped, the thread is over the ceiling (no call in production)');
+    return;
+  }
+  const raw = await client.scrape(call.dataset, call.inputs);
+  writeFileSync(join(outDir, 'reply-check.json'), JSON.stringify(raw, null, 2));
+  report('reply-check', raw);
+  const id = redditCommentId(commentUrl);
+  const found = recordsOf(raw).some(
+    (r) => typeof r.url === 'string' && redditCommentId(r.url) === id,
+  );
+  console.log(
+    `reply-check: the comment is in the answer: ${found ? 'yes' : 'NO'}; records ${recordsOf(raw).length}, estimate ${call.estimate}`,
+  );
+}
+
+async function probeX(client: BrightData): Promise<void> {
   const serp = await client.serp(`site:x.com ${keyword}`);
   writeFileSync(join(outDir, 'serp.json'), JSON.stringify(serp, null, 2));
   const organic = (serp as { organic?: unknown } | null)?.organic;
@@ -92,7 +226,6 @@ async function main(client: BrightData): Promise<void> {
       Array.isArray(organic) ? organic.length : 0
     }; organic fields: ${fieldNames(organic).join(', ') || '(none)'}`,
   );
-
   const xUrl = (Array.isArray(organic) ? organic : [])
     .map((o) => (o as { link?: unknown })?.link)
     .find((l): l is string => typeof l === 'string' && xStatusKey(l) !== null);
@@ -101,6 +234,13 @@ async function main(client: BrightData): Promise<void> {
   } else {
     console.log('x-posts: skipped, the SERP result has no X post link');
   }
+}
+
+async function main(client: BrightData): Promise<void> {
+  const posts = await probePosts(client);
+  const comments = await probeComments(client, posts);
+  if (comments) await probeReplyCheck(client, comments.records, comments.stat);
+  await probeX(client);
 }
 
 main(bd).catch((err: unknown) => {
