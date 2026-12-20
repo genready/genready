@@ -68,12 +68,38 @@ async function countSpend(raw: unknown, now: Date): Promise<void> {
   }
 }
 
+const REMOVED_TEXT = new Set(['[removed]', '[deleted]']);
+
+/**
+ * True when a record of the answer is the reply comment and its text says removed or deleted.
+ * The comment parser drops such records, so this reads the raw records for that one case.
+ * UNCONFIRMED until the Task 11 probe: the field names `url`, `comment` and `text` and the
+ * "[removed]" and "[deleted]" texts are those of the comments dataset docs.
+ */
+function replyCameBackRemoved(raw: unknown, id: string | null): boolean {
+  if (id === null) return false;
+  const list = Array.isArray(raw) ? raw : (raw as { data?: unknown } | null)?.data;
+  if (!Array.isArray(list)) return false;
+  return list.some((item) => {
+    const r = item as { url?: unknown; comment?: unknown; text?: unknown } | null;
+    if (!r || typeof r.url !== 'string' || redditCommentId(r.url) !== id) return false;
+    const text = typeof r.comment === 'string' ? r.comment : r.text;
+    return typeof text === 'string' && REMOVED_TEXT.has(text.trim().toLowerCase());
+  });
+}
+
+/**
+ * A Reddit reply is live when its comment id returns in the records. It is removed only when that
+ * id returns with the text "[removed]" or "[deleted]". Any other answer is unknown: records
+ * without the id can come from the limits of the input (a long thread), so they never say "gone".
+ */
 function readReddit(raw: unknown, resultUrl: string): ReplyCheck {
-  const records = parseRedditComments(raw);
-  if (records.length === 0) return UNKNOWN;
   const id = redditCommentId(resultUrl);
-  const mine = records.find((c) => c.url !== null && redditCommentId(c.url) === id);
-  return mine ? { live: true, score: scoreOf(mine.score) } : { live: false, score: null };
+  const mine = parseRedditComments(raw).find(
+    (c) => c.url !== null && redditCommentId(c.url) === id,
+  );
+  if (mine) return { live: true, score: scoreOf(mine.score) };
+  return replyCameBackRemoved(raw, id) ? { live: false, score: null } : UNKNOWN;
 }
 
 function readX(raw: unknown, resultUrl: string): ReplyCheck {
@@ -89,8 +115,9 @@ const scoreOf = (score: number | null): number | null =>
 
 /**
  * Is the reply at `resultUrl` live? One `scrape` call: `reddit_comments_url` for a Reddit reply
- * (find its comment id in the records), `x_posts_url` for a post on X. Records but not the reply:
- * gone. No records, an error, a pause or the cap: unknown.
+ * (find its comment id in the records), `x_posts_url` for a post on X. Reddit: gone only when the
+ * id returns as removed or deleted, else unknown. X: records without the post mean gone. No
+ * records, an error, a pause or the cap: unknown.
  */
 export async function checkReply(
   bd: BrightData,

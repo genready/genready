@@ -66,7 +66,7 @@ describe('checkReply', () => {
     expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 2, serp: 0 });
   });
 
-  it('Reddit: records without the comment mean it is gone', async () => {
+  it('Reddit: records without the comment id are unknown, never removed', async () => {
     const scrape = vi.fn().mockResolvedValue([
       {
         post_url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/',
@@ -75,7 +75,20 @@ describe('checkReply', () => {
         num_upvotes: 9,
       },
     ]);
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: false, score: null });
+    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
+  });
+
+  it('Reddit: the comment id back with "[removed]" or "[deleted]" is removed', async () => {
+    for (const text of ['[removed]', '[Deleted]']) {
+      const scrape = vi.fn().mockResolvedValue([
+        {
+          post_url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/',
+          url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/kx9z1/',
+          comment: text,
+        },
+      ]);
+      expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: false, score: null });
+    }
   });
 
   it('no records at all is unknown, and a successful call counts at least 1 record', async () => {
