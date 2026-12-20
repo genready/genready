@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { syncPlanWithPolar, refreshPlanQueries } from '@/lib/planSync';
@@ -7,9 +7,26 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
+import { Alert } from '@/components/ui/alert';
+import { ChangePlanDialog } from '@/components/billing/change-plan-dialog';
+import { PendingChange } from '@/components/billing/pending-change';
+import { useDomainsList } from '@/hooks/use-domains';
+import {
+  SUBSCRIPTION_KEY,
+  billingApi,
+  formatBillingDate,
+  type BillingIssue,
+} from '@/lib/api-billing';
 import { ArrowUpRight, CreditCard, ExternalLink, Loader2 } from 'lucide-react';
-import { PLANS, nextPlanUp, type PlanName } from '@shared/plans';
+import { formatMoney } from '@/lib/currency';
+import { PLANS, nextPlanUp, planDisplayName, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
+
+const BILLING_ISSUE_TEXT: Record<BillingIssue, string> = {
+  POLAR_FAILED: 'We could not reach the billing service. Try again later.',
+  MANY_SUBSCRIPTIONS:
+    'Your account has more than one subscription. Contact support to change your plan.',
+};
 
 export default function ProfileBilling() {
   const { user } = useAuth();
@@ -39,9 +56,33 @@ export default function ProfileBilling() {
   const planKey = (user?.plan as PlanName) || 'free';
   const planConfig = PLANS[planKey] || PLANS.free;
   const isPaid = planKey !== 'free';
-  // A plan change happens in the Polar portal. Free accounts buy on /pricing.
+  // The plan change happens here (ChangePlanDialog). Free accounts buy on /pricing.
+  const { data: billing, isLoading: billingLoading } = useQuery({
+    queryKey: SUBSCRIPTION_KEY,
+    queryFn: billingApi.subscription,
+    enabled: !!user && isPaid,
+  });
+  const subscription = billing?.subscription ?? null;
+  const billingIssue = billing?.billingIssue;
+  const { data: domainData } = useDomainsList(!!subscription);
+  // With a subscription, the Change plan dialog is the way to change plan: it asks which
+  // sites to keep. The card below is for a paid account whose subscription we could not read.
   const upgradeKey = isPaid ? nextPlanUp(planKey) : null;
   const upgrade = upgradeKey ? PLANS[upgradeKey] : null;
+  // A sized plan reads "Pro 5 sites" with the price of its billing interval.
+  const planName = subscription ? planDisplayName(subscription.plan) : planConfig.label;
+  const subscribedConfig = subscription ? PLANS[subscription.plan] : null;
+  const price = subscription
+    ? subscription.interval === 'year'
+      ? subscribedConfig?.annualPrice != null
+        ? `${formatMoney(subscribedConfig.annualPrice, 'USD')}/yr`
+        : null
+      : subscribedConfig?.monthlyPrice != null
+        ? `${formatMoney(subscribedConfig.monthlyPrice, 'USD')}/mo`
+        : null
+    : planConfig.monthlyPrice != null
+      ? `${formatMoney(planConfig.monthlyPrice, 'USD')}/mo`
+      : null;
 
   return (
     <Card>
@@ -56,22 +97,22 @@ export default function ProfileBilling() {
           <div className="flex items-center gap-3">
             <CreditCard className="h-5 w-5 text-slate-600" />
             <div>
-              <p className="font-medium text-slate-900">{planConfig.label} Plan</p>
+              <p className="font-medium text-slate-900">{planName} plan</p>
               <p className="text-sm text-slate-500">{planConfig.description}</p>
             </div>
           </div>
           <Badge variant={isPaid ? 'default' : 'secondary'}>
-            {isPaid && planConfig.monthlyPrice != null ? `$${planConfig.monthlyPrice}/mo` : 'Free'}
+            {isPaid && price ? price : 'Free'}
           </Badge>
         </div>
 
-        {upgrade && (
+        {upgrade && !subscription && !billingLoading && !billingIssue && (
           <div className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-medium text-slate-900">Need more sites?</p>
               <p className="text-sm text-slate-500">
-                {upgrade.label} gives you {upgrade.monitoredDomains} client sites for $
-                {upgrade.monthlyPrice}/mo. In the billing portal, choose Change plan.
+                {planDisplayName(upgradeKey)} costs {formatMoney(upgrade.monthlyPrice ?? 0, 'USD')}
+                /mo.
               </p>
             </div>
             <Button
@@ -81,12 +122,34 @@ export default function ProfileBilling() {
               data-testid="button-upgrade-plan"
             >
               <ArrowUpRight className="mr-2 h-4 w-4" />
-              Upgrade to {upgrade.label}
+              Upgrade to {planDisplayName(upgradeKey)}
             </Button>
           </div>
         )}
 
-        <div className="flex gap-3">
+        {billingIssue && (
+          <Alert variant="warning" className="text-sm">
+            {BILLING_ISSUE_TEXT[billingIssue]}
+          </Alert>
+        )}
+
+        {subscription?.cancelAtPeriodEnd && (
+          <p className="text-sm text-slate-900" data-testid="text-plan-ends">
+            Your plan ends on {formatBillingDate(subscription.currentPeriodEnd)}.
+          </p>
+        )}
+
+        {subscription?.pendingChange && (
+          <PendingChange
+            pendingChange={subscription.pendingChange}
+            current={{ plan: subscription.plan, interval: subscription.interval }}
+          />
+        )}
+
+        <div className="flex flex-wrap gap-3">
+          {subscription && !subscription.cancelAtPeriodEnd && domainData && (
+            <ChangePlanDialog subscription={subscription} sites={domainData.domains} />
+          )}
           {isPaid ? (
             <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
               {portalLoading ? (
@@ -94,7 +157,7 @@ export default function ProfileBilling() {
               ) : (
                 <ExternalLink className="mr-2 h-4 w-4" />
               )}
-              Manage Subscription
+              Card, invoices and cancel
             </Button>
           ) : (
             <Button variant="outline" size="sm" asChild>

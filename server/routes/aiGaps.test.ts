@@ -242,6 +242,18 @@ describe('POST briefs', () => {
     );
   });
 
+  // 3c: a paused site (plan limit) starts no paid work. The plan, the brief and the LLM stay untouched.
+  it('is 409 SITE_PAUSED for a paused site, before the body and the LLM', async () => {
+    domainId = seedDomain({ pausedAt: new Date() });
+    const res = await make();
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('SITE_PAUSED');
+    expect(res.body.error.message).toBe(
+      'This site is paused. Your plan has fewer sites than your account. Pick the sites to keep on the Sites page.',
+    );
+    expectNoService();
+  });
+
   it('refuses a body without a place key, with an empty one or with one over 2100 chars', async () => {
     for (const body of [{}, { placeKey: '' }, { placeKey: 5 }, { placeKey: 'x'.repeat(2101) }]) {
       const res = await call('post', `${base()}/briefs`, { body });

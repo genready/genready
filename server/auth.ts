@@ -632,6 +632,8 @@ export function setupAuth(app: Express) {
     res.json({
       ...withMarketingConsentFlag(userRecord),
       hasPassword: !!password,
+      // trial_ends_at is kept forever, so not null means the one trial is used.
+      trialUsed: userRecord.trialEndsAt != null,
     });
   });
 

@@ -17,6 +17,12 @@ describe('formatMoney', () => {
     expect(formatMoney(99, 'USD')).toBe('$99');
   });
 
+  it('puts a thousands separator in four-digit amounts, in both currencies', () => {
+    expect(formatMoney(1990, 'USD')).toBe('$1,990');
+    expect(formatMoney(7990, 'EUR')).toBe('€7,990');
+    expect(formatMoney(1234.5, 'USD')).toBe('$1,234.50');
+  });
+
   it('keeps two decimals for fractional amounts', () => {
     expect(formatMoney(20.5, 'USD')).toBe('$20.50');
   });

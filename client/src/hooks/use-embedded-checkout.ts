@@ -1,7 +1,9 @@
 import { PolarEmbedCheckout } from '@polar-sh/checkout/embed';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useLocation } from 'wouter';
+import type { BillingInterval } from '@shared/plans';
 import { apiRequest, ApiError } from '@/lib/queryClient';
+import { pricingLoginPath } from '@/lib/pricing-links';
 
 export function useEmbeddedCheckout() {
   const [, setLocation] = useLocation();
@@ -16,11 +18,14 @@ export function useEmbeddedCheckout() {
   }, []);
 
   const openCheckout = useCallback(
-    async (planName: string) => {
+    async (planName: string, interval: BillingInterval = 'month') => {
       setLoading(planName);
       try {
         // 1. Get checkout URL from our API
-        const res = await apiRequest('/api/polar/checkout', 'POST', { planName });
+        const res = await apiRequest('/api/polar/checkout', 'POST', {
+          planName,
+          interval,
+        });
         const { checkoutUrl } = await res.json();
 
         // 2. Open embedded checkout overlay
@@ -47,7 +52,7 @@ export function useEmbeddedCheckout() {
         });
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
-          window.location.href = `/auth/login?plan=${planName}&returnTo=/pricing`;
+          window.location.href = pricingLoginPath(planName, interval);
           return;
         }
         console.error('Checkout error:', error);

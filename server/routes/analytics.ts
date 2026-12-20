@@ -1,7 +1,7 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { and, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
-import { PAID_PLAN_NAMES, countUsersByPlan } from '@shared/plans';
+import { PLAN_NAMES, countUsersByPlan, isPaidPlan } from '@shared/plans';
 import { db } from '../db';
 import { appEvents } from '@shared/schemas/analytics';
 import { users } from '@shared/schemas/auth';
@@ -342,7 +342,7 @@ router.get(
           db
             .select({ count: sql<number>`count(*)::int` })
             .from(users)
-            .where(inArray(users.plan, [...PAID_PLAN_NAMES])),
+            .where(inArray(users.plan, PLAN_NAMES.filter(isPaidPlan))),
         ]);
 
       return res.json({

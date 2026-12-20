@@ -355,6 +355,19 @@ describe('POST setup', () => {
     });
   });
 
+  // 3c: a paused site (plan limit) starts no paid work.
+  it('setup on a paused domain is 409 SITE_PAUSED', async () => {
+    domainId = seedDomain({ pausedAt: new Date() });
+    const res = await setup();
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('SITE_PAUSED');
+    expect(res.body.error.message).toBe(
+      'This site is paused. Your plan has fewer sites than your account. Pick the sites to keep on the Sites page.',
+    );
+    expectNoService();
+    expect(h.trackEvent).not.toHaveBeenCalled();
+  });
+
   it('setup on an unverified domain is 400', async () => {
     domainId = seedDomain({ verificationStatus: 'unverified' });
     const res = await setup({ body: { useSearchConsole: true } });

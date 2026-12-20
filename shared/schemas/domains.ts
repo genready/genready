@@ -46,6 +46,8 @@ export const domains = pgTable(
     connectedVia: varchar('connected_via', { length: 32 }),
     pluginVersion: varchar('plugin_version', { length: 32 }),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    /** Set when the site is over the plan limit. Null means active. */
+    pausedAt: timestamp('paused_at', { withTimezone: true }),
   },
   (table) => [
     index('idx_domains_user_id').on(table.userId),

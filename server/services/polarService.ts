@@ -6,7 +6,16 @@
  */
 
 import { Polar } from '@polar-sh/sdk';
-import { PAID_PLAN_NAMES, PLAN_RANK, type PlanName } from '@shared/plans';
+import type { Subscription } from '@polar-sh/sdk/models/components/subscription.js';
+import {
+  PAID_PLAN_NAMES,
+  isPaidPlan,
+  PLAN_RANK,
+  TRIAL_DAYS,
+  type BillingInterval,
+  type PlanName,
+  type SoldPaidPlan,
+} from '@shared/plans';
 
 // ── Polar client ──────────────────────────────────────────────
 
@@ -17,32 +26,103 @@ const polar = new Polar({
 
 // ── Plan ↔ Product mapping ────────────────────────────────────
 
-/** The env var that holds each sold plan's Polar product ID. */
-const PRODUCT_ENV_VAR: Record<Exclude<PlanName, 'internal'>, string> = {
-  free: 'POLAR_FREE_PRODUCT_ID',
-  pro: 'POLAR_PRO_PRODUCT_ID',
-  agency: 'POLAR_AGENCY_PRODUCT_ID',
-  agency50: 'POLAR_AGENCY50_PRODUCT_ID',
+/** The env var that holds each sold plan's Polar product ID, by billing interval. */
+export const PRODUCT_ENV_VARS: Record<SoldPaidPlan, Record<BillingInterval, string>> = {
+  pro1: { month: 'POLAR_PRO1_MONTH_PRODUCT_ID', year: 'POLAR_PRO1_YEAR_PRODUCT_ID' },
+  pro3: { month: 'POLAR_PRO3_MONTH_PRODUCT_ID', year: 'POLAR_PRO3_YEAR_PRODUCT_ID' },
+  pro5: { month: 'POLAR_PRO5_MONTH_PRODUCT_ID', year: 'POLAR_PRO5_YEAR_PRODUCT_ID' },
+  agency10: { month: 'POLAR_AGENCY10_MONTH_PRODUCT_ID', year: 'POLAR_AGENCY10_YEAR_PRODUCT_ID' },
+  agency25: { month: 'POLAR_AGENCY25_MONTH_PRODUCT_ID', year: 'POLAR_AGENCY25_YEAR_PRODUCT_ID' },
+  agency50: { month: 'POLAR_AGENCY50_MONTH_PRODUCT_ID', year: 'POLAR_AGENCY50_YEAR_PRODUCT_ID' },
 };
 
-const PLANS_WITH_PRODUCTS = Object.keys(PRODUCT_ENV_VAR) as Exclude<PlanName, 'internal'>[];
+interface ProductEntry {
+  plan: Exclude<PlanName, 'internal'>;
+  interval: BillingInterval;
+  envVar: string;
+}
 
-/** Map plan names → Polar product IDs (env vars). */
-const PLAN_TO_PRODUCT: Record<string, string | undefined> = Object.fromEntries(
-  PLANS_WITH_PRODUCTS.map((plan) => [plan, process.env[PRODUCT_ENV_VAR[plan]]]),
-);
+/** Every product: the 12 sold ones, the free one, and the unsold legacy monthly ones. */
+const PRODUCT_ENTRIES: readonly ProductEntry[] = [
+  { plan: 'free', interval: 'month', envVar: 'POLAR_FREE_PRODUCT_ID' },
+  ...PAID_PLAN_NAMES.flatMap((plan) =>
+    (['month', 'year'] as const).map((interval) => ({
+      plan,
+      interval,
+      envVar: PRODUCT_ENV_VARS[plan][interval],
+    })),
+  ),
+  // Legacy keys: live subscriptions still map to them.
+  { plan: 'pro', interval: 'month', envVar: 'POLAR_PRO_PRODUCT_ID' },
+  { plan: 'agency', interval: 'month', envVar: 'POLAR_AGENCY_PRODUCT_ID' },
+];
 
-/** Map Polar product IDs → GenReady plan names (env vars). */
-export const POLAR_PRODUCT_TO_PLAN: Record<string, PlanName> = Object.fromEntries(
-  PLANS_WITH_PRODUCTS.flatMap((plan) => {
-    const id = process.env[PRODUCT_ENV_VAR[plan]];
-    return id ? [[id, plan]] : [];
-  }),
-);
+export interface ProductMaps {
+  /** Product ID by `plan:interval`. */
+  planToProduct: Map<string, string>;
+  /** Plan and interval by Polar product ID. The first env var that names an ID wins. */
+  info: Map<string, { plan: PlanName; interval: BillingInterval }>;
+  /** IDs that two env vars share. The second mapping is ignored. */
+  duplicates: { id: string; first: string; second: string }[];
+}
 
-/** The env vars of paid plans that have no product ID in `env`. */
+/**
+ * Read the product IDs from `env`. When one ID sits in two env vars, the first
+ * mapping stays and `warn` names both env vars (the ID is not secret, but the
+ * variable names are enough to fix it).
+ */
+export function mapProductIds(
+  env: Record<string, string | undefined>,
+  warn: (message: string) => void = console.warn,
+): ProductMaps {
+  const planToProduct = new Map<string, string>();
+  const info = new Map<string, { plan: PlanName; interval: BillingInterval }>();
+  const owner = new Map<string, string>();
+  const duplicates: ProductMaps['duplicates'] = [];
+  for (const { plan, interval, envVar } of PRODUCT_ENTRIES) {
+    const id = env[envVar];
+    if (!id) continue;
+    planToProduct.set(`${plan}:${interval}`, id);
+    const first = owner.get(id);
+    if (first) {
+      duplicates.push({ id, first, second: envVar });
+      warn(
+        `[Polar] ${first} and ${envVar} hold the same product ID. The mapping of ${first} is kept and ${envVar} is ignored for webhook plan lookup. Fix one of them.`,
+      );
+      continue;
+    }
+    owner.set(id, envVar);
+    info.set(id, { plan, interval });
+  }
+  return { planToProduct, info, duplicates };
+}
+
+const {
+  planToProduct: PLAN_TO_PRODUCT,
+  info: PRODUCT_INFO,
+  duplicates: DUPLICATE_PRODUCTS,
+} = mapProductIds(process.env);
+
+// polarAlerts imports ../auth, which can reach this module again. A dynamic
+// import at load time keeps that cycle out of module start.
+if (DUPLICATE_PRODUCTS.length > 0) {
+  void import('./polarAlerts')
+    .then(({ alertPolarIssue }) =>
+      alertPolarIssue(
+        'duplicate_product',
+        'Two Polar product env vars hold the same product ID. Webhook plan lookup uses the first one only.',
+        DUPLICATE_PRODUCTS.map((d) => `${d.first} and ${d.second}`).join('; '),
+      ),
+    )
+    .catch(() => undefined);
+}
+
+/** The sold product env vars that have no value in `env`. */
 export function missingPaidProductEnvVars(env: Record<string, string | undefined>): string[] {
-  return PAID_PLAN_NAMES.map((plan) => PRODUCT_ENV_VAR[plan]).filter((name) => !env[name]);
+  return PAID_PLAN_NAMES.flatMap((plan) => [
+    PRODUCT_ENV_VARS[plan].month,
+    PRODUCT_ENV_VARS[plan].year,
+  ]).filter((name) => !env[name]);
 }
 
 // Startup warning: paid product IDs must be configured in production so
@@ -57,15 +137,22 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 /**
- * Resolve the Polar product ID for a given plan name.
- * Throws if the plan isn't mapped or env var is missing.
+ * Resolve the Polar product ID for a plan and billing interval.
+ * Throws if the product is not mapped or its env var is missing.
  */
-export function getProductIdForPlan(planName: string): string {
-  const productId = PLAN_TO_PRODUCT[planName];
+export function getProductId(plan: PlanName, interval: BillingInterval): string {
+  const productId = PLAN_TO_PRODUCT.get(`${plan}:${interval}`);
   if (!productId) {
-    throw new Error(`No Polar product ID configured for plan "${planName}"`);
+    throw new Error(`No Polar product ID configured for plan "${plan}" (${interval})`);
   }
   return productId;
+}
+
+/** Plan and billing interval of a Polar product ID. Undefined if not mapped. */
+export function getProductInfo(
+  productId: string,
+): { plan: PlanName; interval: BillingInterval } | undefined {
+  return PRODUCT_INFO.get(productId);
 }
 
 /**
@@ -73,7 +160,7 @@ export function getProductIdForPlan(planName: string): string {
  * Returns undefined if not mapped.
  */
 export function getPlanForProductId(productId: string): PlanName | undefined {
-  return POLAR_PRODUCT_TO_PLAN[productId];
+  return PRODUCT_INFO.get(productId)?.plan;
 }
 
 // ── Plan reconciliation ───────────────────────────────────────
@@ -82,6 +169,8 @@ export function getPlanForProductId(productId: string): PlanName | undefined {
 export interface ActiveSubscriptionLike {
   productId: string;
   status?: string;
+  /** End of the trial; null or missing when the subscription has none. */
+  trialEnd?: Date | string | null;
 }
 
 /**
@@ -106,6 +195,18 @@ export function unmappedLiveProducts(subscriptions: readonly ActiveSubscriptionL
   return subscriptions
     .filter((s) => isLive(s) && !getPlanForProductId(s.productId))
     .map((s) => s.productId);
+}
+
+/** The newest trial end among the live subscriptions, or null when none has one. */
+export function latestTrialEnd(subscriptions: readonly ActiveSubscriptionLike[]): Date | null {
+  let latest: Date | null = null;
+  for (const subscription of subscriptions) {
+    if (!isLive(subscription) || !subscription.trialEnd) continue;
+    const end = new Date(subscription.trialEnd);
+    if (Number.isNaN(end.getTime())) continue;
+    if (!latest || end.getTime() > latest.getTime()) latest = end;
+  }
+  return latest;
 }
 
 export function resolvePlanFromSubscriptions(
@@ -138,6 +239,7 @@ export async function createCheckoutSession(
   productId: string,
   customerEmail: string,
   userId: string,
+  withTrial: boolean,
 ): Promise<CheckoutResult> {
   const appBaseUrl = process.env.APP_BASE_URL?.replace(/\/$/, '') || 'https://genready.ai';
 
@@ -147,6 +249,10 @@ export async function createCheckoutSession(
     externalCustomerId: userId,
     successUrl: `${appBaseUrl}/profile?checkout=success`,
     embedOrigin: appBaseUrl,
+    // One trial per account: the caller says whether this account still has one.
+    ...(withTrial
+      ? { allowTrial: true, trialInterval: 'day' as const, trialIntervalCount: TRIAL_DAYS }
+      : { allowTrial: false }),
   });
 
   return { checkoutUrl: checkout.url };
@@ -199,4 +305,58 @@ export async function createCustomerPortalSession(customerId: string) {
   });
 
   return { portalUrl: session.customerPortalUrl };
+}
+
+// ── Plan changes inside GenReady ──────────────────────────────
+
+/** More than one live paid subscription: a change cannot tell which one to edit. */
+export class ManySubscriptionsError extends Error {
+  constructor(readonly subscriptionIds: string[]) {
+    super(`Customer holds ${subscriptionIds.length} live paid subscriptions`);
+    this.name = 'ManySubscriptionsError';
+  }
+}
+
+/**
+ * The one live paid subscription of a customer, read again from Polar so that
+ * `pendingUpdate` is present. null when there is none: no Polar customer
+ * (404), only the free product, or only unmapped products. The free product
+ * (0 EUR) does not count. Throws ManySubscriptionsError for more than one.
+ */
+export async function getLiveSubscription(userId: string): Promise<Subscription | null> {
+  let subscriptions: readonly (ActiveSubscriptionLike & { id: string })[];
+  try {
+    subscriptions = (await getCustomerState(userId)).activeSubscriptions ?? [];
+  } catch (err: any) {
+    if (err?.statusCode === 404 || err?.status === 404) return null;
+    throw err;
+  }
+  const paid = subscriptions.filter((s) => {
+    const info = isLive(s) ? getProductInfo(s.productId) : undefined;
+    return info !== undefined && isPaidPlan(info.plan);
+  });
+  if (paid.length === 0) return null;
+  if (paid.length > 1) throw new ManySubscriptionsError(paid.map((s) => s.id));
+  return polar.subscriptions.get({ id: paid[0].id });
+}
+
+/**
+ * Move a subscription to another product. 'invoice' charges and changes at
+ * once (upgrade). 'next_period' keeps the paid period and changes at its end
+ * (downgrade).
+ */
+export async function changeSubscription(
+  id: string,
+  productId: string,
+  behavior: 'invoice' | 'next_period',
+): Promise<Subscription> {
+  return polar.subscriptions.update({
+    id,
+    subscriptionUpdate: { productId, prorationBehavior: behavior },
+  });
+}
+
+/** Drop the change that waits for the end of the period. */
+export async function clearPendingChange(id: string): Promise<Subscription> {
+  return polar.subscriptions.update({ id, subscriptionUpdate: { pendingUpdate: null } });
 }

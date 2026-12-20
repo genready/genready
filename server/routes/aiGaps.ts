@@ -32,6 +32,7 @@ import {
   invalidBody,
   limiterFor,
   ok,
+  onActivePaidDomain,
   onPaidDomain,
   read,
 } from './aiVisibilityGuards';
@@ -135,7 +136,7 @@ router.get(
 /** It can take 2 minutes: AI_SETUP_MAX_MS in server/config/requestTimeouts.ts allows it. */
 router.post(
   `${BASE}/briefs`,
-  ...onPaidDomain,
+  ...onActivePaidDomain,
   briefLimiter,
   guarded(
     'the brief',

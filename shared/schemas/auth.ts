@@ -48,6 +48,10 @@ export const users = pgTable(
     marketingConsentText: varchar('marketing_consent_text', { length: 200 }),
     /** Regression alert emails; on by default, off by the one-click link. */
     regressionEmails: boolean('regression_emails').notNull().default(true),
+    /** The sites the user chose to keep active when the plan limit drops. Null means no pick. */
+    sitePick: uuid('site_pick').array(),
+    /** End of the first trial of the account. Kept after the trial: not null means the trial is used. */
+    trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .default(sql`NOW()`),

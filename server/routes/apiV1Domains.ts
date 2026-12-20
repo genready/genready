@@ -35,8 +35,14 @@ import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
 import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
-import { MAX_SITE_ANALYSIS_PAGES, getPlanLabel, getSiteAnalysisPageCap } from '@shared/plans';
+import {
+  MAX_SITE_ANALYSIS_PAGES,
+  planDisplayName,
+  getSiteAnalysisPageCap,
+  trialCapText,
+} from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
+import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import {
   bindingAllowsDomainId,
   bindingAllowsHost,
@@ -160,6 +166,7 @@ router.post(
       const result = await ensureDomainForUser({
         userId: req.user!.id,
         plan,
+        trialEndsAt: req.user!.trialEndsAt ?? null,
         hostname: host,
         displayName: parsed.data.displayName ?? null,
       });
@@ -169,8 +176,15 @@ router.post(
             res,
             402,
             'DOMAIN_LIMIT_REACHED',
-            `Your ${getPlanLabel(result.plan)} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
-            { plan: result.plan },
+            result.trial
+              ? trialCapText(result.plan, result.trialEndsAt)
+              : `Your ${planDisplayName(result.plan)} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
+            {
+              plan: result.plan,
+              limit: result.limit,
+              trial: result.trial,
+              trialEndsAt: result.trialEndsAt ? result.trialEndsAt.toISOString() : null,
+            },
           );
         }
         if (result.reason === 'verified_elsewhere') {
@@ -384,6 +398,7 @@ router.post(
       if (!domain || domain.userId !== req.user!.id) {
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
       }
+      if (domain.pausedAt) return apiError(res, 409, SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE);
 
       const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
       // The limit check and the run insert run under one lock, so a parallel

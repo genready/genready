@@ -61,7 +61,11 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
   };
 
   const rawError = createError ? (createError as Error).message : null;
-  const error = rawError ? describeAddDomainError(rawError, user?.plan) : null;
+  const error = rawError
+    ? describeAddDomainError(rawError, user?.plan, {
+        trialEndsAt: user?.trialEndsAt,
+      })
+    : null;
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">

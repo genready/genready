@@ -1,8 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
-import { PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
+import {
+  PLANS,
+  PUBLIC_PLAN_NAMES,
+  SOLD_PAID_PLAN_NAMES,
+  TRIAL_DAYS,
+  planDisplayName,
+} from '@shared/plans';
 import Pricing from './pricing';
+import { comparisonData } from '@/components/pricing/pricing-content';
 
 vi.mock('@/components/header', () => ({ Header: () => null }));
 vi.mock('@/components/footer', () => ({ Footer: () => null }));
@@ -34,17 +41,96 @@ function jsonLdOffers(): Array<{ name: string; price: string; priceCurrency: str
   return [];
 }
 
+function card(family: string): string {
+  const at = html.indexOf(`data-testid="plan-card-${family}"`);
+  expect(at).toBeGreaterThan(0);
+  return html.slice(
+    at,
+    html.indexOf('data-testid="plan-card-', at + 10) > 0
+      ? html.indexOf('data-testid="plan-card-', at + 10)
+      : limitsAt,
+  );
+}
+
 describe('Pricing page', () => {
-  it('shows a card for each public plan with its price', () => {
-    for (const name of ['Free', 'Pro', 'Studio', 'Agency']) expect(cards).toContain(name);
-    for (const price of ['$29', '$149', '$299']) expect(cards).toContain(price);
+  it('shows three cards: Free, Pro and Agency', () => {
+    expect(cards.match(/data-testid="plan-card-/g)).toHaveLength(3);
+    for (const name of ['Free', 'Pro', 'Agency']) expect(cards).toContain(name);
+  });
+
+  it('shows the middle Pro size and the smallest Agency size first, at their plan prices', () => {
+    expect(card('pro')).toContain(`$${PLANS.pro3.monthlyPrice}`);
+    expect(card('agency')).toContain(`$${PLANS.agency10.monthlyPrice}`);
+  });
+
+  it('offers every sold size in a size switch, read from the plan table', () => {
+    for (const key of SOLD_PAID_PLAN_NAMES) {
+      const sites = PLANS[key].monitoredDomains;
+      expect(card(PLANS[key].family)).toContain(
+        `${sites} ${sites === 1 ? 'site' : 'sites'}</button>`,
+      );
+    }
+  });
+
+  it('has one Monthly / Annual switch for the page', () => {
+    expect(cards).toContain('>Monthly</button>');
+    expect(cards).toContain('>Annual, 2 months free</button>');
+    expect(cards.match(/Annual, 2 months free/g)).toHaveLength(1);
+  });
+
+  it('never shows a legacy plan, a Studio plan or an old price', () => {
+    expect(html).not.toContain('Studio');
+    expect(html).not.toContain('$149');
+    expect(html).not.toContain('$299');
+    expect(html).not.toContain('20 sites');
   });
 
   it('states the site count on every card', () => {
-    expect(cards).toContain('1 site');
-    expect(cards).toContain('3 sites');
-    expect(cards).toContain('20 client sites');
-    expect(cards).toContain('50 client sites');
+    expect(card('pro')).toContain(`${PLANS.pro3.monitoredDomains} sites, each checked every week`);
+    expect(card('agency')).toContain(`${PLANS.agency10.monitoredDomains} client sites`);
+  });
+
+  it('puts the 7-day trial on both paid buttons and the card terms under them', () => {
+    for (const family of ['pro', 'agency']) {
+      expect(card(family)).toContain(`Start ${TRIAL_DAYS}-day free trial`);
+      expect(card(family)).toContain(
+        `Card needed. The first charge is on day ${TRIAL_DAYS + 1}. Cancel before and you pay nothing.`,
+      );
+    }
+    expect(card('free')).not.toContain('free trial');
+  });
+
+  it('lists only client sites, the white-label PDF report and priority support on Agency', () => {
+    const agency = card('agency');
+    expect(agency).toContain('White-label PDF report');
+    expect(agency).toContain('Priority support');
+    expect(agency).not.toMatch(/client login|seat|client report/i);
+  });
+
+  it('ticks priority support for the Agency sizes only in the comparison table', () => {
+    const row = comparisonData('USD')
+      .flatMap((g) => g.rows)
+      .find((r) => r.label === 'Priority support');
+    expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => PLANS[k].family === 'agency'));
+  });
+
+  it('gives Pro standard email support and Agency priority email support', () => {
+    for (const k of SOLD_PAID_PLAN_NAMES) {
+      expect(PLANS[k].display.support).toBe(
+        PLANS[k].family === 'agency' ? 'Priority email' : 'Email',
+      );
+    }
+  });
+
+  // The page HTML is cached and served to everyone: nothing may depend on who is signed in.
+  it('renders the signed-out buttons on the server, never "Change plan"', () => {
+    const markup = cards.slice(cards.indexOf('data-testid="plan-card-free"'));
+    expect(markup).not.toContain('Change plan');
+    expect(html).not.toContain('/profile/billing');
+    expect(html).not.toContain('Your plan:');
+    // trialUsed only changes the buttons after mount: the server shows the trial.
+    expect(html).not.toContain('Billed today');
+    expect(cards).not.toMatch(/>Start (Pro|Agency) \d+ sites?</);
   });
 
   // Plan cards compare sites and features. Page caps and credit numbers are
@@ -62,23 +148,37 @@ describe('Pricing page', () => {
       expect(limits).toContain(String(p.monitoredDomains));
       expect(limits).toContain((p.apiCallsPerMonth ?? 0).toLocaleString('en-US'));
     }
-    expect(limits).toContain(PLANS.pro.siteAnalysisPageCap.toLocaleString('en-US'));
+    expect(limits).toContain(PLANS.pro5.siteAnalysisPageCap.toLocaleString('en-US'));
     expect(limits).toContain(PLANS.agency50.siteAnalysisPageCap.toLocaleString('en-US'));
     expect(limits).toContain(String(PLANS.agency50.scheduledScans));
   });
 
-  // D6: both agency plans start with a 14-day trial in Polar.
-  it('says the agency plans start with a 14-day free trial', () => {
-    expect(html).toContain('Studio and Agency start with a 14-day free trial');
+  it('names each plan by its size in the limits table, so no two columns share a name', () => {
+    const head = limits.slice(0, limits.indexOf('</thead>'));
+    const names = [...head.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((m) => m[1]).slice(1);
+    expect(names).toEqual(PUBLIC_PLAN_NAMES.map((k) => planDisplayName(k)));
+    expect(new Set(names).size).toBe(names.length);
   });
 
-  it('offers every public plan in the JSON-LD at its plan price', () => {
-    const usd = jsonLdOffers().filter((o) => o.priceCurrency === 'USD');
-    expect(usd.map((o) => o.name)).toEqual(PUBLIC_PLAN_NAMES.map((k) => PLANS[k].label));
-    for (const key of PUBLIC_PLAN_NAMES) {
-      const offer = usd.find((o) => o.name === PLANS[key].label);
-      expect(offer?.price).toBe(String(PLANS[key].monthlyPrice));
+  it('lists the monthly and yearly price of every paid plan in the limits table', () => {
+    for (const key of SOLD_PAID_PLAN_NAMES) {
+      expect(limits).toContain(`$${PLANS[key].monthlyPrice}`);
+      expect(limits).toContain(`$${PLANS[key].annualPrice.toLocaleString('en-US')}`);
     }
+  });
+
+  it('says every paid plan starts with a 7-day free trial, not 14', () => {
+    expect(html).toContain(`Paid plans start with a ${TRIAL_DAYS}-day free trial`);
+    expect(html).not.toMatch(/14-day (free )?trial/);
+  });
+
+  it('offers every sold plan in the JSON-LD under its sized name at its own price', () => {
+    const usd = jsonLdOffers().filter((o) => o.priceCurrency === 'USD');
+    expect(usd.map((o) => [o.name, o.price])).toEqual(
+      PUBLIC_PLAN_NAMES.map((k) => [planDisplayName(k), String(PLANS[k].monthlyPrice)]),
+    );
+    const names = usd.map((o) => o.name);
+    expect(new Set(names).size).toBe(names.length);
   });
 
   // E2: a signed-in Free user gets the fix checklist on every scan, so the
@@ -97,7 +197,7 @@ describe('Pricing page', () => {
     expect(rowAt).toBeGreaterThan(0);
     const rowEnd = html.indexOf('</tr>', rowAt);
     const row = html.slice(rowAt, rowEnd);
-    // One "Every scan" cell for each of the four public plans.
+    // One "Every scan" cell for each public plan.
     expect(row.split('Every scan').length - 1).toBe(PUBLIC_PLAN_NAMES.length);
     expect(row).not.toContain('/mo');
   });

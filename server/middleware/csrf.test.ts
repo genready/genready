@@ -83,6 +83,13 @@ describe('shouldSkipCsrf', () => {
     expect(shouldSkipCsrf('/mcp-admin')).toBe(false);
   });
 
+  it.each(['/api/polar/change', '/api/polar/change/undo', '/api/sites/pick'])(
+    'keeps CSRF on the plan change route %s',
+    (path) => {
+      expect(shouldSkipCsrf(path)).toBe(false);
+    },
+  );
+
   it('exempts the OAuth server-to-server endpoints, but only those', () => {
     // /oauth/token and /oauth/revoke are called by the client with no cookie.
     // POST /oauth/authorize is a cookie-authenticated form and stays protected.

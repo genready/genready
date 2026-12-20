@@ -71,7 +71,7 @@ beforeEach(() => {
 
 describe('ensureDomainForUser under a race', () => {
   it('adds one row when two connects for the same new site run at once', async () => {
-    const input = { userId: 'u1', plan: 'pro', hostname: 'race.example' };
+    const input = { userId: 'u1', plan: 'pro', trialEndsAt: null, hostname: 'race.example' };
     const results = await Promise.all([ensureDomainForUser(input), ensureDomainForUser(input)]);
 
     expect(h.state.rows).toHaveLength(1);

@@ -21,6 +21,7 @@ function domain(id: string, hostname: string, extra: Partial<Domain> = {}): Doma
     verificationToken: 't',
     verifiedAt: null,
     createdAt: '2026-01-01T00:00:00Z',
+    pausedAt: null,
     latestScore: null,
     lastAnalyzedAt: null,
     ...extra,

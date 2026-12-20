@@ -51,7 +51,9 @@ export function UnlinkedProperties({ connections }: { connections: ConnectionVie
         onError: (err) =>
           toast({
             title: `Could not add ${host}.`,
-            description: describeAddDomainError(err.message, user?.plan).text,
+            description: describeAddDomainError(err.message, user?.plan, {
+              trialEndsAt: user?.trialEndsAt,
+            }).text,
             variant: 'destructive',
           }),
       },

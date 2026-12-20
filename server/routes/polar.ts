@@ -6,18 +6,74 @@ import { Router, type Request, type Response } from 'express';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { storage } from '../storage';
 import {
+  ManySubscriptionsError,
+  changeSubscription,
+  clearPendingChange,
   createCheckoutSession,
-  getProductIdForPlan,
+  getLiveSubscription,
+  getProductId,
+  getProductInfo,
   getCustomerByExternalId,
   createCustomerPortalSession,
   getCustomerState,
+  latestTrialEnd,
   resolvePlanFromSubscriptions,
   unmappedLiveProducts,
 } from '../services/polarService';
 import { validateEvent, WebhookVerificationError } from '@polar-sh/sdk/webhooks';
 import { alertPolarIssue } from '../services/polarAlerts';
 import express from 'express';
-import { PAID_PLAN_NAMES, PLAN_RANK, isPaidPlan, type PlanName } from '@shared/plans';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { z } from 'zod';
+import {
+  applySiteLimit,
+  liveSiteCount,
+  listLiveSiteIds,
+  listLiveSites,
+  saveSitePick,
+} from '../services/siteLimit';
+import { chooseKeptSites } from '../services/chooseKeptSites';
+import { resolveEffectivePlan } from '../services/usageService';
+import {
+  PAID_PLAN_NAMES,
+  PLAN_RANK,
+  PLANS,
+  effectiveSiteLimit,
+  isUpgrade,
+  type BillingInterval,
+  type PlanName,
+  type SoldPaidPlan,
+} from '@shared/plans';
+import { checkPick, pickBodySchema } from './sitePick';
+
+const checkoutBodySchema = z.object({
+  // PAID_PLAN_NAMES is a readonly array; z.enum needs a non-empty tuple.
+  planName: z.enum(PAID_PLAN_NAMES as unknown as [SoldPaidPlan, ...SoldPaidPlan[]]),
+  interval: z.enum(['month', 'year']).default('month'),
+});
+
+const changeBodySchema = z.object({
+  plan: z.enum(PAID_PLAN_NAMES as unknown as [SoldPaidPlan, ...SoldPaidPlan[]]),
+  interval: z.enum(['month', 'year']),
+  keepDomainIds: pickBodySchema.shape.keepDomainIds.optional(),
+});
+
+/** 10 plan changes (and undos) per account per hour. Keyed on the user, so it runs after auth. */
+const CHANGE_WINDOW_MS = 60 * 60 * 1000;
+const changeLimiter = rateLimit({
+  windowMs: CHANGE_WINDOW_MS,
+  limit: 10,
+  keyGenerator: (req) =>
+    (req as unknown as AuthenticatedRequest).user?.id ?? ipKeyGenerator(req.ip ?? ''),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  validate: { trustProxy: false },
+  handler: (_req, res) =>
+    res.status(429).json({
+      code: 'RATE_LIMITED',
+      error: 'You can change your plan 10 times an hour. Try again later.',
+    }),
+});
 
 const router = Router();
 
@@ -41,18 +97,47 @@ async function alertMissingAccount(externalId: string, what: string): Promise<vo
  * customer, so no subscription. Any other error might be transient, and a
  * guess could revoke a paying customer's access, so it is thrown.
  */
-async function planInPolar(userId: string): Promise<{ plan: PlanName; unmapped: string[] }> {
+async function planInPolar(
+  userId: string,
+): Promise<{ plan: PlanName; unmapped: string[]; trialEnd: Date | null }> {
   try {
     const state = await getCustomerState(userId);
     const subscriptions = state.activeSubscriptions ?? [];
     return {
       plan: resolvePlanFromSubscriptions(subscriptions),
       unmapped: unmappedLiveProducts(subscriptions),
+      trialEnd: latestTrialEnd(subscriptions),
     };
   } catch (err: any) {
-    if (err?.statusCode === 404 || err?.status === 404) return { plan: 'free', unmapped: [] };
+    if (err?.statusCode === 404 || err?.status === 404) {
+      return { plan: 'free', unmapped: [], trialEnd: null };
+    }
     throw err;
   }
+}
+
+/**
+ * Store what changed for a real user, then fit their sites to the plan.
+ * The trial end is written only when Polar reports one and it differs from the
+ * stored value: it keeps the end of the first trial and is never cleared.
+ * applySiteLimit runs even when nothing changed (it is idempotent and catches a
+ * trial that ended). A failure propagates, so the webhook answers 500.
+ */
+async function storeAndApplyLimit(
+  userId: string,
+  stored: { plan?: string | null; trialEndsAt?: Date | null },
+  polar: { plan: PlanName; trialEnd: Date | null },
+): Promise<{ planChanged: boolean }> {
+  const planChanged = polar.plan !== stored.plan;
+  const trialChanged =
+    polar.trialEnd !== null && polar.trialEnd.getTime() !== stored.trialEndsAt?.getTime();
+  const patch: { plan?: PlanName; trialEndsAt?: Date } = {
+    ...(planChanged ? { plan: polar.plan } : {}),
+    ...(trialChanged && polar.trialEnd ? { trialEndsAt: polar.trialEnd } : {}),
+  };
+  if (planChanged || trialChanged) await storage.updateUser(userId, patch);
+  await applySiteLimit(userId);
+  return { planChanged };
 }
 
 /**
@@ -85,17 +170,356 @@ async function reconcilePlan(userId: string, what: string): Promise<void> {
   const user = await storage.getUser(userId);
   if (user?.plan === 'internal') return;
 
-  const { plan, unmapped } = await planInPolar(userId);
+  const { plan, unmapped, trialEnd } = await planInPolar(userId);
   if (user && (await keepPlanForUnmapped(userId, user.plan, plan, unmapped, what))) return;
   if (!user) {
     if (plan !== 'free') await alertMissingAccount(userId, `${what} (${plan})`);
     return;
   }
-  if (plan === user.plan) return;
 
-  await storage.updateUser(userId, { plan });
-  console.log(`[Polar] ${what}: user ${userId} ${user.plan} -> ${plan}`);
+  const { planChanged } = await storeAndApplyLimit(userId, user, { plan, trialEnd });
+  if (planChanged) console.log(`[Polar] ${what}: user ${userId} ${user.plan} -> ${plan}`);
 }
+
+// ── Read, change and undo a subscription ─────────────────────
+//
+// Plan changes happen inside GenReady. The CSRF middleware is global
+// (server/index.ts) and these paths are not in its skip list.
+
+const NO_SUBSCRIPTION = {
+  code: 'NO_SUBSCRIPTION',
+  error: 'You have no paid subscription to change.',
+} as const;
+
+/** HTTP status of an SDK error, when it has one. */
+function polarStatus(err: unknown): number | undefined {
+  const e = err as { statusCode?: unknown; status?: unknown } | null;
+  const status = e?.statusCode ?? e?.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+/**
+ * The reason Polar gave for a 4xx answer, with ids and tokens removed. null
+ * when the error is not a 4xx or carries no readable reason.
+ */
+function polarRefusalDetail(err: unknown): string | null {
+  const status = polarStatus(err);
+  if (status === undefined || status < 400 || status >= 500) return null;
+  const e = err as { detail?: unknown; body?: unknown };
+  let detail: unknown = e?.detail;
+  if (detail === undefined && typeof e?.body === 'string') {
+    try {
+      detail = (JSON.parse(e.body) as { detail?: unknown }).detail;
+    } catch {
+      detail = undefined;
+    }
+  }
+  if (Array.isArray(detail)) {
+    detail = detail
+      .map((d) =>
+        typeof (d as { msg?: unknown })?.msg === 'string' ? (d as { msg: string }).msg : '',
+      )
+      .filter(Boolean)
+      .join(' ');
+  }
+  const text =
+    typeof detail === 'string'
+      ? detail
+          .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]')
+          .replace(/\b(?:polar_[a-z]+_|sub_|prod_|cus_)[A-Za-z0-9_]+/g, '[id]')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 200)
+      : '';
+  return text || 'The request was not accepted.';
+}
+
+const polarFailed = (res: Response, err?: unknown) => {
+  const detail = polarRefusalDetail(err);
+  if (detail !== null) {
+    return res.status(502).json({
+      code: 'POLAR_REFUSED',
+      error: `The billing service refused the change: ${detail}`,
+    });
+  }
+  return res.status(502).json({
+    code: 'POLAR_FAILED',
+    error: 'We could not reach the billing service. Nothing changed. Try again in a minute.',
+  });
+};
+
+/** The live paid subscription, or the answer that was sent instead (null). */
+async function liveSubscriptionOrAnswer(
+  userId: string,
+  res: Response,
+  alertOnMany: boolean,
+): Promise<Awaited<ReturnType<typeof getLiveSubscription>> | null> {
+  try {
+    const subscription = await getLiveSubscription(userId);
+    if (!subscription) res.status(409).json(NO_SUBSCRIPTION);
+    return subscription;
+  } catch (err: any) {
+    if (err instanceof ManySubscriptionsError) {
+      if (alertOnMany) {
+        void alertPolarIssue(
+          'many_subscriptions',
+          'A customer holds more than one live paid subscription. A plan change was refused.',
+          `User: ${userId}. Subscriptions: ${err.subscriptionIds.join(', ')}.`,
+        );
+      }
+      res.status(409).json({
+        code: 'MANY_SUBSCRIPTIONS',
+        error: 'You have more than one subscription. Contact support to fix it.',
+      });
+      return null;
+    }
+    console.error('[Polar] Subscription lookup error:', err?.message);
+    polarFailed(res, err);
+    return null;
+  }
+}
+
+const iso = (d: Date | string | null | undefined): string | null =>
+  d ? new Date(d).toISOString() : null;
+
+/**
+ * The live sites that pause when the pending plan starts: the ones the site
+ * picker would not keep under that plan's limit. Empty when all fit.
+ */
+async function sitesThatPause(
+  user: NonNullable<AuthenticatedRequest['user']>,
+  plan: PlanName,
+  appliesAt: Date | string | null | undefined,
+): Promise<{ id: string; hostname: string }[]> {
+  const when = appliesAt ? new Date(appliesAt) : new Date();
+  const limit = effectiveSiteLimit(plan, user.trialEndsAt ?? null, when);
+  const sites = await listLiveSites(user.id);
+  const kept = chooseKeptSites(sites, user.sitePick ?? null, limit);
+  return sites.filter((s) => !kept.has(s.id)).map((s) => ({ id: s.id, hostname: s.hostname }));
+}
+
+router.get(
+  '/subscription',
+  authenticateToken as any,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    try {
+      const siteLimit = effectiveSiteLimit(
+        resolveEffectivePlan(user.plan, user.role ?? undefined),
+        user.trialEndsAt ?? null,
+        new Date(),
+      );
+      const sites = await liveSiteCount(user.id);
+
+      // A billing problem never hides the site counts: the paused-sites
+      // banner needs them. The page shows the problem from `billingIssue`.
+      let subscription: Awaited<ReturnType<typeof getLiveSubscription>>;
+      try {
+        subscription = await getLiveSubscription(user.id);
+      } catch (err: any) {
+        if (err instanceof ManySubscriptionsError) {
+          void alertPolarIssue(
+            'many_subscriptions',
+            'A customer holds more than one live paid subscription.',
+            `User: ${user.id}. Subscriptions: ${err.subscriptionIds.join(', ')}.`,
+          );
+          return res.json({
+            subscription: null,
+            siteLimit,
+            sites,
+            billingIssue: 'MANY_SUBSCRIPTIONS',
+          });
+        }
+        console.error('[Polar] Subscription read error:', err?.message);
+        return res.json({ subscription: null, siteLimit, sites, billingIssue: 'POLAR_FAILED' });
+      }
+      if (!subscription) return res.json({ subscription: null, siteLimit, sites });
+
+      const current = getProductInfo(subscription.productId);
+      if (!current) return res.json({ subscription: null, siteLimit, sites });
+      const pendingInfo = subscription.pendingUpdate?.productId
+        ? getProductInfo(subscription.pendingUpdate.productId)
+        : undefined;
+      const pausing = pendingInfo
+        ? await sitesThatPause(user, pendingInfo.plan, subscription.pendingUpdate?.appliesAt)
+        : [];
+      return res.json({
+        subscription: {
+          plan: current.plan,
+          interval: current.interval,
+          status: subscription.status,
+          trialEnd: iso(subscription.trialEnd),
+          currentPeriodEnd: iso(subscription.currentPeriodEnd),
+          cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+          pendingChange:
+            pendingInfo && subscription.pendingUpdate
+              ? {
+                  plan: pendingInfo.plan,
+                  interval: pendingInfo.interval,
+                  appliesAt: iso(subscription.pendingUpdate.appliesAt),
+                  pausing,
+                }
+              : null,
+        },
+        siteLimit,
+        sites,
+      });
+    } catch (err: any) {
+      console.error('[Polar] Subscription error:', err?.message);
+      return res.status(500).json({ error: 'Failed to read the subscription' });
+    }
+  },
+);
+
+router.post(
+  '/change',
+  authenticateToken as any,
+  changeLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    const body = changeBodySchema.safeParse(req.body ?? {});
+    if (!body.success) {
+      return res.status(400).json({
+        code: 'BAD_REQUEST',
+        error: `Send plan (one of ${PAID_PLAN_NAMES.join(', ')}) and interval (month or year).`,
+      });
+    }
+    const { plan, interval, keepDomainIds } = body.data;
+
+    try {
+      const subscription = await liveSubscriptionOrAnswer(user.id, res, true);
+      if (!subscription) return;
+
+      const current = getProductInfo(subscription.productId);
+      const targetProductId = getProductId(plan, interval);
+      if (!current || targetProductId === subscription.productId) {
+        return res
+          .status(409)
+          .json(
+            current ? { code: 'SAME_PLAN', error: 'You already have this plan.' } : NO_SUBSCRIPTION,
+          );
+      }
+
+      const target = { plan: plan as PlanName, interval: interval as BillingInterval };
+      if (isUpgrade(current, target)) {
+        return await upgrade(user.id, subscription, targetProductId, target, res);
+      }
+      return await downgrade(user.id, subscription, targetProductId, target, keepDomainIds, res);
+    } catch (err: any) {
+      if (err instanceof PolarUpdateError) {
+        console.error('[Polar] Change error:', err.message);
+        void alertPolarIssue('change_failed', 'A plan change failed.', err.message);
+        return polarFailed(res, err.cause);
+      }
+      // A database or setup failure. Polar was not asked, so nothing changed.
+      console.error('[Polar] Change error (not Polar):', err?.message);
+      return res.status(500).json({ error: 'Failed to change the plan' });
+    }
+  },
+);
+
+/** The Polar update call failed. Anything else that throws in /change is not Polar's fault. */
+class PolarUpdateError extends Error {
+  constructor(
+    message: string,
+    readonly cause?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+async function updateInPolar(
+  subscriptionId: string,
+  productId: string,
+  behavior: 'invoice' | 'next_period',
+) {
+  try {
+    return await changeSubscription(subscriptionId, productId, behavior);
+  } catch (err: any) {
+    throw new PolarUpdateError(err?.message ?? 'Polar update failed', err);
+  }
+}
+
+async function clearInPolar(subscriptionId: string) {
+  try {
+    return await clearPendingChange(subscriptionId);
+  } catch (err: any) {
+    throw new PolarUpdateError(err?.message ?? 'Polar update failed', err);
+  }
+}
+
+/** Charge now and switch now. */
+async function upgrade(
+  userId: string,
+  subscription: NonNullable<Awaited<ReturnType<typeof getLiveSubscription>>>,
+  productId: string,
+  target: { plan: PlanName; interval: BillingInterval },
+  res: Response,
+) {
+  // A downgrade that waits for the period end would still run after this
+  // upgrade and undo it. Drop it first.
+  if (subscription.pendingUpdate) await clearInPolar(subscription.id);
+  await updateInPolar(subscription.id, productId, 'invoice');
+  // Polar has charged and changed the plan. If storing it fails here, the
+  // answer stays a success: the subscription.updated webhook stores it later.
+  try {
+    await reconcilePlan(userId, 'change');
+  } catch (err: any) {
+    console.error('[Polar] Reconcile after upgrade failed:', err?.message);
+    void alertPolarIssue('sync_failed', 'Plan stored late after an upgrade.', err?.message);
+  }
+  return res.json({ ...target, effective: 'now', appliesAt: null });
+}
+
+/** Keep the paid period, switch at its end. The pick is stored first. */
+async function downgrade(
+  userId: string,
+  subscription: NonNullable<Awaited<ReturnType<typeof getLiveSubscription>>>,
+  productId: string,
+  target: { plan: PlanName; interval: BillingInterval },
+  keepDomainIds: string[] | undefined,
+  res: Response,
+) {
+  const limit = PLANS[target.plan].monitoredDomains;
+  const liveIds = await listLiveSiteIds(userId);
+  const mustPick = limit !== null && liveIds.length > limit;
+  if (mustPick || keepDomainIds) {
+    const problem = keepDomainIds
+      ? checkPick(keepDomainIds, liveIds, limit, mustPick)
+      : `Pick the ${limit} sites to keep before you change to this plan.`;
+    if (problem) return res.status(400).json({ code: 'BAD_PICK', error: problem });
+  }
+  if (keepDomainIds) await saveSitePick(userId, keepDomainIds);
+
+  const updated = await updateInPolar(subscription.id, productId, 'next_period');
+  const appliesAt = iso(updated.pendingUpdate?.appliesAt ?? subscription.currentPeriodEnd);
+  return res.json({ ...target, effective: 'period_end', appliesAt });
+}
+
+router.post(
+  '/change/undo',
+  authenticateToken as any,
+  changeLimiter,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user;
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+
+    try {
+      const subscription = await liveSubscriptionOrAnswer(user.id, res, false);
+      if (!subscription) return;
+      await clearPendingChange(subscription.id);
+      return res.json({ pendingChange: null });
+    } catch (err: any) {
+      console.error('[Polar] Undo error:', err?.message);
+      void alertPolarIssue('change_failed', 'Undoing a plan change failed.', err?.message);
+      return polarFailed(res, err);
+    }
+  },
+);
 
 // ── POST /checkout — create a Polar checkout session ─────────
 
@@ -112,12 +536,16 @@ router.post(
       // Only the paid plans are purchasable. Free is what you get by not
       // paying - minting a checkout for the zero-cost product just creates a
       // confusing empty order and a Polar subscription nobody needs.
-      const { planName } = req.body as { planName?: string };
-      if (!isPaidPlan(planName)) {
-        return res
-          .status(400)
-          .json({ error: `Invalid plan name. Must be one of: ${PAID_PLAN_NAMES.join(', ')}.` });
+      const body = checkoutBodySchema.safeParse(req.body ?? {});
+      if (!body.success) {
+        const badInterval = body.error.issues.some((i) => i.path[0] === 'interval');
+        return res.status(400).json({
+          error: badInterval
+            ? 'Invalid interval. Must be one of: month, year.'
+            : `Invalid plan name. Must be one of: ${PAID_PLAN_NAMES.join(', ')}.`,
+        });
       }
+      const { planName, interval } = body.data;
 
       // A second checkout opens a second subscription and bills twice; plan
       // changes go through the portal. Polar is asked too, because the
@@ -126,12 +554,19 @@ router.post(
       if (user.plan !== 'free' || inPolar?.plan !== 'free' || inPolar.unmapped.length > 0) {
         return res.status(409).json({
           code: 'ALREADY_SUBSCRIBED',
-          error: 'You already have a subscription. Change plans in the billing portal.',
+          error: 'You already have a subscription. Change plan on the billing page.',
         });
       }
 
-      const productId = getProductIdForPlan(planName as PlanName);
-      const { checkoutUrl } = await createCheckoutSession(productId, user.email, user.id);
+      // One trial per account: trialEndsAt keeps the end of the first one.
+      const withTrial = user.trialEndsAt == null;
+      const productId = getProductId(planName, interval);
+      const { checkoutUrl } = await createCheckoutSession(
+        productId,
+        user.email,
+        user.id,
+        withTrial,
+      );
 
       return res.json({ checkoutUrl });
     } catch (err: any) {
@@ -279,16 +714,20 @@ router.post('/sync', authenticateToken as any, async (req: AuthenticatedRequest,
   }
 
   try {
-    const { plan: expectedPlan, unmapped } = await planInPolar(user.id);
+    const { plan: expectedPlan, unmapped, trialEnd } = await planInPolar(user.id);
 
     if (
-      expectedPlan === user.plan ||
+      expectedPlan !== user.plan &&
       (await keepPlanForUnmapped(user.id, user.plan, expectedPlan, unmapped, 'sync'))
     ) {
       return res.json({ plan: user.plan, changed: false });
     }
 
-    await storage.updateUser(user.id, { plan: expectedPlan });
+    const { planChanged } = await storeAndApplyLimit(user.id, user, {
+      plan: expectedPlan,
+      trialEnd,
+    });
+    if (!planChanged) return res.json({ plan: user.plan, changed: false });
     console.log(`[Polar] Reconciled user ${user.id}: ${user.plan} -> ${expectedPlan}`);
     return res.json({ plan: expectedPlan, changed: true });
   } catch (err: any) {

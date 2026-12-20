@@ -16,11 +16,11 @@ const html = renderToString(
   </Router>,
 ).replace(/<!-- -->/g, '');
 
-// White-label is on Studio (key agency) and Agency (key agency50). The
-// upsell names both by label, so a rename of the plans never leaves it stale.
+// White-label is on the Agency family (keys agency10, agency25, agency50, and the
+// legacy key agency). The upsell names the family once, by label, so a rename never leaves it stale.
 describe('Branding page for a plan without white-label', () => {
-  it('names both plans that include white-label', () => {
-    expect(html).toContain('Available on the Studio and Agency plans');
+  it('names the plan that includes white-label, once', () => {
+    expect(html).toContain('Available on the Agency plans');
   });
 
   it('links to pricing without naming a single plan', () => {

@@ -23,6 +23,8 @@ declare namespace Express {
     marketingConsentAt: Date | null;
     marketingConsentText: string | null;
     regressionEmails: boolean;
+    sitePick: string[] | null;
+    trialEndsAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
   }

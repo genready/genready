@@ -79,12 +79,30 @@ export const RESCAN_PAGE_CAP = 25;
 /** Abuse guardrail: max scans/day/IP for unauthenticated (anonymous) users. */
 export const ANON_SCANS_PER_DAY_PER_IP = 3;
 
+/** What a customer pays for: month by month or a year at once. */
+export type BillingInterval = 'month' | 'year';
+
+/** A plan family groups the sizes of one product. The size is `monitoredDomains`. */
+export type PlanFamily = 'free' | 'pro' | 'agency' | 'internal';
+
+/** Days of the free trial on a paid plan. */
+export const TRIAL_DAYS = 7;
+
+/** An Agency trial counts at most this many sites, whatever the size. */
+export const AGENCY_TRIAL_SITE_CAP = 10;
+
 export interface PlanConfig extends PlanLimits {
+  /** Family name, such as Pro or Agency. The size comes from `monitoredDomains`. */
   label: string;
+  family: PlanFamily;
   /** Short description of the plan */
   description: string;
   /** Monthly price in USD. 0 = free, null = not publicly sold */
   monthlyPrice: number | null;
+  /** Annual price in USD (ten months). null = no annual price */
+  annualPrice: number | null;
+  /** true = a customer can pick the plan on the pricing page. Legacy keys and internal are false. */
+  sold: boolean;
   /** Feature entitlements for this plan */
   features: readonly FeatureKey[];
   /** Display strings for the pricing page */
@@ -98,9 +116,67 @@ export interface PlanConfig extends PlanLimits {
   };
 }
 
+const FAMILY_TEXT = {
+  pro: { label: 'Pro', description: 'For your own sites or a few client sites.' },
+  agency: { label: 'Agency', description: 'For agencies that track client sites.' },
+} as const;
+
+const SCHEDULED_SCANS_PER_SITE = 5;
+const PRO_API_CALLS = 2000;
+const PRO_PAGE_CAP = 1000;
+const AGENCY_PAGE_CAP = 5000;
+
+/** The fields every plan of a family shares, apart from the size and the price. */
+function familyPlan(
+  family: 'pro' | 'agency',
+  sites: number,
+  apiCallsPerMonth: number,
+  apiCredits: string,
+) {
+  return {
+    label: FAMILY_TEXT[family].label,
+    family,
+    description: FAMILY_TEXT[family].description,
+    monitoredDomains: sites,
+    seats: 1,
+    apiCallsPerMonth,
+    scheduledScans: sites * SCHEDULED_SCANS_PER_SITE,
+    siteAnalysesPerMonth: 'weekly' as const,
+    siteAnalysisPageCap: family === 'pro' ? PRO_PAGE_CAP : AGENCY_PAGE_CAP,
+    historyDays: null,
+    scansPerDayPerUser: null,
+    features: family === 'pro' ? PRO_FEATURES : AGENCY_FEATURES,
+    display: {
+      reports: 'Unlimited',
+      apiCredits,
+      overageReport: '-',
+      overageApi: '-',
+      support: family === 'agency' ? 'Priority email' : 'Email',
+      history: 'Unlimited',
+    },
+  };
+}
+
+/** A plan on sale: the annual price is ten months of the monthly price. */
+function soldPlan(
+  family: 'pro' | 'agency',
+  sites: number,
+  monthlyPrice: number,
+  apiCallsPerMonth: number,
+  apiCredits: string,
+) {
+  return {
+    ...familyPlan(family, sites, apiCallsPerMonth, apiCredits),
+    monthlyPrice,
+    annualPrice: monthlyPrice * 10,
+    sold: true,
+  };
+}
+
 export const PLANS = {
   free: {
     label: 'Free',
+    family: 'free',
     description: 'For anyone checking whether AI can read their site.',
     monitoredDomains: 1,
     seats: 1,
@@ -111,6 +187,8 @@ export const PLANS = {
     historyDays: 30,
     scansPerDayPerUser: 30,
     monthlyPrice: 0,
+    annualPrice: null,
+    sold: true,
     features: [],
     display: {
       reports: 'Unlimited',
@@ -121,74 +199,29 @@ export const PLANS = {
       history: '30 days',
     },
   },
+  pro1: soldPlan('pro', 1, 29, PRO_API_CALLS, '2,000 / mo'),
+  pro3: soldPlan('pro', 3, 49, PRO_API_CALLS, '2,000 / mo'),
+  pro5: soldPlan('pro', 5, 79, PRO_API_CALLS, '2,000 / mo'),
+  agency10: soldPlan('agency', 10, 199, 10000, '10,000 / mo'),
+  agency25: soldPlan('agency', 25, 449, 25000, '25,000 / mo'),
+  agency50: soldPlan('agency', 50, 799, 50000, '50,000 / mo'),
+  /** Legacy key: 3 sites at $29. Team accounts still hold it. Not sold. */
   pro: {
-    label: 'Pro',
-    description: 'For up to 3 sites, your own or client sites.',
-    monitoredDomains: 3,
-    seats: 1,
-    apiCallsPerMonth: 2000,
-    scheduledScans: 15,
-    siteAnalysesPerMonth: 'weekly',
-    siteAnalysisPageCap: 1000,
-    historyDays: null,
-    scansPerDayPerUser: null,
+    ...familyPlan('pro', 3, PRO_API_CALLS, '2,000 / mo'),
     monthlyPrice: 29,
-    features: PRO_FEATURES,
-    display: {
-      reports: 'Unlimited',
-      apiCredits: '2,000 / mo',
-      overageReport: '-',
-      overageApi: '-',
-      support: 'Priority email',
-      history: 'Unlimited',
-    },
+    annualPrice: null,
+    sold: false,
   },
+  /** Legacy key: the old Studio plan, 20 sites at $149. Team accounts still hold it. Not sold. */
   agency: {
-    label: 'Studio',
-    description: 'For agencies with up to 20 client sites.',
-    monitoredDomains: 20,
-    seats: 1,
-    apiCallsPerMonth: 10000,
-    scheduledScans: 100,
-    siteAnalysesPerMonth: 'weekly',
-    siteAnalysisPageCap: 5000,
-    historyDays: null,
-    scansPerDayPerUser: null,
+    ...familyPlan('agency', 20, 10000, '10,000 / mo'),
     monthlyPrice: 149,
-    features: AGENCY_FEATURES,
-    display: {
-      reports: 'Unlimited',
-      apiCredits: '10,000 / mo',
-      overageReport: '-',
-      overageApi: '-',
-      support: 'Priority email',
-      history: 'Unlimited',
-    },
-  },
-  agency50: {
-    label: 'Agency',
-    description: 'For agencies with up to 50 client sites.',
-    monitoredDomains: 50,
-    seats: 1,
-    apiCallsPerMonth: 25000,
-    scheduledScans: 250,
-    siteAnalysesPerMonth: 'weekly',
-    siteAnalysisPageCap: 5000,
-    historyDays: null,
-    scansPerDayPerUser: null,
-    monthlyPrice: 299,
-    features: AGENCY_FEATURES,
-    display: {
-      reports: 'Unlimited',
-      apiCredits: '25,000 / mo',
-      overageReport: '-',
-      overageApi: '-',
-      support: 'Priority email',
-      history: 'Unlimited',
-    },
+    annualPrice: null,
+    sold: false,
   },
   internal: {
     label: 'Internal',
+    family: 'internal',
     description: 'Internal use only.',
     monitoredDomains: null,
     seats: 1,
@@ -199,6 +232,8 @@ export const PLANS = {
     historyDays: null,
     scansPerDayPerUser: null,
     monthlyPrice: null,
+    annualPrice: null,
+    sold: false,
     features: AGENCY_FEATURES,
     display: {
       reports: 'Unlimited',
@@ -221,9 +256,12 @@ export const MAX_SITE_ANALYSIS_PAGES = Math.max(
   ...PLAN_NAMES.map((n) => PLANS[n].siteAnalysisPageCap),
 );
 
-/** Public plans (shown on pricing page) */
-export type PublicPlanName = Exclude<PlanName, 'internal'>;
-export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => n !== 'internal') as PublicPlanName[];
+/** The six paid sizes on sale, smallest first. */
+export type SoldPaidPlan = 'pro1' | 'pro3' | 'pro5' | 'agency10' | 'agency25' | 'agency50';
+
+/** Public plans (shown on pricing page): free and the sold sizes. Legacy keys and internal are left out. */
+export type PublicPlanName = 'free' | SoldPaidPlan;
+export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => PLANS[n].sold) as PublicPlanName[];
 
 /**
  * History-retention cutoff for a plan. Free retains 30 days; paid/internal
@@ -256,6 +294,24 @@ export function getPlanLabel(plan: string | undefined | null): string {
   const key = (plan ?? 'free') as PlanName;
   const config = PLANS[key];
   return (config ?? PLANS.free).label;
+}
+
+/**
+ * Name for copy that must tell sizes apart, such as "Pro 5 sites" or
+ * "Agency 25 sites". Free and internal have no size and keep the plain label.
+ */
+export function planDisplayName(plan: string | null | undefined): string {
+  const config = PLANS[(plan ?? 'free') as PlanName] as PlanConfig | undefined;
+  if (!config) return PLANS.free.label;
+  if (
+    config.family === 'free' ||
+    config.family === 'internal' ||
+    config.monitoredDomains === null
+  ) {
+    return config.label;
+  }
+  const sites = config.monitoredDomains;
+  return `${config.label} ${sites} ${sites === 1 ? 'site' : 'sites'}`;
 }
 
 export type DomainLimits = Pick<PlanLimits, 'monitoredDomains' | 'siteAnalysesPerMonth'>;
@@ -292,28 +348,35 @@ export function plansWithFeature(key: FeatureKey): PublicPlanName[] {
   return PUBLIC_PLAN_NAMES.filter((n) => hasFeature(n, key));
 }
 
-/** Plans a customer pays for, cheapest first. Checkout accepts only these. */
-export const PAID_PLAN_NAMES = PUBLIC_PLAN_NAMES.filter(
-  (n) => (PLANS[n].monthlyPrice ?? 0) > 0,
-) as readonly Exclude<PlanName, 'free' | 'internal'>[];
+/** Sold paid plans, ordered by sites. Checkout accepts only these. */
+export const SOLD_PAID_PLAN_NAMES = PUBLIC_PLAN_NAMES.filter(
+  (n): n is SoldPaidPlan => n !== 'free',
+).sort((a, b) => (PLANS[a].monitoredDomains ?? 0) - (PLANS[b].monitoredDomains ?? 0));
 
+/** Same list as SOLD_PAID_PLAN_NAMES: the plans a customer can buy. */
+export const PAID_PLAN_NAMES: readonly SoldPaidPlan[] = SOLD_PAID_PLAN_NAMES;
+
+/** true for every key with a price, legacy keys included: a team account on `pro` is not free. */
 export function isPaidPlan(plan: string | null | undefined): boolean {
-  return (PAID_PLAN_NAMES as readonly string[]).includes(plan ?? '');
+  if (!plan || !Object.prototype.hasOwnProperty.call(PLANS, plan)) return false;
+  return (PLANS[plan as PlanName].monthlyPrice ?? 0) > 0;
 }
 
 /**
- * Users per public plan, for the admin chart. Every public plan gets a key,
- * also with 0 users. internal and unknown keys are left out.
+ * Users per plan key, for the admin chart. Every public plan and every legacy
+ * paid key gets a count, also 0, so a team account on a legacy key stays
+ * visible. internal and unknown keys are left out.
  */
 export function countUsersByPlan(
   rows: readonly { plan: string; count: number }[],
-): Record<PublicPlanName, number> {
-  const counts = Object.fromEntries(PUBLIC_PLAN_NAMES.map((n) => [n, 0])) as Record<
-    PublicPlanName,
+): Record<Exclude<PlanName, 'internal'>, number> {
+  const keys = PLAN_NAMES.filter((n) => n !== 'internal');
+  const counts = Object.fromEntries(keys.map((n) => [n, 0])) as Record<
+    Exclude<PlanName, 'internal'>,
     number
   >;
   for (const row of rows) {
-    if (row.plan in counts) counts[row.plan as PublicPlanName] = row.count;
+    if (row.plan in counts) counts[row.plan as Exclude<PlanName, 'internal'>] = row.count;
   }
   return counts;
 }
@@ -321,17 +384,80 @@ export function countUsersByPlan(
 /** What each plan includes, lowest first. When two plans apply, the higher rank wins. */
 export const PLAN_RANK: Record<PlanName, number> = {
   free: 0,
-  pro: 1,
-  agency: 2,
-  agency50: 3,
-  internal: 4,
+  pro1: 1,
+  pro: 2,
+  pro3: 2,
+  pro5: 3,
+  agency10: 4,
+  agency: 5,
+  agency25: 6,
+  agency50: 7,
+  internal: 8,
 };
 
-/** The plan to offer when a limit is reached. null = the biggest plan; above it, contact us. */
+/**
+ * The plan to offer when a limit is reached. null = the biggest plan; above it, contact us.
+ * A legacy key is off the ladder: it gets the first sold plan with more sites.
+ */
 export function nextPlanUp(plan: string | null | undefined): PlanName | null {
-  const ladder: readonly PlanName[] = ['free', ...PAID_PLAN_NAMES];
-  const index = ladder.indexOf((plan ?? 'free') as PlanName);
-  return index === -1 ? null : (ladder[index + 1] ?? null);
+  const key = plan ?? 'free';
+  const ladder: readonly PlanName[] = ['free', ...SOLD_PAID_PLAN_NAMES];
+  const index = ladder.indexOf(key as PlanName);
+  if (index !== -1) return ladder[index + 1] ?? null;
+  if (!Object.prototype.hasOwnProperty.call(PLANS, key)) return null;
+  const sites = PLANS[key as PlanName].monitoredDomains;
+  if (sites === null) return null;
+  return SOLD_PAID_PLAN_NAMES.find((n) => PLANS[n].monitoredDomains > sites) ?? null;
+}
+
+/**
+ * Sites an account may monitor right now. An Agency trial counts at most
+ * AGENCY_TRIAL_SITE_CAP sites, whatever the size. null = unlimited.
+ */
+export function effectiveSiteLimit(
+  plan: string | null | undefined,
+  trialEndsAt: Date | null,
+  now: Date,
+): number | null {
+  const sites = getPlanLimits(plan).monitoredDomains;
+  const config = PLANS[(plan ?? 'free') as PlanName] as PlanConfig | undefined;
+  const inTrial = trialEndsAt !== null && trialEndsAt.getTime() > now.getTime();
+  if (sites === null || config?.family !== 'agency' || !inTrial) return sites;
+  return Math.min(sites, AGENCY_TRIAL_SITE_CAP);
+}
+
+/** "27 December 2026". UTC, so the day does not move with the viewer's zone. */
+export function formatPlanDate(value: Date | string): string | null {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/**
+ * Why an Agency trial refuses a site the plan would allow, such as
+ * "During the trial, Agency tracks up to 10 sites. All 25 open on 27 December 2026."
+ */
+export function trialCapText(plan: string, trialEndsAt: Date | string | null): string {
+  const config = PLANS[plan as PlanName] as PlanConfig | undefined;
+  const sites = config?.monitoredDomains ?? AGENCY_TRIAL_SITE_CAP;
+  const date = trialEndsAt ? formatPlanDate(trialEndsAt) : null;
+  return `During the trial, ${config?.label ?? 'Agency'} tracks up to ${AGENCY_TRIAL_SITE_CAP} sites. All ${sites} open ${date ? `on ${date}` : 'when the trial ends'}.`;
+}
+
+/** true when `to` has more sites than `from`, or the same sites and the change is month to year. */
+export function isUpgrade(
+  from: { plan: PlanName; interval: BillingInterval },
+  to: { plan: PlanName; interval: BillingInterval },
+): boolean {
+  const fromSites = PLANS[from.plan].monitoredDomains ?? Infinity;
+  const toSites = PLANS[to.plan].monitoredDomains ?? Infinity;
+  if (toSites !== fromSites) return toSites > fromSites;
+  return from.interval === 'month' && to.interval === 'year';
 }
 
 /** Plans whose queued scans start first in each turn. Read by the scan worker's queue order. */

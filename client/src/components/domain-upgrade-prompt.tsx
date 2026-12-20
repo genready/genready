@@ -15,10 +15,12 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   /** The account plan. Unknown is worded like Free. */
   plan?: string | null;
+  /** End of the account's trial (ISO string). An Agency trial holds 10 sites. */
+  trialEndsAt?: string | null;
 }
 
-export function DomainUpgradePrompt({ open, onOpenChange, plan }: Props) {
-  const view = describeAddDomainError('domain_limit_reached', plan ?? 'free');
+export function DomainUpgradePrompt({ open, onOpenChange, plan, trialEndsAt }: Props) {
+  const view = describeAddDomainError('domain_limit_reached', plan ?? 'free', { trialEndsAt });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">

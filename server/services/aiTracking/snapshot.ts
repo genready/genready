@@ -36,8 +36,16 @@ interface SnapshotState {
   abandoned: boolean;
 }
 
-/** Null when the domain is not a live domain of the user. */
-async function readState(userId: string, domainId: string): Promise<SnapshotState | null> {
+/**
+ * Null when the domain is not a live domain of the user. With `activeOnly`, a
+ * paused domain counts as not live: a paused site starts no paid work, but its
+ * card still shows the snapshot it has.
+ */
+async function readState(
+  userId: string,
+  domainId: string,
+  activeOnly = false,
+): Promise<SnapshotState | null> {
   const { rows } = await pool.query<SnapshotState>(
     `SELECT d.hostname, u.plan, u.role, s.status, s.hostname AS snapshot_hostname,
             CASE WHEN s.reused_from_user_id IS NULL THEN s.domain_id ELSE src.domain_id END AS runs_domain_id,
@@ -48,8 +56,9 @@ async function readState(userId: string, domainId: string): Promise<SnapshotStat
      LEFT JOIN domains own ON own.id = s.domain_id
      LEFT JOIN ai_snapshots src ON src.user_id = s.reused_from_user_id AND src.hostname = s.hostname
        AND src.status = 'done' AND src.reused_from_user_id IS NULL
-     WHERE d.id = $1 AND d.user_id = $2 AND d.archived_at IS NULL`,
-    [domainId, userId],
+     WHERE d.id = $1 AND d.user_id = $2 AND d.archived_at IS NULL
+       AND ($3::boolean = FALSE OR d.paused_at IS NULL)`,
+    [domainId, userId, activeOnly],
   );
   return rows[0] ?? null;
 }
@@ -174,7 +183,7 @@ export async function requestSnapshot(
   domainId: string,
   now: Date = new Date(),
 ): Promise<SnapshotStatus> {
-  const state = await readState(userId, domainId);
+  const state = await readState(userId, domainId, true);
   if (!state) return 'not_eligible';
   if (state.abandoned) await dropAbandoned(userId);
   else if (state.status) {
@@ -185,5 +194,5 @@ export async function requestSnapshot(
   if (hasTracking(state) || !(await hasReportOn(userId, state.hostname))) return 'not_eligible';
   const inserted = await insertSnapshot(userId, domainId, state.hostname, now);
   // Null: another request was first, so its row is the answer.
-  return inserted ?? statusOf(await readState(userId, domainId));
+  return inserted ?? statusOf(await readState(userId, domainId, true));
 }

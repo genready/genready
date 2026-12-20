@@ -104,7 +104,7 @@ async function listDue(now: Date): Promise<QueuedSnapshot[]> {
      FROM ai_snapshots s
      JOIN users u ON u.id = s.user_id
      JOIN domains d ON d.id = s.domain_id
-     WHERE s.status = 'queued' AND d.archived_at IS NULL
+     WHERE s.status = 'queued' AND d.archived_at IS NULL AND d.paused_at IS NULL
      ORDER BY s.requested_at, s.user_id`,
   );
   const queued = new Set(rows.map(keyOf));
@@ -194,7 +194,7 @@ async function storeStart(
   // The domain before its snapshot, the same order as a domain delete: no deadlock.
   const { rows: owners } = await client.query<{ plan: string | null; role: string }>(
     `SELECT u.plan, u.role FROM domains d JOIN users u ON u.id = d.user_id
-     WHERE d.id = $1 AND d.archived_at IS NULL FOR KEY SHARE OF d`,
+     WHERE d.id = $1 AND d.archived_at IS NULL AND d.paused_at IS NULL FOR KEY SHARE OF d`,
     [row.domain_id],
   );
   if (!owners[0] || hasTracking(owners[0])) return;

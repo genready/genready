@@ -20,8 +20,11 @@ export type PolarAlertKind =
   | 'checkout_failed'
   | 'portal_failed'
   | 'sync_failed'
+  | 'change_failed'
+  | 'many_subscriptions'
   | 'payment_for_missing_account'
-  | 'unmapped_product';
+  | 'unmapped_product'
+  | 'duplicate_product';
 
 /**
  * One email per kind per window. Two reasons this has to exist: the
@@ -50,8 +53,11 @@ const SUBJECTS: Record<PolarAlertKind, string> = {
   checkout_failed: 'Polar checkout could not be created',
   portal_failed: 'Polar billing portal could not be opened',
   sync_failed: 'Polar plan reconciliation failed',
+  change_failed: 'Polar plan change failed',
+  many_subscriptions: 'Customer holds more than one live paid Polar subscription',
   payment_for_missing_account: 'Polar payment for a GenReady account that no longer exists',
   unmapped_product: 'Polar product with no GenReady plan',
+  duplicate_product: 'Two Polar product env vars hold the same product ID',
 };
 
 const GUIDANCE: Record<PolarAlertKind, string> = {
@@ -67,10 +73,16 @@ const GUIDANCE: Record<PolarAlertKind, string> = {
     'A customer tried to manage their subscription and could not. Check POLAR_ACCESS_TOKEN permissions.',
   sync_failed:
     'The safety net that re-syncs a plan from Polar when a webhook is missed could not reach Polar. Plans still update by webhook, but a missed event will no longer self-correct. Check POLAR_ACCESS_TOKEN and Polar API availability.',
+  change_failed:
+    'A customer tried to change or undo a plan in GenReady and Polar refused or did not answer. Nothing changed for the customer. Check POLAR_ACCESS_TOKEN permissions (subscriptions:write) and Polar API availability.',
+  many_subscriptions:
+    'A customer holds two or more live paid subscriptions, so a plan change in GenReady was refused. Cancel the extra subscription in Polar (and refund it if needed).',
   payment_for_missing_account:
     'A subscription became active, or an order was paid, for a GenReady user ID that is not in the database. The likeliest cause is someone deleting their account while a checkout was still open in another tab. Nobody receives access for this payment. Find the customer in Polar by external ID, then cancel and refund the subscription.',
   unmapped_product:
     'A customer holds a Polar product whose ID is in no POLAR_*_PRODUCT_ID env value, so the server cannot tell which plan it is. Their plan was kept, not lowered. Add the product ID to .env and run `pm2 startOrRestart ecosystem.config.cjs --only genready --update-env`.',
+  duplicate_product:
+    'Two POLAR_*_PRODUCT_ID env values hold the same product ID, so a webhook for that product maps to the first plan only. Set the correct ID in .env and run `pm2 startOrRestart ecosystem.config.cjs --only genready --update-env`.',
 };
 
 function escapeHtml(value: string): string {

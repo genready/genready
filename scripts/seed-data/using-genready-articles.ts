@@ -245,7 +245,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>Two kinds of scan send the email:</p>
 <ul>
 <li>A <a href="/help/scheduled-scans">scheduled scan</a> of one page.</li>
-<li>A full check of a site. Pro, Studio and Agency plans include one each week.</li>
+<li>A full check of a site. Every Pro and Agency plan, at any size, includes one for each site every week.</li>
 </ul>
 <p>A single-page scan that you start by hand sends no email. A re-scan of a few pages sends none either. You already see the result on the screen.</p>
 
@@ -263,7 +263,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>To turn the alerts on again, use the same switch in Account settings.</p>
 
 <h2>Which plans have it</h2>
-<p>Regression email alerts are part of the Pro, Studio and Agency plans. A Free account does not get the email. See the <a href="/pricing">pricing page</a> for the plans.</p>
+<p>Regression email alerts are part of every Pro and Agency plan, at any size. A Free account does not get the email. See the <a href="/pricing">pricing page</a> for the plans.</p>
 
 <div class="tip">
 <h3>💡 Quick win</h3>

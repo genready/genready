@@ -14,6 +14,7 @@ import {
   getReadableDomain,
   getReadableSiteAnalysis,
 } from '../services/domainService';
+import { resumeSitesAfterRemoval } from '../services/resumeAfterRemoval';
 import { clientNameSchema } from '../utils/brandingValidation';
 import {
   startDiscovery,
@@ -50,6 +51,7 @@ import { loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { isExtrapolatedRun } from '../services/runRegime';
 import { pageScores, runForCurationPage, runSummary } from '../services/siteAnalysisPayload';
 import type { SiteChecks } from '@shared/siteChecks';
+import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { pdfExportLimiter } from '../middleware/pdfRateLimit';
 import { resolveBranding, brandingAccountId } from '../utils/pdfBranding';
@@ -106,6 +108,7 @@ router.post(
       const result = await ensureDomainForUser({
         userId: req.user!.id,
         plan,
+        trialEndsAt: req.user!.trialEndsAt ?? null,
         hostname: parsed.data.hostname,
         displayName: parsed.data.displayName,
       });
@@ -114,7 +117,13 @@ router.post(
           return res.status(400).json({ error: 'invalid input' });
         }
         if (result.reason === 'limit_reached') {
-          return res.status(402).json({ error: 'domain_limit_reached', plan: result.plan });
+          return res.status(402).json({
+            error: 'domain_limit_reached',
+            plan: result.plan,
+            limit: result.limit,
+            trial: result.trial,
+            trialEndsAt: result.trialEndsAt ? result.trialEndsAt.toISOString() : null,
+          });
         }
         return res.status(409).json({ error: 'verified_elsewhere' });
       }
@@ -176,6 +185,7 @@ router.delete(
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     await archiveDomain(req.params.id, req.user!.id);
+    await resumeSitesAfterRemoval(req.user!.id);
     return res.status(204).end();
   },
 );
@@ -235,6 +245,14 @@ router.post(
 
 // --- Site analyses ---
 
+/** A paused site (plan limit) starts no paid analysis. It keeps its data. */
+function sitePaused(res: Response) {
+  return res.status(409).json({
+    error: SITE_PAUSED_CODE,
+    message: SITE_PAUSED_MESSAGE,
+  });
+}
+
 const startSiteAnalysisSchema = z.object({
   seedUrls: z.array(z.string().url()).max(200).optional(),
 });
@@ -252,6 +270,8 @@ router.post(
     if (!domain || domain.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
+
+    if (domain.pausedAt) return sitePaused(res);
 
     const plan = req.user!.plan ?? 'free';
     // The limit check and the run insert run under one lock, so a parallel
@@ -290,6 +310,8 @@ router.post(
     if (!domain || domain.userId !== req.user!.id) {
       return res.status(404).json({ error: 'not found' });
     }
+
+    if (domain.pausedAt) return sitePaused(res);
 
     // A re-scan of the pages behind an issue. It has its own daily cap and
     // does not use the weekly site analysis (see canStartRescan).

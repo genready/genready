@@ -11,6 +11,10 @@ export interface User {
   avatar: string | null;
   role: string;
   plan?: string;
+  /** End of the first trial, kept forever. null or missing: no trial yet. */
+  trialEndsAt?: string | null;
+  /** true once the account has had its one trial. */
+  trialUsed?: boolean;
   brandName?: string | null;
   brandLogo?: string | null;
   brandColor?: string | null;

@@ -13,10 +13,14 @@ import {
 import { z } from 'zod';
 import { MAX_SITE_ANALYSIS_PAGES, PLANS, PUBLIC_PLAN_NAMES } from '@shared/plans';
 
-/** "Free 100, Pro 2,000, Studio 10,000, Agency 25,000", from the plan table. */
-const ALLOWANCES = PUBLIC_PLAN_NAMES.map(
-  (key) => `${PLANS[key].label} ${(PLANS[key].apiCallsPerMonth ?? 0).toLocaleString('en-US')}`,
-).join(', ');
+/** "Free 100, Pro 2,000, Agency 10,000, Agency 25,000, Agency 50,000", from the plan table. */
+const ALLOWANCES = [
+  ...new Set(
+    PUBLIC_PLAN_NAMES.map(
+      (key) => `${PLANS[key].label} ${(PLANS[key].apiCallsPerMonth ?? 0).toLocaleString('en-US')}`,
+    ),
+  ),
+].join(', ');
 import { findingSchema } from '@shared/findings/contract';
 
 extendZodWithOpenApi(z);

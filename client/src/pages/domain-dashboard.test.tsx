@@ -106,13 +106,24 @@ const analysis = (status: Status) =>
     siteChecks: null,
     errorMessage: status === 'failed' ? 'The crawl stopped.' : null,
   };
-const domainData = (status: Status, isOwner = true) => ({
-  domain: { id: DOMAIN, hostname: 'example.com', verificationStatus: 'verified', clientName: null },
+const domainData = (status: Status, isOwner = true, pausedAt: string | null = null) => ({
+  domain: {
+    id: DOMAIN,
+    hostname: 'example.com',
+    verificationStatus: 'verified',
+    clientName: null,
+    pausedAt,
+  },
   isOwner,
   latestSiteAnalysis: analysis(status),
 });
 
-async function show(status: Status, routes: Routes = {}, isOwner = true) {
+async function show(
+  status: Status,
+  routes: Routes = {},
+  isOwner = true,
+  pausedAt: string | null = null,
+) {
   stubFetch({
     ...csrf,
     [COUNTRIES]: ok(['BG', 'US']),
@@ -124,7 +135,7 @@ async function show(status: Status, routes: Routes = {}, isOwner = true) {
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   const put = (next: Status) => {
-    client.setQueryData(KEY, domainData(next, isOwner));
+    client.setQueryData(KEY, domainData(next, isOwner, pausedAt));
     client.setQueryData(['site-analysis', RUN], { siteAnalysis: analysis(next), pages: [] });
   };
   put(status);
@@ -230,6 +241,26 @@ describe('DomainDashboardPage: the search sections keep their place', () => {
   it('a link viewer sees the report without the sections', async () => {
     await show('complete', {}, false);
     expect(order()).toEqual(['report', 'issues', 'delta', 'history', 'trend']);
+  });
+
+  it('a paused site shows the notice and starts no site analysis from the page', async () => {
+    await show('complete', {}, true, '2026-12-01T00:00:00.000Z');
+    expect(pageText()).toContain('This site is paused.');
+    const rerun = document.querySelector<HTMLButtonElement>(
+      '[data-testid="button-rerun-site-analysis"]',
+    );
+    expect(rerun?.disabled).toBe(true);
+  });
+
+  it('a paused site with no analysis has no run button', async () => {
+    await show(null, {}, true, '2026-12-01T00:00:00.000Z');
+    expect(pageText()).toContain('This site is paused.');
+    expect(buttonByName('Run site analysis')?.disabled).toBe(true);
+  });
+
+  it('an active site has no notice', async () => {
+    await show('complete');
+    expect(pageText()).not.toContain('This site is paused.');
   });
 
   it('the help panel opens from the report header and from the issues', async () => {
