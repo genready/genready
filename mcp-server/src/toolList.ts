@@ -929,10 +929,43 @@ export const STATIC_TOOLS = [
     },
   },
   {
+    name: 'get_content_plan',
+    title: 'Read a content plan',
+    description:
+      'Read one plan of a site by its plan id (from get_content_ideas or create_content_plan). Use it after create_content_plan says the plan is being written. Free: does not use a plan. Needs a paid plan and the domain:read scope.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        domain_id: {
+          type: 'string',
+          format: 'uuid',
+          description: 'Domain ID from list_domains',
+        },
+        plan_id: {
+          type: 'string',
+          format: 'uuid',
+          description: 'The plan ID',
+        },
+      },
+      required: ['domain_id', 'plan_id'],
+      additionalProperties: false,
+      $schema: 'http://json-schema.org/draft-07/schema#',
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    execution: {
+      taskSupport: 'forbidden',
+    },
+  },
+  {
     name: 'create_content_plan',
     title: 'Make a content plan',
     description:
-      'Make a plan for one place of the AI visibility list. Each plan uses 1 of 4 monthly plans for the site. Reply points are ideas: the reply is written by a person or the agent in its own words. Never post a link to the site. Name the brand only when it answers the question. It can take up to 2 minutes. Needs a paid plan and the content:write permission.',
+      'Make a plan for one place of the AI visibility list. Each plan uses 1 of 4 monthly plans for the site. Reply points are ideas: the reply is written by a person or the agent in its own words. Never post a link to the site. Name the brand only when it answers the question. It can take up to 2 minutes: if the plan is not ready in about 24 seconds, this tool says so, and you read the plan later with get_content_plan. Do not call it again for the same place. Needs a paid plan and the content:write permission.',
     inputSchema: {
       type: 'object',
       properties: {

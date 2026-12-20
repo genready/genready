@@ -13,6 +13,7 @@ import { sanitizeUntrusted } from './format';
 
 export const VISIBILITY_TOOL_NAMES = [
   'get_content_ideas',
+  'get_content_plan',
   'create_content_plan',
   'update_content_plan',
 ] as const;
@@ -20,8 +21,17 @@ export const VISIBILITY_TOOL_NAMES = [
 export const RECONNECT_FOR_PLANS =
   'To let an agent make plans, reconnect GenReady (the connection needs the "Make content plans" permission).';
 
-/** A plan takes up to 2 minutes to write. The global request limit for the route is 200 s. */
-const CREATE_TIMEOUT_MS = 150_000;
+/**
+ * A plan takes up to 2 minutes to write, but the request of the agent to /mcp
+ * is cut at 30 s by the global request timeout (see tools.ts, ScanWaitOptions).
+ * So create_content_plan waits this long, then hands back a text that tells the
+ * agent to call get_content_plan. The loopback call is not aborted: it has the
+ * long limit below, so the plan is still written and stored.
+ */
+export const PLAN_WAIT_MS = 24_000;
+const LOOPBACK_TIMEOUT_MS = 150_000;
+export const PLAN_BEING_WRITTEN =
+  'The plan is being written. Call get_content_plan with this site and the plan id from get_content_ideas in about 2 minutes.';
 const MAX_PLACES_IN_TEXT = 40;
 
 const UNTRUSTED_NOTICE =
@@ -63,6 +73,20 @@ function writeErrorMessage(err: unknown): string {
 
 const s = (value: unknown, max = 300) => sanitizeUntrusted(value, max);
 
+/** The result of the call, or null when `ms` pass first. A late failure is dropped, not thrown. */
+async function within<T>(call: Promise<T>, ms: number): Promise<{ value: T } | null> {
+  call.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  try {
+    return await Promise.race([call.then((value) => ({ value })), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function formatList(body: unknown): string {
   const d = (body as { data?: any })?.data ?? {};
   const places: any[] = Array.isArray(d.places) ? d.places : [];
@@ -87,14 +111,16 @@ function formatList(body: unknown): string {
       lines.push(`  where: ${where.join(' ')}`);
     }
     if (p.note) lines.push(`  note: ${s(p.note, 200)}`);
-    if (p.brief) lines.push(`  plan: ${s(p.brief.status, 20)} (id ${s(p.brief.id, 40)})`);
+    if (p.brief) {
+      lines.push(`  plan_id: \`${s(p.brief.id, 40)}\` (${s(p.brief.status, 20)})`);
+    }
   }
   if (places.length > MAX_PLACES_IN_TEXT) {
     lines.push('', `${places.length - MAX_PLACES_IN_TEXT} more places not shown.`);
   }
   lines.push(
     '',
-    'Next: call create_content_plan with a place_key. A place with a plan has one already.',
+    'Next: call create_content_plan with a place_key. A place with a plan_id has one already: read it with get_content_plan.',
   );
   return lines.join('\n');
 }
@@ -127,7 +153,11 @@ function formatPlan(body: unknown): string {
   return lines.join('\n');
 }
 
-export function registerVisibilityTools(server: McpServer, api: ApiRequest): void {
+export function registerVisibilityTools(
+  server: McpServer,
+  api: ApiRequest,
+  wait: number = PLAN_WAIT_MS,
+): void {
   server.registerTool(
     'get_content_ideas',
     {
@@ -149,10 +179,32 @@ export function registerVisibilityTools(server: McpServer, api: ApiRequest): voi
   );
 
   server.registerTool(
+    'get_content_plan',
+    {
+      title: 'Read a content plan',
+      description:
+        'Read one plan of a site by its plan id (from get_content_ideas or create_content_plan). Use it after create_content_plan says the plan is being written. Free: does not use a plan. Needs a paid plan and the domain:read scope.',
+      inputSchema: {
+        domain_id: domainId,
+        plan_id: z.string().uuid().describe('The plan ID'),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ domain_id, plan_id }) => {
+      try {
+        const data = await api('GET', `/domains/${domain_id}/visibility/plans/${plan_id}`);
+        return { content: text(formatPlan(data)) };
+      } catch (err) {
+        return errorResult(toolErrorMessage(err));
+      }
+    },
+  );
+
+  server.registerTool(
     'create_content_plan',
     {
       title: 'Make a content plan',
-      description: `Make a plan for one place of the AI visibility list. ${RULES} It can take up to 2 minutes. Needs a paid plan and the content:write permission.`,
+      description: `Make a plan for one place of the AI visibility list. ${RULES} It can take up to 2 minutes: if the plan is not ready in about 24 seconds, this tool says so, and you read the plan later with get_content_plan. Do not call it again for the same place. Needs a paid plan and the content:write permission.`,
       inputSchema: {
         domain_id: domainId,
         place_key: z
@@ -165,13 +217,17 @@ export function registerVisibilityTools(server: McpServer, api: ApiRequest): voi
     },
     async ({ domain_id, place_key }) => {
       try {
-        const data = await api(
-          'POST',
-          `/domains/${domain_id}/visibility/plans`,
-          { placeKey: place_key },
-          CREATE_TIMEOUT_MS,
+        const done = await within(
+          api(
+            'POST',
+            `/domains/${domain_id}/visibility/plans`,
+            { placeKey: place_key },
+            LOOPBACK_TIMEOUT_MS,
+          ),
+          wait,
         );
-        return { content: text(formatPlan(data)) };
+        if (!done) return { content: text(PLAN_BEING_WRITTEN) };
+        return { content: text(formatPlan(done.value)) };
       } catch (err) {
         return errorResult(writeErrorMessage(err));
       }

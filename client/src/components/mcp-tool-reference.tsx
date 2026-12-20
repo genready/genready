@@ -255,6 +255,26 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     example: 'Show the AI visibility list for example.com',
   },
   {
+    name: 'get_content_plan',
+    description:
+      'Read one plan of a site by its plan ID. Use it after create_content_plan says the plan is still being written. Free. Paid plans only. Requires domain:read.',
+    params: [
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: true,
+        description: 'Domain ID from list_domains',
+      },
+      {
+        name: 'plan_id',
+        type: 'string',
+        required: true,
+        description: 'The plan ID from get_content_ideas or create_content_plan',
+      },
+    ],
+    example: 'Read the plan I made for example.com',
+  },
+  {
     name: 'create_content_plan',
     description:
       'Make a plan for one place of the list. Each plan uses 1 of 4 monthly plans for the site. Reply points are ideas: the reply is written by a person or the agent in its own words, never with a link to the site. Requires the Make content plans permission.',
