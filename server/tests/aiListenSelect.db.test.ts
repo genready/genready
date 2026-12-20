@@ -4,6 +4,7 @@ import { VendorError } from '../services/aiTracking/vendors/types';
 import type { BrightData, DatasetCall } from '../services/listen/brightdata';
 import type { TrackingLlm } from '../services/aiTracking/llm';
 import { sendOpsAlert } from '../services/opsAlert';
+import { COMMENTS_INPUT_LIMITS } from '../services/listen/comments';
 
 vi.mock('../services/opsAlert', () => ({ sendOpsAlert: vi.fn().mockResolvedValue(undefined) }));
 
@@ -161,7 +162,10 @@ describe.skipIf(!DB_TESTS)(
       // No author name, and the model reads the posts in a data tag.
       expect(llm.requests[0]).toMatch(/^<listen_data>/);
       expect(bd.triggers).toEqual([
-        { dataset: 'reddit_comments_url', inputs: [{ url: thread('aaa111'), days_back: 3650 }] },
+        {
+          dataset: 'reddit_comments_url',
+          inputs: [{ url: thread('aaa111'), days_back: 3650, ...COMMENTS_INPUT_LIMITS }],
+        },
       ]);
       let job = await jobOf(site.domainId);
       expect(job.status).toBe('collecting');
@@ -207,6 +211,7 @@ describe.skipIf(!DB_TESTS)(
       expect(JSON.stringify(top)).not.toContain('someone-secret');
       expect(await commentsOf(site.domainId, thread('bbb222'))).toBeNull();
       expect(await credits('listen')).toBe(9);
+      expect(COMMENTS_INPUT_LIMITS).toEqual({ comment_limit: 25, load_all_replies: false });
       // A done job is not read again.
       expect(await finishCollectedJobs(bd, llm, now)).toBe(0);
       expect(llm.requests).toHaveLength(1);
@@ -353,6 +358,51 @@ describe.skipIf(!DB_TESTS)(
         expect(job.selection.threads).toHaveLength(1);
         expect(job.snapshots).toHaveLength(1);
       }
+    });
+
+    it('does not trigger the comments when the month is at the cap, and ends done with the cards', async () => {
+      const { finishCollectedJobs } = await modules();
+      const site = await t.site('capped', { profileStatus: 'active' });
+      await collectingJob(site.domainId, [STORED_REF], [{ url: thread('aaa111') }]);
+      // 50 USD at 1.5 USD per 1000 records is 33,334 records: the month is over the cap.
+      await t.pool.query(
+        `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', 40000)
+       ON CONFLICT (day, kind) DO UPDATE SET credits = EXCLUDED.credits`,
+        [week],
+      );
+      const llm = stubLlm({
+        threads: [{ url: thread('aaa111'), fit: 'Fit', promptIds: [] }],
+        topics: [],
+      });
+      const bd = new FakeBd();
+      expect(await finishCollectedJobs(bd, llm, now)).toBe(1);
+      expect(bd.triggers).toHaveLength(0);
+      const job = await jobOf(site.domainId);
+      expect(job.status).toBe('done');
+      expect(job.selection.threads).toHaveLength(1);
+      expect(job.snapshots).toContainEqual({
+        call: 'reddit_comments_url',
+        snapshotId: null,
+        state: 'failed',
+      });
+      expect(job.counts.commentsCapped).toBe(true);
+      expect(await commentsOf(site.domainId, thread('aaa111'))).toBeNull();
+    });
+
+    it('counts every downloaded record in the ledger, and keeps the top 5', async () => {
+      const { finishCollectedJobs } = await modules();
+      const site = await t.site('bigthread', { profileStatus: 'active' });
+      await collectingJob(site.domainId, [STORED_REF], [{ url: thread('aaa111') }]);
+      const llm = stubLlm({
+        threads: [{ url: thread('aaa111'), fit: 'Fit', promptIds: [] }],
+        topics: [],
+      });
+      const bd = new FakeBd();
+      await finishCollectedJobs(bd, llm, now);
+      bd.comments = Array.from({ length: 40 }, (_, i) => comment(thread('aaa111'), `c${i}`, i));
+      expect(await finishCollectedJobs(bd, llm, now)).toBe(1);
+      expect(await commentsOf(site.domainId, thread('aaa111'))).toHaveLength(5);
+      expect(await credits('listen')).toBe(40);
     });
 
     it('does not pick a thread that a card showed in an earlier week', async () => {

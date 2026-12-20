@@ -25,12 +25,21 @@ import {
   type ListenJobRow,
   type SnapshotRef,
 } from './jobs';
+import { listenLimits } from './config';
 import { listenPaused } from './pause';
 import { selectForJob } from './select';
-import { recordListenSpend } from './spend';
+import { canSpend, lockListenSpend, recordListenSpend } from './spend';
 
 /** AI cites old threads, so the comments request looks far back. */
 const COMMENTS_DAYS_BACK = 3650;
+/**
+ * The size limits of one comments input: comments per thread, and no replies of replies.
+ * UNCONFIRMED: the field names and values wait for the live probe of Task 11. A wrong name is
+ * ignored by Bright Data, so the spend check below is the guard that does not depend on them.
+ */
+export const COMMENTS_INPUT_LIMITS = { comment_limit: 25, load_all_replies: false } as const;
+/** The estimate of the spend check, in records for each thread. */
+const COMMENT_RECORDS_PER_THREAD = 25;
 /**
  * Jobs that one tick looks at. Most are not ready and cost nothing, so the number is larger than
  * MAX_JOBS_PER_TICK, and a job that waits for its posts cannot block a ready one behind it.
@@ -54,16 +63,52 @@ function redditThreadsOf(selection: Selection): string[] {
 
 // --- Comments ---------------------------------------------------------------
 
-/** Starts the one comments request of a job. The snapshot id is stored at once. */
+/** True when the estimate of the comments of these threads fits under the monthly cap. */
+async function commentsFit(threads: number, now: Date): Promise<boolean> {
+  return inTransaction(async (client) => {
+    await lockListenSpend(client);
+    return canSpend(client, now, listenLimits(), {
+      records: Math.max(1, threads) * COMMENT_RECORDS_PER_THREAD,
+      serp: 0,
+    });
+  });
+}
+
+/** Stores a ref (and counts) of the comments step. */
+async function addCommentsRef(
+  job: ListenJobRow,
+  ref: SnapshotRef,
+  counts: Record<string, boolean> = {},
+): Promise<void> {
+  await pool.query(
+    `UPDATE ai_listen_jobs SET snapshots = snapshots || $3::jsonb, counts = counts || $4::jsonb
+      WHERE domain_id = $1 AND week_start = $2::date`,
+    [job.domainId, job.weekStart, JSON.stringify([ref]), JSON.stringify(counts)],
+  );
+}
+
+/**
+ * Starts the one comments request of a job. The snapshot id is stored at once. Over the cap, no
+ * request starts: the ref is `failed`, so the job ends with its cards and without comments.
+ */
 async function triggerComments(
   bd: BrightData,
   job: ListenJobRow,
   urls: string[],
   now: Date,
 ): Promise<void> {
+  const failed: SnapshotRef = { call: 'reddit_comments_url', snapshotId: null, state: 'failed' };
+  if (!(await commentsFit(urls.length, now))) {
+    await addCommentsRef(job, failed, { commentsCapped: true });
+    return;
+  }
   let ref: SnapshotRef;
   try {
-    const inputs = urls.map((url) => ({ url, days_back: COMMENTS_DAYS_BACK }));
+    const inputs = urls.map((url) => ({
+      url,
+      days_back: COMMENTS_DAYS_BACK,
+      ...COMMENTS_INPUT_LIMITS,
+    }));
     ref = {
       call: 'reddit_comments_url',
       snapshotId: await bd.trigger('reddit_comments_url', inputs),
@@ -73,13 +118,9 @@ async function triggerComments(
     const kind = await classify(err, now);
     if (kind !== 'other') return;
     console.error(`[listen] reddit_comments_url trigger failed: ${errorLabel(err)}`);
-    ref = { call: 'reddit_comments_url', snapshotId: null, state: 'failed' };
+    ref = failed;
   }
-  await pool.query(
-    `UPDATE ai_listen_jobs SET snapshots = snapshots || $3::jsonb
-      WHERE domain_id = $1 AND week_start = $2::date`,
-    [job.domainId, job.weekStart, JSON.stringify([ref])],
-  );
+  await addCommentsRef(job, ref);
 }
 
 interface StoredComment {

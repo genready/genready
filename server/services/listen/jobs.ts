@@ -210,11 +210,18 @@ export async function claimJobs(
   status: 'waiting' | 'collecting',
   now: Date,
   limit: number,
+  opts: { runningPostRef?: boolean } = {},
 ): Promise<ListenJobRow[]> {
+  // pollJobs asks for the jobs that still wait for a post snapshot. A job that is in its selection
+  // or comments step has none, and must not take a slot from a job that has.
+  const runningFilter = opts.runningPostRef
+    ? `AND EXISTS (SELECT 1 FROM jsonb_array_elements(snapshots) r
+                    WHERE r->>'call' <> 'reddit_comments_url' AND r->>'state' = 'running')`
+    : '';
   const { rows } = await pool.query<ClaimedRow>(
     `WITH due AS (
        SELECT domain_id, week_start FROM ai_listen_jobs
-        WHERE status = $1 AND (lease_until IS NULL OR lease_until < $2)
+        WHERE status = $1 AND (lease_until IS NULL OR lease_until < $2) ${runningFilter}
         ORDER BY created_at, domain_id
         LIMIT $3
         FOR UPDATE SKIP LOCKED

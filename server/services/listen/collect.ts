@@ -485,7 +485,9 @@ async function pollOne(
  */
 export async function pollJobs(bd: BrightData, now: Date): Promise<number> {
   if (listenPaused(now)) return 0;
-  const jobs = await claimJobs('collecting', now, MAX_JOBS_PER_TICK);
+  const jobs = await claimJobs('collecting', now, MAX_JOBS_PER_TICK, {
+    runningPostRef: true,
+  });
   let stored = 0;
   let stop = false;
   for (const job of jobs) {

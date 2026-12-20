@@ -289,6 +289,43 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
 
   // --- poll ------------------------------------------------------------------
 
+  it('polls a newer job with a running snapshot when older collecting jobs have none', async () => {
+    const { pollJobs } = await modules();
+    const stored = { call: 'reddit_posts_keyword', snapshotId: 'old-snap', state: 'stored' };
+    for (let i = 0; i < 3; i++) {
+      const site = await activeSite(`oldjob${i}`);
+      await t.pool.query(
+        `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, snapshots, created_at)
+         VALUES ($1, $2, '{crm tools}', 'collecting', $3::jsonb, $4)`,
+        [site.domainId, week, JSON.stringify([stored]), new Date(now.getTime() - 3_600_000)],
+      );
+    }
+    const newer = await activeSite('newjob');
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, snapshots, created_at)
+       VALUES ($1, $2, '{crm tools}', 'collecting', $3::jsonb, $4)`,
+      [
+        newer.domainId,
+        week,
+        JSON.stringify([
+          { call: 'reddit_posts_keyword', snapshotId: 'new-snap', state: 'running' },
+          { call: 'reddit_comments_url', snapshotId: 'cm-snap', state: 'running' },
+        ]),
+        now,
+      ],
+    );
+    const bd = new FakeBd();
+    bd.data.reddit_posts_keyword = [redditRec('new001')];
+    // The fake maps a snapshot id to its dataset by its own triggers.
+    (bd as unknown as { datasetOf: Map<string, DatasetCall> }).datasetOf.set(
+      'new-snap',
+      'reddit_posts_keyword',
+    );
+    expect(await pollJobs(bd, now)).toBe(1);
+    expect(bd.downloadCalls).toEqual(['new-snap']);
+    expect((await postsOf(newer.domainId)).map((r) => r.url)).toEqual([thread('new001')]);
+  });
+
   it('stores the kept posts once and counts the downloaded records in the ledger', async () => {
     const { triggerJobs, pollJobs } = await modules();
     const site = await activeSite('poll');
