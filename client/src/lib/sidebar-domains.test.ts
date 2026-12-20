@@ -16,6 +16,7 @@ function domain(overrides: Partial<Domain>): Domain {
     createdAt: '2026-01-01T00:00:00Z',
     latestScore: null,
     lastAnalyzedAt: null,
+    pausedAt: null,
     ...overrides,
   };
 }
