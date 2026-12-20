@@ -35,6 +35,8 @@ describe.skipIf(!RUN)('ai tracking spend on a real database', { timeout: TIMEOUT
     pool: (typeof import('../db'))['pool'];
     spend: typeof import('../services/aiTracking/spend');
     limits: import('../services/aiTracking/config').SpendLimits;
+    listen: typeof import('../services/listen/spend');
+    listenLimits: import('../services/listen/config').ListenLimits;
   };
 
   beforeAll(async () => {
@@ -48,6 +50,8 @@ describe.skipIf(!RUN)('ai tracking spend on a real database', { timeout: TIMEOUT
       pool: dbModule.pool,
       spend: await import('../services/aiTracking/spend'),
       limits: config.spendLimits({}),
+      listen: await import('../services/listen/spend'),
+      listenLimits: (await import('../services/listen/config')).listenLimits({}),
     };
   }, TIMEOUT_MS);
 
@@ -364,6 +368,73 @@ describe.skipIf(!RUN)('ai tracking spend on a real database', { timeout: TIMEOUT
     expect(await alertLevels(alertYears[2])).toEqual([]);
     await m.spend.maybeSendSpendAlert('high', now);
     expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('a listen row does not change the cloro month credits', async () => {
+    await rolledBack(async (c) => {
+      const now = at(`${txYear}-12-14T10:00:00Z`);
+      const base = await m.spend.readSpendUsage(c, now, m.limits);
+      await c.query(
+        `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', 100000), ($1, 'listen_serp', 500)`,
+        [`${txYear}-12-14`],
+      );
+      expect(await m.spend.readSpendUsage(c, now, m.limits)).toEqual(base);
+      await m.spend.recordCharge(c, now, 'track', 5);
+      expect(diff(await m.spend.readSpendUsage(c, now, m.limits), base).monthCredits).toBe(5);
+    });
+  });
+
+  it('canSpend is false when the listen rows already cost the cap, and recordListenSpend adds up', async () => {
+    await rolledBack(async (c) => {
+      const now = at(`${txYear}-12-14T10:00:00Z`);
+      const base = await m.listen.listenUsedUsd(c, now, m.listenLimits);
+      await m.listen.recordListenSpend(c, now, { records: 1000, serp: 200 });
+      await m.listen.recordListenSpend(c, now, { records: 500, serp: 0 });
+      // 1500 records and 200 SERP calls at 1.5 USD per 1000.
+      expect((await m.listen.listenUsedUsd(c, now, m.listenLimits)) - base).toBeCloseTo(2.55, 6);
+      // A cloro charge is not listen spend.
+      await m.spend.recordCharge(c, now, 'track', 250_000);
+      expect((await m.listen.listenUsedUsd(c, now, m.listenLimits)) - base).toBeCloseTo(2.55, 6);
+
+      // Raise the used amount to the cap: 50 USD is 33334 records.
+      await m.listen.recordListenSpend(c, now, { records: 40_000, serp: 0 });
+      expect(await m.listen.canSpend(c, now, m.listenLimits, { records: 0, serp: 0 })).toBe(false);
+      expect(await m.listen.canSpend(c, now, m.listenLimits, { records: 1, serp: 0 })).toBe(false);
+    });
+  });
+
+  it('a listen alert is sent once per month and level and leaves the cloro claims free', async () => {
+    const year = alertYears[2];
+    await m.pool.query('DELETE FROM ai_spend_alerts WHERE billing_month = $1', [`${year}-06-01`]);
+    await m.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', 30000)`,
+      [`${year}-06-10`],
+    );
+    const now = new Date(Date.UTC(year, 5, 17, 10));
+    sendOpsAlertMock.mockReset();
+    sendOpsAlertMock.mockResolvedValue(undefined);
+    await Promise.all([
+      m.listen.maybeSendListenAlert('high', now),
+      m.listen.maybeSendListenAlert('high', now),
+    ]);
+    await m.listen.maybeSendListenAlert('high', now);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
+    expect(sendOpsAlertMock.mock.calls[0][0]).toBe('Listen spend 85%');
+    expect(sendOpsAlertMock.mock.calls[0][1]).toContain('BRIGHTDATA_MONTHLY_CAP_USD');
+    expect(await alertLevels(year)).toEqual([1085]);
+
+    // The cloro 85 claim is still free.
+    sendOpsAlertMock.mockClear();
+    await m.spend.maybeSendSpendAlert('high', now);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
+    expect(await alertLevels(year)).toEqual([85, 1085]);
+
+    // Capped: only the 100 level is new.
+    sendOpsAlertMock.mockClear();
+    await m.listen.maybeSendListenAlert('capped', now);
+    expect(sendOpsAlertMock).toHaveBeenCalledTimes(1);
+    expect(sendOpsAlertMock.mock.calls[0][0]).toBe('Listen spend 100%');
+    expect(await alertLevels(year)).toEqual([85, 1085, 1100]);
   });
 
   it('getSpendStatus reads the live month and releases its connection', async () => {

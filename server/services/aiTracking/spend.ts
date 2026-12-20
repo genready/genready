@@ -8,7 +8,12 @@
  */
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
-import { ENGINE_CREDITS, SNAPSHOT_PROMPTS, type AiRunKind } from '../../../shared/aiTracking';
+import {
+  AI_RUN_KINDS,
+  ENGINE_CREDITS,
+  SNAPSHOT_PROMPTS,
+  type AiRunKind,
+} from '../../../shared/aiTracking';
 import { sendOpsAlert } from '../opsAlert';
 import { billingMonthStart, todayUtc } from './schedule';
 import { spendLimits, type SpendLimits } from './config';
@@ -105,13 +110,15 @@ export function fitBatch(
   return { take, level: levelOf(month, limits) };
 }
 
+/** Only the cloro kinds ($4 is AI_RUN_KINDS). Listen shares the table and has its own cap. */
 const USAGE_SQL = `
   SELECT
-    (SELECT COALESCE(SUM(credits), 0) FROM ai_spend_daily WHERE day >= $1::date)
+    (SELECT COALESCE(SUM(credits), 0) FROM ai_spend_daily
+        WHERE day >= $1::date AND kind = ANY($4::text[]))
       + (SELECT COALESCE(SUM(credits_reserved), 0) FROM ai_tracking_runs
           WHERE status = 'submitted' AND NOT (id = ANY($2::uuid[]))) AS month_credits,
     (SELECT COALESCE(SUM(credits), 0) FROM ai_spend_daily
-        WHERE day >= $1::date AND kind = 'snapshot')
+        WHERE day >= $1::date AND kind = 'snapshot' AND kind = ANY($4::text[]))
       + (SELECT COALESCE(SUM(credits_reserved), 0) FROM ai_tracking_runs
           WHERE status = 'submitted' AND kind = 'snapshot' AND NOT (id = ANY($2::uuid[]))) AS snapshot_month_credits,
     (SELECT COALESCE(SUM(snapshots_started), 0) FROM ai_spend_daily
@@ -142,6 +149,7 @@ export async function readSpendUsage(
     billingMonthStart(now, limits.billingDay).toISOString().slice(0, 10),
     [...excludeReservedRunIds],
     todayUtc(now),
+    [...AI_RUN_KINDS],
   ]);
   const row = rows[0];
   if (!row) throw new Error('[ai-tracking] spend usage query returned no row');

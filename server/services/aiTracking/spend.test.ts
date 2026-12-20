@@ -224,7 +224,13 @@ describe('readSpendUsage', () => {
     expect(text).toContain('ai_spend_daily');
     expect(text).not.toContain('ai_snapshots');
     expect(text).not.toContain('credits_charged');
-    expect(params).toEqual(['2026-12-01', ['11111111-1111-1111-1111-111111111111'], '2026-12-14']);
+    expect(params).toEqual([
+      '2026-12-01',
+      ['11111111-1111-1111-1111-111111111111'],
+      '2026-12-14',
+      ['track', 'snapshot'],
+    ]);
+    expect(text).toContain('kind = ANY($4::text[])');
   });
 
   it('throws instead of counting a missing row, or a sum that is not a number, as 0', async () => {
