@@ -116,8 +116,7 @@ Locked data never reaches the client on any surface.
 - The fix files and PDF export stay paid.
 - This is web-only. API/MCP keys are gated purely by plan
   (`server/utils/apiResponseGating.ts`, see `API-MCP-SPEC.md` §4).
-- The table `full_report_unlocks` stays in the schema. The code no longer reads
-  or writes it.
+- The old table `report_unlocks` is dropped by migration 0034.
 
 ## Guardrails (not pricing tiers)
 
