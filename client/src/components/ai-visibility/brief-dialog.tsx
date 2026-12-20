@@ -62,6 +62,7 @@ function Actions({ view, domainId, onChanged }: ActionsProps) {
   const opened = useRef(false);
   // A platform or own-site brief needs the link of the work. An article does not.
   const required = view.kind !== 'article';
+  const hint = view.kind === 'listen_thread' ? COPY.replyLinkHint : COPY.linkRequired;
   const { isPending, error } = update;
 
   useEffect(() => {
@@ -106,7 +107,7 @@ function Actions({ view, domainId, onChanged }: ActionsProps) {
             />
             {required && !message && (
               <p id={HINT_ID} className={`mt-1 text-sm ${quietText}`}>
-                {COPY.linkRequired}
+                {hint}
               </p>
             )}
             {message && (
@@ -194,7 +195,7 @@ export function BriefDialog({ domainId, place, briefId, onClose }: BriefDialogPr
               </span>
               {isPlatform ? (
                 <span>{host}</span>
-              ) : (
+              ) : place.kind === 'listen_topic' ? null : (
                 <SafeLink url={place.placeKey} label={shortUrl(place.placeKey)} />
               )}
               {view && view.status !== 'open' && (
@@ -208,7 +209,12 @@ export function BriefDialog({ domainId, place, briefId, onClose }: BriefDialogPr
             <>
               <BriefContentView view={view} />
               {view.prove && (
-                <BriefProve ref={prove} prove={view.prove} resultUrl={view.resultUrl} />
+                <BriefProve
+                  ref={prove}
+                  prove={view.prove}
+                  resultUrl={view.resultUrl}
+                  reply={view.kind === 'listen_thread'}
+                />
               )}
             </>
           ) : error ? (

@@ -21,6 +21,10 @@ import {
   DOMAIN,
   field,
   gapPlace,
+  listenThread,
+  listenThreadContent,
+  listenTopic,
+  listenTopicContent,
   ownSiteContent,
   platformContent,
   prove,
@@ -328,5 +332,161 @@ describe('BriefDialog: Prove', () => {
     expect(text).toContain('After');
     expect(text).toContain('25%');
     expect(text).toContain('3 answers now cite the place and name you');
+  });
+});
+
+describe('BriefDialog: Listen plans', () => {
+  const thread = listenThread();
+  const reply = (over: Partial<BriefView> = {}) =>
+    briefView({
+      placeKey: thread.placeKey,
+      kind: 'listen_thread',
+      title: thread.title,
+      content: listenThreadContent,
+      exampleUrls: [thread.placeKey],
+      ...over,
+    });
+  const showReply = (view: BriefView) => show(view, {}, thread);
+
+  it('a reply plan shows 4 headings, the points as a list and the rules link', async () => {
+    await showReply(reply());
+    const headings = [...document.querySelectorAll('[role="dialog"] h3')].map((h) => h.textContent);
+    expect(headings).toEqual(
+      expect.arrayContaining([
+        'What the thread asks',
+        'What the replies miss',
+        'Points you can make (pick 1 or 2)',
+        'Before you post',
+      ]),
+    );
+    expect(pageText()).toContain('The poster asks how to see AI answers.');
+    expect(pageText()).toContain('Nobody names a free tool');
+    const points = [...document.querySelectorAll('[role="dialog"] ul li')].map(
+      (li) => li.textContent,
+    );
+    expect(points).toContain('Start with 10 questions your buyers ask.');
+    expect(points).toContain('Check the answers once a week.');
+    expect(pageText()).toContain('Say that you work for the brand.');
+    const rules = [...document.querySelectorAll('a')].find(
+      (a) => a.textContent === 'Read the rules of r/saas',
+    );
+    expect(rules?.getAttribute('href')).toBe('https://www.reddit.com/r/saas/about/rules');
+  });
+
+  it('a reply plan for X has no rules link', async () => {
+    await showReply(reply({ content: { ...listenThreadContent, rulesUrl: null } as never }));
+    expect(pageText()).toContain('Before you post');
+    expect(pageText()).not.toContain('Read the rules');
+  });
+
+  it('hides the heading of what the replies miss when nothing is missing', async () => {
+    await showReply(reply({ content: { ...listenThreadContent, missing: [] } as never }));
+    expect(pageText()).not.toContain('What the replies miss');
+  });
+
+  it('shows the Done hint of a reply and needs a link', async () => {
+    await showReply(reply());
+    await click(buttonByName('I did it'));
+    expect(pageText()).toContain(
+      'Paste the link of your reply. On Reddit: open your reply, then Share, then Copy link.',
+    );
+    expect(buttonByName('Mark as done')?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('sends the reply link and shows the error text of the server', async () => {
+    const mock = await showReply(reply());
+    await click(buttonByName('I did it'));
+    const link = 'https://www.reddit.com/r/saas/comments/abc123/x/';
+    await setValue(field('Link to your reply'), link);
+    const fallback = mock.getMockImplementation()!;
+    mock.mockImplementation(async (input, init) =>
+      init?.method !== 'PATCH'
+        ? fallback(input, init)
+        : new Response(
+            JSON.stringify(
+              apiFailure(400, 'INVALID_URL', 'Use the link of your reply in this thread.').body,
+            ),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          ),
+    );
+    await click(buttonByName('Mark as done'));
+    expect(sentBodies(mock, BRIEF)).toEqual([{ action: 'done', resultUrl: link }]);
+    expect(pageText()).toContain('Use the link of your reply in this thread.');
+  });
+
+  it('a topic plan shows its sections, its post links, and no link made from its key', async () => {
+    const topic = listenTopic();
+    await show(
+      briefView({
+        placeKey: topic.placeKey,
+        kind: 'listen_topic',
+        title: topic.title,
+        content: listenTopicContent,
+        exampleUrls: ['https://www.reddit.com/r/seo/comments/zzz999/which_tracker/'],
+      }),
+      {},
+      topic,
+    );
+    expect(document.querySelector('h2')?.textContent).toBe('Picking an AI citation tracker');
+    expect(pageText()).toContain('Four posts this week ask it.');
+    expect(pageText()).toContain('Which tracker is cheapest?');
+    expect(pageText()).toContain('A comparison table');
+    expect(pageText()).not.toContain('topic:2026');
+    const hrefs = [...document.querySelectorAll('[role="dialog"] a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(hrefs).toEqual(['https://www.reddit.com/r/seo/comments/zzz999/which_tracker/']);
+  });
+
+  describe('Prove', () => {
+    const signal = (
+      state: NonNullable<BriefView['prove']>['signal1']['state'],
+      score: number | null = null,
+    ) =>
+      reply({
+        status: 'done',
+        doneAt: '2026-12-18T12:00:00Z',
+        prove: prove({
+          signal1: { state, checkedOn: '2026-12-20', impressions: null, score },
+        }),
+      });
+    const row = () => document.querySelector('[data-signal="1"]')?.textContent ?? '';
+
+    it('a live reply shows its score', async () => {
+      await showReply(signal('live', 12));
+      expect(row()).toContain('Your reply is live');
+      expect(row()).toContain('Score 12');
+    });
+
+    it('a removed reply says so as a result, not as an alert', async () => {
+      await showReply(signal('removed'));
+      expect(row()).toContain('Your reply was removed');
+      expect(document.querySelector('[data-signal="1"] [role="alert"]')).toBeNull();
+    });
+
+    it('an unreadable reply says the check failed', async () => {
+      await showReply(signal('unreadable'));
+      expect(row()).toContain('Could not check your reply');
+    });
+
+    it('a reply does not claim that the place names you', async () => {
+      await showReply(signal('live', 1));
+      expect(pageText()).not.toContain('The place names you');
+    });
+
+    it('a platform plan keeps its own words', async () => {
+      await show(
+        briefView({
+          content: platformContent,
+          status: 'done',
+          doneAt: '2026-12-18T12:00:00Z',
+          prove: prove({
+            signal1: { state: 'live', checkedOn: '2026-12-20', impressions: null, score: null },
+          }),
+        }),
+      );
+      expect(row()).toContain('Live');
+      expect(row()).not.toContain('Your reply');
+    });
   });
 });

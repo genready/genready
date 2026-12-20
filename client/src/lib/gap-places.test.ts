@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { actionLabels, linkNoun, linkTitle, placeName, platformName, shortUrl } from './gap-places';
+import {
+  actionLabels,
+  linkNoun,
+  linkTitle,
+  listenMeta,
+  placeName,
+  platformName,
+  shortUrl,
+} from './gap-places';
 
 describe('platformName', () => {
   it('names the known platforms', () => {
@@ -114,6 +122,46 @@ describe('placeName', () => {
   });
 });
 
+describe('placeName for Listen', () => {
+  it('a thread shows its post title, a topic shows its idea title', () => {
+    expect(
+      placeName({ kind: 'listen_thread', host: 'reddit.com', title: 'How do I track AI?' }),
+    ).toBe('How do I track AI?');
+    expect(placeName({ kind: 'listen_topic', host: '', title: 'Picking a tracker' })).toBe(
+      'Picking a tracker',
+    );
+  });
+});
+
+describe('listenMeta', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+
+  it('names the subreddit and the age in days', () => {
+    expect(listenMeta({ source: 'reddit', community: 'saas', postedAt: ago(3) }, now)).toBe(
+      'r/saas · 3 days ago',
+    );
+  });
+
+  it('names X for an X post', () => {
+    expect(listenMeta({ source: 'x', community: null, postedAt: ago(2) }, now)).toBe(
+      'X · 2 days ago',
+    );
+  });
+
+  it('says 1 day ago and today in plain words', () => {
+    expect(listenMeta({ source: 'x', community: null, postedAt: ago(1) }, now)).toBe(
+      'X · 1 day ago',
+    );
+    expect(listenMeta({ source: 'x', community: null, postedAt: ago(0.2) }, now)).toBe('X · today');
+  });
+
+  it('shows no age when the date is missing or not a date', () => {
+    expect(listenMeta({ source: 'reddit', community: 'saas', postedAt: null }, now)).toBe('r/saas');
+    expect(listenMeta({ source: 'reddit', community: null, postedAt: 'nope' }, now)).toBe('Reddit');
+  });
+});
+
 describe('actionLabels', () => {
   it('each button names what the user gets', () => {
     expect(actionLabels('article', 'zapier.com')).toEqual({
@@ -121,6 +169,14 @@ describe('actionLabels', () => {
       open: 'Open the pitch email',
     });
     expect(actionLabels('own_site', 'heygen.com')).toEqual({
+      get: 'Get a page outline',
+      open: 'Open the outline',
+    });
+    expect(actionLabels('listen_thread', 'reddit.com')).toEqual({
+      get: 'Get reply points',
+      open: 'Open the reply points',
+    });
+    expect(actionLabels('listen_topic', '')).toEqual({
       get: 'Get a page outline',
       open: 'Open the outline',
     });

@@ -249,6 +249,72 @@ export const ownSiteContent: BriefContent = {
   outline: ['Intro', 'Steps'],
 };
 
+export const listenThreadContent: BriefContent = {
+  kind: 'listen_thread',
+  summary: 'The poster asks how to see AI answers.',
+  missing: ['Nobody names a free tool'],
+  points: ['Start with 10 questions your buyers ask.', 'Check the answers once a week.'],
+  rulesUrl: 'https://www.reddit.com/r/saas/about/rules',
+  norms: [
+    'Answer the question first.',
+    'Say that you work for the brand.',
+    'No link to your site.',
+  ],
+};
+
+export const listenTopicContent: BriefContent = {
+  kind: 'listen_topic',
+  summary: 'People ask how to pick a tracker.',
+  whyItMatters: 'Four posts this week ask it.',
+  questions: ['Which tracker is cheapest?'],
+  outline: ['The short answer', 'A comparison table'],
+};
+
+/** A thread card of Listen: the post of r/saas, 3 days old. */
+export function listenThread(over: Partial<GapPlace> = {}): GapPlace {
+  return gapPlace({
+    placeKey: 'https://www.reddit.com/r/saas/comments/abc123/how_do_i_track_ai/',
+    kind: 'listen_thread',
+    rank: 1,
+    title: 'How do I see if AI names my brand?',
+    host: 'reddit.com',
+    url: 'https://www.reddit.com/r/saas/comments/abc123/how_do_i_track_ai/',
+    answers: 0,
+    prompts: ['see ai answers'],
+    examples: [
+      {
+        url: 'https://www.reddit.com/r/saas/comments/abc123/how_do_i_track_ai/',
+        title: 'How do I see if AI names my brand?',
+      },
+    ],
+    note: 'Asks for a tool that works for small sites.',
+    listen: {
+      source: 'reddit',
+      community: 'saas',
+      postedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    },
+    ...over,
+  });
+}
+
+/** A topic card of Listen: no URL of its own, its posts come as examples. */
+export function listenTopic(over: Partial<GapPlace> = {}): GapPlace {
+  return gapPlace({
+    placeKey: 'topic:2026-12-14:1',
+    kind: 'listen_topic',
+    rank: 2,
+    title: 'Picking an AI citation tracker',
+    host: '',
+    url: null,
+    answers: 0,
+    prompts: ['best ai tracker'],
+    examples: [{ url: 'https://www.reddit.com/r/seo/comments/zzz999/which_tracker/', title: null }],
+    note: 'Which tracker should a small team pick?',
+    listen: null,
+    ...over,
+  });
+}
+
 export function prove(over: Partial<ProveView> = {}): ProveView {
   return {
     doneOn: '2026-12-18',
