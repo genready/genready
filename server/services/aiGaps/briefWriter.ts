@@ -91,6 +91,9 @@ const INSTRUCTIONS: Record<GapKind, string> = {
   article: ARTICLE_INSTRUCTIONS,
   platform: PLATFORM_INSTRUCTIONS,
   own_site: OWN_SITE_INSTRUCTIONS,
+  // Placeholders: Task 8 writes the listen instructions.
+  listen_thread: PLATFORM_INSTRUCTIONS,
+  listen_topic: OWN_SITE_INSTRUCTIONS,
 };
 
 // --- The answer schemas (strict mode: object root, every key required) -------
@@ -131,6 +134,27 @@ const SCHEMAS: Record<GapKind, AnswerSchema> = {
     }),
   },
   own_site: {
+    name: 'brief_own_site',
+    schema: strictObject({
+      kind: kindOf('own_site'),
+      summary: str,
+      whyItMatters: str,
+      questions: strList,
+      coveredByOthers: strList,
+      outline: strList,
+    }),
+  },
+  // Placeholders: Task 8 writes the listen schemas. They copy the platform and own_site ones.
+  listen_thread: {
+    name: 'brief_platform',
+    schema: strictObject({
+      kind: kindOf('platform'),
+      summary: str,
+      whyItMatters: str,
+      ideas: { type: 'array', items: strictObject({ title: str, points: strList }) },
+    }),
+  },
+  listen_topic: {
     name: 'brief_own_site',
     schema: strictObject({
       kind: kindOf('own_site'),

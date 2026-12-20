@@ -1,7 +1,27 @@
 /** Constants of the AI visibility gap list (phase 3b). Shared by the server and the client. */
 
-export const GAP_KINDS = ['article', 'platform', 'own_site'] as const;
+export const GAP_KINDS = [
+  'article',
+  'platform',
+  'own_site',
+  'listen_thread',
+  'listen_topic',
+] as const;
 export type GapKind = (typeof GAP_KINDS)[number];
+
+/** The kinds that come from Listen (phase 3d): a thread to reply in, a topic to write about. */
+export const LISTEN_KINDS = ['listen_thread', 'listen_topic'] as const;
+export function isListenKind(kind: GapKind): boolean {
+  return (LISTEN_KINDS as readonly string[]).includes(kind);
+}
+
+/** The three tabs of the list. A listen card sits in the tab of the work it asks for. */
+export type GapTab = 'platform' | 'article' | 'own_site';
+export function tabOf(kind: GapKind): GapTab {
+  if (kind === 'listen_thread') return 'platform';
+  if (kind === 'listen_topic') return 'own_site';
+  return kind;
+}
 
 /** Days of `track` runs that the gap list reads. */
 export const GAP_WINDOW_DAYS = 28;

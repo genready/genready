@@ -86,6 +86,7 @@ describe('signal1Of', () => {
       state: 'waiting',
       checkedOn: null,
       impressions: null,
+      score: null,
     });
     expect(signal1Of('article', check(true, 200, null)).state).toBe('named');
     expect(signal1Of('platform', check(false, 200, null)).state).toBe('not_named');
@@ -93,6 +94,7 @@ describe('signal1Of', () => {
       state: 'live',
       checkedOn: '2026-12-15',
       impressions: 40,
+      score: null,
     });
   });
 

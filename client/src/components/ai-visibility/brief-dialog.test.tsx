@@ -227,7 +227,9 @@ describe('BriefDialog: Prove', () => {
   const signal = (state: NonNullable<BriefView['prove']>['signal1']['state'], extra = {}) =>
     briefView({
       ...base,
-      prove: prove({ signal1: { state, checkedOn: '2026-12-20', impressions: null, ...extra } }),
+      prove: prove({
+        signal1: { state, checkedOn: '2026-12-20', impressions: null, score: null, ...extra },
+      }),
     });
 
   it('signal 1 waiting is neutral text', async () => {
@@ -261,7 +263,9 @@ describe('BriefDialog: Prove', () => {
       briefView({
         ...base,
         content: ownSiteContent,
-        prove: prove({ signal1: { state: 'live', checkedOn: '2026-12-20', impressions: 1234 } }),
+        prove: prove({
+          signal1: { state: 'live', checkedOn: '2026-12-20', impressions: 1234, score: null },
+        }),
       }),
     );
     expect(pageText()).toContain('1,234 Search Console impressions');

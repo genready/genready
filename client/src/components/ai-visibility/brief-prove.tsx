@@ -21,6 +21,8 @@ const SIGNAL1: Record<Signal1, { text: string; tone: string; icon: typeof Circle
   live: { text: COPY.proveLive, tone: GOOD, icon: CheckCircle2 },
   named: { text: COPY.proveNamed, tone: GOOD, icon: CheckCircle2 },
   not_named: { text: COPY.proveNotNamed, tone: WAITING, icon: Circle },
+  // Placeholder: Task 9 writes the text of a removed post.
+  removed: { text: COPY.unreadable, tone: NEUTRAL, icon: HelpCircle },
 };
 
 function Row({ signal, title, children }: { signal: 1 | 2; title: string; children: ReactNode }) {

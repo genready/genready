@@ -192,6 +192,8 @@ export function gapPlace(over: Partial<GapPlace> = {}): GapPlace {
     prompts: ['best ai tools', 'ai tools for teams'],
     examples: [],
     brief: null,
+    note: null,
+    listen: null,
     ...over,
   };
 }
@@ -251,7 +253,7 @@ export function prove(over: Partial<ProveView> = {}): ProveView {
   return {
     doneOn: '2026-12-18',
     endsOn: '2027-01-15',
-    signal1: { state: 'waiting', checkedOn: null, impressions: null },
+    signal1: { state: 'waiting', checkedOn: null, impressions: null, score: null },
     signal2: {
       before: { answers: 40, mentionedPct: 10, citedPct: 5 },
       after: { answers: 12, mentionedPct: 25, citedPct: 8 },

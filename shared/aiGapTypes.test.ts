@@ -73,3 +73,52 @@ describe('briefContentSchema', () => {
     expect(briefContentSchema.safeParse({ ...article, kind: 'other' }).success).toBe(false);
   });
 });
+
+describe('briefContentSchema listen kinds', () => {
+  const thread = {
+    kind: 'listen_thread',
+    summary: 'A thread about tools.',
+    missing: ['Pricing'],
+    points: ['Point one', 'Point two', 'Point three'],
+    rulesUrl: null,
+    norms: ['No links', 'Be brief', 'Stay on topic'],
+  };
+  const topic = {
+    kind: 'listen_topic',
+    summary: 'People ask about it.',
+    whyItMatters: 'Many threads.',
+    questions: ['What is it?'],
+    outline: ['Intro'],
+  };
+
+  it('parses a valid listen_thread with 3 points and 3 norms', () => {
+    expect(briefContentSchema.safeParse(thread).success).toBe(true);
+    expect(
+      briefContentSchema.safeParse({
+        ...thread,
+        rulesUrl: 'https://www.reddit.com/r/saas/about/rules',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a listen_thread with 2 points or 6 points', () => {
+    expect(briefContentSchema.safeParse({ ...thread, points: ['a', 'b'] }).success).toBe(false);
+    expect(
+      briefContentSchema.safeParse({ ...thread, points: ['a', 'b', 'c', 'd', 'e', 'f'] }).success,
+    ).toBe(false);
+    expect(
+      briefContentSchema.safeParse({ ...thread, points: ['a', 'b', 'c', 'd', 'e'] }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a point of 401 characters and a listen_thread without 3 norms', () => {
+    expect(
+      briefContentSchema.safeParse({ ...thread, points: ['a'.repeat(401), 'b', 'c'] }).success,
+    ).toBe(false);
+    expect(briefContentSchema.safeParse({ ...thread, norms: ['a', 'b'] }).success).toBe(false);
+  });
+
+  it('parses a valid listen_topic', () => {
+    expect(briefContentSchema.safeParse(topic).success).toBe(true);
+  });
+});

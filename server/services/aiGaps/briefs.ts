@@ -348,6 +348,8 @@ export async function getGapList(domainId: string, now: Date): Promise<GapList> 
       prompts: row.prompt_ids.flatMap((id) => text.get(id) ?? []),
       examples: row.example_urls.map((url) => ({ url, title: titles.get(url) ?? null })),
       brief: live ? { id: live.id, status: live.status } : null,
+      note: null,
+      listen: null,
     };
   });
   return { ...empty, weekStart: build.week_start, builtAt: build.built_at.toISOString(), places };

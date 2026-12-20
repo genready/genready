@@ -38,8 +38,8 @@ export interface ProveCheck {
 }
 
 export function signal1Of(kind: GapKind, latest: ProveCheck | null): ProveView['signal1'] {
-  if (!latest) return { state: 'waiting', checkedOn: null, impressions: null };
-  const base = { checkedOn: latest.checkedOn, impressions: latest.impressions };
+  if (!latest) return { state: 'waiting', checkedOn: null, impressions: null, score: null };
+  const base = { checkedOn: latest.checkedOn, impressions: latest.impressions, score: null };
   // Your own page needs no brand match: it is green when it answers.
   if (kind === 'own_site' && latest.httpStatus === 200) return { state: 'live', ...base };
   if (latest.named === null) return { state: 'unreadable', ...base };

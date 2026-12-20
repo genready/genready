@@ -707,6 +707,8 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
           examples: [],
           // A dismissed brief shows no status: the place can get a new brief.
           brief: null,
+          note: null,
+          listen: null,
         },
         {
           placeKey: 'host:reddit.com',
@@ -722,6 +724,8 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
             { url: untitled, title: null },
           ],
           brief: { id: expect.any(String), status: 'done' },
+          note: null,
+          listen: null,
         },
       ]);
       const nothing = await t.site('list-empty');
@@ -950,7 +954,7 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
       expect((await getBrief(site.domainId, doneId, now))!.prove).toEqual({
         doneOn: '2026-12-01',
         endsOn: '2026-12-29',
-        signal1: { state: 'named', checkedOn: '2026-12-15', impressions: null },
+        signal1: { state: 'named', checkedOn: '2026-12-15', impressions: null, score: null },
         signal2: {
           before: { answers: 1, mentionedPct: 0, citedPct: 0 },
           after: { answers: 1, mentionedPct: 100, citedPct: 100 },

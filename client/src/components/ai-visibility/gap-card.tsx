@@ -33,6 +33,15 @@ export const KIND_COLOR: Record<GapKind, { edge: string; line: string }> = {
     edge: 'border-l-amber-600 dark:border-l-amber-400',
     line: 'border-amber-600 dark:border-amber-400',
   },
+  // Placeholders: Task 9 sets the listen colors. They copy their tab.
+  listen_thread: {
+    edge: 'border-l-violet-600 dark:border-l-violet-400',
+    line: 'border-violet-600 dark:border-violet-400',
+  },
+  listen_topic: {
+    edge: 'border-l-amber-600 dark:border-l-amber-400',
+    line: 'border-amber-600 dark:border-amber-400',
+  },
 };
 
 export interface GapCardProps {
