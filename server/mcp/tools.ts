@@ -27,6 +27,7 @@ import {
   sanitizeUntrusted,
   verificationStructuredContent,
 } from './format';
+import { registerVisibilityTools, VISIBILITY_TOOL_NAMES } from './visibilityTools';
 
 export const GENREADY_TOOL_NAMES = [
   'analyze_website',
@@ -41,6 +42,7 @@ export const GENREADY_TOOL_NAMES = [
   'get_usage',
   'list_domains',
   'get_fix_plan',
+  ...VISIBILITY_TOOL_NAMES,
 ] as const;
 
 /** verify_findings: the server stops fetching at 15s and cuts requests at 30s. */
@@ -743,4 +745,6 @@ export function registerGenReadyTools(
       }
     },
   );
+
+  registerVisibilityTools(server, api);
 }

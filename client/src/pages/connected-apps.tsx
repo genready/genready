@@ -38,6 +38,7 @@ const SCOPE_LABELS: Record<string, string> = {
   'usage:read': 'See plan and credits',
   'domain:read': 'Read site data',
   'site:analyze': 'Scan whole sites',
+  'content:write': 'Make content plans',
 };
 
 function formatDate(value: string | null): string {

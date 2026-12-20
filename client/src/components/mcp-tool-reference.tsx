@@ -241,6 +241,62 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     example: 'Get the fix plan for example.com and start on the high-impact items',
   },
   {
+    name: 'get_content_ideas',
+    description:
+      'Read the AI visibility list of a site: places where the site is missing from AI answers, with a place_key for each. Free. Paid plans only. Requires domain:read.',
+    params: [
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: true,
+        description: 'Domain ID from list_domains',
+      },
+    ],
+    example: 'Show the AI visibility list for example.com',
+  },
+  {
+    name: 'create_content_plan',
+    description:
+      'Make a plan for one place of the list. Each plan uses 1 of 4 monthly plans for the site. Reply points are ideas: the reply is written by a person or the agent in its own words, never with a link to the site. Requires the Make content plans permission.',
+    params: [
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: true,
+        description: 'Domain ID from list_domains',
+      },
+      {
+        name: 'place_key',
+        type: 'string',
+        required: true,
+        description: 'The place_key of a place from get_content_ideas',
+      },
+    ],
+    example: 'Make a plan for the first thread in the list for example.com',
+  },
+  {
+    name: 'update_content_plan',
+    description:
+      'Mark a plan done with the link to the work, or dismiss it. A dismissed plan still counts for the month. Requires the Make content plans permission.',
+    params: [
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: true,
+        description: 'Domain ID from list_domains',
+      },
+      { name: 'plan_id', type: 'string', required: true, description: 'The plan ID' },
+      { name: 'action', type: 'string', required: true, description: '"done" or "dismiss"' },
+      {
+        name: 'result_url',
+        type: 'string',
+        required: false,
+        description: 'For done: the link to the work, or to the reply in the thread',
+      },
+    ],
+    example: 'Mark the plan done. My reply is at the link I give you',
+  },
+  {
     name: 'list_reports',
     description:
       'List reports this account has generated, newest first, with IDs, URLs, scores and status.',
