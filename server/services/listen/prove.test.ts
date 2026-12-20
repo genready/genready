@@ -213,6 +213,25 @@ describe('checkReply', () => {
     expect(h.record).not.toHaveBeenCalled();
   });
 
+  it('X: compares the status id, not the handle', async () => {
+    const scrape = vi
+      .fn()
+      .mockResolvedValue([{ url: 'https://x.com/NewHandle/status/555', likes: 2 }]);
+    expect(await checkReply(bdWith(scrape), X, NOW)).toEqual({ live: true, score: 2 });
+  });
+
+  it('X: records without the status id are unknown, never removed', async () => {
+    const scrape = vi
+      .fn()
+      .mockResolvedValue([{ url: 'https://x.com/me/status/999', description: 'other' }]);
+    expect(await checkReply(bdWith(scrape), X, NOW)).toEqual({ live: null, score: null });
+  });
+
+  it('X: a record of another post with the same handle is unknown, not removed', async () => {
+    const scrape = vi.fn().mockResolvedValue([{ url: 'https://x.com/me/status/5550' }]);
+    expect(await checkReply(bdWith(scrape), X, NOW)).toEqual({ live: null, score: null });
+  });
+
   it('a URL that is neither Reddit nor X makes no call', async () => {
     const scrape = vi.fn();
     expect(await checkReply(bdWith(scrape), 'https://example.com/a', NOW)).toEqual({

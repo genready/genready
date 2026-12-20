@@ -95,12 +95,22 @@ function readReddit(raw: unknown, resultUrl: string): ReplyCheck {
   return replyCameBackRemoved(raw, id) ? { live: false, score: null } : UNKNOWN;
 }
 
+/** The numeric status id of a post on X (the last part of its key), else null. */
+function xStatusId(url: string): string | null {
+  const key = xStatusKey(url);
+  return key ? key.slice(key.lastIndexOf('/') + 1) : null;
+}
+
+/**
+ * An X reply is live when a record with its status id returns. The handle is not compared: a user
+ * can change it. Any other answer is unknown, never removed.
+ * UNCONFIRMED until the probe: the X dataset has no known signal for a deleted post. Until one is
+ * confirmed, an X reply is never "removed".
+ */
 function readX(raw: unknown, resultUrl: string): ReplyCheck {
-  const records = parseXPosts(raw);
-  if (records.length === 0) return UNKNOWN;
-  const key = xStatusKey(resultUrl);
-  const mine = records.find((p) => xStatusKey(p.url) === key);
-  return mine ? { live: true, score: scoreOf(mine.score) } : { live: false, score: null };
+  const id = xStatusId(resultUrl);
+  const mine = parseXPosts(raw).find((p) => id !== null && xStatusId(p.url) === id);
+  return mine ? { live: true, score: scoreOf(mine.score) } : UNKNOWN;
 }
 
 const scoreOf = (score: number | null): number | null =>
@@ -109,7 +119,7 @@ const scoreOf = (score: number | null): number | null =>
 /**
  * Is the reply at `resultUrl` live? One `scrape` call: `reddit_comments_url` for a Reddit reply
  * (find its comment id in the records), `x_posts_url` for a post on X. Reddit: gone only when the
- * id returns as removed or deleted, else unknown. X: records without the post mean gone. No
+ * id returns as removed or deleted, else unknown. X: live by the status id, else unknown. No
  * records, an error, a pause, a thread over the ceiling or an estimate over the cap: unknown.
  * The spend check takes the lock and the estimate of the call (R5). A billed failure counts the
  * estimate in the ledger.
