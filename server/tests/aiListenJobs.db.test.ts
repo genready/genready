@@ -344,4 +344,59 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
     );
     expect(again.rows[0].n).toBe(150);
   });
+
+  it('deferJob leases a job for 5 minutes: no claim before, a claim after', async () => {
+    const { claimJobs, deferJob } = await import('../services/listen/jobs');
+    const site = await activeSite('defer');
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics) VALUES ($1, $2, ARRAY['a b'])`,
+      [site.domainId, week],
+    );
+    const has = (rows: { domainId: string }[]) => rows.some((r) => r.domainId === site.domainId);
+    expect(has(await claimJobs('waiting', now, 100))).toBe(true);
+    await deferJob(site.domainId, week, now);
+    expect(new Date((await jobsOf(site.domainId))[0].lease_until).getTime()).toBe(
+      now.getTime() + 5 * 60_000,
+    );
+    expect(has(await claimJobs('waiting', new Date(now.getTime() + 4 * 60_000), 100))).toBe(false);
+    expect(has(await claimJobs('waiting', new Date(now.getTime() + 6 * 60_000), 100))).toBe(true);
+  });
+
+  it('expireJobs ends a job in its comments step done with timeout_comments, so its cards stay', async () => {
+    const { expireJobs } = await import('../services/listen/jobs');
+    const site = await activeSite('expire-comments');
+    const selection = {
+      threads: [
+        { url: 'https://www.reddit.com/r/a/comments/x1/', fit: 'F', promptIds: [], cited: false },
+      ],
+      topics: [],
+    };
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, snapshots, selection, created_at)
+       VALUES ($1, $2, ARRAY['a b'], 'collecting', $3::jsonb, $4::jsonb, $5)`,
+      [
+        site.domainId,
+        week,
+        JSON.stringify([
+          { call: 'reddit_posts_keyword', snapshotId: 'k-1', state: 'stored' },
+          { call: 'reddit_comments_url', snapshotId: 'c-1', state: 'running' },
+        ]),
+        JSON.stringify(selection),
+        new Date(now.getTime() - 7 * 3_600_000),
+      ],
+    );
+    expect(await expireJobs(now)).toBeGreaterThanOrEqual(1);
+    const { rows } = await t.pool.query(
+      'SELECT status, error, selection, done_at FROM ai_listen_jobs WHERE domain_id = $1',
+      [site.domainId],
+    );
+    expect(rows[0]).toMatchObject({ status: 'done', error: 'timeout_comments', selection });
+    expect(rows[0].done_at).not.toBeNull();
+    // The comments request that still runs is billed: 25 records.
+    const spend = await t.pool.query(
+      `SELECT SUM(credits)::int AS n FROM ai_spend_daily WHERE day = $1 AND kind = 'listen'`,
+      [week],
+    );
+    expect(spend.rows[0].n).toBe(25);
+  });
 });

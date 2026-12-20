@@ -602,18 +602,18 @@ describe('tick', () => {
     expect(h.processSnapshots).toHaveBeenCalledTimes(2);
   });
 
-  it('the listen steps run after the poll step and before the expire step, and an error is logged', async () => {
+  it('the listen steps run after the snapshot step and before the gap lists, and an error is logged', async () => {
     await tick();
     expect(h.runListenSteps).toHaveBeenCalledTimes(1);
     expect(h.runListenSteps).toHaveBeenCalledWith(NOW);
     expect(h.runListenSteps.mock.invocationCallOrder[0]).toBeGreaterThan(
-      h.listPollable.mock.invocationCallOrder[0],
-    );
-    expect(h.runListenSteps.mock.invocationCallOrder[0]).toBeLessThan(
       h.expireStale.mock.invocationCallOrder[0],
     );
-    expect(h.runListenSteps.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(h.runListenSteps.mock.invocationCallOrder[0]).toBeGreaterThan(
       h.processSnapshots.mock.invocationCallOrder[0],
+    );
+    expect(h.runListenSteps.mock.invocationCallOrder[0]).toBeLessThan(
+      h.buildDueGapLists.mock.invocationCallOrder[0],
     );
 
     h.runListenSteps.mockRejectedValueOnce(
@@ -621,7 +621,7 @@ describe('tick', () => {
     );
     await tick();
     expect(logged()).toEqual(['[ai-tracking] the listen steps failed: 57014']);
-    expect(h.processSnapshots).toHaveBeenCalledTimes(2);
+    expect(h.buildDueGapLists).toHaveBeenCalledTimes(2);
   });
 
   it('the brief check step runs last and an error in it is logged', async () => {

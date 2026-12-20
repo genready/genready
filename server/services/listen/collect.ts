@@ -2,7 +2,8 @@
  * Collect the posts of a weekly Listen job (phase 3d). triggerJobs starts the Bright Data requests of
  * the jobs in `waiting` and stores each snapshot id at once, so a restart never starts a request twice.
  * pollJobs reads the snapshots of the jobs in `collecting`, keeps the useful posts and stores them.
- * Every claimed job is released when the step ends its work on it.
+ * Every claimed job is given back when the step ends its work on it: released when the tick moved
+ * it on, else deferred for 5 minutes (deferJob), so a stuck job cannot hold a slot each tick.
  */
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
@@ -32,6 +33,7 @@ import { listenLimits, xEnabled } from './config';
 import {
   MAX_JOBS_PER_TICK,
   claimJobs,
+  deferJob,
   finishJob,
   refEstimate,
   releaseJob,
@@ -137,16 +139,26 @@ async function monthCapped(now: Date): Promise<boolean> {
   });
 }
 
+/** Releases a job that moved on this tick, and defers one that did not (I-3). */
+export async function giveBack(job: ListenJobRow, moved: boolean, now: Date): Promise<void> {
+  if (moved) await releaseJob(job.domainId, job.weekStart);
+  else await deferJob(job.domainId, job.weekStart, now);
+}
+
 const SAVE_REFS = `UPDATE ai_listen_jobs SET snapshots = $3::jsonb
    WHERE domain_id = $1 AND week_start = $2::date`;
 
 type TriggerOutcome = 'ok' | 'later' | 'pause';
 
-/** Starts the Bright Data requests of one job that it has not started yet. */
+/**
+ * Starts the Bright Data requests of one job that it has not started yet. `progress.made` is set
+ * when a ref is stored, so the caller knows that the tick moved the job on.
+ */
 async function triggerOne(
   bd: BrightData,
   job: ListenJobRow,
   now: Date,
+  progress: { made: boolean },
 ): Promise<TriggerOutcome | 'ended'> {
   if (!(await siteIsActive(job.domainId))) {
     await finishJob(job.domainId, job.weekStart, 'failed', { error: 'site_inactive' });
@@ -163,12 +175,17 @@ async function triggerOne(
     return 'ended';
   }
   let refs: SnapshotRef[] = [...job.snapshots];
-  const save = () => pool.query(SAVE_REFS, [job.domainId, job.weekStart, JSON.stringify(refs)]);
-  const saveAndCount = (counts: ListenCounts) =>
-    inTransaction(async (client) => {
+  const save = async () => {
+    await pool.query(SAVE_REFS, [job.domainId, job.weekStart, JSON.stringify(refs)]);
+    progress.made = true;
+  };
+  const saveAndCount = async (counts: ListenCounts) => {
+    await inTransaction(async (client) => {
       await client.query(SAVE_REFS, [job.domainId, job.weekStart, JSON.stringify(refs)]);
       await recordListenSpend(client, now, counts);
     });
+    progress.made = true;
+  };
 
   /** One dataset request. The snapshot id is stored before anything else happens. */
   async function trigger(
@@ -282,7 +299,9 @@ async function triggerOne(
 
 /**
  * Starts the requests of the `waiting` jobs. A job that has all its requests becomes `collecting`.
- * Returns how many jobs did. A job that Bright Data cannot serve now stays `waiting` for the next tick.
+ * Returns how many jobs did. A job that Bright Data cannot serve now stays `waiting`: it is
+ * released when the tick stored a ref, else deferred for 5 minutes, so it cannot hold a slot.
+ * After a pause, the jobs are released: the pause holds every job back.
  */
 export async function triggerJobs(bd: BrightData, now: Date): Promise<number> {
   if (listenPaused(now)) return 0;
@@ -290,15 +309,19 @@ export async function triggerJobs(bd: BrightData, now: Date): Promise<number> {
   let started = 0;
   let stop = false;
   for (const job of jobs) {
+    let moved = true;
     try {
       if (stop) continue;
-      const outcome = await triggerOne(bd, job, now);
+      const progress = { made: false };
+      const outcome = await triggerOne(bd, job, now, progress);
       if (outcome === 'ok') started += 1;
       if (outcome === 'pause') stop = true;
+      if (outcome === 'later') moved = progress.made;
     } catch (err) {
+      moved = false;
       console.error(`[listen] trigger of domain ${job.domainId} failed: ${errorLabel(err)}`);
     } finally {
-      await releaseJob(job.domainId, job.weekStart);
+      await giveBack(job, moved, now);
     }
   }
   return started;
@@ -475,13 +498,17 @@ async function storeSnapshot(
   });
 }
 
-/** Polls the running refs of one job. Returns how many it stored, and whether Listen is paused. */
+/**
+ * Polls the running refs of one job. Returns how many it stored, whether a ref changed (stored or
+ * failed), and whether Listen is paused.
+ */
 async function pollOne(
   bd: BrightData,
   job: ListenJobRow,
   now: Date,
-): Promise<{ stored: number; pause: boolean }> {
+): Promise<{ stored: number; changed: boolean; pause: boolean }> {
   let stored = 0;
+  let changed = false;
   let cited: Map<string, number> | null = null;
   for (const ref of job.snapshots) {
     // The comments ref belongs to finishCollectedJobs (R3). A SERP ref has no snapshot.
@@ -492,6 +519,7 @@ async function pollOne(
       if (status === 'running') continue;
       if (status === 'failed') {
         await markFailed(job, ref);
+        changed = true;
         continue;
       }
       const raw = await bd.download(ref.snapshotId);
@@ -501,42 +529,51 @@ async function pollOne(
       }
       await storeSnapshot(job, ref, raw, cited, now);
       stored += 1;
+      changed = true;
     } catch (err) {
       const kind = await classify(err, now);
-      if (kind === 'pause') return { stored, pause: true };
+      if (kind === 'pause') return { stored, changed, pause: true };
       if (kind === 'other') {
         console.error(`[listen] ${ref.call} snapshot failed: ${errorLabel(err)}`);
         // An answer that cannot be read is billed: count the estimate of the ref.
         const spend = isUnparseable(err) ? { now, counts: refEstimate(ref.call) } : null;
         await markFailed(job, ref, spend);
+        changed = true;
       }
     }
   }
-  return { stored, pause: false };
+  return { stored, changed, pause: false };
 }
+
+/** Jobs that one poll looks at. A progress call is cheap, so this is more than MAX_JOBS_PER_TICK. */
+const POLL_CLAIM_LIMIT = 10;
 
 /**
  * Reads the snapshots of the `collecting` jobs. A ready snapshot is downloaded, filtered and stored
  * (once: a stored ref is never read again). A snapshot that is not ready, or a vendor that is busy,
- * leaves the ref `running` for the next tick. Returns how many snapshots it stored.
+ * leaves the ref `running` for the next tick, and the job is deferred for 5 minutes. Returns how
+ * many snapshots it stored.
  */
 export async function pollJobs(bd: BrightData, now: Date): Promise<number> {
   if (listenPaused(now)) return 0;
-  const jobs = await claimJobs('collecting', now, MAX_JOBS_PER_TICK, {
+  const jobs = await claimJobs('collecting', now, POLL_CLAIM_LIMIT, {
     runningPostRef: true,
   });
   let stored = 0;
   let stop = false;
   for (const job of jobs) {
+    let moved = true;
     try {
       if (stop) continue;
       const result = await pollOne(bd, job, now);
       stored += result.stored;
       if (result.pause) stop = true;
+      else moved = result.changed;
     } catch (err) {
+      moved = false;
       console.error(`[listen] poll of domain ${job.domainId} failed: ${errorLabel(err)}`);
     } finally {
-      await releaseJob(job.domainId, job.weekStart);
+      await giveBack(job, moved, now);
     }
   }
   return stored;

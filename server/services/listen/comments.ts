@@ -2,7 +2,8 @@
  * The last steps of a weekly Listen job (phase 3d). finishCollectedJobs picks the cards when the
  * posts are stored, then reads the top comments of the picked Reddit threads, then ends the job.
  * It owns the comments snapshot ref (R3): trigger, progress, download, store.
- * Every claimed job is released when the step ends its work on it.
+ * Every claimed job is given back when the step ends its work on it: released when the tick moved
+ * it on, else deferred for 5 minutes (deferJob), so a stuck job cannot hold a slot each tick.
  */
 import { pool } from '../../db';
 import {
@@ -17,13 +18,20 @@ import { inTransaction } from '../aiTracking/transaction';
 import { isUnparseable, type BrightData } from './brightdata';
 import { parseRedditComments } from './brightdataRecords';
 import { commentsInput, threadCommentEstimate, type ThreadStat } from './commentsInput';
-import { classify, cut, lockedState, markFailed, recordCount, withState } from './collect';
+import {
+  classify,
+  cut,
+  giveBack,
+  lockedState,
+  markFailed,
+  recordCount,
+  withState,
+} from './collect';
 import {
   MAX_JOBS_PER_TICK,
   claimJobs,
   finishJob,
   refEstimate,
-  releaseJob,
   type ListenJobRow,
   type SnapshotRef,
 } from './jobs';
@@ -281,34 +289,39 @@ async function storeSelection(job: ListenJobRow, selection: Selection): Promise<
   return (rowCount ?? 0) > 0;
 }
 
-/** Returns true when the job ended `done`. */
+/** What one tick did with a job: ended it, moved it on, or nothing. */
+type FinishResult = 'done' | 'moved' | 'idle';
+
 async function finishOne(
   bd: BrightData,
   llm: TrackingLlm | null,
   job: ListenJobRow,
   now: Date,
-): Promise<boolean> {
+): Promise<FinishResult> {
   let selection = job.selection;
+  let moved = false;
   if (!selection) {
     selection = await selectForJob(llm, job, now);
-    if (!(await storeSelection(job, selection))) return false;
+    if (!(await storeSelection(job, selection))) return 'moved';
+    moved = true;
   }
   const threads = redditThreadsOf(selection);
   if (threads.length > 0 && !listenPaused(now)) {
-    await readComments(bd, { ...job, selection }, selection, now);
+    if (await readComments(bd, { ...job, selection }, selection, now)) moved = true;
   }
   const ref = commentsRef(await currentRefs(job));
   const waiting = threads.length > 0 && (!ref || ref.state === 'running' || ref.state === 'ready');
-  if (waiting) return false;
+  if (waiting) return moved ? 'moved' : 'idle';
   // A comments failure still ends the job: the cards work without comments.
   await finishJob(job.domainId, job.weekStart, 'done', {});
-  return true;
+  return 'done';
 }
 
 /**
  * Finishes the `collecting` jobs whose post refs are all `stored` or `failed`: picks the cards,
  * stores the selection, reads the comments, then ends the job `done`. A job that waits for
- * Bright Data stays `collecting`. Returns how many jobs ended.
+ * Bright Data stays `collecting`. A job that this tick did not move on, or that threw, is deferred
+ * for 5 minutes, so it cannot hold a slot each tick. Returns how many jobs ended.
  */
 export async function finishCollectedJobs(
   bd: BrightData,
@@ -319,14 +332,18 @@ export async function finishCollectedJobs(
   let finished = 0;
   let worked = 0;
   for (const job of jobs) {
+    let moved = true;
     try {
       if (!postRefsDone(job.snapshots) || worked >= MAX_JOBS_PER_TICK) continue;
       worked += 1;
-      if (await finishOne(bd, llm, job, now)) finished += 1;
+      const result = await finishOne(bd, llm, job, now);
+      if (result === 'done') finished += 1;
+      moved = result !== 'idle';
     } catch (err) {
+      moved = false;
       console.error(`[listen] finish of domain ${job.domainId} failed: ${errorLabel(err)}`);
     } finally {
-      await releaseJob(job.domainId, job.weekStart);
+      await giveBack(job, moved, now);
     }
   }
   return finished;

@@ -12,6 +12,8 @@ class FakeBd implements BrightData {
   triggers: { dataset: DatasetCall; inputs: Record<string, unknown>[] }[] = [];
   downloadCalls: string[] = [];
   state: 'running' | 'ready' | 'failed' = 'ready';
+  /** The state of one snapshot, before `state`. */
+  stateOf = new Map<string, 'running' | 'ready' | 'failed'>();
   comments: unknown = [];
   failTrigger: VendorError | null = null;
   failDownload: VendorError | null = null;
@@ -21,8 +23,8 @@ class FakeBd implements BrightData {
     this.triggers.push({ dataset, inputs });
     return Promise.resolve(`snap-${this.triggers.length}`);
   }
-  progress(): Promise<'running' | 'ready' | 'failed'> {
-    return Promise.resolve(this.state);
+  progress(id: string): Promise<'running' | 'ready' | 'failed'> {
+    return Promise.resolve(this.stateOf.get(id) ?? this.state);
   }
   download(id: string): Promise<unknown> {
     this.downloadCalls.push(id);
@@ -206,6 +208,11 @@ describe.skipIf(!DB_TESTS)(
       // A second tick does not call the model or Bright Data again while the snapshot runs.
       bd.state = 'running';
       expect(await finishCollectedJobs(bd, llm, now)).toBe(0);
+      // No progress: the job steps aside for 5 minutes.
+      expect(new Date((await jobOf(site.domainId)).lease_until).getTime()).toBe(
+        now.getTime() + 5 * 60_000,
+      );
+      const later = new Date(now.getTime() + 6 * 60_000);
       expect(llm.requests).toHaveLength(1);
       expect(bd.triggers).toHaveLength(1);
       expect(bd.downloadCalls).toEqual([]);
@@ -222,7 +229,7 @@ describe.skipIf(!DB_TESTS)(
         comment(thread('bbb222'), 'not selected', 99),
         { post_url: 'not a url', comment: 'bad', num_upvotes: 3 },
       ];
-      expect(await finishCollectedJobs(bd, llm, now)).toBe(1);
+      expect(await finishCollectedJobs(bd, llm, later)).toBe(1);
       job = await jobOf(site.domainId);
       expect(job.status).toBe('done');
       expect(job.error).toBeNull();
@@ -236,8 +243,47 @@ describe.skipIf(!DB_TESTS)(
       expect(await credits('listen')).toBe(9);
       expect(COMMENTS_INPUT_LIMITS).toEqual({ comment_limit: 25, load_all_replies: false });
       // A done job is not read again.
-      expect(await finishCollectedJobs(bd, llm, now)).toBe(0);
+      expect(await finishCollectedJobs(bd, llm, later)).toBe(0);
       expect(llm.requests).toHaveLength(1);
+    });
+
+    it('3 older jobs whose comments stay running do not stall a newer ready job', async () => {
+      const { finishCollectedJobs } = await modules();
+      const bd = new FakeBd();
+      const selection = {
+        threads: [{ url: thread('aaa111'), fit: 'F', promptIds: [], cited: false }],
+        topics: [],
+      };
+      const older: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const site = await t.site(`slow${i}`, { profileStatus: 'active' });
+        await t.pool.query(
+          `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, snapshots, selection, created_at)
+           VALUES ($1, $2, '{crm tools}', 'collecting', $3::jsonb, $4::jsonb, $5)`,
+          [
+            site.domainId,
+            week,
+            JSON.stringify([
+              STORED_REF,
+              { call: 'reddit_comments_url', snapshotId: `slow-${i}`, state: 'running' },
+            ]),
+            JSON.stringify(selection),
+            new Date(now.getTime() - 3_600_000),
+          ],
+        );
+        bd.stateOf.set(`slow-${i}`, 'running');
+        older.push(site.domainId);
+      }
+      const newer = await t.site('fast', { profileStatus: 'active' });
+      await collectingJob(newer.domainId, [STORED_REF], []);
+      await finishCollectedJobs(bd, null, now);
+      await finishCollectedJobs(bd, null, new Date(now.getTime() + 2 * 60_000));
+      expect((await jobOf(newer.domainId)).status).toBe('done');
+      for (const id of older) {
+        const job = await jobOf(id);
+        expect(job.status).toBe('collecting');
+        expect(new Date(job.lease_until).getTime()).toBe(now.getTime() + 5 * 60_000);
+      }
     });
 
     it('waits while a post ref still runs, and treats a failed ref as done', async () => {
@@ -331,7 +377,7 @@ describe.skipIf(!DB_TESTS)(
       );
     });
 
-    it('keeps the ref running when the download is not ready, and gives the job back', async () => {
+    it('keeps the ref running when the download is not ready, and defers the job', async () => {
       const { finishCollectedJobs } = await modules();
       const site = await t.site('notready', { profileStatus: 'active' });
       await collectingJob(site.domainId, [STORED_REF], [{ url: thread('aaa111') }]);
@@ -345,13 +391,14 @@ describe.skipIf(!DB_TESTS)(
       expect(await finishCollectedJobs(bd, llm, now)).toBe(0);
       const job = await jobOf(site.domainId);
       expect(job.status).toBe('collecting');
-      expect(job.lease_until).toBeNull();
+      // No progress: the job steps aside for 5 minutes.
+      expect(new Date(job.lease_until).getTime()).toBe(now.getTime() + 5 * 60_000);
       expect(
         job.snapshots.find((r: { call: string }) => r.call === 'reddit_comments_url').state,
       ).toBe('running');
       bd.failDownload = null;
       bd.comments = [comment(thread('aaa111'), 'hello', 3)];
-      expect(await finishCollectedJobs(bd, llm, now)).toBe(1);
+      expect(await finishCollectedJobs(bd, llm, new Date(now.getTime() + 6 * 60_000))).toBe(1);
       expect(await commentsOf(site.domainId, thread('aaa111'))).toEqual([
         { text: 'hello', score: 3 },
       ]);

@@ -1,9 +1,9 @@
 /**
  * The weekly jobs of Listen (phase 3d). Table ai_listen_jobs is the queue: one
  * row per site and week. createDueJobs makes the rows, claimJobs hands them to a
- * worker with a lease, releaseJob gives one back, finishJob ends it and
- * expireJobs fails the ones that run too long. Every function is safe with 2
- * callers at the same time.
+ * worker with a lease, releaseJob gives one back, deferJob gives one back for
+ * later, finishJob ends it and expireJobs ends the ones that run too long.
+ * Every function is safe with 2 callers at the same time.
  */
 import type { PoolClient } from '@neondatabase/serverless';
 import { pool } from '../../db';
@@ -294,6 +294,23 @@ export async function releaseJob(domainId: string, weekStart: string): Promise<v
   );
 }
 
+/**
+ * Gives a claimed job back for later: the lease ends in `minutes`. A step uses it for a job that
+ * made no progress this tick or threw, so the job steps aside and cannot hold a slot each tick.
+ */
+export async function deferJob(
+  domainId: string,
+  weekStart: string,
+  now: Date,
+  minutes = 5,
+): Promise<void> {
+  await pool.query(
+    `UPDATE ai_listen_jobs SET lease_until = $3
+      WHERE domain_id = $1 AND week_start = $2::date AND status IN ('waiting', 'collecting')`,
+    [domainId, weekStart, new Date(now.getTime() + minutes * 60_000)],
+  );
+}
+
 /** Ends a job. `counts` and `selection` replace the stored value when given. */
 export async function finishJob(
   domainId: string,
@@ -318,15 +335,18 @@ export async function finishJob(
 }
 
 /**
- * Fails the waiting and collecting jobs that are older than JOB_MAX_HOURS. Returns how many.
- * Bright Data bills a request that still runs, so the estimate of each running ref goes in the
+ * Ends the waiting and collecting jobs that are older than JOB_MAX_HOURS. Returns how many. A job
+ * in its comments step (it has a selection) ends `done` with error timeout_comments: its cards
+ * work without comments. Any other job fails with error timeout. Bright Data bills a request that still runs, so the estimate of each running ref goes in the
  * ledger, in the same transaction.
  */
 export async function expireJobs(now: Date): Promise<number> {
   return inTransaction(async (client) => {
     const { rows } = await client.query<{ snapshots: SnapshotRef[] | null }>(
       `UPDATE ai_listen_jobs
-          SET status = 'failed', error = 'timeout', lease_until = NULL, done_at = $1
+          SET status = CASE WHEN selection IS NULL THEN 'failed' ELSE 'done' END,
+              error = CASE WHEN selection IS NULL THEN 'timeout' ELSE 'timeout_comments' END,
+              lease_until = NULL, done_at = $1
         WHERE status IN ('waiting', 'collecting') AND created_at < $2
         RETURNING snapshots`,
       [now, new Date(now.getTime() - JOB_MAX_HOURS * 3_600_000)],

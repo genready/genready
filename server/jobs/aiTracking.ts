@@ -347,12 +347,13 @@ async function runSteps(vendor: AnswerVendor, now: Date): Promise<void> {
   await attempt('the plan step', () => planDueRuns(now));
   await attempt('the submit step', () => submitWaiting(vendor, now));
   await attempt('the poll step', () => pollSubmitted(vendor, now));
-  await attempt('the listen steps', () => runListenSteps(now));
   await attempt('the expire step', () => expireStale(now));
   await attempt('the list of weeks to repair', () => listRepairWeeks(now));
   await updateTotals();
-  // Last: the LLM can take minutes for one draft, and the paid work must not wait for it.
+  // After the paid work: the LLM can take minutes for one draft, and the paid work must not wait.
   await attempt('the snapshot step', () => processSnapshots(now));
+  // After the snapshots: Listen is not urgent. Before the gap lists, which wait for its cards.
+  await attempt('the listen steps', () => runListenSteps(now));
   // After the snapshots: the weekly lists are not urgent, and each can wait for the LLM.
   await attempt('the gap lists', () => buildDueGapLists(now));
   await attempt('the brief checks', () => checkBriefs(now));

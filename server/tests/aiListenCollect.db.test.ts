@@ -16,6 +16,10 @@ class FakeBd implements BrightData {
   downloadCalls: string[] = [];
   serpCalls: string[] = [];
   state: 'running' | 'ready' | 'failed' = 'ready';
+  /** The state of one snapshot, before `state`. */
+  stateOf = new Map<string, 'running' | 'ready' | 'failed'>();
+  /** A keyword trigger with one of these keywords is down (unavailable). */
+  downKeywords = new Set<string>();
   /** The records that a download returns, by dataset. */
   data: Partial<Record<DatasetCall, unknown>> = {};
   /** The SERP answer by query. A query that is not here gets an empty answer. */
@@ -29,6 +33,9 @@ class FakeBd implements BrightData {
   trigger(dataset: DatasetCall, inputs: Record<string, unknown>[]): Promise<string> {
     const error = this.failTrigger.get(dataset);
     if (error) return Promise.reject(error);
+    if (inputs.some((i) => this.downKeywords.has(String(i.keyword)))) {
+      return Promise.reject(new VendorError('unavailable', 'down'));
+    }
     this.triggers.push({ dataset, inputs });
     const id = `snap-${this.triggers.length}`;
     this.datasetOf.set(id, dataset);
@@ -36,7 +43,7 @@ class FakeBd implements BrightData {
   }
   progress(id: string): Promise<'running' | 'ready' | 'failed'> {
     this.progressCalls.push(id);
-    return Promise.resolve(this.state);
+    return Promise.resolve(this.stateOf.get(id) ?? this.state);
   }
   download(id: string): Promise<unknown> {
     this.downloadCalls.push(id);
@@ -368,6 +375,74 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
     expect((await postsOf(newer.domainId)).map((r) => r.url)).toEqual([thread('new001')]);
   });
 
+  it('3 older jobs whose snapshots stay running do not stall a newer ready job', async () => {
+    const { pollJobs } = await modules();
+    const bd = new FakeBd();
+    for (let i = 0; i < 3; i++) {
+      const site = await activeSite(`stuck${i}`);
+      await t.pool.query(
+        `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, snapshots, created_at)
+         VALUES ($1, $2, '{crm tools}', 'collecting', $3::jsonb, $4)`,
+        [
+          site.domainId,
+          week,
+          JSON.stringify([
+            { call: 'reddit_posts_keyword', snapshotId: `stuck-${i}`, state: 'running' },
+          ]),
+          new Date(now.getTime() - 3_600_000),
+        ],
+      );
+      bd.stateOf.set(`stuck-${i}`, 'running');
+    }
+    const newer = await activeSite('ready');
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, snapshots, created_at)
+       VALUES ($1, $2, '{crm tools}', 'collecting', $3::jsonb, $4)`,
+      [
+        newer.domainId,
+        week,
+        JSON.stringify([{ call: 'reddit_posts_keyword', snapshotId: 'ready-1', state: 'running' }]),
+        now,
+      ],
+    );
+    (bd as unknown as { datasetOf: Map<string, DatasetCall> }).datasetOf.set(
+      'ready-1',
+      'reddit_posts_keyword',
+    );
+    bd.data.reddit_posts_keyword = [redditRec('new001')];
+    await pollJobs(bd, now);
+    await pollJobs(bd, new Date(now.getTime() + 2 * 60_000));
+    expect((await jobOf(newer.domainId)).snapshots[0].state).toBe('stored');
+    expect(await postsOf(newer.domainId)).toHaveLength(1);
+  });
+
+  it('3 older jobs that Bright Data cannot start do not stall a newer job', async () => {
+    const { triggerJobs } = await modules();
+    const bd = new FakeBd();
+    const older: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const site = await activeSite(`down${i}`);
+      await t.pool.query(
+        `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, created_at)
+         VALUES ($1, $2, $3, 'waiting', $4)`,
+        [site.domainId, week, [`down topic ${i}`], new Date(now.getTime() - 3_600_000)],
+      );
+      bd.downKeywords.add(`down topic ${i}`);
+      older.push(site.domainId);
+    }
+    const newer = await activeSite('upnow');
+    await addJob(newer.domainId);
+    await triggerJobs(bd, now);
+    await triggerJobs(bd, new Date(now.getTime() + 2 * 60_000));
+    expect((await jobOf(newer.domainId)).status).toBe('collecting');
+    // A job that made no progress steps aside for 5 minutes.
+    for (const id of older) {
+      const job = await jobOf(id);
+      expect(job.status).toBe('waiting');
+      expect(new Date(job.lease_until).getTime()).toBe(now.getTime() + 5 * 60_000);
+    }
+  });
+
   it('stores the kept posts once and counts the downloaded records in the ledger', async () => {
     const { triggerJobs, pollJobs } = await modules();
     const site = await activeSite('poll');
@@ -469,11 +544,13 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
     expect(await pollJobs(bd, now)).toBe(0);
     const job = await jobOf(site.domainId);
     expect(job.snapshots[0].state).toBe('running');
-    expect(job.lease_until).toBeNull();
-    // The next tick finds the data.
+    // No progress: the job steps aside for 5 minutes.
+    expect(new Date(job.lease_until).getTime()).toBe(now.getTime() + 5 * 60_000);
+    expect(await pollJobs(bd, new Date(now.getTime() + 2 * 60_000))).toBe(0);
+    // A tick after the 5 minutes finds the data.
     bd.failDownload = null;
     bd.data.reddit_posts_keyword = [redditRec('new001')];
-    expect(await pollJobs(bd, now)).toBe(1);
+    expect(await pollJobs(bd, new Date(now.getTime() + 6 * 60_000))).toBe(1);
     expect(await postsOf(site.domainId)).toHaveLength(1);
   });
 
