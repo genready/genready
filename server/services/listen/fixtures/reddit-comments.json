@@ -1,0 +1,24 @@
+[
+  {
+    "url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/c1/",
+    "post_url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/",
+    "comment": "I measured it on 12 sites. No clear change in citations, but crawl logs show some bots fetch the file.",
+    "num_upvotes": 31,
+    "date_posted": "2026-12-16T11:02:00.000Z",
+    "user_posted": "fixture_author_four"
+  },
+  {
+    "url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/c2/",
+    "post_url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/",
+    "comment": "Same here. Content quality moved the needle more.",
+    "num_upvotes": "9",
+    "date_posted": "2026-12-16T12:40:00.000Z",
+    "user_posted": "fixture_author_five"
+  },
+  {
+    "url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/c3/",
+    "post_url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/",
+    "num_upvotes": 2,
+    "user_posted": "fixture_author_six"
+  }
+]
