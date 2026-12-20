@@ -70,13 +70,21 @@ function linksToSite(links: readonly string[], siteHost: string): boolean {
   });
 }
 
+/** Reddit archives a post after this many days: nobody can reply any more. */
+const REDDIT_ARCHIVE_DAYS = 180;
+
 /**
  * False for a removed, locked, archived or NSFW post, a post that links to the site, and (when the
  * thread is not AI-cited) a post that is older than LISTEN_DAYS or has no date. AI cites old
- * threads, so a cited thread has no age limit.
+ * threads, so a cited thread has no age limit of its own. A Reddit post older than 180 days counts
+ * as archived, also when the flag is missing.
  */
 export function keepPost(post: ListenPost, siteHost: string, now: Date, cited: boolean): boolean {
   if (post.removed || post.locked || post.archived || post.nsfw) return false;
+  const archiveFrom = now.getTime() - REDDIT_ARCHIVE_DAYS * DAY_MS;
+  if (post.source === 'reddit' && post.postedAt && post.postedAt.getTime() < archiveFrom) {
+    return false;
+  }
   if (linksToSite(post.links, siteHost)) return false;
   if (cited) return true;
   if (!post.postedAt) return false;

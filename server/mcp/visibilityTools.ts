@@ -138,6 +138,9 @@ function formatPlan(body: unknown): string {
   ];
   if (v.resultUrl) lines.push(`Result link: ${s(v.resultUrl, 2100)}`);
   if (c.summary) lines.push('', s(c.summary, 600));
+  if (typeof c.rulesUrl === 'string' && c.rulesUrl) {
+    lines.push('', `Rules of the community: ${s(c.rulesUrl, 2100)}`);
+  }
   for (const [key, value] of Object.entries(c)) {
     if (key === 'kind' || key === 'summary') continue;
     if (Array.isArray(value) && value.every((x) => typeof x === 'string') && value.length > 0) {

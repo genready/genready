@@ -25,7 +25,7 @@ vi.mock('./collect', async (original) => ({
 }));
 vi.mock('./pause', () => ({ listenPaused: h.paused }));
 
-import { checkReply } from './prove';
+import { checkReply, proveReply, replyCheckReady } from './prove';
 
 const NOW = new Date('2026-12-20T10:00:00Z');
 const REDDIT = 'https://www.reddit.com/r/saas/comments/1abc2d/t/kx9z1/';
@@ -239,5 +239,21 @@ describe('checkReply', () => {
       score: null,
     });
     expect(scrape).not.toHaveBeenCalled();
+  });
+});
+
+describe('proveReply', () => {
+  it('skips (null) while Listen is not enabled or paused, so no check row is stored', async () => {
+    vi.stubEnv('BRIGHTDATA_API_KEY', '');
+    expect(replyCheckReady(NOW)).toBe(false);
+    expect(await proveReply(REDDIT, NOW)).toBeNull();
+    vi.stubEnv('BRIGHTDATA_API_KEY', 'k');
+    vi.stubEnv('LISTEN_ENABLED', '1');
+    vi.stubEnv('AI_TRACKING_ENABLED', '1');
+    vi.stubEnv('CLORO_API_KEY', 'c');
+    h.paused.mockReturnValue(true);
+    expect(replyCheckReady(NOW)).toBe(false);
+    expect(await proveReply(REDDIT, NOW)).toBeNull();
+    vi.unstubAllEnvs();
   });
 });

@@ -166,7 +166,7 @@ export const COPY = {
   rulesOf: (community: string | null) =>
     community ? `Read the rules of r/${community}` : 'Read the rules of the community',
   replyLinkHint:
-    'Paste the link of your reply. On Reddit: open your reply, then Share, then Copy link.',
+    'Paste the link of your reply. On Reddit, open your reply in a browser and copy the address. A share link with /s/ does not work.',
   notTracked: 'No longer tracked',
   examplesHeading: 'Cited examples',
   whyItMatters: 'Why it matters',
@@ -198,7 +198,7 @@ export const COPY = {
   replyUnreadable: 'Could not check your reply',
   replyScore: (n: number) => `Score ${n}`,
   threadNamesYou: (n: number) =>
-    `${plural(n, 'answer', 'answers')} now cite the thread and name you`,
+    `${plural(n, 'answer', 'answers')} now ${n === 1 ? 'cites' : 'cite'} the thread and ${n === 1 ? 'names' : 'name'} you`,
   unreadable: 'Could not read the page',
   checkedOn: (day: string) => `Checked on ${formatDay(day)}`,
   impressions: (n: number) => `${formatCount(n)} Search Console impressions`,
@@ -209,7 +209,8 @@ export const COPY = {
   ofAnswers: (n: number) => `from ${plural(n, 'answer', 'answers')}`,
   linkRequired: 'Add the link to what you made.',
   noAnswers: 'No answers',
-  placeNamesYou: (n: number) => `${plural(n, 'answer', 'answers')} now cite the place and name you`,
+  placeNamesYou: (n: number) =>
+    `${plural(n, 'answer', 'answers')} now ${n === 1 ? 'cites' : 'cite'} the place and ${n === 1 ? 'names' : 'name'} you`,
 } as const;
 
 export const ENGINE_LABELS: Record<AiEngine, string> = {

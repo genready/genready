@@ -35,6 +35,18 @@ describe('replyProblems', () => {
     expect(r.problems).toEqual([]);
   });
 
+  it('drops a blank point and a point of only spaces', () => {
+    const r = replyProblems(['', '   ', 'A.', 'B.', 'C.'], brand, 'acme.com');
+    expect(r.kept).toEqual(['A.', 'B.', 'C.']);
+    expect(r.problems).toEqual(['blank']);
+  });
+
+  it('drops a point over 400 characters with the label too_long', () => {
+    const r = replyProblems(['x'.repeat(401), 'y'.repeat(400), 'B.', 'C.'], brand, 'acme.com');
+    expect(r.kept).toEqual(['y'.repeat(400), 'B.', 'C.']);
+    expect(r.problems).toEqual(['too_long']);
+  });
+
   it('drops an em dash, an en dash and hype words', () => {
     const r = replyProblems(
       [
@@ -119,6 +131,12 @@ describe('finishThreadBrief', () => {
       norms: REPLY_NORMS,
     });
     expect(r.brief.kind === 'listen_thread' && r.brief.points).toHaveLength(5);
+  });
+
+  it('a point over 400 characters is dropped, not a failure of the whole answer', () => {
+    const r = finishThreadBrief(model(['x'.repeat(450), '1.', '2.', '3.']), input);
+    if (!('brief' in r)) throw new Error('expected a brief');
+    expect(r.brief.kind === 'listen_thread' && r.brief.points).toEqual(['1.', '2.', '3.']);
   });
 
   it('gives labels for a bad shape and for too few points', () => {

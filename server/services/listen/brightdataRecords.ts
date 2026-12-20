@@ -88,6 +88,11 @@ function linksOf(linkField: string | null, text: string): string[] {
 
 const REMOVED_TEXT = new Set(['[removed]', '[deleted]']);
 
+/** The name of a subreddit without a leading "r/" (any case), so a card never shows r/r/SEO. */
+function communityName(value: string | null): string | null {
+  return nonEmpty(value?.replace(/^\s*r\//i, '') ?? null);
+}
+
 /** A Bright Data list: a bare array, or an object with the list in `data`. Else empty. */
 function recordsOf(raw: unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
@@ -146,7 +151,7 @@ export function parseRedditPosts(raw: unknown): ListenPost[] {
     posts.push({
       source: 'reddit',
       url: d.url,
-      community: first(d.community_name, d.subreddit, d.community),
+      community: communityName(first(d.community_name, d.subreddit, d.community)),
       title: first(d.title),
       text,
       score: firstNum(d.num_upvotes, d.score, d.upvotes),

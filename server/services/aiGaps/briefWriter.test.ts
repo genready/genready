@@ -267,6 +267,9 @@ describe('writeBrief for Listen kinds', () => {
     expect(options.schema.name).toBe('brief_listen_thread');
     expect(options.schema.schema.additionalProperties).toBe(false);
     expect(instructions).toMatch(/no link/i);
+    // A reply goes in the language of the thread, not always English.
+    expect(instructions).toContain('Write in the language of the posts.');
+    expect(instructions).not.toContain('plain English');
     // The posts are untrusted: inside the data tag, with "<" escaped.
     expect(sent.startsWith('<place_data>')).toBe(true);
     expect(sent.match(/<\/place_data>/g)).toHaveLength(1);
@@ -307,5 +310,6 @@ describe('writeBrief for Listen kinds', () => {
     expect(brief.kind).toBe('listen_topic');
     expect(complete.mock.calls[0][2].schema.name).toBe('brief_listen_topic');
     expect(complete.mock.calls[0][0]).toMatch(/user names/i);
+    expect(complete.mock.calls[0][0]).toContain('Write in the language of the posts.');
   });
 });

@@ -9,11 +9,15 @@ const h = vi.hoisted(() => ({
   fetchPage: vi.fn(),
   readPageImpressions: vi.fn(),
   proveReply: vi.fn(),
+  replyCheckReady: vi.fn(),
 }));
 vi.mock('../../db', () => ({ pool: { query: h.query } }));
 vi.mock('./pageText', () => ({ fetchPageForCheck: h.fetchPage }));
 vi.mock('../searchConsole/liveData', () => ({ readPageImpressions: h.readPageImpressions }));
-vi.mock('../listen/prove', () => ({ proveReply: h.proveReply }));
+vi.mock('../listen/prove', () => ({
+  proveReply: h.proveReply,
+  replyCheckReady: h.replyCheckReady,
+}));
 
 import { checkBriefs, namesBrand, readSignal2, signal1Of } from './prove';
 
@@ -72,6 +76,7 @@ beforeEach(() => {
   h.fetchPage.mockReset().mockResolvedValue({ status: 200, text: 'GenReady is here' });
   h.readPageImpressions.mockReset().mockResolvedValue(null);
   h.proveReply.mockReset().mockResolvedValue({ live: true, score: 12 });
+  h.replyCheckReady.mockReset().mockReturnValue(true);
   vi.spyOn(console, 'error').mockImplementation((line: string) => void logged.push(line));
   vi.spyOn(console, 'warn').mockImplementation((line: string) => void warned.push(line));
 });
@@ -340,7 +345,7 @@ describe('Listen kinds', () => {
       }),
     ];
     await checkBriefs(NOW);
-    expect(h.proveReply).toHaveBeenCalledWith(REPLY);
+    expect(h.proveReply).toHaveBeenCalledWith(REPLY, NOW);
     expect(h.fetchPage).not.toHaveBeenCalled();
     expect(inserts).toEqual([['b1', TODAY, true, null, 12]]);
   });
@@ -356,6 +361,44 @@ describe('Listen kinds', () => {
     ];
     await checkBriefs(NOW);
     expect(inserts).toEqual([['b1', TODAY, null, null, null]]);
+  });
+
+  it('a reply check that Listen skips stores no row, so the week is not used', async () => {
+    h.proveReply.mockResolvedValue(null);
+    candidates = [
+      candidate({
+        kind: 'listen_thread',
+        place_key: 'https://www.reddit.com/r/s/comments/a1/',
+        result_url: REPLY,
+      }),
+    ];
+    expect(await checkBriefs(NOW)).toBe(0);
+    expect(inserts).toEqual([]);
+  });
+
+  it('a skipped reply of 4 weeks is still closed', async () => {
+    h.proveReply.mockResolvedValue(null);
+    candidates = [
+      candidate({
+        kind: 'listen_thread',
+        place_key: 'https://www.reddit.com/r/s/comments/a1/',
+        result_url: REPLY,
+        done_at: new Date('2026-11-01T10:00:00Z'),
+      }),
+    ];
+    await checkBriefs(NOW);
+    expect(inserts).toEqual([]);
+    expect(closes).toHaveLength(1);
+  });
+
+  it('asks for reply briefs only when Listen can check them, or when they are due to close', async () => {
+    await checkBriefs(NOW);
+    expect(h.query.mock.calls[0][1][2]).toBe(true);
+    h.replyCheckReady.mockReturnValue(false);
+    await checkBriefs(NOW);
+    const [sql, params] = h.query.mock.calls.at(-1) as [string, unknown[]];
+    expect(params[2]).toBe(false);
+    expect(sql).toMatch(/\$3::boolean OR b\.kind <> 'listen_thread' OR b\.done_at <= \$2/);
   });
 
   it('a topic page goes the own-site way: fetch and Search Console impressions', async () => {

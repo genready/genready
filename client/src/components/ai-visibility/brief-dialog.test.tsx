@@ -388,7 +388,7 @@ describe('BriefDialog: Listen plans', () => {
     await showReply(reply());
     await click(buttonByName('I did it'));
     expect(pageText()).toContain(
-      'Paste the link of your reply. On Reddit: open your reply, then Share, then Copy link.',
+      'Paste the link of your reply. On Reddit, open your reply in a browser and copy the address. A share link with /s/ does not work.',
     );
     expect(buttonByName('Mark as done')?.hasAttribute('disabled')).toBe(true);
   });

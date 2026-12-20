@@ -52,6 +52,14 @@ describe('keepPost', () => {
     }
   });
 
+  it('treats a Reddit post older than 180 days as archived, also when cited', () => {
+    const at = (days: number) => post({ postedAt: new Date(now.getTime() - days * day) });
+    expect(keepPost(at(181), 'acme.com', now, true)).toBe(false);
+    expect(keepPost(at(179), 'acme.com', now, true)).toBe(true);
+    // A post on X has no archive.
+    expect(keepPost({ ...at(400), source: 'x' }, 'acme.com', now, true)).toBe(true);
+  });
+
   it('drops a post that links to the site or one of its subdomains', () => {
     expect(keepPost(post({ links: ['https://blog.acme.com/x'] }), 'acme.com', now, false)).toBe(
       false,

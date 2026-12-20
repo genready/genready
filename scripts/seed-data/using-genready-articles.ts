@@ -408,11 +408,11 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </ol>
 
 <h3>Done and Prove for a reply</h3>
-<p>After you post, click <strong>I did it</strong> and paste the link of your reply. On Reddit, open your reply, click Share, then Copy link. The link must point to a reply in the same thread. On X, it must be a different post than the one on the card. For an idea in <strong>Write your own page</strong>, paste the link of the new page on your site.</p>
+<p>After you post, click <strong>I did it</strong> and paste the link of your reply. On Reddit, open your reply in a browser and copy the address. A share link with /s/ does not work. The link must point to a reply in the same thread. On X, it must be a different post than the one on the card. For an idea in <strong>Write your own page</strong>, paste the link of the new page on your site.</p>
 <p>For ${PROVE_WEEKS} weeks, GenReady checks your reply once a week. The first signal says one of these:</p>
 <ul>
 <li><strong>Your reply is live</strong>, with its score.</li>
-<li><strong>Your reply was removed</strong>. The comment now shows as removed or deleted.</li>
+<li><strong>Your reply was removed</strong>. On Reddit, the comment now shows as removed or deleted.</li>
 <li><strong>Could not check your reply</strong>. GenReady could not read it. This says nothing about your reply.</li>
 </ul>
 <p>The second signal is the same as for other plans. It also shows how many AI answers now cite the thread and name you.</p>

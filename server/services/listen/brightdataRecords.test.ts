@@ -94,6 +94,16 @@ describe('parseRedditPosts', () => {
     expect(post.postedAt).toBeInstanceOf(Date);
   });
 
+  it('stores the community without a leading r/, in any case', () => {
+    const posts = parseRedditPosts(
+      ['r/SEO', 'R/seo', 'SEO', 'r/', ' r/marketing '].map((community_name, i) => ({
+        url: `https://www.reddit.com/r/a/comments/c${i}/t/`,
+        community_name,
+      })),
+    );
+    expect(posts.map((p) => p.community)).toEqual(['SEO', 'seo', 'SEO', null, 'marketing']);
+  });
+
   it('returns an empty list for input that is not a list', () => {
     expect(parseRedditPosts(null)).toEqual([]);
     expect(parseRedditPosts('x')).toEqual([]);

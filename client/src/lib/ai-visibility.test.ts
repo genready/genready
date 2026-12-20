@@ -147,6 +147,19 @@ describe('progressLine', () => {
 });
 
 describe('gap list copy', () => {
+  it('the names-you lines use a singular verb for 1 answer', () => {
+    expect(COPY.threadNamesYou(1)).toBe('1 answer now cites the thread and names you');
+    expect(COPY.threadNamesYou(3)).toBe('3 answers now cite the thread and name you');
+    expect(COPY.placeNamesYou(1)).toBe('1 answer now cites the place and names you');
+    expect(COPY.placeNamesYou(2)).toBe('2 answers now cite the place and name you');
+  });
+
+  it('the Done hint of a reply sends the user to the browser address, never to a share link', () => {
+    expect(COPY.replyLinkHint).toBe(
+      'Paste the link of your reply. On Reddit, open your reply in a browser and copy the address. A share link with /s/ does not work.',
+    );
+  });
+
   it('citedIn counts the answers and the prompts', () => {
     expect(COPY.citedIn(1, 1)).toBe(
       'AI cited it in 1 answer, for 1 of your prompts, in the last 4 weeks',

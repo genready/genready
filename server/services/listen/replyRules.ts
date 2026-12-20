@@ -28,6 +28,8 @@ const ANY_URL = /https?:\/\//i;
 const BARE_HOST =
   /(?<![\p{L}\p{N}-])(?:[a-z0-9-]+\.)+(?:com|net|org|io|ai|co|dev|app|me|ly|to|xyz|info|biz|us|uk|de|eu|tv|gg|so|sh|cc|fm|ws|ca|au|in|fr|nl|ru|ch|se|no|es|it|pl|br|jp|cn|online|site|tech|cloud|page|link)(?![\p{L}\p{N}-])/iu;
 const EM_DASH = /[—–]/;
+/** A point longer than this is dropped. */
+const POINT_MAX_CHARS = 400;
 
 const bareHost = (host: string): string =>
   host
@@ -37,6 +39,8 @@ const bareHost = (host: string): string =>
 
 /** The labels that one point breaks, in a fixed order. Empty means the point is clean. */
 function pointProblems(point: string, siteHost: string): string[] {
+  if (point.trim() === '') return ['blank'];
+  if (point.length > POINT_MAX_CHARS) return ['too_long'];
   const problems: string[] = [];
   if (ANY_URL.test(point) || BARE_HOST.test(point)) problems.push('url');
   const host = bareHost(siteHost);
@@ -47,8 +51,8 @@ function pointProblems(point: string, siteHost: string): string[] {
 }
 
 /**
- * Applies the rules to the points of a reply. A point with a link, the site host, a dash or a hype
- * word is dropped. Of the points that name the brand, only the first stays. `too_few` when fewer
+ * Applies the rules to the points of a reply. A blank point, a point over 400 characters, and a
+ * point with a link, the site host, a dash or a hype word are dropped. Of the points that name the brand, only the first stays. `too_few` when fewer
  * than REPLY_POINTS_MIN stay. The problems are labels, never text of the model.
  */
 export function replyProblems(
@@ -91,7 +95,8 @@ const threadAnswer = z.object({
   kind: z.literal('listen_thread'),
   summary: z.string().max(600),
   missing: z.array(z.string().max(600)).max(10),
-  points: z.array(z.string().max(400)).max(20),
+  // A long point is dropped by replyProblems, so it does not fail the whole answer.
+  points: z.array(z.string()).max(20),
 });
 
 /**

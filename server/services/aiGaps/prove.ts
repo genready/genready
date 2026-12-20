@@ -16,7 +16,7 @@ import { COUNTED_RUN_SQL } from '../aiTracking/analysis';
 import { errorLabel } from '../aiTracking/queue';
 import { addDays, todayUtc } from '../aiTracking/schedule';
 import { readPageImpressions } from '../searchConsole/liveData';
-import { proveReply } from '../listen/prove';
+import { proveReply, replyCheckReady } from '../listen/prove';
 import { namesBrand } from './brandMatch';
 import { fetchPageForCheck } from './pageText';
 import { isHostKey, platformOf, HOST_PREFIX } from './places';
@@ -290,14 +290,16 @@ function urlToRead(c: Candidate): string | null {
   return null;
 }
 
-async function checkOne(c: Candidate, today: string): Promise<void> {
+/** Reads and stores one check. False when Listen skipped a reply check: no row is stored. */
+async function checkOne(c: Candidate, today: string, now: Date): Promise<boolean> {
   const url = urlToRead(c);
   let named: boolean | null = null;
   let httpStatus: number | null = null;
   let impressions: number | null = null;
   if (c.kind === 'listen_thread') {
     // `named` holds "the reply is live" and `impressions` holds its score.
-    const reply = await proveReply(c.result_url);
+    const reply = await proveReply(c.result_url, now);
+    if (!reply) return false;
     named = reply.live;
     impressions = reply.score;
   } else if (url) {
@@ -320,6 +322,7 @@ async function checkOne(c: Candidate, today: string): Promise<void> {
      ON CONFLICT (brief_id, checked_on) DO NOTHING`,
     [c.id, today, named, httpStatus, impressions],
   );
+  return true;
 }
 
 /**
@@ -341,16 +344,23 @@ export async function checkBriefs(now: Date): Promise<number> {
        ) c ON TRUE
       WHERE b.status = 'done' AND d.paused_at IS NULL
         AND (c.last_check IS NULL OR c.last_check::date <= $1::date OR b.done_at <= $2)
+        AND ($3::boolean OR b.kind <> 'listen_thread' OR b.done_at <= $2)
       ORDER BY c.last_check NULLS FIRST, b.done_at, b.id
       LIMIT ${MAX_CANDIDATES}`,
-    [addDays(today, -CHECK_EVERY_DAYS), new Date(now.getTime() - PROVE_DAYS * DAY_MS)],
+    [
+      addDays(today, -CHECK_EVERY_DAYS),
+      new Date(now.getTime() - PROVE_DAYS * DAY_MS),
+      // While Listen cannot check a reply, a reply brief is asked for only to close it, so the
+      // skipped ones cannot fill the candidate list.
+      replyCheckReady(now),
+    ],
   );
   let checked = 0;
   for (const c of rows) {
     const needsCheck = c.last_check !== today;
     if (needsCheck && checked >= MAX_CHECKS_PER_TICK) continue;
     try {
-      if (needsCheck) await checkOne(c, today);
+      const stored = needsCheck && (await checkOne(c, today, now));
       if (now.getTime() - c.done_at.getTime() >= PROVE_DAYS * DAY_MS) {
         await pool.query(
           `UPDATE ai_briefs SET status = 'closed', closed_at = $2
@@ -358,7 +368,7 @@ export async function checkBriefs(now: Date): Promise<number> {
           [c.id, now],
         );
       }
-      if (needsCheck) checked += 1;
+      if (stored) checked += 1;
     } catch (err) {
       console.error(`[ai-gaps] the check of brief ${c.id} failed: ${errorLabel(err)}`);
     }

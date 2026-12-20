@@ -160,12 +160,21 @@ export async function checkReply(
   return call.dataset === 'x_posts_url' ? readX(raw, resultUrl) : readReddit(raw, resultUrl);
 }
 
-/** The check that Prove runs. Without a result URL or without a configured Listen it makes no call. */
+/** True when Listen can run a reply check now: it is enabled and not paused. */
+export function replyCheckReady(now: Date = new Date()): boolean {
+  return listenState() === 'enabled' && !listenPaused(now);
+}
+
+/**
+ * The check that Prove runs. Null while Listen is not enabled or paused: the check is skipped, so
+ * nothing is stored and the week's check is not used. Without a result URL: unknown, no call.
+ */
 export async function proveReply(
   resultUrl: string | null,
   now: Date = new Date(),
-): Promise<ReplyCheck> {
-  if (!resultUrl || listenState() !== 'enabled') return UNKNOWN;
+): Promise<ReplyCheck | null> {
+  if (!replyCheckReady(now)) return null;
+  if (!resultUrl) return UNKNOWN;
   const bd = createBrightData();
   return bd ? checkReply(bd, resultUrl, now) : UNKNOWN;
 }

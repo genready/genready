@@ -55,8 +55,12 @@ function cleanKeywords(raw: string[]): string[] {
   return out;
 }
 
+/** The first prompts as topics, with the spaces tidied and cut. A blank prompt is skipped. */
 function fallback(prompts: readonly string[]): string[] {
-  return prompts.slice(0, LISTEN_TOPICS).map((p) => p.trim().slice(0, FALLBACK_CHARS));
+  return prompts
+    .map((p) => p.replace(/\s+/g, ' ').trim().slice(0, FALLBACK_CHARS).trim())
+    .filter((p) => p !== '')
+    .slice(0, LISTEN_TOPICS);
 }
 
 /**

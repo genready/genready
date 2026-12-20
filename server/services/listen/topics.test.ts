@@ -67,6 +67,15 @@ describe('makeTopics', () => {
     expect(await makeTopics(second.llm, prompts, 'en')).toEqual(ok.slice(0, 10));
   });
 
+  it('the fallback never gives an empty or blank topic', async () => {
+    const topics = await makeTopics(
+      null,
+      ['', '   ', 'real prompt', '\n\t', '  two  words '],
+      null,
+    );
+    expect(topics).toEqual(['real prompt', 'two words']);
+  });
+
   it('gives fewer topics when the site has fewer prompts', async () => {
     expect(await makeTopics(null, ['only one', 'two prompts'], null)).toEqual([
       'only one',
