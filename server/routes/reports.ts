@@ -592,8 +592,6 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
         scansToday: anonUsed,
         dailyCap: anonLimit,
         resetAt,
-        // Compat for tabs on the previous client build; remove after 2026-12-20.
-        fullReportGrants: { usedThisMonth: 0, cap: 0 },
       });
     }
 
@@ -645,8 +643,6 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       scansToday: userScansToday,
       dailyCap,
       resetAt,
-      // Compat for tabs on the previous client build; remove after 2026-12-20.
-      fullReportGrants: { usedThisMonth: 0, cap: 0 },
     });
   } catch (error) {
     console.error('Error fetching usage:', error);
