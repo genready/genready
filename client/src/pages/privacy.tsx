@@ -363,6 +363,15 @@ export default function Privacy() {
               address or your Search Console data.
             </p>
             <p>
+              <strong>Reddit and X posts.</strong> Each week, GenReady collects public Reddit and X
+              posts about the topics of your site. It does this through a company called Bright
+              Data, which gets the topic words and the public links of posts. We keep the title, the
+              text and the top comments of a post for 90 days, without author names. We keep the
+              link, the score and the date of a post for 26 weeks. A link to an X post can hold the
+              user name of its author. To pick the posts and write reply points, we send the post
+              text and your prompts and brand names to the same AI model as the prompt setup.
+            </p>
+            <p>
               <strong>What we store.</strong> Your prompts, brand names, country and language. For
               each answer: the text, the web addresses it cites and their titles, the brands that
               ChatGPT names, and whether your brand or site is in it. For each brief, we store its
@@ -551,6 +560,16 @@ export default function Privacy() {
                   <td>
                     The prompts and their short Google search version, the country, the language, a
                     random task number and the priority of the task
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>Bright Data</strong> (brightdata.com)
+                  </td>
+                  <td>Public Reddit and X posts for the gap list of AI visibility tracking</td>
+                  <td>
+                    The topic words of your site and the public links of posts and replies. No names
+                    and no email addresses.
                   </td>
                 </tr>
                 <tr>

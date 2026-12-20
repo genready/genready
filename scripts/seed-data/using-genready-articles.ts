@@ -384,6 +384,42 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </ul>
 <p>Treat the second signal with care. AI answers change from one check to the next, and a gain of a few points can be chance.</p>
 
+<h3>Cards from Reddit and X</h3>
+<p>Each week, GenReady also reads public Reddit and X posts from the last 7 days about the topics of your site. It adds the best ones to the list, and they show first in their tab.</p>
+<ul>
+<li>In <strong>Post here</strong>, a card is a thread where someone asks a question that you can answer. It shows the subreddit (or X), the age of the post, and a line on why the thread fits you.</li>
+<li>In <strong>Write your own page</strong>, a card is an idea for a page. It comes from several posts that ask the same question.</li>
+</ul>
+<p>A label says why a card is there:</p>
+<ul>
+<li><strong>New this week</strong>: the post is new, and no AI answer cites it yet.</li>
+<li><strong>AI cites this thread</strong>: AI answers to your prompts already cite this thread. The card shows how many.</li>
+</ul>
+
+<h3>Reply points</h3>
+<p>Click <strong>Get reply points</strong> on a thread card. The plan shows what the thread asks, what the top comments do not cover, and <strong>Points you can make (pick 1 or 2)</strong>. A thread plan counts in the same ${BRIEFS_PER_MONTH} plans a month as any other plan.</p>
+<p>GenReady writes points, not a reply. Follow these rules:</p>
+<ol>
+<li>Pick 1 or 2 points and write the reply in your own words.</li>
+<li>Answer the question first.</li>
+<li>Do not add a link to your site. A reply with a link reads like an ad.</li>
+<li>Name your brand only when it answers the question, and say that you work there.</li>
+<li>Open the link <strong>Read the rules of r/name</strong> in the plan, and read the rules of the community before you post.</li>
+</ol>
+
+<h3>Done and Prove for a reply</h3>
+<p>After you post, click <strong>I did it</strong> and paste the link of your reply. On Reddit, open your reply, click Share, then Copy link. The link must point to a reply in the same thread. On X, it must be a different post than the one on the card. For an idea in <strong>Write your own page</strong>, paste the link of the new page on your site.</p>
+<p>For ${PROVE_WEEKS} weeks, GenReady checks your reply once a week. The first signal says one of these:</p>
+<ul>
+<li><strong>Your reply is live</strong>, with its score.</li>
+<li><strong>Your reply was removed</strong>. The comment now shows as removed or deleted.</li>
+<li><strong>Could not check your reply</strong>. GenReady could not read it. This says nothing about your reply.</li>
+</ul>
+<p>The second signal is the same as for other plans. It also shows how many AI answers now cite the thread and name you.</p>
+
+<h3>Use the list with an AI agent</h3>
+<p>An AI agent that you connect can read the list. If you allow <strong>Make content plans</strong> on the connection, the agent can also make and update plans. Its plans count in the same ${BRIEFS_PER_MONTH} plans a month, and the reply rules stay the same.</p>
+
 <h2>The free snapshot</h2>
 <p>A Free account gets 1 snapshot. GenReady asks ${SNAPSHOT_PROMPTS} prompts one time in the 4 engines and shows how many answers name your brand. The prompts do not contain your brand name, and they never use Search Console data. The engines answer as if the person is in the United States.</p>
 <ol>

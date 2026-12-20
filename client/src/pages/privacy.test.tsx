@@ -199,6 +199,15 @@ describe('Privacy policy: AI visibility tracking', () => {
     expect(rowOf('OpenRouter')).toContain('page addresses');
   });
 
+  // Listen (phase 3d): ai_listen_posts text goes after 90 days, rows after 26 weeks.
+  it('names Bright Data and the 90 days for the text of Reddit and X posts', () => {
+    expect(section).toContain('Reddit and X posts.');
+    expect(section).toContain('through a company called Bright Data');
+    expect(section).toContain('for 90 days, without author names');
+    expect(section).toContain('the same AI model as the prompt setup');
+    expect(rowOf('Bright Data')).toContain('public links');
+  });
+
   // ai_source_urls has no owner, so its rows outlive an account.
   // ai_source_urls and ai_gap_places have no owner, so their rows outlive an account.
   it('says what stays after an account is deleted: two shared lists', () => {
