@@ -1,0 +1,242 @@
+import { afterEach, beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { AiTrackingDb, DB_TESTS, OPEN_TIMEOUT_MS } from './helpers/aiTrackingDb';
+import { LlmAnswerError, type TrackingLlm } from '../services/aiTracking/llm';
+
+/** Listen jobs on a real database: the weekly create, the claim, the lease and the expiry. */
+describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_000 }, () => {
+  const t = new AiTrackingDb('ai-listen-jobs');
+  // A far week: a real job or ledger row of today is never in the way.
+  const week = '2031-03-10';
+  const now = new Date(`${week}T10:00:00Z`);
+  const brokenLlm = {
+    complete: () => Promise.reject(new LlmAnswerError('empty')),
+  } as TrackingLlm;
+
+  beforeAll(() => t.open(), OPEN_TIMEOUT_MS);
+  afterEach(async () => {
+    await t.removeSites();
+    await t.pool.query(
+      `DELETE FROM ai_spend_daily WHERE day >= '2031-01-01' AND day < '2032-01-01'`,
+    );
+  });
+  afterAll(async () => {
+    await t.close();
+  }, 60_000);
+
+  async function activeSite(name: string, o: { plan?: string; prompts?: number } = {}) {
+    const site = await t.site(name, { plan: o.plan, profileStatus: 'active' });
+    for (let i = 0; i < (o.prompts ?? 3); i++) {
+      await t.prompt(site.domainId, 'track', false, { text: `how to pick crm number ${i}` });
+    }
+    return site;
+  }
+
+  async function jobsOf(domainId: string) {
+    const { rows } = await t.pool.query(
+      `SELECT week_start::text AS week_start, status, error, topics, attempts, lease_until
+       FROM ai_listen_jobs WHERE domain_id = $1 ORDER BY week_start`,
+      [domainId],
+    );
+    return rows;
+  }
+
+  it('gives a paid verified site with an active profile 1 waiting job, and a second call adds none', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    const site = await activeSite('paid');
+    // A branded, a retired and a snapshot prompt are not topics.
+    await t.prompt(site.domainId, 'track', false, { text: 'branded one', branded: true });
+    await t.prompt(site.domainId, 'track', true, { text: 'retired one' });
+    expect(await createDueJobs(now, brokenLlm)).toBeGreaterThanOrEqual(1);
+    const jobs = await jobsOf(site.domainId);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      week_start: week,
+      status: 'waiting',
+      error: null,
+      attempts: 0,
+    });
+    expect([...jobs[0].topics].sort()).toEqual([
+      'how to pick crm number 0',
+      'how to pick crm number 1',
+      'how to pick crm number 2',
+    ]);
+    await createDueJobs(now, brokenLlm);
+    expect(await jobsOf(site.domainId)).toHaveLength(1);
+  });
+
+  it('gives no job to a paused site, a Free site, an unverified site or a draft profile', async () => {
+    const { createDueJobs, sitesDueForListen } = await import('../services/listen/jobs');
+    const paused = await activeSite('paused');
+    await t.pool.query('UPDATE domains SET paused_at = NOW() WHERE id = $1', [paused.domainId]);
+    const free = await activeSite('free', { plan: 'free' });
+    const unverified = await t.site('unverified', { verified: false, profileStatus: 'active' });
+    const draft = await t.site('draft');
+    const paid = await activeSite('paid');
+    const due = (await sitesDueForListen(now, 10_000)).map((s) => s.domainId);
+    expect(due).toContain(paid.domainId);
+    for (const s of [paused, free, unverified, draft]) expect(due).not.toContain(s.domainId);
+    await createDueJobs(now, brokenLlm);
+    for (const s of [paused, free, unverified, draft]) expect(await jobsOf(s.domainId)).toEqual([]);
+  });
+
+  it('puts never-listened sites first and keeps to the limit', async () => {
+    const { sitesDueForListen } = await import('../services/listen/jobs');
+    const old = await activeSite('old');
+    const fresh = await activeSite('fresh');
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status) VALUES ($1, '2031-03-03', ARRAY['a b'], 'done')`,
+      [old.domainId],
+    );
+    const due = (await sitesDueForListen(now, 10_000)).map((s) => s.domainId);
+    expect(due.indexOf(fresh.domainId)).toBeLessThan(due.indexOf(old.domainId));
+    expect(await sitesDueForListen(now, 1)).toHaveLength(1);
+  });
+
+  it('skips the job with error capped when the month spend is at the cap', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    const site = await activeSite('capped');
+    await t.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
+      [week, 100_000_000],
+    );
+    await createDueJobs(now, brokenLlm);
+    const jobs = await jobsOf(site.domainId);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({ status: 'skipped', error: 'capped' });
+  });
+
+  it('skips a site without prompts with error no_prompts', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    const site = await activeSite('empty', { prompts: 0 });
+    await createDueJobs(now, brokenLlm);
+    expect((await jobsOf(site.domainId))[0]).toMatchObject({
+      status: 'skipped',
+      error: 'no_prompts',
+    });
+  });
+
+  it('creates at most 3 jobs in one call', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    const sites: Awaited<ReturnType<typeof activeSite>>[] = [];
+    for (const n of ['a', 'b', 'c', 'd', 'e']) sites.push(await activeSite(n));
+    expect(await createDueJobs(now, brokenLlm)).toBe(3);
+    const counts = await Promise.all(sites.map(async (s) => (await jobsOf(s.domainId)).length));
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(3);
+  });
+
+  it('2 concurrent claims never return the same job, and a claim sets the lease and the attempt', async () => {
+    const { claimJobs } = await import('../services/listen/jobs');
+    const sites: string[] = [];
+    for (const n of ['c1', 'c2', 'c3', 'c4']) {
+      const s = await activeSite(n);
+      await t.pool.query(
+        `INSERT INTO ai_listen_jobs (domain_id, week_start, topics) VALUES ($1, $2, ARRAY['a b'])`,
+        [s.domainId, week],
+      );
+      sites.push(s.domainId);
+    }
+    const [a, b] = await Promise.all([
+      claimJobs('waiting', now, 100),
+      claimJobs('waiting', now, 100),
+    ]);
+    const mine = (rows: { domainId: string }[]) =>
+      rows.map((r) => r.domainId).filter((d) => sites.includes(d));
+    const ids = [...mine(a), ...mine(b)];
+    expect(ids.sort()).toEqual([...sites].sort());
+    const row = a.concat(b).find((r) => r.domainId === sites[0])!;
+    expect(row).toMatchObject({
+      weekStart: week,
+      status: 'waiting',
+      topics: ['a b'],
+      snapshots: [],
+      selection: null,
+    });
+    expect(row.hostname).toContain('c1');
+    expect(row.createdAt).toBeInstanceOf(Date);
+    const stored = (await jobsOf(sites[0]))[0];
+    expect(stored.attempts).toBe(1);
+    expect(new Date(stored.lease_until).getTime()).toBe(now.getTime() + 10 * 60_000);
+    // Leased: not claimed again before the lease ends, claimed after.
+    expect(mine(await claimJobs('waiting', now, 100))).toEqual([]);
+    expect(
+      mine(await claimJobs('waiting', new Date(now.getTime() + 11 * 60_000), 100)),
+    ).toHaveLength(4);
+    // Another status is not claimed.
+    expect(mine(await claimJobs('collecting', new Date(now.getTime() + 60 * 60_000), 100))).toEqual(
+      [],
+    );
+  });
+
+  it('a released job can be claimed again in the same tick', async () => {
+    const { claimJobs, releaseJob } = await import('../services/listen/jobs');
+    const site = await activeSite('release');
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics) VALUES ($1, $2, ARRAY['a b'])`,
+      [site.domainId, week],
+    );
+    const has = (rows: { domainId: string }[]) => rows.some((r) => r.domainId === site.domainId);
+    expect(has(await claimJobs('waiting', now, 100))).toBe(true);
+    expect(has(await claimJobs('waiting', now, 100))).toBe(false);
+    await releaseJob(site.domainId, week);
+    expect((await jobsOf(site.domainId))[0].lease_until).toBeNull();
+    expect(has(await claimJobs('waiting', now, 100))).toBe(true);
+  });
+
+  it('finishJob stores the status, the error, the counts and the selection', async () => {
+    const { finishJob } = await import('../services/listen/jobs');
+    const site = await activeSite('finish');
+    await t.pool.query(
+      `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, lease_until) VALUES ($1, $2, ARRAY['a b'], NOW())`,
+      [site.domainId, week],
+    );
+    await finishJob(site.domainId, week, 'done', {
+      counts: { posts: 4 },
+      selection: { threads: [], topics: [] },
+    });
+    const { rows } = await t.pool.query(
+      'SELECT status, error, counts, selection, lease_until, done_at FROM ai_listen_jobs WHERE domain_id = $1',
+      [site.domainId],
+    );
+    expect(rows[0]).toMatchObject({
+      status: 'done',
+      error: null,
+      counts: { posts: 4 },
+      selection: { threads: [], topics: [] },
+      lease_until: null,
+    });
+    expect(rows[0].done_at).not.toBeNull();
+    await finishJob(site.domainId, week, 'failed', { error: 'boom' });
+    const after = (
+      await t.pool.query('SELECT status, error, counts FROM ai_listen_jobs WHERE domain_id = $1', [
+        site.domainId,
+      ])
+    ).rows[0];
+    expect(after).toEqual({ status: 'failed', error: 'boom', counts: { posts: 4 } });
+  });
+
+  it('expireJobs fails a waiting or collecting job older than 6 hours, and only that', async () => {
+    const { expireJobs } = await import('../services/listen/jobs');
+    const old = await activeSite('old-job');
+    const young = await activeSite('young-job');
+    const doneOld = await activeSite('done-job');
+    const collecting = await activeSite('collecting-job');
+    const insert = (id: string, status: string, ageH: number) =>
+      t.pool.query(
+        `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, created_at)
+         VALUES ($1, $2, ARRAY['a b'], $3, $4)`,
+        [id, week, status, new Date(now.getTime() - ageH * 3_600_000)],
+      );
+    await insert(old.domainId, 'waiting', 7);
+    await insert(young.domainId, 'waiting', 5);
+    await insert(doneOld.domainId, 'done', 30);
+    await insert(collecting.domainId, 'collecting', 8);
+    expect(await expireJobs(now)).toBeGreaterThanOrEqual(2);
+    expect((await jobsOf(old.domainId))[0]).toMatchObject({ status: 'failed', error: 'timeout' });
+    expect((await jobsOf(collecting.domainId))[0]).toMatchObject({
+      status: 'failed',
+      error: 'timeout',
+    });
+    expect((await jobsOf(young.domainId))[0].status).toBe('waiting');
+    expect((await jobsOf(doneOld.domainId))[0].status).toBe('done');
+  });
+});

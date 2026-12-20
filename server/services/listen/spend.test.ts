@@ -10,6 +10,7 @@ import {
   LISTEN_SPEND_KINDS,
   listenLevel,
   listenUsedUsd,
+  lockListenSpend,
   recordListenSpend,
 } from './spend';
 
@@ -97,5 +98,15 @@ describe('recordListenSpend', () => {
       RangeError,
     );
     expect(queryMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('lockListenSpend', () => {
+  it('takes the transaction advisory lock of Listen', async () => {
+    queryMock.mockReset();
+    queryMock.mockResolvedValue({ rows: [] });
+    await lockListenSpend(client());
+    expect(queryMock).toHaveBeenCalledTimes(1);
+    expect(queryMock.mock.calls[0][0]).toContain(`pg_advisory_xact_lock(hashtext('listen_spend'))`);
   });
 });

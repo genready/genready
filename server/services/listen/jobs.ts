@@ -1,0 +1,261 @@
+/**
+ * The weekly jobs of Listen (phase 3d). Table ai_listen_jobs is the queue: one
+ * row per site and week. createDueJobs makes the rows, claimJobs hands them to a
+ * worker with a lease, releaseJob gives one back, finishJob ends it and
+ * expireJobs fails the ones that run too long. Every function is safe with 2
+ * callers at the same time.
+ */
+import { pool } from '../../db';
+import { JOB_MAX_HOURS, type Selection } from '../../../shared/listen';
+import type { TrackingLlm } from '../aiTracking/llm';
+import { hasTracking, errorLabel } from '../aiTracking/queue';
+import { weekStartOf } from '../aiTracking/analysis';
+import { inTransaction } from '../aiTracking/transaction';
+import type { DatasetCall } from './brightdata';
+import { listenLimits, xEnabled } from './config';
+import { canSpend, lockListenSpend, type ListenCounts } from './spend';
+import { makeTopics } from './topics';
+
+/** Jobs that one call of createDueJobs makes. */
+export const MAX_JOBS_PER_TICK = 3;
+const LEASE_MS = 10 * 60_000;
+
+/** The estimate of one job: Reddit posts and comments, and the X posts. Never zero. */
+function jobEstimate(withX: boolean): ListenCounts {
+  return { records: 95 + 25 + (withX ? 60 : 0), serp: withX ? 10 : 0 };
+}
+
+export interface SnapshotRef {
+  call: DatasetCall | 'serp';
+  snapshotId: string | null;
+  state: 'running' | 'ready' | 'failed' | 'stored';
+  keyword?: string;
+}
+
+export interface ListenJobRow {
+  domainId: string;
+  hostname: string;
+  weekStart: string;
+  topics: string[];
+  status: 'waiting' | 'collecting';
+  snapshots: SnapshotRef[];
+  selection: Selection | null;
+  createdAt: Date;
+}
+
+// --- Create -----------------------------------------------------------------
+
+interface DueRow {
+  domain_id: string;
+  hostname: string;
+  plan: string | null;
+  role: string;
+}
+
+/**
+ * Sites that have no job of this week: active profile, verified, not archived,
+ * not paused, an owner with tracking. Sites never listened to first, then the
+ * one that waited longest. The owner check is in code, so the limit is applied
+ * after it.
+ */
+export async function sitesDueForListen(
+  now: Date,
+  limit: number,
+): Promise<{ domainId: string; hostname: string }[]> {
+  const { rows } = await pool.query<DueRow>(
+    `SELECT d.id AS domain_id, d.hostname, u.plan, u.role
+       FROM ai_tracking_profiles p
+       JOIN domains d ON d.id = p.domain_id
+       JOIN users u ON u.id = d.user_id
+      WHERE p.status = 'active' AND d.verification_status = 'verified' AND d.archived_at IS NULL
+        AND d.paused_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM ai_listen_jobs j WHERE j.domain_id = d.id AND j.week_start = $1::date)
+      ORDER BY (SELECT MAX(j.week_start) FROM ai_listen_jobs j WHERE j.domain_id = d.id) ASC NULLS FIRST,
+               d.id`,
+    [weekStartOf(now)],
+  );
+  return rows
+    .filter((row) => hasTracking(row))
+    .slice(0, limit)
+    .map((row) => ({ domainId: row.domain_id, hostname: row.hostname }));
+}
+
+/** The active, non-branded track prompts of a site and the language of its profile. */
+async function readPromptsAndLanguage(
+  domainId: string,
+): Promise<{ prompts: string[]; language: string | null }> {
+  const [prompts, profile] = await Promise.all([
+    pool.query<{ text: string }>(
+      `SELECT text FROM ai_tracking_prompts
+        WHERE domain_id = $1 AND kind = 'track' AND retired_at IS NULL AND branded = false
+        ORDER BY created_at, id`,
+      [domainId],
+    ),
+    pool.query<{ language: string | null }>(
+      'SELECT language FROM ai_tracking_profiles WHERE domain_id = $1',
+      [domainId],
+    ),
+  ]);
+  return { prompts: prompts.rows.map((r) => r.text), language: profile.rows[0]?.language ?? null };
+}
+
+const INSERT_JOB = `INSERT INTO ai_listen_jobs (domain_id, week_start, topics, status, error)
+  VALUES ($1, $2::date, $3::text[], $4, $5) ON CONFLICT DO NOTHING`;
+
+/**
+ * Makes the job of this week for up to MAX_JOBS_PER_TICK due sites. A site with
+ * no prompts, or one that does not fit under the cap, gets a skipped job
+ * (error no_prompts or capped), so it is not looked at again this week.
+ * Returns how many rows it inserted. A site that fails is logged and left for
+ * the next call.
+ */
+export async function createDueJobs(now: Date, llm: TrackingLlm | null): Promise<number> {
+  const sites = await sitesDueForListen(now, MAX_JOBS_PER_TICK);
+  const week = weekStartOf(now);
+  const limits = listenLimits();
+  const estimate = jobEstimate(xEnabled());
+  let inserted = 0;
+  let accepted = 0;
+  for (const site of sites) {
+    try {
+      const { prompts, language } = await readPromptsAndLanguage(site.domainId);
+      if (prompts.length === 0) {
+        inserted += await insertJob(site.domainId, week, [], 'skipped', 'no_prompts');
+        continue;
+      }
+      const topics = await makeTopics(llm, prompts, language);
+      // The jobs of this call are not in the ledger yet: count their estimates too.
+      const planned: ListenCounts = {
+        records: estimate.records * (accepted + 1),
+        serp: estimate.serp * (accepted + 1),
+      };
+      const rows = await inTransaction(async (client) => {
+        await lockListenSpend(client);
+        const fits = await canSpend(client, now, limits, planned);
+        const status = fits ? 'waiting' : 'skipped';
+        const { rowCount } = await client.query(INSERT_JOB, [
+          site.domainId,
+          week,
+          topics,
+          status,
+          fits ? null : 'capped',
+        ]);
+        return { rows: rowCount ?? 0, fits };
+      });
+      inserted += rows.rows;
+      if (rows.fits && rows.rows > 0) accepted += 1;
+    } catch (err) {
+      console.error(`[listen] job of domain ${site.domainId} not created: ${errorLabel(err)}`);
+    }
+  }
+  return inserted;
+}
+
+async function insertJob(
+  domainId: string,
+  week: string,
+  topics: string[],
+  status: 'skipped',
+  error: string,
+): Promise<number> {
+  const { rowCount } = await pool.query(INSERT_JOB, [domainId, week, topics, status, error]);
+  return rowCount ?? 0;
+}
+
+// --- Claim ------------------------------------------------------------------
+
+interface ClaimedRow {
+  domain_id: string;
+  hostname: string;
+  week_start: string;
+  topics: string[];
+  status: 'waiting' | 'collecting';
+  snapshots: SnapshotRef[];
+  selection: Selection | null;
+  created_at: Date;
+}
+
+/**
+ * Claims up to `limit` jobs of the status whose lease is empty or over, and
+ * leases them for 10 minutes. SKIP LOCKED: a job that another worker changes now
+ * is judged on the next call, so this never waits and cannot deadlock. The
+ * worker calls releaseJob or finishJob when it ends its work on a job.
+ */
+export async function claimJobs(
+  status: 'waiting' | 'collecting',
+  now: Date,
+  limit: number,
+): Promise<ListenJobRow[]> {
+  const { rows } = await pool.query<ClaimedRow>(
+    `WITH due AS (
+       SELECT domain_id, week_start FROM ai_listen_jobs
+        WHERE status = $1 AND (lease_until IS NULL OR lease_until < $2)
+        ORDER BY created_at, domain_id
+        LIMIT $3
+        FOR UPDATE SKIP LOCKED
+     ), leased AS (
+       UPDATE ai_listen_jobs j SET lease_until = $4, attempts = j.attempts + 1
+         FROM due
+        WHERE j.domain_id = due.domain_id AND j.week_start = due.week_start
+        RETURNING j.domain_id, j.week_start, j.topics, j.status, j.snapshots, j.selection, j.created_at
+     )
+     SELECT l.domain_id, d.hostname, l.week_start::text AS week_start, l.topics, l.status,
+            l.snapshots, l.selection, l.created_at
+       FROM leased l JOIN domains d ON d.id = l.domain_id
+      ORDER BY l.created_at, l.domain_id`,
+    [status, now, limit, new Date(now.getTime() + LEASE_MS)],
+  );
+  return rows.map((r) => ({
+    domainId: r.domain_id,
+    hostname: r.hostname,
+    weekStart: r.week_start,
+    topics: r.topics,
+    status: r.status,
+    snapshots: r.snapshots,
+    selection: r.selection,
+    createdAt: r.created_at,
+  }));
+}
+
+/** Gives a claimed job back: the lease is empty, so the next claim can take it. */
+export async function releaseJob(domainId: string, weekStart: string): Promise<void> {
+  await pool.query(
+    'UPDATE ai_listen_jobs SET lease_until = NULL WHERE domain_id = $1 AND week_start = $2::date',
+    [domainId, weekStart],
+  );
+}
+
+/** Ends a job. `counts` and `selection` replace the stored value when given. */
+export async function finishJob(
+  domainId: string,
+  weekStart: string,
+  status: 'done' | 'failed',
+  patch: { error?: string; counts?: object; selection?: object },
+): Promise<void> {
+  await pool.query(
+    `UPDATE ai_listen_jobs
+        SET status = $3, error = $4, counts = COALESCE($5::jsonb, counts),
+            selection = COALESCE($6::jsonb, selection), lease_until = NULL, done_at = NOW()
+      WHERE domain_id = $1 AND week_start = $2::date`,
+    [
+      domainId,
+      weekStart,
+      status,
+      patch.error ?? null,
+      patch.counts === undefined ? null : JSON.stringify(patch.counts),
+      patch.selection === undefined ? null : JSON.stringify(patch.selection),
+    ],
+  );
+}
+
+/** Fails the waiting and collecting jobs that are older than JOB_MAX_HOURS. Returns how many. */
+export async function expireJobs(now: Date): Promise<number> {
+  const { rowCount } = await pool.query(
+    `UPDATE ai_listen_jobs
+        SET status = 'failed', error = 'timeout', lease_until = NULL, done_at = $1
+      WHERE status IN ('waiting', 'collecting') AND created_at < $2`,
+    [now, new Date(now.getTime() - JOB_MAX_HOURS * 3_600_000)],
+  );
+  return rowCount ?? 0;
+}

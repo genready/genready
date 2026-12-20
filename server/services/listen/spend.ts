@@ -62,6 +62,14 @@ export async function listenUsedUsd(
   return countsToUsd(counts, limits);
 }
 
+/**
+ * One caller at a time reads the spend and decides. Take it before canSpend, in
+ * the same transaction: 2 calls that read the same usage could pass the cap together.
+ */
+export async function lockListenSpend(client: PoolClient): Promise<void> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext('listen_spend'))`);
+}
+
 /** True when the month spend plus the estimate stays at or under the cap. */
 export async function canSpend(
   client: PoolClient,

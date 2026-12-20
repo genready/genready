@@ -145,12 +145,22 @@ export class AiTrackingDb {
     );
   }
 
-  prompt(domainId: string, kind = 'track', retired = false): Promise<string> {
+  prompt(
+    domainId: string,
+    kind = 'track',
+    retired = false,
+    o: { text?: string; branded?: boolean } = {},
+  ): Promise<string> {
     return this.insert(
-      `INSERT INTO ai_tracking_prompts (domain_id, text, search_query, "group", source, kind, retired_at)
-       VALUES ($1, 'the prompt', 'the query', 'topic', 'user', $2, $3) RETURNING id`,
-      [domainId, kind, retired ? new Date() : null],
+      `INSERT INTO ai_tracking_prompts (domain_id, text, search_query, "group", source, kind, retired_at, branded)
+       VALUES ($1, $4, 'the query', 'topic', 'user', $2, $3, $5) RETURNING id`,
+      [domainId, kind, retired ? new Date() : null, o.text ?? 'the prompt', o.branded ?? false],
     );
+  }
+
+  /** Removes the accounts of this file (and their sites) at once, so a later test sees only its own. */
+  async removeSites(): Promise<void> {
+    await this.pool.query('DELETE FROM users WHERE email LIKE $1', [`${this.tag}-%`]);
   }
 
   /** One run. Without a promptId it gets its own prompt of the same kind. */
