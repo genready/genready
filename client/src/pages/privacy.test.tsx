@@ -91,7 +91,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 16, 2026');
+    expect(html).toContain('Last updated: December 20, 2026');
   });
 });
 
@@ -205,6 +205,8 @@ describe('Privacy policy: AI visibility tracking', () => {
     expect(section).toContain('through a company called Bright Data');
     expect(section).toContain('for 90 days, without author names');
     expect(section).toContain('the same AI model as the prompt setup');
+    expect(section).toContain('parts of the AI answers that cite the thread');
+    expect(asText(html)).toContain('the top comments of Reddit and X posts for 90 days');
     expect(rowOf('Bright Data')).toContain('public links');
   });
 

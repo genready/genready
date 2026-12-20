@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: December 16, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: December 20, 2026</p>
         </div>
       </div>
 
@@ -368,8 +368,12 @@ export default function Privacy() {
               Data, which gets the topic words and the public links of posts. We keep the title, the
               text and the top comments of a post for 90 days, without author names. We keep the
               link, the score and the date of a post for 26 weeks. A link to an X post can hold the
-              user name of its author. To pick the posts and write reply points, we send the post
-              text and your prompts and brand names to the same AI model as the prompt setup.
+              user name of its author. To pick the posts and to write reply points, we send the post
+              text to the same AI model as the prompt setup. It gets the same data as for briefs:
+              your prompts and brand names, the address and display name of your site, the addresses
+              and the start of the text of your scanned pages, and parts of the AI answers that cite
+              the thread. When you mark a reply as done, we send its link to Bright Data to check
+              that it is live. The link of a Reddit comment or of an X post can hold a user name.
             </p>
             <p>
               <strong>What we store.</strong> Your prompts, brand names, country and language. For
@@ -568,8 +572,9 @@ export default function Privacy() {
                   </td>
                   <td>Public Reddit and X posts for the gap list of AI visibility tracking</td>
                   <td>
-                    The topic words of your site and the public links of posts and replies. No names
-                    and no email addresses.
+                    The topic words of your site, the public links of posts, and the link of a reply
+                    that you mark as done. We send no email address. The address of an X post can
+                    hold the user name of its author.
                   </td>
                 </tr>
                 <tr>
@@ -630,8 +635,9 @@ export default function Privacy() {
             </p>
             <p>
               For AI visibility tracking (section 2.10), we keep the text of AI answers for 90 days.
-              Your settings, your prompts and the results stay until you delete your account, also
-              after you disconnect Google Search Console or your paid plan ends.
+              We also keep the title, the text and the top comments of Reddit and X posts for 90
+              days. Your settings, your prompts and the results stay until you delete your account,
+              also after you disconnect Google Search Console or your paid plan ends.
             </p>
             <p>
               Security logs (IP-based rate limiting data) are retained for up to 90 days and then
