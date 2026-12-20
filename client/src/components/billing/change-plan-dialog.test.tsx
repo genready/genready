@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buttonByName,
   cleanup,
@@ -12,7 +12,10 @@ import {
 } from '../search-console/test-utils';
 import { csrf, sentBodies } from '../ai-visibility/test-fixtures';
 import type { SubscriptionView } from '@/lib/api-billing';
-import { ChangePlanDialog } from './change-plan-dialog';
+const toast = vi.fn();
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
+
+const { ChangePlanDialog } = await import('./change-plan-dialog');
 import { makeSites, makeSubscription } from './test-fixtures';
 
 const CHANGE = '/api/polar/change';
@@ -33,7 +36,13 @@ const size = (n: number) => buttonByName(new RegExp(`^${n} sites?\\b`));
 const confirm = () => buttonByName(/^Change (now|on) /);
 const boxes = () => [...document.querySelectorAll<HTMLInputElement>('fieldset input')];
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  toast.mockClear();
+});
+
+const changedNow: Reply = ok({});
+changedNow.body = { plan: 'pro3', interval: 'month', effective: 'now', appliesAt: null };
 
 describe('ChangePlanDialog', () => {
   it('shows the current plan, the family tabs, the sizes and the interval switch', async () => {
@@ -60,7 +69,55 @@ describe('ChangePlanDialog', () => {
 
   it('keeps the current plan selected, so confirm is disabled until the target differs', async () => {
     await open(makeSubscription(), 5);
-    expect(confirm()?.disabled).toBe(true);
+    expect(confirm()).toBeFalsy();
+    expect(buttonByName('This is your plan')?.disabled).toBe(true);
+  });
+
+  it('confirms an upgrade with a message that names the new plan', async () => {
+    await open(makeSubscription({ plan: 'pro1' }), 1, { [CHANGE]: changedNow });
+    await click(size(3));
+    await click(confirm());
+    expect(toast).toHaveBeenCalledWith({
+      title: 'Plan changed',
+      description: 'Your plan is now Pro 3 sites.',
+    });
+  });
+
+  it('confirms a downgrade with the date it starts', async () => {
+    await open(makeSubscription(), 2);
+    await click(size(3));
+    await click(confirm());
+    expect(toast).toHaveBeenCalledWith({
+      title: 'Plan change scheduled',
+      description: 'Your plan changes to Pro 3 sites on 19 January 2027.',
+    });
+  });
+
+  it('during a trial, says the trial keeps its end date and when the first charge comes', async () => {
+    const trial = makeSubscription({
+      plan: 'pro1',
+      status: 'trialing',
+      trialEnd: '2026-12-27T14:40:33.000Z',
+    });
+    await open(trial, 1, { [CHANGE]: changedNow });
+    await click(size(3));
+    expect(pageText()).toContain(
+      'Your trial continues until 27 December 2026. The first charge is on that day.',
+    );
+    await click(confirm());
+    expect(toast).toHaveBeenCalledWith({
+      title: 'Plan changed',
+      description: 'Your plan is now Pro 3 sites. Your trial runs until 27 December 2026.',
+    });
+  });
+
+  it('sends no success message when the change fails', async () => {
+    await open(makeSubscription({ plan: 'pro3' }), 3, {
+      [CHANGE]: { status: 502, body: { code: 'POLAR_FAILED', error: 'No.' } },
+    });
+    await click(size(5));
+    await click(confirm());
+    expect(toast).not.toHaveBeenCalled();
   });
 
   it('a downgrade below the live sites shows the picker, oldest checked first', async () => {

@@ -17,6 +17,7 @@ import {
   createCustomerPortalSession,
   getCustomerState,
   latestTrialEnd,
+  refreshSubscriptions,
   resolvePlanFromSubscriptions,
   unmappedLiveProducts,
 } from '../services/polarService';
@@ -102,7 +103,7 @@ async function planInPolar(
 ): Promise<{ plan: PlanName; unmapped: string[]; trialEnd: Date | null }> {
   try {
     const state = await getCustomerState(userId);
-    const subscriptions = state.activeSubscriptions ?? [];
+    const subscriptions = await refreshSubscriptions(state.activeSubscriptions ?? []);
     return {
       plan: resolvePlanFromSubscriptions(subscriptions),
       unmapped: unmappedLiveProducts(subscriptions),
@@ -436,9 +437,10 @@ async function updateInPolar(
   subscriptionId: string,
   productId: string,
   behavior: 'invoice' | 'next_period',
+  trialEnd?: Date,
 ) {
   try {
-    return await changeSubscription(subscriptionId, productId, behavior);
+    return await changeSubscription(subscriptionId, productId, behavior, trialEnd);
   } catch (err: any) {
     throw new PolarUpdateError(err?.message ?? 'Polar update failed', err);
   }
@@ -463,7 +465,13 @@ async function upgrade(
   // A downgrade that waits for the period end would still run after this
   // upgrade and undo it. Drop it first.
   if (subscription.pendingUpdate) await clearInPolar(subscription.id);
-  await updateInPolar(subscription.id, productId, 'invoice');
+  // A trial keeps its first end date (Kris, 2026-12-20): the new plan starts
+  // now and the first charge comes when the trial ends.
+  const trialEnd =
+    subscription.status === 'trialing' && subscription.trialEnd
+      ? new Date(subscription.trialEnd)
+      : undefined;
+  await updateInPolar(subscription.id, productId, 'invoice', trialEnd);
   // Polar has charged and changed the plan. If storing it fails here, the
   // answer stays a success: the subscription.updated webhook stores it later.
   try {

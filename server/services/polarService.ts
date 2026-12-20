@@ -186,6 +186,26 @@ export interface ActiveSubscriptionLike {
  * failed and Polar is still retrying. Access stops when the status becomes
  * unpaid or the subscription ends.
  */
+/**
+ * Re-read each subscription that carries an id. Polar's customer state lags a
+ * product change by some seconds, the subscription itself does not. A failed
+ * read keeps the state's entry: a stale plan is better than no plan.
+ */
+export async function refreshSubscriptions<T extends ActiveSubscriptionLike & { id?: string }>(
+  subscriptions: readonly T[],
+): Promise<ActiveSubscriptionLike[]> {
+  return Promise.all(
+    subscriptions.map(async (s) => {
+      if (!s.id) return s;
+      try {
+        return (await polar.subscriptions.get({ id: s.id })) ?? s;
+      } catch {
+        return s;
+      }
+    }),
+  );
+}
+
 function isLive({ status }: ActiveSubscriptionLike): boolean {
   return !status || status === 'active' || status === 'trialing' || status === 'past_due';
 }
@@ -343,16 +363,22 @@ export async function getLiveSubscription(userId: string): Promise<Subscription 
 /**
  * Move a subscription to another product. 'invoice' charges and changes at
  * once (upgrade). 'next_period' keeps the paid period and changes at its end
- * (downgrade).
+ * (downgrade). A product change ends a running trial in Polar unless the
+ * update carries `trialEnd`, so pass it to keep the trial.
  */
 export async function changeSubscription(
   id: string,
   productId: string,
   behavior: 'invoice' | 'next_period',
+  trialEnd?: Date,
 ): Promise<Subscription> {
   return polar.subscriptions.update({
     id,
-    subscriptionUpdate: { productId, prorationBehavior: behavior },
+    subscriptionUpdate: {
+      productId,
+      prorationBehavior: behavior,
+      ...(trialEnd ? { trialEnd } : {}),
+    },
   });
 }
 
