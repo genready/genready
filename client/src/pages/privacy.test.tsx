@@ -210,6 +210,11 @@ describe('Privacy policy: AI visibility tracking', () => {
     expect(rowOf('Bright Data')).toContain('public links');
   });
 
+  it('says that Bright Data finds the posts with a Google search for the topic words', () => {
+    expect(section).toContain('Bright Data searches Google for the topic words of your site');
+    expect(rowOf('Bright Data')).toContain('found with a Google search');
+  });
+
   // ai_source_urls has no owner, so its rows outlive an account.
   // ai_source_urls and ai_gap_places have no owner, so their rows outlive an account.
   it('says what stays after an account is deleted: two shared lists', () => {
