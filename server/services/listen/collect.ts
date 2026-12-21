@@ -282,6 +282,8 @@ async function triggerOne(
    * SERP_LIMITS per keyword and in all. A failed keyword does not lose the others.
    */
   async function collectSerpLinks(source: ListenSource): Promise<TriggerOutcome> {
+    // The collect of the source has started: a new link would never be collected, so no call.
+    if (hasRef(refs, source === 'reddit' ? 'reddit_posts_url' : 'x_posts_url')) return 'ok';
     const { perKeyword, total, key } = SERP_SOURCES[source];
     let waiting = 0;
     for (const keyword of job.topics) {
@@ -313,7 +315,7 @@ async function triggerOne(
         ref = { call: 'serp', source, snapshotId: null, state: 'failed', keyword };
         refs = [...refs, ref];
         // An answer that cannot be read is billed: the ref and the count go in together.
-        if (isUnparseable(err)) await saveAndCount(refEstimate('serp'));
+        if (isUnparseable(err)) await saveAndCount(refEstimate({ call: 'serp' }));
         else await save();
         continue;
       }
@@ -566,7 +568,7 @@ async function pollOne(
       if (kind === 'other') {
         console.error(`[listen] ${ref.call} snapshot failed: ${errorLabel(err)}`);
         // An answer that cannot be read is billed: count the estimate of the ref.
-        const spend = isUnparseable(err) ? { now, counts: refEstimate(ref.call) } : null;
+        const spend = isUnparseable(err) ? { now, counts: refEstimate(ref) } : null;
         await markFailed(job, ref, spend);
         changed = true;
       }

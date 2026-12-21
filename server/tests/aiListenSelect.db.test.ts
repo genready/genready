@@ -374,6 +374,21 @@ describe.skipIf(!DB_TESTS)(
       );
     });
 
+    it('counts 25 records for each asked thread when the comments answer cannot be read', async () => {
+      const { finishCollectedJobs } = await modules();
+      const site = await t.site('cmparse', { profileStatus: 'active' });
+      await collectingJob(
+        site.domainId,
+        [STORED_REF],
+        [{ url: thread('aaa111') }, { url: thread('bbb222') }],
+      );
+      const bd = new FakeBd();
+      await finishCollectedJobs(bd, pick(thread('aaa111'), thread('bbb222')), now);
+      bd.failDownload = new VendorError('other', 'brightdata download unparseable_response');
+      await finishCollectedJobs(bd, null, new Date(now.getTime() + 6 * 60_000));
+      expect(await credits('listen')).toBe(50);
+    });
+
     it('keeps the ref running when the download is not ready, and defers the job', async () => {
       const { finishCollectedJobs } = await modules();
       const site = await t.site('notready', { profileStatus: 'active' });

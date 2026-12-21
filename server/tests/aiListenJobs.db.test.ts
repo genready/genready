@@ -111,13 +111,28 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
     const { createDueJobs } = await import('../services/listen/jobs');
     const { listenLimits } = await import('../services/listen/config');
     const limits = listenLimits();
-    // Room for the 120 records of a job, and for 5 SERP calls only.
-    const roomUsd = (120 * limits.usdPer1kRecords + 5 * limits.usdPer1kSerp) / 1000;
+    // Room for the 220 records of a job, and for 5 SERP calls only.
+    const roomUsd = (220 * limits.usdPer1kRecords + 5 * limits.usdPer1kSerp) / 1000;
     await t.pool.query(
       `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
       [week, Math.floor(((limits.capUsd - roomUsd) / limits.usdPer1kRecords) * 1000)],
     );
     const site = await activeSite('serpest');
+    await createDueJobs(now, brokenLlm);
+    expect((await jobsOf(site.domainId))[0]).toMatchObject({ status: 'skipped', error: 'capped' });
+  });
+
+  it('counts the comments of 5 thread cards (125 records) in the estimate of a job', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    const { listenLimits } = await import('../services/listen/config');
+    const limits = listenLimits();
+    // Room for the SERP calls and 95 posts + 25 comments, not for 125 comments.
+    const roomUsd = (130 * limits.usdPer1kRecords + 10 * limits.usdPer1kSerp) / 1000;
+    await t.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
+      [week, Math.floor(((limits.capUsd - roomUsd) / limits.usdPer1kRecords) * 1000)],
+    );
+    const site = await activeSite('commentest');
     await createDueJobs(now, brokenLlm);
     expect((await jobsOf(site.domainId))[0]).toMatchObject({ status: 'skipped', error: 'capped' });
   });
@@ -136,7 +151,8 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
   async function leaveRoomFor(jobs: number) {
     const { listenLimits, xEnabled } = await import('../services/listen/config');
     const limits = listenLimits();
-    const perJob = 95 + 25 + (xEnabled() ? 60 : 0);
+    // 95 Reddit posts, 5 thread cards x 25 comments, 60 X posts.
+    const perJob = 95 + 125 + (xEnabled() ? 60 : 0);
     // 10 Reddit SERP calls, and 10 more with X.
     const serpPerJob = 10 + (xEnabled() ? 10 : 0);
     const usdPerJob = (perJob * limits.usdPer1kRecords + serpPerJob * limits.usdPer1kSerp) / 1000;
@@ -401,7 +417,15 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
         week,
         JSON.stringify([
           { call: 'reddit_posts_url', snapshotId: 'u-1', state: 'stored' },
-          { call: 'reddit_comments_url', snapshotId: 'c-1', state: 'running' },
+          {
+            call: 'reddit_comments_url',
+            snapshotId: 'c-1',
+            state: 'running',
+            urls: [
+              'https://www.reddit.com/r/a/comments/x1/',
+              'https://www.reddit.com/r/a/comments/x2/',
+            ],
+          },
         ]),
         JSON.stringify(selection),
         new Date(now.getTime() - 7 * 3_600_000),
@@ -414,11 +438,11 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
     );
     expect(rows[0]).toMatchObject({ status: 'done', error: 'timeout_comments', selection });
     expect(rows[0].done_at).not.toBeNull();
-    // The comments request that still runs is billed: 25 records.
+    // The comments request that still runs is billed: 25 records for each of its 2 threads.
     const spend = await t.pool.query(
       `SELECT SUM(credits)::int AS n FROM ai_spend_daily WHERE day = $1 AND kind = 'listen'`,
       [week],
     );
-    expect(spend.rows[0].n).toBe(25);
+    expect(spend.rows[0].n).toBe(50);
   });
 });

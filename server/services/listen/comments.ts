@@ -239,7 +239,7 @@ async function pollComments(
     if (kind !== 'other') return false;
     console.error(`[listen] reddit_comments_url snapshot failed: ${errorLabel(err)}`);
     // An answer that cannot be read is billed: count the estimate of the ref.
-    await markFailed(job, ref, isUnparseable(err) ? { now, counts: refEstimate(ref.call) } : null);
+    await markFailed(job, ref, isUnparseable(err) ? { now, counts: refEstimate(ref) } : null);
     return true;
   }
 }

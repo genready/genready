@@ -12,6 +12,7 @@ import {
   JOB_MAX_HOURS,
   LISTEN_TOPICS,
   REDDIT_POSTS_PER_TOPIC,
+  THREAD_CARDS_MAX,
   X_POSTS_PER_TOPIC,
   type ListenSource,
   type Selection,
@@ -21,6 +22,11 @@ import { hasTracking, errorLabel } from '../aiTracking/queue';
 import { weekStartOf } from '../aiTracking/analysis';
 import { inTransaction } from '../aiTracking/transaction';
 import type { DatasetCall } from './brightdata';
+import {
+  COMMENTS_THREAD_CEILING,
+  COMMENT_RECORDS_PER_THREAD,
+  threadCommentEstimate,
+} from './commentsInput';
 import { listenLimits, xEnabled } from './config';
 import { canSpend, lockListenSpend, recordListenSpend, type ListenCounts } from './spend';
 import { makeTopics } from './topics';
@@ -42,7 +48,8 @@ export function resetListenJobState(): void {
  * the threads that SERP found and the AI-cited threads.
  */
 const REDDIT_URL_RECORDS = LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC + CITED_THREADS_MAX;
-const COMMENT_RECORDS = 25;
+/** The comments of every thread card: 5 threads x 25 records (comment_limit, confirmed). */
+const COMMENT_RECORDS = THREAD_CARDS_MAX * COMMENT_RECORDS_PER_THREAD;
 const X_RECORDS = LISTEN_TOPICS * X_POSTS_PER_TOPIC;
 /** 1 SERP call for each keyword, for each source. */
 const SERP_CALLS = LISTEN_TOPICS;
@@ -57,14 +64,18 @@ function jobEstimate(withX: boolean): ListenCounts {
 
 /**
  * The estimate of one request of a job, from the same numbers as jobEstimate. Counted for a call
- * that Bright Data bills but whose records were never read. A SERP ref is 1 call.
+ * that Bright Data bills but whose records were never read. A SERP ref is 1 call. A comments ref
+ * that knows its threads (`urls`) is the estimate of one thread times their number.
  */
-export function refEstimate(call: SnapshotRef['call']): ListenCounts {
-  switch (call) {
+export function refEstimate(ref: Pick<SnapshotRef, 'call' | 'urls'>): ListenCounts {
+  switch (ref.call) {
     case 'reddit_posts_url':
       return { records: REDDIT_URL_RECORDS, serp: 0 };
-    case 'reddit_comments_url':
-      return { records: COMMENT_RECORDS, serp: 0 };
+    case 'reddit_comments_url': {
+      if (!ref.urls) return { records: COMMENT_RECORDS, serp: 0 };
+      const perThread = threadCommentEstimate(null) ?? COMMENTS_THREAD_CEILING + 1;
+      return { records: perThread * ref.urls.length, serp: 0 };
+    }
     case 'x_posts_url':
       return { records: X_RECORDS, serp: 0 };
     case 'serp':
@@ -360,7 +371,7 @@ export async function expireJobs(now: Date): Promise<number> {
     const spend: ListenCounts = { records: 0, serp: 0 };
     for (const ref of rows.flatMap((r) => r.snapshots ?? [])) {
       if (ref.state !== 'running' || !ref.snapshotId) continue;
-      const one = refEstimate(ref.call);
+      const one = refEstimate(ref);
       spend.records += one.records;
       spend.serp += one.serp;
     }

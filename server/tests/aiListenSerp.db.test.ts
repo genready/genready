@@ -168,6 +168,30 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     expect(await credits('listen_serp')).toBe(1);
   });
 
+  it('makes no SERP call for a source whose collect by URL has started: its links would never be collected', async () => {
+    vi.stubEnv('LISTEN_X_ENABLED', '1');
+    vi.stubEnv('BRIGHTDATA_SERP_ZONE', 'zone1');
+    const { triggerJobs } = await modules();
+    const site = await activeSite('urlfirst');
+    // A restart after both collects started, before the SERP refs of 'invoice software' were saved.
+    await k.jobWithRefs(
+      site.domainId,
+      'waiting',
+      [
+        { call: 'reddit_posts_url', snapshotId: 'u-1', state: 'running' },
+        { call: 'x_posts_url', snapshotId: 'x-1', state: 'running' },
+      ],
+      now,
+      ['crm tools', 'invoice software'],
+    );
+    const bd = new FakeBd();
+    await triggerJobs(bd, now);
+    expect(bd.serpCalls).toEqual([]);
+    expect(bd.triggers).toEqual([]);
+    expect(await credits('listen_serp')).toBe(0);
+    expect((await jobOf(site.domainId)).status).toBe('collecting');
+  });
+
   // --- X ---------------------------------------------------------------------
 
   it('with X on, sends at most 6 status links of a keyword to the X trigger and stores the X posts', async () => {
