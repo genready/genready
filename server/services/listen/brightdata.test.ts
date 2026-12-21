@@ -200,25 +200,6 @@ describe('isUnparseable', () => {
   });
 });
 
-describe('scrape', () => {
-  it('uses the sync endpoint and returns the records', async () => {
-    const records = fixture('reddit-posts');
-    const { bd, calls } = setup(() => reply(200, records));
-    expect(await bd.scrape('reddit_posts_url', [{ url: 'https://r' }])).toEqual(records);
-    expect(calls[0].url.pathname).toBe('/datasets/v3/scrape');
-    expect(calls[0].url.searchParams.get('dataset_id')).toBe('gd_lvz8ah06191smkebj4');
-    expect(calls[0].url.searchParams.get('include_errors')).toBe('true');
-    expect(calls[0].headers.Authorization).toBe(`Bearer ${KEY}`);
-  });
-
-  it('fails with kind unavailable when the vendor answers 202 with a snapshot', async () => {
-    const { bd } = setup(() => reply(202, { snapshot_id: 's_slow' }));
-    await expect(bd.scrape('x_posts_url', [{ url: 'u' }])).rejects.toMatchObject({
-      kind: 'unavailable',
-    });
-  });
-});
-
 describe('serp', () => {
   it('posts the zone and the Google URL with the week filter', async () => {
     const result = fixture('serp');

@@ -1,6 +1,7 @@
 /**
- * Bright Data adapter: Reddit and X datasets (async trigger, progress, snapshot download, sync scrape)
- * and the SERP API. Docs read on 2026-12-20: https://docs.brightdata.com/api-reference
+ * Bright Data adapter: Reddit and X datasets (async trigger, progress, snapshot download) and the
+ * SERP API. The sync scrape is not used: the probe of 2026-12-21 found it unusable.
+ * Docs read on 2026-12-20: https://docs.brightdata.com/api-reference
  * Errors are VendorError. A message holds the call name and the status only, never the key or a body.
  */
 import { VendorError } from '../aiTracking/vendors/types';
@@ -18,7 +19,7 @@ export function isUnparseable(err: unknown): boolean {
 
 const DEFAULT_BASE_URL = 'https://api.brightdata.com';
 const REQUEST_TIMEOUT_MS = 30_000;
-/** A snapshot download and a sync scrape can be slow. */
+/** A snapshot download can be slow. */
 const LONG_TIMEOUT_MS = 120_000;
 
 /**
@@ -44,8 +45,6 @@ export interface BrightData {
   progress(snapshotId: string): Promise<'running' | 'ready' | 'failed'>;
   /** The records of a snapshot. A 202 (not ready) throws 'unavailable'. */
   download(snapshotId: string): Promise<unknown>;
-  /** The sync endpoint: returns the records. Used for 1 URL. A 202 throws 'unavailable'. */
-  scrape(dataset: DatasetCall, inputs: Record<string, unknown>[]): Promise<unknown>;
   /** Google results of the last week, parsed. Needs BRIGHTDATA_SERP_ZONE. */
   serp(query: string): Promise<unknown>;
 }
@@ -196,17 +195,6 @@ export function createBrightData(
     return okJson('download', raw, false);
   }
 
-  async function scrape(dataset: DatasetCall, inputs: Record<string, unknown>[]): Promise<unknown> {
-    const raw = await send(
-      'scrape',
-      'POST',
-      datasetPath('scrape', dataset),
-      inputs,
-      LONG_TIMEOUT_MS,
-    );
-    return okJson('scrape', raw, false);
-  }
-
   async function serp(query: string): Promise<unknown> {
     if (!serpZone) throw new VendorError('other', 'brightdata serp has no zone');
     const url = `https://www.google.com/search?${new URLSearchParams({ q: query, tbs: 'qdr:w' }).toString()}`;
@@ -219,5 +207,5 @@ export function createBrightData(
     return okJson('serp', raw);
   }
 
-  return { trigger, progress, download, scrape, serp };
+  return { trigger, progress, download, serp };
 }

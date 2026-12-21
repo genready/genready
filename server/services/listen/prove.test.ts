@@ -25,20 +25,58 @@ vi.mock('./collect', async (original) => ({
 }));
 vi.mock('./pause', () => ({ listenPaused: h.paused }));
 
-import { checkReply, proveReply, replyCheckReady } from './prove';
+import {
+  REPLY_CHECK_TTL_MS,
+  checkReply,
+  proveReply,
+  replyCheckReady,
+  resetReplyChecks,
+} from './prove';
 
 const NOW = new Date('2026-12-20T10:00:00Z');
+const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
 const REDDIT = 'https://www.reddit.com/r/saas/comments/1abc2d/t/kx9z1/';
 const X = 'https://x.com/me/status/555';
+const POST = 'https://www.reddit.com/r/saas/comments/1abc2d/x/';
+/** The cap of 50 USD in records: one more record does not fit. */
+const CAP_RECORDS = 33_334;
 
-function bdWith(scrape: BrightData['scrape']): BrightData {
-  return { scrape } as unknown as BrightData;
+/** A Bright Data that lives in memory. Every snapshot is ready unless `state` says otherwise. */
+class FakeBd {
+  triggers: { dataset: string; inputs: Record<string, unknown>[] }[] = [];
+  downloads: string[] = [];
+  state: 'running' | 'ready' | 'failed' = 'ready';
+  records: unknown = [];
+  failTrigger: unknown = null;
+  failDownload: unknown = null;
+  trigger = vi.fn(async (dataset: string, inputs: Record<string, unknown>[]) => {
+    if (this.failTrigger) throw this.failTrigger;
+    this.triggers.push({ dataset, inputs });
+    return `snap-${this.triggers.length}`;
+  });
+  progress = vi.fn(async () => this.state);
+  download = vi.fn(async (id: string) => {
+    this.downloads.push(id);
+    if (this.failDownload) throw this.failDownload;
+    return this.records;
+  });
+  serp = vi.fn();
+  get bd(): BrightData {
+    return this as unknown as BrightData;
+  }
+}
+
+/** Runs a check twice: the first call starts it, the second reads it. */
+async function startAndRead(fake: FakeBd, url: string, briefId = 'b1') {
+  expect(await checkReply(fake.bd, briefId, url, NOW)).toBe('pending');
+  return checkReply(fake.bd, briefId, url, later(2));
 }
 
 /** The stored post of the thread of REDDIT. Null: no stored post. */
 let threadRow: { comments: number | null; posted_at: Date | null } | null;
 
 beforeEach(() => {
+  resetReplyChecks();
   threadRow = { comments: 40, posted_at: null };
   h.monthRecords = 0;
   h.query.mockReset().mockImplementation(async (sql: string) => {
@@ -57,181 +95,191 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
-describe('checkReply', () => {
-  it('Reddit: finds the comment in the records, gives its score and counts the records', async () => {
-    const scrape = vi.fn().mockResolvedValue([
+describe('checkReply: an async check', () => {
+  it('Reddit: triggers the comments dataset, is pending, then reads the comment on a later tick', async () => {
+    const fake = new FakeBd();
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toBe('pending');
+    expect(fake.triggers).toEqual([
       {
-        post_url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/',
-        url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/aaaa/',
-        comment: 'other',
-        num_upvotes: 9,
-      },
-      {
-        post_url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/',
-        url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/kx9z1/',
-        comment: 'mine',
-        num_upvotes: 7,
+        dataset: 'reddit_comments_url',
+        inputs: [expect.objectContaining({ url: REDDIT, days_back: 3650, comment_limit: 25 })],
       },
     ]);
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: true, score: 7 });
-    expect(scrape).toHaveBeenCalledTimes(1);
-    expect(scrape.mock.calls[0][0]).toBe('reddit_comments_url');
-    expect(scrape.mock.calls[0][1][0]).toMatchObject({ url: REDDIT });
-    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 2, serp: 0 });
+    expect(fake.download).not.toHaveBeenCalled();
+    expect(h.record).not.toHaveBeenCalled();
+    fake.records = [
+      { post_url: POST, url: `${POST}aaaa/`, comment: 'other', num_upvotes: 9 },
+      { post_url: POST, url: `${POST}kx9z1/`, comment: 'mine', num_upvotes: 7 },
+    ];
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(2))).toEqual({ live: true, score: 7 });
+    expect(fake.triggers).toHaveLength(1);
+    expect(fake.downloads).toEqual(['snap-1']);
+    expect(h.record).toHaveBeenCalledWith(expect.anything(), later(2), { records: 2, serp: 0 });
+    // The check is done: the next call starts a new one.
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(4))).toBe('pending');
+    expect(fake.triggers).toHaveLength(2);
+  });
+
+  it('stays pending while the snapshot runs, and never triggers twice', async () => {
+    const fake = new FakeBd();
+    fake.state = 'running';
+    expect(await startAndRead(fake, REDDIT)).toBe('pending');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(4))).toBe('pending');
+    expect(fake.triggers).toHaveLength(1);
+    expect(fake.download).not.toHaveBeenCalled();
+  });
+
+  it('stays pending when the download is not ready (202) or Bright Data is busy', async () => {
+    const fake = new FakeBd();
+    h.classify.mockResolvedValue('later');
+    fake.failDownload = new VendorError('unavailable', 'brightdata download not ready (202)');
+    expect(await startAndRead(fake, REDDIT)).toBe('pending');
+    expect(h.record).not.toHaveBeenCalled();
+    fake.failDownload = null;
+    fake.records = [{ post_url: POST, url: `${POST}kx9z1/`, comment: 'mine', num_upvotes: 1 }];
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(4))).toEqual({ live: true, score: 1 });
+    expect(fake.triggers).toHaveLength(1);
   });
 
   it('Reddit: records without the comment id are unknown, never removed', async () => {
-    const scrape = vi.fn().mockResolvedValue([
-      {
-        post_url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/',
-        url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/aaaa/',
-        comment: 'other',
-        num_upvotes: 9,
-      },
-    ]);
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
+    const fake = new FakeBd();
+    fake.records = [{ post_url: POST, url: `${POST}aaaa/`, comment: 'other', num_upvotes: 9 }];
+    expect(await startAndRead(fake, REDDIT)).toEqual({ live: null, score: null });
   });
 
   it('Reddit: the comment id back with "[removed]" or "[deleted]" is removed', async () => {
     for (const text of ['[removed]', '[Deleted]']) {
-      const scrape = vi.fn().mockResolvedValue([
-        {
-          post_url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/',
-          url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/kx9z1/',
-          comment: text,
-        },
-      ]);
-      expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: false, score: null });
+      resetReplyChecks();
+      const fake = new FakeBd();
+      fake.records = [{ post_url: POST, url: `${POST}kx9z1/`, comment: text }];
+      expect(await startAndRead(fake, REDDIT)).toEqual({ live: false, score: null });
     }
   });
 
-  it('no records at all is unknown, and a successful call counts at least 1 record', async () => {
-    const scrape = vi.fn().mockResolvedValue([]);
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 1, serp: 0 });
+  it('no records at all is unknown, and a read counts at least 1 record', async () => {
+    const fake = new FakeBd();
+    expect(await startAndRead(fake, REDDIT)).toEqual({ live: null, score: null });
+    expect(h.record).toHaveBeenCalledWith(expect.anything(), later(2), { records: 1, serp: 0 });
   });
 
-  it('X: live when a record with the status key returns', async () => {
-    const scrape = vi
-      .fn()
-      .mockResolvedValue([
-        { url: 'https://twitter.com/me/status/555', description: 'hi', likes: 3 },
-      ]);
-    expect(await checkReply(bdWith(scrape), X, NOW)).toEqual({ live: true, score: 3 });
-    expect(scrape.mock.calls[0][0]).toBe('x_posts_url');
-    expect(scrape.mock.calls[0][1]).toEqual([{ url: X }]);
-  });
-
-  it('a failing scrape gives live null and never throws', async () => {
-    const scrape = vi
-      .fn()
-      .mockRejectedValue(new VendorError('other', 'brightdata scrape returned HTTP 400'));
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(h.record).not.toHaveBeenCalled();
-    const scrape2 = vi.fn().mockRejectedValue(new Error('boom'));
-    expect(await checkReply(bdWith(scrape2), REDDIT, NOW)).toEqual({ live: null, score: null });
-  });
-
-  it('skips the call when the cap is reached or Listen is paused', async () => {
-    const scrape = vi.fn();
-    h.monthRecords = 40_000;
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
-    h.monthRecords = 0;
-    h.paused.mockReturnValue(true);
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(scrape).not.toHaveBeenCalled();
-  });
-
-  it('skips the call when the spend cannot be read', async () => {
-    const scrape = vi.fn();
-    h.clientQuery.mockRejectedValue(new Error('bad sum'));
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(scrape).not.toHaveBeenCalled();
-  });
-
-  it('takes the spend lock and checks the estimate of 1 record, not only the level', async () => {
-    const scrape = vi.fn().mockResolvedValue([]);
-    // Exactly at the cap: 1 more record does not fit.
-    h.monthRecords = 33_334;
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(scrape).not.toHaveBeenCalled();
-    expect(h.clientQuery.mock.calls[0][0]).toContain('pg_advisory_xact_lock');
-    // 49 USD used: the level is "high", and 1 record fits, also for a thread of 5000 comments.
-    h.monthRecords = 32_667;
-    threadRow = { comments: 5000, posted_at: null };
-    await checkReply(bdWith(scrape), REDDIT, NOW);
-    expect(scrape).toHaveBeenCalledTimes(1);
-  });
-
-  it('looks back from the date of the thread', async () => {
-    const scrape = vi.fn().mockResolvedValue([]);
-    threadRow = { comments: 2, posted_at: new Date('2026-11-20T10:00:00Z') };
-    await checkReply(bdWith(scrape), REDDIT, NOW);
-    expect(scrape.mock.calls[0][1][0]).toMatchObject({ url: REDDIT, days_back: 32 });
-    expect(h.query.mock.calls[0][1]).toEqual(['https://www.reddit.com/r/saas/comments/1abc2d/']);
-  });
-
-  it('a thread that is not stored is estimated at the ceiling and still checked', async () => {
-    const scrape = vi.fn().mockResolvedValue([]);
-    threadRow = null;
-    await checkReply(bdWith(scrape), REDDIT, NOW);
-    expect(scrape.mock.calls[0][1][0]).toMatchObject({ days_back: 3650 });
-  });
-
-  it('a scrape that is not ready (202) or unavailable still counts its estimate', async () => {
-    h.classify.mockResolvedValue('later');
-    const notReady = vi
-      .fn()
-      .mockRejectedValue(new VendorError('unavailable', 'brightdata scrape not ready (202)'));
-    expect(await checkReply(bdWith(notReady), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 1, serp: 0 });
-    h.record.mockClear();
-    expect(await checkReply(bdWith(notReady), X, NOW)).toEqual({ live: null, score: null });
-    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 1, serp: 0 });
-  });
-
-  it('a 2xx answer that cannot be parsed still counts its estimate', async () => {
-    const bad = vi
-      .fn()
-      .mockRejectedValue(new VendorError('other', 'brightdata scrape unparseable_response'));
-    expect(await checkReply(bdWith(bad), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 1, serp: 0 });
-  });
-
-  it('a rejected key or a rate limit counts nothing', async () => {
-    for (const kind of ['auth', 'rate_limited'] as const) {
-      const scrape = vi.fn().mockRejectedValue(new VendorError(kind, `brightdata scrape ${kind}`));
-      await checkReply(bdWith(scrape), REDDIT, NOW);
-    }
+  it('a failed snapshot is unknown and counts nothing', async () => {
+    const fake = new FakeBd();
+    fake.state = 'failed';
+    expect(await startAndRead(fake, REDDIT)).toEqual({ live: null, score: null });
     expect(h.record).not.toHaveBeenCalled();
   });
 
-  it('X: compares the status id, not the handle', async () => {
-    const scrape = vi
-      .fn()
-      .mockResolvedValue([{ url: 'https://x.com/NewHandle/status/555', likes: 2 }]);
-    expect(await checkReply(bdWith(scrape), X, NOW)).toEqual({ live: true, score: 2 });
+  it('a download whose 2xx answer cannot be read is unknown and counts the estimate of 1', async () => {
+    const fake = new FakeBd();
+    fake.failDownload = new VendorError('other', 'brightdata download unparseable_response');
+    expect(await startAndRead(fake, REDDIT)).toEqual({ live: null, score: null });
+    expect(h.record).toHaveBeenCalledWith(expect.anything(), later(2), { records: 1, serp: 0 });
+  });
+
+  it('X: triggers the X dataset and is live when a record with the status id returns', async () => {
+    const fake = new FakeBd();
+    fake.records = [{ url: 'https://twitter.com/NewHandle/status/555', likes: 3 }];
+    expect(await startAndRead(fake, X)).toEqual({ live: true, score: 3 });
+    expect(fake.triggers[0]).toEqual({ dataset: 'x_posts_url', inputs: [{ url: X }] });
   });
 
   it('X: records without the status id are unknown, never removed', async () => {
-    const scrape = vi
-      .fn()
-      .mockResolvedValue([{ url: 'https://x.com/me/status/999', description: 'other' }]);
-    expect(await checkReply(bdWith(scrape), X, NOW)).toEqual({ live: null, score: null });
+    for (const url of ['https://x.com/me/status/999', 'https://x.com/me/status/5550']) {
+      resetReplyChecks();
+      const fake = new FakeBd();
+      fake.records = [{ url, description: 'other' }];
+      expect(await startAndRead(fake, X)).toEqual({ live: null, score: null });
+    }
   });
 
-  it('X: a record of another post with the same handle is unknown, not removed', async () => {
-    const scrape = vi.fn().mockResolvedValue([{ url: 'https://x.com/me/status/5550' }]);
-    expect(await checkReply(bdWith(scrape), X, NOW)).toEqual({ live: null, score: null });
+  it('keeps one pending check for each brief', async () => {
+    const fake = new FakeBd();
+    fake.state = 'running';
+    await checkReply(fake.bd, 'b1', REDDIT, NOW);
+    await checkReply(fake.bd, 'b2', X, NOW);
+    await checkReply(fake.bd, 'b1', REDDIT, later(2));
+    expect(fake.triggers.map((t) => t.dataset)).toEqual(['reddit_comments_url', 'x_posts_url']);
+  });
+
+  it('a restart forgets the pending checks: one new trigger', async () => {
+    const fake = new FakeBd();
+    fake.state = 'running';
+    await checkReply(fake.bd, 'b1', REDDIT, NOW);
+    resetReplyChecks();
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(2))).toBe('pending');
+    expect(fake.triggers).toHaveLength(2);
+  });
+
+  it('after 1 hour a pending check is given up: its estimate is counted and a new one starts', async () => {
+    const fake = new FakeBd();
+    fake.state = 'running';
+    await checkReply(fake.bd, 'b1', REDDIT, NOW);
+    const after = new Date(NOW.getTime() + REPLY_CHECK_TTL_MS + 60_000);
+    expect(await checkReply(fake.bd, 'b1', REDDIT, after)).toBe('pending');
+    expect(fake.triggers).toHaveLength(2);
+    expect(h.record).toHaveBeenCalledWith(expect.anything(), after, { records: 1, serp: 0 });
+  });
+
+  it('a trigger that Bright Data cannot take now is pending, with no entry, and is tried again', async () => {
+    const fake = new FakeBd();
+    h.classify.mockResolvedValue('later');
+    fake.failTrigger = new VendorError('rate_limited', 'brightdata trigger rate limit (429)');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toBe('pending');
+    fake.failTrigger = null;
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(2))).toBe('pending');
+    expect(fake.triggers).toHaveLength(1);
+    expect(fake.progress).not.toHaveBeenCalled();
+  });
+
+  it('a trigger that fails for good is unknown and counts nothing', async () => {
+    const fake = new FakeBd();
+    fake.failTrigger = new VendorError('other', 'brightdata trigger returned HTTP 400');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toEqual({ live: null, score: null });
+    fake.failTrigger = new Error('boom');
+    h.classify.mockRejectedValue(new Error('boom'));
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toEqual({ live: null, score: null });
+    expect(h.record).not.toHaveBeenCalled();
+  });
+
+  it('takes the spend lock and checks the estimate of 1 record plus the pending checks', async () => {
+    const fake = new FakeBd();
+    fake.state = 'running';
+    // Room for 1 record only.
+    h.monthRecords = CAP_RECORDS - 2;
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toBe('pending');
+    expect(h.clientQuery.mock.calls[0][0]).toContain('pg_advisory_xact_lock');
+    // The pending check of b1 holds that record: b2 does not fit.
+    expect(await checkReply(fake.bd, 'b2', X, NOW)).toEqual({ live: null, score: null });
+    expect(fake.triggers).toHaveLength(1);
+  });
+
+  it('makes no call at the cap, when the spend cannot be read, or while Listen is paused', async () => {
+    const fake = new FakeBd();
+    h.monthRecords = CAP_RECORDS;
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toEqual({ live: null, score: null });
+    h.monthRecords = 0;
+    h.clientQuery.mockRejectedValueOnce(new Error('bad sum'));
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toEqual({ live: null, score: null });
+    h.paused.mockReturnValue(true);
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toEqual({ live: null, score: null });
+    expect(fake.trigger).not.toHaveBeenCalled();
+  });
+
+  it('looks back from the date of the thread', async () => {
+    const fake = new FakeBd();
+    threadRow = { comments: 2, posted_at: new Date('2026-11-20T10:00:00Z') };
+    await checkReply(fake.bd, 'b1', REDDIT, NOW);
+    expect(fake.triggers[0].inputs[0]).toMatchObject({ url: REDDIT, days_back: 32 });
+    expect(h.query.mock.calls[0][1]).toEqual(['https://www.reddit.com/r/saas/comments/1abc2d/']);
   });
 
   it('a URL that is neither Reddit nor X makes no call', async () => {
-    const scrape = vi.fn();
-    expect(await checkReply(bdWith(scrape), 'https://example.com/a', NOW)).toEqual({
+    const fake = new FakeBd();
+    expect(await checkReply(fake.bd, 'b1', 'https://example.com/a', NOW)).toEqual({
       live: null,
       score: null,
     });
-    expect(scrape).not.toHaveBeenCalled();
+    expect(fake.trigger).not.toHaveBeenCalled();
   });
 });
 
@@ -239,7 +287,7 @@ describe('proveReply', () => {
   it('skips (null) while Listen is not enabled or paused, so no check row is stored', async () => {
     vi.stubEnv('BRIGHTDATA_API_KEY', '');
     expect(replyCheckReady(NOW)).toBe(false);
-    expect(await proveReply(REDDIT, NOW)).toBeNull();
+    expect(await proveReply('b1', REDDIT, NOW)).toBeNull();
     vi.stubEnv('BRIGHTDATA_API_KEY', 'k');
     vi.stubEnv('BRIGHTDATA_SERP_ZONE', 'zone1');
     vi.stubEnv('LISTEN_ENABLED', '1');
@@ -247,7 +295,7 @@ describe('proveReply', () => {
     vi.stubEnv('CLORO_API_KEY', 'c');
     h.paused.mockReturnValue(true);
     expect(replyCheckReady(NOW)).toBe(false);
-    expect(await proveReply(REDDIT, NOW)).toBeNull();
+    expect(await proveReply('b1', REDDIT, NOW)).toBeNull();
     vi.unstubAllEnvs();
   });
 });

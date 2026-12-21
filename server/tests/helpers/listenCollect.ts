@@ -45,9 +45,6 @@ export class FakeBd implements BrightData {
     if (this.failDownload) return Promise.reject(this.failDownload);
     return Promise.resolve(this.data[this.datasetOf.get(id) as DatasetCall] ?? []);
   }
-  scrape(): Promise<unknown> {
-    return Promise.reject(new Error('scrape is not used'));
-  }
   serp(query: string): Promise<unknown> {
     this.serpCalls.push(query);
     for (const [part, error] of this.failSerp)

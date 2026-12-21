@@ -345,7 +345,7 @@ describe('Listen kinds', () => {
       }),
     ];
     await checkBriefs(NOW);
-    expect(h.proveReply).toHaveBeenCalledWith(REPLY, NOW);
+    expect(h.proveReply).toHaveBeenCalledWith('b1', REPLY, NOW);
     expect(h.fetchPage).not.toHaveBeenCalled();
     expect(inserts).toEqual([['b1', TODAY, true, null, 12]]);
   });
@@ -389,6 +389,39 @@ describe('Listen kinds', () => {
     await checkBriefs(NOW);
     expect(inserts).toEqual([]);
     expect(closes).toHaveLength(1);
+  });
+
+  const replyBrief = (over: Partial<Candidate> = {}) =>
+    candidate({
+      kind: 'listen_thread',
+      place_key: 'https://www.reddit.com/r/s/comments/a1/',
+      result_url: REPLY,
+      ...over,
+    });
+
+  it('a pending reply check stores no row, so the next tick of the same day picks it again', async () => {
+    h.proveReply.mockResolvedValue('pending');
+    candidates = [replyBrief()];
+    expect(await checkBriefs(NOW)).toBe(0);
+    expect(inserts).toEqual([]);
+    expect(closes).toEqual([]);
+  });
+
+  it('a pending reply of 4 weeks waits for its last check; a day later it is closed anyway', async () => {
+    h.proveReply.mockResolvedValue('pending');
+    candidates = [replyBrief({ done_at: new Date(NOW.getTime() - 28 * 86_400_000 - 3_600_000) })];
+    await checkBriefs(NOW);
+    expect(closes).toEqual([]);
+    candidates = [replyBrief({ done_at: new Date(NOW.getTime() - 29 * 86_400_000 - 3_600_000) })];
+    await checkBriefs(NOW);
+    expect(closes).toHaveLength(1);
+  });
+
+  it('a pending reply check counts toward the 10 checks of a tick', async () => {
+    h.proveReply.mockResolvedValue('pending');
+    candidates = Array.from({ length: 12 }, (_, i) => replyBrief({ id: `b${i}` }));
+    await checkBriefs(NOW);
+    expect(h.proveReply).toHaveBeenCalledTimes(10);
   });
 
   it('asks for reply briefs only when Listen can check them, or when they are due to close', async () => {

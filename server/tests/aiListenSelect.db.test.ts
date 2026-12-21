@@ -31,9 +31,6 @@ class FakeBd implements BrightData {
     if (this.failDownload) return Promise.reject(this.failDownload);
     return Promise.resolve(this.comments);
   }
-  scrape(): Promise<unknown> {
-    return Promise.reject(new Error('scrape is not used'));
-  }
   serp(): Promise<unknown> {
     return Promise.reject(new Error('serp is not used'));
   }
