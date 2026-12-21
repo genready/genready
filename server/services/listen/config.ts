@@ -5,9 +5,14 @@ type Env = Record<string, string | undefined>;
 
 export type ListenState = 'enabled' | 'disabled' | 'not_configured';
 
-/** Listen runs only when its flag is 1 and AI visibility tracking is enabled too. */
+/**
+ * Listen runs only when its flag is 1 and AI visibility tracking is enabled too. It needs the key
+ * and the SERP zone: Reddit threads are found with a Google search through Bright Data.
+ */
 export function listenState(env: Env = process.env): ListenState {
-  if (!env.BRIGHTDATA_API_KEY?.trim()) return 'not_configured';
+  if (!env.BRIGHTDATA_API_KEY?.trim() || !env.BRIGHTDATA_SERP_ZONE?.trim()) {
+    return 'not_configured';
+  }
   if (env.LISTEN_ENABLED !== '1') return 'disabled';
   return aiTrackingState(env) === 'enabled' ? 'enabled' : 'disabled';
 }

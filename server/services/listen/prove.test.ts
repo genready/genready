@@ -241,6 +241,7 @@ describe('proveReply', () => {
     expect(replyCheckReady(NOW)).toBe(false);
     expect(await proveReply(REDDIT, NOW)).toBeNull();
     vi.stubEnv('BRIGHTDATA_API_KEY', 'k');
+    vi.stubEnv('BRIGHTDATA_SERP_ZONE', 'zone1');
     vi.stubEnv('LISTEN_ENABLED', '1');
     vi.stubEnv('AI_TRACKING_ENABLED', '1');
     vi.stubEnv('CLORO_API_KEY', 'c');

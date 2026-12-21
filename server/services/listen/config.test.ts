@@ -7,15 +7,26 @@ describe('listen config', () => {
     expect(listenState({ BRIGHTDATA_API_KEY: '  ', LISTEN_ENABLED: '1' })).toBe('not_configured');
   });
 
+  it('is not configured without the SERP zone: Reddit threads are found with Google', () => {
+    const env = {
+      BRIGHTDATA_API_KEY: 'k',
+      LISTEN_ENABLED: '1',
+      CLORO_API_KEY: 'c',
+      AI_TRACKING_ENABLED: '1',
+    };
+    expect(listenState(env)).toBe('not_configured');
+    expect(listenState({ ...env, BRIGHTDATA_SERP_ZONE: '  ' })).toBe('not_configured');
+    expect(listenState({ ...env, BRIGHTDATA_SERP_ZONE: 'zone1' })).toBe('enabled');
+  });
+
   it('is disabled unless LISTEN_ENABLED is 1 and AI tracking is enabled', () => {
-    expect(listenState({ BRIGHTDATA_API_KEY: 'k' })).toBe('disabled');
-    expect(listenState({ BRIGHTDATA_API_KEY: 'k', LISTEN_ENABLED: '1' })).toBe('disabled');
-    expect(listenState({ BRIGHTDATA_API_KEY: 'k', LISTEN_ENABLED: '1', CLORO_API_KEY: 'c' })).toBe(
-      'disabled',
-    );
+    const base = { BRIGHTDATA_API_KEY: 'k', BRIGHTDATA_SERP_ZONE: 'zone1' };
+    expect(listenState(base)).toBe('disabled');
+    expect(listenState({ ...base, LISTEN_ENABLED: '1' })).toBe('disabled');
+    expect(listenState({ ...base, LISTEN_ENABLED: '1', CLORO_API_KEY: 'c' })).toBe('disabled');
     expect(
       listenState({
-        BRIGHTDATA_API_KEY: 'k',
+        ...base,
         LISTEN_ENABLED: 'true',
         CLORO_API_KEY: 'c',
         AI_TRACKING_ENABLED: '1',
@@ -23,7 +34,7 @@ describe('listen config', () => {
     ).toBe('disabled');
     expect(
       listenState({
-        BRIGHTDATA_API_KEY: 'k',
+        ...base,
         LISTEN_ENABLED: '1',
         CLORO_API_KEY: 'c',
         AI_TRACKING_ENABLED: '1',

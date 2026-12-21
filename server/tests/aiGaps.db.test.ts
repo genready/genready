@@ -337,6 +337,7 @@ describe.skipIf(!DB_TESTS)('ai gap tables on a real database', { timeout: 60_000
 
     beforeEach(() => {
       vi.stubEnv('BRIGHTDATA_API_KEY', 'test-key');
+      vi.stubEnv('BRIGHTDATA_SERP_ZONE', 'test-zone');
       vi.stubEnv('LISTEN_ENABLED', '1');
       vi.stubEnv('CLORO_API_KEY', 'test-key');
       vi.stubEnv('AI_TRACKING_ENABLED', '1');
