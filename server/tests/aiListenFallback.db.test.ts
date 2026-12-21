@@ -43,7 +43,7 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     return { ...collect, ...comments };
   }
 
-  const keywordRef = (job: { snapshots: { call: string }[] }) =>
+  const keywordRef = (job: { snapshots: { call: string; fallback?: string }[] }) =>
     job.snapshots.find((r) => r.call === 'reddit_posts_keyword');
   const fallbackUrlRefs = (job: {
     snapshots: { call: string; purpose?: string; state: string }[];
@@ -380,6 +380,30 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     await pollJobs(bd, new Date(now.getTime() + 2 * 3_600_000));
     expect(bd.sent('reddit_posts_url')).toEqual([thread('fnd001')]);
     expect(keywordRef(await jobOf(site.domainId))).toMatchObject({ fallback: 'ended' });
+  });
+
+  it('runs the fallback for at most 3 jobs in one poll, and releases the others for the next tick', async () => {
+    const { pollJobs } = await modules();
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const site = await activeSite(`fbmany${i}`);
+      await jobWithRefs(site.domainId, 'collecting', [dueRef()], now, [`many topic ${i}`]);
+      ids.push(site.domainId);
+    }
+    const bd = new FakeBd();
+    await pollJobs(bd, now);
+    // 1 keyword per job: 1 SERP call for each job whose fallback ran.
+    expect(bd.serpCalls).toHaveLength(3);
+    const due = [];
+    for (const id of ids) {
+      const job = await jobOf(id);
+      if (keywordRef(job)?.fallback === 'due') due.push(job);
+    }
+    expect(due).toHaveLength(2);
+    // Released, not deferred: the next tick takes them.
+    for (const job of due) expect(job.lease_until).toBeNull();
+    await pollJobs(bd, new Date(now.getTime() + 2 * 60_000));
+    expect(bd.serpCalls).toHaveLength(5);
   });
 
   it('does not pick the cards while the fallback is due', async () => {

@@ -25,7 +25,7 @@ import { isUnparseable, type BrightData } from './brightdata';
 import { parseRedditPosts, parseXPosts, type ListenPost } from './brightdataRecords';
 import { citedRedditThreads } from './citedThreads';
 import { xEnabled } from './config';
-import { runRedditFallback } from './fallback';
+import { fallbackIsDue, runRedditFallback } from './fallback';
 import { keywordInput } from './serpSources';
 import {
   JobRefs,
@@ -461,7 +461,8 @@ const POLL_CLAIM_LIMIT = 10;
  * Reads the snapshots of the `collecting` jobs. A ready snapshot is downloaded, filtered and stored
  * (once: a stored ref is never read again). A snapshot that is not ready, or a vendor that is busy,
  * leaves the ref `running` for the next tick, and the job is deferred for 5 minutes. A job whose
- * Reddit SERP fallback is due runs it (runRedditFallback). Returns how many snapshots it stored.
+ * Reddit SERP fallback is due runs it (runRedditFallback), for at most MAX_JOBS_PER_TICK jobs per
+ * tick: each can make 10 SERP calls. Returns how many snapshots it stored.
  */
 export async function pollJobs(bd: BrightData, now: Date): Promise<number> {
   if (listenPaused(now)) return 0;
@@ -470,6 +471,7 @@ export async function pollJobs(bd: BrightData, now: Date): Promise<number> {
   });
   let stored = 0;
   let stop = false;
+  let fallbacks = 0;
   for (const job of jobs) {
     let moved = true;
     try {
@@ -480,8 +482,14 @@ export async function pollJobs(bd: BrightData, now: Date): Promise<number> {
         stop = true;
         continue;
       }
+      if (fallbacks >= MAX_JOBS_PER_TICK) {
+        // This tick has run its fallbacks. A due job is released, so the next tick takes it.
+        moved = result.changed || (await fallbackIsDue(job));
+        continue;
+      }
       // The Reddit SERP fallback runs right after the poll that made it due.
       const fallback = await runRedditFallback(bd, job, now);
+      if (fallback !== 'none') fallbacks += 1;
       if (fallback === 'pause') stop = true;
       moved = result.changed || fallback === 'moved' || fallback === 'pause';
     } catch (err) {

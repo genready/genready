@@ -57,6 +57,12 @@ async function collectingRefs(job: ListenJobRow): Promise<SnapshotRef[] | null> 
   return rows[0]?.snapshots ?? null;
 }
 
+/** True when the job is collecting and its Reddit SERP fallback is due. */
+export async function fallbackIsDue(job: ListenJobRow): Promise<boolean> {
+  const snapshots = await collectingRefs(job);
+  return !!snapshots?.some((r) => r.call === 'reddit_posts_keyword' && r.fallback === 'due');
+}
+
 async function end(refs: JobRefs, reason: FallbackEnd): Promise<'moved'> {
   refs.refs = withFallbackEnded(refs.refs);
   await refs.save({
