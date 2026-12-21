@@ -167,6 +167,7 @@ export class JobRefs {
     } = {},
   ): Promise<TriggerOutcome> {
     let ref: SnapshotRef;
+    let billed = false;
     try {
       ref = {
         call,
@@ -179,13 +180,17 @@ export class JobRefs {
       if (kind !== 'other') return kind;
       console.error(`[listen] ${call} trigger failed: ${errorLabel(err)}`);
       ref = { call, ...opts.extra, snapshotId: null, state: 'failed' };
+      // A 2xx answer without a readable snapshot id: the request may run and is billed.
+      billed = isUnparseable(err);
     }
     let refs = [...this.refs, ref];
     if (ref.state === 'failed' && call === 'reddit_posts_keyword') {
       refs = withFallbackDue(refs, this.now);
     }
     this.refs = opts.then ? opts.then(refs) : refs;
-    await this.save({ failedSnapshots: failedSnapshotCount(this.refs) });
+    // The failed ref and the estimate of a billed request go in together.
+    const spend = billed ? refEstimate({ call, purpose: opts.extra?.purpose }) : null;
+    await this.save({ failedSnapshots: failedSnapshotCount(this.refs) }, spend);
     return 'ok';
   }
 

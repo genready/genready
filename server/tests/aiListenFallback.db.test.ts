@@ -230,6 +230,54 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     expect(keywordRef(job)).toMatchObject({ state: 'failed', fallback: 'ended' });
   });
 
+  it('books the estimate of a keyword trigger whose 2xx answer cannot be read, and the fallback is due', async () => {
+    const { triggerJobs } = await modules();
+    const site = await activeSite('fbtrigparse');
+    await citedThread(site.domainId, 'cit001');
+    await addJob(site.domainId, ['crm tools']);
+    const bd = new FakeBd();
+    bd.failTrigger.set(
+      'reddit_posts_keyword',
+      new VendorError('other', 'brightdata trigger unparseable_response'),
+    );
+    await triggerJobs(bd, now);
+    const job = await jobOf(site.domainId);
+    expect(keywordRef(job)).toMatchObject({ state: 'failed', fallback: 'due' });
+    // 10 topics x 9 posts: the estimate of the keyword request, booked once.
+    expect(await credits('listen')).toBe(90);
+    bd.failTrigger.set(
+      'reddit_posts_url',
+      new VendorError('other', 'brightdata trigger unparseable_response'),
+    );
+    await t.pool.query(`UPDATE ai_listen_jobs SET status = 'waiting' WHERE domain_id = $1`, [
+      site.domainId,
+    ]);
+    // A restart triggers nothing again, so it books nothing again.
+    await triggerJobs(bd, now);
+    expect(await credits('listen')).toBe(90);
+  });
+
+  it('books the estimate of a cited trigger whose 2xx answer cannot be read; another error books nothing', async () => {
+    const { triggerJobs } = await modules();
+    const a = await activeSite('fbcitparse');
+    await citedThread(a.domainId, 'cit001');
+    await addJob(a.domainId, ['crm tools']);
+    const bd = new FakeBd();
+    bd.failTrigger.set(
+      'reddit_posts_url',
+      new VendorError('other', 'brightdata trigger unparseable_response'),
+    );
+    await triggerJobs(bd, now);
+    // The 5 cited threads of the estimate.
+    expect(await credits('listen')).toBe(5);
+    const b = await activeSite('fbcitbad');
+    await citedThread(b.domainId, 'cit002');
+    await addJob(b.domainId, ['crm tools']);
+    bd.failTrigger.set('reddit_posts_url', new VendorError('other', 'bad request'));
+    await triggerJobs(bd, now);
+    expect(await credits('listen')).toBe(5);
+  });
+
   it('starts the fallback when the keyword trigger is still busy 1 hour after the job was made', async () => {
     const { triggerJobs, pollJobs } = await modules();
     const site = await activeSite('fbbusy');

@@ -97,12 +97,17 @@ async function addCommentsRef(
   job: ListenJobRow,
   ref: SnapshotRef,
   counts: Record<string, boolean | number> = {},
+  spend: { now: Date; records: number } | null = null,
 ): Promise<void> {
-  await pool.query(
-    `UPDATE ai_listen_jobs SET snapshots = snapshots || $3::jsonb, counts = counts || $4::jsonb
-      WHERE domain_id = $1 AND week_start = $2::date`,
-    [job.domainId, job.weekStart, JSON.stringify([ref]), JSON.stringify(counts)],
-  );
+  // A billed request whose ref is stored `failed`: the ref and its estimate go in together.
+  await inTransaction(async (client) => {
+    await client.query(
+      `UPDATE ai_listen_jobs SET snapshots = snapshots || $3::jsonb, counts = counts || $4::jsonb
+        WHERE domain_id = $1 AND week_start = $2::date`,
+      [job.domainId, job.weekStart, JSON.stringify([ref]), JSON.stringify(counts)],
+    );
+    if (spend) await recordListenSpend(client, spend.now, { records: spend.records, serp: 0 });
+  });
 }
 
 /**
@@ -137,6 +142,7 @@ async function triggerComments(
     return true;
   }
   let ref: SnapshotRef;
+  let billed = false;
   try {
     const inputs = asked.map((url) => commentsInput(url, stats.get(url)?.postedAt ?? null, now));
     ref = {
@@ -150,8 +156,15 @@ async function triggerComments(
     if (kind !== 'other') return false;
     console.error(`[listen] reddit_comments_url trigger failed: ${errorLabel(err)}`);
     ref = failed;
+    // A 2xx answer without a readable snapshot id: the request may run and is billed.
+    billed = isUnparseable(err);
   }
-  await addCommentsRef(job, ref, tooLarge > 0 ? { commentsTooLarge: tooLarge } : {});
+  await addCommentsRef(
+    job,
+    ref,
+    tooLarge > 0 ? { commentsTooLarge: tooLarge } : {},
+    billed ? { now, records: estimate } : null,
+  );
   return true;
 }
 

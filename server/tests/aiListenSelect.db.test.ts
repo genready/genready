@@ -389,6 +389,24 @@ describe.skipIf(!DB_TESTS)(
       expect(await credits('listen')).toBe(50);
     });
 
+    it('counts 25 records for each asked thread when the comments trigger answer cannot be read', async () => {
+      const { finishCollectedJobs } = await modules();
+      const site = await t.site('cmtrigparse', { profileStatus: 'active' });
+      await collectingJob(
+        site.domainId,
+        [STORED_REF],
+        [{ url: thread('aaa111') }, { url: thread('bbb222') }],
+      );
+      const bd = new FakeBd();
+      bd.failTrigger = new VendorError('other', 'brightdata trigger unparseable_response');
+      await finishCollectedJobs(bd, pick(thread('aaa111'), thread('bbb222')), now);
+      const job = await jobOf(site.domainId);
+      expect(
+        job.snapshots.find((r: { call: string }) => r.call === 'reddit_comments_url').state,
+      ).toBe('failed');
+      expect(await credits('listen')).toBe(50);
+    });
+
     it('keeps the ref running when the download is not ready, and defers the job', async () => {
       const { finishCollectedJobs } = await modules();
       const site = await t.site('notready', { profileStatus: 'active' });
