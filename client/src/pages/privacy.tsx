@@ -365,17 +365,18 @@ export default function Privacy() {
             <p>
               <strong>Reddit and X posts.</strong> Each week, GenReady collects public Reddit and X
               posts about the topics of your site. It does this through a company called Bright
-              Data. Bright Data searches Google for the topic words of your site, then reads the
-              public posts that the search finds. Bright Data gets the topic words and the public
-              links of posts. We keep the title, the text and the top comments of a post for 90
-              days, without author names. We keep the link, the score and the date of a post for 26
-              weeks. A link to an X post can hold the user name of its author. To pick the posts and
-              to write reply points, we send the post text to the same AI model as the prompt setup.
-              It gets the same data as for briefs: your prompts and brand names, the address and
-              display name of your site, the addresses and the start of the text of your scanned
-              pages, and parts of the AI answers that cite the thread. When you mark a reply as
-              done, we send its link to Bright Data to check that it is live. The link of a Reddit
-              comment or of an X post can hold a user name.
+              Data. Bright Data searches Reddit for the topic words of your site. When that finds no
+              posts, it searches Google for Reddit threads about those words. It finds X posts with
+              a Google search. Then it reads the public posts that these searches find. Bright Data
+              gets the topic words and the public links of posts. We keep the title, the text and
+              the top comments of a post for 90 days, without author names. We keep the link, the
+              score and the date of a post for 26 weeks. A link to an X post can hold the user name
+              of its author. To pick the posts and to write reply points, we send the post text to
+              the same AI model as the prompt setup. It gets the same data as for briefs: your
+              prompts and brand names, the address and display name of your site, the addresses and
+              the start of the text of your scanned pages, and parts of the AI answers that cite the
+              thread. When you mark a reply as done, we send its link to Bright Data to check that
+              it is live. The link of a Reddit comment or of an X post can hold a user name.
             </p>
             <p>
               <strong>What we store.</strong> Your prompts, brand names, country and language. For
@@ -574,7 +575,7 @@ export default function Privacy() {
                   </td>
                   <td>
                     Public Reddit and X posts for the gap list of AI visibility tracking, found with
-                    a Google search
+                    a Reddit search or a Google search
                   </td>
                   <td>
                     The topic words of your site, the public links of posts, and the link of a reply
