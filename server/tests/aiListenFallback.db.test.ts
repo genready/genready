@@ -296,6 +296,34 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     expect((await jobOf(site.domainId)).status).toBe('done');
   });
 
+  it('does not trigger the fallback collect when its links do not fit under the cap, and the job goes on', async () => {
+    const { pollJobs, finishCollectedJobs } = await modules();
+    const { listenLimits } = await import('../services/listen/config');
+    const limits = listenLimits();
+    const site = await activeSite('fbroom');
+    await jobWithRefs(site.domainId, 'collecting', [dueRef()]);
+    // Room for the 1 SERP call and 2 records: not for the 5 found threads.
+    const roomUsd = (1 * limits.usdPer1kSerp + 2 * limits.usdPer1kRecords) / 1000;
+    await t.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
+      [week, Math.floor(((limits.capUsd - roomUsd) / limits.usdPer1kRecords) * 1000)],
+    );
+    const bd = new FakeBd();
+    serpFinds(bd, 'crm tools', ['fnd001', 'fnd002', 'fnd003', 'fnd004', 'fnd005']);
+    await pollJobs(bd, now);
+    expect(bd.serpCalls).toEqual(['site:reddit.com crm tools']);
+    expect(bd.triggers).toEqual([]);
+    const job = await jobOf(site.domainId);
+    expect(keywordRef(job)).toMatchObject({ fallback: 'ended' });
+    expect(job.counts).toMatchObject({ fallback: 'no_room', redditLinks: 5 });
+    // A later poll makes no call: the fallback has ended.
+    await pollJobs(bd, new Date(now.getTime() + 10 * 60_000));
+    expect(bd.serpCalls).toHaveLength(1);
+    expect(bd.triggers).toEqual([]);
+    await finishCollectedJobs(bd, null, now);
+    expect((await jobOf(site.domainId)).status).toBe('done');
+  });
+
   it('gives up a fallback keyword whose SERP call is down for an hour after the fallback started', async () => {
     const { pollJobs } = await modules();
     const site = await activeSite('fbgiveup');

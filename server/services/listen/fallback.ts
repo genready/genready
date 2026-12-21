@@ -6,6 +6,8 @@
  * `fallback: 'ended'` in the same save as the fallback collect, or when there is nothing to collect.
  */
 import { pool } from '../../db';
+import { inTransaction } from '../aiTracking/transaction';
+import { listenLimits } from './config';
 import { finishJob, type ListenJobRow, type SnapshotRef } from './jobs';
 import {
   JobRefs,
@@ -18,6 +20,7 @@ import {
   withFallbackEnded,
 } from './jobRefs';
 import type { BrightData } from './brightdata';
+import { canSpend, lockListenSpend } from './spend';
 
 /**
  * `none`: no fallback is due. `moved`: a ref changed. `idle`: Bright Data cannot serve it now.
@@ -26,7 +29,15 @@ import type { BrightData } from './brightdata';
 export type FallbackOutcome = 'none' | 'moved' | 'idle' | 'pause' | 'ended';
 
 /** Why the fallback ended, in the job counts. */
-type FallbackEnd = 'collected' | 'no_links' | 'capped';
+type FallbackEnd = 'collected' | 'no_links' | 'capped' | 'no_room';
+
+/** True when `records` more fit under the monthly cap. The spend lock is taken first (R5). */
+async function linksFit(records: number, now: Date): Promise<boolean> {
+  return inTransaction(async (client) => {
+    await lockListenSpend(client);
+    return canSpend(client, now, listenLimits(), { records: Math.max(1, records), serp: 0 });
+  });
+}
 
 /** The refs of a job that is still collecting, read again: the poll may have changed them. */
 async function collectingRefs(job: ListenJobRow): Promise<SnapshotRef[] | null> {
@@ -51,7 +62,8 @@ async function end(refs: JobRefs, reason: FallbackEnd): Promise<'moved'> {
 /**
  * Runs the due fallback of one claimed job, as far as Bright Data lets it this tick. The cap is
  * checked before the first SERP call: at the cap the fallback is skipped and the job goes on with
- * what it has. A keyword whose SERP call is down is given up an hour after the fallback became due.
+ * what it has. Before the collect, 1 record for each found link must fit under the cap, else the
+ * fallback ends without posts. A keyword whose SERP call is down is given up an hour after the fallback became due.
  */
 export async function runRedditFallback(
   bd: BrightData,
@@ -76,6 +88,8 @@ export async function runRedditFallback(
   if (found !== 'ok') return found === 'pause' ? 'pause' : refs.made ? 'moved' : 'idle';
   const urls = serpUrls(refs.refs, 'reddit');
   if (urls.length === 0) return end(refs, 'no_links');
+  // The SERP calls may have used the last room: 1 record for each link must still fit.
+  if (!(await linksFit(urls.length, now))) return end(refs, 'no_room');
 
   const outcome = await refs.trigger(
     'reddit_posts_url',
