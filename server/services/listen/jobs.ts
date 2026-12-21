@@ -13,6 +13,7 @@ import {
   LISTEN_TOPICS,
   REDDIT_POSTS_PER_TOPIC,
   X_POSTS_PER_TOPIC,
+  type ListenSource,
   type Selection,
 } from '../../../shared/listen';
 import type { TrackingLlm } from '../aiTracking/llm';
@@ -36,19 +37,21 @@ export function resetListenJobState(): void {
   failedUntil.clear();
 }
 
-/** The estimate of each request of a job, in records (SERP: calls). */
-const REDDIT_KEYWORD_RECORDS = LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC;
-const REDDIT_CITED_RECORDS = CITED_THREADS_MAX;
+/**
+ * The estimate of each request of a job, in records (SERP: calls). The Reddit collect by URL holds
+ * the threads that SERP found and the AI-cited threads.
+ */
+const REDDIT_URL_RECORDS = LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC + CITED_THREADS_MAX;
 const COMMENT_RECORDS = 25;
 const X_RECORDS = LISTEN_TOPICS * X_POSTS_PER_TOPIC;
+/** 1 SERP call for each keyword, for each source. */
 const SERP_CALLS = LISTEN_TOPICS;
 
-/** The estimate of one job: Reddit posts and comments, and the X posts. Never zero. */
+/** The estimate of one job: the Reddit SERP calls, posts and comments, and the X part. Never zero. */
 function jobEstimate(withX: boolean): ListenCounts {
   return {
-    records:
-      REDDIT_KEYWORD_RECORDS + REDDIT_CITED_RECORDS + COMMENT_RECORDS + (withX ? X_RECORDS : 0),
-    serp: withX ? SERP_CALLS : 0,
+    records: REDDIT_URL_RECORDS + COMMENT_RECORDS + (withX ? X_RECORDS : 0),
+    serp: SERP_CALLS + (withX ? SERP_CALLS : 0),
   };
 }
 
@@ -58,10 +61,8 @@ function jobEstimate(withX: boolean): ListenCounts {
  */
 export function refEstimate(call: SnapshotRef['call']): ListenCounts {
   switch (call) {
-    case 'reddit_posts_keyword':
-      return { records: REDDIT_KEYWORD_RECORDS, serp: 0 };
     case 'reddit_posts_url':
-      return { records: REDDIT_CITED_RECORDS, serp: 0 };
+      return { records: REDDIT_URL_RECORDS, serp: 0 };
     case 'reddit_comments_url':
       return { records: COMMENT_RECORDS, serp: 0 };
     case 'x_posts_url':
@@ -76,7 +77,12 @@ export interface SnapshotRef {
   snapshotId: string | null;
   state: 'running' | 'ready' | 'failed' | 'stored';
   keyword?: string;
-  /** A SERP ref only: the X status links of the keyword, so a restart does not repeat the call. */
+  /** A SERP ref only: the source whose links it holds. A ref without it is of X (older refs). */
+  source?: ListenSource;
+  /**
+   * A SERP ref only: the thread or status links of the keyword (normalized), so a restart does
+   * not repeat the call.
+   */
   urls?: string[];
 }
 

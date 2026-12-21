@@ -76,19 +76,14 @@ describe('trigger', () => {
     expect(calls[0].signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('maps each call to its dataset and discover parameters', async () => {
+  it('maps each call to its dataset, all collect by URL without discover parameters', async () => {
     const { bd, calls } = setup(() => reply(200, { snapshot_id: 's_1' }));
-    await bd.trigger('reddit_posts_keyword', [
-      { keyword: 'llms.txt', date: 'Past week', num_of_posts: 9 },
-    ]);
     await bd.trigger('reddit_posts_url', [{ url: 'https://r' }]);
     await bd.trigger('x_posts_url', [{ url: 'https://x' }]);
-    const [kw, url, x] = calls.map((c) => c.url.searchParams);
-    expect(kw.get('dataset_id')).toBe('gd_lvz8ah06191smkebj4');
-    expect(kw.get('type')).toBe('discover_new');
-    expect(kw.get('discover_by')).toBe('keyword');
+    const [url, x] = calls.map((c) => c.url.searchParams);
     expect(url.get('dataset_id')).toBe('gd_lvz8ah06191smkebj4');
     expect(url.get('type')).toBeNull();
+    expect(url.get('discover_by')).toBeNull();
     expect(x.get('dataset_id')).toBe('gd_lwxkxvnf1cynvib9co');
   });
 

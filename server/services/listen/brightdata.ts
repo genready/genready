@@ -21,18 +21,17 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** A snapshot download and a sync scrape can be slow. */
 const LONG_TIMEOUT_MS = 120_000;
 
-export type DatasetCall =
-  'reddit_posts_keyword' | 'reddit_posts_url' | 'reddit_comments_url' | 'x_posts_url';
+/**
+ * The dataset calls of Listen. All collect by URL. The probe of 2026-12-21 found that the Reddit
+ * discover by keyword returns no record, so Reddit threads are found with the SERP API instead.
+ */
+export type DatasetCall = 'reddit_posts_url' | 'reddit_comments_url' | 'x_posts_url';
 
 const REDDIT_POSTS = 'gd_lvz8ah06191smkebj4';
 const REDDIT_COMMENTS = 'gd_lvzdpsdlw09j6t702';
 const X_POSTS = 'gd_lwxkxvnf1cynvib9co';
 
 const DATASETS: Record<DatasetCall, { id: string; params: Record<string, string> }> = {
-  reddit_posts_keyword: {
-    id: REDDIT_POSTS,
-    params: { type: 'discover_new', discover_by: 'keyword' },
-  },
   reddit_posts_url: { id: REDDIT_POSTS, params: {} },
   reddit_comments_url: { id: REDDIT_COMMENTS, params: {} },
   x_posts_url: { id: X_POSTS, params: {} },

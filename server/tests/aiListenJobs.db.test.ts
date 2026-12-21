@@ -107,6 +107,21 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
     expect(jobs[0]).toMatchObject({ status: 'skipped', error: 'capped' });
   });
 
+  it('counts the 10 Reddit SERP calls of a job in its estimate', async () => {
+    const { createDueJobs } = await import('../services/listen/jobs');
+    const { listenLimits } = await import('../services/listen/config');
+    const limits = listenLimits();
+    // Room for the 120 records of a job, and for 5 SERP calls only.
+    const roomUsd = (120 * limits.usdPer1kRecords + 5 * limits.usdPer1kSerp) / 1000;
+    await t.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
+      [week, Math.floor(((limits.capUsd - roomUsd) / limits.usdPer1kRecords) * 1000)],
+    );
+    const site = await activeSite('serpest');
+    await createDueJobs(now, brokenLlm);
+    expect((await jobsOf(site.domainId))[0]).toMatchObject({ status: 'skipped', error: 'capped' });
+  });
+
   it('skips a site without prompts with error no_prompts', async () => {
     const { createDueJobs } = await import('../services/listen/jobs');
     const site = await activeSite('empty', { prompts: 0 });
@@ -122,7 +137,8 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
     const { listenLimits, xEnabled } = await import('../services/listen/config');
     const limits = listenLimits();
     const perJob = 95 + 25 + (xEnabled() ? 60 : 0);
-    const serpPerJob = xEnabled() ? 10 : 0;
+    // 10 Reddit SERP calls, and 10 more with X.
+    const serpPerJob = 10 + (xEnabled() ? 10 : 0);
     const usdPerJob = (perJob * limits.usdPer1kRecords + serpPerJob * limits.usdPer1kSerp) / 1000;
     const spentUsd = limits.capUsd - (jobs + 0.5) * usdPerJob;
     await t.pool.query(
@@ -319,9 +335,15 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
     const { expireJobs } = await import('../services/listen/jobs');
     const site = await activeSite('expire-spend');
     const refs = [
-      { call: 'reddit_posts_keyword', snapshotId: 'k-1', state: 'running' },
-      { call: 'reddit_posts_url', snapshotId: 'u-1', state: 'stored' },
-      { call: 'serp', snapshotId: null, state: 'stored', keyword: 'a b', urls: [] },
+      { call: 'reddit_posts_url', snapshotId: 'u-1', state: 'running' },
+      {
+        call: 'serp',
+        source: 'reddit',
+        snapshotId: null,
+        state: 'stored',
+        keyword: 'a b',
+        urls: [],
+      },
       { call: 'x_posts_url', snapshotId: 'x-1', state: 'running' },
     ];
     await t.pool.query(
@@ -334,15 +356,15 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
       `SELECT kind, credits::int AS n FROM ai_spend_daily WHERE day = $1 ORDER BY kind`,
       [week],
     );
-    // 10 topics x 9 Reddit posts, and 10 topics x 6 X posts.
-    expect(rows).toEqual([{ kind: 'listen', n: 150 }]);
+    // 10 topics x 9 found Reddit posts and 5 cited threads, and 10 topics x 6 X posts.
+    expect(rows).toEqual([{ kind: 'listen', n: 155 }]);
     // A second call finds nothing to expire and counts nothing more.
     await expireJobs(now);
     const again = await t.pool.query(
       `SELECT SUM(credits)::int AS n FROM ai_spend_daily WHERE day = $1`,
       [week],
     );
-    expect(again.rows[0].n).toBe(150);
+    expect(again.rows[0].n).toBe(155);
   });
 
   it('deferJob leases a job for 5 minutes: no claim before, a claim after', async () => {
@@ -378,7 +400,7 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
         site.domainId,
         week,
         JSON.stringify([
-          { call: 'reddit_posts_keyword', snapshotId: 'k-1', state: 'stored' },
+          { call: 'reddit_posts_url', snapshotId: 'u-1', state: 'stored' },
           { call: 'reddit_comments_url', snapshotId: 'c-1', state: 'running' },
         ]),
         JSON.stringify(selection),

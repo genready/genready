@@ -1,6 +1,8 @@
 /**
- * Collect the posts of a weekly Listen job (phase 3d). triggerJobs starts the Bright Data requests of
- * the jobs in `waiting` and stores each snapshot id at once, so a restart never starts a request twice.
+ * Collect the posts of a weekly Listen job (phase 3d). triggerJobs finds the Reddit threads (and the
+ * X posts) of each keyword with a Google search through the Bright Data SERP API, then starts 1
+ * collect by URL for each source. It stores each SERP result and snapshot id at once, so a restart
+ * never repeats a call.
  * pollJobs reads the snapshots of the jobs in `collecting`, keeps the useful posts and stores them.
  * Every claimed job is given back when the step ends its work on it: released when the tick moved
  * it on, else deferred for 5 minutes (deferJob), so a stuck job cannot hold a slot each tick.
@@ -11,10 +13,12 @@ import {
   CITED_THREADS_MAX,
   EXCERPT_CHARS,
   LISTEN_DAYS,
+  LISTEN_TOPICS,
   REDDIT_POSTS_PER_TOPIC,
   X_POSTS_PER_TOPIC,
   redditThreadKey,
   xStatusKey,
+  type ListenSource,
 } from '../../../shared/listen';
 import { isOwnHost } from '../aiGaps/places';
 import { errorLabel, hasTracking } from '../aiTracking/queue';
@@ -116,8 +120,44 @@ export async function classify(err: unknown, now: Date): Promise<'pause' | 'late
   return 'other';
 }
 
-const hasRef = (refs: readonly SnapshotRef[], call: SnapshotRef['call'], keyword?: string) =>
-  refs.some((r) => r.call === call && (keyword === undefined || r.keyword === keyword));
+const hasRef = (refs: readonly SnapshotRef[], call: SnapshotRef['call']) =>
+  refs.some((r) => r.call === call);
+
+/** The source of a SERP ref. A ref without one is of X: only X used SERP before. */
+const serpSource = (ref: SnapshotRef): ListenSource => ref.source ?? 'x';
+
+const hasSerpRef = (refs: readonly SnapshotRef[], source: ListenSource, keyword: string) =>
+  refs.some((r) => r.call === 'serp' && serpSource(r) === source && r.keyword === keyword);
+
+/** The links that the SERP refs of a source found, in keyword order, each once. */
+function serpUrls(refs: readonly SnapshotRef[], source: ListenSource): string[] {
+  const urls = refs.flatMap((r) =>
+    r.call === 'serp' && serpSource(r) === source ? (r.urls ?? []) : [],
+  );
+  return [...new Set(urls)];
+}
+
+/**
+ * How each source is searched: `site:<site> "<keyword>"` on Google, past week. Google's past week
+ * means indexed in the last week, not posted: keepPost checks the post date.
+ */
+const SERP_SOURCES: Record<
+  ListenSource,
+  { site: string; perKeyword: number; total: number; key: (url: string) => string | null }
+> = {
+  reddit: {
+    site: 'reddit.com',
+    perKeyword: REDDIT_POSTS_PER_TOPIC,
+    total: LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC,
+    key: redditThreadKey,
+  },
+  x: {
+    site: 'x.com',
+    perKeyword: X_POSTS_PER_TOPIC,
+    total: LISTEN_TOPICS * X_POSTS_PER_TOPIC,
+    key: xStatusKey,
+  },
+};
 
 function failedSnapshotCount(refs: readonly SnapshotRef[]): number {
   return refs.filter((r) => r.call !== 'serp' && r.state === 'failed').length;
@@ -159,8 +199,9 @@ const SAVE_REFS = `UPDATE ai_listen_jobs SET snapshots = $3::jsonb
 type TriggerOutcome = 'ok' | 'later' | 'pause';
 
 /**
- * Starts the Bright Data requests of one job that it has not started yet. `progress.made` is set
- * when a ref is stored, so the caller knows that the tick moved the job on.
+ * Starts the Bright Data requests of one job that it has not started yet: the Reddit SERP calls,
+ * the Reddit collect by URL (found and AI-cited threads), then the same for X when it is on.
+ * `progress.made` is set when a ref is stored, so the caller knows that the tick moved the job on.
  */
 async function triggerOne(
   bd: BrightData,
@@ -214,32 +255,26 @@ async function triggerOne(
     return 'ok';
   }
 
-  if (!hasRef(refs, 'reddit_posts_keyword')) {
-    const inputs = job.topics.map((keyword) => ({
-      keyword,
-      date: 'Past week',
-      num_of_posts: REDDIT_POSTS_PER_TOPIC,
-    }));
-    const outcome = await trigger('reddit_posts_keyword', inputs);
-    if (outcome !== 'ok') return outcome;
-  }
-
+  // Reddit: 1 SERP call for each keyword, then 1 collect by URL of the found and the cited threads.
+  const reddit = await collectSerpLinks('reddit');
+  if (reddit !== 'ok') return reddit;
   if (!hasRef(refs, 'reddit_posts_url')) {
     const cited = await citedRedditThreads(job.domainId, now, CITED_THREADS_MAX);
-    if (cited.length > 0) {
+    const urls = [...new Set([...serpUrls(refs, 'reddit'), ...cited.map((c) => c.url)])];
+    if (urls.length > 0) {
       const outcome = await trigger(
         'reddit_posts_url',
-        cited.map((c) => ({ url: c.url })),
+        urls.map((url) => ({ url })),
       );
       if (outcome !== 'ok') return outcome;
     }
   }
 
   if (xEnabled()) {
-    const outcome = await collectXLinks();
+    const outcome = await collectSerpLinks('x');
     if (outcome !== 'ok') return outcome;
     if (!hasRef(refs, 'x_posts_url')) {
-      const urls = [...new Set(refs.flatMap((r) => (r.call === 'serp' ? (r.urls ?? []) : [])))];
+      const urls = serpUrls(refs, 'x');
       if (urls.length > 0) {
         const x = await trigger(
           'x_posts_url',
@@ -250,35 +285,46 @@ async function triggerOne(
     }
   }
 
-  const serpLinks = refs.reduce((n, r) => n + (r.call === 'serp' ? (r.urls?.length ?? 0) : 0), 0);
   await pool.query(
     `UPDATE ai_listen_jobs SET status = 'collecting', counts = counts || $3::jsonb, lease_until = NULL
       WHERE domain_id = $1 AND week_start = $2::date`,
     [
       job.domainId,
       job.weekStart,
-      JSON.stringify({ serpLinks, failedSnapshots: failedSnapshotCount(refs) }),
+      JSON.stringify({
+        redditLinks: serpUrls(refs, 'reddit').length,
+        serpLinks: serpUrls(refs, 'x').length,
+        failedSnapshots: failedSnapshotCount(refs),
+      }),
     ],
   );
   return 'ok';
 
-  /** One SERP call for each keyword that has none. A failed keyword does not lose the others. */
-  async function collectXLinks(): Promise<TriggerOutcome> {
+  /**
+   * One SERP call for each keyword of the source that has none. The ref stores the links that
+   * normalize to a thread (Reddit) or a status (X) and that no other keyword found, at most
+   * SERP_LIMITS per keyword and in all. A failed keyword does not lose the others.
+   */
+  async function collectSerpLinks(source: ListenSource): Promise<TriggerOutcome> {
+    const { site, perKeyword, total, key } = SERP_SOURCES[source];
     let waiting = 0;
     for (const keyword of job.topics) {
-      if (hasRef(refs, 'serp', keyword)) continue;
+      if (hasSerpRef(refs, source, keyword)) continue;
       let ref: SnapshotRef;
       try {
-        const raw = await bd.serp(`site:x.com "${keyword}"`);
+        const raw = await bd.serp(`site:${site} "${keyword}"`);
+        const seen = new Set(serpUrls(refs, source));
+        const room = Math.max(0, total - seen.size);
         const urls = parseSerpLinks(raw)
-          .map((link) => xStatusKey(link))
-          .filter((key): key is string => key !== null);
+          .map((link) => key(link))
+          .filter((k): k is string => k !== null && !seen.has(k));
         ref = {
           call: 'serp',
+          source,
           snapshotId: null,
           state: 'stored',
           keyword,
-          urls: [...new Set(urls)].slice(0, X_POSTS_PER_TOPIC),
+          urls: [...new Set(urls)].slice(0, Math.min(perKeyword, room)),
         };
       } catch (err) {
         const kind = await classify(err, now);
@@ -287,8 +333,8 @@ async function triggerOne(
           waiting += 1;
           continue;
         }
-        console.error(`[listen] serp failed: ${errorLabel(err)}`);
-        ref = { call: 'serp', snapshotId: null, state: 'failed', keyword };
+        console.error(`[listen] ${source} serp failed: ${errorLabel(err)}`);
+        ref = { call: 'serp', source, snapshotId: null, state: 'failed', keyword };
         refs = [...refs, ref];
         // An answer that cannot be read is billed: the ref and the count go in together.
         if (isUnparseable(err)) await saveAndCount(refEstimate('serp'));
@@ -299,7 +345,7 @@ async function triggerOne(
       // The call is paid for, so the ref and the count go in together.
       await saveAndCount({ records: 0, serp: 1 });
     }
-    // A keyword that is down for an hour is given up, so Reddit is not held back by X.
+    // A keyword that is down for an hour is given up, so the job is not held back.
     const giveUp = now.getTime() - job.createdAt.getTime() > SERP_GIVE_UP_MS;
     return waiting > 0 && !giveUp ? 'later' : 'ok';
   }
@@ -449,13 +495,13 @@ async function storeSnapshot(
 ): Promise<void> {
   const isX = ref.call === 'x_posts_url';
   const posts = isX ? parseXPosts(raw) : parseRedditPosts(raw);
-  // The X record has no keyword. The SERP refs know which keyword found each status link.
+  // A record of a collect by URL has no keyword. The SERP refs know which keyword found each link.
+  // A thread that only AI cites has no topic.
+  const source: ListenSource = isX ? 'x' : 'reddit';
   const keywordOf = new Map<string, string>();
-  if (isX) {
-    for (const r of job.snapshots) {
-      if (r.call !== 'serp' || !r.keyword) continue;
-      for (const url of r.urls ?? []) if (!keywordOf.has(url)) keywordOf.set(url, r.keyword);
-    }
+  for (const r of job.snapshots) {
+    if (r.call !== 'serp' || serpSource(r) !== source || !r.keyword) continue;
+    for (const url of r.urls ?? []) if (!keywordOf.has(url)) keywordOf.set(url, r.keyword);
   }
   const rows = new Map<string, PostRow>();
   let kept = 0;
@@ -468,7 +514,7 @@ async function storeSnapshot(
     kept += 1;
     rows.set(key, toRow(post, key, answers, post.keyword ?? keywordOf.get(key) ?? null));
   }
-  const found = ref.call === 'reddit_posts_url' ? 'citedFound' : isX ? 'xFound' : 'redditFound';
+  const found = isX ? 'xFound' : 'redditFound';
   const keptKey = isX ? 'xKept' : 'redditKept';
 
   await inTransaction(async (client) => {

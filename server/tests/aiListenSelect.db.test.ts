@@ -70,7 +70,7 @@ describe.skipIf(!DB_TESTS)(
       await t.close();
     }, 60_000);
 
-    const STORED_REF = { call: 'reddit_posts_keyword', snapshotId: 'p-1', state: 'stored' };
+    const STORED_REF = { call: 'reddit_posts_url', snapshotId: 'p-1', state: 'stored' };
 
     /** A collecting job whose posts are stored. */
     async function collectingJob(
