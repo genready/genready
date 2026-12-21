@@ -43,23 +43,25 @@ export function resetListenJobState(): void {
   failedUntil.clear();
 }
 
-/** The posts of the Reddit discover by keyword: 9 for each of the 10 keywords. */
-const REDDIT_KEYWORD_RECORDS = LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC;
 /**
- * The estimate of each request of a job, in records (SERP: calls). The Reddit collect by URL holds
- * the threads that SERP found and the AI-cited threads.
+ * The estimate of each request of a job, in records (SERP: calls). Reddit: the discover by keyword
+ * (9 posts for each of the 10 keywords) and the collect of the AI-cited threads. The SERP fallback
+ * collect (at most 90 found threads) uses the reserve of the keyword posts, and its SERP calls use
+ * the 10 Reddit SERP calls of the estimate.
  */
-const REDDIT_URL_RECORDS = LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC + CITED_THREADS_MAX;
+const REDDIT_KEYWORD_RECORDS = LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC;
+const REDDIT_CITED_RECORDS = CITED_THREADS_MAX;
 /** The comments of every thread card: 5 threads x 25 records (comment_limit, confirmed). */
 const COMMENT_RECORDS = THREAD_CARDS_MAX * COMMENT_RECORDS_PER_THREAD;
 const X_RECORDS = LISTEN_TOPICS * X_POSTS_PER_TOPIC;
-/** 1 SERP call for each keyword, for each source. */
+/** 1 SERP call for each keyword, for each source. For Reddit it is the reserve of the fallback. */
 const SERP_CALLS = LISTEN_TOPICS;
 
-/** The estimate of one job: the Reddit SERP calls, posts and comments, and the X part. Never zero. */
+/** The estimate of one job: the Reddit posts, SERP reserve and comments, and the X part. Never zero. */
 function jobEstimate(withX: boolean): ListenCounts {
   return {
-    records: REDDIT_URL_RECORDS + COMMENT_RECORDS + (withX ? X_RECORDS : 0),
+    records:
+      REDDIT_KEYWORD_RECORDS + REDDIT_CITED_RECORDS + COMMENT_RECORDS + (withX ? X_RECORDS : 0),
     serp: SERP_CALLS + (withX ? SERP_CALLS : 0),
   };
 }
@@ -67,14 +69,18 @@ function jobEstimate(withX: boolean): ListenCounts {
 /**
  * The estimate of one request of a job, from the same numbers as jobEstimate. Counted for a call
  * that Bright Data bills but whose records were never read. A SERP ref is 1 call. A comments ref
- * that knows its threads (`urls`) is the estimate of one thread times their number.
+ * that knows its threads (`urls`) is the estimate of one thread times their number. A Reddit
+ * collect by URL is the cited threads, or the found threads of the fallback.
  */
-export function refEstimate(ref: Pick<SnapshotRef, 'call' | 'urls'>): ListenCounts {
+export function refEstimate(ref: Pick<SnapshotRef, 'call' | 'urls' | 'purpose'>): ListenCounts {
   switch (ref.call) {
     case 'reddit_posts_keyword':
       return { records: REDDIT_KEYWORD_RECORDS, serp: 0 };
     case 'reddit_posts_url':
-      return { records: REDDIT_URL_RECORDS, serp: 0 };
+      return {
+        records: ref.purpose === 'fallback' ? REDDIT_KEYWORD_RECORDS : REDDIT_CITED_RECORDS,
+        serp: 0,
+      };
     case 'reddit_comments_url': {
       if (!ref.urls) return { records: COMMENT_RECORDS, serp: 0 };
       const perThread = threadCommentEstimate(null) ?? COMMENTS_THREAD_CEILING + 1;
@@ -99,6 +105,18 @@ export interface SnapshotRef {
    * not repeat the call.
    */
   urls?: string[];
+  /**
+   * A Reddit collect by URL only: the AI-cited threads ('cited'), or the threads that the SERP
+   * fallback found ('fallback'). A ref without it holds cited threads.
+   */
+  purpose?: 'cited' | 'fallback';
+  /**
+   * The keyword ref only: 'due' when the discover by keyword gave no kept post, so the SERP
+   * fallback must run; 'ended' when it ran or was skipped. It runs at most once per job.
+   */
+  fallback?: 'due' | 'ended';
+  /** The keyword ref only: when the fallback became due (ISO). Its give-up clock starts here. */
+  fallbackAt?: string;
 }
 
 export interface ListenJobRow {
@@ -270,11 +288,12 @@ export async function claimJobs(
   limit: number,
   opts: { runningPostRef?: boolean } = {},
 ): Promise<ListenJobRow[]> {
-  // pollJobs asks for the jobs that still wait for a post snapshot. A job that is in its selection
-  // or comments step has none, and must not take a slot from a job that has.
+  // pollJobs asks for the jobs that still wait for a post snapshot or for the Reddit SERP fallback.
+  // A job that is in its selection or comments step has neither, and must not take a slot.
   const runningFilter = opts.runningPostRef
     ? `AND EXISTS (SELECT 1 FROM jsonb_array_elements(snapshots) r
-                    WHERE r->>'call' <> 'reddit_comments_url' AND r->>'state' = 'running')`
+                    WHERE (r->>'call' <> 'reddit_comments_url' AND r->>'state' = 'running')
+                       OR r->>'fallback' = 'due')`
     : '';
   const { rows } = await pool.query<ClaimedRow>(
     `WITH due AS (

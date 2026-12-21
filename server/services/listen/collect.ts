@@ -1,9 +1,10 @@
 /**
- * Collect the posts of a weekly Listen job (phase 3d). triggerJobs finds the Reddit threads (and the
- * X posts) of each keyword with a Google search through the Bright Data SERP API, then starts 1
- * collect by URL for each source. It stores each SERP result and snapshot id at once, so a restart
- * never repeats a call.
+ * Collect the posts of a weekly Listen job (phase 3d). triggerJobs starts 1 Bright Data discover by
+ * keyword for the Reddit posts of all the keywords, 1 collect by URL of the AI-cited threads, and
+ * the X SERP calls and collect when X is on. It stores each snapshot id and SERP result at once,
+ * so a restart never repeats a call.
  * pollJobs reads the snapshots of the jobs in `collecting`, keeps the useful posts and stores them.
+ * When the discover by keyword gave no kept post, pollJobs runs the SERP fallback (fallback.ts).
  * Every claimed job is given back when the step ends its work on it: released when the tick moved
  * it on, else deferred for 5 minutes (deferJob), so a stuck job cannot hold a slot each tick.
  */
@@ -13,25 +14,32 @@ import {
   CITED_THREADS_MAX,
   EXCERPT_CHARS,
   LISTEN_DAYS,
+  REDDIT_POSTS_PER_TOPIC,
   redditThreadKey,
   xStatusKey,
   type ListenSource,
 } from '../../../shared/listen';
 import { isOwnHost } from '../aiGaps/places';
-import { errorLabel, hasTracking } from '../aiTracking/queue';
+import { errorLabel } from '../aiTracking/queue';
 import { inTransaction } from '../aiTracking/transaction';
-import { VendorError } from '../aiTracking/vendors/types';
-import { sendOpsAlert } from '../opsAlert';
-import { isUnparseable, type BrightData, type DatasetCall } from './brightdata';
-import {
-  parseRedditPosts,
-  parseSerpLinks,
-  parseXPosts,
-  type ListenPost,
-} from './brightdataRecords';
+import { isUnparseable, type BrightData } from './brightdata';
+import { parseRedditPosts, parseXPosts, type ListenPost } from './brightdataRecords';
 import { citedRedditThreads } from './citedThreads';
-import { SERP_SOURCES, serpQuery } from './serpSources';
-import { listenLimits, xEnabled } from './config';
+import { xEnabled } from './config';
+import { runRedditFallback } from './fallback';
+import {
+  JobRefs,
+  classify,
+  failedSnapshotCount,
+  hasRef,
+  isCitedRef,
+  monthCapped,
+  serpSource,
+  serpUrls,
+  siteIsActive,
+  withFallbackDue,
+  type TriggerOutcome,
+} from './jobRefs';
 import {
   MAX_JOBS_PER_TICK,
   claimJobs,
@@ -42,18 +50,13 @@ import {
   type ListenJobRow,
   type SnapshotRef,
 } from './jobs';
-import { listenPaused, pauseListen } from './pause';
-import {
-  listenLevel,
-  listenUsedUsd,
-  lockListenSpend,
-  recordListenSpend,
-  type ListenCounts,
-} from './spend';
+import { listenPaused } from './pause';
+import { recordListenSpend, type ListenCounts } from './spend';
+
+// The error rule lives in jobRefs.ts. comments.ts and prove.ts import it from here.
+export { classify } from './jobRefs';
 
 const DAY_MS = 86_400_000;
-/** A SERP call that keeps failing is given up this long after the job was made. */
-const SERP_GIVE_UP_MS = 60 * 60_000;
 /** Enough to look up any thread that a post may belong to. */
 const CITED_LOOKUP_LIMIT = 1000;
 const INT_MAX = 2_147_483_647;
@@ -93,75 +96,7 @@ export function keepPost(post: ListenPost, siteHost: string, now: Date, cited: b
   return post.postedAt.getTime() >= now.getTime() - LISTEN_DAYS * DAY_MS;
 }
 
-// --- Vendor errors ----------------------------------------------------------
-
-/**
- * What a step does with an error of Bright Data. `pause`: the key or the credits are the problem,
- * so every site waits. `later`: try again next tick. `other`: this request cannot work.
- * An error that is not a VendorError is thrown again.
- */
-export async function classify(err: unknown, now: Date): Promise<'pause' | 'later' | 'other'> {
-  if (!(err instanceof VendorError)) throw err;
-  if (err.kind === 'auth' || err.kind === 'out_of_credits') {
-    if (!listenPaused(now)) {
-      pauseListen(now);
-      const reason =
-        err.kind === 'auth' ? 'Bright Data rejected the API key' : 'Bright Data has no credits';
-      await sendOpsAlert(
-        'Listen paused',
-        `${reason}. Listen is paused for 1 hour for all sites.\nCheck BRIGHTDATA_API_KEY and the Bright Data account.`,
-      );
-    }
-    return 'pause';
-  }
-  if (err.kind === 'unavailable' || err.kind === 'rate_limited') return 'later';
-  return 'other';
-}
-
-const hasRef = (refs: readonly SnapshotRef[], call: SnapshotRef['call']) =>
-  refs.some((r) => r.call === call);
-
-/** The source of a SERP ref. A ref without one is of X: only X used SERP before. */
-const serpSource = (ref: SnapshotRef): ListenSource => ref.source ?? 'x';
-
-const hasSerpRef = (refs: readonly SnapshotRef[], source: ListenSource, keyword: string) =>
-  refs.some((r) => r.call === 'serp' && serpSource(r) === source && r.keyword === keyword);
-
-/** The links that the SERP refs of a source found, in keyword order, each once. */
-function serpUrls(refs: readonly SnapshotRef[], source: ListenSource): string[] {
-  const urls = refs.flatMap((r) =>
-    r.call === 'serp' && serpSource(r) === source ? (r.urls ?? []) : [],
-  );
-  return [...new Set(urls)];
-}
-
-function failedSnapshotCount(refs: readonly SnapshotRef[]): number {
-  return refs.filter((r) => r.call !== 'serp' && r.state === 'failed').length;
-}
-
 // --- Trigger ----------------------------------------------------------------
-
-async function siteIsActive(domainId: string): Promise<boolean> {
-  const { rows } = await pool.query<{ plan: string | null; role: string }>(
-    `SELECT u.plan, u.role
-       FROM domains d
-       JOIN users u ON u.id = d.user_id
-       JOIN ai_tracking_profiles p ON p.domain_id = d.id
-      WHERE d.id = $1 AND p.status = 'active' AND d.verification_status = 'verified'
-        AND d.archived_at IS NULL AND d.paused_at IS NULL`,
-    [domainId],
-  );
-  return rows.length > 0 && hasTracking(rows[0]);
-}
-
-/** True when the month spend is at the cap. The spend lock is taken first (R5). */
-async function monthCapped(now: Date): Promise<boolean> {
-  const limits = listenLimits();
-  return inTransaction(async (client) => {
-    await lockListenSpend(client);
-    return listenLevel(await listenUsedUsd(client, now, limits), limits) === 'capped';
-  });
-}
 
 /** Releases a job that moved on this tick, and defers one that did not (I-3). */
 export async function giveBack(job: ListenJobRow, moved: boolean, now: Date): Promise<void> {
@@ -169,21 +104,22 @@ export async function giveBack(job: ListenJobRow, moved: boolean, now: Date): Pr
   else await deferJob(job.domainId, job.weekStart, now);
 }
 
-const SAVE_REFS = `UPDATE ai_listen_jobs SET snapshots = $3::jsonb
-   WHERE domain_id = $1 AND week_start = $2::date`;
-
-type TriggerOutcome = 'ok' | 'later' | 'pause';
+/** The input of the discover by keyword for one keyword: 9 posts of the past week. */
+const keywordInput = (keyword: string) => ({
+  keyword,
+  date: 'Past week',
+  num_of_posts: REDDIT_POSTS_PER_TOPIC,
+});
 
 /**
- * Starts the Bright Data requests of one job that it has not started yet: the Reddit SERP calls,
- * the Reddit collect by URL (found and AI-cited threads), then the same for X when it is on.
- * `progress.made` is set when a ref is stored, so the caller knows that the tick moved the job on.
+ * Starts the Bright Data requests of one job that it has not started yet: the Reddit discover by
+ * keyword, the collect of the AI-cited threads, then the X SERP calls and collect when X is on.
+ * `refs.made` tells the caller that the tick moved the job on.
  */
 async function triggerOne(
-  bd: BrightData,
+  refs: JobRefs,
   job: ListenJobRow,
   now: Date,
-  progress: { made: boolean },
 ): Promise<TriggerOutcome | 'ended'> {
   if (!(await siteIsActive(job.domainId))) {
     await finishJob(job.domainId, job.weekStart, 'failed', { error: 'site_inactive' });
@@ -199,60 +135,31 @@ async function triggerOne(
     await finishJob(job.domainId, job.weekStart, 'skipped', { error: 'capped' });
     return 'ended';
   }
-  let refs: SnapshotRef[] = [...job.snapshots];
-  const save = async () => {
-    await pool.query(SAVE_REFS, [job.domainId, job.weekStart, JSON.stringify(refs)]);
-    progress.made = true;
-  };
-  const saveAndCount = async (counts: ListenCounts) => {
-    await inTransaction(async (client) => {
-      await client.query(SAVE_REFS, [job.domainId, job.weekStart, JSON.stringify(refs)]);
-      await recordListenSpend(client, now, counts);
-    });
-    progress.made = true;
-  };
 
-  /** One dataset request. The snapshot id is stored before anything else happens. */
-  async function trigger(
-    call: DatasetCall,
-    inputs: Record<string, unknown>[],
-  ): Promise<TriggerOutcome> {
-    let ref: SnapshotRef;
-    try {
-      ref = { call, snapshotId: await bd.trigger(call, inputs), state: 'running' };
-    } catch (err) {
-      const kind = await classify(err, now);
-      if (kind !== 'other') return kind;
-      console.error(`[listen] ${call} trigger failed: ${errorLabel(err)}`);
-      ref = { call, snapshotId: null, state: 'failed' };
-    }
-    refs = [...refs, ref];
-    await save();
-    return 'ok';
+  // Reddit: 1 discover by keyword with all the keywords, then 1 collect of the cited threads.
+  if (!hasRef(refs.refs, 'reddit_posts_keyword')) {
+    const outcome = await refs.trigger('reddit_posts_keyword', job.topics.map(keywordInput));
+    if (outcome !== 'ok') return outcome;
   }
-
-  // Reddit: 1 SERP call for each keyword, then 1 collect by URL of the found and the cited threads.
-  const reddit = await collectSerpLinks('reddit');
-  if (reddit !== 'ok') return reddit;
-  if (!hasRef(refs, 'reddit_posts_url')) {
+  if (!refs.refs.some(isCitedRef)) {
     const cited = await citedRedditThreads(job.domainId, now, CITED_THREADS_MAX);
-    const urls = [...new Set([...serpUrls(refs, 'reddit'), ...cited.map((c) => c.url)])];
-    if (urls.length > 0) {
-      const outcome = await trigger(
+    if (cited.length > 0) {
+      const outcome = await refs.trigger(
         'reddit_posts_url',
-        urls.map((url) => ({ url })),
+        cited.map((c) => ({ url: c.url })),
+        { extra: { purpose: 'cited' } },
       );
       if (outcome !== 'ok') return outcome;
     }
   }
 
   if (xEnabled()) {
-    const outcome = await collectSerpLinks('x');
+    const outcome = await refs.collectSerpLinks('x', job.createdAt);
     if (outcome !== 'ok') return outcome;
-    if (!hasRef(refs, 'x_posts_url')) {
-      const urls = serpUrls(refs, 'x');
+    if (!hasRef(refs.refs, 'x_posts_url')) {
+      const urls = serpUrls(refs.refs, 'x');
       if (urls.length > 0) {
-        const x = await trigger(
+        const x = await refs.trigger(
           'x_posts_url',
           urls.map((url) => ({ url })),
         );
@@ -268,65 +175,12 @@ async function triggerOne(
       job.domainId,
       job.weekStart,
       JSON.stringify({
-        redditLinks: serpUrls(refs, 'reddit').length,
-        serpLinks: serpUrls(refs, 'x').length,
-        failedSnapshots: failedSnapshotCount(refs),
+        serpLinks: serpUrls(refs.refs, 'x').length,
+        failedSnapshots: failedSnapshotCount(refs.refs),
       }),
     ],
   );
   return 'ok';
-
-  /**
-   * One SERP call for each keyword of the source that has none. The ref stores the links that
-   * normalize to a thread (Reddit) or a status (X) and that no other keyword found, at most
-   * SERP_LIMITS per keyword and in all. A failed keyword does not lose the others.
-   */
-  async function collectSerpLinks(source: ListenSource): Promise<TriggerOutcome> {
-    // The collect of the source has started: a new link would never be collected, so no call.
-    if (hasRef(refs, source === 'reddit' ? 'reddit_posts_url' : 'x_posts_url')) return 'ok';
-    const { perKeyword, total, key } = SERP_SOURCES[source];
-    let waiting = 0;
-    for (const keyword of job.topics) {
-      if (hasSerpRef(refs, source, keyword)) continue;
-      let ref: SnapshotRef;
-      try {
-        const raw = await bd.serp(serpQuery(source, keyword));
-        const seen = new Set(serpUrls(refs, source));
-        const room = Math.max(0, total - seen.size);
-        const urls = parseSerpLinks(raw)
-          .map((link) => key(link))
-          .filter((k): k is string => k !== null && !seen.has(k));
-        ref = {
-          call: 'serp',
-          source,
-          snapshotId: null,
-          state: 'stored',
-          keyword,
-          urls: [...new Set(urls)].slice(0, Math.min(perKeyword, room)),
-        };
-      } catch (err) {
-        const kind = await classify(err, now);
-        if (kind === 'pause') return 'pause';
-        if (kind === 'later') {
-          waiting += 1;
-          continue;
-        }
-        console.error(`[listen] ${source} serp failed: ${errorLabel(err)}`);
-        ref = { call: 'serp', source, snapshotId: null, state: 'failed', keyword };
-        refs = [...refs, ref];
-        // An answer that cannot be read is billed: the ref and the count go in together.
-        if (isUnparseable(err)) await saveAndCount(refEstimate({ call: 'serp' }));
-        else await save();
-        continue;
-      }
-      refs = [...refs, ref];
-      // The call is paid for, so the ref and the count go in together.
-      await saveAndCount({ records: 0, serp: 1 });
-    }
-    // A keyword that is down for an hour is given up, so the job is not held back.
-    const giveUp = now.getTime() - job.createdAt.getTime() > SERP_GIVE_UP_MS;
-    return waiting > 0 && !giveUp ? 'later' : 'ok';
-  }
 }
 
 /**
@@ -344,11 +198,11 @@ export async function triggerJobs(bd: BrightData, now: Date): Promise<number> {
     let moved = true;
     try {
       if (stop) continue;
-      const progress = { made: false };
-      const outcome = await triggerOne(bd, job, now, progress);
+      const refs = new JobRefs(bd, job, now);
+      const outcome = await triggerOne(refs, job, now);
       if (outcome === 'ok') started += 1;
       if (outcome === 'pause') stop = true;
-      if (outcome === 'later') moved = progress.made;
+      if (outcome === 'later') moved = refs.made;
     } catch (err) {
       moved = false;
       console.error(`[listen] trigger of domain ${job.domainId} failed: ${errorLabel(err)}`);
@@ -442,18 +296,21 @@ export const withState = (refs: SnapshotRef[], ref: SnapshotRef, state: Snapshot
 
 /**
  * Marks a running ref `failed`. `spend`: a billed call whose records were not read. Its estimate
- * goes in the ledger in the same transaction, once (only while the ref is still running).
+ * goes in the ledger in the same transaction, once (only while the ref is still running). A failed
+ * discover by keyword makes the Reddit SERP fallback due, from `now`.
  */
 export async function markFailed(
   job: ListenJobRow,
   ref: SnapshotRef,
   spend: { now: Date; counts: ListenCounts } | null = null,
+  now: Date = spend?.now ?? new Date(),
 ): Promise<void> {
   await inTransaction(async (client) => {
     const state = await lockedState(client, job, ref);
     if (!state) return;
     if (spend) await recordListenSpend(client, spend.now, spend.counts);
-    const refs = withState(state.refs, ref, 'failed');
+    const failed = withState(state.refs, ref, 'failed');
+    const refs = ref.call === 'reddit_posts_keyword' ? withFallbackDue(failed, now) : failed;
     const counts = { ...state.counts, failedSnapshots: failedSnapshotCount(refs) };
     await client.query(
       `UPDATE ai_listen_jobs SET snapshots = $3::jsonb, counts = $4::jsonb
@@ -461,6 +318,26 @@ export async function markFailed(
       [job.domainId, job.weekStart, JSON.stringify(refs), JSON.stringify(counts)],
     );
   });
+}
+
+/** The counts of found and kept posts of a ref. */
+function countKeys(ref: SnapshotRef): [string, string] {
+  if (ref.call === 'x_posts_url') return ['xFound', 'xKept'];
+  if (ref.call === 'reddit_posts_keyword') return ['redditFound', 'redditKept'];
+  return ref.purpose === 'fallback'
+    ? ['fallbackFound', 'fallbackKept']
+    : ['citedFound', 'citedKept'];
+}
+
+/**
+ * The topic of a post of the discover by keyword: the job keyword that its input names. A record
+ * without a keyword belongs to the only keyword of a job with 1 keyword. Else no topic: a topic is
+ * never guessed.
+ */
+function keywordTopic(post: ListenPost, topics: readonly string[]): string | null {
+  if (post.keyword === null) return topics.length === 1 ? topics[0] : null;
+  const want = post.keyword.trim().toLowerCase();
+  return topics.find((t) => t.trim().toLowerCase() === want) ?? null;
 }
 
 /** Keeps the useful posts of one downloaded snapshot, stores them, counts the spend, ends the ref. */
@@ -472,6 +349,7 @@ async function storeSnapshot(
   now: Date,
 ): Promise<void> {
   const isX = ref.call === 'x_posts_url';
+  const isKeyword = ref.call === 'reddit_posts_keyword';
   const posts = isX ? parseXPosts(raw) : parseRedditPosts(raw);
   // A record of a collect by URL has no keyword. The SERP refs know which keyword found each link.
   // A thread that only AI cites has no topic.
@@ -490,10 +368,10 @@ async function storeSnapshot(
     const answers = isX ? 0 : (cited.get(key) ?? 0);
     if (!keepPost(post, job.hostname, now, answers > 0)) continue;
     kept += 1;
-    rows.set(key, toRow(post, key, answers, post.keyword ?? keywordOf.get(key) ?? null));
+    const topic = isKeyword ? keywordTopic(post, job.topics) : (keywordOf.get(key) ?? null);
+    rows.set(key, toRow(post, key, answers, topic));
   }
-  const found = isX ? 'xFound' : 'redditFound';
-  const keptKey = isX ? 'xKept' : 'redditKept';
+  const [found, keptKey] = countKeys(ref);
 
   await inTransaction(async (client) => {
     const state = await lockedState(client, job, ref);
@@ -515,7 +393,9 @@ async function storeSnapshot(
       ]);
     }
     await recordListenSpend(client, now, { records: recordCount(raw), serp: 0 });
-    const refs = withState(state.refs, ref, 'stored');
+    const stored = withState(state.refs, ref, 'stored');
+    // A discover by keyword that gave no kept post makes the Reddit SERP fallback due.
+    const refs = isKeyword && kept === 0 ? withFallbackDue(stored, now) : stored;
     const counts: Counts = {
       ...state.counts,
       [found]: (state.counts[found] ?? 0) + posts.length,
@@ -550,7 +430,7 @@ async function pollOne(
       const status = await bd.progress(ref.snapshotId);
       if (status === 'running') continue;
       if (status === 'failed') {
-        await markFailed(job, ref);
+        await markFailed(job, ref, null, now);
         changed = true;
         continue;
       }
@@ -569,7 +449,7 @@ async function pollOne(
         console.error(`[listen] ${ref.call} snapshot failed: ${errorLabel(err)}`);
         // An answer that cannot be read is billed: count the estimate of the ref.
         const spend = isUnparseable(err) ? { now, counts: refEstimate(ref) } : null;
-        await markFailed(job, ref, spend);
+        await markFailed(job, ref, spend, now);
         changed = true;
       }
     }
@@ -583,8 +463,8 @@ const POLL_CLAIM_LIMIT = 10;
 /**
  * Reads the snapshots of the `collecting` jobs. A ready snapshot is downloaded, filtered and stored
  * (once: a stored ref is never read again). A snapshot that is not ready, or a vendor that is busy,
- * leaves the ref `running` for the next tick, and the job is deferred for 5 minutes. Returns how
- * many snapshots it stored.
+ * leaves the ref `running` for the next tick, and the job is deferred for 5 minutes. A job whose
+ * Reddit SERP fallback is due runs it (runRedditFallback). Returns how many snapshots it stored.
  */
 export async function pollJobs(bd: BrightData, now: Date): Promise<number> {
   if (listenPaused(now)) return 0;
@@ -599,8 +479,15 @@ export async function pollJobs(bd: BrightData, now: Date): Promise<number> {
       if (stop) continue;
       const result = await pollOne(bd, job, now);
       stored += result.stored;
-      if (result.pause) stop = true;
-      else moved = result.changed;
+      if (result.pause) {
+        stop = true;
+        continue;
+      }
+      // The Reddit SERP fallback runs right after the poll that made it due.
+      const fallback = await runRedditFallback(bd, job, now);
+      if (fallback === 'pause') stop = true;
+      moved =
+        result.changed || fallback === 'moved' || fallback === 'ended' || fallback === 'pause';
     } catch (err) {
       moved = false;
       console.error(`[listen] poll of domain ${job.domainId} failed: ${errorLabel(err)}`);

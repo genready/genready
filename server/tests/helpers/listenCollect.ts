@@ -25,12 +25,18 @@ export class FakeBd implements BrightData {
   failTrigger = new Map<DatasetCall, VendorError>();
   failDownload: VendorError | null = null;
   failSerp = new Map<string, VendorError>();
+  /** An error for a keyword trigger whose inputs hold one of these keywords. */
+  failKeyword = new Map<string, VendorError>();
   /** The dataset of each snapshot id. A test can add the id of a ref that it inserts itself. */
   datasetOf = new Map<string, DatasetCall>();
 
   trigger(dataset: DatasetCall, inputs: Record<string, unknown>[]): Promise<string> {
     const error = this.failTrigger.get(dataset);
     if (error) return Promise.reject(error);
+    for (const input of inputs) {
+      const down = this.failKeyword.get(String(input.keyword));
+      if (down) return Promise.reject(down);
+    }
     this.triggers.push({ dataset, inputs });
     const id = `snap-${this.triggers.length}`;
     this.datasetOf.set(id, dataset);
@@ -172,6 +178,19 @@ export function listenCollectKit(t: AiTrackingDb, week: string, now: Date, sub: 
     ...over,
   });
 
+  /** A Reddit post record of the discover by keyword: the probe fields and the input object. */
+  const kwRec = (id: string, keyword: string, over: Record<string, unknown> = {}) =>
+    redditRec(id, { input: { keyword, date: 'Past week', num_of_posts: 9 }, ...over });
+
+  /** The keyword ref of a job whose discover by keyword gave 0 kept posts: the fallback is due. */
+  const dueRef = (at: Date = now) => ({
+    call: 'reddit_posts_keyword',
+    snapshotId: 'kw-1',
+    state: 'stored',
+    fallback: 'due',
+    fallbackAt: at.toISOString(),
+  });
+
   const xRec = (user: string, id: string, over: Record<string, unknown> = {}) => ({
     url: `https://x.com/${user}/status/${id}`,
     description: `Tweet ${id}`,
@@ -204,6 +223,8 @@ export function listenCollectKit(t: AiTrackingDb, week: string, now: Date, sub: 
     credits,
     citedThread,
     redditRec,
+    kwRec,
+    dueRef,
     xRec,
     serpFinds,
   };

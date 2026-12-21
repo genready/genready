@@ -107,7 +107,7 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
     expect(jobs[0]).toMatchObject({ status: 'skipped', error: 'capped' });
   });
 
-  it('counts the 10 Reddit SERP calls of a job in its estimate', async () => {
+  it('counts the 10 Reddit SERP calls of the fallback reserve in the estimate of a job', async () => {
     const { createDueJobs } = await import('../services/listen/jobs');
     const { listenLimits } = await import('../services/listen/config');
     const limits = listenLimits();
@@ -151,9 +151,9 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
   async function leaveRoomFor(jobs: number) {
     const { listenLimits, xEnabled } = await import('../services/listen/config');
     const limits = listenLimits();
-    // 95 Reddit posts, 5 thread cards x 25 comments, 60 X posts.
+    // 90 keyword posts and 5 cited threads, 5 thread cards x 25 comments, 60 X posts.
     const perJob = 95 + 125 + (xEnabled() ? 60 : 0);
-    // 10 Reddit SERP calls, and 10 more with X.
+    // 10 Reddit SERP calls (the fallback reserve), and 10 more with X.
     const serpPerJob = 10 + (xEnabled() ? 10 : 0);
     const usdPerJob = (perJob * limits.usdPer1kRecords + serpPerJob * limits.usdPer1kSerp) / 1000;
     const spentUsd = limits.capUsd - (jobs + 0.5) * usdPerJob;
@@ -373,16 +373,16 @@ describe.skipIf(!DB_TESTS)('ai listen jobs on a real database', { timeout: 90_00
       `SELECT kind, credits::int AS n FROM ai_spend_daily WHERE day = $1 ORDER BY kind`,
       [week],
     );
-    // 10 topics x 9 keyword posts, 10 topics x 9 found Reddit posts and 5 cited threads, and
-    // 10 topics x 6 X posts.
-    expect(rows).toEqual([{ kind: 'listen', n: 245 }]);
+    // 10 topics x 9 keyword posts, 5 cited threads (a URL ref without a purpose holds cited
+    // threads), and 10 topics x 6 X posts.
+    expect(rows).toEqual([{ kind: 'listen', n: 155 }]);
     // A second call finds nothing to expire and counts nothing more.
     await expireJobs(now);
     const again = await t.pool.query(
       `SELECT SUM(credits)::int AS n FROM ai_spend_daily WHERE day = $1`,
       [week],
     );
-    expect(again.rows[0].n).toBe(245);
+    expect(again.rows[0].n).toBe(155);
   });
 
   it('deferJob leases a job for 5 minutes: no claim before, a claim after', async () => {

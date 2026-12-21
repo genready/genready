@@ -1,18 +1,21 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AiTrackingDb, DB_TESTS, OPEN_TIMEOUT_MS } from './helpers/aiTrackingDb';
-import { DAY, FakeBd, VendorError, listenCollectKit } from './helpers/listenCollect';
+import { FakeBd, VendorError, listenCollectKit } from './helpers/listenCollect';
 
 vi.mock('../services/opsAlert', () => ({ sendOpsAlert: vi.fn().mockResolvedValue(undefined) }));
 
-/** The SERP paths of Listen: Reddit threads and X posts found with Google through Bright Data. */
+/**
+ * The SERP paths of Listen: the Reddit threads of the fallback and the X posts, found with Google
+ * through Bright Data. When the fallback runs is in aiListenFallback.db.test.ts.
+ */
 describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout: 120_000 }, () => {
   const t = new AiTrackingDb('ai-listen-serp');
   const week = '2031-03-10';
   const now = new Date(`${week}T10:00:00Z`);
   const k = listenCollectKit(t, week, now, `ls${randomBytes(3).toString('hex')}`);
-  const { thread, activeSite, addJob, jobOf, postsOf, credits, citedThread } = k;
-  const { redditRec, xRec, serpFinds } = k;
+  const { thread, activeSite, addJob, jobWithRefs, jobOf, postsOf, credits, citedThread } = k;
+  const { redditRec, xRec, serpFinds, dueRef } = k;
 
   beforeAll(() => t.open(), OPEN_TIMEOUT_MS);
   afterEach(async () => {
@@ -29,12 +32,15 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
   const ids = (prefix: string, n: number) =>
     Array.from({ length: n }, (_, i) => `${prefix}${String(i).padStart(3, '0')}`);
 
-  // --- Reddit ----------------------------------------------------------------
+  // --- Reddit fallback -------------------------------------------------------
 
   it('keeps only thread links, at most 9 per keyword, each thread once across keywords', async () => {
-    const { triggerJobs } = await modules();
+    const { pollJobs } = await modules();
     const site = await activeSite('rlinks');
-    await addJob(site.domainId, ['crm tools', 'invoice software']);
+    await jobWithRefs(site.domainId, 'collecting', [dueRef()], now, [
+      'crm tools',
+      'invoice software',
+    ]);
     const bd = new FakeBd();
     serpFinds(bd, 'crm tools', ids('aa', 11), [
       'https://www.reddit.com/r/somesub/',
@@ -43,7 +49,7 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     ]);
     // aa000 was found by the first keyword: it is not stored again for the second.
     serpFinds(bd, 'invoice software', ['aa000', 'bb000']);
-    await triggerJobs(bd, now);
+    await pollJobs(bd, now);
     const job = await jobOf(site.domainId);
     const serp = job.snapshots.filter((r: { call: string }) => r.call === 'serp');
     expect(serp.map((r: { source: string; keyword: string }) => [r.source, r.keyword])).toEqual([
@@ -59,45 +65,42 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
   });
 
   it('sends at most 90 found threads in all', async () => {
-    const { triggerJobs } = await modules();
+    const { pollJobs } = await modules();
     const site = await activeSite('rtotal');
     const topics = Array.from({ length: 11 }, (_, i) => `topic ${i}`);
-    await addJob(site.domainId, topics);
+    await jobWithRefs(site.domainId, 'collecting', [dueRef()], now, topics);
     const bd = new FakeBd();
     topics.forEach((topic, i) => serpFinds(bd, topic, ids(`t${i}x`, 9)));
-    await triggerJobs(bd, now);
+    await pollJobs(bd, now);
     expect(bd.sent('reddit_posts_url')).toHaveLength(90);
     expect(await credits('listen_serp')).toBe(11);
   });
 
-  it('sends the found and the AI-cited threads in 1 collect, each once', async () => {
-    const { triggerJobs } = await modules();
-    const site = await activeSite('rmerge');
-    await citedThread(site.domainId, 'cit001');
-    await citedThread(site.domainId, 'both01');
-    await addJob(site.domainId, ['crm tools']);
-    const bd = new FakeBd();
-    serpFinds(bd, 'crm tools', ['fnd001', 'both01']);
-    await triggerJobs(bd, now);
-    expect(bd.count('reddit_posts_url')).toBe(1);
-    expect(bd.sent('reddit_posts_url')).toEqual([
-      thread('fnd001'),
-      thread('both01'),
-      thread('cit001'),
-    ]);
-  });
-
   it('gives a post the keyword of the SERP ref that found it, and a cited-only post no topic', async () => {
-    const { triggerJobs, pollJobs } = await modules();
+    const { pollJobs } = await modules();
     const site = await activeSite('rtopic');
     await citedThread(site.domainId, 'cit001');
-    await addJob(site.domainId, ['crm tools', 'invoice software']);
+    const cited = {
+      call: 'reddit_posts_url',
+      purpose: 'cited',
+      snapshotId: 'c-1',
+      state: 'running',
+    };
+    await jobWithRefs(site.domainId, 'collecting', [dueRef(), cited], now, [
+      'crm tools',
+      'invoice software',
+    ]);
     const bd = new FakeBd();
     serpFinds(bd, 'crm tools', ['fnd001']);
     serpFinds(bd, 'invoice software', ['fnd002']);
-    bd.data.reddit_posts_url = [redditRec('fnd001'), redditRec('fnd002'), redditRec('cit001')];
-    await triggerJobs(bd, now);
+    bd.datasetOf.set('c-1', 'reddit_posts_url');
+    bd.stateOf.set('c-1', 'running');
     await pollJobs(bd, now);
+    // The fallback collect only holds the found threads. The cited threads have their own.
+    expect(bd.sent('reddit_posts_url')).toEqual([thread('fnd001'), thread('fnd002')]);
+    bd.stateOf.delete('c-1');
+    bd.data.reddit_posts_url = [redditRec('fnd001'), redditRec('fnd002'), redditRec('cit001')];
+    await pollJobs(bd, new Date(now.getTime() + 10 * 60_000));
     const rows = await postsOf(site.domainId);
     expect(rows.map((r) => [r.url, r.topic])).toEqual([
       [thread('cit001'), null],
@@ -106,56 +109,13 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     ]);
   });
 
-  it('keeps a found post only when it was posted in the last 7 days; a cited thread keeps its own rule', async () => {
-    const { triggerJobs, pollJobs } = await modules();
-    const site = await activeSite('rfresh');
-    await citedThread(site.domainId, 'cit001');
-    await addJob(site.domainId, ['crm tools']);
-    const bd = new FakeBd();
-    serpFinds(bd, 'crm tools', ['new001', 'eight1', 'nodate']);
-    const daysAgo = (n: number) => new Date(now.getTime() - n * DAY).toISOString();
-    bd.data.reddit_posts_url = [
-      redditRec('new001', { date_posted: daysAgo(6) }),
-      // Google indexed it this week, but it was posted 8 days ago.
-      redditRec('eight1', { date_posted: daysAgo(8) }),
-      redditRec('nodate', { date_posted: null }),
-      redditRec('cit001', { date_posted: daysAgo(40) }),
-    ];
-    await triggerJobs(bd, now);
-    await pollJobs(bd, now);
-    expect((await postsOf(site.domainId)).map((r) => r.url)).toEqual([
-      thread('cit001'),
-      thread('new001'),
-    ]);
-  });
-
-  it('waits for a Reddit keyword whose SERP call is down, and never repeats a stored one', async () => {
-    const { triggerJobs } = await modules();
-    const site = await activeSite('rdown');
-    await addJob(site.domainId, ['crm tools', 'invoice software']);
-    const bd = new FakeBd();
-    serpFinds(bd, 'crm tools', ['fnd001']);
-    bd.failSerp.set('invoice software', new VendorError('unavailable', 'down'));
-    await triggerJobs(bd, now);
-    expect((await jobOf(site.domainId)).status).toBe('waiting');
-    expect(bd.triggers).toEqual([]);
-    expect(await credits('listen_serp')).toBe(1);
-    bd.failSerp.clear();
-    serpFinds(bd, 'invoice software', ['fnd002']);
-    await triggerJobs(bd, now);
-    expect(bd.serpCalls.filter((q) => q.includes('crm tools'))).toHaveLength(1);
-    expect((await jobOf(site.domainId)).status).toBe('collecting');
-    expect(bd.sent('reddit_posts_url')).toEqual([thread('fnd001'), thread('fnd002')]);
-    expect(await credits('listen_serp')).toBe(2);
-  });
-
   it('counts 1 SERP call for a Reddit SERP answer that cannot be read', async () => {
-    const { triggerJobs } = await modules();
+    const { pollJobs } = await modules();
     const site = await activeSite('rparse');
-    await addJob(site.domainId, ['crm tools']);
+    await jobWithRefs(site.domainId, 'collecting', [dueRef()]);
     const bd = new FakeBd();
     bd.failSerp.set('crm tools', new VendorError('other', 'brightdata serp unparseable_response'));
-    await triggerJobs(bd, now);
+    await pollJobs(bd, now);
     const job = await jobOf(site.domainId);
     expect(job.snapshots).toContainEqual({
       call: 'serp',
@@ -164,21 +124,21 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
       state: 'failed',
       keyword: 'crm tools',
     });
-    expect(job.status).toBe('collecting');
+    expect(job.counts).toMatchObject({ fallback: 'no_links' });
     expect(await credits('listen_serp')).toBe(1);
   });
 
-  it('makes no SERP call for a source whose collect by URL has started: its links would never be collected', async () => {
+  it('makes no X SERP call once the X collect by URL has started: its links would never be collected', async () => {
     vi.stubEnv('LISTEN_X_ENABLED', '1');
     vi.stubEnv('BRIGHTDATA_SERP_ZONE', 'zone1');
     const { triggerJobs } = await modules();
     const site = await activeSite('urlfirst');
-    // A restart after both collects started, before the SERP refs of 'invoice software' were saved.
+    // A restart after the X collect started, before the SERP ref of 'invoice software' was saved.
     await k.jobWithRefs(
       site.domainId,
       'waiting',
       [
-        { call: 'reddit_posts_url', snapshotId: 'u-1', state: 'running' },
+        { call: 'reddit_posts_keyword', snapshotId: 'k-1', state: 'running' },
         { call: 'x_posts_url', snapshotId: 'x-1', state: 'running' },
       ],
       now,
@@ -218,8 +178,8 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
       'site:x.com invoice software',
       'site:x.com billing app',
     ]);
-    // 3 Reddit and 3 X calls.
-    expect(await credits('listen_serp')).toBe(6);
+    // 3 X calls. Reddit makes none: its posts come from the discover by keyword.
+    expect(await credits('listen_serp')).toBe(3);
     expect(bd.count('x_posts_url')).toBe(1);
     expect(bd.sent('x_posts_url')).toEqual([...links.slice(0, 6), 'https://x.com/zed/status/555']);
     const job = await jobOf(site.domainId);
@@ -274,7 +234,7 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     // The job waits for the failed keyword. The good ones are stored and counted.
     let job = await jobOf(site.domainId);
     expect(job.status).toBe('waiting');
-    expect(await credits('listen_serp')).toBe(5);
+    expect(await credits('listen_serp')).toBe(2);
     bd.failSerp.clear();
     bd.serpAnswers.set('site:x.com invoice software', {
       organic: [{ link: 'https://x.com/c/status/3' }],
@@ -321,8 +281,8 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     const job = await jobOf(site.domainId);
     expect(job.status).toBe('collecting');
     expect(job.counts.serpLinks).toBe(1);
-    // 2 Reddit calls and 1 good X call. A failed call that is not unparseable is free.
-    expect(await credits('listen_serp')).toBe(3);
+    // 1 good X call. A failed call that is not unparseable is free.
+    expect(await credits('listen_serp')).toBe(1);
   });
 
   it('counts 1 SERP call for an X SERP answer that cannot be read', async () => {
@@ -345,7 +305,7 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
       state: 'failed',
       keyword: 'crm tools',
     });
-    // 2 Reddit calls, the failed X keyword and the good one, which found nothing.
-    expect(await credits('listen_serp')).toBe(4);
+    // The failed X keyword and the good one, which found nothing.
+    expect(await credits('listen_serp')).toBe(2);
   });
 });

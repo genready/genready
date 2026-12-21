@@ -49,8 +49,12 @@ export { COMMENTS_INPUT_LIMITS } from './commentsInput';
  */
 const CLAIM_LIMIT = 30;
 
-/** The calls whose refs hold posts. A SERP ref that was given up is `failed`, so it counts as done. */
+/**
+ * The calls whose refs hold posts. A SERP ref that was given up is `failed`, so it counts as done.
+ * A job whose Reddit SERP fallback is due is not done: the fallback adds refs.
+ */
 function postRefsDone(refs: readonly SnapshotRef[]): boolean {
+  if (refs.some((r) => r.fallback === 'due')) return false;
   return refs
     .filter((r) => r.call !== 'reddit_comments_url')
     .every((r) => r.state === 'stored' || r.state === 'failed');
