@@ -571,7 +571,7 @@ export default function Privacy() {
                 </tr>
                 <tr>
                   <td>
-                    <strong>Bright Data</strong> (brightdata.com)
+                    <strong>Bright Data Ltd.</strong> (brightdata.com), Israel
                   </td>
                   <td>
                     Public Reddit and X posts for the gap list of AI visibility tracking, found with

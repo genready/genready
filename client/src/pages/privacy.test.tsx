@@ -207,7 +207,8 @@ describe('Privacy policy: AI visibility tracking', () => {
     expect(section).toContain('the same AI model as the prompt setup');
     expect(section).toContain('parts of the AI answers that cite the thread');
     expect(asText(html)).toContain('the top comments of Reddit and X posts for 90 days');
-    expect(rowOf('Bright Data')).toContain('public links');
+    expect(rowOf('Bright Data Ltd.')).toContain('public links');
+    expect(asText(thirdParties)).toContain('Bright Data Ltd. (brightdata.com), Israel');
   });
 
   it('says that Bright Data searches Reddit first, Google when that finds nothing, and Google for X', () => {
@@ -217,7 +218,7 @@ describe('Privacy policy: AI visibility tracking', () => {
     );
     expect(section).toContain('It finds X posts with a Google search.');
     expect(section).not.toContain('Bright Data searches Google for the topic words');
-    expect(rowOf('Bright Data')).toContain('found with a Reddit search or a Google search');
+    expect(rowOf('Bright Data Ltd.')).toContain('found with a Reddit search or a Google search');
   });
 
   // ai_source_urls has no owner, so its rows outlive an account.
