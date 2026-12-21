@@ -7,13 +7,11 @@
     "replies": "18",
     "reposts": 9,
     "date_posted": "2026-12-17T14:20:00.000Z",
-    "user_posted": "fixture_account",
     "external_url": "https://example.com/llms-test"
   },
   {
     "id": "1868000000000000002",
     "description": "A record without a url",
-    "likes": 1,
-    "user_posted": "fixture_account_two"
+    "likes": 1
   }
 ]

@@ -14,7 +14,7 @@ function fixture(name: string): unknown {
 describe('parseRedditPosts', () => {
   it('keeps the valid records and drops the one without a url', () => {
     const posts = parseRedditPosts(fixture('reddit-posts'));
-    expect(posts).toHaveLength(2);
+    expect(posts).toHaveLength(3);
     expect(posts[0]).toMatchObject({
       source: 'reddit',
       url: 'https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/',
@@ -26,7 +26,8 @@ describe('parseRedditPosts', () => {
       locked: false,
       archived: false,
       nsfw: false,
-      keyword: 'llms.txt',
+      // A collect by URL has no keyword: the SERP ref knows it.
+      keyword: null,
     });
     expect(posts[0].postedAt?.toISOString()).toBe('2026-12-16T09:30:00.000Z');
     expect(posts[0].links).toEqual(['https://llmstxt.org/']);
@@ -37,6 +38,28 @@ describe('parseRedditPosts', () => {
     expect(posts[1].comments).toBe(12);
     expect(posts[1].score).toBe(230);
     expect(posts[1].locked).toBe(true);
+  });
+
+  it('reads locked_post as the locked flag, and the old names too', () => {
+    const posts = parseRedditPosts(fixture('reddit-posts'));
+    expect(posts.map((p) => p.locked)).toEqual([false, true, false]);
+    const [old] = parseRedditPosts([
+      { url: 'https://www.reddit.com/r/a/comments/x5/t/', is_locked: true },
+    ]);
+    expect(old.locked).toBe(true);
+    const [off] = parseRedditPosts([
+      { url: 'https://www.reddit.com/r/a/comments/x6/t/', locked_post: false },
+    ]);
+    expect(off.locked).toBe(false);
+  });
+
+  it('reads archived as the string "false" or "true"', () => {
+    const posts = parseRedditPosts(fixture('reddit-posts'));
+    expect(posts.map((p) => p.archived)).toEqual([false, false, true]);
+  });
+
+  it('reads a null description as no text', () => {
+    expect(parseRedditPosts(fixture('reddit-posts'))[2].text).toBe('');
   });
 
   it('marks a removed or deleted post', () => {
@@ -53,9 +76,16 @@ describe('parseRedditPosts', () => {
     expect(deleted.removed).toBe(true);
   });
 
-  it('never copies an author into the output', () => {
-    const json = JSON.stringify(parseRedditPosts(fixture('reddit-posts')));
-    expect(json).not.toContain('fixture_author');
+  it('the fixtures hold no author field', () => {
+    for (const name of ['reddit-posts', 'reddit-comments', 'x-posts']) {
+      const json = JSON.stringify(fixture(name));
+      for (const field of ['user_posted', 'author_icon', 'user_id', 'author']) {
+        expect(json).not.toContain(`"${field}"`);
+      }
+    }
+  });
+
+  it('returns only the known fields, so no author can reach the output', () => {
     for (const post of parseRedditPosts(fixture('reddit-posts'))) {
       expect(Object.keys(post).sort()).toEqual(
         [
@@ -146,8 +176,10 @@ describe('parseRedditComments', () => {
       postUrl: 'https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/',
       score: 31,
     });
+    expect(comments[0].url).toBe('https://www.reddit.com/r/SEO/comments/1abc123/comment/c1/');
     expect(comments[1].score).toBe(9);
-    expect(JSON.stringify(comments)).not.toContain('fixture_author');
+    for (const c of comments)
+      expect(Object.keys(c).sort()).toEqual(['postUrl', 'score', 'text', 'url']);
   });
 });
 

@@ -2,8 +2,9 @@
  * Pure parsers for Bright Data records. The input is untrusted JSON: each record goes through Zod
  * safeParse and a bad record is dropped. The author fields of a record (user_posted and the like)
  * are never read, so no author can reach the output.
- * The field names follow the Bright Data docs of 2026-12-20. Where a name is not sure, the parser
- * accepts the variants it may have.
+ * The field names follow the Bright Data docs of 2026-12-20 and the probe of 2026-12-21 (a Reddit post
+ * has `locked_post` as a boolean and `archived` as the string "true" or "false"). Where a name is
+ * not sure, the parser accepts the variants it may have.
  */
 import { z } from 'zod';
 import type { ListenSource } from '../../../shared/listen';
@@ -129,6 +130,7 @@ const redditPostRecord = z.object({
   is_removed: flag.optional(),
   removed: flag.optional(),
   is_deleted: flag.optional(),
+  locked_post: flag.optional(),
   is_locked: flag.optional(),
   locked: flag.optional(),
   is_archived: flag.optional(),
@@ -158,7 +160,7 @@ export function parseRedditPosts(raw: unknown): ListenPost[] {
       comments: firstNum(d.num_comments, d.number_of_comments, d.comments_count),
       postedAt: toDate(first(d.date_posted, d.created_at, d.posted_at)),
       removed,
-      locked: !!(d.is_locked || d.locked),
+      locked: !!(d.locked_post || d.is_locked || d.locked),
       archived: !!(d.is_archived || d.archived),
       nsfw: !!(d.is_nsfw || d.nsfw || d.over_18),
       keyword: first(d.keyword, d.discovery_input?.keyword),
