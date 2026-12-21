@@ -1,6 +1,7 @@
 /**
- * How Listen searches each source with Google through the Bright Data SERP API (phase 3d). Pure:
- * no database, so the probe script sends exactly what production sends.
+ * How Listen searches each source (phase 3d): the Reddit discover by keyword of Bright Data, and
+ * Google through the Bright Data SERP API (the Reddit fallback and X). Pure: no database, so the
+ * probe script sends exactly what production sends.
  */
 import {
   LISTEN_TOPICS,
@@ -47,4 +48,16 @@ export const SERP_SOURCES: Record<ListenSource, SerpSource> = {
 export function serpQuery(source: ListenSource, keyword: string): string {
   const plain = keyword.replace(/"/g, '').replace(/\s+/g, ' ').trim();
   return `site:${SERP_SOURCES[source].site} ${plain}`;
+}
+
+/**
+ * The input of the Reddit discover by keyword for one keyword: 9 posts of the past week. The probe
+ * of 2026-12-21 found `date` required (without it the trigger answers 400).
+ */
+export function keywordInput(keyword: string): {
+  keyword: string;
+  date: string;
+  num_of_posts: number;
+} {
+  return { keyword, date: 'Past week', num_of_posts: REDDIT_POSTS_PER_TOPIC };
 }

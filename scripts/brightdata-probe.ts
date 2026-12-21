@@ -5,15 +5,18 @@
  * Usage:
  *   BRIGHTDATA_API_KEY=... BRIGHTDATA_SERP_ZONE=... npx tsx scripts/brightdata-probe.ts <output-dir> [keyword] [thread-url]
  *
- * It sends what production sends (the discovery path of 2026-12-21):
- * 1. 1 Reddit SERP query (serpQuery) and 1 collect by URL of up to 2 thread links it found: how
- *    many thread links, which flag fields a post has, and how many posts are of the last 7 days.
- * 2. 1 comments trigger with the exact production input (commentsInput: days_back and
+ * It sends what production sends (keyword discovery first, SERP as the fallback; 2026-12-21):
+ * 1. 1 Reddit discover by keyword with the production input (keywordInput): how many posts, the
+ *    span of their dates, and whether each record has `input.keyword` (the topic of the post).
+ * 2. The SERP fallback once: 1 Reddit SERP query (serpQuery, with the retries) and 1 collect by URL
+ *    of up to 2 thread links it found: how many thread links, which flag fields a post has, and
+ *    how many posts are of the last 7 days. Production runs it only when step 1 keeps no post.
+ * 3. 1 comments trigger with the exact production input (commentsInput: days_back and
  *    COMMENTS_INPUT_LIMITS) for the thread-url, or for the post with the most comments. Give a
  *    thread with many comments: then the count shows if comment_limit is kept.
- * 3. 1 async reply check with the exact input of production (replyCheckCall) for one comment of
+ * 4. 1 async reply check with the exact input of production (replyCheckCall) for one comment of
  *    that thread: is the comment in the answer, and how many records does it cost?
- * 4. 1 X SERP query and 1 X collect for the first X link of the result: the X fields, and any
+ * 5. 1 X SERP query and 1 X collect for the first X link of the result: the X fields, and any
  *    error code (is there a signal for a deleted post?).
  * It polls each snapshot and writes the raw downloads to <output-dir>. Use a folder outside the
  * repo: the raw files hold author names. Strip the author fields before a file becomes a fixture.
@@ -35,7 +38,7 @@ import {
 } from '../server/services/listen/commentsInput';
 import { VendorError } from '../server/services/aiTracking/vendors/types';
 import { parseSerpLinks } from '../server/services/listen/brightdataRecords';
-import { SERP_SOURCES, serpQuery } from '../server/services/listen/serpSources';
+import { SERP_SOURCES, keywordInput, serpQuery } from '../server/services/listen/serpSources';
 import { LISTEN_DAYS, redditCommentId, redditThreadKey } from '../shared/listen';
 
 const POLL_MS = 10_000;
@@ -178,7 +181,54 @@ async function serpLinks(client: BrightData, source: 'reddit' | 'x'): Promise<st
   return kept;
 }
 
-/** The discovery of production: Reddit SERP, then 1 collect by URL of the thread links. */
+/** The day of a date, for the date span. A date is not an author field. */
+const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * The Reddit discover by keyword of production. Prints the count, the span of the post dates and
+ * whether the records carry `input.keyword`. A failed snapshot prints its label and returns [].
+ */
+async function probeKeyword(client: BrightData): Promise<Rec[]> {
+  let posts: Rec[];
+  try {
+    posts = recordsOf(
+      await collect(client, 'reddit-keyword', 'reddit_posts_keyword', [keywordInput(keyword)]),
+    );
+  } catch (err) {
+    console.log(`reddit-keyword: ${err instanceof Error ? err.message : 'failed'}`);
+    console.log('reddit-keyword: production would run the SERP fallback');
+    return [];
+  }
+  if (posts.length === 0) {
+    console.log('reddit-keyword: 0 records; production would run the SERP fallback');
+    return [];
+  }
+  const dates = posts
+    .map((p) => dateOf(p))
+    .filter((d): d is Date => d !== null)
+    .sort((a, b) => a.getTime() - b.getTime());
+  const span =
+    dates.length > 0 ? `${dayOf(dates[0])} to ${dayOf(dates[dates.length - 1])}` : 'none';
+  console.log(`reddit-keyword: ${posts.length} posts; dates ${span} (${dates.length} with a date)`);
+  const withInput = posts.filter((p) => {
+    const input = p.input as { keyword?: unknown } | null | undefined;
+    return typeof input?.keyword === 'string';
+  });
+  const same = withInput.filter(
+    (p) => (p.input as { keyword: string }).keyword.trim().toLowerCase() === keyword.toLowerCase(),
+  );
+  console.log(
+    `reddit-keyword: input.keyword present in ${withInput.length} of ${posts.length}; equal to the sent keyword in ${same.length}`,
+  );
+  const from = Date.now() - LISTEN_DAYS * DAY_MS;
+  const recent = posts.filter((p) => (dateOf(p)?.getTime() ?? 0) >= from).length;
+  console.log(
+    `reddit-keyword: posted in the last ${LISTEN_DAYS} days: ${recent} of ${posts.length}`,
+  );
+  return posts;
+}
+
+/** The SERP fallback of production: Reddit SERP, then 1 collect by URL of the thread links. */
 async function probePosts(client: BrightData): Promise<Rec[]> {
   const threads = (await serpLinks(client, 'reddit')).slice(0, POSTS_ASKED);
   if (threads.length === 0) {
@@ -278,7 +328,15 @@ async function probeX(client: BrightData): Promise<void> {
 }
 
 async function main(client: BrightData): Promise<void> {
-  const posts = await probePosts(client);
+  const keywordPosts = await probeKeyword(client);
+  // The fallback runs once in the probe, also when the keyword call found posts, to see it work.
+  let fallbackPosts: Rec[] = [];
+  try {
+    fallbackPosts = await probePosts(client);
+  } catch (err) {
+    console.log(`serp fallback: ${err instanceof Error ? err.message : 'failed'}`);
+  }
+  const posts = [...keywordPosts, ...fallbackPosts];
   const comments = await probeComments(client, posts);
   if (comments) await probeReplyCheck(client, comments.records, comments.stat);
   await probeX(client);

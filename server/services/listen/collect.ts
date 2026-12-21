@@ -14,7 +14,6 @@ import {
   CITED_THREADS_MAX,
   EXCERPT_CHARS,
   LISTEN_DAYS,
-  REDDIT_POSTS_PER_TOPIC,
   redditThreadKey,
   xStatusKey,
   type ListenSource,
@@ -27,6 +26,7 @@ import { parseRedditPosts, parseXPosts, type ListenPost } from './brightdataReco
 import { citedRedditThreads } from './citedThreads';
 import { xEnabled } from './config';
 import { runRedditFallback } from './fallback';
+import { keywordInput } from './serpSources';
 import {
   JobRefs,
   classify,
@@ -103,13 +103,6 @@ export async function giveBack(job: ListenJobRow, moved: boolean, now: Date): Pr
   if (moved) await releaseJob(job.domainId, job.weekStart);
   else await deferJob(job.domainId, job.weekStart, now);
 }
-
-/** The input of the discover by keyword for one keyword: 9 posts of the past week. */
-const keywordInput = (keyword: string) => ({
-  keyword,
-  date: 'Past week',
-  num_of_posts: REDDIT_POSTS_PER_TOPIC,
-});
 
 /**
  * Starts the Bright Data requests of one job that it has not started yet: the Reddit discover by
