@@ -18,15 +18,7 @@ import { inTransaction } from '../aiTracking/transaction';
 import { isUnparseable, type BrightData } from './brightdata';
 import { parseRedditComments } from './brightdataRecords';
 import { commentsInput, threadCommentEstimate, type ThreadStat } from './commentsInput';
-import {
-  classify,
-  cut,
-  giveBack,
-  lockedState,
-  markFailed,
-  recordCount,
-  withState,
-} from './collect';
+import { cut, giveBack, lockedState, markFailed, recordCount, withState } from './collect';
 import {
   MAX_JOBS_PER_TICK,
   claimJobs,
@@ -36,6 +28,7 @@ import {
   type SnapshotRef,
 } from './jobs';
 import { listenLimits } from './config';
+import { classify } from './jobRefs';
 import { listenPaused } from './pause';
 import { selectForJob } from './select';
 import { canSpend, lockListenSpend, recordListenSpend } from './spend';

@@ -6,7 +6,7 @@
  *   BRIGHTDATA_API_KEY=... BRIGHTDATA_SERP_ZONE=... npx tsx scripts/brightdata-probe.ts <output-dir> [keyword] [thread-url]
  *
  * It sends what production sends (keyword discovery first, SERP as the fallback; 2026-12-21):
- * 1. 1 Reddit discover by keyword with the production input (keywordInput): how many posts, the
+ * 1. 1 Reddit discover by keyword with the production input (keywordInput in brightdata.ts): how many posts, the
  *    span of their dates, and whether each record has `discovery_input.keyword` (the topic).
  * 2. The SERP fallback once: 1 Reddit SERP query (serpQuery, with the retries) and 1 collect by URL
  *    of up to 2 thread links it found: how many thread links, which flag fields a post has, and
@@ -27,6 +27,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   createBrightData,
+  keywordInput,
   type BrightData,
   type DatasetCall,
 } from '../server/services/listen/brightdata';
@@ -38,7 +39,7 @@ import {
 } from '../server/services/listen/commentsInput';
 import { VendorError } from '../server/services/aiTracking/vendors/types';
 import { parseSerpLinks } from '../server/services/listen/brightdataRecords';
-import { SERP_SOURCES, keywordInput, serpQuery } from '../server/services/listen/serpSources';
+import { SERP_SOURCES, serpQuery } from '../server/services/listen/serpSources';
 import { LISTEN_DAYS, redditCommentId, redditThreadKey } from '../shared/listen';
 
 const POLL_MS = 10_000;

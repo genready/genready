@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { VendorError } from '../aiTracking/vendors/types';
-import { createBrightData, isUnparseable, type BrightData } from './brightdata';
+import { createBrightData, isUnparseable, keywordInput, type BrightData } from './brightdata';
 
 const KEY = 'bd-test-key-9876';
 
@@ -286,5 +286,15 @@ describe('serp', () => {
     const bd = createBrightData({ BRIGHTDATA_API_KEY: KEY }, (async () =>
       reply(200, {})) as typeof fetch);
     await expect(bd?.serp('q')).rejects.toMatchObject({ kind: 'other' });
+  });
+});
+
+describe('keywordInput', () => {
+  it('asks for 9 posts of the past week; date is required by Bright Data', () => {
+    expect(keywordInput('crm tools')).toEqual({
+      keyword: 'crm tools',
+      date: 'Past week',
+      num_of_posts: 9,
+    });
   });
 });

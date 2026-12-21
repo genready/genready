@@ -21,12 +21,11 @@ import {
 import { isOwnHost } from '../aiGaps/places';
 import { errorLabel } from '../aiTracking/queue';
 import { inTransaction } from '../aiTracking/transaction';
-import { isUnparseable, type BrightData } from './brightdata';
+import { isUnparseable, keywordInput, type BrightData } from './brightdata';
 import { parseRedditPosts, parseXPosts, type ListenPost } from './brightdataRecords';
 import { citedRedditThreads } from './citedThreads';
 import { xEnabled } from './config';
 import { fallbackIsDue, runRedditFallback } from './fallback';
-import { keywordInput } from './serpSources';
 import {
   JobRefs,
   SERP_GIVE_UP_MS,
@@ -53,9 +52,6 @@ import {
 } from './jobs';
 import { listenPaused } from './pause';
 import { recordListenSpend, type ListenCounts } from './spend';
-
-// The error rule lives in jobRefs.ts. comments.ts and prove.ts import it from here.
-export { classify } from './jobRefs';
 
 const DAY_MS = 86_400_000;
 /** Enough to look up any thread that a post may belong to. */

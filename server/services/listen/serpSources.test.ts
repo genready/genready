@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SERP_SOURCES, keywordInput, serpQuery } from './serpSources';
+import { SERP_SOURCES, serpQuery } from './serpSources';
 
 describe('serpQuery', () => {
   it('searches the site of the source for the keyword, without quotes', () => {
@@ -26,15 +26,5 @@ describe('SERP_SOURCES', () => {
     expect(SERP_SOURCES.reddit.key('https://www.reddit.com/r/a/')).toBeNull();
     expect(SERP_SOURCES.x.key('https://twitter.com/me/status/5')).toBe('https://x.com/me/status/5');
     expect(SERP_SOURCES.x.key('https://x.com/me')).toBeNull();
-  });
-});
-
-describe('keywordInput', () => {
-  it('asks for 9 posts of the past week; date is required by Bright Data', () => {
-    expect(keywordInput('crm tools')).toEqual({
-      keyword: 'crm tools',
-      date: 'Past week',
-      num_of_posts: 9,
-    });
   });
 });

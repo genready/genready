@@ -7,7 +7,8 @@ export type ListenState = 'enabled' | 'disabled' | 'not_configured';
 
 /**
  * Listen runs only when its flag is 1 and AI visibility tracking is enabled too. It needs the key
- * and the SERP zone: Reddit threads are found with a Google search through Bright Data.
+ * and the SERP zone. Reddit posts are found with the Bright Data discover by keyword first; the
+ * zone is for the Google search of the Reddit fallback and of X.
  */
 export function listenState(env: Env = process.env): ListenState {
   if (!env.BRIGHTDATA_API_KEY?.trim() || !env.BRIGHTDATA_SERP_ZONE?.trim()) {

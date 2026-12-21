@@ -4,6 +4,7 @@
  * Docs read on 2026-12-20: https://docs.brightdata.com/api-reference
  * Errors are VendorError. A message holds the call name and the status only, never the key or a body.
  */
+import { REDDIT_POSTS_PER_TOPIC } from '../../../shared/listen';
 import { VendorError } from '../aiTracking/vendors/types';
 
 /** The end of the message of a 2xx answer that cannot be read. */
@@ -29,6 +30,18 @@ const LONG_TIMEOUT_MS = 120_000;
  */
 export type DatasetCall =
   'reddit_posts_keyword' | 'reddit_posts_url' | 'reddit_comments_url' | 'x_posts_url';
+
+/**
+ * The input of the Reddit discover by keyword for one keyword: 9 posts of the past week. The probe
+ * of 2026-12-21 found `date` required (without it the trigger answers 400).
+ */
+export function keywordInput(keyword: string): {
+  keyword: string;
+  date: string;
+  num_of_posts: number;
+} {
+  return { keyword, date: 'Past week', num_of_posts: REDDIT_POSTS_PER_TOPIC };
+}
 
 const REDDIT_POSTS = 'gd_lvz8ah06191smkebj4';
 const REDDIT_COMMENTS = 'gd_lvzdpsdlw09j6t702';
