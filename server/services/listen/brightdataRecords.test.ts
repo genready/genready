@@ -108,6 +108,21 @@ describe('parseRedditPosts', () => {
     }
   });
 
+  it('reads the keyword of a discover by keyword from the input object of the record', () => {
+    const base = { url: 'https://www.reddit.com/r/a/comments/k1/t/' };
+    const [fromInput, fromDiscovery, urlInput, none] = parseRedditPosts([
+      { ...base, input: { keyword: 'crm tools', date: 'Past week', num_of_posts: 9 } },
+      { ...base, discovery_input: { keyword: 'invoice software' } },
+      // A collect by URL has an input without a keyword.
+      { ...base, input: { url: base.url } },
+      base,
+    ]);
+    expect(fromInput.keyword).toBe('crm tools');
+    expect(fromDiscovery.keyword).toBe('invoice software');
+    expect(urlInput.keyword).toBeNull();
+    expect(none.keyword).toBeNull();
+  });
+
   it('accepts field-name variants', () => {
     const [post] = parseRedditPosts([
       {

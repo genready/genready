@@ -23,16 +23,22 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const LONG_TIMEOUT_MS = 120_000;
 
 /**
- * The dataset calls of Listen. All collect by URL. The probe of 2026-12-21 found that the Reddit
- * discover by keyword returns no record, so Reddit threads are found with the SERP API instead.
+ * The dataset calls of Listen. `reddit_posts_keyword` discovers the Reddit posts of each keyword
+ * (input `{ keyword, date, num_of_posts }`; the probe of 2026-12-21 found `date` required). The
+ * others collect by URL. When the keyword call finds nothing, the SERP API finds the threads.
  */
-export type DatasetCall = 'reddit_posts_url' | 'reddit_comments_url' | 'x_posts_url';
+export type DatasetCall =
+  'reddit_posts_keyword' | 'reddit_posts_url' | 'reddit_comments_url' | 'x_posts_url';
 
 const REDDIT_POSTS = 'gd_lvz8ah06191smkebj4';
 const REDDIT_COMMENTS = 'gd_lvzdpsdlw09j6t702';
 const X_POSTS = 'gd_lwxkxvnf1cynvib9co';
 
 const DATASETS: Record<DatasetCall, { id: string; params: Record<string, string> }> = {
+  reddit_posts_keyword: {
+    id: REDDIT_POSTS,
+    params: { type: 'discover_new', discover_by: 'keyword' },
+  },
   reddit_posts_url: { id: REDDIT_POSTS, params: {} },
   reddit_comments_url: { id: REDDIT_COMMENTS, params: {} },
   x_posts_url: { id: X_POSTS, params: {} },

@@ -43,6 +43,8 @@ export function resetListenJobState(): void {
   failedUntil.clear();
 }
 
+/** The posts of the Reddit discover by keyword: 9 for each of the 10 keywords. */
+const REDDIT_KEYWORD_RECORDS = LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC;
 /**
  * The estimate of each request of a job, in records (SERP: calls). The Reddit collect by URL holds
  * the threads that SERP found and the AI-cited threads.
@@ -69,6 +71,8 @@ function jobEstimate(withX: boolean): ListenCounts {
  */
 export function refEstimate(ref: Pick<SnapshotRef, 'call' | 'urls'>): ListenCounts {
   switch (ref.call) {
+    case 'reddit_posts_keyword':
+      return { records: REDDIT_KEYWORD_RECORDS, serp: 0 };
     case 'reddit_posts_url':
       return { records: REDDIT_URL_RECORDS, serp: 0 };
     case 'reddit_comments_url': {
