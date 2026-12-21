@@ -2,6 +2,15 @@ import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AiTrackingDb, DB_TESTS, OPEN_TIMEOUT_MS } from './helpers/aiTrackingDb';
 import { DAY, FakeBd, VendorError, listenCollectKit } from './helpers/listenCollect';
+import type { JobRefs } from '../services/listen/jobRefs';
+
+/** The extra fields of a trigger: only the purpose. They cannot replace call, snapshotId or state. */
+type TriggerExtra = NonNullable<NonNullable<Parameters<JobRefs['trigger']>[2]>['extra']>;
+export const triggerExtraIsNarrow: TriggerExtra[] = [
+  { purpose: 'fallback' },
+  // @ts-expect-error state is set by the trigger, never by the caller.
+  { state: 'stored' },
+];
 
 vi.mock('../services/opsAlert', () => ({ sendOpsAlert: vi.fn().mockResolvedValue(undefined) }));
 
@@ -211,8 +220,35 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     bd.failTrigger.set('reddit_posts_keyword', new VendorError('other', 'bad request'));
     serpFinds(bd, 'crm tools', ['fnd001']);
     await triggerJobs(bd, now);
-    expect((await jobOf(site.domainId)).status).toBe('collecting');
+    let job = await jobOf(site.domainId);
+    expect(job.status).toBe('collecting');
+    expect(keywordRef(job)).toMatchObject({ snapshotId: null, state: 'failed', fallback: 'due' });
     await pollJobs(bd, now);
+    expect(bd.serpCalls).toEqual(['site:reddit.com crm tools']);
+    expect(bd.sent('reddit_posts_url')).toEqual([thread('fnd001')]);
+    job = await jobOf(site.domainId);
+    expect(keywordRef(job)).toMatchObject({ state: 'failed', fallback: 'ended' });
+  });
+
+  it('starts the fallback when the keyword trigger is still busy 1 hour after the job was made', async () => {
+    const { triggerJobs, pollJobs } = await modules();
+    const site = await activeSite('fbbusy');
+    await jobWithRefs(site.domainId, 'waiting', [], new Date(now.getTime() - 30 * 60_000));
+    const bd = new FakeBd();
+    bd.failTrigger.set('reddit_posts_keyword', new VendorError('unavailable', 'busy'));
+    serpFinds(bd, 'crm tools', ['fnd001']);
+    // 30 minutes old: the job waits for the keyword call.
+    await triggerJobs(bd, now);
+    expect((await jobOf(site.domainId)).status).toBe('waiting');
+    expect(bd.serpCalls).toEqual([]);
+    // 61 minutes old: the keyword call is given up, with no spend, and the fallback is due.
+    const later = new Date(now.getTime() + 31 * 60_000);
+    await triggerJobs(bd, later);
+    const job = await jobOf(site.domainId);
+    expect(job.status).toBe('collecting');
+    expect(keywordRef(job)).toMatchObject({ snapshotId: null, state: 'failed', fallback: 'due' });
+    expect(await credits('listen')).toBe(0);
+    await pollJobs(bd, later);
     expect(bd.sent('reddit_posts_url')).toEqual([thread('fnd001')]);
   });
 
@@ -357,15 +393,71 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     expect(bd.serpCalls).toEqual([]);
   });
 
-  it('ends the job of an inactive site before a fallback SERP call', async () => {
+  it('on an inactive site ends the fallback with no call, and still stores the running cited collect', async () => {
     const { pollJobs } = await modules();
     const site = await activeSite('fbinactive');
     await t.pool.query('UPDATE domains SET paused_at = NOW() WHERE id = $1', [site.domainId]);
-    await jobWithRefs(site.domainId, 'collecting', [dueRef()]);
+    const cited = {
+      call: 'reddit_posts_url',
+      purpose: 'cited',
+      snapshotId: 'c-1',
+      state: 'running',
+    };
+    await jobWithRefs(site.domainId, 'collecting', [dueRef(), cited]);
     const bd = new FakeBd();
+    serpFinds(bd, 'crm tools', ['fnd001']);
+    bd.datasetOf.set('c-1', 'reddit_posts_url');
+    bd.stateOf.set('c-1', 'running');
     await pollJobs(bd, now);
     expect(bd.serpCalls).toEqual([]);
-    expect(await jobOf(site.domainId)).toMatchObject({ status: 'failed', error: 'site_inactive' });
+    expect(bd.triggers).toEqual([]);
+    let job = await jobOf(site.domainId);
+    expect(job.status).toBe('collecting');
+    expect(keywordRef(job)).toMatchObject({ fallback: 'ended' });
+    expect(job.counts).toMatchObject({ fallback: 'site_inactive' });
+    // The cited collect is billed: a later poll still reads it and counts its records.
+    bd.stateOf.delete('c-1');
+    bd.data.reddit_posts_url = [redditRec('cit001')];
+    await pollJobs(bd, new Date(now.getTime() + 10 * 60_000));
+    job = await jobOf(site.domainId);
+    expect(job.snapshots.find((r: { snapshotId: string }) => r.snapshotId === 'c-1').state).toBe(
+      'stored',
+    );
+    expect(await credits('listen')).toBe(1);
+    expect(bd.serpCalls).toEqual([]);
+  });
+
+  it('counts the reserves of the open jobs before the fallback collect: no room, no trigger', async () => {
+    const { pollJobs } = await modules();
+    const { listenLimits } = await import('../services/listen/config');
+    const { jobEstimate } = await import('../services/listen/jobs');
+    const limits = listenLimits();
+    const site = await activeSite('fbreserve');
+    const other = await activeSite('fbreserve2');
+    await jobWithRefs(site.domainId, 'collecting', [dueRef()]);
+    await jobWithRefs(other.domainId, 'waiting', [
+      { call: 'reddit_posts_keyword', snapshotId: 'o-1', state: 'running' },
+    ]);
+    const { rows } = await t.pool.query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM ai_listen_jobs WHERE status IN ('waiting', 'collecting')`,
+    );
+    const open = rows[0].n;
+    const est = jobEstimate(false);
+    const usd = (records: number, serp: number) =>
+      (records * limits.usdPer1kRecords + serp * limits.usdPer1kSerp) / 1000;
+    // Room for the 1 SERP call, the 5 links and the reserves of all open jobs but one. The ledger
+    // alone leaves room for the links: only the reserves make it too small.
+    const roomUsd = usd(5 + est.records * (open - 1), 1 + est.serp * (open - 1));
+    await t.pool.query(
+      `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', $2)`,
+      [week, Math.floor(((limits.capUsd - roomUsd) / limits.usdPer1kRecords) * 1000)],
+    );
+    const bd = new FakeBd();
+    serpFinds(bd, 'crm tools', ['fnd001', 'fnd002', 'fnd003', 'fnd004', 'fnd005']);
+    await pollJobs(bd, now);
+    expect(bd.serpCalls).toEqual(['site:reddit.com crm tools']);
+    expect(bd.count('reddit_posts_url')).toBe(0);
+    expect((await jobOf(site.domainId)).counts).toMatchObject({ fallback: 'no_room' });
   });
 
   it('expireJobs counts the estimate of a running fallback collect: 90 records', async () => {

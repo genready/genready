@@ -91,7 +91,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 20, 2026');
+    expect(html).toContain('Last updated: December 21, 2026');
   });
 });
 

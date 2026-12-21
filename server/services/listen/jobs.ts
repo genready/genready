@@ -58,7 +58,7 @@ const X_RECORDS = LISTEN_TOPICS * X_POSTS_PER_TOPIC;
 const SERP_CALLS = LISTEN_TOPICS;
 
 /** The estimate of one job: the Reddit posts, SERP reserve and comments, and the X part. Never zero. */
-function jobEstimate(withX: boolean): ListenCounts {
+export function jobEstimate(withX: boolean): ListenCounts {
   return {
     records:
       REDDIT_KEYWORD_RECORDS + REDDIT_CITED_RECORDS + COMMENT_RECORDS + (withX ? X_RECORDS : 0),
@@ -243,6 +243,16 @@ export async function createDueJobs(now: Date, llm: TrackingLlm | null): Promise
     }
   }
   return inserted;
+}
+
+/**
+ * The estimates of all the waiting and collecting jobs: their spend is not in the ledger yet.
+ * Runs in the caller's transaction, after lockListenSpend.
+ */
+export async function openJobsReserve(client: PoolClient): Promise<ListenCounts> {
+  const open = await countOpenJobs(client);
+  const one = jobEstimate(xEnabled());
+  return { records: one.records * open, serp: one.serp * open };
 }
 
 async function countOpenJobs(client: PoolClient): Promise<number> {

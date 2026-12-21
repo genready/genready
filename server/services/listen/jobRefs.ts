@@ -155,13 +155,16 @@ export class JobRefs {
 
   /**
    * One dataset request. The snapshot id is stored before anything else happens. `extra` goes on
-   * the new ref; `then` changes the refs in the same save. A keyword request that fails for good
-   * makes the fallback due.
+   * the new ref (only the purpose: the trigger sets call, snapshotId and state); `then` changes the
+   * refs in the same save. A keyword request that fails for good makes the fallback due.
    */
   async trigger(
     call: DatasetCall,
     inputs: Record<string, unknown>[],
-    opts: { extra?: Partial<SnapshotRef>; then?: (refs: SnapshotRef[]) => SnapshotRef[] } = {},
+    opts: {
+      extra?: Pick<SnapshotRef, 'purpose'>;
+      then?: (refs: SnapshotRef[]) => SnapshotRef[];
+    } = {},
   ): Promise<TriggerOutcome> {
     let ref: SnapshotRef;
     try {
@@ -184,6 +187,16 @@ export class JobRefs {
     this.refs = opts.then ? opts.then(refs) : refs;
     await this.save({ failedSnapshots: failedSnapshotCount(this.refs) });
     return 'ok';
+  }
+
+  /**
+   * Gives up a request that Bright Data never took: a failed ref with no snapshot, and no spend
+   * (nothing was billed). A keyword request given up makes the fallback due.
+   */
+  async giveUp(call: DatasetCall): Promise<void> {
+    const refs: SnapshotRef[] = [...this.refs, { call, snapshotId: null, state: 'failed' }];
+    this.refs = call === 'reddit_posts_keyword' ? withFallbackDue(refs, this.now) : refs;
+    await this.save({ failedSnapshots: failedSnapshotCount(this.refs) });
   }
 
   /**

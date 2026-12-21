@@ -8,7 +8,7 @@
 import { pool } from '../../db';
 import { inTransaction } from '../aiTracking/transaction';
 import { listenLimits } from './config';
-import { finishJob, type ListenJobRow, type SnapshotRef } from './jobs';
+import { openJobsReserve, type ListenJobRow, type SnapshotRef } from './jobs';
 import {
   JobRefs,
   failedSnapshotCount,
@@ -24,18 +24,26 @@ import { canSpend, lockListenSpend } from './spend';
 
 /**
  * `none`: no fallback is due. `moved`: a ref changed. `idle`: Bright Data cannot serve it now.
- * `pause`: Listen is paused. `ended`: the job ended.
+ * `pause`: Listen is paused.
  */
-export type FallbackOutcome = 'none' | 'moved' | 'idle' | 'pause' | 'ended';
+export type FallbackOutcome = 'none' | 'moved' | 'idle' | 'pause';
 
 /** Why the fallback ended, in the job counts. */
-type FallbackEnd = 'collected' | 'no_links' | 'capped' | 'no_room';
+type FallbackEnd = 'collected' | 'no_links' | 'capped' | 'no_room' | 'site_inactive';
 
-/** True when `records` more fit under the monthly cap. The spend lock is taken first (R5). */
+/**
+ * True when `records` more fit under the monthly cap, counted as createDueJobs counts: the ledger,
+ * the estimate of every open job (this one too), and the records. The spend lock is taken first
+ * (R5).
+ */
 async function linksFit(records: number, now: Date): Promise<boolean> {
   return inTransaction(async (client) => {
     await lockListenSpend(client);
-    return canSpend(client, now, listenLimits(), { records: Math.max(1, records), serp: 0 });
+    const reserve = await openJobsReserve(client);
+    return canSpend(client, now, listenLimits(), {
+      records: reserve.records + Math.max(1, records),
+      serp: reserve.serp,
+    });
   });
 }
 
@@ -63,7 +71,8 @@ async function end(refs: JobRefs, reason: FallbackEnd): Promise<'moved'> {
  * Runs the due fallback of one claimed job, as far as Bright Data lets it this tick. The cap is
  * checked before the first SERP call: at the cap the fallback is skipped and the job goes on with
  * what it has. Before the collect, 1 record for each found link must fit under the cap, else the
- * fallback ends without posts. A keyword whose SERP call is down is given up an hour after the fallback became due.
+ * fallback ends without posts. A keyword whose SERP call is down is given up an hour after the
+ * fallback became due.
  */
 export async function runRedditFallback(
   bd: BrightData,
@@ -76,10 +85,9 @@ export async function runRedditFallback(
   const refs = new JobRefs(bd, { ...job, snapshots }, now);
   // A crash cannot leave this: the collect and the end are saved together. Never collect twice.
   if (snapshots.some(isFallbackRef)) return end(refs, 'collected');
-  if (!(await siteIsActive(job.domainId))) {
-    await finishJob(job.domainId, job.weekStart, 'failed', { error: 'site_inactive' });
-    return 'ended';
-  }
+  // An inactive site gets no new call. The job goes on, so the poll still stores (and books) the
+  // collects that run.
+  if (!(await siteIsActive(job.domainId))) return end(refs, 'site_inactive');
   const started = snapshots.some((r) => r.call === 'serp' && serpSource(r) === 'reddit');
   if (!started && (await monthCapped(now))) return end(refs, 'capped');
 

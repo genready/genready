@@ -29,6 +29,7 @@ import { runRedditFallback } from './fallback';
 import { keywordInput } from './serpSources';
 import {
   JobRefs,
+  SERP_GIVE_UP_MS,
   classify,
   failedSnapshotCount,
   hasRef,
@@ -132,7 +133,10 @@ async function triggerOne(
   // Reddit: 1 discover by keyword with all the keywords, then 1 collect of the cited threads.
   if (!hasRef(refs.refs, 'reddit_posts_keyword')) {
     const outcome = await refs.trigger('reddit_posts_keyword', job.topics.map(keywordInput));
-    if (outcome !== 'ok') return outcome;
+    // A keyword call that Bright Data keeps busy for an hour is given up, so the fallback runs.
+    const giveUp = now.getTime() - job.createdAt.getTime() > SERP_GIVE_UP_MS;
+    if (outcome === 'later' && giveUp) await refs.giveUp('reddit_posts_keyword');
+    else if (outcome !== 'ok') return outcome;
   }
   if (!refs.refs.some(isCitedRef)) {
     const cited = await citedRedditThreads(job.domainId, now, CITED_THREADS_MAX);
@@ -479,8 +483,7 @@ export async function pollJobs(bd: BrightData, now: Date): Promise<number> {
       // The Reddit SERP fallback runs right after the poll that made it due.
       const fallback = await runRedditFallback(bd, job, now);
       if (fallback === 'pause') stop = true;
-      moved =
-        result.changed || fallback === 'moved' || fallback === 'ended' || fallback === 'pause';
+      moved = result.changed || fallback === 'moved' || fallback === 'pause';
     } catch (err) {
       moved = false;
       console.error(`[listen] poll of domain ${job.domainId} failed: ${errorLabel(err)}`);
