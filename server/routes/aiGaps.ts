@@ -43,7 +43,7 @@ const BASE = '/api/domains/:id/ai-visibility';
 const uuid = z.string().uuid();
 
 /** Each brief is one model call, so a brief has its own limit on top of the data limit. */
-const briefLimiter = limiterFor(
+export const briefLimiter = limiterFor(
   60 * 60 * 1000,
   10,
   'You can get 10 plans an hour. Try again later.',
@@ -116,13 +116,27 @@ const ANSWERS: Record<BriefErrorCode, ErrorAnswer> = {
     code: API_ERROR_CODES.INVALID_URL,
     message: () => 'The link is not on the right site for this plan.',
   },
+  URL_WRONG_THREAD: {
+    status: 400,
+    code: API_ERROR_CODES.INVALID_URL,
+    message: () => 'Use the link of your reply in this thread.',
+  },
 };
+
+/** The status, code and text of a BriefError, or null for any other error. API v1 uses it too, so web and API answer alike. */
+export function briefErrorAnswer(
+  err: unknown,
+): { status: number; code: ApiErrorCode; message: string } | null {
+  if (!(err instanceof BriefError)) return null;
+  const answer = ANSWERS[err.code];
+  return { status: answer.status, code: answer.code, message: answer.message(new Date()) };
+}
 
 /** The answer for a BriefError. Any other error goes on to the handler guard. */
 function answerFor(res: Parameters<typeof apiError>[0], err: unknown): void {
-  if (!(err instanceof BriefError)) throw err;
-  const answer = ANSWERS[err.code];
-  apiError(res, answer.status, answer.code, answer.message(new Date()));
+  const answer = briefErrorAnswer(err);
+  if (!answer) throw err;
+  apiError(res, answer.status, answer.code, answer.message);
 }
 
 router.get(

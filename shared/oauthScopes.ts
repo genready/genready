@@ -13,7 +13,11 @@
  */
 import { API_SCOPE_IDS } from './apiScopes';
 
-/** Granted when a client first connects, without asking for anything more. */
+/**
+ * Granted when a client first connects, without asking for anything more.
+ * Adding a scope here changes new grants only. A grant keeps the scopes it was
+ * stored with, so an older connection has to be made again to get `content:write`.
+ */
 export const DEFAULT_OAUTH_SCOPES = [
   'analyze',
   'report:read',
@@ -21,6 +25,7 @@ export const DEFAULT_OAUTH_SCOPES = [
   'usage:read',
   'domain:read',
   'site:analyze',
+  'content:write',
 ] as const;
 
 /**
@@ -49,6 +54,8 @@ export const SCOPE_CONSENT_TEXT: Record<string, string> = {
   'domain:write': 'Add this site to your account and verify it.',
   'site:analyze':
     'Scan a whole site on its own, once a week for each site, up to your plan limit, without asking again.',
+  'content:write':
+    'Make content plans for your sites and mark them done. Each plan uses one of your monthly plans.',
 };
 
 /**

@@ -23,6 +23,8 @@ import {
   DOMAIN,
   gapList,
   gapPlace,
+  listenThread,
+  listenTopic,
   platformContent,
   sentBodies,
 } from './test-fixtures';
@@ -394,6 +396,106 @@ describe('GapList: your plans', () => {
     expect(dialog?.textContent).toContain('YouTube');
     expect(dialog?.textContent).toContain('Closed');
     expect(dialog?.textContent).toContain('Videos that explain AI tools.');
+  });
+});
+
+describe('GapList: Listen cards', () => {
+  const list = () =>
+    gapList({
+      places: [
+        youtube({ rank: 1 }),
+        gapPlace({
+          placeKey: 'host:quora.com',
+          kind: 'platform',
+          rank: 2,
+          title: null,
+          host: 'quora.com',
+          url: null,
+        }),
+        listenThread({ rank: 3 }),
+        listenTopic({ rank: 4 }),
+      ],
+    });
+
+  it('counts a thread in Post here and a topic in Write your own page', async () => {
+    await show(list());
+    expect(tabs().map((t) => t.textContent)).toEqual([
+      'Post here3',
+      'Ask to be listed0',
+      'Write your own page1',
+    ]);
+  });
+
+  it('shows the Listen cards first in their tab, with New this week', async () => {
+    await show(list());
+    expect(cards()).toHaveLength(3);
+    expect(cards()[0].querySelector('[data-name]')?.textContent).toBe(
+      'How do I see if AI names my brand?',
+    );
+    expect(cards()[0].textContent).toContain('New this week');
+    expect(cards()[0].querySelector('[data-num]')?.textContent).toBe('1');
+    expect(cards()[1].textContent).toContain('YouTube');
+    expect(cards()[1].textContent).not.toContain('New this week');
+  });
+
+  it('a thread card shows the subreddit, the age, the note and the reply button', async () => {
+    await show(list());
+    const text = cards()[0].textContent ?? '';
+    expect(text).toContain('r/saas · 3 days ago');
+    expect(text).toContain('Asks for a tool that works for small sites.');
+    expect(text).not.toContain('AI cited it in');
+    expect(buttonByName('Get reply points')).toBeDefined();
+  });
+
+  it('a thread card links its thread', async () => {
+    await show(list());
+    const links = [...cards()[0].querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(links).toContain('https://www.reddit.com/r/saas/comments/abc123/how_do_i_track_ai/');
+  });
+
+  it('a thread that AI cites has its own label and the 3b count', async () => {
+    await show(gapList({ places: [listenThread({ answers: 4 })] }));
+    const text = cards()[0].textContent ?? '';
+    expect(text).toContain('AI cites this thread');
+    expect(text).not.toContain('New this week');
+    expect(text).toContain('AI cited it in 4 answers');
+  });
+
+  it('an X card shows X and its age', async () => {
+    await show(
+      gapList({
+        places: [
+          listenThread({
+            listen: {
+              source: 'x',
+              community: null,
+              postedAt: new Date(Date.now() - 86_400_000).toISOString(),
+            },
+          }),
+        ],
+      }),
+    );
+    expect(cards()[0].textContent).toContain('X · 1 day ago');
+  });
+
+  it('a topic card shows the question, the post links and never a link to its place', async () => {
+    await show(list());
+    await click(tabs()[2]);
+    const card = cards()[0];
+    expect(card.querySelector('[data-name]')?.textContent).toBe('Picking an AI citation tracker');
+    expect(card.textContent).toContain('New this week');
+    expect(card.textContent).toContain('Which tracker should a small team pick?');
+    expect(buttonByName('Get a page outline')).toBeDefined();
+    const hrefs = [...card.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(['https://www.reddit.com/r/seo/comments/zzz999/which_tracker/']);
+    expect(hrefs.some((h) => h?.startsWith('topic:'))).toBe(false);
+  });
+
+  it('a list without Listen cards shows no label', async () => {
+    await show(gapList({ places: [youtube(), gapPlace()] }));
+    expect(pageText()).not.toContain('New this week');
+    expect(pageText()).not.toContain('AI cites this thread');
+    expect(cards()[0].textContent).toContain('AI cited it in 39 answers');
   });
 });
 

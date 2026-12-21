@@ -1,0 +1,20 @@
+{
+  "general": { "search_engine": "google", "query": "site:reddit.com llms.txt", "language": "en" },
+  "paid": [
+    { "link": "https://ads.example.com/landing", "title": "Buy an llms.txt tool", "rank": 1 }
+  ],
+  "organic": [
+    {
+      "link": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/",
+      "title": "Does llms.txt help with AI citations?",
+      "rank": 1
+    },
+    {
+      "link": "https://x.com/fixture_account/status/1868000000000000001",
+      "title": "Hot take",
+      "rank": 2
+    },
+    { "title": "A result without a link", "rank": 3 },
+    { "link": "not a url", "title": "Bad link", "rank": 4 }
+  ]
+}

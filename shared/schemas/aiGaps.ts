@@ -58,6 +58,8 @@ export const aiGapWeeks = pgTable(
     promptIds: uuid('prompt_ids').array().notNull(),
     exampleUrls: text('example_urls').array().notNull(),
     title: text('title'),
+    /** A short line on the card (phase 3d). */
+    note: text('note'),
   },
   (table) => [primaryKey({ columns: [table.domainId, table.weekStart, table.placeKey] })],
 );

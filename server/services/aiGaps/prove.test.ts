@@ -8,12 +8,18 @@ const h = vi.hoisted(() => ({
   query: vi.fn(),
   fetchPage: vi.fn(),
   readPageImpressions: vi.fn(),
+  proveReply: vi.fn(),
+  replyCheckReady: vi.fn(),
 }));
 vi.mock('../../db', () => ({ pool: { query: h.query } }));
 vi.mock('./pageText', () => ({ fetchPageForCheck: h.fetchPage }));
 vi.mock('../searchConsole/liveData', () => ({ readPageImpressions: h.readPageImpressions }));
+vi.mock('../listen/prove', () => ({
+  proveReply: h.proveReply,
+  replyCheckReady: h.replyCheckReady,
+}));
 
-import { checkBriefs, namesBrand, signal1Of } from './prove';
+import { checkBriefs, namesBrand, readSignal2, signal1Of } from './prove';
 
 const NOW = new Date('2026-12-18T10:00:00Z');
 const TODAY = '2026-12-18';
@@ -69,6 +75,8 @@ beforeEach(() => {
   });
   h.fetchPage.mockReset().mockResolvedValue({ status: 200, text: 'GenReady is here' });
   h.readPageImpressions.mockReset().mockResolvedValue(null);
+  h.proveReply.mockReset().mockResolvedValue({ live: true, score: 12 });
+  h.replyCheckReady.mockReset().mockReturnValue(true);
   vi.spyOn(console, 'error').mockImplementation((line: string) => void logged.push(line));
   vi.spyOn(console, 'warn').mockImplementation((line: string) => void warned.push(line));
 });
@@ -86,6 +94,7 @@ describe('signal1Of', () => {
       state: 'waiting',
       checkedOn: null,
       impressions: null,
+      score: null,
     });
     expect(signal1Of('article', check(true, 200, null)).state).toBe('named');
     expect(signal1Of('platform', check(false, 200, null)).state).toBe('not_named');
@@ -93,6 +102,7 @@ describe('signal1Of', () => {
       state: 'live',
       checkedOn: '2026-12-15',
       impressions: 40,
+      score: null,
     });
   });
 
@@ -298,5 +308,227 @@ describe('checkBriefs', () => {
     for (const line of [...warned, ...logged]) {
       expect(line).not.toMatch(/a\.example|GenReady|here/);
     }
+  });
+});
+
+describe('Listen kinds', () => {
+  const check = (named: boolean | null, httpStatus: number | null, impressions: number | null) => ({
+    checkedOn: '2026-12-15',
+    named,
+    httpStatus,
+    impressions,
+  });
+  const REPLY = 'https://www.reddit.com/r/s/comments/a1/t/c1/';
+
+  it('signal1Of: a reply is live with its score, removed, or unreadable', () => {
+    expect(signal1Of('listen_thread', check(true, null, 12))).toEqual({
+      state: 'live',
+      checkedOn: '2026-12-15',
+      impressions: null,
+      score: 12,
+    });
+    expect(signal1Of('listen_thread', check(false, null, null)).state).toBe('removed');
+    expect(signal1Of('listen_thread', check(null, null, null)).state).toBe('unreadable');
+  });
+
+  it('signal1Of: a topic page is live at 200, as an own-site page is', () => {
+    expect(signal1Of('listen_topic', check(null, 200, 5)).state).toBe('live');
+    expect(signal1Of('listen_topic', check(null, 404, null)).state).toBe('unreadable');
+  });
+
+  it('checks a reply with the Listen check: live in named, the score in impressions', async () => {
+    candidates = [
+      candidate({
+        kind: 'listen_thread',
+        place_key: 'https://www.reddit.com/r/s/comments/a1/',
+        result_url: REPLY,
+      }),
+    ];
+    await checkBriefs(NOW);
+    expect(h.proveReply).toHaveBeenCalledWith('b1', REPLY, NOW);
+    expect(h.fetchPage).not.toHaveBeenCalled();
+    expect(inserts).toEqual([['b1', TODAY, true, null, 12]]);
+  });
+
+  it('a reply check that cannot run stores unknowns', async () => {
+    h.proveReply.mockResolvedValue({ live: null, score: null });
+    candidates = [
+      candidate({
+        kind: 'listen_thread',
+        place_key: 'https://www.reddit.com/r/s/comments/a1/',
+        result_url: REPLY,
+      }),
+    ];
+    await checkBriefs(NOW);
+    expect(inserts).toEqual([['b1', TODAY, null, null, null]]);
+  });
+
+  it('a reply check that Listen skips stores no row, so the week is not used', async () => {
+    h.proveReply.mockResolvedValue(null);
+    candidates = [
+      candidate({
+        kind: 'listen_thread',
+        place_key: 'https://www.reddit.com/r/s/comments/a1/',
+        result_url: REPLY,
+      }),
+    ];
+    expect(await checkBriefs(NOW)).toBe(0);
+    expect(inserts).toEqual([]);
+  });
+
+  it('a skipped reply of 4 weeks is still closed', async () => {
+    h.proveReply.mockResolvedValue(null);
+    candidates = [
+      candidate({
+        kind: 'listen_thread',
+        place_key: 'https://www.reddit.com/r/s/comments/a1/',
+        result_url: REPLY,
+        done_at: new Date('2026-11-01T10:00:00Z'),
+      }),
+    ];
+    await checkBriefs(NOW);
+    expect(inserts).toEqual([]);
+    expect(closes).toHaveLength(1);
+  });
+
+  const replyBrief = (over: Partial<Candidate> = {}) =>
+    candidate({
+      kind: 'listen_thread',
+      place_key: 'https://www.reddit.com/r/s/comments/a1/',
+      result_url: REPLY,
+      ...over,
+    });
+
+  it('a pending reply check stores no row, so the next tick of the same day picks it again', async () => {
+    h.proveReply.mockResolvedValue('pending');
+    candidates = [replyBrief()];
+    expect(await checkBriefs(NOW)).toBe(0);
+    expect(inserts).toEqual([]);
+    expect(closes).toEqual([]);
+  });
+
+  it('a pending reply of 4 weeks waits for its last check; a day later it is closed anyway', async () => {
+    h.proveReply.mockResolvedValue('pending');
+    candidates = [replyBrief({ done_at: new Date(NOW.getTime() - 28 * 86_400_000 - 3_600_000) })];
+    await checkBriefs(NOW);
+    expect(closes).toEqual([]);
+    candidates = [replyBrief({ done_at: new Date(NOW.getTime() - 29 * 86_400_000 - 3_600_000) })];
+    await checkBriefs(NOW);
+    expect(closes).toHaveLength(1);
+  });
+
+  it('a started reply check counts toward the 10 checks of a tick', async () => {
+    h.proveReply.mockResolvedValue('started');
+    candidates = Array.from({ length: 12 }, (_, i) => replyBrief({ id: `b${i}` }));
+    expect(await checkBriefs(NOW)).toBe(0);
+    expect(h.proveReply).toHaveBeenCalledTimes(10);
+    expect(inserts).toEqual([]);
+  });
+
+  it('reply checks that only read progress take no slot: an article check still runs', async () => {
+    h.proveReply.mockResolvedValue('pending');
+    candidates = [
+      ...Array.from({ length: 12 }, (_, i) => replyBrief({ id: `r${i}` })),
+      candidate({ id: 'art' }),
+    ];
+    expect(await checkBriefs(NOW)).toBe(1);
+    expect(h.proveReply).toHaveBeenCalledTimes(12);
+    expect(h.fetchPage).toHaveBeenCalledTimes(1);
+    expect(inserts.map((row) => row[0])).toEqual(['art']);
+  });
+
+  it('a started reply of 4 weeks also waits for its last check', async () => {
+    h.proveReply.mockResolvedValue('started');
+    candidates = [replyBrief({ done_at: new Date(NOW.getTime() - 28 * 86_400_000 - 3_600_000) })];
+    await checkBriefs(NOW);
+    expect(closes).toEqual([]);
+  });
+
+  it('asks for reply briefs only when Listen can check them, or when they are due to close', async () => {
+    await checkBriefs(NOW);
+    expect(h.query.mock.calls[0][1][2]).toBe(true);
+    h.replyCheckReady.mockReturnValue(false);
+    await checkBriefs(NOW);
+    const [sql, params] = h.query.mock.calls.at(-1) as [string, unknown[]];
+    expect(params[2]).toBe(false);
+    expect(sql).toMatch(/\$3::boolean OR b\.kind <> 'listen_thread' OR b\.done_at <= \$2/);
+  });
+
+  it('a topic page goes the own-site way: fetch and Search Console impressions', async () => {
+    candidates = [
+      candidate({
+        kind: 'listen_topic',
+        place_key: 'topic:2026-12-14:1',
+        result_url: 'https://own.example/new',
+      }),
+    ];
+    h.readPageImpressions.mockResolvedValue(9);
+    await checkBriefs(NOW);
+    expect(h.fetchPage).toHaveBeenCalledWith('https://own.example/new');
+    expect(h.readPageImpressions).toHaveBeenCalled();
+    expect(inserts[0][4]).toBe(9);
+    expect(h.proveReply).not.toHaveBeenCalled();
+  });
+});
+
+describe('readSignal2 for Listen kinds', () => {
+  const ZERO = {
+    before_answers: 0,
+    before_mentioned: 0,
+    before_cited: 0,
+    after_answers: 0,
+    after_mentioned: 0,
+    after_cited: 0,
+  };
+
+  it('counts the answers since Done that cite the thread, by thread key', async () => {
+    const thread = 'https://www.reddit.com/r/saas/comments/1abc2d/';
+    h.query.mockReset().mockImplementation(async (sql: string) => {
+      if (sql.includes('SELECT DISTINCT r.id AS run_id')) {
+        return {
+          rows: [
+            {
+              run_id: 'r1',
+              host: 'reddit.com',
+              url: 'https://www.reddit.com/r/SaaS/comments/1abc2d/which_crm/',
+            },
+            {
+              run_id: 'r1',
+              host: 'reddit.com',
+              url: 'https://reddit.com/r/saas/comments/1abc2d/which_crm/kx9z1/',
+            },
+            {
+              run_id: 'r2',
+              host: 'reddit.com',
+              url: 'https://www.reddit.com/r/saas/comments/1abc2d99/other/',
+            },
+            {
+              run_id: 'r3',
+              host: 'reddit.com',
+              url: 'https://www.reddit.com/r/saas/comments/1abc2d/x/',
+            },
+          ],
+        };
+      }
+      return { rows: [ZERO] };
+    });
+    const doneAt = new Date('2026-12-10T10:00:00Z');
+    const out = await readSignal2(
+      'd1',
+      { promptIds: ['p1'], placeKey: thread, kind: 'listen_thread', doneAt },
+      NOW,
+    );
+    expect(out.placeNamesYou).toBe(2);
+  });
+
+  it('a topic plan has no placeNamesYou, as an own-site plan', async () => {
+    h.query.mockReset().mockResolvedValue({ rows: [ZERO] });
+    const doneAt = new Date('2026-12-10T10:00:00Z');
+    const out = await readSignal2(
+      'd1',
+      { promptIds: ['p1'], placeKey: 'topic:2026-12-14:1', kind: 'listen_topic', doneAt },
+      NOW,
+    );
+    expect(out.placeNamesYou).toBeNull();
   });
 });

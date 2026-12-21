@@ -1,0 +1,34 @@
+[
+  {
+    "comment_id": "c1",
+    "url": "https://www.reddit.com/r/SEO/comments/1abc123/comment/c1/",
+    "post_url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/",
+    "comment": "I measured it on 12 sites. No clear change in citations, but crawl logs show some bots fetch the file.",
+    "num_upvotes": 31,
+    "is_locked": false,
+    "is_archived_post": false,
+    "is_not_safe_for_work_post": false,
+    "post_state": "open"
+  },
+  {
+    "comment_id": "c2",
+    "url": "https://www.reddit.com/r/SEO/comments/1abc123/comment/c2/",
+    "post_url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/",
+    "comment": "Same here. Content quality moved the needle more.",
+    "num_upvotes": "9",
+    "is_locked": false,
+    "is_archived_post": false,
+    "is_not_safe_for_work_post": false,
+    "post_state": "open"
+  },
+  {
+    "comment_id": "c3",
+    "url": "https://www.reddit.com/r/SEO/comments/1abc123/comment/c3/",
+    "post_url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/",
+    "num_upvotes": 2,
+    "is_locked": false,
+    "is_archived_post": false,
+    "is_not_safe_for_work_post": false,
+    "post_state": "open"
+  }
+]

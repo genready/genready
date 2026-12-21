@@ -1,0 +1,59 @@
+[
+  {
+    "post_id": "1abc123",
+    "url": "https://www.reddit.com/r/SEO/comments/1abc123/does_llmstxt_help_with_ai_citations/",
+    "title": "Does llms.txt help with AI citations?",
+    "description": "We added llms.txt two months ago. Perplexity still cites competitors. Has anyone measured a change? See https://llmstxt.org/ for the spec.",
+    "num_comments": 14,
+    "num_upvotes": 52,
+    "date_posted": "2026-12-16T09:30:00.000Z",
+    "community_name": "SEO",
+    "archived": "false",
+    "locked_post": false,
+    "comments": [
+      {
+        "comment": "I measured it on 12 sites. No clear change in citations.",
+        "url": "https://www.reddit.com/r/SEO/comments/1abc123/comment/c1/",
+        "num_upvotes": 31
+      }
+    ]
+  },
+  {
+    "post_id": "1nou000",
+    "title": "A record without a url",
+    "description": "This record has no url and must be dropped.",
+    "num_comments": 3,
+    "num_upvotes": 4,
+    "date_posted": "2026-12-17T10:00:00.000Z",
+    "community_name": "SEO",
+    "archived": "false",
+    "locked_post": false,
+    "comments": []
+  },
+  {
+    "post_id": "1def456",
+    "url": "https://www.reddit.com/r/bigseo/comments/1def456/ai_overviews_traffic_drop/",
+    "title": "AI Overviews and traffic drop, what are you seeing?",
+    "description": "[removed]",
+    "num_comments": "12",
+    "num_upvotes": "230",
+    "date_posted": "2026-12-15T18:45:00.000Z",
+    "community_name": "bigseo",
+    "archived": "false",
+    "locked_post": true,
+    "comments": []
+  },
+  {
+    "post_id": "1ghi789",
+    "url": "https://www.reddit.com/r/marketing/comments/1ghi789/old_thread_about_ai_search/",
+    "title": "Old thread about AI search",
+    "description": null,
+    "num_comments": 40,
+    "num_upvotes": 18,
+    "date_posted": "2026-03-02T08:00:00.000Z",
+    "community_name": "marketing",
+    "archived": "true",
+    "locked_post": false,
+    "comments": []
+  }
+]

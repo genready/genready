@@ -339,21 +339,33 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <p>GenReady asks the new prompts on the next check day. A prompt that you change counts as a new prompt, and earlier weeks keep the numbers of the old one. New brand names count from the next answers. Many changes at once make 2 weeks hard to compare, so change a few prompts at a time.</p>
 
 <h2>Where to add your site</h2>
-<p>The section <strong>Where to add your site</strong> lists the places that AI cites for your prompts, where your brand is missing. Use it to decide where to work next. The list is on the domain page under the AI visibility numbers. It shows when the tracking is active.</p>
+<p>The section <strong>Where to add your site</strong> lists the places that AI cites for your prompts, where your brand is missing. It also lists new Reddit and X threads and page ideas (see below). Use it to decide where to work next. The list is on the domain page under the AI visibility numbers. It shows when the tracking is active.</p>
 <p>GenReady builds the list again each week. It reads the answers of the last 4 weeks and keeps up to ${GAP_LIST_SIZE} places. If your site is new, the list can be empty for the first week.</p>
 
 <h3>The 3 tabs</h3>
 <p>Each tab holds one kind of place and the work that it needs. The number on a tab is the count of its places.</p>
 <ul>
-<li><strong>Post here</strong>: a site where people post their own content, such as Reddit or YouTube. The card shows up to ${PLATFORM_EXAMPLES} links that AI cites on it, with their titles.</li>
+<li><strong>Post here</strong>: a site where people post their own content, such as Reddit or YouTube. A card for a site shows up to ${PLATFORM_EXAMPLES} links that AI cites on it, with their titles. A card for a Reddit or X thread shows the thread.</li>
 <li><strong>Ask to be listed</strong>: one page that AI cites, for example a review or a list of tools on another site. You ask the author to add your brand.</li>
 <li><strong>Write your own page</strong>: AI cites a page of another brand, for example its product page or a how-to. You write a page like it on your site.</li>
 </ul>
-<p>Each card shows how many answers cited the place in the last 4 weeks, and for how many of your prompts. It shows 3 prompts. To see the others, click the count under them, for example <strong>+15 more prompts</strong>.</p>
+<p>A card for a place that AI cites shows how many answers cited it in the last 4 weeks, and for how many of your prompts. It shows 3 prompts. To see the others, click the count under them, for example <strong>+15 more prompts</strong>. A new thread that AI does not cite yet has no count.</p>
+
+<h3>Cards from Reddit and X</h3>
+<p>Each week, GenReady also reads public Reddit and X posts from the last 7 days about the topics of your site. It adds the best ones to the list, and they show first in their tab.</p>
+<ul>
+<li>In <strong>Post here</strong>, a card is a thread where someone asks a question that you can answer. It shows the subreddit (or X), the age of the post, and a line on why the thread fits you.</li>
+<li>In <strong>Write your own page</strong>, a card is an idea for a page. It comes from several posts that ask the same question.</li>
+</ul>
+<p>A label says why a card is there:</p>
+<ul>
+<li><strong>New this week</strong>: the post is new, and no AI answer cites it yet.</li>
+<li><strong>AI cites this thread</strong>: AI answers to your prompts already cite this thread. The card shows how many.</li>
+</ul>
 
 <h3>Get a plan</h3>
 <ol>
-<li>Click the button on a card. The button says what you get: <strong>Get 3 video ideas</strong> or <strong>Get 3 post ideas</strong>, <strong>Get a pitch email</strong>, or <strong>Get a page outline</strong>. GenReady writes the plan. This can take up to 2 minutes.</li>
+<li>Click the button on a card. The button says what you get: <strong>Get 3 video ideas</strong> or <strong>Get 3 post ideas</strong>, <strong>Get a pitch email</strong>, <strong>Get a page outline</strong>, or <strong>Get reply points</strong> on a Reddit or X thread. GenReady writes the plan. This can take up to 2 minutes.</li>
 <li>Read the plan in the window that opens. It says why the place matters and what to do.</li>
 </ol>
 <p>The plan depends on the tab:</p>
@@ -383,6 +395,30 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li><strong>AI names you.</strong> The share of AI answers to the prompts of this plan that name your brand, before and after you clicked <strong>I did it</strong>. GenReady takes the numbers from the answers it already tracks. It asks no new prompts for this.</li>
 </ul>
 <p>Treat the second signal with care. AI answers change from one check to the next, and a gain of a few points can be chance.</p>
+
+<h3>Reply points</h3>
+<p>Click <strong>Get reply points</strong> on a thread card. The plan shows what the thread asks, what the top comments do not cover, and <strong>Points you can make (pick 1 or 2)</strong>. A thread plan counts in the same ${BRIEFS_PER_MONTH} plans a month as any other plan.</p>
+<p>GenReady writes points, not a reply. Follow these rules:</p>
+<ol>
+<li>Pick 1 or 2 points and write the reply in your own words.</li>
+<li>Answer the question first.</li>
+<li>Do not add a link to your site. A reply with a link reads like an ad.</li>
+<li>Name your brand only when it answers the question, and say that you work there.</li>
+<li>Open the link <strong>Read the rules of r/name</strong> in the plan, and read the rules of the community before you post.</li>
+</ol>
+
+<h3>Done and Prove for a reply</h3>
+<p>After you post, click <strong>I did it</strong> and paste the link of your reply. On Reddit, open your reply in a browser and copy the address. A share link with /s/ does not work. The link must point to a reply in the same thread. On X, it must be a different post than the one on the card. For an idea in <strong>Write your own page</strong>, paste the link of the new page on your site.</p>
+<p>For ${PROVE_WEEKS} weeks, GenReady checks your reply once a week. The first signal says one of these:</p>
+<ul>
+<li><strong>Your reply is live</strong>, with its score.</li>
+<li><strong>Your reply was removed</strong>. On Reddit, the comment now shows as removed or deleted.</li>
+<li><strong>Could not check your reply</strong>. GenReady could not read it. This says nothing about your reply.</li>
+</ul>
+<p>The second signal is the same as for other plans. It also shows how many AI answers now cite the thread and name you.</p>
+
+<h3>Use the list with an AI agent</h3>
+<p>An AI agent that you connect can read the list. If you allow <strong>Make content plans</strong> on the connection, the agent can also make and update plans. Its plans count in the same ${BRIEFS_PER_MONTH} plans a month, and the reply rules stay the same.</p>
 
 <h2>The free snapshot</h2>
 <p>A Free account gets 1 snapshot. GenReady asks ${SNAPSHOT_PROMPTS} prompts one time in the 4 engines and shows how many answers name your brand. The prompts do not contain your brand name, and they never use Search Console data. The engines answer as if the person is in the United States.</p>

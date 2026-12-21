@@ -1,0 +1,17 @@
+[
+  {
+    "url": "https://x.com/fixture_account/status/1868000000000000001",
+    "id": "1868000000000000001",
+    "description": "Hot take: llms.txt is the new robots.txt for AI. Anyone tested it? https://example.com/llms-test",
+    "likes": 120,
+    "replies": "18",
+    "reposts": 9,
+    "date_posted": "2026-12-17T14:20:00.000Z",
+    "external_url": "https://example.com/llms-test"
+  },
+  {
+    "id": "1868000000000000002",
+    "description": "A record without a url",
+    "likes": 1
+  }
+]

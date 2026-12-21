@@ -1946,6 +1946,214 @@ registry.registerPath({
   },
 });
 
+// ── AI visibility list and plans ──────────────────────────────────────────
+
+const VisibilityPlaceSchema = z
+  .object({
+    placeKey: z.string().openapi({
+      description:
+        'The key of the place. Send it as `placeKey` to make a plan. For a Reddit thread it is the thread URL. For a topic it is `topic:<week>:<n>`.',
+    }),
+    kind: z.enum(['article', 'platform', 'own_site', 'listen_thread', 'listen_topic']),
+    rank: z.number().int(),
+    title: z.string().nullable(),
+    host: z.string(),
+    url: z.string().nullable(),
+    answers: z.number().int(),
+    prompts: z.array(z.string()),
+    note: z.string().nullable(),
+    brief: z.object({ id: z.string().uuid(), status: z.string() }).nullable(),
+  })
+  .passthrough();
+
+const VisibilityListSchema = z
+  .object({
+    weekStart: z.string().nullable(),
+    builtAt: z.string().nullable(),
+    places: z.array(VisibilityPlaceSchema),
+    briefsLeft: z.number().int().openapi({ description: 'Plans left for this site this month.' }),
+    monthLabel: z.string(),
+    briefs: z.array(z.object({ id: z.string().uuid() }).passthrough()),
+  })
+  .openapi('VisibilityList');
+
+const VisibilityPlanSchema = z
+  .object({
+    id: z.string().uuid(),
+    placeKey: z.string(),
+    kind: z.enum(['article', 'platform', 'own_site', 'listen_thread', 'listen_topic']),
+    title: z.string().nullable(),
+    status: z.enum(['open', 'done', 'dismissed', 'closed']),
+    resultUrl: z.string().nullable(),
+    content: z.object({ kind: z.string() }).passthrough(),
+    createdAt: z.string(),
+    doneAt: z.string().nullable(),
+  })
+  .passthrough()
+  .openapi('VisibilityPlan', {
+    description:
+      'A plan for one place of the list. For a reply the `content.points` are ideas. A person or the agent writes the reply in its own words.',
+  });
+
+const visibilityGateErrors = {
+  400: commonErrorResponses[400],
+  401: commonErrorResponses[401],
+  404: notFound('No such domain.'),
+  429: commonErrorResponses[429],
+  500: commonErrorResponses[500],
+};
+const planRequired = {
+  description: 'The plan of the owner does not include AI visibility tracking',
+  content: {
+    'application/json': {
+      schema: errorEnvelope(
+        'PLAN_REQUIRED',
+        'AI visibility tracking is part of the paid plans. See https://genready.ai/pricing.',
+      ),
+    },
+  },
+};
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/domains/{id}/visibility/list',
+  operationId: 'getVisibilityList',
+  tags: ['Domains'],
+  summary: 'Read the AI visibility list of a site',
+  description:
+    'The places of the week where the site is missing from AI answers: articles, platforms, own pages, and (from Listen) Reddit and X threads to reply in and topics to write about. Each place has a `placeKey` for `POST /api/v1/domains/{id}/visibility/plans`. Paid plans only. Requires the `domain:read` scope. Does not use API credits.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: 'The list of the week',
+      content: { 'application/json': { schema: envelope(VisibilityListSchema) } },
+    },
+    ...visibilityGateErrors,
+    403: missingScope('domain:read'),
+  },
+});
+
+registry.registerPath({
+  method: 'post',
+  path: '/api/v1/domains/{id}/visibility/plans',
+  operationId: 'createVisibilityPlan',
+  tags: ['Domains'],
+  summary: 'Make a plan for one place of the list',
+  description:
+    'Writes a plan for one place. It can take up to 2 minutes. Each plan uses 1 of the 4 plans of the site this month (a failed write does not count). A reply plan holds ideas for a reply: the reply is written by a person or the agent in its own words, never with a link to the site, and it names the brand only when it answers the question. Limited to 10 plans an hour for each user. A 403 `FORBIDDEN` means the credential lacks the `content:write` scope; a 403 `PLAN_REQUIRED` means the plan of the owner does not include tracking. Requires the `content:write` scope, which keys do not carry unless you enable it.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .object({ placeKey: z.string().min(1).max(2100) })
+            .openapi('CreateVisibilityPlanRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The plan',
+      content: { 'application/json': { schema: envelope(VisibilityPlanSchema) } },
+    },
+    ...visibilityGateErrors,
+    403: missingScope('content:write'),
+    409: {
+      description:
+        'The month has no plan left (`BRIEF_LIMIT`), the place has a plan (`BRIEF_EXISTS`), a plan is being written (`BRIEF_IN_PROGRESS`), or the site is paused',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('BRIEF_EXISTS', 'This place has a plan already.'),
+        },
+      },
+    },
+    502: {
+      description: 'The plan could not be written. It does not count',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'BRIEF_FAILED',
+            'Could not write the plan. Try again in a few minutes. It does not count.',
+          ),
+        },
+      },
+    },
+    503: {
+      description: 'Plans are not available on this server',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('LLM_UNAVAILABLE', 'Plans are not available on this server.'),
+        },
+      },
+    },
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/domains/{id}/visibility/plans/{planId}',
+  operationId: 'getVisibilityPlan',
+  tags: ['Domains'],
+  summary: 'Read one plan',
+  description: 'One plan of the site. Requires the `domain:read` scope. Does not use API credits.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid(), planId: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: 'The plan',
+      content: { 'application/json': { schema: envelope(VisibilityPlanSchema) } },
+    },
+    ...visibilityGateErrors,
+    403: missingScope('domain:read'),
+  },
+});
+
+registry.registerPath({
+  method: 'patch',
+  path: '/api/v1/domains/{id}/visibility/plans/{planId}',
+  operationId: 'updateVisibilityPlan',
+  tags: ['Domains'],
+  summary: 'Mark a plan done or dismissed',
+  description:
+    'Send `{ "action": "done", "resultUrl": "..." }` after the work is live, or `{ "action": "dismiss" }`. A dismissed plan still counts for the month. For a reply, `resultUrl` is the link of the reply in the thread of the plan (a share link is refused with 400 `INVALID_URL`). Requires the `content:write` scope.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: {
+    params: z.object({ id: z.string().uuid(), planId: z.string().uuid() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z
+            .discriminatedUnion('action', [
+              z.object({ action: z.literal('done'), resultUrl: z.string().max(2100).optional() }),
+              z.object({ action: z.literal('dismiss') }),
+            ])
+            .openapi('UpdateVisibilityPlanRequest'),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'The plan after the change',
+      content: { 'application/json': { schema: envelope(VisibilityPlanSchema) } },
+    },
+    ...visibilityGateErrors,
+    403: missingScope('content:write'),
+    409: {
+      description: 'The plan is not open any more',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('BRIEF_NOT_OPEN', 'This plan is not open any more.'),
+        },
+      },
+    },
+  },
+});
+
 // ── Generator Function ────────────────────────────────────────────────────
 
 export function generateOpenAPIDocument() {

@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { API_SCOPES, API_SCOPE_IDS, DEFAULT_SCOPE_IDS, isApiScope } from '@shared/apiScopes';
 import { createApiKeyRequestSchema } from '@shared/schemas/api';
+import {
+  ALL_OAUTH_SCOPES,
+  DEFAULT_OAUTH_SCOPES,
+  SCOPE_CONSENT_TEXT,
+  resolveRequestedScopes,
+} from '@shared/oauthScopes';
 
 /**
  * Scopes are the only thing standing between an API key and site-wide data,
@@ -34,6 +40,34 @@ describe('API scopes', () => {
 
   it('does not grant domain:write by default', () => {
     expect(DEFAULT_SCOPE_IDS).not.toContain('domain:write');
+  });
+});
+
+describe('content:write', () => {
+  it('is a real scope, off for new API keys', () => {
+    const scope = API_SCOPES.find((s) => s.id === 'content:write');
+    expect(scope).toMatchObject({
+      label: 'Make content plans',
+      description:
+        'Make plans from the AI visibility list of a site and mark them done or dismissed. Each plan uses one of the 4 plans of the site this month. Off unless you ask for it.',
+      default: false,
+    });
+    expect(DEFAULT_SCOPE_IDS).not.toContain('content:write');
+  });
+
+  it('is in the default grant of a new OAuth connection', () => {
+    expect(DEFAULT_OAUTH_SCOPES).toContain('content:write');
+    expect(resolveRequestedScopes(undefined)).toContain('content:write');
+    expect(ALL_OAUTH_SCOPES).toContain('content:write');
+  });
+
+  it('has consent text, as every scope a connection can get', () => {
+    expect(SCOPE_CONSENT_TEXT['content:write']).toBe(
+      'Make content plans for your sites and mark them done. Each plan uses one of your monthly plans.',
+    );
+    for (const id of ALL_OAUTH_SCOPES) {
+      expect(SCOPE_CONSENT_TEXT[id], `${id} has no consent text`).toBeTruthy();
+    }
   });
 });
 

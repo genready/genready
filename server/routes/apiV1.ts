@@ -56,6 +56,7 @@ import {
 } from '../services/webhookService';
 
 import apiV1DomainsRouter from './apiV1Domains';
+import apiV1VisibilityRouter from './apiV1Visibility';
 import { withFindingState } from '../services/findings/store';
 import apiV1FindingsRouter from './apiV1Findings';
 import apiV1ArtifactsRouter from './apiV1Artifacts';
@@ -186,6 +187,8 @@ router.use(apiRateLimiter);
 // Site-scoped routes (domains, site-analysis fix plans). Mounted here so they
 // inherit the credential check, the rate limiter and usage logging above.
 router.use(apiV1DomainsRouter);
+// The AI visibility list and its plans (scope content:write for the writes).
+router.use(apiV1VisibilityRouter);
 // Fix verification and generated artifacts, mounted for the same reason.
 router.use(apiV1FindingsRouter);
 router.use(apiV1ArtifactsRouter);

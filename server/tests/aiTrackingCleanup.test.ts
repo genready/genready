@@ -35,6 +35,7 @@ const later = (hours: number) => new Date(NOW.getTime() + hours * HOUR_MS);
 type Reply = { rows?: unknown[]; rowCount?: number };
 let deleteReplies: (() => Reply)[];
 let gapReplies: (() => Reply)[];
+let textReplies: (() => Reply)[];
 let databaseBytes: unknown;
 let tables: unknown[];
 
@@ -57,6 +58,7 @@ beforeEach(async () => {
   vi.stubEnv('DB_SIZE_ALERT_GB', '10');
   deleteReplies = [];
   gapReplies = [];
+  textReplies = [];
   databaseBytes = String(2 * GB);
   tables = [
     { name: 'app_events', bytes: '219000000' },
@@ -71,6 +73,9 @@ beforeEach(async () => {
     }
     if (sql.includes('DELETE FROM ai_gap_')) {
       return (gapReplies.shift() ?? (() => ({ rowCount: 0 })))();
+    }
+    if (sql.includes('UPDATE ai_listen_posts')) {
+      return (textReplies.shift() ?? (() => ({ rowCount: 0 })))();
     }
     if (sql.includes('pg_database_size')) return { rows: [{ bytes: databaseBytes }] };
     return { rows: tables };
@@ -137,10 +142,47 @@ describe('purgeOldGapWeeks', () => {
     expect(gapDeletes().length).toBeLessThanOrEqual(40);
   });
 
-  it('touches no other table', async () => {
+  it('touches no other table: the gap tables and the Listen rows of the same weeks', async () => {
     await cleanup.purgeOldGapWeeks(NOW);
     const tables = h.query.mock.calls.map(([sql]) => String(sql).match(/DELETE FROM (\w+)/)![1]);
-    expect(tables.sort()).toEqual(['ai_gap_builds', 'ai_gap_weeks']);
+    expect(tables.sort()).toEqual([
+      'ai_gap_builds',
+      'ai_gap_weeks',
+      'ai_listen_jobs',
+      'ai_listen_posts',
+    ]);
+  });
+
+  it('deletes the Listen posts and jobs of weeks older than 26 weeks', async () => {
+    await cleanup.purgeOldGapWeeks(NOW);
+    for (const table of ['ai_listen_posts', 'ai_listen_jobs']) {
+      const calls = gapDeletes(table);
+      expect(calls).toHaveLength(1);
+      expect(String(calls[0][0])).toContain('week_start < $1');
+      expect(calls[0][1]).toEqual([CUTOFF, 5000]);
+    }
+  });
+});
+
+describe('purgeOldListenText', () => {
+  const textUpdates = () =>
+    h.query.mock.calls.filter(([sql]) => String(sql).includes('UPDATE ai_listen_posts'));
+
+  it('empties the text columns of posts of weeks older than 90 days, in batches', async () => {
+    textReplies = [batchOf(5000), batchOf(7)];
+    expect(await cleanup.purgeOldListenText(NOW)).toBe(5007);
+    expect(textUpdates()).toHaveLength(2);
+    const [sql, params] = textUpdates()[0];
+    expect(String(sql)).toMatch(/SET excerpt = NULL, title = NULL, top_comments = NULL/);
+    expect(String(sql)).toContain('week_start < $1');
+    // NOW is 2026-12-16: 90 days before is 2026-09-17.
+    expect(params).toEqual(['2026-09-17', 5000]);
+  });
+
+  it('stops at the limit of batches, so one run always ends', async () => {
+    textReplies = Array.from({ length: 1000 }, () => batchOf(5000));
+    await cleanup.purgeOldListenText(NOW);
+    expect(textUpdates().length).toBeLessThanOrEqual(20);
   });
 });
 
@@ -198,6 +240,30 @@ describe('checkDatabaseSize', () => {
 });
 
 describe('the daily part of runCleanup', () => {
+  it('purges the Listen text once a UTC day, and an error in it stops nothing else', async () => {
+    const updates = () =>
+      h.query.mock.calls.filter(([sql]) => String(sql).includes('UPDATE ai_listen_posts'));
+    await cleanup.runCleanup();
+    vi.setSystemTime(later(1));
+    await cleanup.runCleanup();
+    expect(updates()).toHaveLength(1);
+
+    vi.setSystemTime(later(14)); // 2026-12-17T00:00Z
+    textReplies = [
+      () => {
+        throw Object.assign(new Error('SECRET'), { code: '57014' });
+      },
+    ];
+    await cleanup.runCleanup();
+    expect(updates()).toHaveLength(2);
+    expect(warned()).toContain('[cleanup] Purge of Listen post text failed: 57014');
+    expect(sizeReads().length).toBeGreaterThan(0);
+    // An error leaves the day open: the next hour tries again.
+    vi.setSystemTime(later(15));
+    await cleanup.runCleanup();
+    expect(updates()).toHaveLength(3);
+  });
+
   it('runs both once a UTC day', async () => {
     await cleanup.runCleanup();
     vi.setSystemTime(later(1));

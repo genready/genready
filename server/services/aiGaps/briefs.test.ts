@@ -55,6 +55,7 @@ interface State {
   summaries: Record<string, unknown>[];
   /** first_label of the cited links, by URL. */
   labels: Record<string, string | null>;
+  listenPosts: Record<string, unknown>[];
 }
 let s: State;
 
@@ -70,6 +71,7 @@ const gapRow = (over: Record<string, unknown> = {}) => ({
 });
 
 function fakePool(sql: string, params: unknown[] = []): { rows: unknown[]; rowCount?: number } {
+  if (sql.includes('FROM ai_listen_posts')) return { rows: s.listenPosts };
   if (sql.includes('FROM ai_gap_builds')) return { rows: s.build ? [s.build] : [] };
   if (sql.includes('FROM ai_gap_weeks')) return { rows: s.place ? [s.place] : [] };
   if (sql.includes('FROM ai_briefs') && sql.includes('count(*)')) {
@@ -115,6 +117,7 @@ beforeEach(() => {
     hostname: 'mysite.example',
     summaries: [],
     labels: {},
+    listenPosts: [],
   };
   h.query
     .mockReset()
@@ -473,6 +476,40 @@ describe('getGapList', () => {
     expect(place).not.toHaveProperty('exampleUrls');
   });
 
+  it('gives a listen thread its note and its post facts, and other kinds null', async () => {
+    const url = 'https://www.reddit.com/r/crm/comments/aaa/';
+    s.place = gapRow({
+      place_key: url,
+      kind: 'listen_thread',
+      example_urls: [url],
+      note: 'Asks which CRM to use',
+    });
+    s.listenPosts = [
+      {
+        url,
+        source: 'reddit',
+        community: 'r/crm',
+        posted_at: new Date('2026-12-16T08:00:00Z'),
+      },
+    ];
+    const [place] = (await getGapList(DOMAIN, NOW)).places;
+    expect(place.note).toBe('Asks which CRM to use');
+    expect(place.listen).toEqual({
+      source: 'reddit',
+      community: 'r/crm',
+      postedAt: '2026-12-16T08:00:00.000Z',
+    });
+    const call = h.query.mock.calls.find(([sql]) => String(sql).includes('ai_listen_posts'))!;
+    expect(call[1]).toEqual([DOMAIN, '2026-12-14', [url]]);
+  });
+
+  it('a 3b place has note null and listen null, and the listen table is not read', async () => {
+    const [place] = (await getGapList(DOMAIN, NOW)).places;
+    expect(place.note).toBeNull();
+    expect(place.listen).toBeNull();
+    for (const [sql] of h.query.mock.calls) expect(String(sql)).not.toMatch(/ai_listen_posts/);
+  });
+
   it('reads no link titles when no place has examples', async () => {
     const list = await getGapList(DOMAIN, NOW);
     expect(list.places[0].examples).toEqual([]);
@@ -592,5 +629,87 @@ describe('markDone and dismiss', () => {
     expect(await dismiss(DOMAIN, 'b1', NOW)).toMatchObject({ id: 'b1' });
     const update = h.query.mock.calls.find(([sql]) => String(sql).startsWith('UPDATE'))!;
     expect(String(update[0])).toContain("'dismissed'");
+  });
+});
+
+describe('Listen kinds', () => {
+  const open = (over: Record<string, unknown> = {}) => (s.brief = briefRow(over));
+  const THREAD = 'https://www.reddit.com/r/saas/comments/1abc2d/';
+
+  it('a Reddit reply needs the link of a comment in the thread of the card', async () => {
+    open({ kind: 'listen_thread', place_key: THREAD });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('URL_REQUIRED');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://reddit.com/r/saas/s/AbCd', NOW))).toBe(
+      'URL_WRONG_THREAD',
+    );
+    expect(
+      await code(
+        markDone(DOMAIN, 'b1', 'https://www.reddit.com/r/saas/comments/9zzz/t/kx9z1/', NOW),
+      ),
+    ).toBe('URL_WRONG_THREAD');
+    expect(await code(markDone(DOMAIN, 'b1', THREAD, NOW))).toBe('URL_WRONG_THREAD');
+    expect(
+      await code(
+        markDone(DOMAIN, 'b1', 'https://example.com/r/saas/comments/1abc2d/t/kx9z1/', NOW),
+      ),
+    ).toBe('URL_WRONG_THREAD');
+    expect(await code(markDone(DOMAIN, 'b1', 'ftp://reddit.com/x', NOW))).toBe('URL_INVALID');
+    expect(
+      await markDone(DOMAIN, 'b1', 'https://www.reddit.com/r/saas/comments/1abc2d/t/kx9z1/', NOW),
+    ).toMatchObject({ id: 'b1' });
+  });
+
+  it('an X reply needs a status link, and not the post of the card', async () => {
+    open({ kind: 'listen_thread', place_key: 'https://x.com/acme/status/100' });
+    expect(await code(markDone(DOMAIN, 'b1', 'https://x.com/acme', NOW))).toBe('URL_WRONG_THREAD');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://x.com/acme/status/100', NOW))).toBe(
+      'URL_WRONG_THREAD',
+    );
+    expect(await markDone(DOMAIN, 'b1', 'https://x.com/me/status/555', NOW)).toMatchObject({
+      id: 'b1',
+    });
+  });
+
+  it('a topic plan needs a URL on the site, as an own-site plan does', async () => {
+    open({ kind: 'listen_topic', place_key: 'topic:2026-12-14:1' });
+    expect(await code(markDone(DOMAIN, 'b1', null, NOW))).toBe('URL_REQUIRED');
+    expect(await code(markDone(DOMAIN, 'b1', 'https://other.example/new', NOW))).toBe(
+      'URL_WRONG_HOST',
+    );
+    expect(await markDone(DOMAIN, 'b1', 'https://mysite.example/new', NOW)).toMatchObject({
+      id: 'b1',
+    });
+  });
+
+  it('getGapList gives a topic row no url and no host', async () => {
+    s.place = gapRow({
+      place_key: 'topic:2026-12-14:1',
+      kind: 'listen_topic',
+      title: 'CRM for small teams',
+      example_urls: [],
+      note: 'Which CRM fits 5 people?',
+    });
+    const [place] = (await getGapList(DOMAIN, NOW)).places;
+    expect(place.url).toBeNull();
+    expect(place.host).toBe('');
+    expect(place.note).toBe('Which CRM fits 5 people?');
+  });
+
+  it('createBrief builds the Listen input and never fetches the thread page', async () => {
+    const thread = 'https://www.reddit.com/r/saas/comments/1abc2d/';
+    s.place = gapRow({
+      place_key: thread,
+      kind: 'listen_thread',
+      example_urls: [thread],
+      answers: 0,
+      note: 'fit',
+    });
+    await createBrief('user-1', DOMAIN, thread, LLM, NOW);
+    expect(h.fetchPage).not.toHaveBeenCalled();
+    expect(h.writeBrief.mock.calls[0][1]).toMatchObject({
+      kind: 'listen_thread',
+      note: 'fit',
+      siteHost: 'mysite.example',
+    });
   });
 });

@@ -91,7 +91,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 16, 2026');
+    expect(html).toContain('Last updated: December 21, 2026');
   });
 });
 
@@ -197,6 +197,28 @@ describe('Privacy policy: AI visibility tracking', () => {
     expect(section).toContain('the addresses and the beginning of the text of up to 10 pages');
     expect(section).toContain('the part after a "?" or "#"');
     expect(rowOf('OpenRouter')).toContain('page addresses');
+  });
+
+  // Listen (phase 3d): ai_listen_posts text goes after 90 days, rows after 26 weeks.
+  it('names Bright Data and the 90 days for the text of Reddit and X posts', () => {
+    expect(section).toContain('Reddit and X posts.');
+    expect(section).toContain('through a company called Bright Data');
+    expect(section).toContain('for 90 days, without author names');
+    expect(section).toContain('the same AI model as the prompt setup');
+    expect(section).toContain('parts of the AI answers that cite the thread');
+    expect(asText(html)).toContain('the top comments of Reddit and X posts for 90 days');
+    expect(rowOf('Bright Data Ltd.')).toContain('public links');
+    expect(asText(thirdParties)).toContain('Bright Data Ltd. (brightdata.com), Israel');
+  });
+
+  it('says that Bright Data searches Reddit first, Google when that finds nothing, and Google for X', () => {
+    expect(section).toContain('Bright Data searches Reddit for the topic words of your site.');
+    expect(section).toContain(
+      'When that finds no posts, it searches Google for Reddit threads about those words.',
+    );
+    expect(section).toContain('It finds X posts with a Google search.');
+    expect(section).not.toContain('Bright Data searches Google for the topic words');
+    expect(rowOf('Bright Data Ltd.')).toContain('found with a Reddit search or a Google search');
   });
 
   // ai_source_urls has no owner, so its rows outlive an account.

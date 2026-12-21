@@ -38,4 +38,9 @@ export const REQUEST_TIMEOUT_OVERRIDES: readonly TimeoutOverride[] = [
     path: '/api/domains/:id/ai-visibility/briefs',
     timeoutMs: AI_SETUP_MAX_MS,
   },
+  {
+    method: 'POST',
+    path: '/api/v1/domains/:id/visibility/plans',
+    timeoutMs: AI_SETUP_MAX_MS,
+  },
 ];

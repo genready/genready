@@ -3,6 +3,7 @@
  * Pure helpers, no React, so each rule has its own test.
  */
 import type { GapKind } from '@shared/aiGaps';
+import type { GapPlace } from '@shared/aiGapTypes';
 
 const PLATFORMS: Record<string, { name: string; noun: string }> = {
   'youtube.com': { name: 'YouTube', noun: 'videos' },
@@ -91,13 +92,35 @@ export function shortUrl(url: string): string {
 /** The name of a place: the platform name, else the page title, else the host. */
 export function placeName(place: { kind: GapKind; host: string; title: string | null }): string {
   if (place.kind === 'platform') return platformName(place.host);
+  // A topic has no host, and its title is the idea, so it is shown as it is.
+  if (place.kind === 'listen_topic') return place.title ?? '';
   return linkTitle(place.title, place.host) ?? place.host;
 }
 
 /** The button text: what the user gets, and how to open it when it is ready. */
 export function actionLabels(kind: GapKind, host: string): { get: string; open: string } {
   if (kind === 'article') return { get: 'Get a pitch email', open: 'Open the pitch email' };
-  if (kind === 'own_site') return { get: 'Get a page outline', open: 'Open the outline' };
+  if (kind === 'listen_thread') return { get: 'Get reply points', open: 'Open the reply points' };
+  if (kind === 'own_site' || kind === 'listen_topic')
+    return { get: 'Get a page outline', open: 'Open the outline' };
   const video = linkNoun(host) === 'videos';
   return { get: video ? 'Get 3 video ideas' : 'Get 3 post ideas', open: 'Open the ideas' };
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The line under the name of a Listen card: "r/saas · 3 days ago" or "X · 1 day ago".
+ * A post without a date shows the place only.
+ */
+export function listenMeta(
+  listen: NonNullable<GapPlace['listen']>,
+  now: Date = new Date(),
+): string {
+  const place = listen.source === 'x' ? 'X' : listen.community ? `r/${listen.community}` : 'Reddit';
+  const posted = listen.postedAt ? Date.parse(listen.postedAt) : NaN;
+  if (Number.isNaN(posted)) return place;
+  const days = Math.floor(Math.max(0, now.getTime() - posted) / DAY_MS);
+  const age = days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`;
+  return `${place} · ${age}`;
 }

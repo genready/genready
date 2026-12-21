@@ -369,6 +369,8 @@ test.describe('AI visibility section', () => {
           prompts: [PROBLEM_PROMPT],
           examples: [],
           brief: brief ? { id: brief.id, status: brief.status } : null,
+          note: null,
+          listen: null,
         },
       ],
       briefs: brief
@@ -428,7 +430,7 @@ test.describe('AI visibility section', () => {
         prove: {
           doneOn: today,
           endsOn,
-          signal1: { state: 'waiting', checkedOn: null, impressions: null },
+          signal1: { state: 'waiting', checkedOn: null, impressions: null, score: null },
           signal2: {
             before: { answers: 40, mentionedPct: 10, citedPct: 5 },
             after: { answers: 0, mentionedPct: null, citedPct: null },

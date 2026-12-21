@@ -60,6 +60,13 @@ export const API_SCOPES: ApiScope[] = [
       "Let an agent scan a whole site on its own. It uses the site's weekly analysis, not credits. Off unless you ask for it.",
     default: false,
   },
+  {
+    id: 'content:write',
+    label: 'Make content plans',
+    description:
+      'Make plans from the AI visibility list of a site and mark them done or dismissed. Each plan uses one of the 4 plans of the site this month. Off unless you ask for it.',
+    default: false,
+  },
 ];
 
 export const API_SCOPE_IDS: string[] = API_SCOPES.map((s) => s.id);

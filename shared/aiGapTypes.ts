@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { GapKind } from './aiGaps';
+import type { ListenSource } from './listen';
 
 /** Types of the gap list API and the Zod schema of the brief text (phase 3b). */
 
@@ -33,10 +34,31 @@ const ownSiteBrief = z.object({
   outline: list,
 });
 
+/** A thread to reply in (Listen). The points are what a reply can say, the user picks one or two. */
+const listenThreadBrief = z.object({
+  kind: z.literal('listen_thread'),
+  summary: text,
+  missing: list,
+  points: z.array(z.string().max(400)).min(3).max(5),
+  rulesUrl: z.string().url().nullable(),
+  norms: z.array(text).length(3),
+});
+
+/** A topic that people ask about (Listen). */
+const listenTopicBrief = z.object({
+  kind: z.literal('listen_topic'),
+  summary: text,
+  whyItMatters: text,
+  questions: list,
+  outline: list,
+});
+
 export const briefContentSchema = z.discriminatedUnion('kind', [
   articleBrief,
   platformBrief,
   ownSiteBrief,
+  listenThreadBrief,
+  listenTopicBrief,
 ]);
 export type BriefContent = z.infer<typeof briefContentSchema>;
 
@@ -56,6 +78,10 @@ export interface GapPlace {
   /** The cited links on a platform, with the link text that the answer gave. Empty for a URL place. */
   examples: CitedLink[];
   brief: { id: string; status: BriefStatus } | null;
+  /** A short line on the card. Null for a place without one. */
+  note: string | null;
+  /** Set for a listen card: where the post is and when it was posted. */
+  listen: { source: ListenSource; community: string | null; postedAt: string | null } | null;
 }
 
 export interface CitedLink {
@@ -98,9 +124,11 @@ export interface ProveView {
   doneOn: string;
   endsOn: string;
   signal1: {
-    state: 'named' | 'not_named' | 'unreadable' | 'live' | 'waiting';
+    state: 'named' | 'not_named' | 'unreadable' | 'live' | 'waiting' | 'removed';
     checkedOn: string | null;
     impressions: number | null;
+    /** The score of the post of a reply (Listen). Null for other kinds. */
+    score: number | null;
   };
   signal2: { before: Share; after: Share; placeNamesYou: number | null };
 }

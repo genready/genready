@@ -5,7 +5,7 @@
  * rendered as text.
  */
 import { useRef, useState, type KeyboardEvent } from 'react';
-import type { GapKind } from '@shared/aiGaps';
+import { isListenKind, tabOf, type GapKind } from '@shared/aiGaps';
 import type { GapPlace } from '@shared/aiGapTypes';
 import { apiMessage, useCreateBrief, useGapList } from '@/hooks/use-ai-gaps';
 import { isUnavailable } from '@/hooks/use-ai-visibility';
@@ -59,7 +59,7 @@ function Tabs({ places, selected, onSelect }: TabsProps) {
     >
       {TAB_ORDER.map((kind) => {
         const on = kind === selected;
-        const count = places.filter((place) => place.kind === kind).length;
+        const count = places.filter((place) => tabOf(place.kind) === kind).length;
         return (
           <button
             key={kind}
@@ -124,8 +124,11 @@ export function GapList({ domainId }: { domainId: string }) {
 
   const places = data?.places ?? [];
   const selected =
-    chosen ?? TAB_ORDER.find((kind) => places.some((p) => p.kind === kind)) ?? TAB_ORDER[0];
-  const shown = places.filter((place) => place.kind === selected);
+    chosen ?? TAB_ORDER.find((kind) => places.some((p) => tabOf(p.kind) === kind)) ?? TAB_ORDER[0];
+  // Listen cards show first in their tab. The sort is stable, so the rank order stays inside each group.
+  const shown = places
+    .filter((place) => tabOf(place.kind) === selected)
+    .sort((a, b) => Number(isListenKind(b.kind)) - Number(isListenKind(a.kind)));
   const writingKey = create.isPending ? create.variables : null;
   const noneLeft = data !== undefined && data.briefsLeft <= 0;
   const blockedBy = create.isPending ? WRITING_ID : noneLeft ? LIMIT_ID : null;

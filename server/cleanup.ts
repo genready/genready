@@ -9,6 +9,7 @@ import { lt, lte, eq, or, sql, and, isNull, inArray } from 'drizzle-orm';
 import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/searchConsole';
 import { GAP_WEEKS_KEPT } from '@shared/aiGaps';
 import { ANSWER_TEXT_RETENTION_DAYS } from '@shared/aiTracking';
+import { LISTEN_WEEKS_KEPT, POST_TEXT_DAYS } from '@shared/listen';
 import { hasFeature } from '@shared/plans';
 import { weekStartOf } from './services/aiTracking/analysis';
 import { dbSizeAlertGb } from './services/aiTracking/config';
@@ -176,21 +177,65 @@ export async function purgeOldAnswerTexts(now: Date = new Date()): Promise<numbe
 }
 
 /**
- * The stored gap lists and their build rows of weeks older than 26 weeks. Same
- * batches as the answer texts. Returns how many rows are gone.
+ * The text of Listen posts (title, excerpt, top comments) of weeks older than 90 days: the
+ * rows stay, the text goes. Same batches as the answer texts. Returns how many posts changed.
+ */
+export async function purgeOldListenText(now: Date = new Date()): Promise<number> {
+  const cutoff = addDays(now.toISOString().slice(0, 10), -POST_TEXT_DAYS);
+  let total = 0;
+  for (let batch = 0; batch < MAX_ANSWER_TEXT_BATCHES; batch++) {
+    const { rowCount } = await pool.query(
+      `UPDATE ai_listen_posts SET excerpt = NULL, title = NULL, top_comments = NULL
+        WHERE id IN (
+         SELECT id FROM ai_listen_posts
+          WHERE week_start < $1
+            AND (excerpt IS NOT NULL OR title IS NOT NULL OR top_comments IS NOT NULL)
+          ORDER BY week_start LIMIT $2)`,
+      [cutoff, ANSWER_TEXT_BATCH],
+    );
+    const changed = rowCount ?? 0;
+    total += changed;
+    if (changed < ANSWER_TEXT_BATCH) break;
+  }
+  return total;
+}
+
+/**
+ * The stored gap lists and their build rows of weeks older than 26 weeks, and the Listen
+ * posts and jobs of weeks older than 26 weeks. Same batches as the answer texts. Returns
+ * how many rows are gone.
  */
 export async function purgeOldGapWeeks(now: Date = new Date()): Promise<number> {
-  const cutoff = addDays(weekStartOf(now), -GAP_WEEKS_KEPT * 7);
-  const deleteBatch = {
-    ai_gap_weeks: `DELETE FROM ai_gap_weeks WHERE (domain_id, week_start, place_key) IN (
+  const gapCutoff = addDays(weekStartOf(now), -GAP_WEEKS_KEPT * 7);
+  const listenCutoff = addDays(weekStartOf(now), -LISTEN_WEEKS_KEPT * 7);
+  const deleteBatch = [
+    {
+      cutoff: gapCutoff,
+      sql: `DELETE FROM ai_gap_weeks WHERE (domain_id, week_start, place_key) IN (
          SELECT domain_id, week_start, place_key FROM ai_gap_weeks
           WHERE week_start < $1 ORDER BY week_start LIMIT $2)`,
-    ai_gap_builds: `DELETE FROM ai_gap_builds WHERE (domain_id, week_start) IN (
+    },
+    {
+      cutoff: gapCutoff,
+      sql: `DELETE FROM ai_gap_builds WHERE (domain_id, week_start) IN (
          SELECT domain_id, week_start FROM ai_gap_builds
           WHERE week_start < $1 ORDER BY week_start LIMIT $2)`,
-  };
+    },
+    {
+      cutoff: listenCutoff,
+      sql: `DELETE FROM ai_listen_posts WHERE id IN (
+         SELECT id FROM ai_listen_posts
+          WHERE week_start < $1 ORDER BY week_start LIMIT $2)`,
+    },
+    {
+      cutoff: listenCutoff,
+      sql: `DELETE FROM ai_listen_jobs WHERE (domain_id, week_start) IN (
+         SELECT domain_id, week_start FROM ai_listen_jobs
+          WHERE week_start < $1 ORDER BY week_start LIMIT $2)`,
+    },
+  ];
   let total = 0;
-  for (const sql of Object.values(deleteBatch)) {
+  for (const { sql, cutoff } of deleteBatch) {
     for (let batch = 0; batch < MAX_GAP_BATCHES; batch++) {
       const { rowCount } = await pool.query(sql, [cutoff, GAP_BATCH]);
       const deleted = rowCount ?? 0;
@@ -214,6 +259,7 @@ let sizeAlertedOn: string | null = null;
 /** The UTC day on which the daily steps succeeded. In memory: after a restart they run again. */
 let textsPurgedOn: string | null = null;
 let gapsPurgedOn: string | null = null;
+let listenTextPurgedOn: string | null = null;
 let sizeCheckedOn: string | null = null;
 
 /**
@@ -261,6 +307,14 @@ async function runDailySteps(now: Date): Promise<void> {
       if (removed < ANSWER_TEXT_BATCH * MAX_ANSWER_TEXT_BATCHES) textsPurgedOn = today;
     } catch (err) {
       console.warn(`[cleanup] Purge of AI answer texts failed: ${errorLabel(err)}`);
+    }
+  }
+  if (listenTextPurgedOn !== today) {
+    try {
+      const changed = await purgeOldListenText(now);
+      if (changed < ANSWER_TEXT_BATCH * MAX_ANSWER_TEXT_BATCHES) listenTextPurgedOn = today;
+    } catch (err) {
+      console.warn(`[cleanup] Purge of Listen post text failed: ${errorLabel(err)}`);
     }
   }
   if (gapsPurgedOn !== today) {

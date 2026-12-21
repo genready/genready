@@ -4,13 +4,14 @@
  */
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import type { GapKind } from '@shared/aiGaps';
+import { isListenKind, type GapKind } from '@shared/aiGaps';
 import type { CitedLink, GapPlace } from '@shared/aiGapTypes';
 import { COPY } from '@/lib/ai-visibility';
 import {
   actionLabels,
   linkNoun,
   linkTitle,
+  listenMeta,
   placeName,
   platformName,
   shortUrl,
@@ -30,6 +31,15 @@ export const KIND_COLOR: Record<GapKind, { edge: string; line: string }> = {
     line: 'border-blue-600 dark:border-blue-400',
   },
   own_site: {
+    edge: 'border-l-amber-600 dark:border-l-amber-400',
+    line: 'border-amber-600 dark:border-amber-400',
+  },
+  // A listen card has the edge of the tab it sits in.
+  listen_thread: {
+    edge: 'border-l-violet-600 dark:border-l-violet-400',
+    line: 'border-violet-600 dark:border-violet-400',
+  },
+  listen_topic: {
     edge: 'border-l-amber-600 dark:border-l-amber-400',
     line: 'border-amber-600 dark:border-amber-400',
   },
@@ -107,8 +117,29 @@ function Action({ place, blockedBy, writing, onMake, onOpen }: GapCardProps) {
 }
 
 function linksOf(place: GapPlace): CitedLink[] {
-  if (place.kind === 'platform') return place.examples;
+  if (place.kind === 'platform' || place.kind === 'listen_topic') return place.examples;
   return place.url ? [{ url: place.url, title: place.title }] : [];
+}
+
+/** The label of a Listen card: fresh this week, or a thread that AI already cites. */
+function ListenLabel({ answers }: { answers: number }) {
+  const fresh = answers === 0;
+  return (
+    <span
+      data-label={fresh ? 'new' : 'cited'}
+      className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${
+        fresh
+          ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+          : 'bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+      }`}
+    >
+      <span
+        aria-hidden
+        className={`h-1.5 w-1.5 rounded-full ${fresh ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-blue-600 dark:bg-blue-400'}`}
+      />
+      {fresh ? COPY.newThisWeek : COPY.aiCitesThread}
+    </span>
+  );
 }
 
 function Links({ place }: { place: GapPlace }) {
@@ -148,11 +179,13 @@ function Links({ place }: { place: GapPlace }) {
 
 export function GapCard(props: GapCardProps) {
   const { place, num } = props;
+  const listen = isListenKind(place.kind);
   return (
     <li
       className={`flex flex-wrap overflow-hidden rounded-lg border border-l-[3px] border-slate-200 dark:border-slate-700 ${KIND_COLOR[place.kind].edge}`}
     >
       <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-2 p-4">
+        {listen && <ListenLabel answers={place.answers} />}
         <div className="flex items-baseline gap-2.5">
           <span
             data-num
@@ -164,9 +197,21 @@ export function GapCard(props: GapCardProps) {
             {placeName(place)}
           </span>
         </div>
-        <p className={`text-sm tabular-nums ${quietText}`}>
-          {COPY.citedIn(place.answers, place.prompts.length)}
-        </p>
+        {place.listen && (
+          <p data-meta className={`text-sm tabular-nums ${quietText}`}>
+            {listenMeta(place.listen)}
+          </p>
+        )}
+        {place.note && (
+          <p data-note className={`break-words text-sm ${bodyText}`}>
+            {place.note}
+          </p>
+        )}
+        {(!listen || place.answers > 0) && (
+          <p className={`text-sm tabular-nums ${quietText}`}>
+            {COPY.citedIn(place.answers, place.prompts.length)}
+          </p>
+        )}
         <Prompts prompts={place.prompts} />
         <div className="mt-1">
           <Action {...props} />

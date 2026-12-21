@@ -10,11 +10,14 @@
  */
 import { pool } from '../../db';
 import { GAP_WINDOW_DAYS, type GapKind } from '../../../shared/aiGaps';
+import { redditThreadKey, xStatusKey } from '../../../shared/listen';
 import type { ProveView, Share } from '../../../shared/aiGapTypes';
 import { COUNTED_RUN_SQL } from '../aiTracking/analysis';
 import { errorLabel } from '../aiTracking/queue';
 import { addDays, todayUtc } from '../aiTracking/schedule';
 import { readPageImpressions } from '../searchConsole/liveData';
+import { proveReply, replyCheckReady } from '../listen/prove';
+import { namesBrand } from './brandMatch';
 import { fetchPageForCheck } from './pageText';
 import { isHostKey, platformOf, HOST_PREFIX } from './places';
 
@@ -37,31 +40,26 @@ export interface ProveCheck {
   impressions: number | null;
 }
 
+/** A page of the site: an own-site plan, and a topic plan of Listen. */
+const isOwnPageKind = (kind: GapKind): boolean => kind === 'own_site' || kind === 'listen_topic';
+
 export function signal1Of(kind: GapKind, latest: ProveCheck | null): ProveView['signal1'] {
-  if (!latest) return { state: 'waiting', checkedOn: null, impressions: null };
-  const base = { checkedOn: latest.checkedOn, impressions: latest.impressions };
+  if (!latest) return { state: 'waiting', checkedOn: null, impressions: null, score: null };
+  const base = { checkedOn: latest.checkedOn, impressions: latest.impressions, score: null };
+  // A reply: `named` holds "the reply is live". Its score sits in the `impressions` column
+  // (no new column) and is shown as `score`, never as impressions.
+  if (kind === 'listen_thread') {
+    const reply = { checkedOn: latest.checkedOn, impressions: null, score: latest.impressions };
+    if (latest.named === null) return { state: 'unreadable', ...reply };
+    return { state: latest.named ? 'live' : 'removed', ...reply };
+  }
   // Your own page needs no brand match: it is green when it answers.
-  if (kind === 'own_site' && latest.httpStatus === 200) return { state: 'live', ...base };
+  if (isOwnPageKind(kind) && latest.httpStatus === 200) return { state: 'live', ...base };
   if (latest.named === null) return { state: 'unreadable', ...base };
   return { state: latest.named ? 'named' : 'not_named', ...base };
 }
 
-const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * True when the text holds a brand name as a whole word, case ignored. The
- * edge of a name can be a symbol ("C++", "AT&T"), where `\b` fails, so the
- * test is "no letter or digit next to it".
- */
-export function namesBrand(text: string, brandNames: readonly string[]): boolean {
-  return brandNames.some((name) => {
-    const clean = name.trim();
-    if (clean === '') return false;
-    return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(clean)}(?![\\p{L}\\p{N}])`, 'iu').test(
-      text,
-    );
-  });
-}
+export { namesBrand };
 
 // --- Signal 2 -------------------------------------------------------------------
 
@@ -107,7 +105,7 @@ export async function readSignal2(
   const empty = {
     before: shareOf(0, 0, 0),
     after: shareOf(0, 0, 0),
-    placeNamesYou: brief.kind === 'own_site' ? null : 0,
+    placeNamesYou: isOwnPageKind(brief.kind) ? null : 0,
   };
   if (brief.promptIds.length === 0) return empty;
 
@@ -126,9 +124,11 @@ export async function readSignal2(
          AND r.run_date >= $3::date AND r.run_date < $5::date`,
       [domainId, brief.promptIds, beforeStart, doneDay, afterEnd],
     ),
-    brief.kind === 'own_site'
+    isOwnPageKind(brief.kind)
       ? Promise.resolve(null)
-      : countPlaceNamesYou(domainId, brief, doneDay, afterEnd),
+      : brief.kind === 'listen_thread'
+        ? countThreadNamesYou(domainId, brief, doneDay, afterEnd)
+        : countPlaceNamesYou(domainId, brief, doneDay, afterEnd),
   ]);
   const row = shares.rows[0];
   if (!row) return { ...empty, placeNamesYou };
@@ -162,6 +162,44 @@ async function countPlaceNamesYou(
   // The SQL takes any subdomain: the platform rules decide which host counts.
   const kept = platform ? rows.filter((row) => platformOf(row.host) === platform) : rows;
   return new Set(kept.map((row) => row.run_id)).size;
+}
+
+/**
+ * The answers after Done that cite the thread of a reply and name the brand. The SQL narrows by
+ * the id of the thread. The thread key decides: a comment link, a slug and a host variant of the
+ * same thread all count, another thread with the same id prefix does not.
+ */
+async function countThreadNamesYou(
+  domainId: string,
+  brief: ProveBrief,
+  doneDay: string,
+  afterEnd: string,
+): Promise<number> {
+  const needle = threadNeedle(brief.placeKey);
+  if (!needle) return 0;
+  const { rows } = await pool.query<{ run_id: string; url: string }>(
+    `SELECT DISTINCT r.id AS run_id, u.url
+       FROM ai_tracking_runs r
+       JOIN ai_answer_sources s ON s.run_id = r.id
+       JOIN ai_source_urls u ON u.id = s.source_url_id
+      WHERE r.domain_id = $1 AND r.prompt_id = ANY($2::uuid[])
+        AND r.kind = 'track' AND ${COUNTED_RUN_SQL} AND r.mentioned IS TRUE
+        AND r.run_date >= $3::date AND r.run_date < $4::date
+        AND u.url ILIKE '%' || $5 || '%'`,
+    [domainId, brief.promptIds, doneDay, afterEnd, needle],
+  );
+  const key = threadKeyOf(brief.placeKey);
+  return new Set(rows.filter((row) => threadKeyOf(row.url) === key).map((row) => row.run_id)).size;
+}
+
+const threadKeyOf = (url: string): string | null => redditThreadKey(url) ?? xStatusKey(url);
+
+/** The part of a thread URL that holds its id: "/comments/<id>/" or "/status/<id>". */
+function threadNeedle(placeKey: string): string | null {
+  const reddit = redditThreadKey(placeKey);
+  if (reddit) return `/comments/${reddit.split('/')[6]}`;
+  const x = xStatusKey(placeKey);
+  return x ? `/status/${x.split('/')[5]}` : null;
 }
 
 // --- The view -------------------------------------------------------------------
@@ -247,20 +285,38 @@ interface Candidate {
  */
 function urlToRead(c: Candidate): string | null {
   if (c.kind === 'article' && !isHostKey(c.place_key)) return c.place_key;
-  if (c.kind === 'platform' || c.kind === 'own_site') return c.result_url;
+  if (c.kind === 'platform' || isOwnPageKind(c.kind as GapKind)) return c.result_url;
+  // A reply is not a page: Listen reads it with its own check.
   return null;
 }
 
-async function checkOne(c: Candidate, today: string): Promise<void> {
+/**
+ * Reads and stores one check. `skipped`: Listen skipped a reply check. `started`: a reply check
+ * triggered its collect. `pending`: a reply check runs and only its progress was read. None of
+ * these stores a row, so the brief is picked again: on the next tick of the same day, as it still
+ * has no check of today.
+ */
+async function checkOne(
+  c: Candidate,
+  today: string,
+  now: Date,
+): Promise<'stored' | 'started' | 'pending' | 'skipped'> {
   const url = urlToRead(c);
   let named: boolean | null = null;
   let httpStatus: number | null = null;
   let impressions: number | null = null;
-  if (url) {
+  if (c.kind === 'listen_thread') {
+    // `named` holds "the reply is live" and `impressions` holds its score.
+    const reply = await proveReply(c.id, c.result_url, now);
+    if (!reply) return 'skipped';
+    if (reply === 'started' || reply === 'pending') return reply;
+    named = reply.live;
+    impressions = reply.score;
+  } else if (url) {
     const page = await fetchPageForCheck(url);
     httpStatus = page.status;
     named = page.text === null ? null : namesBrand(page.text, c.brand_names ?? []);
-    if (c.kind === 'own_site') {
+    if (isOwnPageKind(c.kind as GapKind)) {
       impressions = await readPageImpressions(
         c.user_id,
         c.domain_id,
@@ -276,13 +332,16 @@ async function checkOne(c: Candidate, today: string): Promise<void> {
      ON CONFLICT (brief_id, checked_on) DO NOTHING`,
     [c.id, today, named, httpStatus, impressions],
   );
+  return 'stored';
 }
 
 /**
  * Reads the page of each done brief that has no check in the last 7 days (the
  * oldest check first, at most 10 briefs per tick) and stores one row. A brief
  * whose Done is 4 weeks old gets one last check and is closed in the same
- * pass. Returns the number of briefs checked.
+ * pass. A reply check that is still pending stores no row: the brief is asked
+ * for again on the next tick, and a 4-week reply waits up to 1 more day for
+ * its last check. Returns the number of briefs checked.
  */
 export async function checkBriefs(now: Date): Promise<number> {
   const today = todayUtc(now);
@@ -297,24 +356,40 @@ export async function checkBriefs(now: Date): Promise<number> {
        ) c ON TRUE
       WHERE b.status = 'done' AND d.paused_at IS NULL
         AND (c.last_check IS NULL OR c.last_check::date <= $1::date OR b.done_at <= $2)
+        AND ($3::boolean OR b.kind <> 'listen_thread' OR b.done_at <= $2)
       ORDER BY c.last_check NULLS FIRST, b.done_at, b.id
       LIMIT ${MAX_CANDIDATES}`,
-    [addDays(today, -CHECK_EVERY_DAYS), new Date(now.getTime() - PROVE_DAYS * DAY_MS)],
+    [
+      addDays(today, -CHECK_EVERY_DAYS),
+      new Date(now.getTime() - PROVE_DAYS * DAY_MS),
+      // While Listen cannot check a reply, a reply brief is asked for only to close it, so the
+      // skipped ones cannot fill the candidate list.
+      replyCheckReady(now),
+    ],
   );
   let checked = 0;
+  // Checks of this tick: the stored ones and the reply checks that started a collect. A reply check
+  // that only read its progress takes no slot, so it cannot hold back the page checks.
+  let started = 0;
   for (const c of rows) {
     const needsCheck = c.last_check !== today;
-    if (needsCheck && checked >= MAX_CHECKS_PER_TICK) continue;
+    if (needsCheck && started >= MAX_CHECKS_PER_TICK) continue;
     try {
-      if (needsCheck) await checkOne(c, today);
-      if (now.getTime() - c.done_at.getTime() >= PROVE_DAYS * DAY_MS) {
+      const result = needsCheck ? await checkOne(c, today, now) : 'skipped';
+      const stored = result === 'stored';
+      const age = now.getTime() - c.done_at.getTime();
+      // A pending last check of a reply waits, at most 1 more day, so the brief closes with it.
+      const running = result === 'started' || result === 'pending';
+      const waitsForCheck = running && age < (PROVE_DAYS + 1) * DAY_MS;
+      if (age >= PROVE_DAYS * DAY_MS && !waitsForCheck) {
         await pool.query(
           `UPDATE ai_briefs SET status = 'closed', closed_at = $2
             WHERE id = $1 AND status = 'done'`,
           [c.id, now],
         );
       }
-      if (needsCheck) checked += 1;
+      if (stored) checked += 1;
+      if (stored || result === 'started') started += 1;
     } catch (err) {
       console.error(`[ai-gaps] the check of brief ${c.id} failed: ${errorLabel(err)}`);
     }

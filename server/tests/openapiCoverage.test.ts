@@ -21,6 +21,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const V1_ROUTERS = [
   'server/routes/apiV1.ts',
   'server/routes/apiV1Domains.ts',
+  'server/routes/apiV1Visibility.ts',
   'server/routes/apiV1Findings.ts',
   'server/routes/apiV1Artifacts.ts',
   'server/routes/apiV1ArtifactMerge.ts',

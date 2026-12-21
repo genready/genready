@@ -109,15 +109,27 @@ export const COPY = {
     platform: 'Post here',
     article: 'Ask to be listed',
     own_site: 'Write your own page',
+    listen_thread: 'Post here',
+    listen_topic: 'Write your own page',
   },
   kindIntro: {
     platform: 'Platforms that AI cites. Post content here that answers your prompts.',
     article: 'Lists and reviews that AI cites. Ask the author to add your brand.',
     own_site: 'AI cites these pages of other brands. Write a page like it on your site.',
+    listen_thread: 'Platforms that AI cites. Post content here that answers your prompts.',
+    listen_topic: 'AI cites these pages of other brands. Write a page like it on your site.',
   },
   kindEmpty: 'No places of this kind this week.',
   examplesOn: (noun: string, platform: string) => `AI cites these ${noun} on ${platform}`,
-  placeLink: { article: 'The list that AI cites', own_site: 'The page of the other brand' },
+  placeLink: {
+    article: 'The list that AI cites',
+    own_site: 'The page of the other brand',
+    listen_thread: 'The thread',
+    listen_topic: 'Posts behind this idea',
+  },
+  // Listen cards (phase 3d)
+  newThisWeek: 'New this week',
+  aiCitesThread: 'AI cites this thread',
   citedIn: (answers: number, prompts: number) =>
     `AI cited it in ${plural(answers, 'answer', 'answers')}, for ${prompts} of your prompts, in the last ${GAP_WINDOW_DAYS / 7} weeks`,
   briefsLeft: (n: number, month: string) => `${n} of ${BRIEFS_PER_MONTH} plans left in ${month}`,
@@ -139,10 +151,22 @@ export const COPY = {
     article: 'Link (optional)',
     platform: 'Link to your post or video',
     own_site: 'Link to the new page',
+    listen_thread: 'Link to your reply',
+    listen_topic: 'Link to the new page',
   },
   actionFailed: 'Could not save. Try again.',
   briefLoadError: 'Could not load the plan.',
   promptsHeading: 'Prompts that cite it',
+  promptsHeadingListen: 'Your prompts for this',
+  topicPostsHeading: 'Posts behind this idea',
+  threadAsks: 'What the thread asks',
+  repliesMiss: 'What the replies miss',
+  replyPoints: 'Points you can make (pick 1 or 2)',
+  beforeYouPost: 'Before you post',
+  rulesOf: (community: string | null) =>
+    community ? `Read the rules of r/${community}` : 'Read the rules of the community',
+  replyLinkHint:
+    'Paste the link of your reply. On Reddit, open your reply in a browser and copy the address. A share link with /s/ does not work.',
   notTracked: 'No longer tracked',
   examplesHeading: 'Cited examples',
   whyItMatters: 'Why it matters',
@@ -168,6 +192,13 @@ export const COPY = {
   proveLive: 'Live',
   proveNamed: 'Names you',
   proveNotNamed: 'Does not name you yet',
+  replyTitle: 'Your reply',
+  replyLive: 'Your reply is live',
+  replyRemoved: 'Your reply was removed',
+  replyUnreadable: 'Could not check your reply',
+  replyScore: (n: number) => `Score ${n}`,
+  threadNamesYou: (n: number) =>
+    `${plural(n, 'answer', 'answers')} now ${n === 1 ? 'cites' : 'cite'} the thread and ${n === 1 ? 'names' : 'name'} you`,
   unreadable: 'Could not read the page',
   checkedOn: (day: string) => `Checked on ${formatDay(day)}`,
   impressions: (n: number) => `${formatCount(n)} Search Console impressions`,
@@ -178,7 +209,8 @@ export const COPY = {
   ofAnswers: (n: number) => `from ${plural(n, 'answer', 'answers')}`,
   linkRequired: 'Add the link to what you made.',
   noAnswers: 'No answers',
-  placeNamesYou: (n: number) => `${plural(n, 'answer', 'answers')} now cite the place and name you`,
+  placeNamesYou: (n: number) =>
+    `${plural(n, 'answer', 'answers')} now ${n === 1 ? 'cites' : 'cite'} the place and ${n === 1 ? 'names' : 'name'} you`,
 } as const;
 
 export const ENGINE_LABELS: Record<AiEngine, string> = {

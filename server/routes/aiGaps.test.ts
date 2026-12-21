@@ -396,6 +396,7 @@ describe('PATCH one brief', () => {
       ['URL_REQUIRED', 400, 'INVALID_URL'],
       ['URL_INVALID', 400, 'INVALID_URL'],
       ['URL_WRONG_HOST', 400, 'INVALID_URL'],
+      ['URL_WRONG_THREAD', 400, 'INVALID_URL'],
     ];
     for (const [code, status, apiCode] of cases) {
       h.markDone.mockRejectedValueOnce(new BriefError(code));
@@ -405,5 +406,13 @@ describe('PATCH one brief', () => {
     }
     h.dismiss.mockRejectedValueOnce(new BriefError('NOT_OPEN'));
     expect((await patch({ action: 'dismiss' })).status).toBe(409);
+  });
+
+  it('a share link as the link of a reply is 400 with the message of the thread rule', async () => {
+    h.markDone.mockRejectedValueOnce(new BriefError('URL_WRONG_THREAD'));
+    const res = await patch({ action: 'done', resultUrl: 'https://reddit.com/r/saas/s/AbCd' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_URL');
+    expect(res.body.error.message).toBe('Use the link of your reply in this thread.');
   });
 });
