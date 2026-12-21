@@ -5,15 +5,15 @@
  * Usage:
  *   BRIGHTDATA_API_KEY=... BRIGHTDATA_SERP_ZONE=... npx tsx scripts/brightdata-probe.ts <output-dir> [keyword] [thread-url]
  *
- * It sends:
- * 1. 1 keyword trigger (2 posts): is num_of_posts kept? Which removed, locked, archived and NSFW
- *    flag fields does a post have?
+ * It sends what production sends (the discovery path of 2026-12-21):
+ * 1. 1 Reddit SERP query (serpQuery) and 1 collect by URL of up to 2 thread links it found: how
+ *    many thread links, which flag fields a post has, and how many posts are of the last 7 days.
  * 2. 1 comments trigger with the exact production input (commentsInput: days_back and
  *    COMMENTS_INPUT_LIMITS) for the thread-url, or for the post with the most comments. Give a
  *    thread with many comments: then the count shows if comment_limit is kept.
- * 3. 1 sync scrape with the exact input of a reply check (replyCheckCall) for one comment of that
- *    thread: is the comment in the answer, and how many records does it cost?
- * 4. 1 SERP query and 1 X collect for the first X link of the SERP result: the X fields, and any
+ * 3. 1 async reply check with the exact input of production (replyCheckCall) for one comment of
+ *    that thread: is the comment in the answer, and how many records does it cost?
+ * 4. 1 X SERP query and 1 X collect for the first X link of the result: the X fields, and any
  *    error code (is there a signal for a deleted post?).
  * It polls each snapshot and writes the raw downloads to <output-dir>. Use a folder outside the
  * repo: the raw files hold author names. Strip the author fields before a file becomes a fixture.
@@ -33,13 +33,17 @@ import {
   commentsInput,
   replyCheckCall,
 } from '../server/services/listen/commentsInput';
-import { redditCommentId, redditThreadKey, xStatusKey } from '../shared/listen';
+import { parseSerpLinks } from '../server/services/listen/brightdataRecords';
+import { SERP_SOURCES, serpQuery } from '../server/services/listen/serpSources';
+import { LISTEN_DAYS, redditCommentId, redditThreadKey } from '../shared/listen';
 
 const POLL_MS = 10_000;
 const MAX_POLLS = 90;
 const POSTS_ASKED = 2;
+const DAY_MS = 86_400_000;
 /** The flag fields that the post parser reads (brightdataRecords.ts). */
 const POST_FLAG_FIELDS = [
+  'locked_post',
   'is_removed',
   'removed',
   'is_deleted',
@@ -133,21 +137,49 @@ function commentCountOf(r: Rec | undefined): number | null {
   );
 }
 
-async function probePosts(client: BrightData): Promise<Rec[]> {
-  const posts = recordsOf(
-    await collect(client, 'reddit-posts', 'reddit_posts_keyword', [
-      { keyword, date: 'Past week', num_of_posts: POSTS_ASKED },
-    ]),
-  );
-  const kept = posts.length <= POSTS_ASKED ? 'yes' : 'NO';
+/** 1 SERP query of production for the keyword. Returns the normalized links of the source. */
+async function serpLinks(client: BrightData, source: 'reddit' | 'x'): Promise<string[]> {
+  const raw = await client.serp(serpQuery(source, keyword));
+  writeFileSync(join(outDir, `serp-${source}.json`), JSON.stringify(raw, null, 2));
+  const organic = (raw as { organic?: unknown } | null)?.organic;
+  const { key, perKeyword } = SERP_SOURCES[source];
+  const links = parseSerpLinks(raw)
+    .map((link) => key(link))
+    .filter((k): k is string => k !== null);
+  const kept = [...new Set(links)].slice(0, perKeyword);
   console.log(
-    `reddit-posts: num_of_posts kept: ${kept} (asked ${POSTS_ASKED}, got ${posts.length})`,
+    `serp-${source}: top-level keys: ${Object.keys((raw as object) ?? {}).join(', ')}; organic: ${
+      Array.isArray(organic) ? organic.length : 0
+    }; organic fields: ${fieldNames(organic).join(', ') || '(none)'}; ${source} links kept: ${kept.length}`,
+  );
+  return kept;
+}
+
+/** The discovery of production: Reddit SERP, then 1 collect by URL of the thread links. */
+async function probePosts(client: BrightData): Promise<Rec[]> {
+  const threads = (await serpLinks(client, 'reddit')).slice(0, POSTS_ASKED);
+  if (threads.length === 0) {
+    console.log('reddit-posts: skipped, the SERP result has no thread link');
+    return [];
+  }
+  const posts = recordsOf(
+    await collect(
+      client,
+      'reddit-posts',
+      'reddit_posts_url',
+      threads.map((url) => ({ url })),
+    ),
   );
   const fields = new Set(fieldNames(posts));
   const present = POST_FLAG_FIELDS.filter((f) => fields.has(f));
   const missing = POST_FLAG_FIELDS.filter((f) => !fields.has(f));
   console.log(`reddit-posts: flag fields present: ${present.join(', ') || '(none)'}`);
   console.log(`reddit-posts: flag fields missing: ${missing.join(', ') || '(none)'}`);
+  const from = Date.now() - LISTEN_DAYS * DAY_MS;
+  const recent = posts.filter((p) => (dateOf(p)?.getTime() ?? 0) >= from).length;
+  console.log(
+    `reddit-posts: posted in the last ${LISTEN_DAYS} days: ${recent} of ${posts.length} (the others are dropped)`,
+  );
   return posts;
 }
 
@@ -187,7 +219,7 @@ async function probeComments(
   return { records, thread, stat };
 }
 
-/** One sync scrape with the input of a reply check, for one comment of the thread. */
+/** One async reply check with the input of production, for one comment of the thread. */
 async function probeReplyCheck(
   client: BrightData,
   comments: Rec[],
@@ -202,33 +234,19 @@ async function probeReplyCheck(
   }
   const call = replyCheckCall(commentUrl, stat, new Date());
   if (!call) {
-    console.log('reply-check: skipped, the thread is over the ceiling (no call in production)');
+    console.log('reply-check: skipped, no call in production for this url');
     return;
   }
-  const raw = await client.scrape(call.dataset, call.inputs);
-  writeFileSync(join(outDir, 'reply-check.json'), JSON.stringify(raw, null, 2));
-  report('reply-check', raw);
+  const records = recordsOf(await collect(client, 'reply-check', call.dataset, call.inputs));
   const id = redditCommentId(commentUrl);
-  const found = recordsOf(raw).some(
-    (r) => typeof r.url === 'string' && redditCommentId(r.url) === id,
-  );
+  const found = records.some((r) => typeof r.url === 'string' && redditCommentId(r.url) === id);
   console.log(
-    `reply-check: the comment is in the answer: ${found ? 'yes' : 'NO'}; records ${recordsOf(raw).length}, estimate ${call.estimate}`,
+    `reply-check: the comment is in the answer: ${found ? 'yes' : 'NO'}; records ${records.length}, estimate ${call.estimate}`,
   );
 }
 
 async function probeX(client: BrightData): Promise<void> {
-  const serp = await client.serp(`site:x.com ${keyword}`);
-  writeFileSync(join(outDir, 'serp.json'), JSON.stringify(serp, null, 2));
-  const organic = (serp as { organic?: unknown } | null)?.organic;
-  console.log(
-    `serp: top-level keys: ${Object.keys((serp as object) ?? {}).join(', ')}; organic: ${
-      Array.isArray(organic) ? organic.length : 0
-    }; organic fields: ${fieldNames(organic).join(', ') || '(none)'}`,
-  );
-  const xUrl = (Array.isArray(organic) ? organic : [])
-    .map((o) => (o as { link?: unknown })?.link)
-    .find((l): l is string => typeof l === 'string' && xStatusKey(l) !== null);
+  const [xUrl] = await serpLinks(client, 'x');
   if (xUrl) {
     await collect(client, 'x-posts', 'x_posts_url', [{ url: xUrl }]);
   } else {

@@ -13,9 +13,6 @@ import {
   CITED_THREADS_MAX,
   EXCERPT_CHARS,
   LISTEN_DAYS,
-  LISTEN_TOPICS,
-  REDDIT_POSTS_PER_TOPIC,
-  X_POSTS_PER_TOPIC,
   redditThreadKey,
   xStatusKey,
   type ListenSource,
@@ -33,6 +30,7 @@ import {
   type ListenPost,
 } from './brightdataRecords';
 import { citedRedditThreads } from './citedThreads';
+import { SERP_SOURCES, serpQuery } from './serpSources';
 import { listenLimits, xEnabled } from './config';
 import {
   MAX_JOBS_PER_TICK,
@@ -136,28 +134,6 @@ function serpUrls(refs: readonly SnapshotRef[], source: ListenSource): string[] 
   );
   return [...new Set(urls)];
 }
-
-/**
- * How each source is searched: `site:<site> "<keyword>"` on Google, past week. Google's past week
- * means indexed in the last week, not posted: keepPost checks the post date.
- */
-const SERP_SOURCES: Record<
-  ListenSource,
-  { site: string; perKeyword: number; total: number; key: (url: string) => string | null }
-> = {
-  reddit: {
-    site: 'reddit.com',
-    perKeyword: REDDIT_POSTS_PER_TOPIC,
-    total: LISTEN_TOPICS * REDDIT_POSTS_PER_TOPIC,
-    key: redditThreadKey,
-  },
-  x: {
-    site: 'x.com',
-    perKeyword: X_POSTS_PER_TOPIC,
-    total: LISTEN_TOPICS * X_POSTS_PER_TOPIC,
-    key: xStatusKey,
-  },
-};
 
 function failedSnapshotCount(refs: readonly SnapshotRef[]): number {
   return refs.filter((r) => r.call !== 'serp' && r.state === 'failed').length;
@@ -306,13 +282,13 @@ async function triggerOne(
    * SERP_LIMITS per keyword and in all. A failed keyword does not lose the others.
    */
   async function collectSerpLinks(source: ListenSource): Promise<TriggerOutcome> {
-    const { site, perKeyword, total, key } = SERP_SOURCES[source];
+    const { perKeyword, total, key } = SERP_SOURCES[source];
     let waiting = 0;
     for (const keyword of job.topics) {
       if (hasSerpRef(refs, source, keyword)) continue;
       let ref: SnapshotRef;
       try {
-        const raw = await bd.serp(`site:${site} "${keyword}"`);
+        const raw = await bd.serp(serpQuery(source, keyword));
         const seen = new Set(serpUrls(refs, source));
         const room = Math.max(0, total - seen.size);
         const urls = parseSerpLinks(raw)
