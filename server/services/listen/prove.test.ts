@@ -68,7 +68,7 @@ class FakeBd {
 
 /** Runs a check twice: the first call starts it, the second reads it. */
 async function startAndRead(fake: FakeBd, url: string, briefId = 'b1') {
-  expect(await checkReply(fake.bd, briefId, url, NOW)).toBe('pending');
+  expect(await checkReply(fake.bd, briefId, url, NOW)).toBe('started');
   return checkReply(fake.bd, briefId, url, later(2));
 }
 
@@ -96,9 +96,9 @@ beforeEach(() => {
 });
 
 describe('checkReply: an async check', () => {
-  it('Reddit: triggers the comments dataset, is pending, then reads the comment on a later tick', async () => {
+  it('Reddit: triggers the comments dataset (started), then reads the comment on a later tick', async () => {
     const fake = new FakeBd();
-    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toBe('pending');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toBe('started');
     expect(fake.triggers).toEqual([
       {
         dataset: 'reddit_comments_url',
@@ -116,11 +116,11 @@ describe('checkReply: an async check', () => {
     expect(fake.downloads).toEqual(['snap-1']);
     expect(h.record).toHaveBeenCalledWith(expect.anything(), later(2), { records: 2, serp: 0 });
     // The check is done: the next call starts a new one.
-    expect(await checkReply(fake.bd, 'b1', REDDIT, later(4))).toBe('pending');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(4))).toBe('started');
     expect(fake.triggers).toHaveLength(2);
   });
 
-  it('stays pending while the snapshot runs, and never triggers twice', async () => {
+  it('is pending (no trigger, no download) while the snapshot runs, and never triggers twice', async () => {
     const fake = new FakeBd();
     fake.state = 'running';
     expect(await startAndRead(fake, REDDIT)).toBe('pending');
@@ -206,7 +206,7 @@ describe('checkReply: an async check', () => {
     fake.state = 'running';
     await checkReply(fake.bd, 'b1', REDDIT, NOW);
     resetReplyChecks();
-    expect(await checkReply(fake.bd, 'b1', REDDIT, later(2))).toBe('pending');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(2))).toBe('started');
     expect(fake.triggers).toHaveLength(2);
   });
 
@@ -215,9 +215,26 @@ describe('checkReply: an async check', () => {
     fake.state = 'running';
     await checkReply(fake.bd, 'b1', REDDIT, NOW);
     const after = new Date(NOW.getTime() + REPLY_CHECK_TTL_MS + 60_000);
-    expect(await checkReply(fake.bd, 'b1', REDDIT, after)).toBe('pending');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, after)).toBe('started');
     expect(fake.triggers).toHaveLength(2);
     expect(h.record).toHaveBeenCalledWith(expect.anything(), after, { records: 1, serp: 0 });
+  });
+
+  it('sweeps every check older than 1 hour on each call, so a closed brief leaves no entry', async () => {
+    const fake = new FakeBd();
+    fake.state = 'running';
+    // Room for 1 record only: the old check of b1 holds it.
+    h.monthRecords = CAP_RECORDS - 2;
+    await checkReply(fake.bd, 'b1', REDDIT, NOW);
+    const after = new Date(NOW.getTime() + REPLY_CHECK_TTL_MS + 60_000);
+    // b1 is never asked for again (its brief closed). A check of b2 sweeps it and fits.
+    expect(await checkReply(fake.bd, 'b2', X, after)).toBe('started');
+    expect(h.record).toHaveBeenCalledTimes(1);
+    expect(h.record).toHaveBeenCalledWith(expect.anything(), after, { records: 1, serp: 0 });
+    // b1 has no entry any more: its next check starts fresh and counts nothing more.
+    h.monthRecords = 0;
+    expect(await checkReply(fake.bd, 'b1', REDDIT, after)).toBe('started');
+    expect(h.record).toHaveBeenCalledTimes(1);
   });
 
   it('a trigger that Bright Data cannot take now is pending, with no entry, and is tried again', async () => {
@@ -226,9 +243,17 @@ describe('checkReply: an async check', () => {
     fake.failTrigger = new VendorError('rate_limited', 'brightdata trigger rate limit (429)');
     expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toBe('pending');
     fake.failTrigger = null;
-    expect(await checkReply(fake.bd, 'b1', REDDIT, later(2))).toBe('pending');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, later(2))).toBe('started');
     expect(fake.triggers).toHaveLength(1);
     expect(fake.progress).not.toHaveBeenCalled();
+  });
+
+  it('a trigger whose 2xx answer cannot be read is unknown and counts the estimate of the call', async () => {
+    const fake = new FakeBd();
+    fake.failTrigger = new VendorError('other', 'brightdata trigger unparseable_response');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toEqual({ live: null, score: null });
+    expect(h.record).toHaveBeenCalledTimes(1);
+    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 1, serp: 0 });
   });
 
   it('a trigger that fails for good is unknown and counts nothing', async () => {
@@ -246,7 +271,7 @@ describe('checkReply: an async check', () => {
     fake.state = 'running';
     // Room for 1 record only.
     h.monthRecords = CAP_RECORDS - 2;
-    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toBe('pending');
+    expect(await checkReply(fake.bd, 'b1', REDDIT, NOW)).toBe('started');
     expect(h.clientQuery.mock.calls[0][0]).toContain('pg_advisory_xact_lock');
     // The pending check of b1 holds that record: b2 does not fit.
     expect(await checkReply(fake.bd, 'b2', X, NOW)).toEqual({ live: null, score: null });

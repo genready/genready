@@ -25,8 +25,11 @@ export interface ReplyCheck {
   score: number | null;
 }
 
-/** A check that started and has no result yet. Prove stores no row and asks again next tick. */
-export type ReplyResult = ReplyCheck | 'pending';
+/**
+ * A check without a result yet. Prove stores no row and asks again next tick. `started`: this call
+ * triggered the collect. `pending`: it only read the progress, or Bright Data was busy.
+ */
+export type ReplyResult = ReplyCheck | 'started' | 'pending';
 
 /** A pending check is given up after this long, and a new one starts. */
 export const REPLY_CHECK_TTL_MS = 60 * 60_000;
@@ -41,6 +44,20 @@ interface PendingCheck {
 
 /** The pending checks by brief id. In memory: a restart forgets them and triggers once more. */
 const pending = new Map<string, PendingCheck>();
+
+/**
+ * Gives up the checks older than the TTL, also those whose brief is not asked for any more (it
+ * closed). Bright Data bills a collect that ran: their estimates go in the ledger.
+ */
+async function sweepOldChecks(now: Date): Promise<void> {
+  let records = 0;
+  for (const [briefId, check] of pending) {
+    if (now.getTime() - check.startedAt < REPLY_CHECK_TTL_MS) continue;
+    pending.delete(briefId);
+    records += check.estimate;
+  }
+  if (records > 0) await countRecords(records, now);
+}
 
 /** For tests, and what a restart does: forget the pending checks. */
 export function resetReplyChecks(): void {
@@ -183,10 +200,10 @@ async function startCheck(
       estimate: call.estimate,
       startedAt: now.getTime(),
     });
-    return 'pending';
+    return 'started';
   } catch (err) {
-    // A trigger that fails starts no collect: nothing is billed.
-    return (await onError(err, 0, now)) === 'pending' ? 'pending' : UNKNOWN;
+    // A trigger that fails starts no collect. Only a 2xx answer that cannot be read is billed.
+    return (await onError(err, call.estimate, now)) === 'pending' ? 'pending' : UNKNOWN;
   }
 }
 
@@ -220,8 +237,8 @@ async function readCheck(
 
 /**
  * Is the reply at `resultUrl` live? The first call triggers a collect (`reddit_comments_url` with
- * the comment URL for a Reddit reply, `x_posts_url` for a post on X) and returns `pending`. A
- * later call reads it. Reddit: live when its comment id returns, gone only when that id returns as
+ * the comment URL for a Reddit reply, `x_posts_url` for a post on X) and returns `started`. A
+ * later call reads it (`pending` while it runs). Reddit: live when its comment id returns, gone only when that id returns as
  * removed or deleted, else unknown. X: live by the status id, else unknown. A pause, an error, or
  * an estimate over the cap: unknown. A busy vendor: pending. A check pending for more than 1 hour
  * is given up (its estimate is counted, as Bright Data bills it) and a new one starts.
@@ -233,10 +250,11 @@ export async function checkReply(
   now: Date = new Date(),
 ): Promise<ReplyResult> {
   if (listenPaused(now)) return UNKNOWN;
+  await sweepOldChecks(now);
   const check = pending.get(briefId);
   if (check) {
-    const fresh = now.getTime() - check.startedAt < REPLY_CHECK_TTL_MS;
-    if (fresh && check.resultUrl === resultUrl) return readCheck(bd, briefId, check, now);
+    if (check.resultUrl === resultUrl) return readCheck(bd, briefId, check, now);
+    // The reply link changed: the old collect is given up.
     pending.delete(briefId);
     await countRecords(check.estimate, now);
   }
@@ -250,8 +268,8 @@ export function replyCheckReady(now: Date = new Date()): boolean {
 
 /**
  * The check that Prove runs for one brief. Null while Listen is not enabled or paused: the check
- * is skipped, so nothing is stored and the week's check is not used. `pending`: the check runs,
- * nothing is stored, and the next tick asks again. Without a result URL: unknown, no call.
+ * is skipped, so nothing is stored and the week's check is not used. `started` or `pending`: the
+ * check runs, nothing is stored, and the next tick asks again. Without a result URL: unknown, no call.
  */
 export async function proveReply(
   briefId: string,

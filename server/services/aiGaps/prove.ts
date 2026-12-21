@@ -291,15 +291,16 @@ function urlToRead(c: Candidate): string | null {
 }
 
 /**
- * Reads and stores one check. `skipped`: Listen skipped a reply check. `pending`: a reply check
- * runs and has no result yet. Neither stores a row, so the brief is picked again: on the next
- * tick of the same day, as it still has no check of today.
+ * Reads and stores one check. `skipped`: Listen skipped a reply check. `started`: a reply check
+ * triggered its collect. `pending`: a reply check runs and only its progress was read. None of
+ * these stores a row, so the brief is picked again: on the next tick of the same day, as it still
+ * has no check of today.
  */
 async function checkOne(
   c: Candidate,
   today: string,
   now: Date,
-): Promise<'stored' | 'pending' | 'skipped'> {
+): Promise<'stored' | 'started' | 'pending' | 'skipped'> {
   const url = urlToRead(c);
   let named: boolean | null = null;
   let httpStatus: number | null = null;
@@ -308,7 +309,7 @@ async function checkOne(
     // `named` holds "the reply is live" and `impressions` holds its score.
     const reply = await proveReply(c.id, c.result_url, now);
     if (!reply) return 'skipped';
-    if (reply === 'pending') return 'pending';
+    if (reply === 'started' || reply === 'pending') return reply;
     named = reply.live;
     impressions = reply.score;
   } else if (url) {
@@ -367,7 +368,8 @@ export async function checkBriefs(now: Date): Promise<number> {
     ],
   );
   let checked = 0;
-  // Checks of this tick: the stored ones and the pending reply checks, which call Bright Data too.
+  // Checks of this tick: the stored ones and the reply checks that started a collect. A reply check
+  // that only read its progress takes no slot, so it cannot hold back the page checks.
   let started = 0;
   for (const c of rows) {
     const needsCheck = c.last_check !== today;
@@ -377,7 +379,8 @@ export async function checkBriefs(now: Date): Promise<number> {
       const stored = result === 'stored';
       const age = now.getTime() - c.done_at.getTime();
       // A pending last check of a reply waits, at most 1 more day, so the brief closes with it.
-      const waitsForCheck = result === 'pending' && age < (PROVE_DAYS + 1) * DAY_MS;
+      const running = result === 'started' || result === 'pending';
+      const waitsForCheck = running && age < (PROVE_DAYS + 1) * DAY_MS;
       if (age >= PROVE_DAYS * DAY_MS && !waitsForCheck) {
         await pool.query(
           `UPDATE ai_briefs SET status = 'closed', closed_at = $2
@@ -386,7 +389,7 @@ export async function checkBriefs(now: Date): Promise<number> {
         );
       }
       if (stored) checked += 1;
-      if (result !== 'skipped') started += 1;
+      if (stored || result === 'started') started += 1;
     } catch (err) {
       console.error(`[ai-gaps] the check of brief ${c.id} failed: ${errorLabel(err)}`);
     }

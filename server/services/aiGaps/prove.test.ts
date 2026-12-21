@@ -417,11 +417,31 @@ describe('Listen kinds', () => {
     expect(closes).toHaveLength(1);
   });
 
-  it('a pending reply check counts toward the 10 checks of a tick', async () => {
-    h.proveReply.mockResolvedValue('pending');
+  it('a started reply check counts toward the 10 checks of a tick', async () => {
+    h.proveReply.mockResolvedValue('started');
     candidates = Array.from({ length: 12 }, (_, i) => replyBrief({ id: `b${i}` }));
-    await checkBriefs(NOW);
+    expect(await checkBriefs(NOW)).toBe(0);
     expect(h.proveReply).toHaveBeenCalledTimes(10);
+    expect(inserts).toEqual([]);
+  });
+
+  it('reply checks that only read progress take no slot: an article check still runs', async () => {
+    h.proveReply.mockResolvedValue('pending');
+    candidates = [
+      ...Array.from({ length: 12 }, (_, i) => replyBrief({ id: `r${i}` })),
+      candidate({ id: 'art' }),
+    ];
+    expect(await checkBriefs(NOW)).toBe(1);
+    expect(h.proveReply).toHaveBeenCalledTimes(12);
+    expect(h.fetchPage).toHaveBeenCalledTimes(1);
+    expect(inserts.map((row) => row[0])).toEqual(['art']);
+  });
+
+  it('a started reply of 4 weeks also waits for its last check', async () => {
+    h.proveReply.mockResolvedValue('started');
+    candidates = [replyBrief({ done_at: new Date(NOW.getTime() - 28 * 86_400_000 - 3_600_000) })];
+    await checkBriefs(NOW);
+    expect(closes).toEqual([]);
   });
 
   it('asks for reply briefs only when Listen can check them, or when they are due to close', async () => {
