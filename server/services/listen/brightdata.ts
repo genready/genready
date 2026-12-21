@@ -204,7 +204,48 @@ export function createBrightData(
       format: 'raw',
       data_format: 'parsed_light',
     });
-    return okJson('serp', raw);
+    return serpAnswer(raw);
+  }
+
+  /**
+   * The parsed answer of a SERP call. Bright Data answers 200 for a query that failed recently:
+   * a text body, or a JSON body with a status_code of 429 or 5xx, or an x-brd-error header. None
+   * of these is a billed result, so each is 'rate_limited' and the keyword is tried on a later
+   * tick. The message has labels only, never the body or the header value.
+   */
+  function serpAnswer(raw: Raw): unknown {
+    if (raw.status < 200 || raw.status >= 300) failFor('serp', raw);
+    const json = readJson(raw.text);
+    const inner =
+      json && typeof json === 'object' && !Array.isArray(json)
+        ? (json as { status_code?: unknown; headers?: unknown })
+        : null;
+    const innerHeaders =
+      inner?.headers && typeof inner.headers === 'object'
+        ? (inner.headers as Record<string, unknown>)
+        : {};
+    const innerRetry = innerHeaders['retry-after'] ?? innerHeaders['Retry-After'];
+    const retryAfter =
+      parseRetryAfter(raw.headers.get('Retry-After')) ??
+      (typeof innerRetry === 'string' || typeof innerRetry === 'number'
+        ? parseRetryAfter(String(innerRetry))
+        : null);
+    const code = typeof inner?.status_code === 'number' ? inner.status_code : null;
+    const failedText = json === undefined && /recently failed|try again later/i.test(raw.text);
+    if (
+      failedText ||
+      raw.headers.has('x-brd-error') ||
+      code === 429 ||
+      (code !== null && code >= 500)
+    ) {
+      throw new VendorError(
+        'rate_limited',
+        'brightdata serp query failed, try later (200)',
+        retryAfter,
+      );
+    }
+    if (json === undefined) throw new VendorError('other', `brightdata serp ${UNPARSEABLE}`);
+    return json;
   }
 
   return { trigger, progress, download, serp };

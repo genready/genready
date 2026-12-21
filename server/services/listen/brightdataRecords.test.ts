@@ -191,6 +191,18 @@ describe('parseSerpLinks', () => {
     ]);
   });
 
+  it('skips relative links such as /goto redirects', () => {
+    expect(
+      parseSerpLinks({
+        organic: [
+          { link: '/goto?url=https%3A%2F%2Fwww.reddit.com%2Fr%2Fa%2Fcomments%2Fx1%2F' },
+          { link: 'goto?url=abc' },
+          { link: 'https://www.reddit.com/r/a/comments/x1/t/' },
+        ],
+      }),
+    ).toEqual(['https://www.reddit.com/r/a/comments/x1/t/']);
+  });
+
   it('returns an empty list for a result without organic links', () => {
     expect(parseSerpLinks({})).toEqual([]);
     expect(parseSerpLinks(null)).toEqual([]);

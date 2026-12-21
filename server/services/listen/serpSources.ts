@@ -40,7 +40,11 @@ export const SERP_SOURCES: Record<ListenSource, SerpSource> = {
   },
 };
 
-/** The Google query of one keyword: `site:<site> "<keyword>"`. */
+/**
+ * The Google query of one keyword: `site:<site> <keyword>`. No quotes: the probe of 2026-12-21
+ * found that a quoted phrase gave 0 results. Double quotes inside the keyword are removed.
+ */
 export function serpQuery(source: ListenSource, keyword: string): string {
-  return `site:${SERP_SOURCES[source].site} "${keyword}"`;
+  const plain = keyword.replace(/"/g, '').replace(/\s+/g, ' ').trim();
+  return `site:${SERP_SOURCES[source].site} ${plain}`;
 }

@@ -202,21 +202,21 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     await addJob(site.domainId, ['crm tools', 'invoice software', 'billing app']);
     const bd = new FakeBd();
     const links = Array.from({ length: 8 }, (_, i) => `https://x.com/user${i}/status/10${i}`);
-    bd.serpAnswers.set('site:x.com "crm tools"', {
+    bd.serpAnswers.set('site:x.com crm tools', {
       organic: [
         { link: 'https://x.com/someone' },
         ...links.map((link) => ({ link })),
         { link: 'https://example.com/page' },
       ],
     });
-    bd.serpAnswers.set('site:x.com "invoice software"', {
+    bd.serpAnswers.set('site:x.com invoice software', {
       organic: [{ link: 'https://twitter.com/zed/status/555' }],
     });
     await triggerJobs(bd, now);
     expect(bd.serpCalls.filter((q) => q.startsWith('site:x.com'))).toEqual([
-      'site:x.com "crm tools"',
-      'site:x.com "invoice software"',
-      'site:x.com "billing app"',
+      'site:x.com crm tools',
+      'site:x.com invoice software',
+      'site:x.com billing app',
     ]);
     // 3 Reddit and 3 X calls.
     expect(await credits('listen_serp')).toBe(6);
@@ -263,25 +263,25 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     const site = await activeSite('serperr');
     await addJob(site.domainId, ['crm tools', 'invoice software', 'billing app']);
     const bd = new FakeBd();
-    bd.serpAnswers.set('site:x.com "crm tools"', {
+    bd.serpAnswers.set('site:x.com crm tools', {
       organic: [{ link: 'https://x.com/a/status/1' }],
     });
-    bd.serpAnswers.set('site:x.com "billing app"', {
+    bd.serpAnswers.set('site:x.com billing app', {
       organic: [{ link: 'https://x.com/b/status/2' }],
     });
-    bd.failSerp.set('site:x.com "invoice software"', new VendorError('unavailable', 'down'));
+    bd.failSerp.set('site:x.com invoice software', new VendorError('unavailable', 'down'));
     await triggerJobs(bd, now);
     // The job waits for the failed keyword. The good ones are stored and counted.
     let job = await jobOf(site.domainId);
     expect(job.status).toBe('waiting');
     expect(await credits('listen_serp')).toBe(5);
     bd.failSerp.clear();
-    bd.serpAnswers.set('site:x.com "invoice software"', {
+    bd.serpAnswers.set('site:x.com invoice software', {
       organic: [{ link: 'https://x.com/c/status/3' }],
     });
     await triggerJobs(bd, now);
-    expect(bd.serpCalls.filter((q) => q === 'site:x.com "crm tools"')).toHaveLength(1);
-    expect(bd.serpCalls.filter((q) => q === 'site:x.com "invoice software"')).toHaveLength(2);
+    expect(bd.serpCalls.filter((q) => q === 'site:x.com crm tools')).toHaveLength(1);
+    expect(bd.serpCalls.filter((q) => q === 'site:x.com invoice software')).toHaveLength(2);
     job = await jobOf(site.domainId);
     expect(job.status).toBe('collecting');
     expect([...bd.sent('x_posts_url')].sort()).toEqual([
@@ -313,10 +313,10 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     const site = await activeSite('serpother');
     await addJob(site.domainId, ['crm tools', 'invoice software']);
     const bd = new FakeBd();
-    bd.serpAnswers.set('site:x.com "invoice software"', {
+    bd.serpAnswers.set('site:x.com invoice software', {
       organic: [{ link: 'https://x.com/c/status/3' }],
     });
-    bd.failSerp.set('site:x.com "crm tools"', new VendorError('other', 'bad'));
+    bd.failSerp.set('site:x.com crm tools', new VendorError('other', 'bad'));
     await triggerJobs(bd, now);
     const job = await jobOf(site.domainId);
     expect(job.status).toBe('collecting');
@@ -333,7 +333,7 @@ describe.skipIf(!DB_TESTS)('listen SERP discovery on a real database', { timeout
     await addJob(site.domainId, ['crm tools', 'invoice software']);
     const bd = new FakeBd();
     bd.failSerp.set(
-      'site:x.com "crm tools"',
+      'site:x.com crm tools',
       new VendorError('other', 'brightdata serp unparseable_response'),
     );
     await triggerJobs(bd, now);

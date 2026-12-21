@@ -33,6 +33,7 @@ import {
   commentsInput,
   replyCheckCall,
 } from '../server/services/listen/commentsInput';
+import { VendorError } from '../server/services/aiTracking/vendors/types';
 import { parseSerpLinks } from '../server/services/listen/brightdataRecords';
 import { SERP_SOURCES, serpQuery } from '../server/services/listen/serpSources';
 import { LISTEN_DAYS, redditCommentId, redditThreadKey } from '../shared/listen';
@@ -40,6 +41,9 @@ import { LISTEN_DAYS, redditCommentId, redditThreadKey } from '../shared/listen'
 const POLL_MS = 10_000;
 const MAX_POLLS = 90;
 const POSTS_ASKED = 2;
+/** A query that failed recently can be asked again after 15 seconds, so wait 20. */
+const SERP_RETRY_MS = 20_000;
+const SERP_TRIES = 3;
 const DAY_MS = 86_400_000;
 /** The flag fields that the post parser reads (brightdataRecords.ts). */
 const POST_FLAG_FIELDS = [
@@ -137,9 +141,28 @@ function commentCountOf(r: Rec | undefined): number | null {
   );
 }
 
+/** One SERP query. On 'rate_limited' it waits 20 s and asks again, at most 3 tries. Prints the try count. */
+async function serpTries(client: BrightData, label: string, query: string): Promise<unknown> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const raw = await client.serp(query);
+      console.log(`${label}: answered on try ${attempt} of ${SERP_TRIES}`);
+      return raw;
+    } catch (err) {
+      const limited = err instanceof VendorError && err.kind === 'rate_limited';
+      if (!limited || attempt >= SERP_TRIES) {
+        console.log(`${label}: failed on try ${attempt} of ${SERP_TRIES}`);
+        throw err;
+      }
+      console.log(`${label}: rate limited on try ${attempt}, wait ${SERP_RETRY_MS / 1000} s`);
+      await new Promise((r) => setTimeout(r, SERP_RETRY_MS));
+    }
+  }
+}
+
 /** 1 SERP query of production for the keyword. Returns the normalized links of the source. */
 async function serpLinks(client: BrightData, source: 'reddit' | 'x'): Promise<string[]> {
-  const raw = await client.serp(serpQuery(source, keyword));
+  const raw = await serpTries(client, `serp-${source}`, serpQuery(source, keyword));
   writeFileSync(join(outDir, `serp-${source}.json`), JSON.stringify(raw, null, 2));
   const organic = (raw as { organic?: unknown } | null)?.organic;
   const { key, perKeyword } = SERP_SOURCES[source];

@@ -217,6 +217,64 @@ describe('serp', () => {
     expect(target.searchParams.get('tbs')).toBe('qdr:w');
   });
 
+  const RECENTLY_FAILED =
+    'This query recently failed and cannot be attempted at this time. Please try again later, after a minimum of 15 seconds. https://docs.brightdata.com/scraping-automation/serp-api/debugging#serp-api-error-catalog';
+
+  it('treats a 200 text answer "recently failed" as rate_limited, not unparseable', async () => {
+    const { bd } = setup(() => reply(200, RECENTLY_FAILED));
+    const err = await bd.serp('q').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(VendorError);
+    expect((err as VendorError).kind).toBe('rate_limited');
+    expect(isUnparseable(err)).toBe(false);
+    expect((err as VendorError).message).not.toContain('recently failed');
+  });
+
+  it('treats a text answer "try again later" as rate_limited', async () => {
+    const { bd } = setup(() => reply(200, 'Please try again later.'));
+    await expect(bd.serp('q')).rejects.toMatchObject({ kind: 'rate_limited' });
+  });
+
+  it('treats a JSON body with status_code 429 as rate_limited and keeps the retry-after hint', async () => {
+    const { bd } = setup(() =>
+      reply(200, {
+        status_code: 429,
+        headers: { 'retry-after': '15', 'x-brd-error': 'secret detail' },
+        body: RECENTLY_FAILED,
+      }),
+    );
+    const err = (await bd.serp('q').catch((e: unknown) => e)) as VendorError;
+    expect(err.kind).toBe('rate_limited');
+    expect(err.retryAfterSec).toBe(15);
+    expect(isUnparseable(err)).toBe(false);
+    expect(err.message).not.toContain('secret detail');
+  });
+
+  it('treats a JSON body with a 5xx status_code as rate_limited', async () => {
+    const { bd } = setup(() => reply(200, { status_code: 503, headers: {}, body: '' }));
+    await expect(bd.serp('q')).rejects.toMatchObject({ kind: 'rate_limited' });
+  });
+
+  it('treats an x-brd-error response header as rate_limited, with the Retry-After header', async () => {
+    const { bd } = setup(() =>
+      reply(200, { organic: [] }, { 'x-brd-error': 'detail', 'Retry-After': '20' }),
+    );
+    const err = (await bd.serp('q').catch((e: unknown) => e)) as VendorError;
+    expect(err.kind).toBe('rate_limited');
+    expect(err.retryAfterSec).toBe(20);
+  });
+
+  it('keeps a good answer with a 2xx status_code or organic results', async () => {
+    const good = { general: {}, input: {}, organic: [], navigation: [], status_code: 200 };
+    const { bd } = setup(() => reply(200, good));
+    expect(await bd.serp('q')).toEqual(good);
+  });
+
+  it('still counts a text body without the failure phrases as unparseable', async () => {
+    const { bd } = setup(() => reply(200, '<html>nothing</html>'));
+    const err = await bd.serp('q').catch((e: unknown) => e);
+    expect(isUnparseable(err)).toBe(true);
+  });
+
   it('fails with kind other when no zone is set', async () => {
     const bd = createBrightData({ BRIGHTDATA_API_KEY: KEY }, (async () =>
       reply(200, {})) as typeof fetch);

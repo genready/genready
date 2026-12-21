@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { SERP_SOURCES, serpQuery } from './serpSources';
 
 describe('serpQuery', () => {
-  it('searches the site of the source for the keyword in quotes', () => {
-    expect(serpQuery('reddit', 'crm tools')).toBe('site:reddit.com "crm tools"');
-    expect(serpQuery('x', 'crm tools')).toBe('site:x.com "crm tools"');
+  it('searches the site of the source for the keyword, without quotes', () => {
+    expect(serpQuery('reddit', 'crm tools')).toBe('site:reddit.com crm tools');
+    expect(serpQuery('x', 'crm tools')).toBe('site:x.com crm tools');
+  });
+
+  it('removes double quotes inside the keyword', () => {
+    expect(serpQuery('reddit', '"chatgpt" seo')).toBe('site:reddit.com chatgpt seo');
+    expect(serpQuery('x', 'a "b" c')).toBe('site:x.com a b c');
   });
 });
 

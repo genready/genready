@@ -71,10 +71,7 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
     const bd = new FakeBd();
     serpFinds(bd, 'crm tools', ['fnd001']);
     expect(await triggerJobs(bd, now)).toBe(1);
-    expect(bd.serpCalls).toEqual([
-      'site:reddit.com "crm tools"',
-      'site:reddit.com "invoice software"',
-    ]);
+    expect(bd.serpCalls).toEqual(['site:reddit.com crm tools', 'site:reddit.com invoice software']);
     expect(bd.triggers).toEqual([
       {
         dataset: 'reddit_posts_url',
@@ -169,7 +166,7 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
       expect(await jobOf(s.domainId)).toMatchObject({ status: 'failed', error: 'site_inactive' });
     }
     expect((await jobOf(live.domainId)).status).toBe('collecting');
-    expect(bd.serpCalls).toEqual(['site:reddit.com "live topic"']);
+    expect(bd.serpCalls).toEqual(['site:reddit.com live topic']);
   });
 
   it('ends a job skipped with error capped before its first call when the month is at the cap', async () => {

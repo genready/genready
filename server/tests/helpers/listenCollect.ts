@@ -181,9 +181,9 @@ export function listenCollectKit(t: AiTrackingDb, week: string, now: Date, sub: 
     ...over,
   });
 
-  /** The Google answer for `site:reddit.com "<keyword>"`: links to these threads. */
+  /** The Google answer for `site:reddit.com <keyword>`: links to these threads. */
   function serpFinds(bd: FakeBd, keyword: string, ids: string[], extra: string[] = []): void {
-    bd.serpAnswers.set(`site:reddit.com "${keyword}"`, {
+    bd.serpAnswers.set(`site:reddit.com ${keyword}`, {
       organic: [
         ...ids.map((id) => ({ link: `${thread(id)}a_post/` })),
         ...extra.map((link) => ({ link })),
