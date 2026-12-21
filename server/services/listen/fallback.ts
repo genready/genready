@@ -13,6 +13,7 @@ import {
   JobRefs,
   SERP_GIVE_UP_MS,
   failedSnapshotCount,
+  isCitedRef,
   isFallbackRef,
   monthCapped,
   serpSource,
@@ -65,6 +66,23 @@ export async function fallbackIsDue(job: ListenJobRow): Promise<boolean> {
   return !!snapshots?.some((r) => r.call === 'reddit_posts_keyword' && r.fallback === 'due');
 }
 
+/**
+ * The Reddit threads that the job has already: those the cited collect asked for, and the posts
+ * that it stored this week. The fallback does not collect them (and pay for them) again.
+ */
+async function threadsTheJobHas(
+  job: ListenJobRow,
+  refs: readonly SnapshotRef[],
+): Promise<Set<string>> {
+  const { rows } = await pool.query<{ url: string }>(
+    `SELECT url FROM ai_listen_posts
+      WHERE domain_id = $1 AND week_start = $2::date AND source = 'reddit'`,
+    [job.domainId, job.weekStart],
+  );
+  const cited = refs.filter(isCitedRef).flatMap((r) => r.urls ?? []);
+  return new Set([...cited, ...rows.map((r) => r.url)]);
+}
+
 async function end(refs: JobRefs, reason: FallbackEnd): Promise<'moved'> {
   refs.refs = withFallbackEnded(refs.refs);
   await refs.save({
@@ -102,7 +120,8 @@ export async function runRedditFallback(
   const since = keywordRef.fallbackAt ? new Date(keywordRef.fallbackAt) : now;
   const found = await refs.collectSerpLinks('reddit', since);
   if (found !== 'ok') return found === 'pause' ? 'pause' : refs.made ? 'moved' : 'idle';
-  const urls = serpUrls(refs.refs, 'reddit');
+  const have = await threadsTheJobHas(job, refs.refs);
+  const urls = serpUrls(refs.refs, 'reddit').filter((url) => !have.has(url));
   if (urls.length === 0) return end(refs, 'no_links');
   // The SERP calls may have used the last room: 1 record for each link must still fit.
   if (!(await linksFit(urls.length, now))) return end(refs, 'no_room');

@@ -133,7 +133,13 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     const job = await jobOf(site.domainId);
     expect(job.snapshots).toEqual([
       { call: 'reddit_posts_keyword', snapshotId: 'snap-1', state: 'running' },
-      { call: 'reddit_posts_url', purpose: 'cited', snapshotId: 'snap-2', state: 'running' },
+      {
+        call: 'reddit_posts_url',
+        purpose: 'cited',
+        urls: [thread('cit001')],
+        snapshotId: 'snap-2',
+        state: 'running',
+      },
     ]);
   });
 
@@ -474,6 +480,48 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     expect(await credits('listen')).toBe(0);
     await finishCollectedJobs(bd, null, later);
     expect((await jobOf(site.domainId)).status).toBe('done');
+  });
+
+  it('does not collect again the threads that the cited collect asked for or that the job stored', async () => {
+    const { pollJobs } = await modules();
+    const site = await activeSite('fbdedupe');
+    const cited = {
+      call: 'reddit_posts_url',
+      purpose: 'cited',
+      snapshotId: 'c-1',
+      state: 'running',
+      urls: [thread('cit001')],
+    };
+    await jobWithRefs(site.domainId, 'collecting', [dueRef(), cited]);
+    await t.pool.query(
+      `INSERT INTO ai_listen_posts (domain_id, week_start, source, url, topic)
+       VALUES ($1, $2, 'reddit', $3, 'crm tools')`,
+      [site.domainId, week, thread('kept01')],
+    );
+    const bd = new FakeBd();
+    bd.datasetOf.set('c-1', 'reddit_posts_url');
+    bd.stateOf.set('c-1', 'running');
+    serpFinds(bd, 'crm tools', ['cit001', 'kept01', 'fnd001']);
+    await pollJobs(bd, now);
+    expect(bd.sent('reddit_posts_url')).toEqual([thread('fnd001')]);
+  });
+
+  it('ends the fallback with no trigger when every found thread is one the job has', async () => {
+    const { pollJobs } = await modules();
+    const site = await activeSite('fbdedupe2');
+    const cited = {
+      call: 'reddit_posts_url',
+      purpose: 'cited',
+      snapshotId: 'c-1',
+      state: 'stored',
+      urls: [thread('cit001')],
+    };
+    await jobWithRefs(site.domainId, 'collecting', [dueRef(), cited]);
+    const bd = new FakeBd();
+    serpFinds(bd, 'crm tools', ['cit001']);
+    await pollJobs(bd, now);
+    expect(bd.triggers).toEqual([]);
+    expect((await jobOf(site.domainId)).counts).toMatchObject({ fallback: 'no_links' });
   });
 
   it('does not pick the cards while the fallback is due', async () => {

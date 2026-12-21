@@ -155,14 +155,15 @@ export class JobRefs {
 
   /**
    * One dataset request. The snapshot id is stored before anything else happens. `extra` goes on
-   * the new ref (only the purpose: the trigger sets call, snapshotId and state); `then` changes the
+   * the new ref (the purpose and the threads asked for; the trigger sets call, snapshotId and
+   * state); `then` changes the
    * refs in the same save. A keyword request that fails for good makes the fallback due.
    */
   async trigger(
     call: DatasetCall,
     inputs: Record<string, unknown>[],
     opts: {
-      extra?: Pick<SnapshotRef, 'purpose'>;
+      extra?: Pick<SnapshotRef, 'purpose' | 'urls'>;
       then?: (refs: SnapshotRef[]) => SnapshotRef[];
     } = {},
   ): Promise<TriggerOutcome> {

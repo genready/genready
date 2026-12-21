@@ -101,8 +101,8 @@ export interface SnapshotRef {
   /** A SERP ref only: the source whose links it holds. A ref without it is of X (older refs). */
   source?: ListenSource;
   /**
-   * A SERP ref only: the thread or status links of the keyword (normalized), so a restart does
-   * not repeat the call.
+   * A SERP ref: the thread or status links of the keyword (normalized), so a restart does not
+   * repeat the call. A comments ref and a cited ref: the threads asked for.
    */
   urls?: string[];
   /**

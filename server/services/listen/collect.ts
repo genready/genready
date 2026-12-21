@@ -144,7 +144,7 @@ async function triggerOne(
       const outcome = await refs.trigger(
         'reddit_posts_url',
         cited.map((c) => ({ url: c.url })),
-        { extra: { purpose: 'cited' } },
+        { extra: { purpose: 'cited', urls: cited.map((c) => c.url) } },
       );
       if (outcome !== 'ok') return outcome;
     }

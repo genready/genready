@@ -90,7 +90,13 @@ describe.skipIf(!DB_TESTS)('listen collect on a real database', { timeout: 120_0
     expect(job.lease_until).toBeNull();
     expect(job.snapshots).toEqual([
       { call: 'reddit_posts_keyword', snapshotId: 'snap-1', state: 'running' },
-      { call: 'reddit_posts_url', purpose: 'cited', snapshotId: 'snap-2', state: 'running' },
+      {
+        call: 'reddit_posts_url',
+        purpose: 'cited',
+        urls: [thread('aaa111')],
+        snapshotId: 'snap-2',
+        state: 'running',
+      },
     ]);
 
     // The restart case: the job went back to waiting after the trigger. Nothing is sent again.
