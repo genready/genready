@@ -7,7 +7,7 @@
  *
  * It sends what production sends (keyword discovery first, SERP as the fallback; 2026-12-21):
  * 1. 1 Reddit discover by keyword with the production input (keywordInput): how many posts, the
- *    span of their dates, and whether each record has `input.keyword` (the topic of the post).
+ *    span of their dates, and whether each record has `discovery_input.keyword` (the topic).
  * 2. The SERP fallback once: 1 Reddit SERP query (serpQuery, with the retries) and 1 collect by URL
  *    of up to 2 thread links it found: how many thread links, which flag fields a post has, and
  *    how many posts are of the last 7 days. Production runs it only when step 1 keeps no post.
@@ -186,7 +186,7 @@ const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
  * The Reddit discover by keyword of production. Prints the count, the span of the post dates and
- * whether the records carry `input.keyword`. A failed snapshot prints its label and returns [].
+ * whether the records carry `discovery_input.keyword`. A failed snapshot prints its label and returns [].
  */
 async function probeKeyword(client: BrightData): Promise<Rec[]> {
   let posts: Rec[];
@@ -211,14 +211,16 @@ async function probeKeyword(client: BrightData): Promise<Rec[]> {
     dates.length > 0 ? `${dayOf(dates[0])} to ${dayOf(dates[dates.length - 1])}` : 'none';
   console.log(`reddit-keyword: ${posts.length} posts; dates ${span} (${dates.length} with a date)`);
   const withInput = posts.filter((p) => {
-    const input = p.input as { keyword?: unknown } | null | undefined;
+    const input = p.discovery_input as { keyword?: unknown } | null | undefined;
     return typeof input?.keyword === 'string';
   });
   const same = withInput.filter(
-    (p) => (p.input as { keyword: string }).keyword.trim().toLowerCase() === keyword.toLowerCase(),
+    (p) =>
+      (p.discovery_input as { keyword: string }).keyword.trim().toLowerCase() ===
+      keyword.toLowerCase(),
   );
   console.log(
-    `reddit-keyword: input.keyword present in ${withInput.length} of ${posts.length}; equal to the sent keyword in ${same.length}`,
+    `reddit-keyword: discovery_input.keyword present in ${withInput.length} of ${posts.length}; equal to the sent keyword in ${same.length}`,
   );
   const from = Date.now() - LISTEN_DAYS * DAY_MS;
   const recent = posts.filter((p) => (dateOf(p)?.getTime() ?? 0) >= from).length;

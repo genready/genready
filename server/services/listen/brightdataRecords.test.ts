@@ -108,17 +108,26 @@ describe('parseRedditPosts', () => {
     }
   });
 
-  it('reads the keyword of a discover by keyword from the input object of the record', () => {
-    const base = { url: 'https://www.reddit.com/r/a/comments/k1/t/' };
-    const [fromInput, fromDiscovery, urlInput, none] = parseRedditPosts([
-      { ...base, input: { keyword: 'crm tools', date: 'Past week', num_of_posts: 9 } },
-      { ...base, discovery_input: { keyword: 'invoice software' } },
+  it('reads the keyword of a discover by keyword from discovery_input, as the probe found it', () => {
+    const url = 'https://www.reddit.com/r/SEO/comments/1ynw42d/a_post/';
+    // The real shape (probe of 2026-12-21): input holds the post URL, discovery_input the keyword.
+    const real = {
+      url,
+      input: { url },
+      discovery_input: { keyword: 'chatgpt seo', date: 'Past week', num_of_posts: 9, sort_by: '' },
+    };
+    const [fromDiscovery, both, fromInput, urlInput, none] = parseRedditPosts([
+      real,
+      { url, input: { keyword: 'other words' }, discovery_input: { keyword: 'chatgpt seo' } },
+      { url, input: { keyword: 'crm tools' } },
       // A collect by URL has an input without a keyword.
-      { ...base, input: { url: base.url } },
-      base,
+      { url, input: { url } },
+      { url },
     ]);
+    expect(fromDiscovery.keyword).toBe('chatgpt seo');
+    // discovery_input comes first; input.keyword is the fallback.
+    expect(both.keyword).toBe('chatgpt seo');
     expect(fromInput.keyword).toBe('crm tools');
-    expect(fromDiscovery.keyword).toBe('invoice software');
     expect(urlInput.keyword).toBeNull();
     expect(none.keyword).toBeNull();
   });

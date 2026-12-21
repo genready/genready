@@ -178,9 +178,16 @@ export function listenCollectKit(t: AiTrackingDb, week: string, now: Date, sub: 
     ...over,
   });
 
-  /** A Reddit post record of the discover by keyword: the probe fields and the input object. */
+  /**
+   * A Reddit post record of the discover by keyword, in the shape of the probe of 2026-12-21:
+   * `input` holds the post URL, `discovery_input` the keyword input.
+   */
   const kwRec = (id: string, keyword: string, over: Record<string, unknown> = {}) =>
-    redditRec(id, { input: { keyword, date: 'Past week', num_of_posts: 9 }, ...over });
+    redditRec(id, {
+      input: { url: `${thread(id)}a_post/` },
+      discovery_input: { keyword, date: 'Past week', num_of_posts: 9, sort_by: '' },
+      ...over,
+    });
 
   /** The keyword ref of a job whose discover by keyword gave 0 kept posts: the fallback is due. */
   const dueRef = (at: Date = now) => ({

@@ -126,8 +126,9 @@ const redditPostRecord = z.object({
   community: str.optional(),
   external_url: str.optional(),
   keyword: str.optional(),
-  /** The input of the request. A discover by keyword has the keyword here (probe of 2026-12-21). */
+  /** The input of the request. In a discover by keyword it holds the post URL, not the keyword. */
   input: z.object({ keyword: str.optional() }).partial().nullish().catch(null),
+  /** The keyword input of a discover by keyword (probe of 2026-12-21). */
   discovery_input: z.object({ keyword: str.optional() }).partial().nullish().catch(null),
   is_removed: flag.optional(),
   removed: flag.optional(),
@@ -165,7 +166,7 @@ export function parseRedditPosts(raw: unknown): ListenPost[] {
       locked: !!(d.locked_post || d.is_locked || d.locked),
       archived: !!(d.is_archived || d.archived),
       nsfw: !!(d.is_nsfw || d.nsfw || d.over_18),
-      keyword: first(d.input?.keyword, d.discovery_input?.keyword, d.keyword),
+      keyword: first(d.discovery_input?.keyword, d.input?.keyword, d.keyword),
       links: linksOf(first(d.external_url), text),
     });
   }
