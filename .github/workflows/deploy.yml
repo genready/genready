@@ -63,8 +63,11 @@ jobs:
       # credit reservations, the WordPress onboarding races, report delete
       # ownership. They run on the e2e test database, never on production,
       # and each run's rows carry their own run ID, so parallel runs do not
-      # collide. Without the secret (a fork's pull request gets none) the
-      # step says so and passes.
+      # collide. The files run one at a time: the Listen spend checks read
+      # state that is global by design (the monthly spend ledger and the
+      # count of open jobs), so two files at once change each other's room.
+      # Without the secret (a fork's pull request gets none) the step says
+      # so and passes.
       - name: Database tests (e2e test database)
         env:
           E2E_DATABASE_URL: ${{ secrets.E2E_DATABASE_URL }}
@@ -74,7 +77,7 @@ jobs:
             exit 0
           fi
           printf '%s' "$E2E_DATABASE_URL" > ~/.genready-e2e-db
-          DATABASE_URL="$E2E_DATABASE_URL" WP_DB_TESTS=1 npx vitest run server/tests/*.db.test.ts
+          DATABASE_URL="$E2E_DATABASE_URL" WP_DB_TESTS=1 npx vitest run server/tests/*.db.test.ts --no-file-parallelism
 
   deploy:
     name: Deploy to Production
