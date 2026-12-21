@@ -149,25 +149,18 @@ describe('checkReply', () => {
     expect(scrape).not.toHaveBeenCalled();
   });
 
-  it('takes the spend lock and checks the estimate of the thread, not only the level', async () => {
+  it('takes the spend lock and checks the estimate of 1 record, not only the level', async () => {
     const scrape = vi.fn().mockResolvedValue([]);
-    // 49 USD used: the level is "high", not "capped". 901 records (1.35 USD) do not fit.
-    h.monthRecords = 32_667;
-    threadRow = { comments: 900, posted_at: null };
+    // Exactly at the cap: 1 more record does not fit.
+    h.monthRecords = 33_334;
     expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
     expect(scrape).not.toHaveBeenCalled();
     expect(h.clientQuery.mock.calls[0][0]).toContain('pg_advisory_xact_lock');
-    // A small thread fits.
-    threadRow = { comments: 3, posted_at: null };
+    // 49 USD used: the level is "high", and 1 record fits, also for a thread of 5000 comments.
+    h.monthRecords = 32_667;
+    threadRow = { comments: 5000, posted_at: null };
     await checkReply(bdWith(scrape), REDDIT, NOW);
     expect(scrape).toHaveBeenCalledTimes(1);
-  });
-
-  it('makes no call for a thread over the ceiling of 1000 comments', async () => {
-    const scrape = vi.fn();
-    threadRow = { comments: 1001, posted_at: null };
-    expect(await checkReply(bdWith(scrape), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(scrape).not.toHaveBeenCalled();
   });
 
   it('looks back from the date of the thread', async () => {
@@ -191,7 +184,7 @@ describe('checkReply', () => {
       .fn()
       .mockRejectedValue(new VendorError('unavailable', 'brightdata scrape not ready (202)'));
     expect(await checkReply(bdWith(notReady), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 41, serp: 0 });
+    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 1, serp: 0 });
     h.record.mockClear();
     expect(await checkReply(bdWith(notReady), X, NOW)).toEqual({ live: null, score: null });
     expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 1, serp: 0 });
@@ -202,7 +195,7 @@ describe('checkReply', () => {
       .fn()
       .mockRejectedValue(new VendorError('other', 'brightdata scrape unparseable_response'));
     expect(await checkReply(bdWith(bad), REDDIT, NOW)).toEqual({ live: null, score: null });
-    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 41, serp: 0 });
+    expect(h.record).toHaveBeenCalledWith(expect.anything(), NOW, { records: 1, serp: 0 });
   });
 
   it('a rejected key or a rate limit counts nothing', async () => {

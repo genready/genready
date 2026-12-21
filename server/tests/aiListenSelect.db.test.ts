@@ -462,25 +462,23 @@ describe.skipIf(!DB_TESTS)(
     const pick = (...urls: string[]) =>
       stubLlm({ threads: urls.map((url) => ({ url, fit: 'Fit', promptIds: [] })), topics: [] });
 
-    it('estimates a thread by its stored comment count while the limit is not confirmed', async () => {
+    it('estimates each thread at 25 records now that the limit is confirmed', async () => {
       const { finishCollectedJobs } = await modules();
       const site = await t.site('bigcount', { profileStatus: 'active' });
       await collectingJob(site.domainId, [STORED_REF], [{ url: thread('aaa111'), comments: 900 }]);
-      // Room for about 330 records: 25 would fit, 901 do not.
+      // Room for about 330 records: 25 fit, the 901 of the stored count would not.
       await t.pool.query(
         `INSERT INTO ai_spend_daily (day, kind, credits) VALUES ($1, 'listen', 33000)
        ON CONFLICT (day, kind) DO UPDATE SET credits = EXCLUDED.credits`,
         [week],
       );
       const bd = new FakeBd();
-      expect(await finishCollectedJobs(bd, pick(thread('aaa111')), now)).toBe(1);
-      expect(bd.triggers).toHaveLength(0);
-      const job = await jobOf(site.domainId);
-      expect(job.status).toBe('done');
-      expect(job.counts.commentsCapped).toBe(true);
+      await finishCollectedJobs(bd, pick(thread('aaa111')), now);
+      expect(bd.triggers).toHaveLength(1);
+      expect((await jobOf(site.domainId)).counts.commentsCapped).toBeUndefined();
     });
 
-    it('sends no comments request for a thread over 1000 comments, and still shows its card', async () => {
+    it('asks for a thread of more than 1000 comments: comment_limit holds it to 25', async () => {
       const { finishCollectedJobs } = await modules();
       const site = await t.site('ceiling', { profileStatus: 'active' });
       await collectingJob(
@@ -494,28 +492,8 @@ describe.skipIf(!DB_TESTS)(
       const bd = new FakeBd();
       await finishCollectedJobs(bd, pick(thread('aaa111'), thread('bbb222')), now);
       expect(bd.triggers).toHaveLength(1);
-      expect(bd.triggers[0].inputs.map((i) => i.url)).toEqual([thread('bbb222')]);
-      bd.comments = [comment(thread('aaa111'), 'big', 9), comment(thread('bbb222'), 'small', 3)];
-      expect(await finishCollectedJobs(bd, null, new Date(now.getTime() + 6 * 60_000))).toBe(1);
-      const job = await jobOf(site.domainId);
-      expect(job.selection.threads).toHaveLength(2);
-      expect(await commentsOf(site.domainId, thread('bbb222'))).toEqual([
-        { text: 'small', score: 3 },
-      ]);
-      // The large thread was not asked for: its comments stay unread.
-      expect(await commentsOf(site.domainId, thread('aaa111'))).toBeNull();
-    });
-
-    it('ends done without a request when every thread is over the ceiling', async () => {
-      const { finishCollectedJobs } = await modules();
-      const site = await t.site('allbig', { profileStatus: 'active' });
-      await collectingJob(site.domainId, [STORED_REF], [{ url: thread('aaa111'), comments: 1001 }]);
-      const bd = new FakeBd();
-      expect(await finishCollectedJobs(bd, pick(thread('aaa111')), now)).toBe(1);
-      expect(bd.triggers).toHaveLength(0);
-      const job = await jobOf(site.domainId);
-      expect(job.status).toBe('done');
-      expect(job.counts.commentsTooLarge).toBe(1);
+      expect(bd.triggers[0].inputs.map((i) => i.url)).toEqual([thread('aaa111'), thread('bbb222')]);
+      expect((await jobOf(site.domainId)).counts.commentsTooLarge).toBeUndefined();
     });
 
     it('looks back from the date of each post, plus 2 days', async () => {

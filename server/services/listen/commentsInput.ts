@@ -7,16 +7,17 @@ import type { DatasetCall } from './brightdata';
 
 /**
  * The size limits of one comments input: comments per thread, and no replies of replies.
- * UNCONFIRMED: Bright Data ignores a field name that it does not know, so these may not limit
- * anything. The probe checks them. Until then the spend estimate does not trust them.
+ * The probe of 2026-12-21 confirmed comment_limit: a thread of 1230 comments gave 25 records.
  */
 export const COMMENTS_INPUT_LIMITS = { comment_limit: 25, load_all_replies: false } as const;
 
 /**
- * Set to true only after the probe shows that Bright Data keeps to COMMENTS_INPUT_LIMITS. While
- * false, a thread is estimated at its stored comment count, and a very large thread gets no request.
+ * True: the probe of 2026-12-21 showed that Bright Data keeps to comment_limit (25 of 1230
+ * comments). A thread is estimated at 25 records. Set it to false if Bright Data stops keeping to
+ * the limit: then a thread is estimated at its stored comment count, and a very large thread gets
+ * no request.
  */
-export const COMMENTS_LIMIT_CONFIRMED = false;
+export const COMMENTS_LIMIT_CONFIRMED = true;
 
 /** While the limit is not confirmed, a thread with more comments than this gets no request. */
 export const COMMENTS_THREAD_CEILING = 1000;
@@ -72,10 +73,13 @@ export interface ReplyCheckCall {
   estimate: number;
 }
 
+/** The records of one Reddit reply check. The probe: one comment URL gives exactly that comment. */
+export const REPLY_CHECK_RECORDS = 1;
+
 /**
  * The one place that shapes the input of a reply check. A Reddit reply: the comments dataset with
- * the URL of the reply comment, estimated with the stat of its thread (null when the thread is
- * too large). A post on X: the X dataset, 1 record. Any other URL: null.
+ * the URL of the reply comment (days_back from the date of its thread), 1 record. A post on X:
+ * the X dataset, 1 record. Any other URL: null.
  */
 export function replyCheckCall(
   resultUrl: string,
@@ -83,12 +87,10 @@ export function replyCheckCall(
   now: Date,
 ): ReplyCheckCall | null {
   if (redditThreadKey(resultUrl) && redditCommentId(resultUrl)) {
-    const estimate = threadCommentEstimate(thread?.comments ?? null);
-    if (estimate === null) return null;
     return {
       dataset: 'reddit_comments_url',
       inputs: [commentsInput(resultUrl, thread?.postedAt ?? null, now)],
-      estimate,
+      estimate: REPLY_CHECK_RECORDS,
     };
   }
   if (xStatusKey(resultUrl)) {

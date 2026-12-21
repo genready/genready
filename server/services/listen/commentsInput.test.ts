@@ -29,8 +29,8 @@ describe('commentsDaysBack', () => {
 });
 
 describe('threadCommentEstimate', () => {
-  it('waits for the probe: the limit fields are not confirmed', () => {
-    expect(COMMENTS_LIMIT_CONFIRMED).toBe(false);
+  it('the probe of 2026-12-21 confirmed the limit', () => {
+    expect(COMMENTS_LIMIT_CONFIRMED).toBe(true);
     expect(COMMENTS_THREAD_CEILING).toBe(1000);
   });
 
@@ -55,7 +55,7 @@ describe('threadCommentEstimate', () => {
   });
 
   it('uses the constant by default', () => {
-    expect(threadCommentEstimate(1001)).toBeNull();
+    expect(threadCommentEstimate(1001)).toBe(25);
   });
 });
 
@@ -70,17 +70,17 @@ describe('commentsInput', () => {
 });
 
 describe('replyCheckCall', () => {
-  it('Reddit: the comments dataset with the comment URL and the thread estimate', () => {
+  it('Reddit: the comments dataset with the comment URL, 1 record (the probe: one comment URL gives that comment)', () => {
     const call = replyCheckCall(REPLY, { comments: 40, postedAt: null }, NOW);
     expect(call).toEqual({
       dataset: 'reddit_comments_url',
       inputs: [{ url: REPLY, days_back: 3650, ...COMMENTS_INPUT_LIMITS }],
-      estimate: 41,
+      estimate: 1,
     });
   });
 
-  it('Reddit: a thread over the ceiling makes no call', () => {
-    expect(replyCheckCall(REPLY, { comments: 5000, postedAt: null }, NOW)).toBeNull();
+  it('Reddit: a large thread is still 1 record', () => {
+    expect(replyCheckCall(REPLY, { comments: 5000, postedAt: null }, NOW)?.estimate).toBe(1);
   });
 
   it('X: one record', () => {
