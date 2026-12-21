@@ -11,6 +11,7 @@ import { listenLimits } from './config';
 import { openJobsReserve, type ListenJobRow, type SnapshotRef } from './jobs';
 import {
   JobRefs,
+  SERP_GIVE_UP_MS,
   failedSnapshotCount,
   isFallbackRef,
   monthCapped,
@@ -29,7 +30,8 @@ import { canSpend, lockListenSpend } from './spend';
 export type FallbackOutcome = 'none' | 'moved' | 'idle' | 'pause';
 
 /** Why the fallback ended, in the job counts. */
-type FallbackEnd = 'collected' | 'no_links' | 'capped' | 'no_room' | 'site_inactive';
+type FallbackEnd =
+  'collected' | 'no_links' | 'capped' | 'no_room' | 'site_inactive' | 'trigger_down';
 
 /**
  * True when `records` more fit under the monthly cap, counted as createDueJobs counts: the ledger,
@@ -77,8 +79,8 @@ async function end(refs: JobRefs, reason: FallbackEnd): Promise<'moved'> {
  * Runs the due fallback of one claimed job, as far as Bright Data lets it this tick. The cap is
  * checked before the first SERP call: at the cap the fallback is skipped and the job goes on with
  * what it has. Before the collect, 1 record for each found link must fit under the cap, else the
- * fallback ends without posts. A keyword whose SERP call is down is given up an hour after the
- * fallback became due.
+ * fallback ends without posts. A keyword whose SERP call is down, or a collect trigger that
+ * Bright Data keeps busy, is given up an hour after the fallback became due.
  */
 export async function runRedditFallback(
   bd: BrightData,
@@ -110,7 +112,12 @@ export async function runRedditFallback(
     urls.map((url) => ({ url })),
     { extra: { purpose: 'fallback' }, then: withFallbackEnded },
   );
-  if (outcome !== 'ok') return outcome === 'pause' ? 'pause' : refs.made ? 'moved' : 'idle';
+  if (outcome === 'pause') return 'pause';
+  if (outcome === 'later') {
+    // A collect that Bright Data keeps busy for an hour is given up: no spend, the job goes on.
+    if (now.getTime() - since.getTime() > SERP_GIVE_UP_MS) return end(refs, 'trigger_down');
+    return refs.made ? 'moved' : 'idle';
+  }
   await refs.save({ fallback: 'collected', redditLinks: urls.length });
   return 'moved';
 }

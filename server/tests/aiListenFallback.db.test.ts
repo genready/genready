@@ -454,6 +454,28 @@ describe.skipIf(!DB_TESTS)('listen keyword path and SERP fallback', { timeout: 1
     expect(bd.serpCalls).toHaveLength(5);
   });
 
+  it('ends the fallback when its collect trigger is still busy 1 hour after the fallback became due', async () => {
+    const { pollJobs, finishCollectedJobs } = await modules();
+    const site = await activeSite('fbtrigdown');
+    await jobWithRefs(site.domainId, 'collecting', [dueRef()]);
+    const bd = new FakeBd();
+    serpFinds(bd, 'crm tools', ['fnd001']);
+    bd.failTrigger.set('reddit_posts_url', new VendorError('unavailable', 'busy'));
+    // Within the hour: the fallback waits for the trigger.
+    await pollJobs(bd, now);
+    expect(keywordRef(await jobOf(site.domainId))).toMatchObject({ fallback: 'due' });
+    // After the hour: the fallback ends with no trigger and no spend, and the job goes on.
+    const later = new Date(now.getTime() + 61 * 60_000);
+    await pollJobs(bd, later);
+    const job = await jobOf(site.domainId);
+    expect(keywordRef(job)).toMatchObject({ fallback: 'ended' });
+    expect(job.counts).toMatchObject({ fallback: 'trigger_down' });
+    expect(bd.triggers).toEqual([]);
+    expect(await credits('listen')).toBe(0);
+    await finishCollectedJobs(bd, null, later);
+    expect((await jobOf(site.domainId)).status).toBe('done');
+  });
+
   it('does not pick the cards while the fallback is due', async () => {
     const { finishCollectedJobs } = await modules();
     const site = await activeSite('fbwait');
