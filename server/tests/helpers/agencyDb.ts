@@ -81,13 +81,17 @@ export class AgencyDb {
   }
 
   /** A team seat in the account of the owner. */
-  async member(ownerId: string, opts: { suspended?: boolean } = {}): Promise<User> {
+  async member(
+    ownerId: string,
+    opts: { suspended?: boolean; createdAt?: Date } = {},
+  ): Promise<User> {
     const user = await this.insertUser('free', 'Member');
     await this.m.db.insert(accountMembers).values({
       userId: user.id,
       ownerId,
       role: 'member',
       suspendedAt: opts.suspended ? new Date() : null,
+      ...(opts.createdAt ? { createdAt: opts.createdAt } : {}),
     });
     return user;
   }
@@ -103,11 +107,19 @@ export class AgencyDb {
   }
 
   /** A login of a client of the owner. */
-  async clientUser(ownerId: string, clientId: string): Promise<User> {
+  async clientUser(
+    ownerId: string,
+    clientId: string,
+    opts: { suspended?: boolean } = {},
+  ): Promise<User> {
     const user = await this.insertUser('free', 'Client user');
-    await this.m.db
-      .insert(accountMembers)
-      .values({ userId: user.id, ownerId, role: 'client', clientId });
+    await this.m.db.insert(accountMembers).values({
+      userId: user.id,
+      ownerId,
+      role: 'client',
+      clientId,
+      suspendedAt: opts.suspended ? new Date() : null,
+    });
     return user;
   }
 

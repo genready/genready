@@ -76,7 +76,7 @@ export function acceptRefusal(f: AcceptFacts): AgencyCode | null {
 }
 
 /** The same lock that applySeatLimit takes, so invites, accepts and plan changes of one owner run one by one. */
-async function lockSeats(client: PoolClient, ownerId: string): Promise<void> {
+export async function lockSeats(client: PoolClient, ownerId: string): Promise<void> {
   await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('seat-limit:' || $1, 0))`, [
     ownerId,
   ]);

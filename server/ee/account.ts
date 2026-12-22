@@ -73,7 +73,7 @@ const MISSING_TABLE_LOG_INTERVAL_MS = 60_000;
 let missingTableLoggedAt = Number.NEGATIVE_INFINITY;
 
 /** The driver raises the code on the error, Drizzle may wrap it in err.cause. */
-function isUndefinedTable(err: unknown): boolean {
+export function isUndefinedTable(err: unknown): boolean {
   const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
   return e?.code === UNDEFINED_TABLE || e?.cause?.code === UNDEFINED_TABLE;
 }

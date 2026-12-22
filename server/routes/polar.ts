@@ -34,6 +34,7 @@ import {
   listLiveSites,
   saveSitePick,
 } from '../services/siteLimit';
+import { applySeatLimit } from '../ee/seats';
 import { chooseKeptSites } from '../services/chooseKeptSites';
 import { resolveEffectivePlan } from '../services/usageService';
 import {
@@ -123,7 +124,9 @@ async function planInPolar(
  * The trial end is written only when Polar reports one and it differs from the
  * stored value: it keeps the end of the first trial and is never cleared.
  * applySiteLimit runs even when nothing changed (it is idempotent and catches a
- * trial that ended). A failure propagates, so the webhook answers 500.
+ * trial that ended). The seat limit follows it: a plan that is not Agency
+ * pauses the team, a smaller size pauses the newest members. A failure
+ * propagates, so the webhook answers 500.
  */
 async function storeAndApplyLimit(
   userId: string,
@@ -139,6 +142,7 @@ async function storeAndApplyLimit(
   };
   if (planChanged || trialChanged) await storage.updateUser(userId, patch);
   await applySiteLimit(userId);
+  await applySeatLimit(userId);
   return { planChanged };
 }
 
