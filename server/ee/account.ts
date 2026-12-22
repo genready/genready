@@ -1,16 +1,18 @@
 import type { Request, Response, NextFunction } from 'express';
 import { eq } from 'drizzle-orm';
-import { accountMembers } from '@shared/schemas/agency';
+import { accountMembers, clients } from '@shared/schemas/agency';
 import {
   AGENCY_CODES,
   isAgencyPlan,
   type AccountRole,
+  type AccountView,
   type AgencyCode,
   type MemberRole,
 } from '@shared/ee/agency';
 import { resolveEffectivePlan, type PlanName } from '@shared/plans';
 import { storage } from '../storage';
 import { apiError, API_ERROR_CODES } from '../utils/apiResponse';
+import { agencyName } from '../utils/pdfBranding';
 
 /**
  * Who the data of a request belongs to. Every authentication path sets it
@@ -230,4 +232,34 @@ export function requireClient(req: Request, res: Response, next: NextFunction): 
     return;
   }
   next();
+}
+
+/** The name of a client row, or null when the row is gone. */
+async function readClientName(clientId: string): Promise<string | null> {
+  const { db } = await import('../db');
+  const [row] = await db
+    .select({ name: clients.name })
+    .from(clients)
+    .where(eq(clients.id, clientId))
+    .limit(1);
+  return row?.name ?? null;
+}
+
+/**
+ * The `account` block of GET /api/auth/user. An owner without an Agency plan
+ * runs no agency, so agencyName is null for that owner.
+ */
+export async function accountView(
+  account: Account,
+  readName: (clientId: string) => Promise<string | null> = readClientName,
+): Promise<AccountView> {
+  const isAgency = account.role !== 'owner' || isAgencyPlan(account.plan);
+  return {
+    role: account.role,
+    plan: account.plan,
+    off: account.off,
+    agencyName: isAgency ? agencyName(account.owner) : null,
+    clientId: account.clientId ?? null,
+    clientName: account.clientId ? await readName(account.clientId) : null,
+  };
 }

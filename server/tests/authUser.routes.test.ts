@@ -12,12 +12,14 @@ import jwt from 'jsonwebtoken';
 const JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 vi.stubEnv('JWT_SECRET', JWT_SECRET);
 
-const { storageMock } = vi.hoisted(() => ({
+const { storageMock, membership } = vi.hoisted(() => ({
   storageMock: {
     getSession: vi.fn(),
     getUser: vi.fn(),
     deleteSession: vi.fn(),
   },
+  // The rows that the account_members read finds. Empty: every user owns their account.
+  membership: { rows: [] as unknown[] },
 }));
 
 // Importing the real '../index' would boot the app (see csrf.routes.test.ts).
@@ -31,8 +33,10 @@ vi.mock('../middleware/authLimiter', () => ({
 }));
 vi.mock('../storage', () => ({ storage: storageMock }));
 // optionalAuthenticateToken reads account_members: no row, the user is an owner.
-vi.mock('../db', async () => ({
-  db: (await import('./helpers/fakeAccount')).noMembershipDb,
+vi.mock('../db', () => ({
+  db: {
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => membership.rows }) }) }),
+  },
   pool: {},
 }));
 vi.mock('../repositories/userClaims', () => ({
@@ -67,6 +71,7 @@ beforeEach(() => {
   storageMock.getSession.mockResolvedValue({ expiresAt: new Date(Date.now() + 60_000) });
   storageMock.getUser.mockResolvedValue(USER);
   storageMock.deleteSession.mockResolvedValue(undefined);
+  membership.rows = [];
 });
 
 describe('GET /api/auth/user', () => {
@@ -150,5 +155,121 @@ describe('GET /api/auth/user', () => {
       .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
 
     expect(res.body.marketingConsent).toBe(false);
+  });
+});
+
+describe('GET /api/auth/user: the account block', () => {
+  const OWNER = {
+    id: '00000000-0000-0000-0000-0000000000aa',
+    username: 'agency',
+    password: 'owner-hash',
+    email: 'owner@example.com',
+    name: 'Owner Person',
+    role: 'user',
+    plan: 'agency25',
+    googleId: 'owner-google-id',
+    marketingConsentAt: new Date('2026-12-01'),
+    marketingConsentText: 'owner consent text',
+    trialEndsAt: new Date('2026-11-01'),
+    brandName: 'Acme Studio',
+    brandLogo: 'https://example.com/logo.png',
+    brandColor: '#112233',
+  };
+
+  it('shows an owner their own plan with the role owner', async () => {
+    storageMock.getUser.mockResolvedValue({ ...USER, plan: 'pro1' });
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    expect(res.body.plan).toBe('pro1');
+    expect(res.body.account).toEqual({
+      role: 'owner',
+      plan: 'pro1',
+      off: false,
+      agencyName: null,
+      clientId: null,
+      clientName: null,
+    });
+  });
+
+  it('names the agency of an owner on an agency plan', async () => {
+    storageMock.getUser.mockResolvedValue({ ...OWNER });
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(OWNER.id)}`);
+
+    expect(res.body.account).toMatchObject({
+      role: 'owner',
+      plan: 'agency25',
+      agencyName: 'Acme Studio',
+    });
+  });
+
+  it('gives a member the plan, trial and brand of the owner and the email of the member', async () => {
+    membership.rows = [{ ownerId: OWNER.id, role: 'member', clientId: null, suspendedAt: null }];
+    storageMock.getUser.mockImplementation(async (id: string) =>
+      id === OWNER.id ? OWNER : { ...USER, plan: 'free' },
+    );
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      id: USER.id,
+      email: USER.email,
+      plan: 'agency25',
+      trialUsed: true,
+      brandName: 'Acme Studio',
+      brandLogo: 'https://example.com/logo.png',
+      brandColor: '#112233',
+    });
+    expect(new Date(res.body.trialEndsAt).toISOString()).toBe(OWNER.trialEndsAt.toISOString());
+    expect(res.body.account).toEqual({
+      role: 'member',
+      plan: 'agency25',
+      off: false,
+      agencyName: 'Acme Studio',
+      clientId: null,
+      clientName: null,
+    });
+  });
+
+  it('carries no other private field of the owner to a member', async () => {
+    membership.rows = [{ ownerId: OWNER.id, role: 'member', clientId: null, suspendedAt: null }];
+    storageMock.getUser.mockImplementation(async (id: string) =>
+      id === OWNER.id ? OWNER : { ...USER },
+    );
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    const body = JSON.stringify(res.body);
+    expect(body).not.toContain(OWNER.email);
+    expect(body).not.toContain('owner-google-id');
+    expect(body).not.toContain('owner consent text');
+    expect(body).not.toContain('owner-hash');
+    expect(res.body.hasPassword).toBe(true);
+    expect(res.body.marketingConsent).toBe(false);
+  });
+
+  it('shows a paused seat as off', async () => {
+    membership.rows = [
+      { ownerId: OWNER.id, role: 'member', clientId: null, suspendedAt: new Date() },
+    ];
+    storageMock.getUser.mockImplementation(async (id: string) => (id === OWNER.id ? OWNER : USER));
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.account.off).toBe(true);
+    expect(res.body.account.role).toBe('member');
   });
 });

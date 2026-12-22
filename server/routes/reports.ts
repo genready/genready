@@ -203,7 +203,7 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
         ...validatedData,
         url: urlValidation.sanitizedUrl || validatedData.url,
         userId: authReq.account?.ownerId,
-        sessionId: authReq.user?.id ? undefined : sessionId,
+        sessionId: authReq.user ? undefined : sessionId,
       };
 
       const userContext = authReq.user
@@ -312,7 +312,7 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
     const { cleanedHtml, ...lightReport } = report as any;
 
     const effectivePlan = authReq.account?.plan ?? 'free';
-    const entitlements = combineEntitlements(effectivePlan, Boolean(authReq.user?.id));
+    const entitlements = combineEntitlements(effectivePlan, Boolean(authReq.user));
 
     let ownerPaid = false;
     if (report.userId) {
@@ -508,7 +508,7 @@ router.get('/api/my-reports', optionalAuthenticateToken as any, async (req, res)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
-    if (!authReq.user?.id && !sessionId) {
+    if (!authReq.user && !sessionId) {
       return res.status(400).json({ message: 'Authentication or session ID required' });
     }
 
@@ -538,7 +538,7 @@ router.get('/api/history', optionalAuthenticateToken as any, async (req, res) =>
       return res.status(400).json({ message: 'url query parameter is required' });
     }
 
-    if (!authReq.user?.id && !sessionId) {
+    if (!authReq.user && !sessionId) {
       return res.status(400).json({ message: 'Authentication or session ID required' });
     }
 
@@ -567,7 +567,7 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
     const usage = await getFullUsage(
       effectivePlan,
       authReq.account?.ownerId,
-      authReq.user?.id ? undefined : sessionId,
+      authReq.user ? undefined : sessionId,
     );
     const period = await getMonthPeriod(authReq.account?.ownerId);
     const limits = getPlanLimits(effectivePlan);
@@ -664,7 +664,7 @@ router.delete('/api/report/:jobId', optionalAuthenticateToken as any, async (req
     }
     const sessionId = req.headers['x-session-id'] as string | undefined;
 
-    if (!authReq.user?.id && !sessionId) {
+    if (!authReq.user && !sessionId) {
       return res.status(400).json({ message: 'Authentication or session ID required' });
     }
 

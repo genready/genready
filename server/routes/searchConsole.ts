@@ -180,7 +180,7 @@ router.get(
   oauthLimiter,
   (req: AuthenticatedRequest, res: Response) => {
     const state = randomBytes(32).toString('base64url');
-    res.cookie(STATE_COOKIE, stateCookieValue(state, req.user!.id), {
+    res.cookie(STATE_COOKIE, stateCookieValue(state, req.account!.actorId), {
       ...STATE_COOKIE_OPTIONS,
       maxAge: STATE_MAX_AGE_MS,
     });
@@ -202,7 +202,7 @@ router.get(
   requireOwner,
   oauthLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
-    if (!stateMatches(req.query.state, res.locals.gscState, req.user!.id)) {
+    if (!stateMatches(req.query.state, res.locals.gscState, req.account!.actorId)) {
       return fail(res, 'state');
     }
     // The user pressed Cancel, or Google refused. Its error text stays out of the URL.
@@ -230,7 +230,7 @@ router.get(
       return fail(res, 'scope');
     }
 
-    const userId = req.user!.id;
+    const userId = req.account!.ownerId;
     try {
       await saveConnection(userId, grant);
     } catch (err) {
@@ -300,7 +300,7 @@ router.delete(
       apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such Search Console connection.');
     if (!UUID_REGEX.test(id)) return notFound();
     try {
-      await disconnect(req.user!.id, id);
+      await disconnect(req.account!.ownerId, id);
       return res.json({ success: true });
     } catch (err) {
       if (err instanceof ConnectionNotFoundError) return notFound();

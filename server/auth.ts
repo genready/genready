@@ -30,7 +30,8 @@ import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/user
 import { resolveGoogleSignIn } from './services/googleSignIn';
 import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
-import { attachAccount } from './ee/account';
+import { accountView, attachAccount } from './ee/account';
+import { brandFields } from './utils/pdfBranding';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -622,16 +623,31 @@ export function setupAuth(app: Express) {
   // answers 200 with null instead of 401 (which browsers log as a console error).
   app.get('/api/auth/user', optionalAuthenticateToken as any, async (req: any, res: Response) => {
     const user = req.user;
-    if (!user) {
+    const account = req.account;
+    if (!user || !account) {
       return res.json(null);
     }
     // Return user without password, but include hasPassword flag
     const { password, ...userRecord } = user;
+    // A member and a client user see the plan, trial and brand of the owner, so
+    // the client reads of user.plan work unchanged. Every other field stays the
+    // person's own: nothing else of the owner row leaves the server.
+    const owner = account.owner;
+    const shown =
+      account.actorId === account.ownerId
+        ? userRecord
+        : {
+            ...userRecord,
+            plan: owner.plan,
+            trialEndsAt: owner.trialEndsAt,
+            ...brandFields(owner),
+          };
     res.json({
-      ...withMarketingConsentFlag(userRecord),
+      ...withMarketingConsentFlag(shown),
       hasPassword: !!password,
       // trial_ends_at is kept forever, so not null means the one trial is used.
-      trialUsed: userRecord.trialEndsAt != null,
+      trialUsed: shown.trialEndsAt != null,
+      account: await accountView(account),
     });
   });
 

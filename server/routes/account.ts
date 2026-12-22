@@ -52,7 +52,7 @@ router.delete(
   requireOwner,
   deleteAccountLimiter,
   async (req: Request, res: Response) => {
-    const userId = (req as AuthenticatedRequest).user!.id;
+    const userId = req.account!.ownerId;
     try {
       const parsed = deleteAccountSchema.safeParse(req.body ?? {});
       if (!parsed.success) {

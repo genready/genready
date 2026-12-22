@@ -219,9 +219,9 @@ export async function apiKeyAuth(
         'Invalid credential. Send an API key, or an access token from the OAuth flow.',
       );
     }
-    req.user = oauth.user;
     req.apiKey = oauth.asApiKey;
     // This branch has no catch of its own: a failed read must answer, not call next().
+    req.user = oauth.user;
     try {
       if (!(await attachAccount(req, res, 'api'))) return;
     } catch (err) {
