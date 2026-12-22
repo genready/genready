@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 import type { BriefView, GapList } from '@shared/aiGapTypes';
 import type { AiVisibilityOverview, OverviewRange } from '@shared/aiVisibilityTypes';
@@ -35,6 +36,18 @@ export interface ClientRow {
 export const CLIENTS_KEY = ['/api/ee/clients'] as const;
 
 const CLIENTS = '/api/ee/clients';
+
+/**
+ * A change to a client moves sites between clients, so the client list, the site
+ * list and each single-site read (the PDF dialog shows the client name) are stale.
+ */
+export function refreshClientData(queryClient: QueryClient): Promise<unknown> {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: CLIENTS_KEY }),
+    queryClient.invalidateQueries({ queryKey: ['domains'] }),
+    queryClient.invalidateQueries({ queryKey: ['domain'] }),
+  ]);
+}
 
 export const clientsApi = {
   list: async (): Promise<ClientRow[]> => {

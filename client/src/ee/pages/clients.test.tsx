@@ -19,6 +19,16 @@ vi.mock('@/hooks/use-auth', () => ({
 const toast = vi.fn();
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 
+// The upgrade card takes the family label from getPlanLabel: a made-up label proves it.
+vi.mock('@shared/plans', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@shared/plans')>();
+  return {
+    ...original,
+    getPlanLabel: (plan: string | null | undefined) =>
+      plan === 'agency' ? 'Studio' : original.getPlanLabel(plan),
+  };
+});
+
 const { ClientsContent } = await import('./clients');
 
 const CLIENTS = '/api/ee/clients';
@@ -212,6 +222,21 @@ describe('Clients page: create, sites, invites', () => {
     expect(JSON.parse(String(puts[0][1]?.body))).toEqual({ domainIds: [SITE_A, SITE_B] });
   });
 
+  it('asks before it removes a client user', async () => {
+    const mock = await show({
+      [CLIENTS]: { body: { clients: [acme()] } },
+      [`${CLIENTS}/${ACME}/users/u-ann`]: { status: 204, body: null },
+      '/api/domains': { body: { domains: [site(SITE_A, 'a.test')] } },
+    });
+    const path = `${CLIENTS}/${ACME}/users/u-ann`;
+    await click(buttonByName('Remove Ann Client'));
+    expect(pageText()).toContain('Remove Ann Client?');
+    expect(pageText()).toContain('Ann Client loses access to the reports of Acme.');
+    expect(callsTo(mock, 'DELETE', path)).toHaveLength(0);
+    await click(buttonByName('Remove client user'));
+    expect(callsTo(mock, 'DELETE', path)).toHaveLength(1);
+  });
+
   it('lists the client users and the open invites, and sends an invite', async () => {
     const mock = await show({
       [CLIENTS]: { body: { clients: [acme()] } },
@@ -232,10 +257,73 @@ describe('Clients page: create, sites, invites', () => {
   });
 });
 
+describe('Clients page: site picker needs the site list', () => {
+  const putsTo = (mock: ReturnType<typeof stubFetch>) =>
+    mock.mock.calls.filter(([, init]) => init?.method === 'PUT');
+
+  it('sends exactly the ids that are picked, the saved ones first', async () => {
+    const SITE_C = '33333333-3333-4333-8333-33333333333c';
+    const mock = await show({
+      [CLIENTS]: { body: { clients: [acme({ domainIds: [SITE_B, SITE_A] })] } },
+      [`${CLIENTS}/${ACME}/sites`]: { body: {} },
+      '/api/domains': {
+        body: { domains: [site(SITE_A, 'a.test'), site(SITE_B, 'b.test'), site(SITE_C, 'c.test')] },
+      },
+    });
+    await click(buttonByName('Choose sites for Acme'));
+    await click(document.querySelector(`input[type="checkbox"][value="${SITE_C}"]`) ?? undefined);
+    await click(buttonByName('Save sites'));
+    expect(JSON.parse(String(putsTo(mock)[0][1]?.body))).toEqual({
+      domainIds: [SITE_B, SITE_A, SITE_C],
+    });
+  });
+
+  it('keeps a saved site that the site list does not hold, so a save never drops it', async () => {
+    const mock = await show({
+      [CLIENTS]: { body: { clients: [acme({ domainIds: [SITE_A, SITE_B] })] } },
+      [`${CLIENTS}/${ACME}/sites`]: { body: {} },
+      '/api/domains': { body: { domains: [site(SITE_A, 'a.test')] } },
+    });
+    await click(buttonByName('Choose sites for Acme'));
+    await click(buttonByName('Save sites'));
+    expect(JSON.parse(String(putsTo(mock)[0][1]?.body))).toEqual({ domainIds: [SITE_A, SITE_B] });
+  });
+
+  it('cannot open the picker while the site list loads, and sends no save', async () => {
+    const mock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/csrf-token') return Response.json({ csrfToken: 't' });
+      if (url === '/api/domains') return new Promise<Response>(() => undefined);
+      return Response.json({ clients: [acme()] });
+    });
+    vi.stubGlobal('fetch', mock);
+    state.account = view();
+    await render(<ClientsContent />);
+    const choose = buttonByName('Choose sites for Acme');
+    expect(choose?.disabled).toBe(true);
+    await click(choose);
+    expect(pageText()).not.toContain('You have no site yet.');
+    expect(pageText()).toContain('Loading your sites');
+    expect(putsTo(mock as never)).toHaveLength(0);
+  });
+
+  it('shows an error and no picker when the site list fails', async () => {
+    const mock = await show({
+      [CLIENTS]: { body: { clients: [acme()] } },
+      '/api/domains': { status: 500, body: { message: 'The sites did not load.' } },
+    });
+    expect(pageText()).toContain('The sites did not load.');
+    expect(buttonByName('Choose sites for Acme')?.disabled).toBe(true);
+    await click(buttonByName('Choose sites for Acme'));
+    expect(pageText()).not.toContain('You have no site yet.');
+    expect(putsTo(mock)).toHaveLength(0);
+  });
+});
+
 describe('Clients page: plan', () => {
   it('shows the upgrade card and asks for no client when the plan is not Agency', async () => {
     const mock = await show({}, view({ plan: 'pro3' }));
-    expect(pageText()).toContain('Clients are part of the Agency plans');
+    expect(pageText()).toContain('Clients are part of the Studio plans');
     expect(callsTo(mock, 'GET', CLIENTS)).toHaveLength(0);
   });
 });

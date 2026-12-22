@@ -310,11 +310,13 @@ describe('Privacy policy: client users', () => {
     html.indexOf('3. How we use your data'),
   );
 
-  it('says what we store about a client user and what they see', () => {
-    expect(section).toContain('An agency can invite its clients');
-    expect(section).toContain('email address');
-    expect(section).toContain('name');
-    expect(section).toContain('the agency that invited them');
-    expect(section).toContain('reports of the sites that the agency shares with that client');
+  it('says what we store at invite time, at join time, and what a client user sees', () => {
+    expect(section).toContain('An agency can invite its clients to a read-only portal.');
+    expect(section).toContain(
+      'When an agency invites a client user, we store their email address. When they join, we also store their name and the agency that invited them.',
+    );
+    expect(section).toContain(
+      'A client user sees the reports of the sites that the agency shares with that client.',
+    );
   });
 });

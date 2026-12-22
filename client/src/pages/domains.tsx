@@ -67,7 +67,12 @@ export default function DomainsPage() {
 
   const domains = data?.domains ?? [];
   const clients = clientsOf(domains);
-  const shown = domains.filter((d) => matchesClient(d, clientFilter));
+  // A client that left the list (deleted, or no site of it left) must not leave the list empty.
+  const filter =
+    clientFilter === ALL || clientFilter === NONE || clients.some((c) => c.id === clientFilter)
+      ? clientFilter
+      : ALL;
+  const shown = domains.filter((d) => matchesClient(d, filter));
 
   return (
     <div className="max-w-4xl mx-auto p-6">
@@ -96,7 +101,7 @@ export default function DomainsPage() {
           </label>
           <select
             id={filterId}
-            value={clientFilter}
+            value={filter}
             onChange={(e) => setClientFilter(e.target.value)}
             className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm"
           >

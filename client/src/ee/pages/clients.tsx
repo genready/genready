@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Lock, Mail, Pencil, Trash2, UserMinus } from 'lucide-react';
 import { isAgencyPlan } from '@shared/ee/agency';
+import { getPlanLabel } from '@shared/plans';
 import { AuthGuard } from '@/components/auth-guard';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
@@ -40,6 +41,7 @@ import {
   CLIENTS_KEY,
   clientsApi,
   messageOf,
+  refreshClientData,
   type ClientInvite,
   type ClientRow,
   type ClientUser,
@@ -65,7 +67,9 @@ function UpgradeCard() {
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
             <Lock className="h-5 w-5 text-slate-500" aria-hidden />
           </div>
-          <p className="font-semibold text-slate-900">Clients are part of the Agency plans</p>
+          <p className="font-semibold text-slate-900">
+            Clients are part of the {getPlanLabel('agency')} plans
+          </p>
           <p className="mt-1 max-w-sm text-sm text-slate-500">
             Group your sites by client and invite client users. They see the results of their sites
             under your name and your colors, and they cannot change anything.
@@ -81,11 +85,7 @@ function UpgradeCard() {
   );
 }
 
-const refreshAll = (queryClient: ReturnType<typeof useQueryClient>) =>
-  Promise.all([
-    queryClient.invalidateQueries({ queryKey: CLIENTS_KEY }),
-    queryClient.invalidateQueries({ queryKey: ['domains'] }),
-  ]);
+const refreshAll = refreshClientData;
 
 function AddClientForm() {
   const queryClient = useQueryClient();
@@ -286,11 +286,9 @@ function SitePicker({
   const [picked, setPicked] = useState(() => new Set(client.domainIds));
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: () =>
-      clientsApi.setSites(
-        client.id,
-        domains.filter((d) => picked.has(d.id)).map((d) => d.id),
-      ),
+    // Exactly the picked ids: a saved site that the list does not hold stays, and an empty
+    // list is only what the owner chose.
+    mutationFn: () => clientsApi.setSites(client.id, [...picked]),
     onSuccess: async () => {
       await refreshAll(queryClient);
       onClose();
@@ -382,6 +380,7 @@ function Person({
 function UserRow({ client, user }: { client: ClientRow; user: ClientUser }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [confirming, setConfirming] = useState(false);
   const remove = useMutation({
     mutationFn: () => clientsApi.removeUser(client.id, user.userId),
     onSuccess: () => toast({ title: 'Client user removed' }),
@@ -400,11 +399,27 @@ function UserRow({ client, user }: { client: ClientRow; user: ClientUser }) {
         size="sm"
         disabled={remove.isPending}
         aria-label={`Remove ${user.name}`}
-        onClick={() => remove.mutate()}
+        onClick={() => setConfirming(true)}
       >
         <UserMinus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
         Remove
       </Button>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {user.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {user.name} loses access to the reports of {client.name}. You can invite them again.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => remove.mutate()}>
+              Remove client user
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Person>
   );
 }
@@ -537,14 +552,15 @@ function InviteForm({ client }: { client: ClientRow }) {
 
 interface ClientCardProps {
   client: ClientRow;
-  domains: Domain[];
+  /** The site list, or null while it loads or when it failed. The picker needs it. */
+  domains: Domain[] | null;
   onDelete: (client: ClientRow) => void;
 }
 
 function ClientCard({ client, domains, onDelete }: ClientCardProps) {
   const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState(false);
-  const sites = domains.filter((d) => client.domainIds.includes(d.id));
+  const sites = (domains ?? []).filter((d) => client.domainIds.includes(d.id));
 
   return (
     <Card data-testid="client-card">
@@ -583,18 +599,21 @@ function ClientCard({ client, domains, onDelete }: ClientCardProps) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-medium text-slate-900">
-              {plural(sites.length, 'site', 'sites')}
+              {plural(client.domainIds.length, 'site', 'sites')}
             </p>
             <p className="break-words text-sm text-slate-500">
-              {sites.length > 0
-                ? sites.map((s) => s.hostname).join(', ')
-                : 'This client sees no site yet.'}
+              {client.domainIds.length === 0
+                ? 'This client sees no site yet.'
+                : domains
+                  ? sites.map((s) => s.hostname).join(', ')
+                  : ''}
             </p>
           </div>
           <Button
             variant="outline"
             size="sm"
             aria-label={`Choose sites for ${client.name}`}
+            disabled={domains === null}
             onClick={() => setPicking(true)}
           >
             Choose sites
@@ -619,7 +638,7 @@ function ClientCard({ client, domains, onDelete }: ClientCardProps) {
 
         <InviteForm client={client} />
       </CardContent>
-      {picking && (
+      {picking && domains && (
         <SitePicker client={client} domains={domains} onClose={() => setPicking(false)} />
       )}
     </Card>
@@ -654,7 +673,8 @@ export function ClientsContent() {
       </ErrorNote>
     );
   }
-  const domains = sites.data?.domains ?? [];
+  // Null until the site list has loaded: no card sends a site list that it does not hold.
+  const domains = sites.isSuccess ? sites.data.domains : null;
 
   return (
     <div className="space-y-6">
@@ -671,7 +691,13 @@ export function ClientsContent() {
         </CardContent>
       </Card>
 
-      {domains.some(hasLooseName) && <FromNames />}
+      {sites.isPending && <p className="text-sm text-slate-500">Loading your sites...</p>}
+      {sites.isError && (
+        <ErrorNote>
+          {messageOf(sites.error, 'We could not load your sites. Reload the page to try again.')}
+        </ErrorNote>
+      )}
+      {domains?.some(hasLooseName) && <FromNames />}
 
       {clients.data.length === 0 ? (
         <p className="text-sm text-slate-500">No client yet.</p>
