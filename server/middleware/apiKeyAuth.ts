@@ -10,6 +10,7 @@ import { apiError, generateRequestId, API_ERROR_CODES } from '../utils/apiRespon
 import { db } from '../db';
 import { ipBlocks } from '@shared/schemas/security';
 import { eq, sql } from 'drizzle-orm';
+import { attachAccount } from '../ee/account';
 
 // ── Brute-force protection ──────────────────────────────────────────────────
 // Hybrid: in-memory cache for fast lookups, backed by ipBlocks table for
@@ -220,6 +221,13 @@ export async function apiKeyAuth(
     }
     req.user = oauth.user;
     req.apiKey = oauth.asApiKey;
+    // This branch has no catch of its own: a failed read must answer, not call next().
+    try {
+      if (!(await attachAccount(req, res, 'api'))) return;
+    } catch (err) {
+      console.error('API key auth error:', err);
+      return apiError(res, 500, API_ERROR_CODES.INTERNAL_ERROR, 'Authentication failed');
+    }
     return next();
   }
 
@@ -268,6 +276,8 @@ export async function apiKeyAuth(
     // Attach to request
     req.user = user;
     req.apiKey = validatedKey;
+    // A refusal is answered there. A failed read throws to the catch below (500).
+    if (!(await attachAccount(req, res, 'api'))) return;
     next();
   } catch (err) {
     console.error('API key auth error:', err);

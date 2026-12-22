@@ -30,6 +30,7 @@ import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/user
 import { resolveGoogleSignIn } from './services/googleSignIn';
 import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
+import { attachAccount } from './ee/account';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -233,14 +234,24 @@ if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
   );
 }
 
+/** Sign a 7-day session JWT and store the session. The caller sets the cookie. */
+export async function issueSessionToken(user: {
+  id: string;
+  email: string;
+  role: string;
+}): Promise<{ token: string; expiresAt: Date }> {
+  const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
+    expiresIn: '7d',
+  });
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7);
+  await storage.createSession({ userId: user.id, token, expiresAt });
+  return { token, expiresAt };
+}
+
 async function finishGoogleSignIn(req: Request, res: Response, user: User): Promise<void> {
   try {
-    const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
-    await storage.createSession({ userId: user.id, token, expiresAt });
+    const { token } = await issueSessionToken(user);
     res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
 
     // A safe returnTo wins; otherwise admins go to /admin and everyone
@@ -440,20 +451,7 @@ export function setupAuth(app: Express) {
       });
       void recordSignup({ userId: user.id, method: 'password', ...signupRequest(req) });
 
-      // Create JWT token
-      const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-        expiresIn: '7d',
-      });
-
-      // Create session
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + 7);
-
-      await storage.createSession({
-        userId: user.id,
-        token,
-        expiresAt,
-      });
+      const { token } = await issueSessionToken(user);
 
       // Transfer session reports to the new user if sessionId is provided
       const browserSessionId = req.headers['x-session-id'] as string | undefined;
@@ -815,6 +813,8 @@ export async function authenticateToken(
     }
 
     req.user = user;
+    // A refusal is answered there. A failed read throws to the catch below (401).
+    if (!(await attachAccount(req as Request, res, 'json'))) return;
     next();
   } catch (error) {
     console.error('Token authentication error:', error);
@@ -868,9 +868,14 @@ export async function optionalAuthenticateToken(
 
     // Attach user to request
     req.user = user;
+    // A refusal is answered there. A failed read throws to the catch below.
+    if (!(await attachAccount(req as Request, res, 'json'))) return;
     next();
   } catch (error) {
-    // On any error, just continue without user (anonymous access)
+    // On any error, just continue without user (anonymous access). A user
+    // without an account must not go on: the routes would read req.user.
+    req.user = undefined;
+    (req as Request).account = undefined;
     console.debug('Optional auth error (continuing as anonymous):', error);
     res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
     next();

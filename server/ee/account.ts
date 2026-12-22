@@ -1,0 +1,229 @@
+import type { Request, Response, NextFunction } from 'express';
+import { eq } from 'drizzle-orm';
+import { accountMembers } from '@shared/schemas/agency';
+import {
+  AGENCY_CODES,
+  isAgencyPlan,
+  type AccountRole,
+  type AgencyCode,
+  type MemberRole,
+} from '@shared/ee/agency';
+import { resolveEffectivePlan, type PlanName } from '@shared/plans';
+import { storage } from '../storage';
+import { apiError, API_ERROR_CODES } from '../utils/apiResponse';
+
+/**
+ * Who the data of a request belongs to. Every authentication path sets it
+ * (req.account) right after req.user. A user without an account_members row
+ * is the owner of their own account: that is every account without a team.
+ */
+export interface Account {
+  /** The signed-in person (req.user.id). */
+  actorId: string;
+  /** The user whose data the request reads and writes. */
+  ownerId: string;
+  role: AccountRole;
+  /** The effective plan of the owner. */
+  plan: PlanName;
+  /** Set for a client user only. */
+  clientId?: string;
+  /** The owner's row (req.user itself for an owner): branding, trial, raw plan. */
+  owner: Express.User;
+  /** A paused seat, or an owner without an Agency plan. Always false for an owner. */
+  off: boolean;
+}
+
+export interface Membership {
+  ownerId: string;
+  role: MemberRole;
+  clientId: string | null;
+  suspendedAt: Date | null;
+}
+
+export interface AccountDeps {
+  readMembership(userId: string): Promise<Membership | null>;
+  readUser(id: string): Promise<Express.User | undefined>;
+}
+
+const MESSAGES = {
+  CLIENT_ACCOUNT: 'This login opens the client portal only.',
+  SEAT_SUSPENDED: 'Your seat in this team is paused. Ask the account owner for a seat.',
+  CLIENT_ACCESS_OFF: 'The client portal of this agency is off. Ask the agency to turn it on again.',
+  OWNER_ONLY: 'Only the account owner can do this.',
+} as const;
+
+const PLAN_REQUIRED_MESSAGE = 'Teams and clients are part of the Agency plan.';
+
+/** The account of a user who has no account_members row. */
+export function ownerAccount(user: Express.User): Account {
+  return {
+    actorId: user.id,
+    ownerId: user.id,
+    role: 'owner',
+    plan: resolveEffectivePlan(user.plan, user.role),
+    owner: user,
+    off: false,
+  };
+}
+
+/** One primary-key read. The database module loads on first use, so importing this file needs no database. */
+async function readMembership(userId: string): Promise<Membership | null> {
+  const { db } = await import('../db');
+  const [row] = await db
+    .select({
+      ownerId: accountMembers.ownerId,
+      role: accountMembers.role,
+      clientId: accountMembers.clientId,
+      suspendedAt: accountMembers.suspendedAt,
+    })
+    .from(accountMembers)
+    .where(eq(accountMembers.userId, userId))
+    .limit(1);
+  if (!row) return null;
+  // The check constraint allows only these 2. Anything else is refused, never read as an owner.
+  if (row.role !== 'member' && row.role !== 'client') {
+    throw new Error(`account_members: unknown role for user ${userId}`);
+  }
+  return { ...row, role: row.role };
+}
+
+const defaultDeps: AccountDeps = {
+  readMembership,
+  readUser: (id) => storage.getUser(id),
+};
+
+/**
+ * The account of a signed-in user. Null when the owner row is gone.
+ * No cache: a removal or a suspension acts on the next request.
+ */
+export async function resolveAccount(
+  user: Express.User,
+  deps: AccountDeps = defaultDeps,
+): Promise<Account | null> {
+  const row = await deps.readMembership(user.id);
+  if (!row) return ownerAccount(user);
+
+  const owner = await deps.readUser(row.ownerId);
+  if (!owner) return null;
+
+  const plan = resolveEffectivePlan(owner.plan, owner.role);
+  return {
+    actorId: user.id,
+    ownerId: owner.id,
+    role: row.role,
+    plan,
+    ...(row.role === 'client' && row.clientId ? { clientId: row.clientId } : {}),
+    owner,
+    off: row.suspendedAt !== null || !isAgencyPlan(plan),
+  };
+}
+
+/** Routes that every role may use, also with a paused seat. */
+export const ACCOUNT_ALLOWLIST: readonly { method: string; path: string }[] = [
+  { method: 'GET', path: '/api/auth/user' },
+  { method: 'POST', path: '/api/profile/change-password' },
+  { method: 'POST', path: '/api/profile/avatar' },
+  { method: 'PUT', path: '/api/profile/marketing-consent' },
+  { method: 'PUT', path: '/api/profile/regression-emails' },
+  { method: 'POST', path: '/api/ee/team/leave' },
+  // Telemetry of the person: reads no data.
+  { method: 'POST', path: '/api/client-errors' },
+  { method: 'POST', path: '/api/events' },
+];
+
+const PORTAL = '/api/ee/client';
+
+/** The path without the query string, lower case (Express routes ignore case), no trailing slash. */
+function normalPath(path: string): string {
+  const bare = path.split('?')[0].toLowerCase();
+  const trimmed = bare.replace(/\/+$/, '');
+  return trimmed === '' ? '/' : trimmed;
+}
+
+function refusal(code: keyof typeof MESSAGES): { code: AgencyCode; message: string } {
+  return { code: AGENCY_CODES[code], message: MESSAGES[code] };
+}
+
+/** Why the account may not use this route, or null when it may. */
+export function accessRefusal(
+  account: Account,
+  method: string,
+  path: string,
+): { code: AgencyCode; message: string } | null {
+  const p = normalPath(path);
+  const m = method.toUpperCase();
+  if (ACCOUNT_ALLOWLIST.some((r) => r.method === m && r.path === p)) return null;
+
+  if (account.role === 'client') {
+    const inPortal = p === PORTAL || p.startsWith(`${PORTAL}/`);
+    if (!inPortal) return refusal('CLIENT_ACCOUNT');
+    return account.off ? refusal('CLIENT_ACCESS_OFF') : null;
+  }
+  if (account.role === 'member' && account.off) return refusal('SEAT_SUSPENDED');
+  return null;
+}
+
+/**
+ * Set req.account for req.user. Answers and returns false when the account
+ * may not use the route (403) or its owner row is gone (401). A failed read
+ * throws to the caller, which must not call next().
+ */
+export async function attachAccount(
+  req: Request,
+  res: Response,
+  style: 'json' | 'api',
+): Promise<boolean> {
+  const account = req.user ? await resolveAccount(req.user) : null;
+  if (!account) {
+    if (style === 'api') apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'User not found');
+    else res.status(401).json({ message: 'User not found' });
+    return false;
+  }
+
+  const refused = accessRefusal(account, req.method, req.originalUrl);
+  if (refused) {
+    if (style === 'api') apiError(res, 403, refused.code, refused.message);
+    else res.status(403).json(refused);
+    return false;
+  }
+
+  req.account = account;
+  return true;
+}
+
+/** 403 OWNER_ONLY unless the signed-in user is the owner. */
+export function requireOwner(req: Request, res: Response, next: NextFunction): void {
+  if (req.account?.role !== 'owner') {
+    res.status(403).json(refusal('OWNER_ONLY'));
+    return;
+  }
+  next();
+}
+
+/** 403 PLAN_REQUIRED unless the owner has an Agency plan. */
+export function requireAgencyPlan(req: Request, res: Response, next: NextFunction): void {
+  if (!isAgencyPlan(req.account?.plan)) {
+    res.status(403).json({ code: 'PLAN_REQUIRED', message: PLAN_REQUIRED_MESSAGE });
+    return;
+  }
+  next();
+}
+
+/** The owner or a member. A client user gets 403. */
+export function requireTeamRole(req: Request, res: Response, next: NextFunction): void {
+  const role = req.account?.role;
+  if (role !== 'owner' && role !== 'member') {
+    res.status(403).json(refusal('CLIENT_ACCOUNT'));
+    return;
+  }
+  next();
+}
+
+/** A client user only. An owner or a member gets 404: they never see the portal API. */
+export function requireClient(req: Request, res: Response, next: NextFunction): void {
+  if (req.account?.role !== 'client') {
+    res.status(404).json({ code: 'NOT_FOUND', message: 'Not found' });
+    return;
+  }
+  next();
+}

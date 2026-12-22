@@ -30,6 +30,11 @@ vi.mock('../middleware/authLimiter', () => ({
   authLimiter: (_req: Request, _res: Response, next: NextFunction) => next(),
 }));
 vi.mock('../storage', () => ({ storage: storageMock }));
+// optionalAuthenticateToken reads account_members: no row, the user is an owner.
+vi.mock('../db', async () => ({
+  db: (await import('./helpers/fakeAccount')).noMembershipDb,
+  pool: {},
+}));
 vi.mock('../repositories/userClaims', () => ({
   setPasswordAndClaim: vi.fn(),
   claimWithGoogle: vi.fn(),
