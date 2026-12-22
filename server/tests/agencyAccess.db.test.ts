@@ -75,7 +75,10 @@ describe.skipIf(!RUN)('account resolution on a real database', { timeout: TIMEOU
       await listLatestSiteRunsForUser(owner.id),
     );
     expect(list.status).toBe(200);
-    expect(list.body).toEqual(JSON.parse(JSON.stringify({ domains: expectedList })));
+    // Each site also carries its client (client: null for a site that is in none).
+    expect(list.body).toEqual(
+      JSON.parse(JSON.stringify({ domains: expectedList.map((d) => ({ ...d, client: null })) })),
+    );
     expect(list.body.domains.map((d: { id: string }) => d.id).sort()).toEqual([...siteIds].sort());
 
     const one = await request(app).get(`/api/domains/${siteIds[0]}`).set('Cookie', cookies.owner);

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { clientsRouter } from './routes/clients';
 import { invitesRouter } from './routes/invites';
 import { teamRouter } from './routes/team';
 
@@ -6,3 +7,4 @@ import { teamRouter } from './routes/team';
 export const eeRouter: Router = Router();
 eeRouter.use(teamRouter);
 eeRouter.use(invitesRouter);
+eeRouter.use(clientsRouter);
