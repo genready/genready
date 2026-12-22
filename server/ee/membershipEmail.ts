@@ -11,6 +11,8 @@ export interface MembershipEmailContext {
   clientName?: string | null;
   /** The accept link of an invite. */
   inviteUrl?: string;
+  /** For owner_deleted: the account of this person was deleted too. Else it stays as a free account. */
+  accountDeleted?: boolean;
 }
 
 interface Copy {
@@ -66,7 +68,11 @@ function copyFor(kind: MembershipEmailKind, ctx: MembershipEmailContext): Copy {
         title: `${agency} closed its account`,
         paragraphs: [
           isClient
-            ? `${agency} deleted its GenReady account, so your login for the ${client} reports ended. We deleted the login and the email address stored with it.`
+            ? `${agency} deleted its GenReady account, so your login for the ${client} reports ended. ${
+                ctx.accountDeleted
+                  ? 'We deleted the login and the email address stored with it.'
+                  : 'Your own GenReady account stays and is free.'
+              }`
             : `${agency} deleted its GenReady account, so your access to its sites ended. Your own GenReady account stays and is free.`,
           'You do not need to do anything.',
         ],

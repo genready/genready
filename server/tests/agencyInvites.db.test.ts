@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
-import { users, type User } from '@shared/schemas/auth';
+import { eq } from 'drizzle-orm';
+import { sessions, users, type User } from '@shared/schemas/auth';
+import { domains } from '@shared/schemas/domains';
 import { apiKeys } from '@shared/schemas/api';
 import { accountInvites, accountMembers } from '@shared/schemas/agency';
 import { INVITE_DAYS } from '@shared/ee/agency';
@@ -507,21 +508,24 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       const login = await fixture.clientUser(owner.id, clientId);
       const list = await mem.listMemberships(owner.id);
       expect(list).toHaveLength(2);
-      expect(list).toContainEqual({ userId: member.id, email: member.email, role: 'member' });
-      expect(list).toContainEqual({ userId: login.id, email: login.email, role: 'client' });
+      expect(list).toContainEqual({
+        userId: member.id,
+        email: member.email,
+        role: 'member',
+        createdVia: null,
+      });
+      expect(list).toContainEqual({
+        userId: login.id,
+        email: login.email,
+        role: 'client',
+        createdVia: null,
+      });
     });
   });
 
   describe('owner delete', () => {
-    it('deletes the client user, keeps the member as a free user and revokes the member key', async () => {
-      const owner = await fixture.owner('agency10');
-      const member = await fixture.member(owner.id);
-      await fixture.apiKey(member, ['domain:read']);
-      const clientId = await fixture.client(owner.id, 'Northwind');
-      const login = await fixture.clientUser(owner.id, clientId);
-      sendMail.mockResolvedValue(undefined);
+    const deleteOwner = async (owner: User) => {
       const { storage } = await import('../storage');
-
       await deletion.deleteAccount(
         { id: owner.id, name: owner.name, brandName: 'Acme Web' },
         {
@@ -532,22 +536,69 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
           afterOwnerDeleted: mem.afterOwnerDeleted,
         },
       );
+    };
+    const userRows = (id: string) => db.select().from(users).where(eq(users.id, id));
+    const sessionRows = (id: string) => db.select().from(sessions).where(eq(sessions.userId, id));
+    const keyRows = (id: string) => db.select().from(apiKeys).where(eq(apiKeys.userId, id));
+    const mailTo = () => sendMail.mock.calls.map((c) => (c[0] as { to: string }).to).sort();
 
-      expect(await db.select().from(users).where(eq(users.id, owner.id))).toHaveLength(0);
-      expect(await db.select().from(users).where(eq(users.id, login.id))).toHaveLength(0);
-      const [kept] = await db.select().from(users).where(eq(users.id, member.id));
+    it('deletes a client user that an invite made, keeps the member as a free user and revokes the member key', async () => {
+      const owner = await fixture.owner('agency10');
+      const member = await fixture.member(owner.id);
+      await fixture.apiKey(member, ['domain:read']);
+      const clientId = await fixture.client(owner.id, 'Northwind');
+      const to = email();
+      const { token } = await invite(owner.id, to, { role: 'client', clientId });
+      const login = await inv.signUpWithInvite(
+        token,
+        {
+          username: `inv${randomBytes(5).toString('hex')}`,
+          password: 'Sup3r-secret-pass',
+          marketingConsent: false,
+        },
+        now,
+      );
+      expect(login.createdVia).toBe('invite');
+      sendMail.mockResolvedValue(undefined);
+
+      await deleteOwner(owner);
+
+      expect(await userRows(owner.id)).toHaveLength(0);
+      expect(await userRows(login.id)).toHaveLength(0);
+      const [kept] = await userRows(member.id);
       expect(kept.plan).toBe('free');
-      const keys = await db
-        .select()
-        .from(apiKeys)
-        .where(and(eq(apiKeys.userId, member.id)));
+      const keys = await keyRows(member.id);
       expect(keys.length).toBeGreaterThan(0);
       expect(keys.every((k) => k.revokedAt !== null)).toBe(true);
-      const sent = sendMail.mock.calls.map((c) => (c[0] as { to: string }).to).sort();
-      expect(sent).toEqual([login.email, member.email].sort());
+      expect(mailTo()).toEqual([login.email, member.email].sort());
       expect(sendMail.mock.calls[0][0]).toMatchObject({
         subject: expect.stringContaining('Acme Web'),
       });
+    });
+
+    it('keeps the own account of a client user that did not come from an invite', async () => {
+      const owner = await fixture.owner('agency10');
+      const clientId = await fixture.client(owner.id, 'Northwind');
+      // A free user with an account of their own (an archived site) who accepted a client invite.
+      const login = await fixture.clientUser(owner.id, clientId);
+      const ownSite = await fixture.site(login.id, { archived: true });
+      await fixture.cookie(login);
+      await fixture.apiKey(login, ['domain:read']);
+      expect(await sessionRows(login.id)).toHaveLength(1);
+      sendMail.mockResolvedValue(undefined);
+
+      await deleteOwner(owner);
+
+      expect(await userRows(owner.id)).toHaveLength(0);
+      const [kept] = await userRows(login.id);
+      expect(kept.plan).toBe('free');
+      const sites = await db.select().from(domains).where(eq(domains.id, ownSite));
+      expect(sites).toHaveLength(1);
+      expect(await sessionRows(login.id)).toHaveLength(0);
+      const keys = await keyRows(login.id);
+      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.every((k) => k.revokedAt !== null)).toBe(true);
+      expect(mailTo()).toEqual([login.email]);
     });
   });
 });

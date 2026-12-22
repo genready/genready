@@ -13,6 +13,8 @@ export interface MembershipRow {
   userId: string;
   email: string;
   role: MemberRole;
+  /** 'invite' when an invite made the account. Read before the owner's rows go. */
+  createdVia: string | null;
 }
 
 /**
@@ -98,17 +100,29 @@ export async function leaveTeam(userId: string): Promise<boolean> {
 /** Every row of the account of the owner, with the email of the user. */
 export async function listMemberships(ownerId: string): Promise<MembershipRow[]> {
   const rows = await db
-    .select({ userId: accountMembers.userId, email: users.email, role: accountMembers.role })
+    .select({
+      userId: accountMembers.userId,
+      email: users.email,
+      role: accountMembers.role,
+      createdVia: users.createdVia,
+    })
     .from(accountMembers)
     .innerJoin(users, eq(users.id, accountMembers.userId))
     .where(eq(accountMembers.ownerId, ownerId));
-  return rows.map((r) => ({ userId: r.userId, email: r.email, role: r.role as MemberRole }));
+  return rows.map((r) => ({ ...r, role: r.role as MemberRole }));
+}
+
+/** The account exists only for the client portal: an invite made it, and a client user cannot make data. */
+function portalOnly(row: MembershipRow): boolean {
+  return row.role === 'client' && row.createdVia === 'invite';
 }
 
 /**
- * The owner is gone and the rows with it. A member loses access and keeps a
- * free account. A client login has no data of its own, so it is deleted. Both
- * get an email. One failed row is logged (the id only) and does not stop the others.
+ * The owner is gone and the rows with it. Every user loses access and gets an
+ * email. A client login that an invite made is deleted: it exists only for the
+ * portal. Every other user keeps the account as a free one, also a client user
+ * who had an account before the invite (that account has data of its own).
+ * One failed row is logged (the id only) and does not stop the others.
  */
 export async function afterOwnerDeleted(
   agency: string,
@@ -116,9 +130,14 @@ export async function afterOwnerDeleted(
 ): Promise<void> {
   for (const row of rows) {
     try {
-      if (row.role === 'member') await endAccess(row.userId);
-      await sendMembershipEmail('owner_deleted', row.email, { agencyName: agency, role: row.role });
-      if (row.role === 'client') await storage.deleteUser(row.userId);
+      const remove = portalOnly(row);
+      if (!remove) await endAccess(row.userId);
+      await sendMembershipEmail('owner_deleted', row.email, {
+        agencyName: agency,
+        role: row.role,
+        accountDeleted: remove,
+      });
+      if (remove) await storage.deleteUser(row.userId);
     } catch {
       console.error(`[membership] owner delete follow-up failed for user ${row.userId}`);
     }

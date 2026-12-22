@@ -259,8 +259,8 @@ describe('deleteAccount', () => {
 
   describe('with a team', () => {
     const rows = [
-      { userId: 'm1', email: 'm1@x.com', role: 'member' as const },
-      { userId: 'c1', email: 'c1@x.com', role: 'client' as const },
+      { userId: 'm1', email: 'm1@x.com', role: 'member' as const, createdVia: null },
+      { userId: 'c1', email: 'c1@x.com', role: 'client' as const, createdVia: 'invite' },
     ];
     const deps = (
       calls: string[],

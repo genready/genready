@@ -72,6 +72,22 @@ describe('buildMembershipEmail', () => {
   });
 });
 
+describe('owner_deleted for a client login', () => {
+  const client = { ...ctx, role: 'client' as const, clientName: 'Bluebird' };
+
+  it('says the login was deleted only when the account was deleted', () => {
+    const gone = buildMembershipEmail('owner_deleted', { ...client, accountDeleted: true }).text;
+    expect(gone).toContain('We deleted the login');
+    expect(gone).not.toContain('stays and is free');
+  });
+
+  it('says the account stays when it was not deleted', () => {
+    const kept = buildMembershipEmail('owner_deleted', client).text;
+    expect(kept).toContain('stays and is free');
+    expect(kept).not.toContain('We deleted');
+  });
+});
+
 describe('sendMembershipEmail', () => {
   it('sends the mail to the address and returns true', async () => {
     send.mockResolvedValue(undefined);
