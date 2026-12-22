@@ -19,7 +19,8 @@ const { storageMock, membership } = vi.hoisted(() => ({
     deleteSession: vi.fn(),
   },
   // The rows that the account_members read finds. Empty: every user owns their account.
-  membership: { rows: [] as unknown[] },
+  // failOn: the number of the select that throws (1 = the membership read, 2 = the client read).
+  membership: { rows: [] as unknown[], calls: 0, failOn: null as number | null },
 }));
 
 // Importing the real '../index' would boot the app (see csrf.routes.test.ts).
@@ -35,7 +36,17 @@ vi.mock('../storage', () => ({ storage: storageMock }));
 // optionalAuthenticateToken reads account_members: no row, the user is an owner.
 vi.mock('../db', () => ({
   db: {
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => membership.rows }) }) }),
+    select: () => ({
+      from: () => ({
+        where: () => ({
+          limit: async () => {
+            membership.calls += 1;
+            if (membership.calls === membership.failOn) throw new Error('clients read failed');
+            return membership.rows;
+          },
+        }),
+      }),
+    }),
   },
   pool: {},
 }));
@@ -72,6 +83,8 @@ beforeEach(() => {
   storageMock.getUser.mockResolvedValue(USER);
   storageMock.deleteSession.mockResolvedValue(undefined);
   membership.rows = [];
+  membership.calls = 0;
+  membership.failOn = null;
 });
 
 describe('GET /api/auth/user', () => {
@@ -271,5 +284,33 @@ describe('GET /api/auth/user: the account block', () => {
     expect(res.status).toBe(200);
     expect(res.body.account.off).toBe(true);
     expect(res.body.account.role).toBe('member');
+  });
+
+  it('answers 500 with no owner data when the client read fails', async () => {
+    membership.rows = [
+      {
+        ownerId: OWNER.id,
+        role: 'client',
+        clientId: '00000000-0000-0000-0000-0000000000cc',
+        suspendedAt: null,
+      },
+    ];
+    membership.failOn = 2;
+    storageMock.getUser.mockImplementation(async (id: string) => (id === OWNER.id ? OWNER : USER));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ message: 'Could not load the account' });
+    const sent = JSON.stringify(res.body);
+    expect(sent).not.toContain(OWNER.email);
+    expect(sent).not.toContain('Acme Studio');
+    expect(sent).not.toContain(USER.email);
+    // The log carries no user email.
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('@example.com');
+    errorSpy.mockRestore();
   });
 });

@@ -220,8 +220,8 @@ export async function apiKeyAuth(
       );
     }
     req.apiKey = oauth.asApiKey;
-    // This branch has no catch of its own: a failed read must answer, not call next().
     req.user = oauth.user;
+    // This branch has no catch of its own: a failed read must answer, not call next().
     try {
       if (!(await attachAccount(req, res, 'api'))) return;
     } catch (err) {

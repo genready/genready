@@ -642,13 +642,21 @@ export function setupAuth(app: Express) {
             trialEndsAt: owner.trialEndsAt,
             ...brandFields(owner),
           };
-    res.json({
-      ...withMarketingConsentFlag(shown),
-      hasPassword: !!password,
-      // trial_ends_at is kept forever, so not null means the one trial is used.
-      trialUsed: shown.trialEndsAt != null,
-      account: await accountView(account),
-    });
+    try {
+      const accountBlock = await accountView(account);
+      res.json({
+        ...withMarketingConsentFlag(shown),
+        hasPassword: !!password,
+        // trial_ends_at is kept forever, so not null means the one trial is used.
+        trialUsed: shown.trialEndsAt != null,
+        account: accountBlock,
+      });
+    } catch (error) {
+      // The client row read failed. Answer with no user data; Express 4 would
+      // leave the request open on a rejected promise.
+      console.error('Account probe error:', error instanceof Error ? error.name : 'unknown');
+      res.status(500).json({ message: 'Could not load the account' });
+    }
   });
 
   // Request password reset
