@@ -106,3 +106,74 @@ describe('sendMembershipEmail', () => {
     spy.mockRestore();
   });
 });
+
+describe('the owner email for open invites that a plan change cancelled', () => {
+  const TEAM = 'https://genready.ai/settings/team';
+  const emails = ['ann@example.com', 'bo<b>@example.com'];
+
+  it('names the seats, lists each address and links the Team page', async () => {
+    const { buildInvitesCancelledEmail } = await import('./membershipEmail');
+    const mail = buildInvitesCancelledEmail({ agency: true, seats: 3, emails, teamUrl: TEAM });
+    expect(mail.subject).toBe('Open invites were cancelled after your plan change');
+    expect(mail.text).toBe(
+      [
+        'Open invites were cancelled',
+        '',
+        'Your plan now has 3 seats, so these open invites were cancelled:',
+        '',
+        '- ann@example.com',
+        '- bo<b>@example.com',
+        '',
+        'You can invite them again when a seat is free, from the Team page:',
+        TEAM,
+        '',
+        'GenReady sends this email to the owner of the account.',
+      ].join('\n'),
+    );
+    expect(mail.html).toContain('<li>ann@example.com</li>');
+    expect(mail.html).toContain(escapeHtml('bo<b>@example.com'));
+    expect(mail.html).not.toContain('bo<b>');
+    expect(mail.html).toContain(escapeHtml(TEAM));
+  });
+
+  it('says that the plan has no team seats when it is not an Agency plan', async () => {
+    const { buildInvitesCancelledEmail } = await import('./membershipEmail');
+    const mail = buildInvitesCancelledEmail({ agency: false, seats: 1, emails, teamUrl: TEAM });
+    expect(mail.text).toContain(
+      'Your plan has no team seats now, so these open invites were cancelled:',
+    );
+    expect(mail.text).toContain(
+      'You can invite them again from the Team page after you move back to an Agency plan:',
+    );
+  });
+
+  it('has no em dash in any part', async () => {
+    const { buildInvitesCancelledEmail } = await import('./membershipEmail');
+    for (const agency of [true, false]) {
+      const mail = buildInvitesCancelledEmail({ agency, seats: 2, emails, teamUrl: TEAM });
+      for (const part of [mail.subject, mail.html, mail.text]) {
+        expect(part).not.toContain('\u2014');
+      }
+    }
+  });
+
+  it('logs the kind only when the send fails, never an address', async () => {
+    const { sendInvitesCancelledEmail } = await import('./membershipEmail');
+    send.mockRejectedValue(new Error('smtp down for owner@example.com'));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const ok = await sendInvitesCancelledEmail('owner@example.com', {
+        agency: true,
+        seats: 3,
+        emails,
+        teamUrl: TEAM,
+      });
+      expect(ok).toBe(false);
+      const lines = err.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(lines).toContain('[membership-email] invites_cancelled email failed');
+      expect(lines).not.toContain('@example.com');
+    } finally {
+      err.mockRestore();
+    }
+  });
+});

@@ -63,7 +63,7 @@ export class AgencyDb {
   /** A live site of the owner, or a paused or archived one. Returns its id. */
   async site(
     ownerId: string,
-    opts: { paused?: boolean; archived?: boolean } = {},
+    opts: { paused?: boolean; archived?: boolean; clientName?: string | null } = {},
   ): Promise<string> {
     const n = this.next();
     const [row] = await this.m.db
@@ -74,6 +74,7 @@ export class AgencyDb {
         verificationToken: randomBytes(16).toString('hex'),
         pausedAt: opts.paused ? new Date() : null,
         archivedAt: opts.archived ? new Date() : null,
+        clientName: opts.clientName ?? null,
       })
       .returning({ id: domains.id });
     this.siteIds.push(row.id);

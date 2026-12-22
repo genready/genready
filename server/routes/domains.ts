@@ -14,6 +14,7 @@ import {
   getReadableDomain,
   getReadableSiteAnalysis,
 } from '../services/domainService';
+import { clientNameForDomain, clientOfDomains } from '../ee/clients';
 import { resumeSitesAfterRemoval } from '../services/resumeAfterRemoval';
 import { clientNameSchema } from '../utils/brandingValidation';
 import {
@@ -69,11 +70,11 @@ function isValidUUID(value: string): boolean {
 const router = Router();
 
 // A link viewer (see siteReportAccess) gets the report, not the account
-// behind it: no owner id, no verification secret, no client name.
+// behind it: no owner id, no verification secret, no client name, no client.
 function publicDomain<
-  T extends { userId: unknown; verificationToken: unknown; clientName: unknown },
->(domain: T): Omit<T, 'userId' | 'verificationToken' | 'clientName'> {
-  const { userId: _u, verificationToken: _t, clientName: _c, ...rest } = domain;
+  T extends { userId: unknown; verificationToken: unknown; clientName: unknown; client?: unknown },
+>(domain: T): Omit<T, 'userId' | 'verificationToken' | 'clientName' | 'client'> {
+  const { userId: _u, verificationToken: _t, clientName: _c, client: _cl, ...rest } = domain;
   return rest;
 }
 
@@ -148,7 +149,16 @@ router.get(
       listDomainsForUser(req.account!.ownerId),
       listLatestSiteRunsForUser(req.account!.ownerId),
     ]);
-    return res.json({ domains: attachLatestScores(list, runs) });
+    const clientOf = await clientOfDomains(
+      req.account!.ownerId,
+      list.map((d) => d.id),
+    );
+    return res.json({
+      domains: attachLatestScores(list, runs).map((d) => ({
+        ...d,
+        client: clientOf.get(d.id) ?? null,
+      })),
+    });
   },
 );
 
@@ -168,8 +178,12 @@ router.get(
       .limit(1);
     const latest = latestRows[0];
     const isOwner = readable.access === 'owner';
+    // Only the owner side sees the client. A link viewer gets the report, not the account.
+    const client = isOwner
+      ? ((await clientOfDomains(domain.userId, [domain.id])).get(domain.id) ?? null)
+      : null;
     return res.json({
-      domain: isOwner ? domain : publicDomain(domain),
+      domain: isOwner ? { ...domain, client } : publicDomain(domain),
       latestSiteAnalysis: latest ? viewerRun(runSummary(latest), isOwner) : null,
       isOwner,
     });
@@ -835,10 +849,14 @@ router.get(
       const branding = resolveBranding({
         plan: pdfPlan,
         user: req.account?.owner ?? {},
-        // Falls back to the domain's display name when no client is set,
-        // then omits the "Prepared by ... for ..." line entirely (see
-        // resolveBranding's own `|| null` on an empty/undefined value).
-        clientName: domain?.clientName ?? domain?.displayName ?? null,
+        // The client of the site first, then the free-text client name, then
+        // the domain's display name. When none is set, the "Prepared by ...
+        // for ..." line is left out (see resolveBranding's own `|| null`).
+        clientName:
+          (domain ? await clientNameForDomain(domain.id) : null) ??
+          domain?.clientName ??
+          domain?.displayName ??
+          null,
       });
       const filename = siteReportFilename(branding, hostname, sa.completedAt);
 

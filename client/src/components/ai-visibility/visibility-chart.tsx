@@ -228,8 +228,12 @@ function ChartNumbers({ rows, events, withYear }: ChartNumbersProps) {
 const isAlone = (row: ChartRow, i: number, rows: ChartRow[]): boolean =>
   row.band !== null && !rows[i - 1]?.band && !rows[i + 1]?.band;
 
-function Plot({ data, range }: { data: AiVisibilityOverview; range: OverviewRange }) {
-  const events = chartEvents(data);
+/** What the chart draws. The prompt changes are optional: the client portal has none. */
+type ChartData = Pick<AiVisibilityOverview, 'series' | 'markers'> &
+  Partial<Pick<AiVisibilityOverview, 'promptChanges'>>;
+
+function Plot({ data, range }: { data: ChartData; range: OverviewRange }) {
+  const events = chartEvents({ markers: data.markers, promptChanges: data.promptChanges ?? [] });
   const rows = chartRows(data.series, events);
   const ticks = rows.map((r) => r.time);
   const top = percentTop(rows);
@@ -336,14 +340,28 @@ function Plot({ data, range }: { data: AiVisibilityOverview; range: OverviewRang
   );
 }
 
-export function VisibilityChart({ domainId }: { domainId: string }) {
-  const [range, setRange] = useState<OverviewRange>('12w');
-  const { data, isPlaceholderData, error, refetch } = useAiVisibility(domainId, range, true);
+interface VisibilityChartViewProps {
+  data: ChartData | undefined;
+  range: OverviewRange;
+  onRange: (range: OverviewRange) => void;
+  isPlaceholderData: boolean;
+  error: unknown;
+  onRetry: () => void;
+}
 
+/** The chart with its range buttons. It reads no data: the owner view and the client portal feed it. */
+export function VisibilityChartView({
+  data,
+  range,
+  onRange,
+  isPlaceholderData,
+  error,
+  onRetry,
+}: VisibilityChartViewProps) {
   let body;
   if (!data) {
     body = error ? (
-      <LoadError onRetry={() => void refetch()} />
+      <LoadError onRetry={onRetry} />
     ) : (
       <p className={`py-10 text-center text-sm ${quietText}`}>{COPY.loading}</p>
     );
@@ -360,9 +378,24 @@ export function VisibilityChart({ domainId }: { domainId: string }) {
     <div className={seriesColors}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h3 className={`font-semibold ${strongText}`}>{COPY.chartTitle}</h3>
-        <RangeButtons range={range} onChange={setRange} />
+        <RangeButtons range={range} onChange={onRange} />
       </div>
       {body}
     </div>
+  );
+}
+
+export function VisibilityChart({ domainId }: { domainId: string }) {
+  const [range, setRange] = useState<OverviewRange>('12w');
+  const { data, isPlaceholderData, error, refetch } = useAiVisibility(domainId, range, true);
+  return (
+    <VisibilityChartView
+      data={data}
+      range={range}
+      onRange={setRange}
+      isPlaceholderData={isPlaceholderData}
+      error={error}
+      onRetry={() => void refetch()}
+    />
   );
 }

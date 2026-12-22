@@ -166,8 +166,9 @@ describe.skipIf(!RUN)('seat limit on a real database', { timeout: TIMEOUT_MS }, 
         const resolved = await account.resolveAccount(fresh as unknown as Express.User);
         expect(resolved?.off).toBe(true);
       }
-      // 2 members and 1 client user got an email.
-      expect(sendMail).toHaveBeenCalledTimes(3);
+      // 2 members and 1 client user got an email, and the owner got the list of the cancelled invite.
+      expect(sendMail).toHaveBeenCalledTimes(4);
+      expect(emailsTo(owner.email)).toHaveLength(1);
     });
 
     it('resumes the client users on the return to Agency, whatever the seat count', async () => {
@@ -191,6 +192,55 @@ describe.skipIf(!RUN)('seat limit on a real database', { timeout: TIMEOUT_MS }, 
 
       expect(result.cancelInvites).toHaveLength(1);
       expect(await inviteRows(owner.id)).toHaveLength(2);
+    });
+
+    it('sends the owner one email with the cancelled invite addresses, once per run', async () => {
+      const owner = await fixture.owner('agency25');
+      const sent = [email(), email(), email()];
+      for (const to of sent) await invite(owner.id, to);
+      await setPlan(owner.id, 'agency10');
+      sendMail.mockReset();
+
+      const result = await seats.applySeatLimit(owner.id, now);
+
+      expect(result.cancelInvites).toHaveLength(1);
+      const left = (await inviteRows(owner.id)).map((r) => r.email);
+      const cancelled = sent.filter((to) => !left.includes(to));
+      expect(cancelled).toHaveLength(1);
+      const toOwner = emailsTo(owner.email);
+      expect(toOwner).toHaveLength(1);
+      expect(toOwner[0][0].subject).toBe('Open invites were cancelled after your plan change');
+      expect(toOwner[0][0].text).toContain(`- ${cancelled[0]}`);
+      expect(toOwner[0][0].text).toContain('Your plan now has 3 seats');
+      for (const kept of left) expect(toOwner[0][0].text).not.toContain(kept);
+
+      // A second run cancels nothing and sends nothing.
+      sendMail.mockReset();
+      await seats.applySeatLimit(owner.id, now);
+      expect(sendMail).not.toHaveBeenCalled();
+    });
+
+    it('lists every open invite for the owner when the plan is no longer Agency', async () => {
+      const owner = await fixture.owner('agency25');
+      const sent = [email(), email()];
+      for (const to of sent) await invite(owner.id, to);
+      await setPlan(owner.id, 'pro3');
+      sendMail.mockReset();
+
+      await seats.applySeatLimit(owner.id, now);
+
+      const toOwner = emailsTo(owner.email);
+      expect(toOwner).toHaveLength(1);
+      expect(toOwner[0][0].text).toContain('Your plan has no team seats now');
+      for (const to of sent) expect(toOwner[0][0].text).toContain(`- ${to}`);
+    });
+
+    it('sends the owner no email when no invite was cancelled', async () => {
+      const { owner } = await team('agency25', 3);
+      await setPlan(owner.id, 'agency10');
+      sendMail.mockReset();
+      await seats.applySeatLimit(owner.id, now);
+      expect(emailsTo(owner.email)).toHaveLength(0);
     });
 
     it('does not fail when the email sender fails, and the log has counts and the owner id only', async () => {

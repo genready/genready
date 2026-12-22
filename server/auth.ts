@@ -30,7 +30,7 @@ import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/user
 import { resolveGoogleSignIn } from './services/googleSignIn';
 import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
-import { accountView, attachAccount, startMembershipRead } from './ee/account';
+import { accountView, attachAccount, startMembershipRead, type Account } from './ee/account';
 import { brandFields } from './utils/pdfBranding';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
@@ -264,6 +264,24 @@ async function finishGoogleSignIn(req: Request, res: Response, user: User): Prom
     console.error('Authentication error:', error);
     res.redirect('/?error=auth_failed');
   }
+}
+
+/** The user fields of GET /api/auth/user for the role of the account (see the route). */
+function shownUser<T extends { plan?: unknown; trialEndsAt?: unknown }>(
+  account: Account,
+  userRecord: T,
+): Omit<T, 'plan' | 'trialEndsAt'> & { plan?: unknown; trialEndsAt?: unknown } {
+  if (account.actorId === account.ownerId) return userRecord;
+  if (account.role === 'client') {
+    const { plan: _plan, trialEndsAt: _trialEndsAt, ...rest } = userRecord;
+    return { ...rest, ...brandFields(account.owner) };
+  }
+  return {
+    ...userRecord,
+    plan: account.plan,
+    trialEndsAt: account.owner.trialEndsAt,
+    ...brandFields(account.owner),
+  };
 }
 
 export function setupAuth(app: Express) {
@@ -629,21 +647,14 @@ export function setupAuth(app: Express) {
     }
     // Return user without password, but include hasPassword flag
     const { password, ...userRecord } = user;
-    // A member and a client user see the plan, trial and brand of the owner, so
-    // the client reads of user.plan work unchanged. The plan is the effective
-    // plan of the owner (an admin owner is internal), the same as the gates on
-    // the server. An owner keeps the raw plan column. Every other field stays
-    // the person's own: nothing else of the owner row leaves the server.
-    const owner = account.owner;
-    const shown =
-      account.actorId === account.ownerId
-        ? userRecord
-        : {
-            ...userRecord,
-            plan: account.plan,
-            trialEndsAt: owner.trialEndsAt,
-            ...brandFields(owner),
-          };
+    // A member sees the plan, trial and brand of the owner, so the client reads
+    // of user.plan work unchanged. The plan is the effective plan of the owner
+    // (an admin owner is internal), the same as the gates on the server. An
+    // owner keeps the raw plan column. A client user sees the brand only: the
+    // portal reads no plan, and the plan and trial of the agency are not the
+    // business of its client. Every other field stays the person's own: nothing
+    // else of the owner row leaves the server.
+    const shown = shownUser(account, userRecord);
     try {
       const accountBlock = await accountView(account);
       res.json({

@@ -18,8 +18,14 @@ vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => auth.current,
   useLogout: () => ({ mutate: () => {}, isPending: false }),
 }));
+const usageOptions = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock('@/hooks/use-usage', () => ({
-  useUsage: () => ({ data: auth.current.isAuthenticated ? { plan: 'pro' } : undefined }),
+  useUsage: (options?: { enabled?: boolean }) => {
+    usageOptions.calls.push(options);
+    // A disabled query sends no request and has no data.
+    if (options?.enabled === false) return { data: undefined };
+    return { data: auth.current.isAuthenticated ? { plan: 'pro' } : undefined };
+  },
 }));
 vi.mock('@/hooks/use-upgrade-nudge', () => ({ useUpgradeNudgeEnabled: () => false }));
 vi.mock('@/hooks/use-domains', () => ({
@@ -63,6 +69,7 @@ function signIn(overrides: Partial<typeof auth.current> = {}) {
 }
 
 beforeEach(() => {
+  usageOptions.calls = [];
   auth.current = {
     user: null,
     isAuthenticated: false,
@@ -141,5 +148,63 @@ describe('header account menu by role', () => {
   it('shows no Team on another plan', () => {
     signIn({ account: { role: 'owner', plan: 'pro3' } });
     expect(hrefsOf(render())).not.toContain('/settings/team');
+  });
+
+  it('shows Clients to an owner and a member on an Agency plan only', () => {
+    signIn({ account: { role: 'owner', plan: 'agency10' } });
+    expect(hrefsOf(render())).toContain('/clients');
+    signIn({ account: { role: 'member', plan: 'agency10' } });
+    expect(hrefsOf(render())).toContain('/clients');
+    signIn({ account: { role: 'owner', plan: 'pro3' } });
+    expect(hrefsOf(render())).not.toContain('/clients');
+    signIn();
+    expect(hrefsOf(render())).not.toContain('/clients');
+  });
+});
+
+describe('header for a client user on a public page', () => {
+  it('shows only Portal and Sign out, with no app link and no plan', () => {
+    signIn({ account: { role: 'client', plan: null as unknown as string } });
+    const html = render();
+    const hrefs = hrefsOf(html);
+    expect(hrefs).toContain('/client');
+    for (const href of [
+      '/dashboard',
+      '/profile/account',
+      '/profile/billing',
+      '/scheduled-scans',
+      '/api-keys',
+      '/settings/team',
+      '/clients',
+    ]) {
+      expect(hrefs).not.toContain(href);
+    }
+    expect(html).not.toContain('data-testid="account-menu-plan"');
+    expect(html).not.toContain('data-testid="header-dashboard-button"');
+    expect(html).not.toMatch(/>Dashboard</);
+    expect(html).toContain('Portal');
+    expect(html).toContain('Sign out');
+  });
+});
+
+describe('the usage query of the header', () => {
+  it('is off for a client user, so no /api/usage request goes out', () => {
+    signIn({ account: { role: 'client', plan: null as unknown as string } });
+    render();
+    expect(usageOptions.calls.length).toBeGreaterThan(0);
+    for (const options of usageOptions.calls) {
+      expect(options).toEqual({ enabled: false });
+    }
+  });
+
+  it('stays on for an owner and for a signed-out visitor', () => {
+    signIn({ account: { role: 'owner', plan: 'pro3' } });
+    render();
+    signIn({ account: null });
+    auth.current.isAuthenticated = false;
+    render();
+    for (const options of usageOptions.calls) {
+      expect(options).toEqual({ enabled: true });
+    }
   });
 });

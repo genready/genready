@@ -91,7 +91,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 21, 2026');
+    expect(html).toContain('Last updated: December 23, 2026');
   });
 });
 
@@ -301,5 +301,22 @@ describe('Privacy policy: AI visibility tracking', () => {
       html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights')),
     );
     expect(retention).toContain(`AI answers for ${ANSWER_TEXT_RETENTION_DAYS} days`);
+  });
+});
+
+describe('Privacy policy: client users', () => {
+  const section = html.slice(
+    html.indexOf('2.11 Client users'),
+    html.indexOf('3. How we use your data'),
+  );
+
+  it('says what we store at invite time, at join time, and what a client user sees', () => {
+    expect(section).toContain('An agency can invite its clients to a read-only portal.');
+    expect(section).toContain(
+      'When an agency invites a client user, we store their email address. When they join, we also store their name and the agency that invited them.',
+    );
+    expect(section).toContain(
+      'A client user sees the reports of the sites that the agency shares with that client.',
+    );
   });
 });

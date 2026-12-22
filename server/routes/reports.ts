@@ -1,6 +1,7 @@
 import { Router, type Response } from 'express';
 import { getQueuePlace } from '../workers/analysis/queuePlace';
 import { storage } from '../storage';
+import { clientNameForDomain } from '../ee/clients';
 import { aiPromptPositionsSchema, canEditReport } from '../services/reportPositions';
 import { insertAnalysisReportSchema } from '@shared/schemas/reports';
 import { calculateTotalAIReadinessScore } from '@shared/scoring';
@@ -440,12 +441,16 @@ router.get(
       const branding = resolveBranding({
         plan: pdfPlan,
         user: authReq.account?.owner ?? {},
-        // Falls back to the domain's display name when no client is set,
-        // then omits the "Prepared by ... for ..." line entirely (see
-        // resolveBranding's own `|| null` on an empty/undefined value). A
+        // The client of the site first, then the free-text client name, then
+        // the domain's display name. When none is set, the "Prepared by ...
+        // for ..." line is left out (see resolveBranding's own `|| null`). A
         // report with no domainId keeps clientName null, so behaviour for
         // reports outside a site analysis is unchanged.
-        clientName: domain?.clientName ?? domain?.displayName ?? null,
+        clientName:
+          (domain ? await clientNameForDomain(domain.id) : null) ??
+          domain?.clientName ??
+          domain?.displayName ??
+          null,
       });
       const filename = pdfExportFilename(branding.filenameSlug, report.url, report.createdAt);
       const printPath = buildReportPrintPath(jobId, branding);

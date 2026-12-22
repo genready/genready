@@ -30,6 +30,8 @@ const NOINDEX_PREFIXES = [
   '/dashboard',
   '/print',
   '/invite',
+  '/clients',
+  '/client',
 ] as const;
 
 /**

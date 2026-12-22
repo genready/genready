@@ -100,6 +100,9 @@ const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
 const DashboardLayout = lazy(() => import('@/layouts/dashboard-layout'));
 const Team = lazy(() => import('@/ee/pages/team'));
 const Invite = lazy(() => import('@/ee/pages/invite'));
+const Clients = lazy(() => import('@/ee/pages/clients'));
+const ClientHome = lazy(() => import('@/ee/pages/client-home'));
+const ClientSite = lazy(() => import('@/ee/pages/client-site'));
 
 /** A lazy page as a route component, with the same empty fallback the app uses elsewhere. */
 function suspended<P extends object>(Page: ComponentType<P>) {
@@ -119,6 +122,9 @@ const ResetPasswordRoute = suspended(ResetPassword);
 const ProfileRoute = suspended(Profile);
 const TeamRoute = suspended(Team);
 const InviteRoute = suspended(Invite);
+const ClientsRoute = suspended(Clients);
+const ClientHomeRoute = suspended(ClientHome);
+const ClientSiteRoute = suspended(ClientSite);
 const DomainsRoute = suspended(DomainsPage);
 const DomainDashboardRoute = suspended(DomainDashboardPage);
 const SiteAnalysisProgressRoute = suspended(SiteAnalysisProgressPage);
@@ -168,6 +174,9 @@ function Routes() {
       <Route path="/print/site-analysis/:analysisId" component={SiteReportDocumentRoute} />
       <Route path="/settings" component={SettingsRoute} />
       <Route path="/settings/team" component={TeamRoute} />
+      <Route path="/clients" component={ClientsRoute} />
+      <Route path="/client" component={ClientHomeRoute} />
+      <Route path="/client/sites/:domainId" component={ClientSiteRoute} />
       <Route path="/invite/:token" component={InviteRoute} />
       <Route path="/admin" component={AdminRoute} />
       <Route path="/profile" component={ProfileRoute} />

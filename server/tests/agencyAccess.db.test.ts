@@ -75,7 +75,10 @@ describe.skipIf(!RUN)('account resolution on a real database', { timeout: TIMEOU
       await listLatestSiteRunsForUser(owner.id),
     );
     expect(list.status).toBe(200);
-    expect(list.body).toEqual(JSON.parse(JSON.stringify({ domains: expectedList })));
+    // Each site also carries its client (client: null for a site that is in none).
+    expect(list.body).toEqual(
+      JSON.parse(JSON.stringify({ domains: expectedList.map((d) => ({ ...d, client: null })) })),
+    );
     expect(list.body.domains.map((d: { id: string }) => d.id).sort()).toEqual([...siteIds].sort());
 
     const one = await request(app).get(`/api/domains/${siteIds[0]}`).set('Cookie', cookies.owner);
@@ -182,9 +185,10 @@ describe.skipIf(!RUN)('account resolution on a real database', { timeout: TIMEOU
 
     const me = await request(app).get('/api/auth/user').set('Cookie', cookies.client);
     expect(me.status).toBe(200);
+    // The plan of the agency is not sent to its client (fix wave PR 3, item C).
     expect(me.body.account).toMatchObject({
       role: 'client',
-      plan: 'agency25',
+      plan: null,
       clientId,
       clientName: 'Northwind',
     });

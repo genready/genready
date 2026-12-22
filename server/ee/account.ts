@@ -292,7 +292,7 @@ export function requireClient(req: Request, res: Response, next: NextFunction): 
 }
 
 /** The name of a client row, or null when the row is gone. */
-async function readClientName(clientId: string): Promise<string | null> {
+export async function readClientName(clientId: string): Promise<string | null> {
   const { db } = await import('../db');
   const [row] = await db
     .select({ name: clients.name })
@@ -313,7 +313,8 @@ export async function accountView(
   const isAgency = account.role !== 'owner' || isAgencyPlan(account.plan);
   return {
     role: account.role,
-    plan: account.plan,
+    // The plan of the agency is not the business of its client. The portal reads no plan.
+    plan: account.role === 'client' ? null : account.plan,
     off: account.off,
     agencyName: isAgency ? agencyName(account.owner) : null,
     clientId: account.clientId ?? null,

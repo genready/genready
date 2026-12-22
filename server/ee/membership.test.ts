@@ -121,6 +121,19 @@ describe('removeMember', () => {
     );
   });
 
+  it('refuses a client scope without a client id, and removes nothing', async () => {
+    fakeDb.seed(clients, { id: 'cl1', ownerId: OWNER, name: 'Beta Ltd' });
+    seedUser('c1');
+    seedMember('c1', { role: 'client', clientId: 'cl1' });
+    await expect(
+      removeMember(OWNER, 'c1', { role: 'client' } as unknown as Parameters<
+        typeof removeMember
+      >[2]),
+    ).rejects.toThrow(/client id/);
+    expect(memberIds()).toEqual(['c1']);
+    expect(storageMock.deleteSessionsByUserId).not.toHaveBeenCalled();
+  });
+
   it('falls back to a generic agency name when the owner is gone', async () => {
     storageMock.getUser.mockResolvedValue(undefined);
     seedUser('m1');
@@ -144,6 +157,29 @@ describe('the seat fit after a member goes', () => {
     seedUser('m1');
     seedMember('m1');
     await leaveTeam('m1');
+    expect(applySeatLimit).toHaveBeenCalledWith(OWNER);
+  });
+
+  it('fits the seats after it ended the access, so the removal never waits for the seat lock', async () => {
+    seedUser('m1');
+    seedUser('m2');
+    seedMember('m1');
+    seedMember('m2');
+    await removeMember(OWNER, 'm1', { role: 'member' });
+    await leaveTeam('m2');
+    const ended = storageMock.deleteSessionsByUserId.mock.invocationCallOrder;
+    const fitted = applySeatLimit.mock.invocationCallOrder;
+    expect(ended).toHaveLength(2);
+    expect(fitted).toHaveLength(2);
+    expect(ended[0]).toBeLessThan(fitted[0]);
+    expect(ended[1]).toBeLessThan(fitted[1]);
+  });
+
+  it('still fits the seats when ending the access fails, and passes that error up', async () => {
+    storageMock.deleteSessionsByUserId.mockRejectedValueOnce(new Error('db down'));
+    seedUser('m1');
+    seedMember('m1');
+    await expect(leaveTeam('m1')).rejects.toThrow('db down');
     expect(applySeatLimit).toHaveBeenCalledWith(OWNER);
   });
 

@@ -41,6 +41,7 @@ export const AGENCY_CODES = {
   HAS_PAID_PLAN: 'HAS_PAID_PLAN',
   TOO_MANY_ACTIVE: 'TOO_MANY_ACTIVE',
   SITE_NOT_FOUND: 'SITE_NOT_FOUND',
+  ALREADY_INVITED: 'ALREADY_INVITED',
 } as const;
 export type AgencyCode = (typeof AGENCY_CODES)[keyof typeof AGENCY_CODES];
 
@@ -51,7 +52,8 @@ export const SEAT_SUSPENDED_MESSAGE =
 /** The `account` block of GET /api/auth/user. */
 export interface AccountView {
   role: AccountRole;
-  plan: string;
+  /** Null for a client user: the portal shows no plan. */
+  plan: string | null;
   off: boolean;
   agencyName: string | null;
   clientId: string | null;

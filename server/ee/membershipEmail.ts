@@ -139,3 +139,75 @@ export async function sendMembershipEmail(
     return false;
   }
 }
+
+/** What the owner reads when a plan change cancelled open member invites. */
+export interface InvitesCancelledContext {
+  /** The plan is an Agency plan. Else it has no team seats. */
+  agency: boolean;
+  /** The seats of the plan now, the owner included. */
+  seats: number;
+  /** The invited addresses whose invites ended. */
+  emails: readonly string[];
+  /** The Team page. */
+  teamUrl: string;
+}
+
+/**
+ * The email to the owner after a plan change cancelled open member invites.
+ * Pure. The owner sees the full addresses: they are the owner's own invites.
+ */
+export function buildInvitesCancelledEmail(ctx: InvitesCancelledContext): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const title = 'Open invites were cancelled';
+  const seats = `${ctx.seats} ${ctx.seats === 1 ? 'seat' : 'seats'}`;
+  const lead = ctx.agency
+    ? `Your plan now has ${seats}, so these open invites were cancelled:`
+    : 'Your plan has no team seats now, so these open invites were cancelled:';
+  const again = ctx.agency
+    ? 'You can invite them again when a seat is free, from the Team page:'
+    : 'You can invite them again from the Team page after you move back to an Agency plan:';
+  const footer = 'GenReady sends this email to the owner of the account.';
+
+  const items = ctx.emails.map((e) => `<li>${escapeHtml(e)}</li>`).join('');
+  const html = `
+      <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+        <h2 style="margin-bottom: 12px;">${escapeHtml(title)}</h2>
+        <p style="margin-top: 0;">${escapeHtml(lead)}</p>
+        <ul>${items}</ul>
+        <p style="margin-top: 0;">${escapeHtml(again)}</p>
+        <p><a href="${escapeHtml(ctx.teamUrl)}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">Open the Team page</a></p>
+        <p style="font-size: 12px; color: #6b7280;">${escapeHtml(ctx.teamUrl)}</p>
+        <p style="font-size: 14px; color: #4b5563;">${escapeHtml(footer)}</p>
+      </div>
+    `;
+  const text = [
+    title,
+    '',
+    lead,
+    '',
+    ...ctx.emails.map((e) => `- ${e}`),
+    '',
+    again,
+    ctx.teamUrl,
+    '',
+    footer,
+  ].join('\n');
+  return { subject: 'Open invites were cancelled after your plan change', html, text };
+}
+
+/** Send the owner email. Returns false when sending fails. The log line has the kind only. */
+export async function sendInvitesCancelledEmail(
+  to: string,
+  ctx: InvitesCancelledContext,
+): Promise<boolean> {
+  try {
+    await sendTransactionalEmail({ to, ...buildInvitesCancelledEmail(ctx) });
+    return true;
+  } catch {
+    console.error('[membership-email] invites_cancelled email failed');
+    return false;
+  }
+}

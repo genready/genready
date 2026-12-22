@@ -11,6 +11,14 @@ export class AgencyError extends Error {
   }
 }
 
+/** The client of a request is not a client of the owner of the account. The route answers 404. */
+export class ClientNotFoundError extends Error {
+  constructor() {
+    super('CLIENT_NOT_FOUND');
+    this.name = 'ClientNotFoundError';
+  }
+}
+
 /** The text of each code. The client shows these as they are. */
 const MESSAGES: Record<AgencyCode, string> = {
   CLIENT_ACCOUNT: 'This login opens the client portal only.',
@@ -32,6 +40,7 @@ const MESSAGES: Record<AgencyCode, string> = {
     'This account has a paid plan or a subscription. Cancel it first, or invite a different email address.',
   TOO_MANY_ACTIVE: 'You picked more members than the plan has seats.',
   SITE_NOT_FOUND: 'This site was not found.',
+  ALREADY_INVITED: 'This email already has an open invite. Cancel it first.',
 };
 
 const STATUS: Partial<Record<AgencyCode, number>> = {
@@ -40,6 +49,7 @@ const STATUS: Partial<Record<AgencyCode, number>> = {
   [AGENCY_CODES.INVITE_EMAIL_MISMATCH]: 403,
   [AGENCY_CODES.OWNER_ONLY]: 403,
   [AGENCY_CODES.TOO_MANY_ACTIVE]: 400,
+  [AGENCY_CODES.ALREADY_INVITED]: 409,
 };
 
 /** The HTTP answer for an AgencyError, or null for any other error. */

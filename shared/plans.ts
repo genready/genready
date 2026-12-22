@@ -122,6 +122,11 @@ const FAMILY_TEXT = {
   agency: { label: 'Agency', description: 'For agencies that track client sites.' },
 } as const;
 
+/** The label that every plan of a paid family shares, such as "Agency". For copy about the whole family. */
+export function planFamilyLabel(family: keyof typeof FAMILY_TEXT): string {
+  return FAMILY_TEXT[family].label;
+}
+
 const SCHEDULED_SCANS_PER_SITE = 5;
 const PRO_API_CALLS = 2000;
 const PRO_PAGE_CAP = 1000;

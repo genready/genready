@@ -6,7 +6,8 @@ import { inTransaction } from '../services/aiTracking/transaction';
 import { agencyName } from '../utils/pdfBranding';
 import { isUndefinedTable } from './account';
 import { AgencyError } from './errors';
-import { sendMembershipEmail } from './membershipEmail';
+import { getAppBaseUrl } from '../utils/appBaseUrl';
+import { sendInvitesCancelledEmail, sendMembershipEmail } from './membershipEmail';
 
 /**
  * The seat lock of the owner: invites, accepts, resends, picks and plan
@@ -118,6 +119,10 @@ export interface Fitted {
   decision: SeatDecision;
   notices: Notice[];
   agency: string;
+  /** The plan after the fit, for the owner email of cancelled invites. */
+  plan?: { agency: boolean; seats: number };
+  /** The addresses of the open invites that this fit deleted. Never logged. */
+  cancelledEmails?: string[];
 }
 
 const EMPTY: SeatDecision = { suspend: [], resume: [], cancelInvites: [] };
@@ -155,9 +160,11 @@ export async function fitSeats(client: PoolClient, ownerId: string, now: Date): 
   });
 
   const plan = resolveEffectivePlan(owner.plan, owner.role ?? undefined);
+  const agency = isAgencyPlan(plan);
+  const seats = getPlanLimits(plan).seats;
   const decision = decideSeats({
-    agency: isAgencyPlan(plan),
-    seats: getPlanLimits(plan).seats,
+    agency,
+    seats,
     members: people.filter((p) => p.role === 'member').map(toRow),
     clients: people.filter((p) => p.role === 'client').map(toRow),
     openInvites: invites.map((i) => ({ id: i.id, createdAt: new Date(i.created_at) })),
@@ -175,11 +182,13 @@ export async function fitSeats(client: PoolClient, ownerId: string, now: Date): 
       [decision.resume],
     );
   }
+  let cancelledEmails: string[] = [];
   if (decision.cancelInvites.length > 0) {
-    await client.query(
-      'DELETE FROM account_invites WHERE id = ANY($1::uuid[]) AND accepted_at IS NULL',
+    const { rows: gone } = await client.query<{ email: string }>(
+      'DELETE FROM account_invites WHERE id = ANY($1::uuid[]) AND accepted_at IS NULL RETURNING email',
       [decision.cancelInvites],
     );
+    cancelledEmails = gone.flatMap((r) => (r.email ? [r.email] : [])).sort();
   }
 
   const suspended = new Set(decision.suspend);
@@ -189,7 +198,37 @@ export async function fitSeats(client: PoolClient, ownerId: string, now: Date): 
       .filter((p) => suspended.has(p.user_id))
       .map((p) => ({ email: p.email, role: p.role, clientName: p.client_name })),
     agency: agencyName({ brandName: owner.brand_name, name: owner.name }),
+    plan: { agency, seats },
+    cancelledEmails,
   };
+}
+
+/**
+ * Tell the owner which open invites the fit cancelled: one email, best effort,
+ * after the commit. Never throws: a failed read is logged (the owner id and the
+ * error name), and sendInvitesCancelledEmail never throws.
+ */
+async function notifyOwnerOfCancelledInvites(ownerId: string, fitted: Fitted): Promise<void> {
+  const emails = fitted.cancelledEmails ?? [];
+  if (!fitted.plan || emails.length === 0) return;
+  let to: string | undefined;
+  try {
+    const { rows } = await pool.query<{ email: string }>('SELECT email FROM users WHERE id = $1', [
+      ownerId,
+    ]);
+    to = rows[0]?.email;
+  } catch (err) {
+    console.error(
+      `[seat-limit] owner ${ownerId}: owner read for the invite email failed (${err instanceof Error ? err.name : 'unknown'})`,
+    );
+  }
+  if (!to) return;
+  await sendInvitesCancelledEmail(to, {
+    agency: fitted.plan.agency,
+    seats: fitted.plan.seats,
+    emails,
+    teamUrl: `${getAppBaseUrl()}/settings/team`,
+  });
 }
 
 /** Mail the newly suspended people, best effort, after the commit. sendMembershipEmail never throws. */
@@ -212,7 +251,9 @@ async function notifySuspended(fitted: Fitted): Promise<void> {
  * the same lock as createInvite and acceptInvite. Safe to call again. A
  * trial uses the seats of its plan (the plan column holds it).
  *
- * The emails go out after the commit and never fail the call. A missing
+ * The emails go out after the commit and never fail the call: the newly
+ * suspended people, and one email to the owner that lists the open invites
+ * that the fit cancelled. A missing
  * account_members table (the deploy has not made it yet) does nothing, so a
  * plan change is never lost for it. Any other error goes up.
  */
@@ -233,6 +274,7 @@ export async function applySeatLimit(
   }
 
   await reportFit(ownerId, fitted);
+  await notifyOwnerOfCancelledInvites(ownerId, fitted);
   return fitted.decision;
 }
 

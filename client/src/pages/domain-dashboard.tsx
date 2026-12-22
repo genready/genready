@@ -438,6 +438,7 @@ export default function DomainDashboardPage() {
                 onOpenChange={setPdfDialogOpen}
                 domainId={domain.id}
                 clientName={domain.clientName}
+                client={domain.client}
                 onDownload={handleDownloadPdf}
               />
             </>

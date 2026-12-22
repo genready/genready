@@ -201,6 +201,20 @@ describe('accessRefusal', () => {
     ],
     ['client on POST /API/EE/TEAM/LEAVE', account('client'), 'POST', '/API/EE/TEAM/LEAVE', null],
     ['client on post /api/events', account('client'), 'post', '/api/events', null],
+    [
+      'client on POST /api/profile/change-password',
+      account('client'),
+      'POST',
+      '/api/profile/change-password',
+      null,
+    ],
+    [
+      'client off on POST /api/profile/change-password',
+      account('client', true),
+      'POST',
+      '/api/profile/change-password',
+      null,
+    ],
     ['client on GET /API/DOMAINS', account('client'), 'GET', '/API/DOMAINS', 'CLIENT_ACCOUNT'],
     ['client off on GET /api/auth/user/', account('client', true), 'GET', '/api/auth/user/', null],
   ];

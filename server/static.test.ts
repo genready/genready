@@ -31,6 +31,9 @@ describe('isNoIndexPath', () => {
       '/report/abc-123',
       '/settings',
       '/settings/team',
+      '/clients',
+      '/client',
+      '/client/sites/abc',
       '/invite/abc',
       '/admin',
       '/profile',
@@ -76,6 +79,7 @@ describe('isNoIndexPath', () => {
   it('does not flag public paths that merely start with a noindex prefix', () => {
     expect(isNoIndexPath('/admin-guide')).toBe(false);
     expect(isNoIndexPath('/settings-explained')).toBe(false);
+    expect(isNoIndexPath('/clientele')).toBe(false);
   });
 
   it('matches case-insensitively and ignores query and hash', () => {
@@ -128,7 +132,15 @@ describe('serveStatic SPA fallback headers', () => {
   });
 
   it('deindexes authenticated app routes', async () => {
-    for (const p of ['/dashboard', '/settings', '/admin', '/profile/billing', '/api-keys']) {
+    for (const p of [
+      '/dashboard',
+      '/settings',
+      '/admin',
+      '/profile/billing',
+      '/api-keys',
+      '/clients',
+      '/client',
+    ]) {
       const res = await request(app).get(p);
       expect(res.status).toBe(200);
       expect(res.headers['x-robots-tag'], `${p} should be noindex`).toContain('noindex');
