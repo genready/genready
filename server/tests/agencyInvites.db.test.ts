@@ -208,6 +208,17 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       expect(await inviteRows(owner.id)).toHaveLength(2);
     });
 
+    it('refreshes a client invite when the API sends the client id in upper case', async () => {
+      const owner = await fixture.owner('agency25');
+      const north = await fixture.client(owner.id, 'North');
+      const a = email();
+      await invite(owner.id, a, { role: 'client', clientId: north });
+      await expect(
+        invite(owner.id, a, { role: 'client', clientId: north.toUpperCase() }),
+      ).resolves.toBeDefined();
+      expect(await inviteRows(owner.id)).toHaveLength(1);
+    });
+
     it('replaces an expired invite of the address also when the role is different', async () => {
       const owner = await fixture.owner('agency25');
       const north = await fixture.client(owner.id, 'North');

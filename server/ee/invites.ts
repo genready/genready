@@ -219,15 +219,15 @@ export async function createInvite(
     // A new invite refreshes an open invite of the same role and client. It
     // never turns one into another: a member could else move an owner's seat
     // invite into a client login, or a login of one client to another.
-    const open = await client.query<{ role: string; client_id: string | null }>(
-      `SELECT role, client_id FROM account_invites
-        WHERE owner_id = $1 AND email = $2 AND accepted_at IS NULL AND expires_at > $3`,
-      [input.ownerId, email, input.now],
+    // The uuid compare runs in SQL, so the letter case of the id sent by the caller does not matter.
+    const other = await client.query(
+      `SELECT 1 FROM account_invites
+        WHERE owner_id = $1 AND email = $2 AND accepted_at IS NULL AND expires_at > $3
+          AND (role <> $4 OR client_id IS DISTINCT FROM $5::uuid)
+        LIMIT 1`,
+      [input.ownerId, email, input.now, input.role, input.clientId],
     );
-    const other = open.rows.find(
-      (r) => r.role !== input.role || (r.client_id ?? null) !== input.clientId,
-    );
-    if (other) throw new AgencyError('ALREADY_INVITED');
+    if (other.rows.length > 0) throw new AgencyError('ALREADY_INVITED');
 
     const fitted = await fitForMember(client, input.ownerId, input.role, input.now);
     if (!(await hasRoom(client, owner, input.role, input.clientId, email, input.now))) {

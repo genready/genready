@@ -18,8 +18,14 @@ vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => auth.current,
   useLogout: () => ({ mutate: () => {}, isPending: false }),
 }));
+const usageOptions = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock('@/hooks/use-usage', () => ({
-  useUsage: () => ({ data: auth.current.isAuthenticated ? { plan: 'pro' } : undefined }),
+  useUsage: (options?: { enabled?: boolean }) => {
+    usageOptions.calls.push(options);
+    // A disabled query sends no request and has no data.
+    if (options?.enabled === false) return { data: undefined };
+    return { data: auth.current.isAuthenticated ? { plan: 'pro' } : undefined };
+  },
 }));
 vi.mock('@/hooks/use-upgrade-nudge', () => ({ useUpgradeNudgeEnabled: () => false }));
 vi.mock('@/hooks/use-domains', () => ({
@@ -63,6 +69,7 @@ function signIn(overrides: Partial<typeof auth.current> = {}) {
 }
 
 beforeEach(() => {
+  usageOptions.calls = [];
   auth.current = {
     user: null,
     isAuthenticated: false,
@@ -177,5 +184,27 @@ describe('header for a client user on a public page', () => {
     expect(html).not.toMatch(/>Dashboard</);
     expect(html).toContain('Portal');
     expect(html).toContain('Sign out');
+  });
+});
+
+describe('the usage query of the header', () => {
+  it('is off for a client user, so no /api/usage request goes out', () => {
+    signIn({ account: { role: 'client', plan: null as unknown as string } });
+    render();
+    expect(usageOptions.calls.length).toBeGreaterThan(0);
+    for (const options of usageOptions.calls) {
+      expect(options).toEqual({ enabled: false });
+    }
+  });
+
+  it('stays on for an owner and for a signed-out visitor', () => {
+    signIn({ account: { role: 'owner', plan: 'pro3' } });
+    render();
+    signIn({ account: null });
+    auth.current.isAuthenticated = false;
+    render();
+    for (const options of usageOptions.calls) {
+      expect(options).toEqual({ enabled: true });
+    }
   });
 });

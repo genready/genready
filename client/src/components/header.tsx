@@ -86,14 +86,16 @@ export function Header({
   onMobileMenuClick,
 }: HeaderProps) {
   const [location] = useLocation();
-  const { user, isAuthenticated, isAdmin, hasCmsAccess, account } = useAuth();
+  const { user, isLoading, isAuthenticated, isAdmin, hasCmsAccess, account } = useAuth();
   const accountLinks = accountLinksFor(account ?? null);
   const isClient = account?.role === 'client';
   /** The first link: the dashboard, or the portal for a client user. */
   const home = isClient ? PORTAL_LINK : ACCOUNT_LINKS[0];
   const logout = useLogout();
-  const { data: usageData } = useUsage();
-  // A client user has no plan and no scans of their own: no counter, plan or upgrade.
+  // A client user has no plan and no scans of their own: no counter, plan or upgrade,
+  // and no usage request (it would answer 403). The request waits for the
+  // account probe, so a client user's first render sends none either.
+  const { data: usageData } = useUsage({ enabled: !isLoading && !isClient });
   const usage = isClient ? undefined : usageData;
   const upgradeNudgeEnabled = useUpgradeNudgeEnabled();
   const showUpgrade = shouldShowUpgradeNudge({
