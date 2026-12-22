@@ -22,7 +22,6 @@ import { addDays, todayUtc } from '../services/aiTracking/schedule';
 import { toWeekView, type WeeklyRow } from '../services/aiTracking/views';
 import { ownerKeyForDomain } from '../services/findings/store';
 import { getFindingsSummary } from '../services/findings/summary';
-import { getFixMarkers } from '../services/searchConsole/history';
 import { liveSitesOf } from './clientPortal';
 import { ClientNotFoundError } from './errors';
 
@@ -187,37 +186,81 @@ async function readWeeksOfSites(
 
 const fixLabel = (ruleId: string): string => RULES[ruleId]?.metric ?? ruleId;
 
-/** The fixes of one site: verified in the period (a regressed finding is not one), and the open regressions. */
+export interface FixRow {
+  id: string;
+  ruleId: string;
+  status: string;
+  primaryUrl: string | null;
+  lastVerifiedAt: Date | null;
+}
+
+/**
+ * Pure. The fixes that count as verified in the period: the finding is verified
+ * NOW (a reopened, pending or regressed finding keeps its old check time and
+ * is not a fix) and its check fell on a day from `periodStart` to `periodEnd`.
+ * Oldest day first.
+ */
+export function verifiedFixes(
+  rows: readonly FixRow[],
+  periodStart: string,
+  periodEnd: string,
+): (ClientReportFix & { date: string })[] {
+  return rows
+    .flatMap((r) => {
+      if (r.status !== 'verified' || !r.lastVerifiedAt) return [];
+      const date = r.lastVerifiedAt.toISOString().slice(0, 10);
+      if (date < periodStart || date > periodEnd) return [];
+      return [
+        { id: r.id, ruleId: r.ruleId, label: fixLabel(r.ruleId), primaryUrl: r.primaryUrl, date },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.ruleId.localeCompare(b.ruleId) ||
+        a.id.localeCompare(b.id),
+    )
+    .map(({ id: _id, ...fix }) => fix);
+}
+
+/** The findings of one site that were checked from `periodStart` on and are verified now. One read. */
+async function readFixRows(domainId: string, periodStart: string): Promise<FixRow[]> {
+  return db
+    .select({
+      id: findings.id,
+      ruleId: findings.ruleId,
+      status: findings.status,
+      primaryUrl: findings.primaryUrl,
+      lastVerifiedAt: findings.lastVerifiedAt,
+    })
+    .from(findings)
+    .where(
+      and(
+        eq(findings.ownerKey, ownerKeyForDomain(domainId)),
+        eq(findings.status, 'verified'),
+        gte(findings.lastVerifiedAt, new Date(`${periodStart}T00:00:00Z`)),
+      ),
+    );
+}
+
+/** The fixes of one site: verified in the period and still verified, and the open regressions. */
 async function readFixes(
   domainId: string,
   periodStart: string,
   periodEnd: string,
   now: Date,
 ): Promise<ClientReportSite['fixes']> {
-  const [markers, summary] = await Promise.all([
-    getFixMarkers(domainId, periodStart),
+  const [rows, summary] = await Promise.all([
+    readFixRows(domainId, periodStart),
     getFindingsSummary(domainId, now),
   ]);
-  const regressedIds = new Set(summary.regressions.map((r) => r.findingId));
-  const verified: (ClientReportFix & { date: string })[] = markers
-    .filter((m) => m.date <= periodEnd)
-    .flatMap((m) =>
-      m.fixes
-        .filter((f) => !regressedIds.has(f.findingId))
-        .map((f) => ({
-          ruleId: f.ruleId,
-          label: fixLabel(f.ruleId),
-          primaryUrl: f.primaryUrl,
-          date: m.date,
-        })),
-    );
   const regressions = summary.regressions.map((r) => ({
     ruleId: r.ruleId,
     label: r.label,
     primaryUrl: r.primaryUrl,
     regressedAt: r.regressedAt,
   }));
-  return { verified, regressions };
+  return { verified: verifiedFixes(rows, periodStart, periodEnd), regressions };
 }
 
 /** The top places of the week and the plans that were made or done in the period. Prove only for a done plan. */
@@ -341,8 +384,10 @@ export async function clientReportVersion(
   ownerId: string,
   clientId: string,
   now: Date,
+  knownName?: string,
 ): Promise<string> {
-  const clientName = await clientNameOf(ownerId, clientId);
+  // A caller that read the name already (sendClientReport) passes it: one read less.
+  const clientName = knownName ?? (await clientNameOf(ownerId, clientId));
   if (clientName === null) throw new ClientNotFoundError();
   const sites = (await liveSitesByHostname(ownerId, clientId)).map((r) => r.domain);
   const ids = sites.map((s) => s.id).sort();

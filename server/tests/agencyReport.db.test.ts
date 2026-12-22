@@ -209,6 +209,19 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
         ruleId: 'content.filler.high',
         primaryUrl: 'https://tracked.example.com/r',
       }),
+      // Reopened findings keep their old check time. They are no fixes, however many there are.
+      finding(tracked, 'f-open-old-check', 'open', {
+        lastVerifiedAt: new Date(now.getTime() - DAY),
+      }),
+      finding(tracked, 'f-pending-old-check', 'fixed_pending', {
+        lastVerifiedAt: new Date(now.getTime() - DAY),
+      }),
+      ...Array.from({ length: 25 }, (_, i) =>
+        finding(tracked, `f-regressed-extra-${i}`, 'regressed', {
+          regressedAt: new Date(now.getTime() - 2 * DAY - i * 1000),
+          lastVerifiedAt: new Date(now.getTime() - 3 * DAY),
+        }),
+      ),
       finding(untracked, 'f-untracked', 'verified', {
         lastVerifiedAt: new Date(now.getTime() - 2 * DAY),
         primaryUrl: 'https://untracked.example.com/v',
@@ -347,12 +360,13 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       expect(plans['Open plan']).toMatchObject({ status: 'open', prove: null });
       expect(plans['Done plan'].status).toBe('done');
       expect(plans['Done plan'].prove).not.toBeNull();
-      // A regressed fix is no verified fix. A fix from before the period is left out.
+      // Only a finding that is verified now counts: not an open, pending or regressed one (also
+      // beyond the 20 regressions that are listed), and not a fix from before the period.
       expect(site.fixes.verified).toHaveLength(1);
       expect(site.fixes.verified[0].date).toBe(
         new Date(now.getTime() - DAY).toISOString().slice(0, 10),
       );
-      expect(site.fixes.regressions).toHaveLength(1);
+      expect(site.fixes.regressions).toHaveLength(20); // the list is capped at 20
       expect(site.fixes.regressions[0]).toMatchObject({
         primaryUrl: 'https://tracked.example.com/r',
       });
@@ -457,7 +471,7 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
     it('renders with a print token for this client in a cookie, and none in the URL', async () => {
       await get(urlOf(clientA), memberCookie);
       const options = render.renderPdf.mock.calls[0][0];
-      expect(options.gotoTimeoutMs).toBe(45_000);
+      expect(options.gotoTimeoutMs).toBe(40_000);
       expect(options.extraCookies).toHaveLength(1);
       const [cookie] = options.extraCookies;
       expect(cookie.name).toBe('client-report-token');

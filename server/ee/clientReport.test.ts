@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AI_ENGINES } from '@shared/aiTracking';
 import type { EngineWeek, WeekView } from '@shared/aiVisibilityTypes';
-import { periodShare, reportPeriods } from './clientReport';
+import { periodShare, reportPeriods, verifiedFixes, type FixRow } from './clientReport';
 
 // periodShare is pure. The module that holds it imports the database, which a unit test has not.
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -86,5 +86,77 @@ describe('reportPeriods', () => {
     expect(p.periodStart).toBe('2026-11-30');
     expect(p.previousStart).toBe('2026-11-02');
     expect(p.periodEnd).toBe('2026-12-23');
+  });
+});
+
+describe('verifiedFixes', () => {
+  const day = (d: string) => new Date(`${d}T12:00:00Z`);
+  const row = (
+    id: string,
+    status: string,
+    checked: string | null,
+    extra: Partial<FixRow> = {},
+  ): FixRow => ({
+    id,
+    ruleId: 'content.filler.high',
+    status,
+    primaryUrl: null,
+    lastVerifiedAt: checked ? day(checked) : null,
+    ...extra,
+  });
+  const START = '2026-11-30';
+  const END = '2026-12-23';
+
+  it('lists a finding that is verified now and was checked in the period', () => {
+    const fixes = verifiedFixes(
+      [row('a', 'verified', '2026-12-10', { primaryUrl: 'https://x.test/p' })],
+      START,
+      END,
+    );
+    expect(fixes).toEqual([
+      {
+        ruleId: 'content.filler.high',
+        label: expect.any(String),
+        primaryUrl: 'https://x.test/p',
+        date: '2026-12-10',
+      },
+    ]);
+  });
+
+  it.each(['open', 'fixed_pending', 'regressed', 'ignored'])(
+    'leaves out a %s finding whose old check time is inside the period',
+    (status) => {
+      expect(verifiedFixes([row('a', status, '2026-12-10')], START, END)).toEqual([]);
+    },
+  );
+
+  it('leaves out a verified finding checked before the period, after today, or never', () => {
+    expect(
+      verifiedFixes(
+        [
+          row('a', 'verified', '2026-11-29'),
+          row('b', 'verified', '2026-12-24'),
+          row('c', 'verified', null),
+        ],
+        START,
+        END,
+      ),
+    ).toEqual([]);
+  });
+
+  it('counts a day at both ends of the period, and orders by day', () => {
+    const fixes = verifiedFixes(
+      [row('b', 'verified', END), row('a', 'verified', START), row('c', 'verified', '2026-12-05')],
+      START,
+      END,
+    );
+    expect(fixes.map((f) => f.date)).toEqual([START, '2026-12-05', END]);
+  });
+
+  it('does not depend on how many regressions there are (no cap)', () => {
+    const rows = Array.from({ length: 30 }, (_, i) => row(`r${i}`, 'regressed', '2026-12-10'));
+    expect(verifiedFixes([...rows, row('ok', 'verified', '2026-12-11')], START, END)).toHaveLength(
+      1,
+    );
   });
 });

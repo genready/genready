@@ -24,7 +24,7 @@ export const AI_SETUP_MAX_MS = 200_000;
 
 /**
  * The client report PDF: the data of up to 50 sites, then a headless render of
- * at most 45 s to load the page and 15 s to be ready.
+ * at most 40 s to load the page and 15 s to be ready, then page.pdf().
  */
 export const CLIENT_REPORT_MAX_MS = 60_000;
 

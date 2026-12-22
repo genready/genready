@@ -48,6 +48,23 @@ describe('print token', () => {
     }
   });
 
+  it('does not verify a non-canonical copy of the MAC (same bytes, other last character)', () => {
+    const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const token = signPrintToken({ ownerId: OWNER, clientId: CLIENT_A }, T0);
+    const last = token.at(-1)!;
+    // The MAC has 256 bits, so its 43rd character holds 4 bits and 2 bits that decoding drops.
+    // Characters with the same top 4 bits decode to the same bytes.
+    const base = ALPHABET.indexOf(last) & ~0b11;
+    const siblings = [0, 1, 2, 3].map((n) => ALPHABET[base + n]).filter((c) => c !== last);
+    expect(Buffer.from(token.split('.')[1], 'base64url')).toEqual(
+      Buffer.from(`${token.split('.')[1].slice(0, -1)}${siblings[0]}`, 'base64url'),
+    );
+    for (const c of siblings) {
+      expect(verifyPrintToken(`${token.slice(0, -1)}${c}`, CLIENT_A, after(1_000))).toBeNull();
+    }
+    expect(verifyPrintToken(token, CLIENT_A, after(1_000))).toEqual({ ownerId: OWNER });
+  });
+
   it('does not verify with another key', () => {
     const token = signPrintToken({ ownerId: OWNER, clientId: CLIENT_A }, T0, Buffer.alloc(32, 1));
     expect(verifyPrintToken(token, CLIENT_A, after(1_000))).toBeNull();

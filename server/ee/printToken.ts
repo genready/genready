@@ -59,6 +59,8 @@ export function verifyPrintToken(
 
   const expected = sign(key, payload);
   const given = Buffer.from(mac, 'base64url');
+  // Only the one canonical text of a MAC: the last character of a base64url MAC has bits that decoding drops.
+  if (given.toString('base64url') !== mac) return null;
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
 
   let parsed;

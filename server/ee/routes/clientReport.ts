@@ -12,6 +12,7 @@ import {
   reportPeriods,
 } from '../clientReport';
 import { buildClientReportPrintPath, clientReportFilename } from '../clientReportPath';
+import { createGate } from '../gate';
 import { signPrintToken, verifyPrintToken } from '../printToken';
 import { answerError, notFound } from './answer';
 
@@ -23,8 +24,20 @@ export const clientReportRouter = Router();
 
 const uuid = z.string().uuid();
 export const PRINT_TOKEN_COOKIE = 'client-report-token';
-/** The time that a render may take to load the print page. The request timeout is CLIENT_REPORT_MAX_MS. */
-const GOTO_TIMEOUT_MS = 45_000;
+/**
+ * The time budget of one render inside CLIENT_REPORT_MAX_MS (60 s): up to 40 s
+ * for the page to load, up to 15 s for the ready flag, and the rest (5 s) for
+ * the version read and page.pdf().
+ */
+const GOTO_TIMEOUT_MS = 40_000;
+
+/**
+ * At most 2 report builds at once in this process. A build of 50 sites runs
+ * about 450 queries, and the pool of 20 connections serves every other request.
+ * A caller above the limit waits. The request timeout bounds the wait: a
+ * caller whose request already ended does not build.
+ */
+export const reportBuildGate = createGate(2);
 
 const NO_CLIENT = 'This client was not found.';
 
@@ -43,7 +56,12 @@ clientReportRouter.get('/api/ee/print/client-report/:clientId', async (req, res)
   const grant = verifyPrintToken(value, clientId.data, now);
   if (!grant) return miss();
   try {
-    const data = await buildClientReportData(grant.ownerId, clientId.data, now);
+    const data = await reportBuildGate.run(async () =>
+      res.headersSent || res.writableEnded
+        ? null
+        : buildClientReportData(grant.ownerId, clientId.data, now),
+    );
+    if (res.headersSent) return;
     if (!data) return miss();
     res.json(data);
   } catch (err) {
@@ -76,7 +94,7 @@ export async function sendClientReport(
   const now = new Date();
   const { periodEnd } = reportPeriods(now);
   const branding = resolveBranding({ plan: account.plan, user: account.owner, clientName });
-  const version = await clientReportVersion(account.ownerId, clientId, now);
+  const version = await clientReportVersion(account.ownerId, clientId, now, clientName);
 
   let result: { pdf: Buffer; cached: boolean };
   try {
