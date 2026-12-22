@@ -1,4 +1,5 @@
 import { CLIENT_ERROR_KINDS } from '@shared/clientErrors';
+import { redactSecretPath } from '@shared/redactSecretPath';
 
 type ClientErrorKind = (typeof CLIENT_ERROR_KINDS)[number];
 
@@ -33,15 +34,22 @@ export function reportClientError(
 ): void {
   if (import.meta.env.DEV) return;
   const described = describeThrown(thrown);
-  const message = described.message;
-  const stack = [extraStack, described.stack].filter(Boolean).join('\n\n') || undefined;
+  // An invite link carries its token in the path. It never leaves the browser.
+  const message = redactSecretPath(described.message);
+  const joined = [extraStack, described.stack].filter(Boolean).join('\n\n');
+  const stack = joined ? redactSecretPath(joined) : undefined;
   const key = `${kind}:${message}`;
   if (!message || sent.has(key) || sent.size >= MAX_REPORTS_PER_PAGE) return;
   sent.add(key);
   fetch('/api/client-errors', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind, message, stack, path: window.location.pathname }),
+    body: JSON.stringify({
+      kind,
+      message,
+      stack,
+      path: redactSecretPath(window.location.pathname),
+    }),
     credentials: 'include',
     keepalive: true,
   }).catch(() => {});

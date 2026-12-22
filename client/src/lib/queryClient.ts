@@ -1,4 +1,5 @@
-import { QueryClient, QueryFunction } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryFunction } from '@tanstack/react-query';
+import { createAccountRefusalHandler } from './account-refusal';
 import { getSessionId } from './session';
 import { CSRF_ERROR_CODE } from '@shared/csrf';
 
@@ -199,7 +200,12 @@ export const getQueryFn: <T>(options: { on401: UnauthorizedBehavior }) => QueryF
   };
 
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const refreshAccount = createAccountRefusalHandler(() => client);
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error, query) => refreshAccount(error, query.queryKey),
+    }),
+    mutationCache: new MutationCache({ onError: (error) => refreshAccount(error) }),
     defaultOptions: {
       queries: {
         queryFn: getQueryFn({ on401: 'throw' }),
@@ -213,6 +219,7 @@ export function createQueryClient(): QueryClient {
       },
     },
   });
+  return client;
 }
 
 /**

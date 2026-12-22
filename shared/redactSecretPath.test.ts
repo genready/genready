@@ -24,6 +24,15 @@ describe('redactSecretPath', () => {
     );
   });
 
+  it('masks the token in the percent-encoded form of a path', () => {
+    expect(redactSecretPath(`/auth/login?returnTo=%2Finvite%2F${TOKEN}&x=1`)).toBe(
+      '/auth/login?returnTo=%2Finvite%2F:token&x=1',
+    );
+    expect(redactSecretPath(`%2Fapi%2Fee%2Finvites%2F${TOKEN}%2Faccept`)).toBe(
+      '%2Fapi%2Fee%2Finvites%2F:token%2Faccept',
+    );
+  });
+
   it('keeps the query string and stops at it', () => {
     expect(redactSecretPath(`/invite/${TOKEN}?utm_source=mail`)).toBe(
       '/invite/:token?utm_source=mail',

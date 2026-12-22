@@ -8,12 +8,15 @@
  *
  * The match is case-insensitive (Express routes ignore case) and works inside
  * a full URL or a line of text, so one call covers a request path, a referer
- * header and a log line. The query string and the rest of the path stay.
+ * header and a log line. The percent-encoded form (`%2Finvite%2F<token>`, as in
+ * a `returnTo` value) is masked too. The query string and the rest of the path stay.
  */
 const SECRET_PATH = /(\/api\/ee\/invites\/|\/invite\/)[^/?#\s'"()<>]+/gi;
+// The same paths inside a query value, such as `returnTo=%2Finvite%2F<token>`.
+const SECRET_PATH_ENCODED = /(%2Fapi%2Fee%2Finvites%2F|%2Finvite%2F)[^%/?#&\s'"()<>]+/gi;
 
 export function redactSecretPath(text: string): string {
-  return text.replace(SECRET_PATH, '$1:token');
+  return text.replace(SECRET_PATH, '$1:token').replace(SECRET_PATH_ENCODED, '$1:token');
 }
 
 const MAX_DEPTH = 4;
