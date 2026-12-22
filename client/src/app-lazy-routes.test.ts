@@ -112,6 +112,8 @@ describe('App.tsx code splitting', () => {
       '/report/:jobId',
       '/domains/:id',
       '/profile',
+      '/settings/team',
+      '/invite/:token',
       '/auth/login',
       '/print/report/:jobId',
     ]) {

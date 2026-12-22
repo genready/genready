@@ -252,6 +252,32 @@ describe('GET /api/auth/user: the account block', () => {
     });
   });
 
+  it('gives a member the effective plan of the owner: an admin owner on plan free is internal', async () => {
+    membership.rows = [{ ownerId: OWNER.id, role: 'member', clientId: null, suspendedAt: null }];
+    const adminOwner = { ...OWNER, role: 'admin', plan: 'free' };
+    storageMock.getUser.mockImplementation(async (id: string) =>
+      id === OWNER.id ? adminOwner : { ...USER, plan: 'free' },
+    );
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    expect(res.body.plan).toBe('internal');
+    expect(res.body.account.plan).toBe('internal');
+  });
+
+  it('keeps the raw plan column for an owner (an admin on plan free sees free)', async () => {
+    storageMock.getUser.mockResolvedValue({ ...OWNER, role: 'admin', plan: 'free' });
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(OWNER.id)}`);
+
+    expect(res.body.plan).toBe('free');
+    expect(res.body.account.plan).toBe('internal');
+  });
+
   it('carries no other private field of the owner to a member', async () => {
     membership.rows = [{ ownerId: OWNER.id, role: 'member', clientId: null, suspendedAt: null }];
     storageMock.getUser.mockImplementation(async (id: string) =>

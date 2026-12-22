@@ -45,6 +45,8 @@ describe('isKnownAppPath', () => {
       '/Pricing',
       '/pricing/',
       '/docs/mcp?client=cursor',
+      '/settings/team',
+      '/invite/abc-123_XYZ',
       '/help/getting-started#top',
     ]) {
       expect(isKnownAppPath(p), p).toBe(true);

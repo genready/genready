@@ -11,6 +11,7 @@ import { ReportRoute } from '@/lib/report-route';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import { useAuth } from '@/hooks/use-auth';
+import { AccountGate } from '@/ee/components/account-gate';
 
 // Every page lives in its own chunk, so a visitor downloads the shell plus
 // the one page they asked for.
@@ -97,6 +98,8 @@ const ApiKeys = lazy(() => import('@/pages/api-keys'));
 const ConnectedApps = lazy(() => import('@/pages/connected-apps'));
 const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
 const DashboardLayout = lazy(() => import('@/layouts/dashboard-layout'));
+const Team = lazy(() => import('@/ee/pages/team'));
+const Invite = lazy(() => import('@/ee/pages/invite'));
 
 /** A lazy page as a route component, with the same empty fallback the app uses elsewhere. */
 function suspended<P extends object>(Page: ComponentType<P>) {
@@ -114,6 +117,8 @@ const AuthRoute = suspended(Auth);
 const ForgotPasswordRoute = suspended(ForgotPassword);
 const ResetPasswordRoute = suspended(ResetPassword);
 const ProfileRoute = suspended(Profile);
+const TeamRoute = suspended(Team);
+const InviteRoute = suspended(Invite);
 const DomainsRoute = suspended(DomainsPage);
 const DomainDashboardRoute = suspended(DomainDashboardPage);
 const SiteAnalysisProgressRoute = suspended(SiteAnalysisProgressPage);
@@ -162,6 +167,8 @@ function Routes() {
       <Route path="/print/report/:jobId" component={SingleReportDocumentRoute} />
       <Route path="/print/site-analysis/:analysisId" component={SiteReportDocumentRoute} />
       <Route path="/settings" component={SettingsRoute} />
+      <Route path="/settings/team" component={TeamRoute} />
+      <Route path="/invite/:token" component={InviteRoute} />
       <Route path="/admin" component={AdminRoute} />
       <Route path="/profile" component={ProfileRoute} />
       <Route path="/profile/:section" component={ProfileRoute} />
@@ -233,7 +240,9 @@ function App({ queryClient, dehydratedState }: AppProps = {}) {
               <SkipLink />
               <Toaster />
               <ErrorBoundary>
-                <Routes />
+                <AccountGate>
+                  <Routes />
+                </AccountGate>
               </ErrorBoundary>
             </div>
           </LazyMotion>

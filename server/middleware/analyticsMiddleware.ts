@@ -2,6 +2,7 @@ import { type NextFunction, type Response } from 'express';
 import type { AuthenticatedRequest } from '../auth';
 import { getClientIp } from './securityMiddleware';
 import { trackEvent } from '../services/analyticsService';
+import { redactSecretPath } from '@shared/redactSecretPath';
 
 const STATIC_EXTENSIONS =
   /\.(png|jpg|jpeg|gif|svg|webp|ico|css|js|mjs|woff|woff2|ttf|eot|map|txt|xml|webmanifest)$/i;
@@ -45,10 +46,12 @@ export function analyticsRequestMiddleware(
       eventType: 'api_request',
       eventData: {
         method: req.method,
-        path: req.path,
+        // The token of an invite link is in the path and in the referer of its page.
+        path: redactSecretPath(req.path),
         statusCode: res.statusCode,
         responseTimeMs,
-        referer: Array.isArray(referer) ? referer[0] : referer,
+        referer:
+          redactSecretPath((Array.isArray(referer) ? referer[0] : referer) ?? '') || undefined,
       },
       ipAddress: getClientIp(req),
       userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,

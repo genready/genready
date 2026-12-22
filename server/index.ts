@@ -203,7 +203,7 @@ app.use((req, res, next) => {
 // Gzip/deflate compression for all responses
 import compression from 'compression';
 import { bodyParseErrorHandler, jsonBodyParser } from './middleware/bodyParseError';
-import { redactSensitive } from './utils/redactSensitive';
+import { createRequestLogger } from './middleware/requestLogger';
 app.use(compression());
 
 // Skips the Polar webhook (needs the raw body); the robots merge path has a larger limit.
@@ -254,48 +254,9 @@ app.get('/api/csrf-token', (req: Request, res: Response) => {
 // carry a CSRF token (webhooks, the external API, MCP, health checks).
 app.use(csrfMiddleware);
 
-// Logs each /api request with its JSON body, cut to 80 chars. redactSensitive
-// hides tokens and keys in the body first.
-app.use((req, res, next) => {
-  const start = Date.now();
-  const path = req.path;
-  let capturedJsonResponse: Record<string, any> | null | undefined = undefined;
-
-  const originalResJson = res.json;
-  res.json = function (bodyJson, ...args) {
-    capturedJsonResponse = bodyJson;
-    return originalResJson.apply(res, [bodyJson, ...args]);
-  };
-
-  res.on('finish', () => {
-    const duration = Date.now() - start;
-    if (path.startsWith('/api')) {
-      // Signed-out visitors hit this on every page; it answers 200 with null.
-      const isAnonymousAuthUserProbe =
-        process.env.NODE_ENV === 'production' &&
-        path === '/api/auth/user' &&
-        res.statusCode === 200 &&
-        capturedJsonResponse === null;
-
-      if (isAnonymousAuthUserProbe) {
-        return;
-      }
-
-      let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
-      if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(redactSensitive(capturedJsonResponse))}`;
-      }
-
-      if (logLine.length > 80) {
-        logLine = logLine.slice(0, 79) + '…';
-      }
-
-      log(logLine);
-    }
-  });
-
-  next();
-});
+// Logs each /api request (server/middleware/requestLogger.ts). The token of an
+// invite link is masked in the path.
+app.use(createRequestLogger((line) => log(line)));
 
 async function initializeDatabase(): Promise<boolean> {
   try {

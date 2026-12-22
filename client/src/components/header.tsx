@@ -23,6 +23,7 @@ import {
   LayoutDashboard,
   CreditCard,
   KeyRound,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useUsage } from '@/hooks/use-usage';
@@ -31,6 +32,8 @@ import { useState } from 'react';
 import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 import { getPlanLabel } from '@shared/plans';
+import type { AccountView } from '@shared/ee/agency';
+import { showBillingLink, showTeamLink } from '@/ee/lib/account-nav';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
 
 interface AccountLink {
@@ -49,6 +52,18 @@ const ACCOUNT_LINKS: AccountLink[] = [
   { href: '/api-keys', label: 'API keys', icon: KeyRound },
 ];
 
+const TEAM_LINK: AccountLink = { href: '/settings/team', label: 'Team', icon: Users };
+
+/** The account menu for a role: no Billing for a member, Team on an Agency plan. */
+function accountLinksFor(account: AccountView | null): AccountLink[] {
+  const links = ACCOUNT_LINKS.filter(
+    ({ href }) => href !== '/profile/billing' || showBillingLink(account),
+  );
+  if (!showTeamLink(account)) return links;
+  const at = links.findIndex(({ href }) => href === '/scheduled-scans');
+  return [...links.slice(0, at), TEAM_LINK, ...links.slice(at)];
+}
+
 interface HeaderProps {
   hideLogo?: boolean;
   showMobileMenuButton?: boolean;
@@ -61,7 +76,8 @@ export function Header({
   onMobileMenuClick,
 }: HeaderProps) {
   const [location] = useLocation();
-  const { user, isAuthenticated, isAdmin, hasCmsAccess } = useAuth();
+  const { user, isAuthenticated, isAdmin, hasCmsAccess, account } = useAuth();
+  const accountLinks = accountLinksFor(account ?? null);
   const logout = useLogout();
   const { data: usage } = useUsage();
   const upgradeNudgeEnabled = useUpgradeNudgeEnabled();
@@ -268,7 +284,7 @@ export function Header({
                       </div>
                     </div>
                     <DropdownMenuSeparator />
-                    {ACCOUNT_LINKS.map(({ href, label, icon: Icon, testId }) => (
+                    {accountLinks.map(({ href, label, icon: Icon, testId }) => (
                       <DropdownMenuItem key={href} asChild className="cursor-pointer">
                         <Link href={href} data-testid={testId}>
                           <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -417,13 +433,13 @@ export function Header({
                     </div>
                     <DropdownMenuSeparator />
                     {/* Dashboard already leads the menu. */}
-                    {ACCOUNT_LINKS.filter(({ href }) => href !== '/dashboard').map(
-                      ({ href, label }) => (
+                    {accountLinks
+                      .filter(({ href }) => href !== '/dashboard')
+                      .map(({ href, label }) => (
                         <DropdownMenuItem key={href} asChild className="cursor-pointer">
                           <Link href={href}>{label}</Link>
                         </DropdownMenuItem>
-                      ),
-                    )}
+                      ))}
                     <DropdownMenuItem onClick={handleLogout} disabled={logout.isPending}>
                       Sign out
                     </DropdownMenuItem>

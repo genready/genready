@@ -79,6 +79,28 @@ describe('POST /api/client-errors', () => {
     );
   });
 
+  it('keeps an invite token out of the log and the stored event', async () => {
+    const token = 'Zk3-_aB9Zk3-_aB9Zk3-_aB9Zk3-_aB9Zk3-_aB9xyz';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const res = await request(makeApp())
+      .post('/api/client-errors')
+      .send({
+        kind: 'unhandledrejection',
+        message: `ApiError: 404 on GET /api/ee/invites/${token} from https://genready.ai/invite/${token}?x=1`,
+        stack: `at load (https://genready.ai/invite/${token}:3:4)\nat /auth/login?returnTo=%2Finvite%2F${token}`,
+        path: `/invite/${token}`,
+        url: `https://genready.ai/invite/${token}`,
+      });
+
+    expect(res.status).toBe(204);
+    const stored = mockTrackEvent.mock.calls[0][0].eventData;
+    expect(stored.path).toBe('/invite/:token');
+    expect(Object.keys(stored).sort()).toEqual(['kind', 'message', 'path', 'stack']);
+    expect(JSON.stringify(mockTrackEvent.mock.calls)).not.toContain(token);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(token);
+    expect(warn.mock.calls[0][0]).toContain('/invite/:token');
+  });
+
   it('rejects a report with an unknown kind or no message', async () => {
     const app = makeApp();
     expect(

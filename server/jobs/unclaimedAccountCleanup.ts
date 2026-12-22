@@ -147,6 +147,9 @@ async function cleanOne(
       deleteUserRows: (id) => deps.deleteRows(id, cutoff),
       removeFile: deps.removeFile,
       removeCachedPdfs: deps.removeCachedPdfs,
+      // An account that a plugin made and nobody claimed has no team.
+      listMemberships: async () => [],
+      afterOwnerDeleted: async () => {},
     });
     report.deleted.push(user.id);
   } catch (error) {

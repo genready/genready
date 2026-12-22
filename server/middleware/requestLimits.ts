@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import { redactSecretPath } from '@shared/redactSecretPath';
 import { VALIDATION_LIMITS, validateObjectDepth } from '../utils/validation';
 
 // Request limit configuration
@@ -309,7 +310,7 @@ export const slowRequestDetection = (threshold: number = REQUEST_LIMITS.SLOW_REQ
       if (duration > threshold) {
         console.warn('Slow request detected:', {
           method: req.method,
-          path: req.path,
+          path: redactSecretPath(req.path),
           duration: `${duration}ms`,
           ip: req.ip,
           userAgent: req.headers['user-agent'],
@@ -364,7 +365,7 @@ export const jsonParsingErrorHandler = (
     console.error('JSON parsing error:', {
       error: err.message,
       ip: req.ip,
-      path: req.path,
+      path: redactSecretPath(req.path),
     });
 
     return res.status(400).json({

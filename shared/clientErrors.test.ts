@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clientErrorPath, scrubClientErrorText } from './clientErrors';
+import { clientErrorPath, clientErrorSchema, scrubClientErrorText } from './clientErrors';
 
 describe('scrubClientErrorText', () => {
   it('drops query strings and fragments from URLs', () => {
@@ -41,5 +41,21 @@ describe('scrubClientErrorText cost', () => {
     expect(scrubClientErrorText('failed for jane.doe@example.com, retry')).toBe(
       'failed for [email], retry',
     );
+  });
+});
+
+describe('invite tokens', () => {
+  const TOKEN = 'Zk3-_aB9'.repeat(5) + 'xyz';
+
+  it('keeps an invite token out of the path, the message and the stack', () => {
+    const parsed = clientErrorSchema.parse({
+      kind: 'error',
+      message: `Failed to fetch /api/ee/invites/${TOKEN}/signup`,
+      stack: `at https://genready.ai/invite/${TOKEN}`,
+      path: `/invite/${TOKEN}`,
+    });
+    expect(parsed.path).toBe('/invite/:token');
+    expect(parsed.message).toBe('Failed to fetch /api/ee/invites/:token/signup');
+    expect(parsed.stack).toBe('at https://genready.ai/invite/:token');
   });
 });

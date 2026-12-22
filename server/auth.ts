@@ -630,15 +630,17 @@ export function setupAuth(app: Express) {
     // Return user without password, but include hasPassword flag
     const { password, ...userRecord } = user;
     // A member and a client user see the plan, trial and brand of the owner, so
-    // the client reads of user.plan work unchanged. Every other field stays the
-    // person's own: nothing else of the owner row leaves the server.
+    // the client reads of user.plan work unchanged. The plan is the effective
+    // plan of the owner (an admin owner is internal), the same as the gates on
+    // the server. An owner keeps the raw plan column. Every other field stays
+    // the person's own: nothing else of the owner row leaves the server.
     const owner = account.owner;
     const shown =
       account.actorId === account.ownerId
         ? userRecord
         : {
             ...userRecord,
-            plan: owner.plan,
+            plan: account.plan,
             trialEndsAt: owner.trialEndsAt,
             ...brandFields(owner),
           };

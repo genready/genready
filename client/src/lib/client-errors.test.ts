@@ -47,6 +47,23 @@ describe('reportClientError', () => {
   });
 });
 
+describe('reportClientError and invite links', () => {
+  const token = 'Zk3-_aB9Zk3-_aB9Zk3-_aB9Zk3-_aB9Zk3-_aB9xyz';
+
+  it('never sends the invite token in the path, the message or the stack', () => {
+    vi.stubGlobal('window', { location: { pathname: `/invite/${token}` } });
+    const error = new Error(
+      `GET /api/ee/invites/${token} failed at https://genready.ai/invite/${token}`,
+    );
+    error.stack = `Error\n    at load (https://genready.ai/invite/${token}:1:2)`;
+    reportClientError('error', error);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = String(init.body);
+    expect(body).not.toContain(token);
+    expect(JSON.parse(body).path).toBe('/invite/:token');
+  });
+});
+
 describe('reportRecoverableError', () => {
   it('sends a hydration error with the component stack first', () => {
     const error = new Error('Minified React error #418');

@@ -18,7 +18,10 @@ import {
 const toast = vi.fn();
 const startGoogleConnect = vi.fn();
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
-vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { plan: 'pro' }, isAdmin: false }) }));
+const account = vi.hoisted(() => ({ value: null as { role: string } | null }));
+vi.mock('@/hooks/use-auth', () => ({
+  useAuth: () => ({ user: { plan: 'pro' }, isAdmin: false, account: account.value }),
+}));
 vi.mock('@/lib/search-console', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/search-console')>()),
   startGoogleConnect: () => startGoogleConnect(),
@@ -45,7 +48,10 @@ const revoked: ConnectionView = {
 beforeEach(() => {
   window.history.replaceState(null, '', '/dashboard/domains');
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  account.value = null;
+});
 
 describe('ConnectionsPanel', () => {
   it('says Search Console is not configured and offers no Connect button', async () => {
@@ -211,5 +217,16 @@ describe('ConnectionsPanel', () => {
     stubFetch({ '/api/search-console/connections': ok([]) });
     await render(<ConnectionsPanel />);
     expect(pageText()).toContain('On the Google screen, tick the box for Search Console data.');
+  });
+
+  it('shows a team member the connections and no Connect, Reconnect or Disconnect button', async () => {
+    account.value = { role: 'member' };
+    stubFetch({ '/api/search-console/connections': ok([active, revoked]) });
+    await render(<ConnectionsPanel />);
+    expect(pageText()).toContain('owner@example.com');
+    expect(pageText()).toContain('Only the account owner can connect Google Search Console.');
+    expect(buttonByName(/^Connect/)).toBeUndefined();
+    expect(buttonByName(/^Reconnect/)).toBeUndefined();
+    expect(buttonByName(/^Disconnect/)).toBeUndefined();
   });
 });

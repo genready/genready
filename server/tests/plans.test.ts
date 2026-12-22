@@ -99,20 +99,20 @@ describe('plan structure after pivot', () => {
     expect(l.siteAnalysisPageCap).toBe(1000);
   });
 
-  it('legacy agency: 20 domains, 1 seat, 100 scheduled scans, 10000 API', () => {
+  it('legacy agency: 20 domains, 3 seats, 100 scheduled scans, 10000 API', () => {
     const l = getPlanLimits('agency');
     expect(l.monitoredDomains).toBe(20);
-    expect(l.seats).toBe(1);
+    expect(l.seats).toBe(3);
     expect(l.scheduledScans).toBe(100);
     expect(l.apiCallsPerMonth).toBe(10000);
     expect(l.siteAnalysisPageCap).toBe(5000);
     expect(l.historyDays).toBeNull();
   });
 
-  it('agency50: 50 domains, 1 seat, 250 scheduled scans, 50000 API, agency features', () => {
+  it('agency50: 50 domains, 10 seats, 250 scheduled scans, 50000 API, agency features', () => {
     const l = getPlanLimits('agency50');
     expect(l.monitoredDomains).toBe(50);
-    expect(l.seats).toBe(1);
+    expect(l.seats).toBe(10);
     expect(l.scheduledScans).toBe(250);
     expect(l.apiCallsPerMonth).toBe(50000);
     expect(l.siteAnalysisPageCap).toBe(5000);
@@ -274,11 +274,18 @@ describe('API allowances', () => {
 });
 
 describe('seats', () => {
-  // There is no team, organization or invite entity yet, so no plan can
-  // honestly carry more than one seat. Raise these when team accounts ship.
-  it('every plan has exactly 1 seat until team accounts exist', () => {
+  // Seats count the owner, the active team members and the open member invites.
+  const SEATS: Record<string, number> = {
+    agency10: 3,
+    agency25: 5,
+    agency50: 10,
+    agency: 3,
+    internal: 10,
+  };
+
+  it('gives each agency size its seats and every other plan 1 seat', () => {
     for (const plan of PLAN_NAMES) {
-      expect(getPlanLimits(plan).seats).toBe(1);
+      expect(getPlanLimits(plan).seats, plan).toBe(SEATS[plan] ?? 1);
     }
   });
 });

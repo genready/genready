@@ -5,6 +5,7 @@ import { getClientIp, handleRateLimitViolation } from '../middleware/securityMid
 import { trackEvent } from '../services/analyticsService';
 import { CLIENT_ERROR_EVENT, clientErrorSchema } from '@shared/clientErrors';
 import { getClientIpKey } from '../utils/clientIpKey';
+import { redactSecretPath, redactSecretPathsDeep } from '@shared/redactSecretPath';
 
 const router = Router();
 
@@ -41,13 +42,17 @@ router.post(
     const authReq = req as AuthenticatedRequest;
     const userAgent = req.headers['user-agent'];
 
+    // The schema already scrubs every field. This second pass keeps an invite
+    // token out of the log and the stored event even if the schema changes.
     console.warn(
-      `[client-error] ${report.kind} on ${report.path}: ${report.message.slice(0, 200)}`,
+      redactSecretPath(
+        `[client-error] ${report.kind} on ${report.path}: ${report.message.slice(0, 200)}`,
+      ),
     );
     trackEvent({
       userId: authReq.account?.actorId,
       eventType: CLIENT_ERROR_EVENT,
-      eventData: report,
+      eventData: redactSecretPathsDeep(report),
       ipAddress: getClientIp(req),
       userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,
     }).catch((err) => console.error('Failed to store client error:', err));

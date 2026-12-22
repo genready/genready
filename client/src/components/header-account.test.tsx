@@ -10,6 +10,7 @@ const auth = vi.hoisted(() => ({
     isAuthenticated: false,
     isAdmin: false,
     hasCmsAccess: false,
+    account: null as null | { role: string; plan: string },
   },
 }));
 
@@ -56,12 +57,19 @@ function signIn(overrides: Partial<typeof auth.current> = {}) {
     isAuthenticated: true,
     isAdmin: false,
     hasCmsAccess: false,
+    account: null,
     ...overrides,
   };
 }
 
 beforeEach(() => {
-  auth.current = { user: null, isAuthenticated: false, isAdmin: false, hasCmsAccess: false };
+  auth.current = {
+    user: null,
+    isAuthenticated: false,
+    isAdmin: false,
+    hasCmsAccess: false,
+    account: null,
+  };
 });
 
 describe('header for a signed-out visitor', () => {
@@ -112,5 +120,26 @@ describe('header for a signed-in user', () => {
     expect(hrefsOf(render())).not.toContain('/admin');
     signIn({ hasCmsAccess: true, isAdmin: true });
     expect(hrefsOf(render())).toContain('/admin');
+  });
+});
+
+describe('header account menu by role', () => {
+  it('shows an owner on an Agency plan Billing and Team', () => {
+    signIn({ account: { role: 'owner', plan: 'agency10' } });
+    const hrefs = hrefsOf(render());
+    expect(hrefs).toContain('/profile/billing');
+    expect(hrefs).toContain('/settings/team');
+  });
+
+  it('shows a member Team and no Billing', () => {
+    signIn({ account: { role: 'member', plan: 'agency10' } });
+    const hrefs = hrefsOf(render());
+    expect(hrefs).toContain('/settings/team');
+    expect(hrefs).not.toContain('/profile/billing');
+  });
+
+  it('shows no Team on another plan', () => {
+    signIn({ account: { role: 'owner', plan: 'pro3' } });
+    expect(hrefsOf(render())).not.toContain('/settings/team');
   });
 });

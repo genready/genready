@@ -115,6 +115,13 @@ vi.mock('../services/siteLimit', () => ({
   listLiveSites: mockListLiveSites,
 }));
 
+// ── Mock seat limit (needs a database) ────────────────────────
+
+const { mockApplySeatLimit } = vi.hoisted(() => ({
+  mockApplySeatLimit: vi.fn().mockResolvedValue({ suspend: [], resume: [], cancelInvites: [] }),
+}));
+vi.mock('../ee/seats', () => ({ applySeatLimit: mockApplySeatLimit }));
+
 vi.mock('../services/usageService', () => ({
   resolveEffectivePlan: (plan?: string | null, role?: string) =>
     role === 'admin' ? 'internal' : plan || 'free',
@@ -383,6 +390,8 @@ describe('polar routes', () => {
     mockCheckoutsCreate.mockResolvedValue({ url: 'https://polar.sh/checkout/test-session' });
     mockUpdateUser.mockResolvedValue({});
     mockApplySiteLimit.mockResolvedValue({ paused: [], resumed: [] });
+    mockApplySeatLimit.mockReset();
+    mockApplySeatLimit.mockResolvedValue({ suspend: [], resume: [], cancelInvites: [] });
     app = await buildApp();
   });
 
@@ -799,6 +808,57 @@ describe('polar routes', () => {
         expect(mockApplySiteLimit).toHaveBeenCalledTimes(1);
         expect(mockApplySiteLimit).toHaveBeenCalledWith('user-1');
         expect(order).toEqual(['update', 'limit']);
+      });
+
+      it('applies the seat limit right after the site limit on a plan change', async () => {
+        storedPlan('agency25');
+        holds({ productId: 'prod_agency10_month', status: 'active' });
+        const order: string[] = [];
+        mockUpdateUser.mockImplementation(async () => void order.push('update'));
+        mockApplySiteLimit.mockImplementation(async () => {
+          order.push('sites');
+          return { paused: [], resumed: [] };
+        });
+        mockApplySeatLimit.mockImplementation(async () => {
+          order.push('seats');
+          return { suspend: [], resume: [], cancelInvites: [] };
+        });
+
+        const res = await send('subscription.updated', customer);
+
+        expect(res.status).toBe(200);
+        expect(mockApplySeatLimit).toHaveBeenCalledTimes(1);
+        expect(mockApplySeatLimit).toHaveBeenCalledWith('user-1');
+        expect(order).toEqual(['update', 'sites', 'seats']);
+      });
+
+      it('applies the seat limit when the plan is unchanged', async () => {
+        storedPlan('pro');
+        holds({ productId: 'prod_pro_123', status: 'active' });
+
+        await send('subscription.updated', customer);
+
+        expect(mockApplySeatLimit).toHaveBeenCalledTimes(1);
+      });
+
+      it('returns 500 when the seat limit fails, so Polar retries', async () => {
+        storedPlan('pro');
+        holds({ productId: 'prod_pro_123', status: 'active' });
+        mockApplySeatLimit.mockRejectedValue(new Error('lock timeout'));
+
+        const res = await send('subscription.updated', customer);
+
+        expect(res.status).toBe(500);
+      });
+
+      it('does not apply the seat limit when the site limit fails', async () => {
+        storedPlan('pro');
+        holds({ productId: 'prod_pro_123', status: 'active' });
+        mockApplySiteLimit.mockRejectedValue(new Error('lock timeout'));
+
+        await send('subscription.updated', customer);
+
+        expect(mockApplySeatLimit).not.toHaveBeenCalled();
       });
 
       it('applies the site limit when the plan is unchanged', async () => {
@@ -1464,6 +1524,7 @@ describe('subscription routes', () => {
         subscriptionUpdate: { productId: 'prod_agency10_month', prorationBehavior: 'invoice' },
       });
       expect(mockApplySiteLimit).toHaveBeenCalledWith(userId);
+      expect(mockApplySeatLimit).toHaveBeenCalledWith(userId);
       expect(res.body).toEqual({
         plan: 'agency10',
         interval: 'month',

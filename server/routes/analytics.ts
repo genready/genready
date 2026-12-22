@@ -21,6 +21,7 @@ import {
   checkHelpEventData,
 } from '@shared/helpEvents';
 import { pickUtm } from '@shared/utm';
+import { redactSecretPathsDeep } from '@shared/redactSecretPath';
 import { getClientIpKey } from '../utils/clientIpKey';
 
 const router = Router();
@@ -83,7 +84,10 @@ router.post(
     if (helpCheck.kind === 'invalid') {
       return res.status(400).json({ message: 'Invalid event data' });
     }
-    const eventData = helpCheck.kind === 'valid' ? helpCheck.data : capEventData(data);
+    // A page path or URL in the data can hold the token of an invite link.
+    const eventData = redactSecretPathsDeep(
+      helpCheck.kind === 'valid' ? helpCheck.data : capEventData(data),
+    );
 
     const userAgent = req.headers['user-agent'];
     // The beacon sends the tags of the page address in the body. The query

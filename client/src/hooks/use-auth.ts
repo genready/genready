@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiRequest, getQueryFn } from '@/lib/queryClient';
 import { clearSessionId } from '@/lib/session';
+import type { AccountView } from '@shared/ee/agency';
 
 export interface User {
   id: string;
@@ -25,6 +26,8 @@ export interface User {
   regressionEmails?: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;
+  /** The role in the account and the plan that applies. Missing on an old server answer. */
+  account?: AccountView;
 }
 
 export function useAuth() {
@@ -39,6 +42,7 @@ export function useAuth() {
     user,
     isLoading,
     isAuthenticated: !!user,
+    account: user?.account ?? null,
     isAdmin: user?.role === 'admin',
     isEditor: user?.role === 'editor',
     hasCmsAccess: user?.role === 'admin' || user?.role === 'editor',

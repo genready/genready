@@ -51,8 +51,9 @@ export interface PlanLimits {
   /** Number of monitored (verified) domains allowed. 0 = none, null = unlimited */
   monitoredDomains: number | null;
   /**
-   * Seats included with the plan. Every plan is 1 because there is no team,
-   * organization or invite entity yet; raise it only when team accounts ship.
+   * Seats included with the plan. A seat is the owner, an active team member
+   * or an open member invite (phase 3e). Client users never use a seat.
+   * Agency sizes: 3, 5 and 10. Every other plan is 1.
    */
   seats: number;
   /** Monthly API call allowance (API v1 /analyze calls). null = unlimited */
@@ -132,13 +133,14 @@ function familyPlan(
   sites: number,
   apiCallsPerMonth: number,
   apiCredits: string,
+  seats = 1,
 ) {
   return {
     label: FAMILY_TEXT[family].label,
     family,
     description: FAMILY_TEXT[family].description,
     monitoredDomains: sites,
-    seats: 1,
+    seats,
     apiCallsPerMonth,
     scheduledScans: sites * SCHEDULED_SCANS_PER_SITE,
     siteAnalysesPerMonth: 'weekly' as const,
@@ -164,9 +166,10 @@ function soldPlan(
   monthlyPrice: number,
   apiCallsPerMonth: number,
   apiCredits: string,
+  seats = 1,
 ) {
   return {
-    ...familyPlan(family, sites, apiCallsPerMonth, apiCredits),
+    ...familyPlan(family, sites, apiCallsPerMonth, apiCredits, seats),
     monthlyPrice,
     annualPrice: monthlyPrice * 10,
     sold: true,
@@ -202,9 +205,9 @@ export const PLANS = {
   pro1: soldPlan('pro', 1, 29, PRO_API_CALLS, '2,000 / mo'),
   pro3: soldPlan('pro', 3, 49, PRO_API_CALLS, '2,000 / mo'),
   pro5: soldPlan('pro', 5, 79, PRO_API_CALLS, '2,000 / mo'),
-  agency10: soldPlan('agency', 10, 199, 10000, '10,000 / mo'),
-  agency25: soldPlan('agency', 25, 449, 25000, '25,000 / mo'),
-  agency50: soldPlan('agency', 50, 799, 50000, '50,000 / mo'),
+  agency10: soldPlan('agency', 10, 199, 10000, '10,000 / mo', 3),
+  agency25: soldPlan('agency', 25, 449, 25000, '25,000 / mo', 5),
+  agency50: soldPlan('agency', 50, 799, 50000, '50,000 / mo', 10),
   /** Legacy key: 3 sites at $29. Team accounts still hold it. Not sold. */
   pro: {
     ...familyPlan('pro', 3, PRO_API_CALLS, '2,000 / mo'),
@@ -214,7 +217,7 @@ export const PLANS = {
   },
   /** Legacy key: the old Studio plan, 20 sites at $149. Team accounts still hold it. Not sold. */
   agency: {
-    ...familyPlan('agency', 20, 10000, '10,000 / mo'),
+    ...familyPlan('agency', 20, 10000, '10,000 / mo', 3),
     monthlyPrice: 149,
     annualPrice: null,
     sold: false,
@@ -224,7 +227,7 @@ export const PLANS = {
     family: 'internal',
     description: 'Internal use only.',
     monitoredDomains: null,
-    seats: 1,
+    seats: 10,
     apiCallsPerMonth: null,
     scheduledScans: null,
     siteAnalysesPerMonth: null,
