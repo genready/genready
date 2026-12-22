@@ -95,7 +95,7 @@ async function hasSearchConsole(userId: string, domainId: string): Promise<boole
 
 // --- Weeks ------------------------------------------------------------------------
 
-interface WeeklyRow {
+export interface WeeklyRow {
   week_start: string;
   engine: AiEngine | 'all';
   branded: boolean;
@@ -109,7 +109,8 @@ interface WeeklyRow {
   high_pct: number | null;
 }
 
-function toWeekView(weekStart: string, rows: readonly WeeklyRow[]): WeekView {
+/** One week on all engines, from its rows. The one place that decides which rows count (the main row is engine all, not branded). */
+export function toWeekView(weekStart: string, rows: readonly WeeklyRow[]): WeekView {
   const rowOf = (engine: WeeklyRow['engine'], branded: boolean) =>
     rows.find((r) => r.engine === engine && r.branded === branded);
   const numbersOf = (row: WeeklyRow | undefined) => ({

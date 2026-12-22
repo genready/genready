@@ -13,9 +13,12 @@
 import type { ResolvedBranding } from './pdfBranding';
 import { pdfExportFilename } from './pdfFilename';
 
-export function buildSitePrintPath(analysisId: string, branding: ResolvedBranding): string {
-  const base = `/print/site-analysis/${analysisId}`;
-  if (branding.variant !== 'whitelabel') return base;
+/**
+ * The branding part of a print path: "" for the GenReady variant, else
+ * "?wl=1&brand=...". Shared by every print document.
+ */
+export function brandingQuery(branding: ResolvedBranding): string {
+  if (branding.variant !== 'whitelabel') return '';
 
   const params = new URLSearchParams({
     wl: '1',
@@ -26,7 +29,11 @@ export function buildSitePrintPath(analysisId: string, branding: ResolvedBrandin
   if (branding.clientName) params.set('client', branding.clientName);
   // URLSearchParams encodes spaces as '+', which the print route would read
   // back as a literal plus. %20 keeps brand names intact.
-  return `${base}?${params.toString().replace(/\+/g, '%20')}`;
+  return `?${params.toString().replace(/\+/g, '%20')}`;
+}
+
+export function buildSitePrintPath(analysisId: string, branding: ResolvedBranding): string {
+  return `/print/site-analysis/${analysisId}${brandingQuery(branding)}`;
 }
 
 export function siteReportFilename(

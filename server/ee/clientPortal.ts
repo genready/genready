@@ -46,7 +46,7 @@ export interface PortalHeader {
 }
 
 /** The live sites of the client of this login: in the client, the client and the site are the owner's, not paused, not archived. */
-function liveSitesOf(clientId: string, ownerId: string, ...extra: SQL[]) {
+export function liveSitesOf(clientId: string, ownerId: string, ...extra: SQL[]) {
   return db
     .select({ domain: domains })
     .from(clientSites)

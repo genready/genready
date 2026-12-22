@@ -63,8 +63,8 @@ function sanitizeSegment(value: string): string {
 }
 
 export interface PdfCacheKey {
-  /** Document kind, so a report and a site analysis with the same id cannot collide. */
-  kind: 'report' | 'site';
+  /** Document kind, so a report, a site analysis and a client report with the same id cannot collide. */
+  kind: 'report' | 'site' | 'client';
   id: string;
   userId: string | undefined | null;
   whiteLabel: boolean;

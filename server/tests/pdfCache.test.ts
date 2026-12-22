@@ -133,3 +133,40 @@ describe('PDF cache build tag', () => {
     expect(pdfCacheVersionTag()).toMatch(/^v\d+-([0-9a-f]{8}|dev)$/);
   });
 });
+
+describe('pdfCacheFilename for a client report', () => {
+  const owner = 'owner-9';
+  const key = (clientId: string, version: string, userId = owner) => ({
+    kind: 'client' as const,
+    id: `${clientId}-${version}`,
+    userId,
+    whiteLabel: true,
+    brandTag: 'abc123',
+  });
+
+  it('differs for client A and client B of one owner', () => {
+    expect(pdfCacheFilename(key('client-a', 'v1'))).not.toBe(
+      pdfCacheFilename(key('client-b', 'v1')),
+    );
+  });
+
+  it('differs for a new data version', () => {
+    expect(pdfCacheFilename(key('client-a', 'aaaaaaaaaaaa'))).not.toBe(
+      pdfCacheFilename(key('client-a', 'bbbbbbbbbbbb')),
+    );
+  });
+
+  it('has the kind first and the owner id as the third segment', () => {
+    const name = pdfCacheFilename(key('c1', 'abcdef123456'));
+    expect(name.startsWith('client.')).toBe(true);
+    expect(name.split('.')[2]).toBe(owner);
+  });
+
+  it('never shares a file with a site or a report of the same id', () => {
+    const id = 'same-id';
+    const names = (['report', 'site', 'client'] as const).map((kind) =>
+      pdfCacheFilename({ kind, id, userId: owner, whiteLabel: true, brandTag: 'abc123' }),
+    );
+    expect(new Set(names).size).toBe(3);
+  });
+});

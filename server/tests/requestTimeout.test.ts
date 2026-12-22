@@ -5,6 +5,7 @@ import { requestTimeout } from '../middleware/requestLimits';
 import {
   AI_SETUP_MAX_MS,
   ANALYZE_SYNC_WAIT_MS,
+  CLIENT_REPORT_MAX_MS,
   REQUEST_TIMEOUT_OVERRIDES,
 } from '../config/requestTimeouts';
 
@@ -92,5 +93,15 @@ describe('request timeout overrides', () => {
       (o) => o.method === 'POST' && o.path === '/api/domains/:id/ai-visibility/briefs',
     );
     expect(brief?.timeoutMs).toBe(AI_SETUP_MAX_MS);
+  });
+
+  it.each([
+    '/api/ee/clients/:clientId/report.pdf',
+    '/api/ee/client/report.pdf',
+    '/api/v1/clients/:id/report',
+  ])('gives the client report GET %s 60 seconds', (path) => {
+    const report = REQUEST_TIMEOUT_OVERRIDES.find((o) => o.method === 'GET' && o.path === path);
+    expect(report?.timeoutMs).toBe(CLIENT_REPORT_MAX_MS);
+    expect(CLIENT_REPORT_MAX_MS).toBe(60_000);
   });
 });
