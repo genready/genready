@@ -29,6 +29,7 @@ const NOINDEX_PREFIXES = [
   '/scheduled-scans',
   '/dashboard',
   '/print',
+  '/invite',
 ] as const;
 
 /**

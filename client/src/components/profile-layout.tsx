@@ -11,12 +11,14 @@ import {
   HelpCircle,
   KeyRound,
   LogOut,
+  Users,
 } from 'lucide-react';
 import { useLogout } from '@/hooks/use-auth';
 import { useUsage } from '@/hooks/use-usage';
 import { useAuth } from '@/hooks/use-auth';
 import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
+import { showBillingLink, showTeamLink } from '@/ee/lib/account-nav';
 
 const NAV_ITEMS = [
   { href: '/profile', label: 'Dashboard', icon: LayoutDashboard },
@@ -29,6 +31,18 @@ const NAV_ITEMS = [
   { href: '/connected-apps', label: 'Connected Apps', icon: Plug },
 ];
 
+const TEAM_ITEM = { href: '/settings/team', label: 'Team', icon: Users };
+
+/** The side menu for a role: no Billing for a member, Team on an Agency plan. */
+function navItemsFor(account: Parameters<typeof showTeamLink>[0]) {
+  const items = NAV_ITEMS.filter(
+    ({ href }) => href !== '/profile/billing' || showBillingLink(account),
+  );
+  if (!showTeamLink(account)) return items;
+  const at = items.findIndex(({ href }) => href === '/profile/branding');
+  return [...items.slice(0, at + 1), TEAM_ITEM, ...items.slice(at + 1)];
+}
+
 interface ProfileLayoutProps {
   children: ReactNode;
 }
@@ -37,7 +51,8 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
   const [location] = useLocation();
   const logout = useLogout();
   const { data: usage } = useUsage();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, account } = useAuth();
+  const navItems = navItemsFor(account);
   const upgradeNudgeEnabled = useUpgradeNudgeEnabled();
   const showUpgrade = shouldShowUpgradeNudge({
     upgradeNudgeEnabled,
@@ -62,7 +77,7 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
 
       {/* Mobile horizontal tabs */}
       <div className="flex gap-1 overflow-x-auto pb-4 md:hidden">
-        {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+        {navItems.map(({ href, label, icon: Icon }) => {
           const isActive = location === href;
           return (
             <Link key={href} href={href}>
@@ -94,7 +109,7 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
       <div className="flex gap-6">
         {/* Desktop sidebar */}
         <nav className="hidden md:flex flex-col w-48 shrink-0 space-y-1">
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          {navItems.map(({ href, label, icon: Icon }) => {
             const isActive = location === href;
             return (
               <Link key={href} href={href}>

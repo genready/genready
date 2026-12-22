@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { ToastAction } from '@/components/ui/toast';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/use-auth';
 import {
   isDisabled,
   isNotConfigured,
@@ -112,10 +113,13 @@ function ConnectionRow({
   connection,
   onDisconnect,
   busy,
+  readOnly,
 }: {
   connection: ConnectionView;
   onDisconnect: () => void;
   busy: boolean;
+  /** A team member sees the connections but cannot change them. */
+  readOnly: boolean;
 }) {
   const revoked = connection.status === 'revoked';
   return (
@@ -138,7 +142,7 @@ function ConnectionRow({
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {revoked && (
+        {revoked && !readOnly && (
           <button
             type="button"
             onClick={startGoogleConnect}
@@ -148,16 +152,18 @@ function ConnectionRow({
             Reconnect
           </button>
         )}
-        <button
-          type="button"
-          onClick={onDisconnect}
-          disabled={busy}
-          aria-label={`Disconnect ${connection.googleEmail}`}
-          className={`${buttonBase} border border-slate-300 text-slate-700 hover:border-slate-400 hover:bg-slate-50`}
-        >
-          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
-          Disconnect
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={onDisconnect}
+            disabled={busy}
+            aria-label={`Disconnect ${connection.googleEmail}`}
+            className={`${buttonBase} border border-slate-300 text-slate-700 hover:border-slate-400 hover:bg-slate-50`}
+          >
+            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+            Disconnect
+          </button>
+        )}
       </div>
     </li>
   );
@@ -166,6 +172,8 @@ function ConnectionRow({
 export function ConnectionsPanel() {
   useCallbackToast();
   const { toast } = useToast();
+  const { account } = useAuth();
+  const isMember = account?.role === 'member';
   const { data, error, isLoading } = useSearchConsoleConnections();
   const disconnect = useDisconnectSearchConsole();
   const [confirm, setConfirm] = useState<ConnectionView | null>(null);
@@ -215,9 +223,13 @@ export function ConnectionsPanel() {
             See how often Google shows your sites in AI answers and search. GenReady also verifies
             the sites you own in Search Console.
           </p>
-          <p className="mt-1 max-w-xl text-sm text-slate-500">{COPY.consentHint}</p>
+          <p className="mt-1 max-w-xl text-sm text-slate-500">
+            {isMember ? COPY.ownerOnly : COPY.consentHint}
+          </p>
         </div>
-        <ConnectButton label={connections.length ? 'Connect another account' : COPY.connect} />
+        {!isMember && (
+          <ConnectButton label={connections.length ? 'Connect another account' : COPY.connect} />
+        )}
       </div>
 
       {connections.length > 0 && (
@@ -228,6 +240,7 @@ export function ConnectionsPanel() {
               connection={c}
               busy={disconnect.isPending && disconnect.variables === c.id}
               onDisconnect={() => setConfirm(c)}
+              readOnly={isMember}
             />
           ))}
         </ul>

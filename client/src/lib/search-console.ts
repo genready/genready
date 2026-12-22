@@ -20,6 +20,8 @@ export const COPY = {
   connectScopeHelp: 'Tick the box on the Google screen and try again.',
   /** Google shows a checkbox for the Search Console scope, because we also ask for openid + email. */
   consentHint: 'On the Google screen, tick the box for Search Console data.',
+  /** A team member reads the data but cannot connect: the server answers 403 OWNER_ONLY. */
+  ownerOnly: 'Only the account owner can connect Google Search Console.',
   tryAgain: 'Try again',
   notAvailable: 'Numbers are not available for this fix.',
 } as const;

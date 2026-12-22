@@ -88,7 +88,8 @@ function hasNoData(summary: SearchConsoleSummary): boolean {
 }
 
 export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionProps) {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, account } = useAuth();
+  const isMember = account?.role === 'member';
   const paid = isAdmin || hasFeature(user?.plan ?? null, 'searchConsole.history');
   const connections = useSearchConsoleConnections();
   const connected = (connections.data?.length ?? 0) > 0;
@@ -117,9 +118,18 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
   if (!connected) {
     return (
       <Shell>
-        <Message action={<ConnectButton />}>
-          Connect Google Search Console to see how often Google shows {hostname} in AI answers and
-          which pages with open issues get traffic. {COPY.consentHint}
+        <Message action={isMember ? undefined : <ConnectButton />}>
+          {isMember ? (
+            <>
+              Google Search Console is not connected, so there is no Google data for {hostname}.{' '}
+              {COPY.ownerOnly}
+            </>
+          ) : (
+            <>
+              Connect Google Search Console to see how often Google shows {hostname} in AI answers
+              and which pages with open issues get traffic. {COPY.consentHint}
+            </>
+          )}
         </Message>
       </Shell>
     );
@@ -145,19 +155,21 @@ export function GoogleSearchSection({ domainId, hostname }: GoogleSearchSectionP
       <Shell>
         <Message
           action={
-            <button
-              type="button"
-              onClick={startGoogleConnect}
-              aria-label="Reconnect Google Search Console"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-              Reconnect
-            </button>
+            isMember ? undefined : (
+              <button
+                type="button"
+                onClick={startGoogleConnect}
+                aria-label="Reconnect Google Search Console"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+                Reconnect
+              </button>
+            )
           }
         >
-          Google access for {summary.property ?? 'this property'} ended. Reconnect to load the data
-          again. {COPY.consentHint}
+          Google access for {summary.property ?? 'this property'} ended.{' '}
+          {isMember ? COPY.ownerOnly : `Reconnect to load the data again. ${COPY.consentHint}`}
         </Message>
       </Shell>
     );

@@ -4,6 +4,7 @@ import { accountMembers, clients } from '@shared/schemas/agency';
 import {
   AGENCY_CODES,
   isAgencyPlan,
+  SEAT_SUSPENDED_MESSAGE,
   type AccountRole,
   type AccountView,
   type AgencyCode,
@@ -49,7 +50,7 @@ export interface AccountDeps {
 
 const MESSAGES = {
   CLIENT_ACCOUNT: 'This login opens the client portal only.',
-  SEAT_SUSPENDED: 'Your seat in this team is paused. Ask the account owner for a seat.',
+  SEAT_SUSPENDED: SEAT_SUSPENDED_MESSAGE,
   CLIENT_ACCESS_OFF: 'The client portal of this agency is off. Ask the agency to turn it on again.',
   OWNER_ONLY: 'Only the account owner can do this.',
 } as const;

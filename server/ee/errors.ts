@@ -1,4 +1,4 @@
-import { AGENCY_CODES, type AgencyCode } from '@shared/ee/agency';
+import { AGENCY_CODES, SEAT_SUSPENDED_MESSAGE, type AgencyCode } from '@shared/ee/agency';
 
 /** An agency rule refused the action. The route answers it with agencyErrorAnswer. */
 export class AgencyError extends Error {
@@ -14,7 +14,7 @@ export class AgencyError extends Error {
 /** The text of each code. The client shows these as they are. */
 const MESSAGES: Record<AgencyCode, string> = {
   CLIENT_ACCOUNT: 'This login opens the client portal only.',
-  SEAT_SUSPENDED: 'Your seat in this team is paused. Ask the account owner for a seat.',
+  SEAT_SUSPENDED: SEAT_SUSPENDED_MESSAGE,
   CLIENT_ACCESS_OFF: 'The client portal of this agency is off. Ask the agency to turn it on again.',
   OWNER_ONLY: 'Only the account owner can do this.',
   NO_FREE_SEAT: 'All seats of this plan are in use. Remove a member or an open invite first.',

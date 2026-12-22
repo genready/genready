@@ -44,6 +44,10 @@ export const AGENCY_CODES = {
 } as const;
 export type AgencyCode = (typeof AGENCY_CODES)[keyof typeof AGENCY_CODES];
 
+/** The text of the SEAT_SUSPENDED answer. The server sends it and the paused-seat page shows it. */
+export const SEAT_SUSPENDED_MESSAGE =
+  'Your seat in this team is paused. Ask the account owner for a seat.';
+
 /** The `account` block of GET /api/auth/user. */
 export interface AccountView {
   role: AccountRole;

@@ -19,7 +19,11 @@ import {
   type Routes,
 } from './test-utils';
 
-const auth = { user: { plan: 'pro' } as { plan: string } | null, isAdmin: false };
+const auth = {
+  user: { plan: 'pro' } as { plan: string } | null,
+  isAdmin: false,
+  account: null as { role: string } | null,
+};
 const trackEvent = vi.fn();
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -80,6 +84,7 @@ afterEach(() => {
   cleanup();
   auth.user = { plan: 'pro' };
   auth.isAdmin = false;
+  auth.account = null;
 });
 
 describe('GoogleSearchSection states', () => {
@@ -109,6 +114,20 @@ describe('GoogleSearchSection states', () => {
     expect(buttonByName('Connect Google Search Console')).toBeDefined();
     expect(pageText()).toContain('On the Google screen, tick the box for Search Console data.');
     expect(requestedPaths(fetchMock)).not.toContain(SUMMARY);
+  });
+
+  it('offers a team member no Connect button and names who can connect', async () => {
+    auth.account = { role: 'member' };
+    await show({ '/api/search-console/connections': ok([]) });
+    expect(buttonByName('Connect Google Search Console')).toBeUndefined();
+    expect(pageText()).toContain('Only the account owner can connect Google Search Console.');
+  });
+
+  it('offers a team member no Reconnect button', async () => {
+    auth.account = { role: 'member' };
+    await show(routes({ status: 'revoked', property: 'sc-domain:example.com', range }));
+    expect(buttonByName('Reconnect Google Search Console')).toBeUndefined();
+    expect(pageText()).toContain('Only the account owner can connect Google Search Console.');
   });
 
   it('says when no property matches the domain', async () => {

@@ -5,9 +5,9 @@ import path from 'path';
 /**
  * Keeps customer-facing copy from selling features that do not exist.
  *
- * Team seats, AI bot analytics, citation tracking and competitive
- * benchmarking are on the roadmap but not built: there is no team or invite
- * entity, and shared/plans.ts grants none of those feature keys. A pricing
+ * AI bot analytics, citation tracking and competitive benchmarking are on
+ * the roadmap but not built, and shared/plans.ts grants none of those feature
+ * keys. A pricing
  * row or landing-page bullet promising them would be a false claim to a
  * paying customer, so this walks every client source file plus the
  * server-generated llms.txt and fails the build when one turns up.
@@ -21,12 +21,6 @@ const CLIENT_SRC = path.join(REPO_ROOT, 'client', 'src');
 const EXTRA_FILES = [path.join(REPO_ROOT, 'server', 'routes', 'sitemap.ts')];
 
 const UNBUILT_CLAIMS: { feature: string; pattern: RegExp }[] = [
-  { feature: 'team seats', pattern: /\bseats?\b/i },
-  { feature: 'team seats', pattern: /\bteam\s+(members?|accounts?|workspaces?)\b/i },
-  {
-    feature: 'team seats',
-    pattern: /\binvit(e|es|ing)\s+(your\s+)?(team|teammates|colleagues|members|clients)\b/i,
-  },
   {
     feature: 'citation tracking',
     pattern: /\bcitation\s+tracking\b|\btrack(s|ing)?\s+(your\s+|ai\s+)?citations\b/i,
@@ -69,7 +63,7 @@ describe('customer-facing copy', () => {
   });
 
   it('catches a claim split across JSX lines', () => {
-    const text = 'Invite your\n      team to review reports'.replace(/\s+/g, ' ');
+    const text = 'Track your\n      citations in one place'.replace(/\s+/g, ' ');
     expect(UNBUILT_CLAIMS.some(({ pattern }) => pattern.test(text))).toBe(true);
   });
 });

@@ -30,6 +30,8 @@ describe('isNoIndexPath', () => {
       '/reset-password',
       '/report/abc-123',
       '/settings',
+      '/settings/team',
+      '/invite/abc',
       '/admin',
       '/profile',
       '/profile/billing',
