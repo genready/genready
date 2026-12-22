@@ -44,6 +44,7 @@ describe('isNoIndexPath', () => {
       '/scheduled-scans',
       '/dashboard',
       '/dashboard/overview',
+      '/print/client-report/0b7e0a5e-1c1f-4b7e-9a11-3f0c8f1d2a44',
     ]) {
       expect(isNoIndexPath(p), `${p} should be noindex`).toBe(true);
     }
@@ -216,6 +217,7 @@ describe('serveStatic not-found status', () => {
       '/auth/login',
       '/report/0b7e0a5e-1c1f-4b7e-9a11-3f0c8f1d2a44',
       '/print/site-analysis/42',
+      '/print/client-report/0b7e0a5e-1c1f-4b7e-9a11-3f0c8f1d2a44',
       '/profile/billing',
       '/blog/some-post',
       '/help/getting-started',

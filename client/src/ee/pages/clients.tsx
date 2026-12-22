@@ -36,9 +36,11 @@ import { useToast } from '@/hooks/use-toast';
 import { formatBillingDate } from '@/lib/api-billing';
 import type { Domain } from '@/lib/api-domains';
 import { plural } from '@/lib/search-console';
+import { ClientReportButton } from '../components/client-report-button';
 import { ErrorNote } from '../components/error-note';
 import {
   CLIENTS_KEY,
+  clientReportPath,
   clientsApi,
   messageOf,
   refreshClientData,
@@ -571,7 +573,13 @@ function ClientCard({ client, domains, onDelete }: ClientCardProps) {
           ) : (
             <>
               <CardTitle className="break-words text-lg">{client.name}</CardTitle>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <ClientReportButton
+                  path={clientReportPath(client.id)}
+                  label="Download report"
+                  ariaLabel={`Download report for ${client.name}`}
+                  disabled={client.domainIds.length === 0}
+                />
                 <Button
                   variant="outline"
                   size="sm"

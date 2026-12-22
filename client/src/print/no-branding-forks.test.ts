@@ -9,11 +9,14 @@ function walk(dir: string): string[] {
   });
 }
 
-const PRINT_DIR = join(process.cwd(), 'client/src/print');
+const PRINT_DIRS = [
+  join(process.cwd(), 'client/src/print'),
+  join(process.cwd(), 'client/src/ee/print'),
+];
 
 describe('print layer has no branding forks', () => {
   it('never branches on the branding variant outside branding-context.tsx', () => {
-    const offenders = walk(PRINT_DIR)
+    const offenders = PRINT_DIRS.flatMap(walk)
       .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('branding-context.tsx'))
       .filter((f) => !f.includes('.test.'))
       .filter((f) => /whiteLabel|variant\s*[=!]==/.test(readFileSync(f, 'utf8')));

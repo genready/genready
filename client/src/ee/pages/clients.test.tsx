@@ -317,3 +317,30 @@ describe('Clients page: plan', () => {
     expect(callsTo(mock, 'GET', CLIENTS)).toHaveLength(0);
   });
 });
+
+describe('Clients page: client report', () => {
+  const REPORT = `${CLIENTS}/${ACME}/report.pdf`;
+
+  it('asks for the PDF of the client from its card', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:report');
+    URL.revokeObjectURL = vi.fn();
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const mock = await show({
+      [CLIENTS]: { body: { clients: [acme()] } },
+      [REPORT]: { body: {} },
+      '/api/domains': { body: { domains: [site(SITE_A, 'a.test')] } },
+    });
+    await click(buttonByName('Download report for Acme'));
+    expect(mock.mock.calls.some(([u]) => String(u) === REPORT)).toBe(true);
+    expect(saved).toHaveBeenCalledTimes(1);
+    saved.mockRestore();
+  });
+
+  it('switches the button off for a client with no site', async () => {
+    await show({
+      [CLIENTS]: { body: { clients: [acme({ domainIds: [] })] } },
+      '/api/domains': { body: { domains: [] } },
+    });
+    expect(buttonByName('Download report for Acme')?.disabled).toBe(true);
+  });
+});

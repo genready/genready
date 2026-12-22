@@ -110,6 +110,22 @@ describe('ClientShell', () => {
     expect(document.querySelector('footer')?.textContent).toContain('Powered by GenReady');
   });
 
+  it('offers the report of the client when a site is shared, and asks the portal route', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:report');
+    URL.revokeObjectURL = vi.fn();
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const mock = await show({ '/api/ee/client/report.pdf': { body: {} } });
+    await click(buttonByName('Download report'));
+    expect(mock.mock.calls.some(([u]) => String(u) === '/api/ee/client/report.pdf')).toBe(true);
+    expect(saved).toHaveBeenCalledTimes(1);
+    saved.mockRestore();
+  });
+
+  it('offers no report when no site is shared', async () => {
+    await show({ [HOME]: home({ sites: [] }) });
+    expect(buttonByName('Download report')).toBeUndefined();
+  });
+
   it('shows the logo of the agency when it has one', async () => {
     await show({
       [HEADER]: header({

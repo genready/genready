@@ -2,8 +2,9 @@ import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { formatPct } from '@/lib/ai-visibility';
+import { ClientReportButton } from '../components/client-report-button';
 import { ClientFrame } from '../components/client-shell';
-import { PORTAL_KEY, portalApi, type PortalSite } from '../lib/api-clients';
+import { PORTAL_KEY, PORTAL_REPORT_PATH, portalApi, type PortalSite } from '../lib/api-clients';
 
 /** The score as a number and a bar in the accent of the agency. The bar adds nothing a reader needs. */
 function ScoreMeter({ score }: { score: number | null }) {
@@ -80,6 +81,9 @@ export function ClientHomeContent() {
       <p className="mt-3 max-w-prose text-slate-600">
         The sites that {header.agency.label} checks for you, and how AI search sees them.
       </p>
+      {sites.length > 0 && (
+        <ClientReportButton path={PORTAL_REPORT_PATH} label="Download report" className="mt-5" />
+      )}
       {sites.length === 0 ? (
         <p className="mt-12 border-t border-slate-200 pt-6 text-slate-600">
           No site is shared with you yet. Ask {header.agency.label} to add one.

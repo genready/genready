@@ -93,6 +93,7 @@ const DomainDashboardPage = lazy(() => import('@/pages/domain-dashboard'));
 const SiteAnalysisProgressPage = lazy(() => import('@/pages/site-analysis-progress'));
 const SingleReportDocument = lazy(() => import('@/print/SingleReportDocument'));
 const SiteReportDocument = lazy(() => import('@/print/SiteReportDocument'));
+const ClientReportDocument = lazy(() => import('@/ee/print/ClientReportDocument'));
 const Admin = lazy(() => import('@/pages/admin'));
 const ApiKeys = lazy(() => import('@/pages/api-keys'));
 const ConnectedApps = lazy(() => import('@/pages/connected-apps'));
@@ -130,6 +131,7 @@ const DomainDashboardRoute = suspended(DomainDashboardPage);
 const SiteAnalysisProgressRoute = suspended(SiteAnalysisProgressPage);
 const SingleReportDocumentRoute = suspended(SingleReportDocument);
 const SiteReportDocumentRoute = suspended(SiteReportDocument);
+const ClientReportDocumentRoute = suspended(ClientReportDocument);
 
 /**
  * Admin route gate.
@@ -172,6 +174,7 @@ function Routes() {
       <Route path="/report/:jobId" component={ReportRoute} />
       <Route path="/print/report/:jobId" component={SingleReportDocumentRoute} />
       <Route path="/print/site-analysis/:analysisId" component={SiteReportDocumentRoute} />
+      <Route path="/print/client-report/:clientId" component={ClientReportDocumentRoute} />
       <Route path="/settings" component={SettingsRoute} />
       <Route path="/settings/team" component={TeamRoute} />
       <Route path="/clients" component={ClientsRoute} />
