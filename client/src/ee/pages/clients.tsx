@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Lock, Mail, Pencil, Trash2, UserMinus } from 'lucide-react';
 import { isAgencyPlan } from '@shared/ee/agency';
-import { getPlanLabel } from '@shared/plans';
+import { planFamilyLabel } from '@shared/plans';
 import { AuthGuard } from '@/components/auth-guard';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
@@ -68,7 +68,7 @@ function UpgradeCard() {
             <Lock className="h-5 w-5 text-slate-500" aria-hidden />
           </div>
           <p className="font-semibold text-slate-900">
-            Clients are part of the {getPlanLabel('agency')} plans
+            Clients are part of the {planFamilyLabel('agency')} plans
           </p>
           <p className="mt-1 max-w-sm text-sm text-slate-500">
             Group your sites by client and invite client users. They see the results of their sites

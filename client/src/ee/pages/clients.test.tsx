@@ -19,16 +19,6 @@ vi.mock('@/hooks/use-auth', () => ({
 const toast = vi.fn();
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 
-// The upgrade card takes the family label from getPlanLabel: a made-up label proves it.
-vi.mock('@shared/plans', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@shared/plans')>();
-  return {
-    ...original,
-    getPlanLabel: (plan: string | null | undefined) =>
-      plan === 'agency' ? 'Studio' : original.getPlanLabel(plan),
-  };
-});
-
 const { ClientsContent } = await import('./clients');
 
 const CLIENTS = '/api/ee/clients';
@@ -323,7 +313,7 @@ describe('Clients page: site picker needs the site list', () => {
 describe('Clients page: plan', () => {
   it('shows the upgrade card and asks for no client when the plan is not Agency', async () => {
     const mock = await show({}, view({ plan: 'pro3' }));
-    expect(pageText()).toContain('Clients are part of the Studio plans');
+    expect(pageText()).toContain('Clients are part of the Agency plans');
     expect(callsTo(mock, 'GET', CLIENTS)).toHaveLength(0);
   });
 });
