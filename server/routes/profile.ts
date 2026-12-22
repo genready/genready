@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
 import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
 import { hasFeature } from '@shared/plans';
-import { resolveEffectivePlan } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { brandColorSchema, clientNameSchema } from '../utils/brandingValidation';
 import fs from 'fs/promises';
@@ -24,7 +23,7 @@ const router = Router();
  */
 function requireWhiteLabel(req: any, res: Response, next: NextFunction) {
   const authReq = req as AuthenticatedRequest;
-  const plan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
+  const plan = authReq.account?.plan ?? 'free';
   if (!hasFeature(plan, 'report.whiteLabel')) {
     return res.status(403).json({
       message: 'White-label branding is available on the Agency plan.',
@@ -40,6 +39,18 @@ function sanitizeUser(user: any) {
   return { ...withMarketingConsentFlag(rest), hasPassword: !!password };
 }
 
+/**
+ * The branding routes write the owner's row, and a team member may call them.
+ * The answer carries the branding fields only, never the rest of the owner's row.
+ */
+function brandingFields(user: {
+  brandName: string | null;
+  brandLogo: string | null;
+  brandColor: string | null;
+}) {
+  return { brandName: user.brandName, brandLogo: user.brandLogo, brandColor: user.brandColor };
+}
+
 // Marketing consent (GDPR): store the time and the exact text, or clear both.
 // The person must be signed in. CSRF covers this route like the other profile routes.
 const marketingConsentSchema = z.object({ consent: z.boolean() });
@@ -48,7 +59,7 @@ router.put('/api/profile/marketing-consent', authenticateToken as any, async (re
   try {
     const authReq = req as AuthenticatedRequest;
     const { consent } = marketingConsentSchema.parse(req.body);
-    await storage.updateUser(authReq.user!.id, marketingConsentColumns(consent));
+    await storage.updateUser(authReq.account!.actorId, marketingConsentColumns(consent));
     res.json({ consent });
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -80,7 +91,7 @@ router.post(
 
       const avatarUrl = `/attached_assets/uploads/avatars/${req.file.filename}?t=${Date.now()}`;
 
-      const updatedUser = await storage.updateUser(authReq.user!.id, { avatar: avatarUrl });
+      const updatedUser = await storage.updateUser(authReq.account!.actorId, { avatar: avatarUrl });
 
       const { password, ...userRecord } = updatedUser;
       const userResponse = withMarketingConsentFlag(userRecord);
@@ -118,13 +129,13 @@ router.post(
     try {
       const authReq = req as AuthenticatedRequest;
       const { brandName, brandColor } = brandingSchema.parse(req.body);
-      const updated = await storage.updateUser(authReq.user!.id, {
+      const updated = await storage.updateUser(authReq.account!.ownerId, {
         brandName: brandName.length > 0 ? brandName : null,
         ...(brandColor !== undefined
           ? { brandColor: brandColor.length > 0 ? brandColor : null }
           : {}),
       });
-      res.json({ message: 'Branding updated', user: sanitizeUser(updated) });
+      res.json({ message: 'Branding updated', user: brandingFields(updated) });
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.errors[0]?.message || 'Invalid brand name' });
@@ -156,9 +167,9 @@ router.post(
       await fs.writeFile(filePath, req.file.buffer);
 
       const brandLogo = `/attached_assets/uploads/logos/${req.file.filename}?t=${Date.now()}`;
-      const updated = await storage.updateUser(authReq.user!.id, { brandLogo });
+      const updated = await storage.updateUser(authReq.account!.ownerId, { brandLogo });
 
-      res.json({ message: 'Logo uploaded', user: sanitizeUser(updated) });
+      res.json({ message: 'Logo uploaded', user: brandingFields(updated) });
     } catch (error) {
       console.error('Error uploading brand logo:', error);
       res.status(500).json({ message: 'Failed to upload logo' });
@@ -174,8 +185,8 @@ router.delete(
   async (req, res) => {
     try {
       const authReq = req as AuthenticatedRequest;
-      const current = await storage.getUser(authReq.user!.id);
-      const updated = await storage.updateUser(authReq.user!.id, { brandLogo: null });
+      const current = await storage.getUser(authReq.account!.ownerId);
+      const updated = await storage.updateUser(authReq.account!.ownerId, { brandLogo: null });
 
       // Best-effort delete of the underlying file (strip the ?t= cache-buster).
       const rel = (current?.brandLogo || '').split('?')[0];
@@ -183,7 +194,7 @@ router.delete(
         fs.unlink(path.join(process.cwd(), rel.replace(/^\//, ''))).catch(() => {});
       }
 
-      res.json({ message: 'Logo removed', user: sanitizeUser(updated) });
+      res.json({ message: 'Logo removed', user: brandingFields(updated) });
     } catch (error) {
       console.error('Error removing brand logo:', error);
       res.status(500).json({ message: 'Failed to remove logo' });
@@ -207,7 +218,7 @@ const changePasswordSchema = z.object({
 router.post('/api/profile/change-password', authenticateToken as any, async (req, res) => {
   try {
     const authReq = req as AuthenticatedRequest;
-    const userId = authReq.user!.id;
+    const userId = authReq.account!.actorId;
 
     const user = await storage.getUser(userId);
     if (!user) {

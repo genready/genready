@@ -15,7 +15,7 @@ const { mockGetDomain, mockCanStart, mockCanRescan, mockStartDiscovery, mockStar
 
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: 'u1', plan: 'pro', trialEndsAt: null };
+    withOwnerAccount(req, { id: 'u1', plan: 'pro', trialEndsAt: null });
     next();
   },
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
@@ -52,6 +52,7 @@ vi.mock('../workers/siteAnalysisWorker', () => ({
 vi.mock('../services/searchConsole/connections', () => ({ refreshAfterDomainAdded: vi.fn() }));
 
 import domainsRouter from '../routes/domains';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 const app = () => {
   const a = express();

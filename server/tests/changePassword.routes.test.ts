@@ -38,7 +38,11 @@ const { storageMock, sessions, users } = vi.hoisted(() => {
 });
 
 vi.mock('../storage', () => ({ storage: storageMock }));
-vi.mock('../db', () => ({ db: {}, pool: {} }));
+// The real authenticateToken reads account_members: no row, the user is an owner.
+vi.mock('../db', async () => ({
+  db: (await import('./helpers/fakeAccount')).noMembershipDb,
+  pool: {},
+}));
 vi.mock('../services/usageService', () => ({ resolveEffectivePlan: () => 'free' }));
 vi.mock('../middleware/fileUpload', () => ({
   uploadImage: (_q: any, _s: any, n: any) => n(),

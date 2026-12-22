@@ -31,6 +31,8 @@ const {
   credential: {
     domainId: null as string | null,
     kind: undefined as 'api_key' | 'oauth' | undefined,
+    /** Set: the key belongs to a member (free plan) of this owner (`apiUser.plan`). */
+    teamOwnerId: null as string | null,
   },
 }));
 
@@ -60,7 +62,15 @@ vi.mock('../services/usageService', () => ({
 }));
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (req: any, _res: any, next: any) => {
-    req.user = apiUser;
+    if (credential.teamOwnerId) {
+      withMemberAccount(
+        req,
+        { id: 'member-1', role: 'user', plan: 'free' },
+        { ...apiUser, id: credential.teamOwnerId },
+      );
+    } else {
+      withOwnerAccount(req, apiUser);
+    }
     req.apiKey = {
       id: 'key-1',
       scopes: ['report:read', 'domain:read'],
@@ -73,6 +83,7 @@ vi.mock('../middleware/apiKeyAuth', () => ({
 }));
 
 import findingsRouter from '../routes/apiV1Findings';
+import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
 
 const REPORT_ID = '11111111-1111-1111-1111-111111111111';
 const DOMAIN_ID = '22222222-2222-2222-2222-222222222222';
@@ -104,6 +115,7 @@ describe('POST /findings/verify', () => {
     vi.clearAllMocks();
     apiUser.plan = 'pro';
     credential.domainId = null;
+    credential.teamOwnerId = null;
     mockGetAnalysisReport.mockResolvedValue({
       id: REPORT_ID,
       userId: 'user-1',
@@ -128,6 +140,24 @@ describe('POST /findings/verify', () => {
         reason: 'needs a fresh scan',
       },
     ]);
+  });
+
+  it('verifies a report of the owner for a key of a team member, on the owner plan and daily cap', async () => {
+    credential.teamOwnerId = 'owner-1';
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'owner-1',
+      url: 'https://example.com',
+    });
+
+    const res = await request(makeApp()).post('/findings/verify').send({ reportId: REPORT_ID });
+
+    expect(res.status).toBe(200);
+    expect(mockCountVerifyChecksToday).toHaveBeenCalledWith('owner-1');
+    expect(mockGetAnalysisReport).toHaveBeenCalledWith(
+      REPORT_ID,
+      expect.objectContaining({ userId: 'owner-1' }),
+    );
   });
 
   it('verifies a report and summarizes the outcome', async () => {

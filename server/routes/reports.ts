@@ -90,8 +90,8 @@ const authenticatedAnalyzeLimiter = rateLimit({
   skipSuccessfulRequests: false,
   keyGenerator: (req) => {
     const authReq = req as AuthenticatedRequest;
-    if (authReq.user?.id) {
-      return `user-${authReq.user.id}`;
+    if (authReq.account?.actorId) {
+      return `user-${authReq.account.actorId}`;
     }
     return getClientIpKey(req);
   },
@@ -105,7 +105,7 @@ const authenticatedAnalyzeLimiter = rateLimit({
 
 const analyzeLimiter = (req: any, res: any, next: any) => {
   const authReq = req as AuthenticatedRequest;
-  if (authReq.user?.id) {
+  if (authReq.account?.actorId) {
     return authenticatedAnalyzeLimiter(req, res, next);
   } else {
     return anonymousAnalyzeLimiter(req, res, next);
@@ -141,7 +141,7 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
 
     if (!urlValidation.isValid) {
       const userContext = {
-        userId: authReq.user?.id,
+        userId: authReq.account?.actorId,
         ip: req.ip || req.connection.remoteAddress || 'unknown',
       };
       logSuspiciousURL(validatedData.url, urlValidation.error || 'Failed validation', userContext);
@@ -157,12 +157,12 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       console.warn('URL validation warnings:', {
         url: urlValidation.sanitizedUrl,
         warnings: urlValidation.warnings,
-        userId: authReq.user?.id,
+        userId: authReq.account?.actorId,
       });
     }
 
     const clientIp = getClientIpKey(req);
-    const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
+    const effectivePlan = authReq.account?.plan ?? 'free';
     const limits = getPlanLimits(effectivePlan);
 
     // Count, check and insert under one lock per user, or parallel requests
@@ -176,7 +176,7 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
         // parallel requests all see the same count and all pass.
         anonScansToday = (await storage.incrementAnonymousScan(anonScanKey(clientIp))) - 1;
       } else if (limits.scansPerDayPerUser !== null) {
-        userScansToday = await countTodayNonCachedReports(authReq.user.id);
+        userScansToday = await countTodayNonCachedReports(authReq.account!.ownerId);
       }
 
       const guardrail = decideScanGuardrail({
@@ -202,13 +202,13 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       const reportData = {
         ...validatedData,
         url: urlValidation.sanitizedUrl || validatedData.url,
-        userId: authReq.user?.id,
-        sessionId: authReq.user?.id ? undefined : sessionId,
+        userId: authReq.account?.ownerId,
+        sessionId: authReq.user ? undefined : sessionId,
       };
 
       const userContext = authReq.user
         ? {
-            userId: authReq.user.id,
+            userId: authReq.account!.ownerId,
             role: authReq.user.role,
           }
         : undefined;
@@ -217,7 +217,9 @@ router.post('/api/analyze', optionalAuthenticateToken as any, analyzeLimiter, as
       return { report };
     };
     const capKey =
-      authReq.user && limits.scansPerDayPerUser !== null ? `scan-cap:${authReq.user.id}` : null;
+      authReq.user && limits.scansPerDayPerUser !== null
+        ? `scan-cap:${authReq.account!.ownerId}`
+        : null;
     const admitted = capKey ? await withKeyLock(capKey, admit) : await admit();
     if (!admitted) return;
     const { report } = admitted;
@@ -247,7 +249,7 @@ router.get('/api/report/:jobId/status', optionalAuthenticateToken as any, async 
 
     const userContext = authReq.user
       ? {
-          userId: authReq.user.id,
+          userId: authReq.account!.ownerId,
           role: authReq.user.role,
         }
       : undefined;
@@ -284,7 +286,7 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
 
     const userContext = authReq.user
       ? {
-          userId: authReq.user.id,
+          userId: authReq.account!.ownerId,
           role: authReq.user.role,
         }
       : undefined;
@@ -309,8 +311,8 @@ router.get('/api/report/:jobId', optionalAuthenticateToken as any, async (req, r
 
     const { cleanedHtml, ...lightReport } = report as any;
 
-    const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
-    const entitlements = combineEntitlements(effectivePlan, Boolean(authReq.user?.id));
+    const effectivePlan = authReq.account?.plan ?? 'free';
+    const entitlements = combineEntitlements(effectivePlan, Boolean(authReq.user));
 
     let ownerPaid = false;
     if (report.userId) {
@@ -345,7 +347,7 @@ router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, a
     }
 
     const userContext = authReq.user
-      ? { userId: authReq.user.id, role: authReq.user.role }
+      ? { userId: authReq.account!.ownerId, role: authReq.user.role }
       : undefined;
     const report = await storage.getAnalysisReport(jobId, userContext);
     if (!report) return res.status(404).json({ message: 'Report not found' });
@@ -399,7 +401,7 @@ router.get(
 
       const userContext = authReq.user
         ? {
-            userId: authReq.user.id,
+            userId: authReq.account!.ownerId,
             role: authReq.user.role,
           }
         : undefined;
@@ -412,7 +414,7 @@ router.get(
         return res.status(400).json({ message: 'Report is not complete yet' });
       }
 
-      const pdfPlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
+      const pdfPlan = authReq.account?.plan ?? 'free';
       if (!hasFeature(pdfPlan, 'report.pdfExport')) {
         return res.status(403).json({
           message: 'PDF export is available on paid plans.',
@@ -437,7 +439,7 @@ router.get(
       const domain = linked && linked.userId === report.userId ? linked : null;
       const branding = resolveBranding({
         plan: pdfPlan,
-        user: (authReq.user as any) ?? {},
+        user: authReq.account?.owner ?? {},
         // Falls back to the domain's display name when no client is set,
         // then omits the "Prepared by ... for ..." line entirely (see
         // resolveBranding's own `|| null` on an empty/undefined value). A
@@ -470,7 +472,11 @@ router.get(
         ({ pdf, cached } = await renderPdf({
           printPath,
           branding,
-          cache: { kind: 'report', id: jobId, userId: brandingAccountId(authReq.user ?? {}) },
+          cache: {
+            kind: 'report',
+            id: jobId,
+            userId: brandingAccountId({ id: authReq.account?.ownerId }),
+          },
           documentDomain: reportDomain,
           documentDate: reportDate,
           authToken: (req as any).cookies?.['auth-token'],
@@ -502,18 +508,16 @@ router.get('/api/my-reports', optionalAuthenticateToken as any, async (req, res)
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
     const offset = Math.max(0, parseInt(req.query.offset as string) || 0);
 
-    if (!authReq.user?.id && !sessionId) {
+    if (!authReq.user && !sessionId) {
       return res.status(400).json({ message: 'Authentication or session ID required' });
     }
 
     const result = await storage.getUserReports({
-      userId: authReq.user?.id,
+      userId: authReq.account?.ownerId,
       sessionId,
       limit,
       offset,
-      createdAfter: historyRetentionCutoff(
-        resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role),
-      ),
+      createdAfter: historyRetentionCutoff(authReq.account?.plan ?? 'free'),
     });
 
     res.json(result);
@@ -534,15 +538,15 @@ router.get('/api/history', optionalAuthenticateToken as any, async (req, res) =>
       return res.status(400).json({ message: 'url query parameter is required' });
     }
 
-    if (!authReq.user?.id && !sessionId) {
+    if (!authReq.user && !sessionId) {
       return res.status(400).json({ message: 'Authentication or session ID required' });
     }
 
     const reports = await storage.getReportsByUrl(
       url,
-      authReq.user?.id,
+      authReq.account?.ownerId,
       sessionId,
-      historyRetentionCutoff(resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role)),
+      historyRetentionCutoff(authReq.account?.plan ?? 'free'),
     );
     res.json(reports);
   } catch (error) {
@@ -558,14 +562,14 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
     const sessionId = req.headers['x-session-id'] as string | undefined;
     const clientIp = getClientIpKey(req);
 
-    const effectivePlan = resolveEffectivePlan((authReq.user as any)?.plan, authReq.user?.role);
+    const effectivePlan = authReq.account?.plan ?? 'free';
 
     const usage = await getFullUsage(
       effectivePlan,
-      authReq.user?.id,
-      authReq.user?.id ? undefined : sessionId,
+      authReq.account?.ownerId,
+      authReq.user ? undefined : sessionId,
     );
-    const period = await getMonthPeriod(authReq.user?.id);
+    const period = await getMonthPeriod(authReq.account?.ownerId);
     const limits = getPlanLimits(effectivePlan);
     const resetAt = getNextUtcMidnight().toISOString();
 
@@ -595,7 +599,7 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
       });
     }
 
-    const userScansToday = await countTodayNonCachedReports(authReq.user.id);
+    const userScansToday = await countTodayNonCachedReports(authReq.account!.ownerId);
 
     // Daily fair-use cap comes straight from the plan (the per-user
     // monthly_scan_limit override is intentionally unwired — see the note in
@@ -613,7 +617,7 @@ router.get('/api/usage', optionalAuthenticateToken as any, async (req, res) => {
     const topRemaining = planIsUnlimited ? null : Math.max(0, (dailyCap ?? 0) - userScansToday);
 
     // The user's actual subscription plan (for profile display)
-    const subscriptionPlan = (authReq.user as any)?.plan || 'free';
+    const subscriptionPlan = authReq.account?.owner.plan || 'free';
 
     res.json({
       // Legacy shape (kept for existing client consumers until Task 10/12).
@@ -660,12 +664,12 @@ router.delete('/api/report/:jobId', optionalAuthenticateToken as any, async (req
     }
     const sessionId = req.headers['x-session-id'] as string | undefined;
 
-    if (!authReq.user?.id && !sessionId) {
+    if (!authReq.user && !sessionId) {
       return res.status(400).json({ message: 'Authentication or session ID required' });
     }
 
     const deleted = await storage.deleteReport(jobId, {
-      userId: authReq.user?.id,
+      userId: authReq.account?.ownerId,
       sessionId,
     });
 
@@ -696,7 +700,7 @@ router.get(
 
       const userContext = authReq.user
         ? {
-            userId: authReq.user.id,
+            userId: authReq.account!.ownerId,
             role: authReq.user.role,
           }
         : undefined;
@@ -734,7 +738,7 @@ router.get(
 
       const userContext = authReq.user
         ? {
-            userId: authReq.user.id,
+            userId: authReq.account!.ownerId,
             role: authReq.user.role,
           }
         : undefined;
@@ -775,12 +779,15 @@ router.patch('/api/report/:jobId/positions', authenticateToken as any, async (re
     }
 
     const report = await storage.getAnalysisReport(jobId, {
-      userId: authReq.user!.id,
+      userId: authReq.account!.ownerId,
       role: authReq.user!.role,
     });
 
     // Reports are readable by link, so loading one is not ownership.
-    if (!report || !canEditReport(report, authReq.user!)) {
+    if (
+      !report ||
+      !canEditReport(report, { id: authReq.account!.ownerId, role: authReq.user!.role })
+    ) {
       return res.status(404).json({ message: 'Analysis report not found' });
     }
 
@@ -825,9 +832,9 @@ router.post(
       }
       // The authenticated limiter keys by `user-<id>` when a user is logged in
       const authReq = req as AuthenticatedRequest;
-      if (authReq.user?.id) {
+      if (authReq.account?.actorId) {
         try {
-          authenticatedAnalyzeLimiter.resetKey(`user-${authReq.user.id}`);
+          authenticatedAnalyzeLimiter.resetKey(`user-${authReq.account.actorId}`);
           rateLimitersCleared++;
         } catch (e) {
           console.warn('Failed to reset authenticated limiter key (user):', e);
@@ -858,7 +865,7 @@ router.get(
 
       const userContext = authReq.user
         ? {
-            userId: authReq.user.id,
+            userId: authReq.account!.ownerId,
             role: authReq.user.role,
           }
         : undefined;
@@ -903,7 +910,7 @@ router.post(
         }
         const userContext = authReq.user
           ? {
-              userId: authReq.user.id,
+              userId: authReq.account!.ownerId,
               role: authReq.user.role,
             }
           : undefined;

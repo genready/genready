@@ -66,6 +66,9 @@ const mockedGetUser = vi.mocked(storage.getUser);
 function createMockReq(headers: Record<string, string> = {}): ApiKeyAuthenticatedRequest {
   return {
     headers,
+    // Express always sets these. The account gate reads them.
+    method: 'GET',
+    originalUrl: '/api/v1/domains',
     ip: '203.0.113.1',
     socket: { remoteAddress: '203.0.113.1' },
   } as any;

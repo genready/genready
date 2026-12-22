@@ -86,7 +86,7 @@ router.get(
       const message = `range must be one of ${OVERVIEW_RANGES.join(', ')}.`;
       return apiError(res, 400, API_ERROR_CODES.VALIDATION_ERROR, message);
     }
-    ok(res, await getOverview(req.user!.id, domainOf(res).id, range.data));
+    ok(res, await getOverview(req.account!.ownerId, domainOf(res).id, range.data));
   }),
 );
 
@@ -111,7 +111,7 @@ router.get(
   `${BASE}/setup-source`,
   ...onPaidDomain,
   read('the setup source', async (req, res) =>
-    ok(res, await describeSetupSource(req.user!.id, domainOf(res).id)),
+    ok(res, await describeSetupSource(req.account!.ownerId, domainOf(res).id)),
   ),
 );
 
@@ -143,7 +143,7 @@ async function makeDraft(
   const { id: domainId } = domainOf(res);
   // First: collectSetupInputs reads Search Console only with a stored consent.
   if (useSearchConsole) await recordSearchConsoleConsent(domainId);
-  const inputs = await collectSetupInputs(req.user!.id, domainId, { useSearchConsole });
+  const inputs = await collectSetupInputs(req.account!.ownerId, domainId, { useSearchConsole });
   if (inputs.pages.length === 0) {
     return apiError(
       res,
@@ -244,7 +244,7 @@ router.put(
         const message = 'Could not check the country. Try again in a few minutes.';
         return apiError(res, 503, API_ERROR_CODES.SERVICE_UNAVAILABLE, message);
       }
-      const saved = await trySave(req.user!.id, domainId, body.data, res);
+      const saved = await trySave(req.account!.ownerId, domainId, body.data, res);
       if (!saved) return;
       const event = saved.activated ? 'ai_tracking_activated' : 'ai_tracking_prompts_edited';
       sendEvent(trackEvent, req, res, event);
@@ -270,8 +270,8 @@ router.get(
     // A paid owner has the tracking, also when the account had a snapshot before.
     if (isPaid(req)) return ok(res, NO_SNAPSHOT);
     const { id: domainId } = domainOf(res);
-    await requestSnapshot(req.user!.id, domainId);
-    const view = await getSnapshotView(req.user!.id, domainId);
+    await requestSnapshot(req.account!.ownerId, domainId);
+    const view = await getSnapshotView(req.account!.ownerId, domainId);
     if (view.status === 'done') sendEvent(trackEventOnce, req, res, 'ai_snapshot_seen');
     ok(res, view);
   }),

@@ -165,7 +165,7 @@ router.post(
       }
       try {
         const view = await createBrief(
-          req.user!.id,
+          req.account!.ownerId,
           domainOf(res).id,
           body.data.placeKey,
           llm,

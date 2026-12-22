@@ -45,7 +45,7 @@ router.post(
       `[client-error] ${report.kind} on ${report.path}: ${report.message.slice(0, 200)}`,
     );
     trackEvent({
-      userId: authReq.user?.id,
+      userId: authReq.account?.actorId,
       eventType: CLIENT_ERROR_EVENT,
       eventData: report,
       ipAddress: getClientIp(req),

@@ -137,6 +137,8 @@ vi.mock('@shared/schemas/oauth', () => ({
 vi.mock('@shared/schemas/domains', () => ({ domains: H.table('domains', ['id', 'lastSeenAt']) }));
 vi.mock('../db', () => ({ db: H.fakeDb, pool: {} }));
 vi.mock('../storage', () => ({ storage: {} }));
+// The consent page resolves an account; this test never opens it, and the schema behind it needs real drizzle.
+vi.mock('../ee/account', () => ({ resolveAccount: vi.fn() }));
 vi.mock('../middleware/csrf', () => ({ csrfProtection: { generateCsrfToken: () => 'x' } }));
 vi.mock('../services/domainService', () => ({ ensureDomainForUser: vi.fn() }));
 vi.mock('../services/usageService', () => ({ resolveEffectivePlan: () => 'free' }));

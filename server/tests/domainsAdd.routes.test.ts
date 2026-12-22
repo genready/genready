@@ -11,7 +11,7 @@ const { mockEnsure, mockRefreshAfterAdd } = vi.hoisted(() => ({
 
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: 'u1', plan: 'pro' };
+    withOwnerAccount(req, { id: 'u1', plan: 'pro' });
     next();
   },
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
@@ -34,6 +34,7 @@ vi.mock('../services/searchConsole/connections', () => ({
 }));
 
 import domainsRouter from '../routes/domains';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 function makeApp() {
   const app = express();

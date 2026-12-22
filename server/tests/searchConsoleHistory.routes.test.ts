@@ -25,7 +25,7 @@ vi.mock('../auth', () => ({
   authenticateToken: (req: any, res: any, next: any) => {
     const id = req.headers['x-test-user'];
     if (!id) return res.status(401).json({ message: 'No authentication token provided' });
-    req.user = { id, plan: req.headers['x-test-plan'] ?? 'pro' };
+    withOwnerAccount(req, { id, plan: req.headers['x-test-plan'] ?? 'pro' });
     next();
   },
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
@@ -77,6 +77,7 @@ import {
 } from '@shared/schemas/searchConsole';
 import { clearFixImpactCache } from '../services/searchConsole/history';
 import searchConsoleRouter from '../routes/searchConsole';
+import { withOwnerAccount } from './helpers/fakeAccount';
 import domainsRouter from '../routes/domains';
 
 const ENV = {

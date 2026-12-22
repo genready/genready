@@ -12,7 +12,7 @@ vi.mock('../auth', async () => {
   const { createHmac } = await import('crypto');
   return {
     authenticateToken: (req: any, _res: any, next: any) => {
-      req.user = { id: session.userId };
+      withOwnerAccount(req, { id: session.userId });
       next();
     },
     sendTransactionalEmail: vi.fn(),
@@ -24,6 +24,7 @@ vi.mock('../storage', () => ({ storage: { updateUser: mockUpdateUser } }));
 
 import emailPreferencesRouter from '../routes/emailPreferences';
 import { signEmailLink } from '../services/emailLinkToken';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 const USER_A = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';
 const USER_B = 'b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d';

@@ -39,13 +39,13 @@ router.post('/', authenticateToken as any, async (req: any, res: Response) => {
     if (body.domainId) {
       const site = await getDomain(body.domainId);
       // Another user's site answers like a missing one.
-      if (!site || site.userId !== authReq.user.id || site.archivedAt) {
+      if (!site || site.userId !== authReq.account!.ownerId || site.archivedAt) {
         return res.status(404).json({ message: 'Site not found' });
       }
       scopes = [...WORDPRESS_SCOPES];
     }
 
-    const result = await generateApiKey(authReq.user.id, body.name, scopes, body.domainId);
+    const result = await generateApiKey(authReq.account!.actorId, body.name, scopes, body.domainId);
 
     res.status(201).json({
       id: result.id,
@@ -78,7 +78,7 @@ router.get('/', authenticateToken as any, async (req: any, res: Response) => {
       return res.status(401).json({ message: 'Authentication required' });
     }
 
-    const keys = await listApiKeys(authReq.user.id);
+    const keys = await listApiKeys(authReq.account!.actorId);
     res.json({ keys });
   } catch (err) {
     console.error('List API keys error:', err);
@@ -101,7 +101,7 @@ router.delete('/:id', authenticateToken as any, async (req: any, res: Response) 
       return res.status(400).json({ message: 'Key ID required' });
     }
 
-    const revoked = await revokeApiKey(keyId, authReq.user.id);
+    const revoked = await revokeApiKey(keyId, authReq.account!.actorId);
     if (!revoked) {
       return res.status(404).json({ message: 'API key not found' });
     }
@@ -129,7 +129,7 @@ router.post('/:id/rotate', authenticateToken as any, async (req: any, res: Respo
       return res.status(400).json({ message: 'Key ID required' });
     }
 
-    const result = await rotateApiKey(keyId, authReq.user.id);
+    const result = await rotateApiKey(keyId, authReq.account!.actorId);
 
     res.status(201).json({
       newKey: {
@@ -170,7 +170,7 @@ router.get('/usage/daily', authenticateToken as any, async (req: any, res: Respo
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-    const userId = authReq.user.id;
+    const userId = authReq.account!.ownerId;
 
     // Daily API calls from api_usage_log
     const apiCallsResult = await db

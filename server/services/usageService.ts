@@ -46,13 +46,8 @@ async function resolveMonthBounds(userId?: string): Promise<{ start: Date; end: 
   return getCalendarMonthBounds();
 }
 
-/**
- * Resolve effective plan for a user. Admin role → internal plan.
- */
-export function resolveEffectivePlan(userPlan?: string | null, userRole?: string): PlanName {
-  if (userRole === 'admin') return 'internal';
-  return (userPlan || 'free') as PlanName;
-}
+// Lives in shared/plans.ts, so code that must not load the database (server/ee/account.ts) can use it.
+export { resolveEffectivePlan } from '@shared/plans';
 
 function buildUsageInfo(used: number, limit: number | null): UsageInfo {
   const isUnlimited = limit === null;

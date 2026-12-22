@@ -53,7 +53,7 @@ const deleteUserSchema = z.object({
 const deleteUserLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
-  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).user!.id,
+  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).account!.actorId,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   validate: { trustProxy: false },

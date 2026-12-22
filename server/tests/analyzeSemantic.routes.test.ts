@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 /**
  * Security audit run-1: POST /api/analyze/semantic runs an LLM call on the
@@ -26,7 +27,7 @@ vi.mock('../services/ai', () => ({
 vi.mock('../services/pdfRender', () => ({ renderPdf: vi.fn() }));
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: 'u-1', role: h.role };
+    withOwnerAccount(req, { id: 'u-1', role: h.role });
     next();
   },
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),

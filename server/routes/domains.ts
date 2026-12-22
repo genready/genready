@@ -22,11 +22,7 @@ import {
   submitSectionCuration,
 } from '../services/siteAnalysisService';
 import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWorker';
-import {
-  canStartRescan,
-  canStartSiteAnalysis,
-  resolveEffectivePlan,
-} from '../services/usageService';
+import { canStartRescan, canStartSiteAnalysis } from '../services/usageService';
 import { startRescan } from '../services/siteRescan';
 import { withKeyLock } from '../utils/keyedLock';
 import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
@@ -103,12 +99,12 @@ router.post(
       return res.status(400).json({ error: 'invalid input', details: parsed.error.flatten() });
     }
 
-    const plan = req.user!.plan ?? 'free';
+    const plan = req.account!.owner.plan ?? 'free';
     try {
       const result = await ensureDomainForUser({
-        userId: req.user!.id,
+        userId: req.account!.ownerId,
         plan,
-        trialEndsAt: req.user!.trialEndsAt ?? null,
+        trialEndsAt: req.account!.owner.trialEndsAt ?? null,
         hostname: parsed.data.hostname,
         displayName: parsed.data.displayName,
       });
@@ -133,7 +129,7 @@ router.post(
         return res.status(409).json({ error: 'domain_already_added', domainId: result.domain.id });
       }
       // Link the new domain to a Search Console property at once. Fire and forget.
-      refreshAfterDomainAdded(req.user!.id);
+      refreshAfterDomainAdded(req.account!.ownerId);
       return res.status(201).json({ domain: result.domain });
     } catch (err) {
       // Hostname validation is answered above as invalid_hostname, so what
@@ -149,8 +145,8 @@ router.get(
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     const [list, runs] = await Promise.all([
-      listDomainsForUser(req.user!.id),
-      listLatestSiteRunsForUser(req.user!.id),
+      listDomainsForUser(req.account!.ownerId),
+      listLatestSiteRunsForUser(req.account!.ownerId),
     ]);
     return res.json({ domains: attachLatestScores(list, runs) });
   },
@@ -160,7 +156,7 @@ router.get(
   '/api/domains/:id',
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const readable = await getReadableDomain(req.params.id, req.user?.id);
+    const readable = await getReadableDomain(req.params.id, req.account?.ownerId);
     // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
     if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const { domain } = readable;
@@ -184,8 +180,8 @@ router.delete(
   '/api/domains/:id',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    await archiveDomain(req.params.id, req.user!.id);
-    await resumeSitesAfterRemoval(req.user!.id);
+    await archiveDomain(req.params.id, req.account!.ownerId);
+    await resumeSitesAfterRemoval(req.account!.ownerId);
     return res.status(204).end();
   },
 );
@@ -201,14 +197,14 @@ router.patch(
     }
 
     const domain = await getDomain(req.params.id);
-    if (!domain || domain.userId !== req.user!.id) {
+    if (!domain || domain.userId !== req.account!.ownerId) {
       return res.status(404).json({ error: 'not found' });
     }
 
     const { clientName } = parsed.data;
     const updated = await updateDomainClientName(
       domain.id,
-      req.user!.id,
+      req.account!.ownerId,
       clientName.length > 0 ? clientName : null,
     );
     return res.json({ domain: updated });
@@ -227,7 +223,7 @@ router.post(
     if (!parsed.success) return res.status(400).json({ error: 'invalid method' });
 
     const domain = await getDomain(req.params.id);
-    if (!domain || domain.userId !== req.user!.id) {
+    if (!domain || domain.userId !== req.account!.ownerId) {
       return res.status(404).json({ error: 'not found' });
     }
 
@@ -267,23 +263,30 @@ router.post(
     }
 
     const domain = await getDomain(req.params.id);
-    if (!domain || domain.userId !== req.user!.id) {
+    if (!domain || domain.userId !== req.account!.ownerId) {
       return res.status(404).json({ error: 'not found' });
     }
 
     if (domain.pausedAt) return sitePaused(res);
 
-    const plan = req.user!.plan ?? 'free';
+    const plan = req.account!.owner.plan ?? 'free';
     // The limit check and the run insert run under one lock, so a parallel
     // burst cannot pass the weekly limit (security audit run-3).
-    const { gate, started } = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
-      const gate = await canStartSiteAnalysis({ userId: req.user!.id, plan, domainId: domain.id });
-      if (!gate.allowed) return { gate, started: null };
-      const started = await startDiscovery(req.user!.id, domain.id, {
-        seedUrls: parsed.data.seedUrls,
-      });
-      return { gate, started };
-    });
+    const { gate, started } = await withKeyLock(
+      `site-analysis:${req.account!.ownerId}`,
+      async () => {
+        const gate = await canStartSiteAnalysis({
+          userId: req.account!.ownerId,
+          plan,
+          domainId: domain.id,
+        });
+        if (!gate.allowed) return { gate, started: null };
+        const started = await startDiscovery(req.account!.ownerId, domain.id, {
+          seedUrls: parsed.data.seedUrls,
+        });
+        return { gate, started };
+      },
+    );
     if (!started) {
       return res
         .status(429)
@@ -307,7 +310,7 @@ router.post(
     if (!parsed.success) return res.status(400).json({ error: 'invalid input' });
 
     const domain = await getDomain(req.params.id);
-    if (!domain || domain.userId !== req.user!.id) {
+    if (!domain || domain.userId !== req.account!.ownerId) {
       return res.status(404).json({ error: 'not found' });
     }
 
@@ -318,21 +321,24 @@ router.post(
     // Check and insert under one lock, like the weekly run above. A gate
     // (database) error goes to the error handler; only a startRescan error
     // (bad input) is a 400.
-    const { gate, result } = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
-      const gate = await canStartRescan({
-        userId: req.user!.id,
-        plan: req.user!.plan ?? 'free',
-        domainId: domain.id,
-      });
-      if (!gate.allowed) return { gate, result: null };
-      const result = await startRescan(
-        req.user!.id,
-        domain.id,
-        parsed.data.urls,
-        parsed.data.issue ?? null,
-      ).catch((err: Error) => err);
-      return { gate, result };
-    });
+    const { gate, result } = await withKeyLock(
+      `site-analysis:${req.account!.ownerId}`,
+      async () => {
+        const gate = await canStartRescan({
+          userId: req.account!.ownerId,
+          plan: req.account!.owner.plan ?? 'free',
+          domainId: domain.id,
+        });
+        if (!gate.allowed) return { gate, result: null };
+        const result = await startRescan(
+          req.account!.ownerId,
+          domain.id,
+          parsed.data.urls,
+          parsed.data.issue ?? null,
+        ).catch((err: Error) => err);
+        return { gate, result };
+      },
+    );
     if (!result) {
       return res
         .status(gate.reason === 'run_in_progress' ? 409 : 429)
@@ -354,7 +360,7 @@ router.get(
   '/api/site-analyses/:id',
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
+    const readable = await getReadableSiteAnalysis(req.params.id, req.account?.ownerId);
     // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
     if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const sa = readable.run;
@@ -404,7 +410,7 @@ router.get(
   '/api/domains/:id/score-history',
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const readable = await getReadableDomain(req.params.id, req.user?.id);
+    const readable = await getReadableDomain(req.params.id, req.account?.ownerId);
     // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
     if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const { domain } = readable;
@@ -442,7 +448,7 @@ router.get(
   '/api/domains/:id/issues-trend',
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const readable = await getReadableDomain(req.params.id, req.user?.id);
+    const readable = await getReadableDomain(req.params.id, req.account?.ownerId);
     // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
     if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const { domain } = readable;
@@ -553,7 +559,7 @@ router.get(
   '/api/site-analyses/:id/delta',
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
+    const readable = await getReadableSiteAnalysis(req.params.id, req.account?.ownerId);
     // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
     if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const sa = readable.run;
@@ -606,7 +612,7 @@ router.get(
   '/api/site-analyses/:id/issues',
   optionalAuthenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const readable = await getReadableSiteAnalysis(req.params.id, req.user?.id);
+    const readable = await getReadableSiteAnalysis(req.params.id, req.account?.ownerId);
     // Signed out: 401, so the page offers sign-in to an owner instead of "not found".
     if (!readable) return res.status(req.user ? 404 : 401).json({ error: 'not found' });
     const sa = readable.run;
@@ -647,7 +653,7 @@ router.get(
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     if (!isValidUUID(req.params.id)) return res.status(404).json({ error: 'not found' });
-    const run = await loadOwnedRescan(req.params.id, req.user!.id);
+    const run = await loadOwnedRescan(req.params.id, req.account!.ownerId);
     if (!run) return res.status(404).json({ error: 'not found' });
     return res.json(await buildRescanView(run));
   },
@@ -657,8 +663,8 @@ router.get(
   '/api/site-analyses/:id/fix-plan',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
-    if (!sa || sa.userId !== req.user!.id) {
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.account!.ownerId);
+    if (!sa || sa.userId !== req.account!.ownerId) {
       return res.status(404).json({ error: 'not found' });
     }
 
@@ -691,11 +697,11 @@ router.post(
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
     // submitCuration checks ownership itself, but not whether the site was deleted.
-    if (!(await getOwnedSiteAnalysis(req.params.id, req.user!.id))) {
+    if (!(await getOwnedSiteAnalysis(req.params.id, req.account!.ownerId))) {
       return res.status(404).json({ error: 'not found' });
     }
 
-    const plan = req.user!.plan ?? 'free';
+    const plan = req.account!.owner.plan ?? 'free';
     const planCap = getSiteAnalysisPageCap(plan);
 
     const sectionParsed = sectionCurateSchema.safeParse(req.body);
@@ -708,13 +714,18 @@ router.post(
       if (sectionParsed.success) {
         await submitSectionCuration(
           req.params.id,
-          req.user!.id,
+          req.account!.ownerId,
           sectionParsed.data.sections,
           sectionParsed.data.extraUrls ?? [],
           planCap,
         );
       } else {
-        await submitCuration(req.params.id, req.user!.id, legacyParsed.data!.selectedUrls, planCap);
+        await submitCuration(
+          req.params.id,
+          req.account!.ownerId,
+          legacyParsed.data!.selectedUrls,
+          planCap,
+        );
       }
       await startSiteAnalysis(req.params.id);
       return res.status(202).json({ status: 'queued' });
@@ -730,8 +741,9 @@ router.post(
   '/api/site-analyses/:id/pause',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
-    if (!sa || sa.userId !== req.user!.id) return res.status(404).json({ error: 'not found' });
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.account!.ownerId);
+    if (!sa || sa.userId !== req.account!.ownerId)
+      return res.status(404).json({ error: 'not found' });
     if (sa.status !== 'analyzing' && sa.status !== 'queued') {
       return res.status(400).json({ error: `cannot pause in status ${sa.status}` });
     }
@@ -744,8 +756,9 @@ router.post(
   '/api/site-analyses/:id/resume',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
-    if (!sa || sa.userId !== req.user!.id) return res.status(404).json({ error: 'not found' });
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.account!.ownerId);
+    if (!sa || sa.userId !== req.account!.ownerId)
+      return res.status(404).json({ error: 'not found' });
     if (sa.status !== 'paused') {
       return res.status(400).json({ error: `cannot resume in status ${sa.status}` });
     }
@@ -760,8 +773,8 @@ router.get(
   '/api/site-analyses/:id/stream',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const sa = await getOwnedSiteAnalysis(req.params.id, req.user!.id);
-    if (!sa || sa.userId !== req.user!.id) return res.status(404).end();
+    const sa = await getOwnedSiteAnalysis(req.params.id, req.account!.ownerId);
+    if (!sa || sa.userId !== req.account!.ownerId) return res.status(404).end();
 
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
@@ -796,8 +809,8 @@ router.get(
       // this file uses (see e.g. the /delta and /issues routes above): a
       // missing row and someone else's row both fall through to the same
       // 404 body, so existence is not leaked through a differing shape.
-      const sa = await getOwnedSiteAnalysis(id, req.user!.id);
-      if (!sa || sa.userId !== req.user!.id) {
+      const sa = await getOwnedSiteAnalysis(id, req.account!.ownerId);
+      if (!sa || sa.userId !== req.account!.ownerId) {
         return res.status(404).json({ error: 'not found' });
       }
 
@@ -808,7 +821,7 @@ router.get(
       // Gated on report.pdfExport (Pro + Agency), never report.whiteLabel -
       // white-label only selects which branding variant resolveBranding
       // returns below. A Pro user gets the full report, GenReady-branded.
-      const pdfPlan = resolveEffectivePlan(req.user!.plan, req.user!.role);
+      const pdfPlan = req.account!.plan;
       if (!hasFeature(pdfPlan, 'report.pdfExport')) {
         return res.status(403).json({
           message: 'PDF export is available on paid plans.',
@@ -821,7 +834,7 @@ router.get(
       const hostname = domain?.hostname ?? 'unknown';
       const branding = resolveBranding({
         plan: pdfPlan,
-        user: req.user ?? {},
+        user: req.account?.owner ?? {},
         // Falls back to the domain's display name when no client is set,
         // then omits the "Prepared by ... for ..." line entirely (see
         // resolveBranding's own `|| null` on an empty/undefined value).
@@ -847,7 +860,7 @@ router.get(
         ({ pdf, cached } = await renderPdf({
           printPath: buildSitePrintPath(id, branding),
           branding,
-          cache: { kind: 'site', id, userId: brandingAccountId(req.user ?? {}) },
+          cache: { kind: 'site', id, userId: brandingAccountId({ id: req.account?.ownerId }) },
           documentDomain: hostname,
           documentDate,
           authToken: (req as any).cookies?.['auth-token'],

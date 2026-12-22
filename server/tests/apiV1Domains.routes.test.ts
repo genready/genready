@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { readFileSync } from 'fs';
+import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
 
 /**
  * The site-scoped fix plan on the versioned API.
@@ -128,12 +129,23 @@ let currentScopes: string[] = ['domain:read'];
 let boundDomainId: string | null = null;
 /** 'oauth' makes the stubbed credential look like a connected app's token. */
 let credentialKind: 'api_key' | 'oauth' | undefined;
+/** Set: the key belongs to a member (free plan) of this owner (pro plan, a trial end). */
+let teamOwnerId: string | null = null;
+const OWNER_TRIAL_END = new Date('2027-01-15T00:00:00.000Z');
 vi.mock('../middleware/apiKeyAuth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../middleware/apiKeyAuth')>();
   return {
     ...actual,
     apiKeyAuth: (req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', role: 'user', plan: 'pro' };
+      if (teamOwnerId) {
+        withMemberAccount(
+          req,
+          { id: 'member-1', role: 'user', plan: 'free', trialEndsAt: null },
+          { id: teamOwnerId, role: 'user', plan: 'pro', trialEndsAt: OWNER_TRIAL_END },
+        );
+      } else {
+        withOwnerAccount(req, { id: 'user-1', role: 'user', plan: 'pro' });
+      }
       req.apiKey = {
         id: 'key-1',
         userId: 'user-1',
@@ -202,6 +214,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   currentScopes = ['domain:read'];
   boundDomainId = null;
+  teamOwnerId = null;
   mockGetDomain.mockResolvedValue(domain());
   mockListDomains.mockResolvedValue([domain()]);
   mockFindLatestCompleteRun.mockResolvedValue(run());
@@ -336,6 +349,93 @@ describe('GET /api/v1/domains', () => {
     // It is the secret that proves ownership of the hostname; a listing that
     // leaked it would let any key holder claim the domain elsewhere.
     expect(JSON.stringify(res.body)).not.toContain('REDACTED-token');
+  });
+});
+
+describe('a key of a team member', () => {
+  beforeEach(() => {
+    teamOwnerId = 'owner-1';
+    credentialKind = undefined;
+    currentScopes = ['domain:read', 'domain:write', 'site:analyze'];
+    mockGetDomain.mockResolvedValue(domain({ userId: 'owner-1' }));
+    mockCanStartSiteAnalysis.mockResolvedValue({ allowed: true });
+    mockStartDiscovery.mockResolvedValue({ siteAnalysisId: RUN_ID });
+  });
+
+  it("lists the owner's sites", async () => {
+    const res = await request(await app()).get('/api/v1/domains');
+
+    expect(res.status).toBe(200);
+    expect(mockListDomains).toHaveBeenCalledWith('owner-1');
+  });
+
+  it('starts a site analysis on the owner id and counts the weekly cap on the owner', async () => {
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(202);
+    expect(mockStartDiscovery).toHaveBeenCalledWith('owner-1', DOMAIN_ID, expect.anything());
+    expect(mockCanStartSiteAnalysis).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'owner-1', plan: 'pro' }),
+    );
+  });
+
+  it('adds a site to the owner, on the plan and the trial of the owner', async () => {
+    mockEnsure.mockResolvedValue({ ok: true, created: true, domain: domain() });
+
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'example.com' });
+
+    expect(res.status).toBe(201);
+    expect(mockEnsure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'owner-1',
+        plan: 'pro',
+        trialEndsAt: OWNER_TRIAL_END,
+      }),
+    );
+    expect(mockRefreshAfterAdd).toHaveBeenCalledWith('owner-1');
+  });
+
+  describe('bound to one site', () => {
+    beforeEach(() => {
+      boundDomainId = DOMAIN_ID;
+    });
+
+    it('reads the owner site it is bound to', async () => {
+      mockListDomains.mockResolvedValue([domain({ userId: 'owner-1' })]);
+
+      const list = await request(await app()).get('/api/v1/domains');
+      expect(list.status).toBe(200);
+      expect(list.body.data.domains.map((d: any) => d.id)).toEqual([DOMAIN_ID]);
+
+      const plan = await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`);
+      expect(plan.status).toBe(200);
+    });
+
+    it('is refused on a site of another owner, as for any bound key', async () => {
+      mockGetDomain.mockResolvedValue(domain({ userId: 'someone-else' }));
+      mockListDomains.mockResolvedValue([domain({ userId: 'someone-else' })]);
+
+      const list = await request(await app()).get('/api/v1/domains');
+      expect(list.body.data.domains).toEqual([]);
+
+      const plan = await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`);
+      expect(plan.status).toBe(404);
+      expect(mockLoadFixPlanForRun).not.toHaveBeenCalled();
+    });
+  });
+
+  it('answers 404 for a site of the member row', async () => {
+    mockGetDomain.mockResolvedValue(domain({ userId: 'member-1' }));
+    const res = await request(await app())
+      .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+      .send({});
+
+    expect(res.status).toBe(404);
+    expect(mockStartDiscovery).not.toHaveBeenCalled();
   });
 });
 

@@ -15,7 +15,7 @@ const {
   session,
 } = vi.hoisted(() => ({
   mockAuthFn: vi.fn((req: any, _res: any, next: any) => {
-    req.user = { id: 'admin-1', role: 'admin' };
+    withOwnerAccount(req, { id: 'admin-1', role: 'admin' });
     next();
   }),
   mockGetUser: vi.fn(),
@@ -57,6 +57,7 @@ vi.mock('../services/accountDeletion', () => ({
 }));
 
 import adminUsersRouter from '../routes/adminUsers';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 function makeApp() {
   const app = express();
@@ -85,7 +86,7 @@ beforeEach(() => {
   session.adminId = `admin-${session.n}`;
   vi.clearAllMocks();
   mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-    req.user = { id: session.adminId, role: 'admin' };
+    withOwnerAccount(req, { id: session.adminId, role: 'admin' });
     next();
   });
   mockGetUser.mockResolvedValue(targetUser());
@@ -119,7 +120,7 @@ describe('DELETE /api/admin/users/:id', () => {
 
   it('rejects a non-admin caller', async () => {
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-2', role: 'user' };
+      withOwnerAccount(req, { id: 'user-2', role: 'user' });
       next();
     });
     const res = await del({ confirmEmail: 'target@example.com' });

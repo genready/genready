@@ -8,9 +8,14 @@ const { mockListConnections, mockRevokeConnection } = vi.hoisted(() => ({
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
+// ee/account reads storage only to resolve a team member; the mock auth below never does.
+vi.mock('../storage', () => ({ storage: {} }));
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: 'user-1' };
+    // `x-test-owner`: a team member (id user-1) of that owner.
+    const owner = req.headers['x-test-owner'];
+    if (owner) withMemberAccount(req, { id: 'user-1' }, { id: owner });
+    else withOwnerAccount(req, { id: 'user-1' });
     next();
   },
 }));
@@ -20,6 +25,7 @@ vi.mock('../services/oauth/tokens', () => ({
 }));
 
 import connectionsRouter from '../routes/oauthConnections';
+import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
 
 const GRANT_ID = '44444444-4444-4444-4444-444444444444';
 
@@ -34,6 +40,20 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockListConnections.mockResolvedValue([]);
   mockRevokeConnection.mockResolvedValue(true);
+});
+
+// The connections belong to the person, not to the account.
+describe('a team member', () => {
+  it('lists and revokes own connections, not those of the owner', async () => {
+    await request(app()).get('/api/oauth/connections').set('x-test-owner', 'owner-1');
+    expect(mockListConnections).toHaveBeenCalledWith('user-1');
+
+    const res = await request(app())
+      .delete(`/api/oauth/connections/${GRANT_ID}`)
+      .set('x-test-owner', 'owner-1');
+    expect(res.status).toBe(200);
+    expect(mockRevokeConnection).toHaveBeenCalledWith('user-1', GRANT_ID);
+  });
 });
 
 describe('GET /api/oauth/connections', () => {

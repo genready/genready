@@ -6,14 +6,19 @@ import request from 'supertest';
 // report (siteReportAccess). Auth and the service layer are mocked.
 const { mockReadable } = vi.hoisted(() => ({ mockReadable: vi.fn() }));
 
-vi.mock('../auth', () => ({
-  authenticateToken: (_req: any, res: any) => res.status(401).end(),
-  optionalAuthenticateToken: (req: any, _res: any, next: any) => {
-    const id = req.headers['x-test-user'];
-    if (id) req.user = { id };
-    next();
-  },
-}));
+vi.mock('../auth', async () => {
+  const { withOwnerAccount, withMemberAccount } = await import('./helpers/fakeAccount');
+  return {
+    authenticateToken: (_req: any, res: any) => res.status(401).end(),
+    optionalAuthenticateToken: (req: any, _res: any, next: any) => {
+      const id = req.headers['x-test-user'];
+      const memberOf = req.headers['x-test-member-of'];
+      if (id && memberOf) withMemberAccount(req, { id }, { id: memberOf });
+      else if (id) withOwnerAccount(req, { id });
+      next();
+    },
+  };
+});
 // The latest-run query: select().from().where().orderBy().limit() -> no runs.
 const { chain } = vi.hoisted(() => {
   const chain: any = new Proxy(
@@ -83,6 +88,30 @@ describe('GET /api/domains/:id', () => {
     const res = await request(app()).get(`/api/domains/${DOMAIN.id}`).set('x-test-user', 'u2');
     expect(res.status).toBe(404);
     expect(mockReadable).toHaveBeenCalledWith(DOMAIN.id, 'u2');
+  });
+
+  it('reads a site as the owner when a team member asks', async () => {
+    mockReadable.mockImplementation(async (_id: string, viewerId?: string) =>
+      viewerId === DOMAIN.userId ? { domain: DOMAIN, access: 'owner' } : null,
+    );
+    const res = await request(app())
+      .get(`/api/domains/${DOMAIN.id}`)
+      .set('x-test-user', 'member-1')
+      .set('x-test-member-of', DOMAIN.userId);
+    expect(res.status).toBe(200);
+    expect(res.body.isOwner).toBe(true);
+    expect(mockReadable).toHaveBeenCalledWith(DOMAIN.id, DOMAIN.userId);
+  });
+
+  it('answers 404 to the owner of another account', async () => {
+    mockReadable.mockImplementation(async (_id: string, viewerId?: string) =>
+      viewerId === DOMAIN.userId ? { domain: DOMAIN, access: 'owner' } : null,
+    );
+    const res = await request(app())
+      .get(`/api/domains/${DOMAIN.id}`)
+      .set('x-test-user', 'other-owner');
+    expect(res.status).toBe(404);
+    expect(mockReadable).toHaveBeenCalledWith(DOMAIN.id, 'other-owner');
   });
 
   it('still needs a login to change the site', async () => {

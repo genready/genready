@@ -38,7 +38,17 @@ vi.mock('../auth', () => ({
   authenticateToken: (req: any, res: any, next: any) => {
     const id = req.headers['x-test-user'];
     if (!id) return res.status(401).json({ message: 'No authentication token provided' });
-    req.user = { id, plan: req.headers['x-test-plan'] ?? 'pro', role: 'user' };
+    const owner = req.headers['x-test-owner'];
+    // A team member on the free plan of an owner on `x-test-plan`: other id, other plan.
+    if (owner) {
+      withMemberAccount(
+        req,
+        { id, plan: 'free', role: 'user' },
+        { id: owner, plan: req.headers['x-test-plan'] ?? 'pro', role: 'user' },
+      );
+    } else {
+      withOwnerAccount(req, { id, plan: req.headers['x-test-plan'] ?? 'pro', role: 'user' });
+    }
     next();
   },
 }));
@@ -83,6 +93,7 @@ import { ProfileSaveError } from '../services/aiTracking/profile';
 import { VendorError } from '../services/aiTracking/vendors/types';
 import { DomainNotFoundError } from '../services/searchConsole/liveData';
 import aiVisibilityRouter from './aiVisibility';
+import { withMemberAccount, withOwnerAccount } from '../tests/helpers/fakeAccount';
 
 const RUN_ID = '44444444-4444-4444-8444-444444444444';
 const ENV = { CLORO_API_KEY: randomUUID(), AI_TRACKING_ENABLED: '1' };
@@ -203,6 +214,41 @@ beforeEach(() => {
 afterEach(() => {
   for (const key of Object.keys(ENV)) delete process.env[key];
   vi.restoreAllMocks();
+});
+
+describe('a team member of the account', () => {
+  const member = () => randomUUID();
+
+  it('reads the overview of an owner site, and the service gets the owner id', async () => {
+    const actor = member();
+    const res = await request(app).get(base()).set('x-test-user', actor).set('x-test-owner', user);
+
+    expect(res.status).toBe(200);
+    expect(h.getOverview).toHaveBeenCalledWith(user, domainId, expect.anything());
+    expect(h.getOverview).not.toHaveBeenCalledWith(actor, expect.anything(), expect.anything());
+  });
+
+  it('is judged on the plan of the owner, not on its own', async () => {
+    const res = await request(app)
+      .get(base())
+      .set('x-test-user', member())
+      .set('x-test-owner', user)
+      .set('x-test-plan', 'free');
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PLAN_REQUIRED');
+  });
+
+  it('does not find a site that belongs to the member row', async () => {
+    const actor = member();
+    const own = seedDomain({ userId: actor });
+    const res = await request(app)
+      .get(base(own))
+      .set('x-test-user', actor)
+      .set('x-test-owner', user);
+
+    expect(res.status).toBe(404);
+  });
 });
 
 describe('the guards of every route', () => {

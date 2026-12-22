@@ -60,14 +60,30 @@ export interface BrandingInput {
 }
 
 /**
- * The entity branding belongs to. Today a customer is exactly one user row:
- * the schema has no organization, team or seat entity, which is why every
- * plan in shared/plans.ts has 1 seat. When seats land this returns the
- * organization id and every seat inherits the company's branding, with no
- * change to the print layer, the cache, or either PDF route.
+ * The entity branding belongs to: the account owner. Callers pass the owner id
+ * (req.account.ownerId), so every seat of a team shares the cache of the
+ * company's branding. The print layer and the cache need no other change.
  */
 export function brandingAccountId(user: { id?: string }): string {
   return user.id ?? 'anon';
+}
+
+/** The name of the agency on a user row: the brand name, else the account name, else a fixed label. */
+export function agencyName(user: BrandingInput['user']): string {
+  return (user.brandName || user.name || 'Your agency').trim();
+}
+
+/** The brand fields of a user row, for the answer of GET /api/auth/user. */
+export function brandFields(user: BrandingInput['user']): {
+  brandName: string | null;
+  brandLogo: string | null;
+  brandColor: string | null;
+} {
+  return {
+    brandName: user.brandName ?? null,
+    brandLogo: user.brandLogo ?? null,
+    brandColor: user.brandColor ?? null,
+  };
 }
 
 /** Slugify a brand name to an ASCII filename segment. */

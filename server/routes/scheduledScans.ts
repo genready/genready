@@ -35,7 +35,7 @@ router.get(
   '/api/scheduled-scans',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.user!.id;
+    const userId = req.account!.ownerId;
 
     const rows = await db
       .select()
@@ -52,8 +52,8 @@ router.post(
   '/api/scheduled-scans',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.user!.id;
-    const plan = req.user!.plan ?? 'free';
+    const userId = req.account!.ownerId;
+    const plan = req.account!.owner.plan ?? 'free';
     const limits = getPlanLimits(plan);
 
     // Gate: recurring monitoring is a paid entitlement (feature) AND requires
@@ -128,7 +128,7 @@ router.patch(
   '/api/scheduled-scans/:id',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.user!.id;
+    const userId = req.account!.ownerId;
     const { id } = req.params;
 
     const parsed = updateSchema.safeParse(req.body);
@@ -178,7 +178,7 @@ router.delete(
   '/api/scheduled-scans/:id',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.user!.id;
+    const userId = req.account!.ownerId;
     const { id } = req.params;
 
     const [existing] = await db
@@ -201,7 +201,7 @@ router.get(
   '/api/scheduled-scans/:id/history',
   authenticateToken as any,
   async (req: AuthenticatedRequest, res: Response) => {
-    const userId = req.user!.id;
+    const userId = req.account!.ownerId;
     const { id } = req.params;
 
     const [scan] = await db

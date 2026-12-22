@@ -28,7 +28,7 @@ import { projectFixPlan } from '../services/findings/project';
 import { verifyFindings, type FindingVerification } from '../services/findings/verifyService';
 import { applyVerification, setFindingStatus } from '../services/findings/store';
 import { findScoredContent } from '../services/findings/scoredContent';
-import { countVerifyChecksToday, resolveEffectivePlan } from '../services/usageService';
+import { countVerifyChecksToday } from '../services/usageService';
 import { getEntitlements } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
 import type { Finding } from '@shared/findings/contract';
@@ -75,12 +75,12 @@ async function findingsForReport(
   binding: Binding,
 ): Promise<{ findings: Finding[]; baselineHash: string | null } | null> {
   const report = await storage.getAnalysisReport(reportId, {
-    userId: req.user!.id,
+    userId: req.account!.ownerId,
     role: req.user!.role,
   });
   // Ownership mismatch answers exactly like a missing id, so an unauthorized
   // caller cannot learn that the report exists.
-  if (!report || report.userId !== req.user!.id) return null;
+  if (!report || report.userId !== req.account!.ownerId) return null;
   // A one-site credential gets the same answer for another site's report.
   if (!bindingAllowsHost(binding, hostOf(report.url))) return null;
 
@@ -109,7 +109,7 @@ async function findingsForSite(
 async function loadLatestRun(req: ApiKeyAuthenticatedRequest, domainId: string, binding: Binding) {
   if (!bindingAllowsDomainId(binding, domainId)) return null;
   const domain = await getDomain(domainId);
-  if (!domain || domain.userId !== req.user!.id) return null;
+  if (!domain || domain.userId !== req.account!.ownerId) return null;
 
   const run = await findLatestCompleteRun(domain.id);
   return run ? { run, hostname: domain.hostname } : null;
@@ -121,11 +121,11 @@ async function loadRunById(
   binding: Binding,
 ) {
   const run = await findRunById(siteAnalysisId);
-  if (!run || run.userId !== req.user!.id) return null;
+  if (!run || run.userId !== req.account!.ownerId) return null;
   if (!bindingAllowsDomainId(binding, run.domainId)) return null;
 
   const domain = await getDomain(run.domainId);
-  if (!domain || domain.userId !== req.user!.id) return null;
+  if (!domain || domain.userId !== req.account!.ownerId) return null;
   return { run, hostname: domain.hostname };
 }
 
@@ -144,7 +144,7 @@ router.post(
     }
 
     try {
-      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      const plan = req.account!.plan;
       if (!getEntitlements(plan).has(VERIFY_FEATURE)) {
         return apiError(
           res,
@@ -154,7 +154,7 @@ router.post(
         );
       }
 
-      const used = await countVerifyChecksToday(req.user!.id);
+      const used = await countVerifyChecksToday(req.account!.ownerId);
       if (used >= VERIFY_CHECKS_PER_DAY) {
         return apiError(
           res,
@@ -182,7 +182,7 @@ router.post(
       const results = await verifyFindings(wanted, {
         baselineHash: fromReport?.baselineHash ?? null,
         lookupScoredContent: (url, contentHash) =>
-          findScoredContent(req.user!.id, url, contentHash),
+          findScoredContent(req.account!.ownerId, url, contentHash),
       });
       const summary = {
         verified: results.filter((r) => r.status === 'verified').length,
@@ -201,7 +201,7 @@ router.post(
 
       try {
         await applyVerification({
-          userId: req.user!.id,
+          userId: req.account!.ownerId,
           verified: fingerprintsWith('verified'),
           stillFailing: fingerprintsWith('still_failing'),
         });
@@ -261,7 +261,7 @@ router.patch(
       const { status, reason, ignoredUntil } = parsed.data;
       const binding = await resolveBinding(req);
       const updated = await setFindingStatus({
-        userId: req.user!.id,
+        userId: req.account!.ownerId,
         findingId: req.params.id,
         status,
         reason,

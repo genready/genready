@@ -10,7 +10,7 @@ import type { SQL } from 'drizzle-orm';
 
 const { mockAuthFn } = vi.hoisted(() => ({
   mockAuthFn: vi.fn((req: any, _res: any, next: any) => {
-    req.user = { id: 'admin-1', role: 'admin' };
+    withOwnerAccount(req, { id: 'admin-1', role: 'admin' });
     next();
   }),
 }));
@@ -60,6 +60,7 @@ vi.mock('../auth', () => ({
 }));
 
 import adminRateLimitsRouter from '../routes/adminRateLimits';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 function makeApp() {
   const app = express();
@@ -77,7 +78,7 @@ const RESET_AT = new Date('2026-10-26T12:00:00Z');
 beforeEach(() => {
   vi.clearAllMocks();
   mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-    req.user = { id: 'admin-1', role: 'admin' };
+    withOwnerAccount(req, { id: 'admin-1', role: 'admin' });
     next();
   });
 });
@@ -94,7 +95,7 @@ describe('auth gating', () => {
 
   it('rejects a non-admin user with 403 on list and reset', async () => {
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', role: 'user' };
+      withOwnerAccount(req, { id: 'user-1', role: 'user' });
       next();
     });
     const list = await request(makeApp()).get('/api/admin/rate-limits');

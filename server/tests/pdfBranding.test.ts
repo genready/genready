@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { brandingAccountId, resolveBranding } from '../utils/pdfBranding';
+import { agencyName, brandingAccountId, resolveBranding } from '../utils/pdfBranding';
 
 const agency = {
   id: 'u1',
@@ -137,5 +137,14 @@ describe('resolveBranding: white-label variant', () => {
 
   it('has no client name by default', () => {
     expect(b.clientName).toBeNull();
+  });
+});
+
+describe('agencyName', () => {
+  it('takes the brand name first, then the account name, then a fixed label', () => {
+    expect(agencyName({ brandName: ' Acme Studio ', name: 'Kris' })).toBe('Acme Studio');
+    expect(agencyName({ brandName: '', name: ' Kris ' })).toBe('Kris');
+    expect(agencyName({ brandName: null, name: null })).toBe('Your agency');
+    expect(agencyName({})).toBe('Your agency');
   });
 });

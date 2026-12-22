@@ -116,7 +116,7 @@ router.post(
           reason: 'not_found',
         });
       }
-      console.info(`[admin] rate limit reset by ${req.user?.id ?? 'unknown'}: ${key}`);
+      console.info(`[admin] rate limit reset by ${req.account?.actorId ?? 'unknown'}: ${key}`);
       res.json({ message: 'Counter reset.', key });
     } catch (error) {
       console.error('Error resetting rate limit:', error);

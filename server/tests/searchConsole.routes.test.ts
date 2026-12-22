@@ -32,7 +32,10 @@ vi.mock('../auth', () => ({
   authenticateToken: (req: any, res: any, next: any) => {
     const id = req.headers['x-test-user'];
     if (!id) return res.status(401).json({ message: 'No authentication token provided' });
-    req.user = { id, plan: 'pro' };
+    const owner = req.headers['x-test-owner'];
+    // A team member (free plan) of `owner` (pro plan): different ids and plans.
+    if (owner) withMemberAccount(req, { id, plan: 'free' }, { id: owner, plan: 'pro' });
+    else withOwnerAccount(req, { id, plan: 'pro' });
     next();
   },
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
@@ -78,6 +81,7 @@ import { GoogleApiError, GrantRevokedError } from '../services/searchConsole/goo
 import { refreshAfterDomainAdded, refreshProperties } from '../services/searchConsole/connections';
 import searchConsoleRouter, { stateCookieValue } from '../routes/searchConsole';
 import domainsRouter from '../routes/domains';
+import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
 
 const GSC_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 const FULL_SCOPE = `openid ${GSC_SCOPE} https://www.googleapis.com/auth/userinfo.email`;
@@ -245,6 +249,64 @@ describe('when signed out', () => {
   it.each(ROUTES)('%s %s is a 401', async (method, path) => {
     const res = await (request(makeApp()) as any)[method](path);
     expect(res.status).toBe(401);
+  });
+});
+
+describe('a team member of the account', () => {
+  let member: string;
+  beforeEach(() => {
+    member = randomUUID();
+  });
+  const asMember = (r: request.Test) => r.set('x-test-user', member).set('x-test-owner', user);
+
+  it('is refused on connect, callback and disconnect with OWNER_ONLY', async () => {
+    const conn = seedConnection();
+    const app = makeApp();
+    const calls = [
+      asMember(request(app).get('/api/search-console/connect')),
+      asMember(
+        request(app)
+          .get('/api/search-console/callback')
+          .query({ state: 's', code: 'c' })
+          .set('Cookie', `gsc_state=${stateCookieValue('s', member)}`),
+      ),
+      asMember(request(app).delete(`/api/search-console/connections/${conn.id}`)),
+    ];
+    for (const res of await Promise.all(calls)) {
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('OWNER_ONLY');
+    }
+    expect(h.exchangeCode).not.toHaveBeenCalled();
+    expect(h.revokeToken).not.toHaveBeenCalled();
+    expect(fakeDb.rows(connections)).toHaveLength(1);
+  });
+
+  it('reads the connections of the owner', async () => {
+    seedConnection({ googleEmail: 'owner-google@example.com' });
+    const res = await asMember(request(makeApp()).get('/api/search-console/connections'));
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+  });
+
+  it('reads the summary of an owner site, and a site of the member is not found', async () => {
+    const site = seedDomain();
+    const app = makeApp();
+    const own = await asMember(request(app).get(`/api/domains/${site.id}/search-console/summary`));
+    expect(own.status).toBe(200);
+    expect(own.body.data.status).toBeDefined();
+
+    // The member's own id owns nothing: a site that belongs to the actor row is not the account's.
+    const foreign = fakeDb.seed(domains, {
+      userId: member,
+      hostname: 'member-own.example',
+      verificationToken: 't',
+      verificationStatus: 'unverified',
+      archivedAt: null,
+    });
+    const res = await asMember(
+      request(app).get(`/api/domains/${foreign.id}/search-console/summary`),
+    );
+    expect(res.status).toBe(404);
   });
 });
 

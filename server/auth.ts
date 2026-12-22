@@ -30,6 +30,8 @@ import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/user
 import { resolveGoogleSignIn } from './services/googleSignIn';
 import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
+import { accountView, attachAccount, startMembershipRead } from './ee/account';
+import { brandFields } from './utils/pdfBranding';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -233,14 +235,24 @@ if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
   );
 }
 
+/** Sign a 7-day session JWT and store the session. The caller sets the cookie. */
+export async function issueSessionToken(user: {
+  id: string;
+  email: string;
+  role: string;
+}): Promise<{ token: string; expiresAt: Date }> {
+  const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
+    expiresIn: '7d',
+  });
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 7);
+  await storage.createSession({ userId: user.id, token, expiresAt });
+  return { token, expiresAt };
+}
+
 async function finishGoogleSignIn(req: Request, res: Response, user: User): Promise<void> {
   try {
-    const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
-    await storage.createSession({ userId: user.id, token, expiresAt });
+    const { token } = await issueSessionToken(user);
     res.cookie('auth-token', token, AUTH_COOKIE_OPTIONS);
 
     // A safe returnTo wins; otherwise admins go to /admin and everyone
@@ -440,20 +452,7 @@ export function setupAuth(app: Express) {
       });
       void recordSignup({ userId: user.id, method: 'password', ...signupRequest(req) });
 
-      // Create JWT token
-      const token = jwt.sign({ userId: user.id, email: user.email, role: user.role }, JWT_SECRET, {
-        expiresIn: '7d',
-      });
-
-      // Create session
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + 7);
-
-      await storage.createSession({
-        userId: user.id,
-        token,
-        expiresAt,
-      });
+      const { token } = await issueSessionToken(user);
 
       // Transfer session reports to the new user if sessionId is provided
       const browserSessionId = req.headers['x-session-id'] as string | undefined;
@@ -624,17 +623,40 @@ export function setupAuth(app: Express) {
   // answers 200 with null instead of 401 (which browsers log as a console error).
   app.get('/api/auth/user', optionalAuthenticateToken as any, async (req: any, res: Response) => {
     const user = req.user;
-    if (!user) {
+    const account = req.account;
+    if (!user || !account) {
       return res.json(null);
     }
     // Return user without password, but include hasPassword flag
     const { password, ...userRecord } = user;
-    res.json({
-      ...withMarketingConsentFlag(userRecord),
-      hasPassword: !!password,
-      // trial_ends_at is kept forever, so not null means the one trial is used.
-      trialUsed: userRecord.trialEndsAt != null,
-    });
+    // A member and a client user see the plan, trial and brand of the owner, so
+    // the client reads of user.plan work unchanged. Every other field stays the
+    // person's own: nothing else of the owner row leaves the server.
+    const owner = account.owner;
+    const shown =
+      account.actorId === account.ownerId
+        ? userRecord
+        : {
+            ...userRecord,
+            plan: owner.plan,
+            trialEndsAt: owner.trialEndsAt,
+            ...brandFields(owner),
+          };
+    try {
+      const accountBlock = await accountView(account);
+      res.json({
+        ...withMarketingConsentFlag(shown),
+        hasPassword: !!password,
+        // trial_ends_at is kept forever, so not null means the one trial is used.
+        trialUsed: shown.trialEndsAt != null,
+        account: accountBlock,
+      });
+    } catch (error) {
+      // The client row read failed. Answer with no user data; Express 4 would
+      // leave the request open on a rejected promise.
+      console.error('Account probe error:', error instanceof Error ? error.name : 'unknown');
+      res.status(500).json({ message: 'Could not load the account' });
+    }
   });
 
   // Request password reset
@@ -806,7 +828,8 @@ export async function authenticateToken(
       return res.status(401).json({ message: 'Session expired' });
     }
 
-    // Get user data
+    // Get user data. The membership read runs in parallel, for the same id.
+    const membership = startMembershipRead(decoded.userId);
     const user = await storage.getUser(decoded.userId);
     if (!user) {
       await storage.deleteSession(token);
@@ -815,6 +838,8 @@ export async function authenticateToken(
     }
 
     req.user = user;
+    // A refusal is answered there. A failed read throws to the catch below (401).
+    if (!(await attachAccount(req as Request, res, 'json', membership))) return;
     next();
   } catch (error) {
     console.error('Token authentication error:', error);
@@ -858,7 +883,8 @@ export async function optionalAuthenticateToken(
       return next(); // Continue without user
     }
 
-    // Get user data
+    // Get user data. The membership read runs in parallel, for the same id.
+    const membership = startMembershipRead(decoded.userId);
     const user = await storage.getUser(decoded.userId);
     if (!user) {
       await storage.deleteSession(token);
@@ -868,9 +894,14 @@ export async function optionalAuthenticateToken(
 
     // Attach user to request
     req.user = user;
+    // A refusal is answered there. A failed read throws to the catch below.
+    if (!(await attachAccount(req as Request, res, 'json', membership))) return;
     next();
   } catch (error) {
-    // On any error, just continue without user (anonymous access)
+    // On any error, just continue without user (anonymous access). A user
+    // without an account must not go on: the routes would read req.user.
+    req.user = undefined;
+    (req as Request).account = undefined;
     console.debug('Optional auth error (continuing as anonymous):', error);
     res.clearCookie('auth-token', CLEAR_AUTH_COOKIE_OPTIONS);
     next();

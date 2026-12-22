@@ -21,7 +21,8 @@ const {
   mockGenerate: vi.fn(),
   mockGuard: vi.fn(),
   apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
-  credential: { domainId: null as string | null },
+  /** `teamOwnerId` set: the key belongs to a member (free plan) of that owner (`apiUser.plan`). */
+  credential: { domainId: null as string | null, teamOwnerId: null as string | null },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -75,7 +76,15 @@ vi.mock('../services/findings/robotsAccessGuard', async (orig) => {
 });
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (req: any, _res: any, next: any) => {
-    req.user = apiUser;
+    if (credential.teamOwnerId) {
+      withMemberAccount(
+        req,
+        { id: 'member-1', role: 'user', plan: 'free' },
+        { ...apiUser, id: credential.teamOwnerId },
+      );
+    } else {
+      withOwnerAccount(req, apiUser);
+    }
     req.apiKey = {
       id: 'key-1',
       scopes: ['report:read'],
@@ -89,6 +98,7 @@ vi.mock('../middleware/apiKeyAuth', () => ({
 import { sha256 } from '../services/findings/mergeDiff';
 import router from '../routes/apiV1ArtifactMerge';
 import { RobotsGuardTooLargeError } from '../services/findings/robotsAccessGuard';
+import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
 
 const D1 = '11111111-1111-1111-1111-111111111111';
 const D2 = '22222222-2222-2222-2222-222222222222';
@@ -124,6 +134,7 @@ describe('POST /artifacts/robots_txt/merge', () => {
     vi.resetAllMocks();
     apiUser.plan = 'pro';
     credential.domainId = null;
+    credential.teamOwnerId = null;
     mockGetDomain.mockImplementation(async (id: string) =>
       id === D1 || id === D2
         ? { id, userId: 'user-1', hostname: id === D1 ? 'example.com' : 'other.com' }
@@ -144,6 +155,23 @@ describe('POST /artifacts/robots_txt/merge', () => {
     expect(res.body.data.live.differsFromBase).toBe(false);
     expect(res.body.data.diff).toContain('+Content-Signal');
     expect(res.body.data.baseSha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('merges a site of the owner for a key of a team member, on the plan of the owner', async () => {
+    credential.teamOwnerId = 'owner-1';
+    mockGetDomain.mockImplementation(async (id: string) => ({
+      id,
+      userId: 'owner-1',
+      hostname: 'example.com',
+    }));
+    const res = await post(body());
+    expect(res.status).toBe(200);
+  });
+
+  it('does not find a site of the member row', async () => {
+    credential.teamOwnerId = 'owner-1';
+    const res = await post(body());
+    expect(res.status).toBe(404);
   });
 
   it('leaves Content-Signal out when asked', async () => {

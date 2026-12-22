@@ -248,6 +248,14 @@ export const PLANS = {
 
 export type PlanName = keyof typeof PLANS;
 
+/**
+ * Resolve effective plan for a user. Admin role → internal plan.
+ */
+export function resolveEffectivePlan(userPlan?: string | null, userRole?: string): PlanName {
+  if (userRole === 'admin') return 'internal';
+  return (userPlan || 'free') as PlanName;
+}
+
 /** All valid plan names */
 export const PLAN_NAMES = Object.keys(PLANS) as PlanName[];
 

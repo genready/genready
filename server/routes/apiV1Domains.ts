@@ -34,7 +34,7 @@ import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
 import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
-import { canStartSiteAnalysis, resolveEffectivePlan } from '../services/usageService';
+import { canStartSiteAnalysis } from '../services/usageService';
 import {
   MAX_SITE_ANALYSIS_PAGES,
   planDisplayName,
@@ -121,7 +121,7 @@ router.get(
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     try {
       const binding = await resolveBinding(req);
-      const all = await listDomainsForUser(req.user!.id);
+      const all = await listDomainsForUser(req.account!.ownerId);
       // A one-site credential sees its own site and none of the account's others.
       const domains = all.filter((d) => bindingAllowsDomainId(binding, d.id));
       return apiResponse(res, 200, { domains: domains.map(publicDomain) });
@@ -162,11 +162,11 @@ router.post(
       // A one-site credential may only add its own hostname.
       if (!bindingAllowsHost(await resolveBinding(req), host)) return boundNotFound(res);
 
-      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      const plan = req.account!.plan;
       const result = await ensureDomainForUser({
-        userId: req.user!.id,
+        userId: req.account!.ownerId,
         plan,
-        trialEndsAt: req.user!.trialEndsAt ?? null,
+        trialEndsAt: req.account!.owner.trialEndsAt ?? null,
         hostname: host,
         displayName: parsed.data.displayName ?? null,
       });
@@ -198,7 +198,7 @@ router.post(
         return apiError(res, 400, 'VALIDATION_ERROR', 'That hostname is not valid.');
       }
       // Link a new domain to a Search Console property at once. Fire and forget.
-      if (result.created) refreshAfterDomainAdded(req.user!.id);
+      if (result.created) refreshAfterDomainAdded(req.account!.ownerId);
       // The token is the secret the owner puts on the site to prove control.
       // Only the caller that just added the site gets it; listings never do.
       return apiResponse(res, result.created ? 201 : 200, {
@@ -227,7 +227,7 @@ const verifyLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) =>
-    `verify:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}:${req.params.id}`,
+    `verify:${(req as ApiKeyAuthenticatedRequest).account?.actorId ?? 'anon'}:${req.params.id}`,
   handler: (req, res) =>
     apiRateLimited(req, res, 'Too many verification checks. Try again in an hour.', 3600),
 });
@@ -246,7 +246,7 @@ router.post(
       if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
 
       const domain = await getDomain(id);
-      if (!domain || domain.userId !== req.user!.id) {
+      if (!domain || domain.userId !== req.account!.ownerId) {
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
       }
       // A verified site stays verified: a failed meta check (cached home page)
@@ -286,7 +286,7 @@ const liveLimiter = rateLimit({
   legacyHeaders: false,
   store: new PgRateLimitStore('live'),
   keyGenerator: (req) =>
-    `live:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}:${req.params.id}`,
+    `live:${(req as ApiKeyAuthenticatedRequest).account?.actorId ?? 'anon'}:${req.params.id}`,
   handler: (req, res) =>
     apiRateLimited(req, res, 'Too many live checks. Try again in an hour.', 3600),
 });
@@ -324,7 +324,7 @@ router.post(
       if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
 
       const domain = await getDomain(id);
-      if (!domain || domain.userId !== req.user!.id) {
+      if (!domain || domain.userId !== req.account!.ownerId) {
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
       }
       if (domain.verificationStatus !== 'verified') {
@@ -395,22 +395,22 @@ router.post(
       if (!bindingAllowsDomainId(binding, id)) return boundNotFound(res, 'Domain not found');
 
       const domain = await getDomain(id);
-      if (!domain || domain.userId !== req.user!.id) {
+      if (!domain || domain.userId !== req.account!.ownerId) {
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
       }
       if (domain.pausedAt) return apiError(res, 409, SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE);
 
-      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      const plan = req.account!.plan;
       // The limit check and the run insert run under one lock, so a parallel
       // burst cannot pass the weekly limit (security audit run-3).
-      const start = await withKeyLock(`site-analysis:${req.user!.id}`, async () => {
+      const start = await withKeyLock(`site-analysis:${req.account!.ownerId}`, async () => {
         const gate = await canStartSiteAnalysis({
-          userId: req.user!.id,
+          userId: req.account!.ownerId,
           plan,
           domainId: domain.id,
         });
         if (!gate.allowed) return { gate };
-        const started = await startDiscovery(req.user!.id, domain.id, {
+        const started = await startDiscovery(req.account!.ownerId, domain.id, {
           seedUrls: parsed.data.seedUrls,
           apiKeyId: storedApiKeyId(req.apiKey),
           // Default to auto: a caller who reached this endpoint has no dashboard
@@ -468,7 +468,7 @@ router.get(
       const domain = await getDomain(id);
       // Ownership mismatch answers exactly like a missing id. A 403 would
       // tell an unauthorized caller that the domain exists.
-      if (!domain || domain.userId !== req.user!.id) {
+      if (!domain || domain.userId !== req.account!.ownerId) {
         return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
       }
 
@@ -486,7 +486,7 @@ router.get(
       return apiResponse(
         res,
         200,
-        await withFindingState(req.user!.id, {
+        await withFindingState(req.account!.ownerId, {
           domainId: domain.id,
           siteAnalysisId: run.id,
           generatedAt: plan.generatedAt,
@@ -514,7 +514,7 @@ router.get(
 
     try {
       const [run] = await db.select().from(siteAnalyses).where(eq(siteAnalyses.id, id));
-      if (!run || run.userId !== req.user!.id) {
+      if (!run || run.userId !== req.account!.ownerId) {
         return apiError(res, 404, 'NOT_FOUND', 'Site analysis not found');
       }
       const binding = await resolveBinding(req);
@@ -527,7 +527,7 @@ router.get(
       return apiResponse(
         res,
         200,
-        await withFindingState(req.user!.id, {
+        await withFindingState(req.account!.ownerId, {
           domainId: run.domainId,
           siteAnalysisId: run.id,
           generatedAt: plan.generatedAt,

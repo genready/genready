@@ -13,7 +13,7 @@ import { getClientIpKey } from '../utils/clientIpKey';
 export const pdfExportLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 10,
-  keyGenerator: (req) => (req as AuthenticatedRequest).user?.id ?? getClientIpKey(req),
+  keyGenerator: (req) => (req as AuthenticatedRequest).account?.actorId ?? getClientIpKey(req),
   message: { message: 'PDF export limit reached (10 per hour). Please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,

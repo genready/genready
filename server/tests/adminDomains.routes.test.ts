@@ -11,7 +11,7 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 
 const { mockAuthFn, mockDeleteCachedIssueCounts, mockDeleteCachedFixPlan } = vi.hoisted(() => ({
   mockAuthFn: vi.fn((req: any, _res: any, next: any) => {
-    req.user = { id: 'admin-1', role: 'admin' };
+    withOwnerAccount(req, { id: 'admin-1', role: 'admin' });
     next();
   }),
   mockDeleteCachedIssueCounts: vi.fn(),
@@ -80,6 +80,7 @@ vi.mock('../services/fixPlanService', () => ({
 }));
 
 import adminDomainsRouter from '../routes/adminDomains';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 function makeApp() {
   const app = express();
@@ -93,7 +94,7 @@ const DOMAIN_ID = '11111111-1111-4111-8111-111111111111';
 beforeEach(() => {
   vi.clearAllMocks();
   mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-    req.user = { id: 'admin-1', role: 'admin' };
+    withOwnerAccount(req, { id: 'admin-1', role: 'admin' });
     next();
   });
 });
@@ -110,7 +111,7 @@ describe('auth gating', () => {
 
   it('rejects a non-admin authenticated user with 403', async () => {
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', role: 'user' };
+      withOwnerAccount(req, { id: 'user-1', role: 'user' });
       next();
     });
 
@@ -231,7 +232,7 @@ describe('POST /api/admin/domains/:id/reset-analyses', () => {
 describe('POST /api/admin/domains/:id/archive', () => {
   it('rejects a non-admin user with 403 and changes nothing', async () => {
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', role: 'user' };
+      withOwnerAccount(req, { id: 'user-1', role: 'user' });
       next();
     });
 

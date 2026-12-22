@@ -30,7 +30,7 @@ vi.mock('../auth', () => ({
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
   authenticateToken: (req: any, res: any, next: any) => {
     if (!authState.user) return res.status(401).json({ message: 'Unauthorized' });
-    req.user = authState.user;
+    withOwnerAccount(req, authState.user);
     next();
   },
   requireAdmin: (req: any, res: any, next: any) =>
@@ -38,6 +38,7 @@ vi.mock('../auth', () => ({
 }));
 
 import analyticsRouter from '../routes/analytics';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 function makeApp() {
   const app = express();

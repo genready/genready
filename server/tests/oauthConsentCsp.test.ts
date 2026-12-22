@@ -22,7 +22,10 @@ const { mockFetchClientMetadata, mockGetUser, mockGetSession } = vi.hoisted(() =
 vi.stubEnv('JWT_SECRET', 'test-secret-for-oauth-consent-signing');
 vi.stubEnv('PUBLIC_ORIGIN', 'https://genready.ai');
 
-vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../db', async () => ({
+  db: (await import('./helpers/fakeAccount')).noMembershipDb,
+  pool: {},
+}));
 vi.mock('../storage', () => ({
   storage: { getUser: mockGetUser, getSession: mockGetSession },
 }));

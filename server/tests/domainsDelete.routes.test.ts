@@ -11,7 +11,7 @@ const { mockArchive, mockApply } = vi.hoisted(() => ({
 
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: 'u1', plan: 'pro3', trialEndsAt: null };
+    withOwnerAccount(req, { id: 'u1', plan: 'pro3', trialEndsAt: null });
     next();
   },
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
@@ -32,6 +32,7 @@ vi.mock('../services/siteLimit', () => ({ applySiteLimit: mockApply }));
 vi.mock('../services/searchConsole/connections', () => ({ refreshAfterDomainAdded: vi.fn() }));
 
 import domainsRouter from '../routes/domains';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 function makeApp() {
   const app = express();

@@ -28,4 +28,9 @@ declare namespace Express {
     createdAt: Date;
     updatedAt: Date;
   }
+
+  interface Request {
+    /** Who the data of the request belongs to. Set by every authentication middleware. */
+    account?: import('../ee/account').Account;
+  }
 }

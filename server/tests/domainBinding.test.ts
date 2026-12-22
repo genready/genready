@@ -102,7 +102,10 @@ describe('resolveBinding', () => {
       hostname: 'www.Example.com',
       archivedAt: null,
     });
-    const req: any = { apiKey: { id: 'k', userId: 'u1', domainId: 'd1' } };
+    const req: any = {
+      apiKey: { id: 'k', userId: 'u1', domainId: 'd1' },
+      account: { actorId: 'u1', ownerId: 'u1' },
+    };
     expect(await resolveBinding(req)).toEqual({ domainId: 'd1', hostname: 'example.com' });
     await resolveBinding(req);
     expect(mockGetDomain).toHaveBeenCalledTimes(1);
@@ -136,5 +139,44 @@ describe('resolveBinding', () => {
     expect(bindingAllowsHost(binding, 'example.com')).toBe(false);
     expect(bindingAllowsDomainId(binding, 'd1')).toBe(false);
     expect(bindingAllowsOwnerKey(binding, 'domain:d1')).toBe(false);
+  });
+
+  // Phase 3e: a key belongs to its creator (apiKey.userId), the site to the account owner.
+  describe('a key of a team member', () => {
+    const member = { id: 'k', userId: 'member-1', domainId: 'd1' };
+    const site = (userId: string) => ({
+      id: 'd1',
+      userId,
+      hostname: 'example.com',
+      archivedAt: null,
+    });
+
+    it('is bound to the site of the account owner', async () => {
+      mockGetDomain.mockResolvedValue(site('owner-1'));
+      const req: any = { apiKey: member, account: { actorId: 'member-1', ownerId: 'owner-1' } };
+      expect(await resolveBinding(req)).toEqual({ domainId: 'd1', hostname: 'example.com' });
+    });
+
+    it('sees nothing on a site of another owner, also one of its own row', async () => {
+      const account = { actorId: 'member-1', ownerId: 'owner-1' };
+      mockGetDomain.mockResolvedValue(site('other-owner'));
+      expect(await resolveBinding({ apiKey: member, account } as any)).toEqual({
+        domainId: 'd1',
+        hostname: null,
+      });
+      mockGetDomain.mockResolvedValue(site('member-1'));
+      expect(await resolveBinding({ apiKey: member, account } as any)).toEqual({
+        domainId: 'd1',
+        hostname: null,
+      });
+    });
+
+    it('sees nothing when the request has no account, even for the key creator site', async () => {
+      mockGetDomain.mockResolvedValue(site('member-1'));
+      expect(await resolveBinding({ apiKey: member } as any)).toEqual({
+        domainId: 'd1',
+        hostname: null,
+      });
+    });
   });
 });
