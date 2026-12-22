@@ -132,6 +132,8 @@ export type PortalVisibility = Pick<
 >;
 
 export const PORTAL_KEY = ['/api/ee/client'] as const;
+/** The header of every portal page. Its own route, so a site page never reads the site list. */
+export const PORTAL_HEADER_KEY = ['/api/ee/client', 'header'] as const;
 export const portalSiteKey = (domainId: string) => ['/api/ee/client', 'site', domainId] as const;
 export const portalVisibilityKey = (domainId: string, range: OverviewRange) =>
   ['/api/ee/client', 'site', domainId, 'visibility', range] as const;
@@ -141,6 +143,10 @@ export const portalPlanKey = (domainId: string, briefId: string) =>
 const PORTAL = '/api/ee/client';
 
 export const portalApi = {
+  header: async (): Promise<{ header: PortalHeader }> => {
+    const res = await apiRequest(`${PORTAL}/header`, 'GET');
+    return (await res.json()) as { header: PortalHeader };
+  },
   home: async (): Promise<PortalHome> => {
     const res = await apiRequest(PORTAL, 'GET');
     return (await res.json()) as PortalHome;

@@ -154,3 +154,28 @@ describe('header account menu by role', () => {
     expect(hrefsOf(render())).not.toContain('/clients');
   });
 });
+
+describe('header for a client user on a public page', () => {
+  it('shows only Portal and Sign out, with no app link and no plan', () => {
+    signIn({ account: { role: 'client', plan: null as unknown as string } });
+    const html = render();
+    const hrefs = hrefsOf(html);
+    expect(hrefs).toContain('/client');
+    for (const href of [
+      '/dashboard',
+      '/profile/account',
+      '/profile/billing',
+      '/scheduled-scans',
+      '/api-keys',
+      '/settings/team',
+      '/clients',
+    ]) {
+      expect(hrefs).not.toContain(href);
+    }
+    expect(html).not.toContain('data-testid="account-menu-plan"');
+    expect(html).not.toContain('data-testid="header-dashboard-button"');
+    expect(html).not.toMatch(/>Dashboard</);
+    expect(html).toContain('Portal');
+    expect(html).toContain('Sign out');
+  });
+});

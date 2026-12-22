@@ -46,12 +46,17 @@ const { ClientFrame } = await import('./client-shell');
 const { ClientHomeContent } = await import('../pages/client-home');
 
 const HOME = '/api/ee/client';
+const HEADER = '/api/ee/client/header';
+const HEADER_BODY = {
+  agency: { label: 'Studio Nord', logo: null, accent: '#0f766e' },
+  clientName: 'Acme Ltd',
+};
+const header = (over: Record<string, unknown> = {}): Reply => ({
+  body: { header: { ...HEADER_BODY, ...over } },
+});
 const home = (over: Record<string, unknown> = {}): Reply => ({
   body: {
-    header: {
-      agency: { label: 'Studio Nord', logo: null, accent: '#0f766e' },
-      clientName: 'Acme Ltd',
-    },
+    header: HEADER_BODY,
     sites: [
       {
         domainId: '77777777-7777-4777-8777-777777777777',
@@ -73,7 +78,7 @@ const home = (over: Record<string, unknown> = {}): Reply => ({
 });
 
 async function show(routes: Record<string, Reply> = {}) {
-  const mock = stubFetch({ ...csrf, [HOME]: home(), ...routes });
+  const mock = stubFetch({ ...csrf, [HEADER]: header(), [HOME]: home(), ...routes });
   await render(
     <ClientFrame>
       <ClientHomeContent />
@@ -107,11 +112,8 @@ describe('ClientShell', () => {
 
   it('shows the logo of the agency when it has one', async () => {
     await show({
-      [HOME]: home({
-        header: {
-          agency: { label: 'Studio Nord', logo: 'https://cdn.example/logo.png', accent: '#0f766e' },
-          clientName: 'Acme Ltd',
-        },
+      [HEADER]: header({
+        agency: { label: 'Studio Nord', logo: 'https://cdn.example/logo.png', accent: '#0f766e' },
       }),
     });
     const img = document.querySelector('header img');
@@ -125,11 +127,8 @@ describe('ClientShell', () => {
     expect(root?.style.getPropertyValue('--portal-accent')).toBe('#0f766e');
     cleanup();
     await show({
-      [HOME]: home({
-        header: {
-          agency: { label: 'Studio Nord', logo: null, accent: 'red; background: url(x)' },
-          clientName: 'Acme Ltd',
-        },
+      [HEADER]: header({
+        agency: { label: 'Studio Nord', logo: null, accent: 'red; background: url(x)' },
       }),
     });
     expect(
@@ -139,15 +138,28 @@ describe('ClientShell', () => {
     ).toBe('#0f172a');
   });
 
-  it('asks the portal route only, never an app route that a client login cannot read', async () => {
+  it('asks the portal routes only, never an app route that a client login cannot read', async () => {
     const mock = await show();
     const paths = mock.mock.calls.map(([u]) => new URL(String(u), 'http://x').pathname);
-    expect(paths.filter((p) => p !== '/api/csrf-token')).toEqual([HOME]);
+    expect(paths.filter((p) => p !== '/api/csrf-token')).toEqual([HEADER, HOME]);
+  });
+
+  it('loads the header only around a page that is not the home, never the site list', async () => {
+    const mock = stubFetch({ ...csrf, [HEADER]: header(), [HOME]: home() });
+    await render(
+      <ClientFrame>
+        <p>A site page</p>
+      </ClientFrame>,
+    );
+    expect(pageText()).toContain('Studio Nord');
+    expect(pageText()).toContain('A site page');
+    const paths = mock.mock.calls.map(([u]) => new URL(String(u), 'http://x').pathname);
+    expect(paths.filter((p) => p !== '/api/csrf-token')).toEqual([HEADER]);
   });
 
   it('shows the message of the server when the portal is off, with a way to sign out', async () => {
     await show({
-      [HOME]: {
+      [HEADER]: {
         status: 403,
         body: {
           code: 'CLIENT_ACCESS_OFF',

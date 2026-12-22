@@ -34,7 +34,7 @@ import { finishLogout, useAuth, useLogout } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { teamApi } from '../lib/api-team';
-import { messageOf, PORTAL_KEY, portalApi, type PortalHeader } from '../lib/api-clients';
+import { messageOf, PORTAL_HEADER_KEY, portalApi, type PortalHeader } from '../lib/api-clients';
 import { ErrorNote } from './error-note';
 
 const FALLBACK_ACCENT = '#0f172a';
@@ -300,8 +300,8 @@ function CenteredMessage({ children }: { children: ReactNode }) {
 function LoadedFrame({ children }: { children: ReactNode }) {
   const logout = useLogout();
   const { data, error, isLoading } = useQuery({
-    queryKey: PORTAL_KEY,
-    queryFn: portalApi.home,
+    queryKey: PORTAL_HEADER_KEY,
+    queryFn: portalApi.header,
     retry: false,
     staleTime: 60_000,
   });
