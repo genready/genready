@@ -21,7 +21,9 @@ router.put('/api/profile/regression-emails', authenticateToken as any, async (re
   }
   try {
     const { enabled } = parsed.data;
-    await storage.updateUser((req as AuthenticatedRequest).user!.id, { regressionEmails: enabled });
+    await storage.updateUser((req as AuthenticatedRequest).account!.actorId, {
+      regressionEmails: enabled,
+    });
     res.json({ enabled });
   } catch (error) {
     console.error('Error updating regression email setting:', error);

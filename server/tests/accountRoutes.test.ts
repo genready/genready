@@ -18,17 +18,24 @@ const {
   mockDeleteCustomer: vi.fn(),
   // A fresh signed-in id per test keeps the per-account rate limiter from
   // carrying attempts over between tests.
-  session: { userId: 'user-1', n: 0 },
+  session: { userId: 'user-1', n: 0, memberOf: null as string | null },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
-vi.mock('../auth', () => ({
-  authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: session.userId };
-    next();
-  },
-  CLEAR_AUTH_COOKIE_OPTIONS: { path: '/' },
-}));
+vi.mock('../auth', async () => {
+  const { withOwnerAccount, withMemberAccount } = await import('./helpers/fakeAccount');
+  return {
+    authenticateToken: (req: any, _res: any, next: any) => {
+      if (session.memberOf) {
+        withMemberAccount(req, { id: session.userId }, { id: session.memberOf });
+      } else {
+        withOwnerAccount(req, { id: session.userId });
+      }
+      next();
+    },
+    CLEAR_AUTH_COOKIE_OPTIONS: { path: '/' },
+  };
+});
 vi.mock('../storage', () => ({ storage: { getUser: mockGetUser } }));
 vi.mock('../services/accountDeletion', () => ({
   checkRenewingSubscription: mockCheckRenewing,
@@ -72,6 +79,7 @@ beforeAll(async () => {
 beforeEach(() => {
   session.n += 1;
   session.userId = `session-user-${session.n}`;
+  session.memberOf = null;
   vi.clearAllMocks();
   mockGetUser.mockResolvedValue(accountUser());
   mockCheckRenewing.mockResolvedValue('none');
@@ -87,6 +95,14 @@ describe('DELETE /api/account', () => {
     expect(res.status).toBe(200);
     expect(mockDeleteAccount).toHaveBeenCalledWith(expect.objectContaining({ id: 'user-1' }));
     expect(String(res.headers['set-cookie'])).toMatch(/auth-token=;/);
+  });
+
+  it('refuses a team member and deletes nothing', async () => {
+    session.memberOf = 'owner-1';
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('OWNER_ONLY');
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
   });
 
   it('accepts the email with different case and stray spaces', async () => {

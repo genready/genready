@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 /**
  * GET /api/report/:jobId gates the fix checklist on sign-in, not on a monthly
@@ -45,7 +46,7 @@ vi.mock('../services/pdfRender', () => ({ renderPdf: vi.fn() }));
 vi.mock('../auth', () => ({
   authenticateToken: (_req: any, _res: any, next: any) => next(),
   optionalAuthenticateToken: (req: any, _res: any, next: any) => {
-    if (viewer.user) req.user = viewer.user;
+    if (viewer.user) withOwnerAccount(req, viewer.user);
     next();
   },
   requireAdmin: (_req: any, _res: any, next: any) => next(),

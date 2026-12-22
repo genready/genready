@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { storage } from '../storage';
+import { requireOwner } from '../ee/account';
 import { authenticateToken, CLEAR_AUTH_COOKIE_OPTIONS, type AuthenticatedRequest } from '../auth';
 import {
   checkRenewingSubscription,
@@ -29,7 +30,7 @@ function refuse(res: Response, status: number, code: string, message: string) {
 const deleteAccountLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
-  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).user!.id,
+  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).account!.actorId,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   validate: { trustProxy: false },
@@ -48,6 +49,7 @@ const deleteAccountLimiter = rateLimit({
 router.delete(
   '/api/account',
   authenticateToken as any,
+  requireOwner,
   deleteAccountLimiter,
   async (req: Request, res: Response) => {
     const userId = (req as AuthenticatedRequest).user!.id;

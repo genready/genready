@@ -41,7 +41,7 @@ export function analyticsRequestMiddleware(
     // ownership. It is deliberately not recorded here: analytics must not use a
     // browser-stored identifier (see services/analyticsPrivacy.ts).
     trackEvent({
-      userId: req.user?.id,
+      userId: req.account?.actorId,
       eventType: 'api_request',
       eventData: {
         method: req.method,

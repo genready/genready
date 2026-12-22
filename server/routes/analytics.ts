@@ -91,7 +91,7 @@ router.post(
     const utm = { ...pickUtm(req.query), ...pickUtm(req.body?.utm) };
 
     trackEvent({
-      userId: authReq.user?.id,
+      userId: authReq.account?.actorId,
       eventType: event,
       eventData: {
         ...(typeof eventData === 'object' && eventData ? eventData : {}),

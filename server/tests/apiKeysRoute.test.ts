@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 /**
  * Creating a one-site API key. The route must refuse a site the user does not
@@ -16,7 +17,7 @@ const { mockGenerate, mockGetDomain } = vi.hoisted(() => ({
 vi.mock('../db', () => ({ db: {} }));
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: 'user-1' };
+    withOwnerAccount(req, { id: 'user-1' });
     next();
   },
 }));

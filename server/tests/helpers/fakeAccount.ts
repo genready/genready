@@ -11,6 +11,24 @@ export function withOwnerAccount(req: any, user: Partial<Express.User> & { id: s
 }
 
 /**
+ * Sign the request in as `actor`, a team member of `ownerId`: req.user is the
+ * actor, req.account points at the owner's data.
+ */
+export function withMemberAccount(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the mocks pass req of many shapes
+  req: any,
+  actor: Partial<Express.User> & { id: string },
+  owner: Partial<Express.User> & { id: string },
+): void {
+  req.user = actor;
+  req.account = {
+    ...ownerAccount(owner as Express.User),
+    actorId: actor.id,
+    role: 'member',
+  };
+}
+
+/**
  * A `db` for tests that run the real auth middlewares: the account_members
  * read finds no row, so every user is the owner of their own account.
  *   vi.mock('../db', async () => ({ db: (await import('./helpers/fakeAccount')).noMembershipDb }));

@@ -23,12 +23,12 @@ vi.mock('../middleware/securityMiddleware', () => ({
 }));
 vi.mock('../auth', () => ({
   optionalAuthenticateToken: (req: any, _res: any, next: any) => {
-    if (authState.user) req.user = authState.user;
+    if (authState.user) withOwnerAccount(req, authState.user);
     next();
   },
   authenticateToken: (req: any, res: any, next: any) => {
     if (!authState.user) return res.status(401).json({ message: 'Unauthorized' });
-    req.user = authState.user;
+    withOwnerAccount(req, authState.user);
     next();
   },
   requireAdmin: (req: any, res: any, next: any) =>
@@ -37,6 +37,7 @@ vi.mock('../auth', () => ({
 
 import clientErrorsRouter from '../routes/clientErrors';
 import analyticsRouter from '../routes/analytics';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 function makeApp() {
   const app = express();

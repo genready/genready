@@ -201,7 +201,7 @@ export const attackDetectionMiddleware = async (
       // Process detected attack
       await attackDetector.processDetectedAttack(detection, {
         ipAddress: clientIp,
-        userId: (req as any).user?.id,
+        userId: (req as any).account?.actorId,
         userAgent: req.headers['user-agent'] as string,
         requestMethod: req.method,
         requestPath: req.path,
@@ -291,7 +291,7 @@ export const securityLoggingMiddleware = async (
           responseStatus: res.statusCode,
           metadata: {
             responseTime,
-            userId: (req as any).user?.id,
+            userId: (req as any).account?.actorId,
           },
         })
         .catch(console.error);
@@ -320,7 +320,7 @@ export const handleRateLimitViolation = async (req: Request) => {
     requestMethod: req.method,
     requestPath: req.path,
     metadata: {
-      userId: (req as any).user?.id,
+      userId: (req as any).account?.actorId,
     },
   });
 };
@@ -376,7 +376,7 @@ export const reportSuspiciousActivity = async (
   // Log suspicious activity
   await securityLogger.logSuspiciousActivity({
     ipAddress: clientIp,
-    userId: (req as any).user?.id,
+    userId: (req as any).account?.actorId,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
     requestPath: req.path,

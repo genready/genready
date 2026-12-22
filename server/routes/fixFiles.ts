@@ -15,7 +15,6 @@ import { z } from 'zod';
 import { authenticateToken, optionalAuthenticateToken, type AuthenticatedRequest } from '../auth';
 import { storage } from '../storage';
 import { getDomain, listDomainsForUser } from '../services/domainService';
-import { resolveEffectivePlan } from '../services/usageService';
 import { normalizeDomain } from '../services/unlockService';
 import { buildDomainArtifacts, buildReportArtifacts } from '../services/findings/reportArtifacts';
 import { findLatestCompleteRun, loadRunPages } from '../services/siteFixPlanLoader';
@@ -38,8 +37,8 @@ function createLimiter() {
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: (req: Request) => {
-      const user = (req as AuthenticatedRequest).user;
-      return user?.id ? `user-${user.id}` : getClientIpKey(req);
+      const account = (req as AuthenticatedRequest).account;
+      return account?.actorId ? `user-${account.actorId}` : getClientIpKey(req);
     },
     handler: (_req: Request, res: Response) => {
       res.status(429).json({ message: 'Too many requests. Try again in a few minutes.' });
@@ -48,7 +47,7 @@ function createLimiter() {
 }
 
 function canDownload(req: AuthenticatedRequest): boolean {
-  const plan = resolveEffectivePlan((req.user as any)?.plan, req.user?.role);
+  const plan = req.account?.plan ?? 'free';
   return getEntitlements(plan).has('report.fixArtifacts');
 }
 
@@ -100,7 +99,7 @@ export function createFixFilesRouter(): Router {
       }
       try {
         const userContext = authReq.user
-          ? { userId: authReq.user.id, role: authReq.user.role }
+          ? { userId: authReq.account!.ownerId, role: authReq.user.role }
           : undefined;
         const report = await storage.getAnalysisReport(req.params.jobId, userContext);
         if (!report) return res.status(404).json({ message: 'Analysis report not found' });
@@ -111,7 +110,7 @@ export function createFixFilesRouter(): Router {
         const unlocked = canDownload(authReq);
         const [{ robots, jsonld }, domainId] = await Promise.all([
           buildReportArtifacts(report, 'web'),
-          authReq.user ? matchingDomainIdOrNull(authReq.user.id, report.url) : null,
+          authReq.user ? matchingDomainIdOrNull(authReq.account!.ownerId, report.url) : null,
         ]);
 
         const body: FixFilesResponse = {
@@ -138,7 +137,7 @@ export function createFixFilesRouter(): Router {
       }
       try {
         const domain = await getDomain(req.params.id);
-        if (!domain || domain.userId !== authReq.user!.id) {
+        if (!domain || domain.userId !== authReq.account!.ownerId) {
           return res.status(404).json({ error: 'not found' });
         }
 

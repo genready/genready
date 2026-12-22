@@ -320,7 +320,7 @@ router.post(
 
       const article = await storage.createArticle({
         ...articleData,
-        authorId: authReq.user!.id,
+        authorId: authReq.account!.actorId,
         publishedAt: articleData.status === 'published' ? new Date() : null,
       });
 

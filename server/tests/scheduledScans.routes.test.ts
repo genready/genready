@@ -14,7 +14,7 @@ const {
 } = vi.hoisted(() => {
   return {
     mockAuthFn: vi.fn((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', plan: 'pro' };
+      withOwnerAccount(req, { id: 'user-1', plan: 'pro' });
       next();
     }),
     mockSelectImpl: vi.fn(),
@@ -60,6 +60,7 @@ import { PLANS } from '@shared/plans';
 
 const PRO_SLOTS = PLANS.pro.scheduledScans;
 import request from 'supertest';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 // ── App factory ────────────────────────────────────────────────────────────────
 
@@ -102,7 +103,7 @@ describe('GET /api/scheduled-scans', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', plan: 'pro' };
+      withOwnerAccount(req, { id: 'user-1', plan: 'pro' });
       next();
     });
     app = await buildApp();
@@ -147,7 +148,7 @@ describe('POST /api/scheduled-scans', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', plan: 'pro' };
+      withOwnerAccount(req, { id: 'user-1', plan: 'pro' });
       next();
     });
     mockValidateURL.mockResolvedValue({ isValid: true, sanitizedUrl: 'https://example.com/page' });
@@ -157,7 +158,7 @@ describe('POST /api/scheduled-scans', () => {
 
   it('returns 403 with scheduled_scans_not_available for free plan', async () => {
     mockAuthFn.mockImplementationOnce((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', plan: 'free' };
+      withOwnerAccount(req, { id: 'user-1', plan: 'free' });
       next();
     });
 
@@ -277,7 +278,7 @@ describe('POST /api/scheduled-scans', () => {
   it('returns 201 and skips count check when plan has null (unlimited) scheduled scans', async () => {
     // 'internal' plan has scheduledScans: null → unlimited
     mockAuthFn.mockImplementationOnce((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', plan: 'internal' };
+      withOwnerAccount(req, { id: 'user-1', plan: 'internal' });
       next();
     });
     mockInsert.mockReturnValue({
@@ -303,7 +304,7 @@ describe('PATCH /api/scheduled-scans/:id', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', plan: 'pro' };
+      withOwnerAccount(req, { id: 'user-1', plan: 'pro' });
       next();
     });
     mockComputeNextRunAt.mockReturnValue(new Date('2026-07-07T00:00:00Z'));
@@ -402,7 +403,7 @@ describe('DELETE /api/scheduled-scans/:id', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', plan: 'pro' };
+      withOwnerAccount(req, { id: 'user-1', plan: 'pro' });
       next();
     });
     app = await buildApp();
@@ -444,7 +445,7 @@ describe('GET /api/scheduled-scans/:id/history', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mockAuthFn.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = { id: 'user-1', plan: 'pro' };
+      withOwnerAccount(req, { id: 'user-1', plan: 'pro' });
       next();
     });
     app = await buildApp();

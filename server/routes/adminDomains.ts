@@ -220,7 +220,7 @@ router.post(
 
       await resumeSitesAfterRemoval(archived.userId);
       console.info(
-        `[admin] domain ${id} (${archived.hostname}) removed from user ${archived.userId} by ${req.user?.id ?? 'unknown'}`,
+        `[admin] domain ${id} (${archived.hostname}) removed from user ${archived.userId} by ${req.account?.actorId ?? 'unknown'}`,
       );
       res.json({
         message: `Removed ${archived.hostname} from its account.`,

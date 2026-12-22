@@ -39,7 +39,7 @@ router.post('/', authenticateToken as any, async (req: any, res: Response) => {
     const body = webhookCreateSchema.parse(req.body);
     const { webhook, secret } = await createWebhook(
       body.apiKeyId,
-      authReq.user.id,
+      authReq.account!.actorId,
       body.url,
       body.events,
     );
@@ -78,7 +78,7 @@ router.get('/', authenticateToken as any, async (req: any, res: Response) => {
       return res.status(401).json({ message: 'Authentication required' });
     }
 
-    const webhooks = await listWebhooks(authReq.user.id);
+    const webhooks = await listWebhooks(authReq.account!.actorId);
     res.json({
       webhooks: webhooks.map((w) => ({
         id: w.id,
@@ -111,7 +111,7 @@ router.patch('/:id', authenticateToken as any, async (req: any, res: Response) =
     }
 
     const body = webhookUpdateSchema.parse(req.body);
-    const updated = await updateWebhook(req.params.id, authReq.user.id, body);
+    const updated = await updateWebhook(req.params.id, authReq.account!.actorId, body);
 
     res.json({
       id: updated.id,
@@ -143,7 +143,7 @@ router.delete('/:id', authenticateToken as any, async (req: any, res: Response) 
       return res.status(401).json({ message: 'Authentication required' });
     }
 
-    const deleted = await deleteWebhook(req.params.id, authReq.user.id);
+    const deleted = await deleteWebhook(req.params.id, authReq.account!.actorId);
     if (!deleted) return res.status(404).json({ message: 'Webhook not found' });
 
     res.json({ message: 'Webhook deleted' });
@@ -169,7 +169,7 @@ router.get('/:id/deliveries', authenticateToken as any, async (req: any, res: Re
 
     const { deliveries, total } = await getWebhookDeliveries(
       req.params.id,
-      authReq.user.id,
+      authReq.account!.actorId,
       limit,
       offset,
     );
@@ -192,7 +192,7 @@ router.post('/:id/test', authenticateToken as any, async (req: any, res: Respons
       return res.status(401).json({ message: 'Authentication required' });
     }
 
-    const result = await sendTestWebhook(req.params.id, authReq.user.id);
+    const result = await sendTestWebhook(req.params.id, authReq.account!.actorId);
     res.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to send test webhook';

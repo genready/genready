@@ -32,7 +32,7 @@ vi.mock('../auth', () => ({
   authenticateToken: (req: any, res: any, next: any) => {
     const id = req.headers['x-test-user'];
     if (!id) return res.status(401).json({ message: 'No authentication token provided' });
-    req.user = { id, plan: 'pro' };
+    withOwnerAccount(req, { id, plan: 'pro' });
     next();
   },
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
@@ -78,6 +78,7 @@ import { GoogleApiError, GrantRevokedError } from '../services/searchConsole/goo
 import { refreshAfterDomainAdded, refreshProperties } from '../services/searchConsole/connections';
 import searchConsoleRouter, { stateCookieValue } from '../routes/searchConsole';
 import domainsRouter from '../routes/domains';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 const GSC_SCOPE = 'https://www.googleapis.com/auth/webmasters.readonly';
 const FULL_SCOPE = `openid ${GSC_SCOPE} https://www.googleapis.com/auth/userinfo.email`;

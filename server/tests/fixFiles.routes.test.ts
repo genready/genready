@@ -37,18 +37,19 @@ vi.mock('../services/usageService', () => ({
 vi.mock('../middleware/securityMiddleware', () => ({ getClientIp: () => '203.0.113.7' }));
 vi.mock('../auth', () => ({
   optionalAuthenticateToken: (req: any, _res: any, next: any) => {
-    if (viewer.user) req.user = viewer.user;
+    if (viewer.user) withOwnerAccount(req, viewer.user);
     next();
   },
   authenticateToken: (req: any, res: any, next: any) => {
     if (!viewer.user) return res.status(401).json({ message: 'Authentication required' });
-    req.user = viewer.user;
+    withOwnerAccount(req, viewer.user);
     next();
   },
 }));
 
 import { createFixFilesRouter } from '../routes/fixFiles';
 import { clearRobotsCache } from '../services/findings/reportArtifacts';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 const REPORT_ID = '11111111-1111-1111-1111-111111111111';
 const DOMAIN_ID = '22222222-2222-2222-2222-222222222222';

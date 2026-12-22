@@ -37,7 +37,7 @@ vi.mock('../storage', () => ({
 
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    req.user = { id: 'user-1' };
+    withOwnerAccount(req, { id: 'user-1' });
     next();
   },
   requireCmsAccess: (_req: any, _res: any, next: any) => next(),
@@ -48,6 +48,7 @@ vi.mock('../utils/prerender', () => ({ prerenderArticle: vi.fn() }));
 
 import articlesRouter from '../routes/articles';
 import { cacheSet, cacheGet, cacheClear, cacheSize, TTL } from '../ssr/htmlCache';
+import { withOwnerAccount } from './helpers/fakeAccount';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 /** Throwaway value for the Den pipeline's internal-key check. Not a secret. */
