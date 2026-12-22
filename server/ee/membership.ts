@@ -77,7 +77,7 @@ export async function removeMember(
   return true;
 }
 
-async function clientNameOf(clientId: string): Promise<string | null> {
+export async function clientNameOf(clientId: string): Promise<string | null> {
   const [row] = await db
     .select({ name: clients.name })
     .from(clients)
