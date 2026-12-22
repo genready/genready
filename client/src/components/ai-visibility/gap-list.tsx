@@ -15,13 +15,13 @@ import { GapCard, KIND_COLOR } from './gap-card';
 import { YourBriefs } from './your-briefs';
 import { bodyText, errorText, LoadError, Part, quietText, strongText } from './ui';
 
+export const GAP_PANEL_ID = 'aiv-gaps-panel';
 const LIMIT_ID = 'aiv-gaps-limit';
 const WRITING_ID = 'aiv-gaps-writing';
-const PANEL_ID = 'aiv-gaps-panel';
 /** The order of the tabs. */
-const TAB_ORDER: readonly GapKind[] = ['platform', 'article', 'own_site'];
+export const TAB_ORDER: readonly GapKind[] = ['platform', 'article', 'own_site'];
 
-const tabId = (kind: GapKind) => `aiv-gaps-tab-${kind}`;
+export const gapTabId = (kind: GapKind) => `aiv-gaps-tab-${kind}`;
 
 interface TabsProps {
   places: GapPlace[];
@@ -33,7 +33,7 @@ interface TabsProps {
  * The tab list of the WAI-ARIA tabs pattern: arrows, Home and End move and select.
  * On a phone the 3 tabs share one row: a long label breaks into 2 lines, the count goes under it.
  */
-function Tabs({ places, selected, onSelect }: TabsProps) {
+export function GapTabs({ places, selected, onSelect }: TabsProps) {
   const refs = useRef<Partial<Record<GapKind, HTMLButtonElement | null>>>({});
   const move = (event: KeyboardEvent) => {
     const at = TAB_ORDER.indexOf(selected);
@@ -68,9 +68,9 @@ function Tabs({ places, selected, onSelect }: TabsProps) {
             }}
             type="button"
             role="tab"
-            id={tabId(kind)}
+            id={gapTabId(kind)}
             aria-selected={on}
-            aria-controls={PANEL_ID}
+            aria-controls={GAP_PANEL_ID}
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(kind)}
             className={`-mb-px flex min-h-11 flex-col items-center justify-between gap-1 rounded-t-md border-b-[3px] px-1 py-2 text-center text-[13px] leading-tight focus-visible:outline-none sm:flex-row sm:gap-2 sm:px-3 sm:py-0 sm:text-sm focus-visible:ring-2 focus-visible:ring-blue-500 ${
@@ -172,11 +172,11 @@ export function GapList({ domainId }: { domainId: string }) {
               <p className={`mt-4 text-sm ${bodyText}`}>{COPY.gapsEmpty}</p>
             ) : (
               <>
-                <Tabs places={places} selected={selected} onSelect={setChosen} />
+                <GapTabs places={places} selected={selected} onSelect={setChosen} />
                 <div
                   role="tabpanel"
-                  id={PANEL_ID}
-                  aria-labelledby={tabId(selected)}
+                  id={GAP_PANEL_ID}
+                  aria-labelledby={gapTabId(selected)}
                   className="mt-3"
                 >
                   <p className={`text-sm ${bodyText}`}>

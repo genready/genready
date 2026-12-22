@@ -10,6 +10,8 @@ export interface Domain {
   hostname: string;
   displayName: string | null;
   clientName: string | null;
+  /** The client of the site (the Clients page). Only on the owner's own reads. */
+  client?: { id: string; name: string } | null;
   verificationStatus: 'unverified' | 'verified' | 'failed';
   verificationMethod: 'dns' | 'meta' | 'file' | 'wordpress' | 'search_console' | null;
   verificationToken: string;

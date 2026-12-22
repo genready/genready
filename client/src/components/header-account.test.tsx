@@ -142,4 +142,15 @@ describe('header account menu by role', () => {
     signIn({ account: { role: 'owner', plan: 'pro3' } });
     expect(hrefsOf(render())).not.toContain('/settings/team');
   });
+
+  it('shows Clients to an owner and a member on an Agency plan only', () => {
+    signIn({ account: { role: 'owner', plan: 'agency10' } });
+    expect(hrefsOf(render())).toContain('/clients');
+    signIn({ account: { role: 'member', plan: 'agency10' } });
+    expect(hrefsOf(render())).toContain('/clients');
+    signIn({ account: { role: 'owner', plan: 'pro3' } });
+    expect(hrefsOf(render())).not.toContain('/clients');
+    signIn();
+    expect(hrefsOf(render())).not.toContain('/clients');
+  });
 });

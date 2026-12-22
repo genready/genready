@@ -24,6 +24,7 @@ import {
   CreditCard,
   KeyRound,
   Users,
+  Briefcase,
   type LucideIcon,
 } from 'lucide-react';
 import { useUsage } from '@/hooks/use-usage';
@@ -53,6 +54,7 @@ const ACCOUNT_LINKS: AccountLink[] = [
 ];
 
 const TEAM_LINK: AccountLink = { href: '/settings/team', label: 'Team', icon: Users };
+const CLIENTS_LINK: AccountLink = { href: '/clients', label: 'Clients', icon: Briefcase };
 
 /** The account menu for a role: no Billing for a member, Team on an Agency plan. */
 function accountLinksFor(account: AccountView | null): AccountLink[] {
@@ -61,7 +63,7 @@ function accountLinksFor(account: AccountView | null): AccountLink[] {
   );
   if (!showTeamLink(account)) return links;
   const at = links.findIndex(({ href }) => href === '/scheduled-scans');
-  return [...links.slice(0, at), TEAM_LINK, ...links.slice(at)];
+  return [...links.slice(0, at), TEAM_LINK, CLIENTS_LINK, ...links.slice(at)];
 }
 
 interface HeaderProps {

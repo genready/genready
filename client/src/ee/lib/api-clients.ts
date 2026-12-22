@@ -1,0 +1,147 @@
+import { apiRequest } from '@/lib/queryClient';
+import type { BriefView, GapList } from '@shared/aiGapTypes';
+import type { AiVisibilityOverview, OverviewRange } from '@shared/aiVisibilityTypes';
+import type { InviteSent } from './api-team';
+
+/** The message of an error, or the fallback for a value that is not an error. */
+export const messageOf = (err: unknown, fallback: string): string =>
+  err instanceof Error && err.message ? err.message : fallback;
+
+/** The answer of GET /api/ee/clients (server/ee/routes/clients.ts). */
+export interface ClientUser {
+  userId: string;
+  name: string;
+  email: string;
+  suspended: boolean;
+}
+
+export interface ClientInvite {
+  id: string;
+  email: string;
+  expiresAt: string;
+  expired: boolean;
+}
+
+export interface ClientRow {
+  id: string;
+  name: string;
+  createdAt: string;
+  /** The live sites of the client. */
+  domainIds: string[];
+  users: ClientUser[];
+  invites: ClientInvite[];
+}
+
+export const CLIENTS_KEY = ['/api/ee/clients'] as const;
+
+const CLIENTS = '/api/ee/clients';
+
+export const clientsApi = {
+  list: async (): Promise<ClientRow[]> => {
+    const res = await apiRequest(CLIENTS, 'GET');
+    return ((await res.json()) as { clients: ClientRow[] }).clients;
+  },
+  create: async (name: string): Promise<{ id: string }> => {
+    const res = await apiRequest(CLIENTS, 'POST', { name });
+    return (await res.json()) as { id: string };
+  },
+  rename: async (id: string, name: string): Promise<void> => {
+    await apiRequest(`${CLIENTS}/${id}`, 'PATCH', { name });
+  },
+  remove: async (id: string): Promise<void> => {
+    await apiRequest(`${CLIENTS}/${id}`, 'DELETE');
+  },
+  setSites: async (id: string, domainIds: string[]): Promise<void> => {
+    await apiRequest(`${CLIENTS}/${id}/sites`, 'PUT', { domainIds });
+  },
+  fromNames: async (): Promise<{ created: number; sitesAdded: number }> => {
+    const res = await apiRequest(`${CLIENTS}/from-names`, 'POST');
+    return (await res.json()) as { created: number; sitesAdded: number };
+  },
+  invite: async (id: string, email: string): Promise<InviteSent> => {
+    const res = await apiRequest(`${CLIENTS}/${id}/invites`, 'POST', { email });
+    return (await res.json()) as InviteSent;
+  },
+  resend: async (id: string, inviteId: string): Promise<{ emailSent: boolean }> => {
+    const res = await apiRequest(`${CLIENTS}/${id}/invites/${inviteId}/resend`, 'POST');
+    return (await res.json()) as { emailSent: boolean };
+  },
+  cancel: async (id: string, inviteId: string): Promise<void> => {
+    await apiRequest(`${CLIENTS}/${id}/invites/${inviteId}`, 'DELETE');
+  },
+  removeUser: async (id: string, userId: string): Promise<void> => {
+    await apiRequest(`${CLIENTS}/${id}/users/${userId}`, 'DELETE');
+  },
+};
+
+/** The client portal (server/ee/routes/clientPortal.ts). Read-only. */
+export interface PortalHeader {
+  agency: { label: string; logo: string | null; accent: string };
+  clientName: string;
+}
+
+export interface PortalSite {
+  domainId: string;
+  hostname: string;
+  displayName: string;
+  score: number | null;
+  visibilityPct: number | null;
+}
+
+export interface PortalHome {
+  header: PortalHeader;
+  sites: PortalSite[];
+}
+
+export interface PortalFindings {
+  open: number;
+  verifiedInPeriod: number;
+  regressions: {
+    findingId: string;
+    ruleId: string;
+    label: string;
+    primaryUrl: string | null;
+    regressedAt: string;
+  }[];
+}
+
+export type PortalGaps = Omit<GapList, 'briefsLeft' | 'monthLabel'>;
+
+export interface PortalSiteView {
+  site: { domainId: string; hostname: string; displayName: string; score: number | null };
+  findings: PortalFindings;
+  gaps: PortalGaps;
+}
+
+export type PortalVisibility = Pick<
+  AiVisibilityOverview,
+  'state' | 'latestWeek' | 'series' | 'markers' | 'topSources'
+>;
+
+export const PORTAL_KEY = ['/api/ee/client'] as const;
+export const portalSiteKey = (domainId: string) => ['/api/ee/client', 'site', domainId] as const;
+export const portalVisibilityKey = (domainId: string, range: OverviewRange) =>
+  ['/api/ee/client', 'site', domainId, 'visibility', range] as const;
+export const portalPlanKey = (domainId: string, briefId: string) =>
+  ['/api/ee/client', 'site', domainId, 'plan', briefId] as const;
+
+const PORTAL = '/api/ee/client';
+
+export const portalApi = {
+  home: async (): Promise<PortalHome> => {
+    const res = await apiRequest(PORTAL, 'GET');
+    return (await res.json()) as PortalHome;
+  },
+  site: async (domainId: string): Promise<PortalSiteView> => {
+    const res = await apiRequest(`${PORTAL}/sites/${domainId}`, 'GET');
+    return (await res.json()) as PortalSiteView;
+  },
+  visibility: async (domainId: string, range: OverviewRange): Promise<PortalVisibility> => {
+    const res = await apiRequest(`${PORTAL}/sites/${domainId}/visibility?range=${range}`, 'GET');
+    return (await res.json()) as PortalVisibility;
+  },
+  plan: async (domainId: string, briefId: string): Promise<BriefView> => {
+    const res = await apiRequest(`${PORTAL}/sites/${domainId}/plans/${briefId}`, 'GET');
+    return (await res.json()) as BriefView;
+  },
+};

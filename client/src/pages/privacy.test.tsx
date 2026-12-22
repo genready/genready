@@ -303,3 +303,18 @@ describe('Privacy policy: AI visibility tracking', () => {
     expect(retention).toContain(`AI answers for ${ANSWER_TEXT_RETENTION_DAYS} days`);
   });
 });
+
+describe('Privacy policy: client users', () => {
+  const section = html.slice(
+    html.indexOf('2.11 Client users'),
+    html.indexOf('3. How we use your data'),
+  );
+
+  it('says what we store about a client user and what they see', () => {
+    expect(section).toContain('An agency can invite its clients');
+    expect(section).toContain('email address');
+    expect(section).toContain('name');
+    expect(section).toContain('the agency that invited them');
+    expect(section).toContain('reports of the sites that the agency shares with that client');
+  });
+});

@@ -54,6 +54,8 @@ export interface GapCardProps {
   writing: boolean;
   onMake: () => void;
   onOpen: () => void;
+  /** The client portal: no button to make a plan. The open button shows only when the place has a plan. */
+  readOnly?: boolean;
 }
 
 function Prompts({ prompts }: { prompts: string[] }) {
@@ -83,7 +85,7 @@ function Prompts({ prompts }: { prompts: string[] }) {
   );
 }
 
-function Action({ place, blockedBy, writing, onMake, onOpen }: GapCardProps) {
+function Action({ place, blockedBy, writing, onMake, onOpen, readOnly }: GapCardProps) {
   const labels = actionLabels(place.kind, place.host);
   const { brief } = place;
   if (brief) {
@@ -100,6 +102,7 @@ function Action({ place, blockedBy, writing, onMake, onOpen }: GapCardProps) {
       </div>
     );
   }
+  if (readOnly) return null;
   return (
     <button
       type="button"
@@ -213,9 +216,11 @@ export function GapCard(props: GapCardProps) {
           </p>
         )}
         <Prompts prompts={place.prompts} />
-        <div className="mt-1">
-          <Action {...props} />
-        </div>
+        {!(props.readOnly && !place.brief) && (
+          <div className="mt-1">
+            <Action {...props} />
+          </div>
+        )}
       </div>
       <Links place={place} />
     </li>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
@@ -12,6 +12,22 @@ import { ConnectionsPanel } from '../components/search-console/connections-panel
 import { PausedSitesBanner } from '../components/paused-sites-banner';
 import type { Domain } from '../lib/api-domains';
 
+const ALL = 'all';
+const NONE = 'none';
+
+/** The clients of the sites in the list, by name. A site with no client is not here. */
+function clientsOf(domains: Domain[]): { id: string; name: string }[] {
+  const byId = new Map<string, string>();
+  for (const d of domains) if (d.client) byId.set(d.client.id, d.client.name);
+  return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function matchesClient(d: Domain, filter: string): boolean {
+  if (filter === ALL) return true;
+  if (filter === NONE) return !d.client;
+  return d.client?.id === filter;
+}
+
 export default function DomainsPage() {
   const { data, isLoading } = useDomainsList();
   const { data: usage } = useUsage();
@@ -20,6 +36,8 @@ export default function DomainsPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
+  const [clientFilter, setClientFilter] = useState(ALL);
+  const filterId = useId();
 
   // A paused site holds no place, and an Agency trial counts at most 10 sites: as on the server.
   const canAddDomain = canAddSite(usage?.plan, activeSiteCount(data?.domains), {
@@ -48,6 +66,8 @@ export default function DomainsPage() {
   }
 
   const domains = data?.domains ?? [];
+  const clients = clientsOf(domains);
+  const shown = domains.filter((d) => matchesClient(d, clientFilter));
 
   return (
     <div className="max-w-4xl mx-auto p-6">
@@ -69,8 +89,30 @@ export default function DomainsPage() {
 
       <PausedSitesBanner sites={domains} />
 
+      {clients.length > 0 && (
+        <div className="mb-4 flex items-center gap-2">
+          <label htmlFor={filterId} className="text-sm font-medium text-gray-700">
+            Client
+          </label>
+          <select
+            id={filterId}
+            value={clientFilter}
+            onChange={(e) => setClientFilter(e.target.value)}
+            className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm"
+          >
+            <option value={ALL}>All</option>
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+            <option value={NONE}>No client</option>
+          </select>
+        </div>
+      )}
+
       <div className="grid gap-3">
-        {domains.map((d) => (
+        {shown.map((d) => (
           <div
             key={d.id}
             data-testid="domain-row"
@@ -102,14 +144,24 @@ export default function DomainsPage() {
                 lastSeenAt={d.lastSeenAt}
               />
             </div>
-            {d.verificationStatus !== 'verified' && (
-              <button
-                className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:border-gray-400"
-                onClick={() => setVerifyDomain(d)}
-              >
-                Verify
-              </button>
-            )}
+            <div className="flex items-center gap-4">
+              {clients.length > 0 && (
+                <span
+                  className={`text-sm ${d.client ? 'font-medium text-gray-800' : 'text-gray-400'}`}
+                  data-testid="domain-client"
+                >
+                  {d.client ? d.client.name : 'No client'}
+                </span>
+              )}
+              {d.verificationStatus !== 'verified' && (
+                <button
+                  className="px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:border-gray-400"
+                  onClick={() => setVerifyDomain(d)}
+                >
+                  Verify
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>

@@ -276,7 +276,9 @@ export default function ProfileAccount() {
           <CardHeader>
             <CardTitle>Delete account</CardTitle>
             <CardDescription data-testid="text-leave-team-first">
-              Leave the team first, then you can delete your account.
+              {user.account?.role === 'client'
+                ? 'Leave the client portal first, then you can delete your account.'
+                : 'Leave the team first, then you can delete your account.'}
             </CardDescription>
           </CardHeader>
         </Card>

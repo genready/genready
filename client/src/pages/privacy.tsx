@@ -415,6 +415,14 @@ export default function Privacy() {
               or prompt an entry came from. Both can include pages of your site.
             </p>
 
+            <h3 id="client-users">2.11 Client users</h3>
+            <p>
+              An agency can invite its clients to a read-only portal. When a client user joins, we
+              store their email address, their name and the agency that invited them. A client user
+              sees the reports of the sites that the agency shares with that client. The agency can
+              remove a client user at any time, and a client user can leave the portal.
+            </p>
+
             <h2>3. How we use your data</h2>
             <p>We use your personal data to:</p>
             <ul>

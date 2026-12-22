@@ -7,6 +7,7 @@
  * a PDF need it. On the page it cluttered the report for everyone else.
  */
 import { useState } from 'react';
+import { Link } from 'wouter';
 import { Download, Loader2 } from 'lucide-react';
 import {
   Dialog,
@@ -59,11 +60,29 @@ export function PdfClientNameFields({ value, onChange }: PdfClientNameFieldsProp
   );
 }
 
+/** The site has a client: the cover uses its name, and it is set on the Clients page. */
+export function PdfClientFixed({ name }: { name: string }) {
+  return (
+    <div className="space-y-1.5" data-testid="pdf-client-fixed">
+      <p className="text-sm font-medium text-slate-900">This report is for {name}.</p>
+      <p className="text-xs text-slate-600">
+        The name comes from the client of this site. To change it, rename the client on the{' '}
+        <Link href="/clients" className="font-medium text-blue-700 hover:underline">
+          Clients page
+        </Link>
+        .
+      </p>
+    </div>
+  );
+}
+
 interface DomainPdfDownloadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   domainId: string;
   clientName: string | null;
+  /** The client of the site (the Clients page). When set, its name shows here and cannot be edited. */
+  client?: { id: string; name: string } | null;
   /** Starts the download. Called after the name is saved. */
   onDownload: () => void;
 }
@@ -80,14 +99,14 @@ export function DomainPdfDownloadDialog(props: DomainPdfDownloadDialogProps) {
 }
 
 function PdfDownloadForm(props: DomainPdfDownloadDialogProps) {
-  const { onOpenChange, domainId, clientName, onDownload } = props;
+  const { onOpenChange, domainId, clientName, client, onDownload } = props;
   const update = useUpdateDomainClientName(domainId);
   const { toast } = useToast();
   const [value, setValue] = useState(clientName ?? '');
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const next = clientNameToSave(clientName, value);
+    const next = client ? null : clientNameToSave(clientName, value);
     if (next !== null) {
       try {
         await update.mutateAsync(next);
@@ -113,7 +132,11 @@ function PdfDownloadForm(props: DomainPdfDownloadDialogProps) {
         </DialogDescription>
       </DialogHeader>
 
-      <PdfClientNameFields value={value} onChange={setValue} />
+      {client ? (
+        <PdfClientFixed name={client.name} />
+      ) : (
+        <PdfClientNameFields value={value} onChange={setValue} />
+      )}
 
       <DialogFooter className="gap-2 sm:gap-0">
         <button
