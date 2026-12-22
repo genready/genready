@@ -15,10 +15,11 @@ import {
   portalHeader,
 } from '../clientPortal';
 import { answerError, notFound } from './answer';
+import { portalLimiter } from './limits';
 
 /**
- * The client portal API. Read-only: every route reads stored results. It
- * starts no vendor call, no job and no run (see ../clientPortal.ts).
+ * The client portal API. Every route reads stored results (see
+ * ../clientPortal.ts for what the tests prove about it).
  */
 export const clientPortalRouter = Router();
 
@@ -29,7 +30,7 @@ const rangeSchema = z.enum(OVERVIEW_RANGES).default('12w');
 /** One answer for every miss: a site of another client, of another owner, paused, archived, unknown or a bad id. */
 const NOT_SHARED = 'This site is not shared with you.';
 
-const guards = [authenticateToken as never, requireClient];
+const guards = [authenticateToken as never, requireClient, portalLimiter];
 
 /** The site in the path, when this login may see it. Else the answer is the one 404 and the result is null. */
 async function siteOf(req: Request, res: Response): Promise<Domain | null> {
@@ -39,6 +40,16 @@ async function siteOf(req: Request, res: Response): Promise<Domain | null> {
   return site;
 }
 
+/** The agency brand and the client name: what every portal page shows. No site is read. */
+clientPortalRouter.get(`${BASE}/header`, ...guards, async (req, res) => {
+  try {
+    res.json({ header: await portalHeader(req.account!) });
+  } catch (err) {
+    answerError(res, 'client portal header read', err);
+  }
+});
+
+/** The home page: the header and the list of sites. */
 clientPortalRouter.get(BASE, ...guards, async (req, res) => {
   try {
     const account = req.account!;

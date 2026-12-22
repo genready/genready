@@ -39,8 +39,10 @@ export function summarizeFindings(rows: readonly SummaryRow[], now: Date): Findi
     );
   return {
     open: rows.filter((r) => r.status === 'open' || r.status === 'fixed_pending').length,
-    verifiedInPeriod: rows.filter((r) => r.lastVerifiedAt && r.lastVerifiedAt.getTime() >= since)
-      .length,
+    // Verified now, and checked in the period. A regressed or reopened finding keeps its old check time.
+    verifiedInPeriod: rows.filter(
+      (r) => r.status === 'verified' && r.lastVerifiedAt && r.lastVerifiedAt.getTime() >= since,
+    ).length,
     regressions: regressed.slice(0, MAX_REGRESSIONS).map((r) => ({
       findingId: r.id,
       ruleId: r.ruleId,
@@ -72,7 +74,7 @@ export async function getFindingsSummary(domainId: string, now: Date): Promise<F
         eq(findings.ownerKey, ownerKeyForDomain(domainId)),
         or(
           inArray(findings.status, ['open', 'fixed_pending', 'regressed']),
-          gte(findings.lastVerifiedAt, since),
+          and(eq(findings.status, 'verified'), gte(findings.lastVerifiedAt, since)),
         ),
       ),
     );

@@ -20,3 +20,23 @@ export const inviteLimiter = rateLimit({
       message: 'You sent 20 invites in the last hour. Try again later.',
     }),
 });
+
+/**
+ * The client portal reads: 120 a minute for one person (the signed-in client
+ * user). A page asks 2 or 3 routes, so a person never meets it. It stops a
+ * script from holding the database connections of the one server process.
+ * It runs after the login and role guards, so it always has an actor.
+ */
+export const portalLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  keyGenerator: (req) => req.account!.actorId,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  validate: { trustProxy: false },
+  handler: (_req, res) =>
+    res.status(429).json({
+      code: 'RATE_LIMITED',
+      message: 'Too many requests. Try again in a minute.',
+    }),
+});

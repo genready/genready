@@ -146,6 +146,7 @@ clientsRouter.post(`${BASE}/:id/invites`, ...guards, inviteLimiter, async (req, 
     });
     res.status(201).json({ inviteId, emailSent });
   } catch (err) {
+    if (err instanceof ClientNotFoundError) return notFound(res, 'CLIENT_NOT_FOUND', NO_CLIENT);
     answerError(res, 'client invite create', err);
   }
 });

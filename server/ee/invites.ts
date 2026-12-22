@@ -19,7 +19,7 @@ import { inTransaction } from '../services/aiTracking/transaction';
 import { checkRenewingSubscription } from '../services/accountDeletion';
 import { agencyName } from '../utils/pdfBranding';
 import { findUserByEmailAnyCase } from '../repositories/userClaims';
-import { AgencyError } from './errors';
+import { AgencyError, ClientNotFoundError } from './errors';
 import { fitSeats, lockSeats, reportFit, type Fitted } from './seats';
 
 const DAY_MS = 86_400_000;
@@ -210,10 +210,24 @@ export async function createInvite(
         input.clientId,
         input.ownerId,
       ]);
-      if (own.rows.length === 0) throw new Error('A client invite needs a client of the owner');
+      // The route checked the client. It can be gone since: the answer is 404, not 500.
+      if (own.rows.length === 0) throw new ClientNotFoundError();
     } else if (input.clientId !== null) {
       throw new Error('A member invite has no client');
     }
+
+    // A new invite refreshes an open invite of the same role and client. It
+    // never turns one into another: a member could else move an owner's seat
+    // invite into a client login, or a login of one client to another.
+    const open = await client.query<{ role: string; client_id: string | null }>(
+      `SELECT role, client_id FROM account_invites
+        WHERE owner_id = $1 AND email = $2 AND accepted_at IS NULL AND expires_at > $3`,
+      [input.ownerId, email, input.now],
+    );
+    const other = open.rows.find(
+      (r) => r.role !== input.role || (r.client_id ?? null) !== input.clientId,
+    );
+    if (other) throw new AgencyError('ALREADY_INVITED');
 
     const fitted = await fitForMember(client, input.ownerId, input.role, input.now);
     if (!(await hasRoom(client, owner, input.role, input.clientId, email, input.now))) {

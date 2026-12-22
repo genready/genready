@@ -5,19 +5,16 @@ import { domains } from '@shared/schemas/domains';
 import { CLIENT_NAME_MAX } from '@shared/ee/agency';
 import { db } from '../db';
 import { inTransaction } from '../services/aiTracking/transaction';
-import { AgencyError } from './errors';
-import { removeMember } from './membership';
+import { storage } from '../storage';
+import { agencyName } from '../utils/pdfBranding';
+import { AgencyError, ClientNotFoundError } from './errors';
+import { endAccess } from './membership';
+import { sendMembershipEmail } from './membershipEmail';
 import { lockSeats } from './seats';
 
-const UNIQUE_VIOLATION = '23505';
+export { ClientNotFoundError };
 
-/** The client of a request is not a client of the owner of the account. The route answers 404. */
-export class ClientNotFoundError extends Error {
-  constructor() {
-    super('CLIENT_NOT_FOUND');
-    this.name = 'ClientNotFoundError';
-  }
-}
+const UNIQUE_VIOLATION = '23505';
 
 export interface ClientView {
   id: string;
@@ -183,34 +180,64 @@ export async function renameClient(
 }
 
 /**
- * Delete a client of the owner. Every login of the client goes first, as a
- * removal (the row, every way in, the email). Then the row goes under the seat
- * lock, so an invite for the client cannot start in the same moment (the
- * cascade takes the sites and the invites). False when there is no such client.
+ * Delete a client of the owner. One transaction under the seat lock, so no
+ * invite or accept of the client runs in the same moment: the logins of the
+ * client go (also one that joined a moment ago), then the client row (the
+ * cascade takes the sites and the invites). After the commit, every way in of
+ * each login ends and each gets the email of a removal, best effort: a failed
+ * step is logged (the user id and the error name) and does not stop the
+ * others. The user rows stay as free accounts. False when there is no such
+ * client.
  */
 export async function deleteClient(ownerId: string, clientId: string): Promise<boolean> {
-  if (!(await ownsClient(ownerId, clientId))) return false;
-  const logins = await db
-    .select({ userId: accountMembers.userId })
-    .from(accountMembers)
-    .where(
-      and(
-        eq(accountMembers.ownerId, ownerId),
-        eq(accountMembers.role, 'client'),
-        eq(accountMembers.clientId, clientId),
-      ),
-    );
-  for (const { userId } of logins) {
-    await removeMember(ownerId, userId, { role: 'client', clientId });
-  }
-  return inTransaction(async (client) => {
+  const done = await inTransaction(async (client) => {
     await lockSeats(client, ownerId);
-    const { rowCount } = await client.query('DELETE FROM clients WHERE id = $1 AND owner_id = $2', [
-      clientId,
-      ownerId,
-    ]);
-    return (rowCount ?? 0) > 0;
+    const { rows: own } = await client.query<{ name: string }>(
+      'SELECT name FROM clients WHERE id = $1 AND owner_id = $2',
+      [clientId, ownerId],
+    );
+    if (own.length === 0) return null;
+    const { rows: logins } = await client.query<{ user_id: string; email: string }>(
+      `DELETE FROM account_members m USING users u
+        WHERE u.id = m.user_id AND m.owner_id = $1 AND m.role = 'client' AND m.client_id = $2
+        RETURNING m.user_id, u.email`,
+      [ownerId, clientId],
+    );
+    await client.query('DELETE FROM clients WHERE id = $1 AND owner_id = $2', [clientId, ownerId]);
+    return { name: own[0].name, logins };
   });
+  if (!done) return false;
+  if (done.logins.length > 0) await afterLoginsRemoved(ownerId, done.name, done.logins);
+  return true;
+}
+
+/** End access and send the removal email for each login of a deleted client. Never throws. */
+async function afterLoginsRemoved(
+  ownerId: string,
+  clientName: string,
+  logins: readonly { user_id: string; email: string }[],
+): Promise<void> {
+  let agency = agencyName({});
+  try {
+    const owner = await storage.getUser(ownerId);
+    if (owner) agency = agencyName(owner);
+  } catch {
+    // The email still goes, with the plain agency name.
+  }
+  for (const login of logins) {
+    try {
+      await endAccess(login.user_id);
+    } catch (err) {
+      console.error(
+        `[clients] access end failed for user ${login.user_id} (${err instanceof Error ? err.name : 'unknown'})`,
+      );
+    }
+    await sendMembershipEmail('removed', login.email, {
+      agencyName: agency,
+      role: 'client',
+      clientName,
+    });
+  }
 }
 
 /**
@@ -330,13 +357,14 @@ export async function clientOfDomains(
   return new Map(rows.map((r) => [r.domainId, { id: r.id, name: r.name }]));
 }
 
-/** The name of the client of a site, or null. The caller checked that the site is the owner's. */
+/** The name of the client of a site, or null. Only a client of the owner of the site counts. */
 export async function clientNameForDomain(domainId: string): Promise<string | null> {
   const [row] = await db
     .select({ name: clients.name })
     .from(clientSites)
     .innerJoin(clients, eq(clients.id, clientSites.clientId))
-    .where(eq(clientSites.domainId, domainId))
+    .innerJoin(domains, eq(domains.id, clientSites.domainId))
+    .where(and(eq(clientSites.domainId, domainId), eq(clients.ownerId, domains.userId)))
     .limit(1);
   return row?.name ?? null;
 }

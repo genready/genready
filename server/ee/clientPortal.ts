@@ -1,5 +1,6 @@
-import { and, asc, eq, isNull, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { clients, clientSites } from '@shared/schemas/agency';
+import { aiTrackingProfiles, aiTrackingWeekly } from '@shared/schemas/aiTracking';
 import { domains, type Domain } from '@shared/schemas/domains';
 import type { BriefView, GapList } from '@shared/aiGapTypes';
 import type { AiVisibilityOverview, OverviewRange } from '@shared/aiVisibilityTypes';
@@ -11,11 +12,16 @@ import { resolveBranding } from '../utils/pdfBranding';
 import { readClientName, type Account } from './account';
 
 /**
- * The reads of the client portal. The portal is read-only: this file calls no
- * function that can reach a vendor, queue a job or create a run, a profile or
- * a snapshot (server/tests/eeImports.test.ts keeps the imports honest, and
- * agencyCloro.db.test.ts counts the calls). Each read below is a plain
- * database read of results that are already stored.
+ * The reads of the client portal. Each function below reads results that are
+ * already stored. What the tests prove:
+ * - server/tests/eeImports.test.ts: no file under server/ee imports a vendor,
+ *   snapshot, setup, queue or Listen module directly, and the briefs module
+ *   gives getGapList and getBrief only. It does not follow the imports of the
+ *   modules that it allows.
+ * - server/tests/agencyCloro.db.test.ts: every portal route, on a site with
+ *   stored results on each read path (profile, weeks, gap list, done plan),
+ *   makes 0 calls to the vendor, snapshot, country, page fetch and brief
+ *   writer modules, and adds no run, profile, snapshot, plan, check or build.
  */
 
 export interface ClientSiteSummary {
@@ -38,9 +44,6 @@ export interface PortalHeader {
   agency: { label: string; logo: string | null; accent: string };
   clientName: string;
 }
-
-/** Sites that run getOverview at the same time on the list page. */
-const OVERVIEW_BATCH = 5;
 
 /** The live sites of the client of this login: in the client, the client and the site are the owner's, not paused, not archived. */
 function liveSitesOf(clientId: string, ownerId: string, ...extra: SQL[]) {
@@ -74,25 +77,72 @@ export async function clientSiteOf(account: Account, domainId: string): Promise<
 
 /** The latest score of a site: the overall score of its newest complete site analysis. */
 export async function clientSiteScore(account: Account, domainId: string): Promise<number | null> {
-  const runs = await listLatestSiteRunsForUser(account.ownerId);
-  const run = runs.find((r) => r.domainId === domainId);
+  const [run] = await listLatestSiteRunsForUser(account.ownerId, [domainId]);
   return run ? extractOverallScore(run.aggregateScores) : null;
 }
 
-async function visibilityPctOf(ownerId: string, domainId: string): Promise<number | null> {
+/**
+ * The share of answers that name the brand in the newest week of each site,
+ * in one read for all sites. It is the value of
+ * getOverview(...).latestWeek.mentionedPct: the newest week of any row of the
+ * site, its main row (all engines, not branded), and no value for a site
+ * without a profile or with a draft that is not reviewed. A site with no value
+ * is not in the map.
+ */
+async function latestMentionedPcts(domainIds: string[]): Promise<Map<string, number | null>> {
+  const newest = db
+    .select({
+      domainId: aiTrackingWeekly.domainId,
+      weekStart: sql<string>`max(${aiTrackingWeekly.weekStart})`.as('newest_week'),
+    })
+    .from(aiTrackingWeekly)
+    .where(inArray(aiTrackingWeekly.domainId, domainIds))
+    .groupBy(aiTrackingWeekly.domainId)
+    .as('newest');
+  const rows = await db
+    .select({
+      domainId: newest.domainId,
+      answers: aiTrackingWeekly.answers,
+      mentioned: aiTrackingWeekly.mentioned,
+    })
+    .from(newest)
+    .innerJoin(
+      aiTrackingProfiles,
+      and(
+        eq(aiTrackingProfiles.domainId, newest.domainId),
+        or(ne(aiTrackingProfiles.status, 'draft'), isNotNull(aiTrackingProfiles.reviewedAt)),
+      ),
+    )
+    .innerJoin(
+      aiTrackingWeekly,
+      and(
+        eq(aiTrackingWeekly.domainId, newest.domainId),
+        eq(aiTrackingWeekly.weekStart, newest.weekStart),
+        eq(aiTrackingWeekly.engine, 'all'),
+        eq(aiTrackingWeekly.branded, false),
+      ),
+    );
+  return new Map(
+    rows.map((r) => [r.domainId, r.answers === 0 ? null : (r.mentioned / r.answers) * 100]),
+  );
+}
+
+/** The shares of the sites, or no shares when the read fails: the list still shows. No message in the log. */
+async function visibilityPcts(domainIds: string[]): Promise<Map<string, number | null>> {
   try {
-    const overview = await getOverview(ownerId, domainId, '12w');
-    return overview.latestWeek?.mentionedPct ?? null;
+    return await latestMentionedPcts(domainIds);
   } catch (err) {
-    // One site without a readable overview must not hide the others. No message in the log.
     console.error(
       `[ee] client portal visibility read failed (${(err as Error)?.name ?? 'unknown'})`,
     );
-    return null;
+    return new Map();
   }
 }
 
-/** The live sites of the client, oldest first, with the score and the share of answers that name the brand. */
+/**
+ * The live sites of the client, oldest first, with the score and the share of
+ * answers that name the brand. 3 reads, whatever the count of sites.
+ */
 export async function listClientSites(account: Account): Promise<ClientSiteSummary[]> {
   if (!account.clientId) return [];
   const rows = await liveSitesOf(account.clientId, account.ownerId).orderBy(
@@ -100,18 +150,13 @@ export async function listClientSites(account: Account): Promise<ClientSiteSumma
     asc(domains.id),
   );
   if (rows.length === 0) return [];
+  const ids = rows.map(({ domain }) => domain.id);
 
-  const runs = await listLatestSiteRunsForUser(account.ownerId);
+  const [runs, pct] = await Promise.all([
+    listLatestSiteRunsForUser(account.ownerId, ids),
+    visibilityPcts(ids),
+  ]);
   const scoreOf = new Map(runs.map((r) => [r.domainId, extractOverallScore(r.aggregateScores)]));
-
-  const pct = new Map<string, number | null>();
-  for (let i = 0; i < rows.length; i += OVERVIEW_BATCH) {
-    const batch = rows.slice(i, i + OVERVIEW_BATCH);
-    const values = await Promise.all(
-      batch.map(({ domain }) => visibilityPctOf(account.ownerId, domain.id)),
-    );
-    batch.forEach(({ domain }, k) => pct.set(domain.id, values[k]));
-  }
 
   return rows.map(({ domain }) => ({
     domainId: domain.id,
