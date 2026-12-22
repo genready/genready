@@ -150,6 +150,16 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       expect((await inv.readInvite(second.token, now))?.email).toBe(mixed.toLowerCase());
     });
 
+    it('sees a legacy mixed-case account as an existing user of the invite address', async () => {
+      const owner = await fixture.owner('agency10');
+      const legacy = fixture.emailFor(`Legacy${(n += 1)}`);
+      await db.insert(users).values({ email: legacy, name: 'Legacy', plan: 'free' });
+      const { token } = await invite(owner.id, legacy);
+      const preview = await inv.readInvite(token, now);
+      expect(preview?.email).toBe(legacy.toLowerCase());
+      expect(preview?.userExists).toBe(true);
+    });
+
     it('lets an open invite be replaced when all seats are used', async () => {
       const owner = await fixture.owner('agency10');
       const a = email();

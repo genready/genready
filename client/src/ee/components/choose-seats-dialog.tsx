@@ -33,6 +33,11 @@ export function ChooseSeatsDialog({ members, limit }: ChooseSeatsDialogProps) {
   const [error, setError] = useState<string | null>(null);
 
   const keep = picked ?? activeIds(members);
+  // Free seats go to paused members at once, oldest first. So with a paused
+  // member the pick must fill every free seat, or the save would undo it.
+  const hasPaused = members.some((m) => m.suspended);
+  const need = Math.min(limit, members.length);
+  const complete = hasPaused ? keep.length === need : keep.length <= limit;
   const save = useMutation({
     mutationFn: teamApi.setActive,
     onSuccess: (view) => {
@@ -98,8 +103,8 @@ export function ChooseSeatsDialog({ members, limit }: ChooseSeatsDialogProps) {
                       onChange={(e) => toggle(m.userId, e.target.checked)}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate">{m.name}</span>
-                      <span className="block truncate text-xs text-slate-500">{m.email}</span>
+                      <span className="block break-words">{m.name}</span>
+                      <span className="block break-words text-xs text-slate-500">{m.email}</span>
                     </span>
                     {m.suspended && (
                       <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
@@ -120,6 +125,12 @@ export function ChooseSeatsDialog({ members, limit }: ChooseSeatsDialogProps) {
           >
             {keep.length} of {limit} selected
           </p>
+          {hasPaused && (
+            <p className="mt-1 text-xs text-slate-500">
+              Pick {need} {need === 1 ? 'person' : 'people'}. Free seats go to paused members,
+              oldest first.
+            </p>
+          )}
         </fieldset>
         {error && <ErrorNote>{error}</ErrorNote>}
         <DialogFooter className="gap-2 sm:gap-0">
@@ -128,7 +139,7 @@ export function ChooseSeatsDialog({ members, limit }: ChooseSeatsDialogProps) {
           </Button>
           <Button
             size="sm"
-            disabled={save.isPending || keep.length > limit}
+            disabled={save.isPending || !complete}
             onClick={() => {
               setError(null);
               save.mutate(keep);

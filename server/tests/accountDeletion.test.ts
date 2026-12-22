@@ -302,6 +302,30 @@ describe('deleteAccount', () => {
       expect(calls.some((c) => c.startsWith('after'))).toBe(false);
     });
 
+    it('still deletes the account when the team read fails, and logs no message', async () => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const calls: string[] = [];
+      await expect(
+        deleteAccount(
+          user,
+          deps(calls, {
+            listMemberships: async () => {
+              throw Object.assign(new Error('relation "x" for m1@x.com does not exist'), {
+                name: 'NeonDbError',
+              });
+            },
+          }),
+        ),
+      ).resolves.toBeUndefined();
+      expect(calls[0]).toBe('rows');
+      expect(calls[1]).toMatch(/^after:.*:0$/);
+      const logged = JSON.stringify(spy.mock.calls);
+      expect(logged).toContain(USER_ID);
+      expect(logged).toContain('NeonDbError');
+      expect(logged).not.toContain('m1@x.com');
+      spy.mockRestore();
+    });
+
     it('still succeeds when the team notice throws, and logs it without addresses', async () => {
       const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
       await expect(

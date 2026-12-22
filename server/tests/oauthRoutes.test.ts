@@ -834,10 +834,10 @@ describe('consent for team accounts', () => {
   };
   const MEMBER = { id: 'u1', email: 'member@example.com', plan: 'free', role: 'user' };
 
-  function teamLogin(row: Record<string, unknown>) {
+  function teamLogin(row: Record<string, unknown>, owner: Record<string, unknown> = OWNER) {
     mockGetSession.mockResolvedValue({ expiresAt: new Date(Date.now() + 60000) });
     mockGetUser.mockImplementation(async (id: string) =>
-      id === 'u1' ? MEMBER : id === 'owner-1' ? OWNER : undefined,
+      id === 'u1' ? MEMBER : id === 'owner-1' ? owner : undefined,
     );
     membershipRows.push({ ownerId: 'owner-1', clientId: null, suspendedAt: null, ...row });
   }
@@ -883,6 +883,30 @@ describe('consent for team accounts', () => {
     expect(res.status).toBe(403);
     expect(mockStoreCode).not.toHaveBeenCalled();
     expect(mockEnsureDomain).not.toHaveBeenCalled();
+  });
+
+  it('refuses a member whose owner has no Agency plan: 403, no code, no site', async () => {
+    teamLogin({ role: 'member' }, { ...OWNER, plan: 'pro3', trialEndsAt: null });
+
+    const res = await approve();
+
+    expect(res.status).toBe(403);
+    expect(res.text).toContain('This login cannot connect apps');
+    expect(mockStoreCode).not.toHaveBeenCalled();
+    expect(mockEnsureDomain).not.toHaveBeenCalled();
+  });
+
+  it('shows no consent screen to a member whose owner has no Agency plan', async () => {
+    teamLogin({ role: 'member' }, { ...OWNER, plan: 'pro3', trialEndsAt: null });
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+
+    expect(res.status).toBe(403);
+    expect(res.text).not.toContain('name="consent"');
   });
 
   it('shows no consent screen to a client user', async () => {

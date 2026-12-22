@@ -181,6 +181,56 @@ describe('Team page, owner', () => {
     expect(sentBodies(mock, `${TEAM}/active`)).toEqual([{ userIds: [a.userId, b.userId] }]);
   });
 
+  describe('choose who keeps a seat, with paused members', () => {
+    const [a, b, c] = [member(1), member(2, true), member(3, true)];
+    const open = async () => {
+      const mock = await show({
+        [TEAM]: team({ seats: 3, used: 2, members: [a, b, c] }),
+        [`${TEAM}/active`]: team({ used: 3, members: [a, b, c] }),
+      });
+      await click(buttonByName('Choose who keeps a seat'));
+      return mock;
+    };
+    const boxes = () => [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')];
+
+    it('enables Save only when every free seat is picked', async () => {
+      await open();
+      // 2 free seats, 1 picked: the save would bring a paused member back at once.
+      expect(buttonByName('Save')?.disabled).toBe(true);
+      await click(boxes()[1]);
+      expect(buttonByName('Save')?.disabled).toBe(false);
+      await click(boxes()[0]);
+      expect(buttonByName('Save')?.disabled).toBe(true);
+    });
+
+    it('tells the owner how many to pick and who gets the free seats', async () => {
+      await open();
+      expect(pageText()).toContain('Pick 2 people. Free seats go to paused members, oldest first.');
+    });
+
+    it('asks for as many people as there are members when the seats outnumber them', async () => {
+      await show({
+        [TEAM]: team({ seats: 5, used: 2, members: [a, b] }),
+      });
+      await click(buttonByName('Choose who keeps a seat'));
+      expect(pageText()).toContain('Pick 2 people.');
+      expect(buttonByName('Save')?.disabled).toBe(true);
+      await click(boxes()[1]);
+      expect(buttonByName('Save')?.disabled).toBe(false);
+    });
+
+    it('lets a long email wrap instead of cutting it', async () => {
+      const long = { ...b, email: `${'very-long-address-'.repeat(6)}@example.com` };
+      await show({ [TEAM]: team({ seats: 3, used: 2, members: [a, long] }) });
+      await click(buttonByName('Choose who keeps a seat'));
+      const dialog = document.querySelector('[role="dialog"]')!;
+      const cell = [...dialog.querySelectorAll('span')].find((x) => x.textContent === long.email)!;
+      expect(cell.className).not.toContain('truncate');
+      expect(cell.className).toContain('break-words');
+      expect(dialog.querySelector('.truncate')).toBeNull();
+    });
+  });
+
   it('shows no pick button when no member is paused', async () => {
     await show({ [TEAM]: team({ used: 2, members: [member(1)] }) });
     expect(buttonByName('Choose who keeps a seat')).toBeUndefined();

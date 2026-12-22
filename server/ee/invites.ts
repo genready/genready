@@ -18,6 +18,7 @@ import { storage } from '../storage';
 import { inTransaction } from '../services/aiTracking/transaction';
 import { checkRenewingSubscription } from '../services/accountDeletion';
 import { agencyName } from '../utils/pdfBranding';
+import { findUserByEmailAnyCase } from '../repositories/userClaims';
 import { AgencyError } from './errors';
 
 const DAY_MS = 86_400_000;
@@ -240,11 +241,8 @@ export async function readInvite(token: string, now: Date): Promise<InvitePrevie
     )
     .limit(1);
   if (!row) return null;
-  const [existing] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.email, row.email))
-    .limit(1);
+  // Any letter case, as createInvite compares: a legacy mixed-case account is a user.
+  const existing = await findUserByEmailAnyCase(row.email);
   return {
     id: row.id,
     ownerId: row.ownerId,

@@ -6,6 +6,7 @@ vi.mock('../storage', () => ({ storage: {} }));
 import {
   acceptRefusal,
   hashInviteToken,
+  readInvite,
   newInviteToken,
   normalizeEmail,
   type AcceptFacts,
@@ -109,5 +110,54 @@ describe('invite tokens', () => {
 
   it('normalizes an email: trim and lower case', () => {
     expect(normalizeEmail('  Ann@X.COM ')).toBe('ann@x.com');
+  });
+});
+
+describe('readInvite', () => {
+  it('reports an existing user when the account email differs only in letter case', async () => {
+    const { db } = await import('../db');
+    const claims = await import('../repositories/userClaims');
+    const inviteRow = {
+      id: 'i1',
+      ownerId: 'o1',
+      email: 'ann@x.com',
+      role: 'member',
+      clientId: null,
+      clientName: null,
+      brandName: 'Acme Web',
+      ownerName: 'Owner',
+    };
+    // The invite read answers; any exact-case look-up of the user finds nothing.
+    const chain = (rows: unknown[]) => {
+      const q: Record<string, unknown> = {};
+      for (const m of ['from', 'innerJoin', 'leftJoin', 'where']) q[m] = () => q;
+      q.limit = async () => rows;
+      return q;
+    };
+    let reads = 0;
+    (db as unknown as { select: unknown }).select = () => chain(reads++ === 0 ? [inviteRow] : []);
+    const spy = vi
+      .spyOn(claims, 'findUserByEmailAnyCase')
+      .mockResolvedValue({ id: 'u1', email: 'Ann@X.com' } as never);
+
+    const preview = await readInvite('token', new Date());
+
+    expect(spy).toHaveBeenCalledWith('ann@x.com');
+    expect(preview).toMatchObject({
+      email: 'ann@x.com',
+      role: 'member',
+      agencyName: 'Acme Web',
+      userExists: true,
+    });
+    spy.mockRestore();
+  });
+
+  it('is null for an unknown, expired or used token', async () => {
+    const { db } = await import('../db');
+    const q: Record<string, unknown> = {};
+    for (const m of ['from', 'innerJoin', 'leftJoin', 'where']) q[m] = () => q;
+    q.limit = async () => [];
+    (db as unknown as { select: unknown }).select = () => q;
+    expect(await readInvite('nope', new Date())).toBeNull();
   });
 });

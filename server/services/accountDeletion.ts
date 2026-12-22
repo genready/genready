@@ -190,7 +190,15 @@ export async function deleteAccount(
   deps: AccountDeletionDeps = defaultDeps,
 ): Promise<void> {
   // The team rows go with the user row, so read them first.
-  const team = await deps.listMemberships(user.id);
+  // A failed read must not block deletion: the foreign key cascade still ends
+  // the access, and at worst the members miss the owner_deleted email.
+  let team: MembershipRow[] = [];
+  try {
+    team = await deps.listMemberships(user.id);
+  } catch (err) {
+    const name = err instanceof Error ? err.name : 'unknown';
+    console.error(`[account-deletion] team read failed for owner ${user.id}: ${name}`);
+  }
   const agency = agencyName(user);
 
   const deleted = await deps.deleteUserRows(user.id);
