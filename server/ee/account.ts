@@ -84,6 +84,10 @@ async function readMembership(userId: string): Promise<Membership | null> {
   if (row.role !== 'member' && row.role !== 'client') {
     throw new Error(`account_members: unknown role for user ${userId}`);
   }
+  // A client user without a client must never reach a filter on account.clientId.
+  if (row.role === 'client' && !row.clientId) {
+    throw new Error(`account_members: client row without client_id for user ${userId}`);
+  }
   return { ...row, role: row.role };
 }
 

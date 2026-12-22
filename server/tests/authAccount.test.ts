@@ -166,6 +166,22 @@ describe('authenticateToken', () => {
     expect(seen).toHaveLength(0);
   });
 
+  // The database check constraints block both rows. The read must still
+  // refuse them on its own, never read them as an owner or as "no client".
+  it.each([
+    ['a row with an unknown role', 'c1', { role: 'admin' }],
+    ['a client row without a client id', 'c1', { clientId: null }],
+  ])('answers 401 and does not call next for %s', async (_name, userId, change) => {
+    const row = fakeDb.rows(accountMembers).find((r) => r.userId === userId)!;
+    Object.assign(row, change);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request(makeApp(authenticateToken))
+      .get('/api/ee/client')
+      .set('Cookie', `auth-token=${tokenFor(userId)}`);
+    expect(res.status).toBe(401);
+    expect(seen).toHaveLength(0);
+  });
+
   it('answers 401 User not found when the owner row is gone', async () => {
     users.delete('o1');
     const res = await request(makeApp(authenticateToken))
