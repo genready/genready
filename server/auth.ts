@@ -30,7 +30,7 @@ import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/user
 import { resolveGoogleSignIn } from './services/googleSignIn';
 import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
-import { accountView, attachAccount } from './ee/account';
+import { accountView, attachAccount, startMembershipRead } from './ee/account';
 import { brandFields } from './utils/pdfBranding';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
@@ -828,7 +828,8 @@ export async function authenticateToken(
       return res.status(401).json({ message: 'Session expired' });
     }
 
-    // Get user data
+    // Get user data. The membership read runs in parallel, for the same id.
+    const membership = startMembershipRead(decoded.userId);
     const user = await storage.getUser(decoded.userId);
     if (!user) {
       await storage.deleteSession(token);
@@ -838,7 +839,7 @@ export async function authenticateToken(
 
     req.user = user;
     // A refusal is answered there. A failed read throws to the catch below (401).
-    if (!(await attachAccount(req as Request, res, 'json'))) return;
+    if (!(await attachAccount(req as Request, res, 'json', membership))) return;
     next();
   } catch (error) {
     console.error('Token authentication error:', error);
@@ -882,7 +883,8 @@ export async function optionalAuthenticateToken(
       return next(); // Continue without user
     }
 
-    // Get user data
+    // Get user data. The membership read runs in parallel, for the same id.
+    const membership = startMembershipRead(decoded.userId);
     const user = await storage.getUser(decoded.userId);
     if (!user) {
       await storage.deleteSession(token);
@@ -893,7 +895,7 @@ export async function optionalAuthenticateToken(
     // Attach user to request
     req.user = user;
     // A refusal is answered there. A failed read throws to the catch below.
-    if (!(await attachAccount(req as Request, res, 'json'))) return;
+    if (!(await attachAccount(req as Request, res, 'json', membership))) return;
     next();
   } catch (error) {
     // On any error, just continue without user (anonymous access). A user

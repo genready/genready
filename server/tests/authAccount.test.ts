@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
@@ -164,6 +164,123 @@ describe('authenticateToken', () => {
       .set('Cookie', `auth-token=${tokenFor('m1')}`);
     expect(res.status).toBe(401);
     expect(seen).toHaveLength(0);
+  });
+
+  describe('a missing account_members table', () => {
+    const missing = () =>
+      Object.assign(new Error('relation "account_members" does not exist'), { code: '42P01' });
+    afterEach(() => vi.mocked(Date.now).mockRestore?.());
+    const failRead = (err: Error) =>
+      vi.spyOn(fakeDb.db, 'select').mockImplementationOnce(() => {
+        throw err;
+      });
+
+    it('resolves the user as owner when the read fails with 42P01', async () => {
+      failRead(missing());
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(Date, 'now').mockReturnValue(1_000_000_000_000);
+      const res = await request(makeApp(authenticateToken))
+        .get('/api/domains')
+        .set('Cookie', `auth-token=${tokenFor('m1')}`);
+      expect(res.status).toBe(200);
+      expect(seen[0].account).toMatchObject({ actorId: 'm1', ownerId: 'm1', role: 'owner' });
+      expect(logged).toHaveBeenCalledWith(
+        '[account] account_members table is missing: every user resolves as owner',
+      );
+    });
+
+    it('finds the code on err.cause, where Drizzle wraps a driver error', async () => {
+      failRead(Object.assign(new Error('Failed query'), { cause: missing() }));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(Date, 'now').mockReturnValue(1_100_000_000_000);
+      const res = await request(makeApp(authenticateToken))
+        .get('/api/domains')
+        .set('Cookie', `auth-token=${tokenFor('m1')}`);
+      expect(res.status).toBe(200);
+      expect(seen[0].account).toMatchObject({ role: 'owner', ownerId: 'm1' });
+    });
+
+    it('logs at most once in 60 seconds', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const now = vi.spyOn(Date, 'now');
+      const times = [1_200_000_000_000, 1_200_000_030_000, 1_200_000_061_000];
+      for (const t of times) {
+        now.mockReturnValue(t);
+        failRead(missing());
+        await request(makeApp(authenticateToken))
+          .get('/api/domains')
+          .set('Cookie', `auth-token=${tokenFor('m1')}`);
+      }
+      const lines = logged.mock.calls.filter((c) => String(c[0]).includes('account_members'));
+      expect(lines).toHaveLength(2);
+    });
+
+    it('still refuses on any other error code', async () => {
+      failRead(Object.assign(new Error('connection terminated'), { code: '57P01' }));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await request(makeApp(authenticateToken))
+        .get('/api/domains')
+        .set('Cookie', `auth-token=${tokenFor('m1')}`);
+      expect(res.status).toBe(401);
+      expect(seen).toHaveLength(0);
+    });
+
+    it('resolves an API key as owner when the read fails with 42P01', async () => {
+      mockValidateApiKey.mockResolvedValue({
+        id: 'key-1',
+        userId: 'm1',
+        scopes: ['report:read'],
+      });
+      failRead(missing());
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(Date, 'now').mockReturnValue(1_300_000_000_000);
+      const res = await request(makeApp(apiKeyAuth))
+        .get('/api/v1/domains')
+        .set('Authorization', 'Bearer gr_live_abc');
+      expect(res.status).toBe(200);
+      expect(seen[0].account).toMatchObject({ role: 'owner', ownerId: 'm1' });
+    });
+  });
+
+  it('starts the membership read before the user read has answered', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    storageMock.getUser.mockImplementation(async (id: string) => {
+      await gate;
+      return users.get(id);
+    });
+    const select = vi.spyOn(fakeDb.db, 'select');
+    const pending = request(makeApp(authenticateToken))
+      .get('/api/domains')
+      .set('Cookie', `auth-token=${tokenFor('m1')}`)
+      .then((r) => r);
+    await vi.waitFor(() => expect(storageMock.getUser).toHaveBeenCalled());
+    await vi.waitFor(() => expect(select).toHaveBeenCalled());
+    release();
+    const res = await pending;
+    expect(res.status).toBe(200);
+    expect(seen[0].account).toMatchObject({ role: 'member', ownerId: 'o1' });
+  });
+
+  it('raises no unhandled rejection when the user read fails first and the membership read fails later', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => unhandled.push(e);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      storageMock.getUser.mockRejectedValue(new Error('user read down'));
+      vi.spyOn(fakeDb.db, 'select').mockImplementationOnce(() => {
+        throw new Error('db down');
+      });
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await request(makeApp(authenticateToken))
+        .get('/api/domains')
+        .set('Cookie', `auth-token=${tokenFor('m1')}`);
+      expect(res.status).toBe(401);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 
   // The database check constraints block both rows. The read must still

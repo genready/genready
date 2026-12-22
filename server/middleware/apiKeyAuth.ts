@@ -10,7 +10,7 @@ import { apiError, generateRequestId, API_ERROR_CODES } from '../utils/apiRespon
 import { db } from '../db';
 import { ipBlocks } from '@shared/schemas/security';
 import { eq, sql } from 'drizzle-orm';
-import { attachAccount } from '../ee/account';
+import { attachAccount, startMembershipRead } from '../ee/account';
 
 // ── Brute-force protection ──────────────────────────────────────────────────
 // Hybrid: in-memory cache for fast lookups, backed by ipBlocks table for
@@ -264,7 +264,8 @@ export async function apiKeyAuth(
       return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'Invalid or expired API key');
     }
 
-    // Look up the user
+    // Look up the user. The membership read runs in parallel, for the same id.
+    const membership = startMembershipRead(validatedKey.userId);
     const user = await storage.getUser(validatedKey.userId);
     if (!user) {
       return apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'API key owner not found');
@@ -277,7 +278,7 @@ export async function apiKeyAuth(
     req.user = user;
     req.apiKey = validatedKey;
     // A refusal is answered there. A failed read throws to the catch below (500).
-    if (!(await attachAccount(req, res, 'api'))) return;
+    if (!(await attachAccount(req, res, 'api', membership))) return;
     next();
   } catch (err) {
     console.error('API key auth error:', err);

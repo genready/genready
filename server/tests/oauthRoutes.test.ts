@@ -882,6 +882,7 @@ describe('consent for team accounts', () => {
 
     expect(res.status).toBe(403);
     expect(mockStoreCode).not.toHaveBeenCalled();
+    expect(mockEnsureDomain).not.toHaveBeenCalled();
   });
 
   it('shows no consent screen to a client user', async () => {

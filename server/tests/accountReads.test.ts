@@ -136,14 +136,23 @@ describe('the user reads of the routes', () => {
   });
 
   it('resolves the account after every req.user assignment', () => {
+    /** Assignments of req.user that need no account. Each entry has its reason. */
+    const NO_ACCOUNT: Record<string, string> = {
+      'server/auth.ts:req.user = undefined;':
+        'the optional-auth catch clears the user, and the next line clears req.account',
+    };
     const gaps: string[] = [];
-    for (const file of ['server/auth.ts', 'server/middleware/apiKeyAuth.ts']) {
+    // The same files as the read guard above, so a new assignment anywhere in these trees is checked.
+    for (const file of sourceFiles()) {
       const lines = read(file).split('\n');
       lines.forEach((line, i) => {
-        // An assignment of a user, not the reset to undefined and not a comparison.
-        if (!/\breq\.user\s*=[^=]/.test(line) || /=\s*undefined/.test(line)) return;
+        const code = line.trim();
+        if (code.startsWith('//') || code.startsWith('*') || code.startsWith('/*')) return;
+        // An assignment to req.user (or authReq.user, apiReq.user), not a comparison.
+        if (!new RegExp(String.raw`\b(?:${REQ})\.user\s*=[^=]`).test(line)) return;
+        if (`${file}:${code}` in NO_ACCOUNT) return;
         const next = lines.slice(i, i + 4).join('\n');
-        if (!next.includes('attachAccount(')) gaps.push(`${file}:${i + 1}: ${line.trim()}`);
+        if (!next.includes('attachAccount(')) gaps.push(`${file}:${i + 1}: ${code}`);
       });
     }
     expect(gaps).toEqual([]);

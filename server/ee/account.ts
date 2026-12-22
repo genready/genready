@@ -68,19 +68,49 @@ export function ownerAccount(user: Express.User): Account {
   };
 }
 
+const UNDEFINED_TABLE = '42P01';
+const MISSING_TABLE_LOG_INTERVAL_MS = 60_000;
+let missingTableLoggedAt = Number.NEGATIVE_INFINITY;
+
+/** The driver raises the code on the error, Drizzle may wrap it in err.cause. */
+function isUndefinedTable(err: unknown): boolean {
+  const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
+  return e?.code === UNDEFINED_TABLE || e?.cause?.code === UNDEFINED_TABLE;
+}
+
+/**
+ * The table is created by hand on a deploy. While it is missing, every user
+ * has no row and so is the owner of their own account, which is the state
+ * before this feature. Log it loudly, at most once in 60 seconds.
+ */
+function logMissingTable(): void {
+  const now = Date.now();
+  if (now - missingTableLoggedAt < MISSING_TABLE_LOG_INTERVAL_MS) return;
+  missingTableLoggedAt = now;
+  console.error('[account] account_members table is missing: every user resolves as owner');
+}
+
 /** One primary-key read. The database module loads on first use, so importing this file needs no database. */
 async function readMembership(userId: string): Promise<Membership | null> {
   const { db } = await import('../db');
-  const [row] = await db
-    .select({
-      ownerId: accountMembers.ownerId,
-      role: accountMembers.role,
-      clientId: accountMembers.clientId,
-      suspendedAt: accountMembers.suspendedAt,
-    })
-    .from(accountMembers)
-    .where(eq(accountMembers.userId, userId))
-    .limit(1);
+  let row;
+  try {
+    [row] = await db
+      .select({
+        ownerId: accountMembers.ownerId,
+        role: accountMembers.role,
+        clientId: accountMembers.clientId,
+        suspendedAt: accountMembers.suspendedAt,
+      })
+      .from(accountMembers)
+      .where(eq(accountMembers.userId, userId))
+      .limit(1);
+  } catch (err) {
+    // Only an undefined table reads as "no row". Any other error fails closed.
+    if (!isUndefinedTable(err)) throw err;
+    logMissingTable();
+    return null;
+  }
   if (!row) return null;
   // The check constraint allows only these 2. Anything else is refused, never read as an owner.
   if (row.role !== 'member' && row.role !== 'client') {
@@ -91,6 +121,24 @@ async function readMembership(userId: string): Promise<Membership | null> {
     throw new Error(`account_members: client row without client_id for user ${userId}`);
   }
   return { ...row, role: row.role };
+}
+
+/** A membership read that started before the user row came back. */
+export interface MembershipPreRead {
+  userId: string;
+  read: Promise<Membership | null>;
+}
+
+/**
+ * Start the membership read of a user id in parallel with the user read.
+ * Pass the result to attachAccount. A failure is raised there, where the
+ * read is awaited. The handler here keeps an early return of the caller
+ * (user not found, user read failed) from leaving an unhandled rejection.
+ */
+export function startMembershipRead(userId: string): MembershipPreRead {
+  const read = readMembership(userId);
+  read.catch(() => undefined);
+  return { userId, read };
 }
 
 const defaultDeps: AccountDeps = {
@@ -169,6 +217,13 @@ export function accessRefusal(
   return null;
 }
 
+/** A pre-read is used only for the user it was started for. */
+function depsFor(user: Express.User, preRead?: MembershipPreRead): AccountDeps {
+  return preRead && preRead.userId === user.id
+    ? { ...defaultDeps, readMembership: () => preRead.read }
+    : defaultDeps;
+}
+
 /**
  * Set req.account for req.user. Answers and returns false when the account
  * may not use the route (403) or its owner row is gone (401). A failed read
@@ -178,8 +233,9 @@ export async function attachAccount(
   req: Request,
   res: Response,
   style: 'json' | 'api',
+  preRead?: MembershipPreRead,
 ): Promise<boolean> {
-  const account = req.user ? await resolveAccount(req.user) : null;
+  const account = req.user ? await resolveAccount(req.user, depsFor(req.user, preRead)) : null;
   if (!account) {
     if (style === 'api') apiError(res, 401, API_ERROR_CODES.UNAUTHORIZED, 'User not found');
     else res.status(401).json({ message: 'User not found' });
