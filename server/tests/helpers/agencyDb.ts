@@ -51,6 +51,11 @@ export class AgencyDb {
     return row;
   }
 
+  /** An address of this run that no user holds yet. close() deletes the user that signs up with it. */
+  emailFor(label: string): string {
+    return `agency-db-${this.run}-${label}@example.com`;
+  }
+
   async owner(plan: string): Promise<User> {
     return this.insertUser(plan, 'Owner');
   }

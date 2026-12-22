@@ -3,6 +3,8 @@ import path from 'path';
 import { storage } from '../storage';
 import { deleteCustomerByExternalId, getCustomerState, revokeSubscription } from './polarService';
 import { removeCachedPdfsForUser } from '../utils/pdfCache';
+import { agencyName } from '../utils/pdfBranding';
+import type { MembershipRow } from '../ee/membership';
 
 /**
  * Self-serve account deletion (Profile > Account > Delete account).
@@ -155,12 +157,20 @@ export interface AccountDeletionDeps {
   deleteUserRows(userId: string): Promise<boolean>;
   removeFile(relativePath: string): Promise<void>;
   removeCachedPdfs(userId: string): Promise<void>;
+  /** The team and the client logins of the account, read before the rows go. */
+  listMemberships(ownerId: string): Promise<MembershipRow[]>;
+  /** Ends the access of the team and emails it, after the rows went. */
+  afterOwnerDeleted(agencyName: string, rows: readonly MembershipRow[]): Promise<void>;
 }
 
 const defaultDeps: AccountDeletionDeps = {
   deleteUserRows: (userId) => storage.deleteUser(userId),
   removeFile: (relativePath) => fs.unlink(path.join(process.cwd(), relativePath)),
   removeCachedPdfs: (userId) => removeCachedPdfsForUser(userId),
+  // Loaded when needed: the team code pulls in the mail and key services.
+  listMemberships: async (ownerId) => (await import('../ee/membership')).listMemberships(ownerId),
+  afterOwnerDeleted: async (name, rows) =>
+    (await import('../ee/membership')).afterOwnerDeleted(name, rows),
 };
 
 /**
@@ -170,11 +180,28 @@ const defaultDeps: AccountDeletionDeps = {
  * an error the person cannot act on.
  */
 export async function deleteAccount(
-  user: { id: string; avatar?: string | null; brandLogo?: string | null },
+  user: {
+    id: string;
+    name?: string | null;
+    brandName?: string | null;
+    avatar?: string | null;
+    brandLogo?: string | null;
+  },
   deps: AccountDeletionDeps = defaultDeps,
 ): Promise<void> {
+  // The team rows go with the user row, so read them first.
+  const team = await deps.listMemberships(user.id);
+  const agency = agencyName(user);
+
   const deleted = await deps.deleteUserRows(user.id);
   if (!deleted) throw new Error(`Account ${user.id} was not deleted`);
+
+  // The account is gone. A failed notice must not turn that into an error.
+  try {
+    await deps.afterOwnerDeleted(agency, team);
+  } catch {
+    console.error(`[account-deletion] team follow-up failed for owner ${user.id}`);
+  }
 
   for (const url of [user.avatar, user.brandLogo]) {
     const file = uploadedFilePath(url);

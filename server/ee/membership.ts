@@ -1,0 +1,126 @@
+import { and, eq } from 'drizzle-orm';
+import { users } from '@shared/schemas/auth';
+import { accountMembers, clients } from '@shared/schemas/agency';
+import type { MemberRole } from '@shared/ee/agency';
+import { db } from '../db';
+import { storage } from '../storage';
+import { revokeAllApiKeysForUser } from '../services/apiKeyService';
+import { revokeAllOAuthTokensForUser } from '../services/oauth/tokens';
+import { agencyName } from '../utils/pdfBranding';
+import { sendMembershipEmail } from './membershipEmail';
+
+export interface MembershipRow {
+  userId: string;
+  email: string;
+  role: MemberRole;
+}
+
+/**
+ * End every way in for a user: sessions, API keys (the key cache is cleared)
+ * and OAuth tokens. All 3 run even when 1 fails, then the first error goes up,
+ * so one broken step never leaves the other 2 open.
+ */
+export async function endAccess(userId: string): Promise<void> {
+  const steps = await Promise.allSettled([
+    storage.deleteSessionsByUserId(userId),
+    revokeAllApiKeysForUser(userId),
+    revokeAllOAuthTokensForUser(userId),
+  ]);
+  const failed = steps.find((s): s is PromiseRejectedResult => s.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+
+/**
+ * Remove a team member or a client login of this owner. The scope names the
+ * role, and the client for a client login, so an owner of another client or a
+ * member cannot remove a login of a client that is not theirs to manage.
+ * False when there is no such row. The user row stays as a free account.
+ */
+export async function removeMember(
+  ownerId: string,
+  userId: string,
+  scope: { role: MemberRole; clientId?: string },
+): Promise<boolean> {
+  const where = [
+    eq(accountMembers.userId, userId),
+    eq(accountMembers.ownerId, ownerId),
+    eq(accountMembers.role, scope.role),
+    ...(scope.clientId ? [eq(accountMembers.clientId, scope.clientId)] : []),
+  ];
+  const [row] = await db
+    .select({
+      clientId: accountMembers.clientId,
+      email: users.email,
+    })
+    .from(accountMembers)
+    .innerJoin(users, eq(users.id, accountMembers.userId))
+    .where(and(...where))
+    .limit(1);
+  if (!row) return false;
+  const deleted = await db
+    .delete(accountMembers)
+    .where(and(...where))
+    .returning({ userId: accountMembers.userId });
+  if (deleted.length === 0) return false;
+
+  await endAccess(userId);
+
+  const owner = await storage.getUser(ownerId);
+  const clientName = row.clientId ? await clientNameOf(row.clientId) : null;
+  await sendMembershipEmail('removed', row.email, {
+    agencyName: owner ? agencyName(owner) : agencyName({}),
+    role: scope.role,
+    clientName,
+  });
+  return true;
+}
+
+async function clientNameOf(clientId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ name: clients.name })
+    .from(clients)
+    .where(eq(clients.id, clientId))
+    .limit(1);
+  return row?.name ?? null;
+}
+
+/** A member or a client login leaves the team. No email. False when the user has no row. */
+export async function leaveTeam(userId: string): Promise<boolean> {
+  const deleted = await db
+    .delete(accountMembers)
+    .where(eq(accountMembers.userId, userId))
+    .returning({ userId: accountMembers.userId });
+  if (deleted.length === 0) return false;
+  await endAccess(userId);
+  return true;
+}
+
+/** Every row of the account of the owner, with the email of the user. */
+export async function listMemberships(ownerId: string): Promise<MembershipRow[]> {
+  const rows = await db
+    .select({ userId: accountMembers.userId, email: users.email, role: accountMembers.role })
+    .from(accountMembers)
+    .innerJoin(users, eq(users.id, accountMembers.userId))
+    .where(eq(accountMembers.ownerId, ownerId));
+  return rows.map((r) => ({ userId: r.userId, email: r.email, role: r.role as MemberRole }));
+}
+
+/**
+ * The owner is gone and the rows with it. A member loses access and keeps a
+ * free account. A client login has no data of its own, so it is deleted. Both
+ * get an email. One failed row is logged (the id only) and does not stop the others.
+ */
+export async function afterOwnerDeleted(
+  agency: string,
+  rows: readonly MembershipRow[],
+): Promise<void> {
+  for (const row of rows) {
+    try {
+      if (row.role === 'member') await endAccess(row.userId);
+      await sendMembershipEmail('owner_deleted', row.email, { agencyName: agency, role: row.role });
+      if (row.role === 'client') await storage.deleteUser(row.userId);
+    } catch {
+      console.error(`[membership] owner delete follow-up failed for user ${row.userId}`);
+    }
+  }
+}

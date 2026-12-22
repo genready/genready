@@ -21,6 +21,7 @@ vi.mock('../services/polarService', () => ({
 }));
 
 import {
+  type AccountDeletionDeps,
   checkRenewingSubscription,
   deleteAccount,
   deleteBillingCustomer,
@@ -193,6 +194,10 @@ describe('uploadedFilePath', () => {
 });
 
 describe('deleteAccount', () => {
+  const noTeam = {
+    listMemberships: async () => [],
+    afterOwnerDeleted: async () => {},
+  };
   const user = {
     id: USER_ID,
     avatar: '/attached_assets/uploads/avatars/me.png?t=1',
@@ -202,6 +207,7 @@ describe('deleteAccount', () => {
   it('deletes the rows first, then the files and cached PDFs', async () => {
     const calls: string[] = [];
     await deleteAccount(user, {
+      ...noTeam,
       deleteUserRows: async (id) => {
         calls.push(`rows:${id}`);
         return true;
@@ -225,7 +231,12 @@ describe('deleteAccount', () => {
     const removeFile = vi.fn();
     const removeCachedPdfs = vi.fn();
     await expect(
-      deleteAccount(user, { deleteUserRows: async () => false, removeFile, removeCachedPdfs }),
+      deleteAccount(user, {
+        ...noTeam,
+        deleteUserRows: async () => false,
+        removeFile,
+        removeCachedPdfs,
+      }),
     ).rejects.toThrow();
     expect(removeFile).not.toHaveBeenCalled();
     expect(removeCachedPdfs).not.toHaveBeenCalled();
@@ -234,6 +245,7 @@ describe('deleteAccount', () => {
   it('still succeeds when a leftover file cannot be removed', async () => {
     await expect(
       deleteAccount(user, {
+        ...noTeam,
         deleteUserRows: async () => true,
         removeFile: async () => {
           throw new Error('EACCES');
@@ -243,6 +255,69 @@ describe('deleteAccount', () => {
         },
       }),
     ).resolves.toBeUndefined();
+  });
+
+  describe('with a team', () => {
+    const rows = [
+      { userId: 'm1', email: 'm1@x.com', role: 'member' as const },
+      { userId: 'c1', email: 'c1@x.com', role: 'client' as const },
+    ];
+    const deps = (
+      calls: string[],
+      over: Partial<AccountDeletionDeps> = {},
+    ): AccountDeletionDeps => ({
+      deleteUserRows: async () => {
+        calls.push('rows');
+        return true;
+      },
+      removeFile: async () => {},
+      removeCachedPdfs: async () => {},
+      listMemberships: async (ownerId) => {
+        calls.push(`list:${ownerId}`);
+        return rows;
+      },
+      afterOwnerDeleted: async (name, list) => {
+        calls.push(`after:${name}:${list.length}`);
+      },
+      ...over,
+    });
+
+    it('reads the memberships before the rows go and tells the team after', async () => {
+      const calls: string[] = [];
+      await deleteAccount({ ...user, brandName: 'Acme Web', name: 'Ann' }, deps(calls));
+      expect(calls).toEqual([`list:${USER_ID}`, 'rows', 'after:Acme Web:2']);
+    });
+
+    it('names the agency after the owner when there is no brand name', async () => {
+      const calls: string[] = [];
+      await deleteAccount({ ...user, name: 'Ann' }, deps(calls));
+      expect(calls).toContain('after:Ann:2');
+    });
+
+    it('does not tell the team when the rows were not deleted', async () => {
+      const calls: string[] = [];
+      await expect(
+        deleteAccount(user, deps(calls, { deleteUserRows: async () => false })),
+      ).rejects.toThrow();
+      expect(calls.some((c) => c.startsWith('after'))).toBe(false);
+    });
+
+    it('still succeeds when the team notice throws, and logs it without addresses', async () => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await expect(
+        deleteAccount(
+          user,
+          deps([], {
+            afterOwnerDeleted: async () => {
+              throw new Error('boom for m1@x.com');
+            },
+          }),
+        ),
+      ).resolves.toBeUndefined();
+      expect(spy).toHaveBeenCalled();
+      expect(JSON.stringify(spy.mock.calls)).not.toContain('m1@x.com');
+      spy.mockRestore();
+    });
   });
 });
 

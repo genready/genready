@@ -1,0 +1,92 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const send = vi.fn();
+vi.mock('../auth', () => ({ sendTransactionalEmail: (...a: unknown[]) => send(...a) }));
+
+import { escapeHtml } from '../utils/sanitization';
+import {
+  buildMembershipEmail,
+  sendMembershipEmail,
+  type MembershipEmailKind,
+} from './membershipEmail';
+
+const URL_ = 'https://genready.ai/invite/tok_123';
+const ctx = { agencyName: 'Acme Web', role: 'member' as const, inviteUrl: URL_ };
+const KINDS: MembershipEmailKind[] = ['invite', 'removed', 'suspended', 'owner_deleted'];
+
+beforeEach(() => {
+  send.mockReset();
+});
+
+describe('buildMembershipEmail', () => {
+  it('names the agency, the link and GenReady in the invite, and the 7 days', () => {
+    const mail = buildMembershipEmail('invite', ctx);
+    // escapeHtml writes "/" as an entity. A browser reads it back as the same link.
+    expect(mail.html).toContain(escapeHtml(URL_));
+    expect(mail.text).toContain(URL_);
+    for (const part of [mail.html, mail.text]) {
+      expect(part).toContain('Acme Web');
+      expect(part).toContain('GenReady');
+      expect(part).toContain('7 days');
+    }
+    expect(mail.subject).toContain('Acme Web');
+  });
+
+  it('says what a team member can do and what a client can do', () => {
+    const member = buildMembershipEmail('invite', ctx).text;
+    expect(member).toMatch(/all (the )?sites/i);
+    const client = buildMembershipEmail('invite', {
+      ...ctx,
+      role: 'client',
+      clientName: 'Bluebird',
+    }).text;
+    expect(client).toContain('Bluebird');
+    expect(client).toMatch(/reports/i);
+  });
+
+  it('names the agency and GenReady in every kind, with no em dash and no brief', () => {
+    for (const kind of KINDS) {
+      const mail = buildMembershipEmail(kind, ctx);
+      for (const part of [mail.subject, mail.html, mail.text]) {
+        expect(part).not.toContain('\u2014');
+        expect(part.toLowerCase()).not.toContain('brief');
+      }
+      expect(mail.html).toContain('Acme Web');
+      expect(mail.text).toContain('Acme Web');
+      expect(mail.html).toContain('GenReady');
+      expect(mail.text).toContain('GenReady');
+    }
+  });
+
+  it('escapes the agency name, the client name and the link in the HTML', () => {
+    const mail = buildMembershipEmail('invite', {
+      agencyName: '<b>Evil</b>',
+      role: 'client',
+      clientName: '<i>C</i>',
+      inviteUrl: 'https://genready.ai/invite/a"b',
+    });
+    expect(mail.html).not.toContain('<b>Evil</b>');
+    expect(mail.html).toContain('&lt;b&gt;Evil');
+    expect(mail.html).not.toContain('<i>C</i>');
+    expect(mail.html).not.toContain('a"b');
+  });
+});
+
+describe('sendMembershipEmail', () => {
+  it('sends the mail to the address and returns true', async () => {
+    send.mockResolvedValue(undefined);
+    await expect(sendMembershipEmail('invite', 'ann@x.com', ctx)).resolves.toBe(true);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: 'ann@x.com' }));
+  });
+
+  it('returns false on an error and logs the kind without the address or the link', async () => {
+    send.mockRejectedValue(new Error('Resend down for ann@x.com'));
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(sendMembershipEmail('removed', 'ann@x.com', ctx)).resolves.toBe(false);
+    const logged = JSON.stringify(spy.mock.calls);
+    expect(logged).toContain('removed');
+    expect(logged).not.toContain('ann@x.com');
+    expect(logged).not.toContain('tok_123');
+    spy.mockRestore();
+  });
+});
