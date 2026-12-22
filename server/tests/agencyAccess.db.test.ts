@@ -185,9 +185,10 @@ describe.skipIf(!RUN)('account resolution on a real database', { timeout: TIMEOU
 
     const me = await request(app).get('/api/auth/user').set('Cookie', cookies.client);
     expect(me.status).toBe(200);
+    // The plan of the agency is not sent to its client (fix wave PR 3, item C).
     expect(me.body.account).toMatchObject({
       role: 'client',
-      plan: 'agency25',
+      plan: null,
       clientId,
       clientName: 'Northwind',
     });

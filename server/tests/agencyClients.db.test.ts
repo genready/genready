@@ -227,6 +227,74 @@ describe.skipIf(!RUN)('client routes on a real database', { timeout: TIMEOUT_MS 
     expect(sendMail).toHaveBeenCalledTimes(2); // the invite, and the removal of the login
   });
 
+  it('ends the session of a login that joins the client while the delete waits for the seat lock', async () => {
+    const { owner } = await agency();
+    const clientId = await fixture.client(owner.id, 'Racing');
+    const { pool } = await import('../db');
+    const { deleteClient } = await import('../ee/clients');
+    const holder = await pool.connect();
+    let deleting: Promise<boolean> | undefined;
+    let lateCookie = '';
+    let late: User | undefined;
+    try {
+      await holder.query('BEGIN');
+      await holder.query(`SELECT pg_advisory_xact_lock(hashtextextended('seat-limit:' || $1, 0))`, [
+        owner.id,
+      ]);
+      deleting = deleteClient(owner.id, clientId);
+      deleting.catch(() => {});
+      // The delete has read the client and now waits for the lock. A login joins in that moment.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      late = await fixture.clientUser(owner.id, clientId);
+      lateCookie = await fixture.cookie(late);
+    } finally {
+      await holder.query('COMMIT');
+      holder.release();
+    }
+    expect(await deleting).toBe(true);
+
+    expect(await db.select().from(clients).where(eq(clients.id, clientId))).toHaveLength(0);
+    // Not a silent session on an empty account: every way in of the login ended.
+    expect((await as(lateCookie).get('/api/domains')).status).toBe(401);
+    const mails = sendMail.mock.calls.map((c) => c[0] as { to: string; subject: string });
+    expect(mails.filter((m) => m.to === late!.email)).toHaveLength(1);
+    expect(mails[0].subject).toContain('ended');
+  });
+
+  it('answers 404 to a client invite when the client is deleted after the route checked it', async () => {
+    const { owner } = await agency();
+    const clientId = await fixture.client(owner.id, 'Gone');
+    await db.delete(clients).where(eq(clients.id, clientId));
+    const { createInvite } = await import('../ee/invites');
+    const { ClientNotFoundError } = await import('../ee/clients');
+    await expect(
+      createInvite({
+        ownerId: owner.id,
+        invitedBy: owner.id,
+        email: email(),
+        role: 'client',
+        clientId,
+        now: new Date(),
+      }),
+    ).rejects.toBeInstanceOf(ClientNotFoundError);
+  });
+
+  it('names the client of a site only when the client and the site have the same owner', async () => {
+    const { owner } = await agency();
+    const other = await fixture.owner('agency25');
+    const clientId = await fixture.client(owner.id, 'Own client');
+    const own = await fixture.site(owner.id);
+    const foreign = await fixture.site(other.id);
+    // A bad row: a site of another owner in this client.
+    await db.insert(clientSites).values([
+      { domainId: own, clientId },
+      { domainId: foreign, clientId },
+    ]);
+    const { clientNameForDomain } = await import('../ee/clients');
+    expect(await clientNameForDomain(own)).toBe('Own client');
+    expect(await clientNameForDomain(foreign)).toBeNull();
+  });
+
   it('gives CLIENT_USER_LIMIT for the sixth login or open invite, and never lets parallel invites pass 5', async () => {
     const { owner, api } = await agency();
     const clientId = (await api.post('/api/ee/clients', { name: 'Busy' })).body.id as string;

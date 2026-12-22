@@ -46,6 +46,19 @@ describe('summarizeFindings', () => {
     expect(summary.verifiedInPeriod).toBe(2);
   });
 
+  it('counts only a finding that is verified now: a regressed or reopened finding with a recent check is not counted', () => {
+    const summary = summarizeFindings(
+      [
+        row({ id: 'a', status: 'verified', lastVerifiedAt: daysAgo(2) }),
+        row({ id: 'b', status: 'regressed', lastVerifiedAt: daysAgo(3), regressedAt: daysAgo(1) }),
+        row({ id: 'c', status: 'open', lastVerifiedAt: daysAgo(4) }),
+        row({ id: 'd', status: 'fixed_pending', lastVerifiedAt: daysAgo(5) }),
+      ],
+      NOW,
+    );
+    expect(summary.verifiedInPeriod).toBe(1);
+  });
+
   it('lists regressions newest first, at most 20, with the rule metric as label', () => {
     const rows = Array.from({ length: 25 }, (_, i) =>
       row({

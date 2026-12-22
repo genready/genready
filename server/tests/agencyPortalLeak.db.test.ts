@@ -33,6 +33,7 @@ describe.skipIf(!RUN)('client portal API on a real database', { timeout: TIMEOUT
   let a1: string;
   let b1: string;
   let o1: string;
+  let o2: string;
   let paused: string;
   let archived: string;
   let briefOfA1: string;
@@ -74,6 +75,7 @@ describe.skipIf(!RUN)('client portal API on a real database', { timeout: TIMEOUT
     a1 = await fixture.site(owner.id);
     b1 = await fixture.site(owner.id);
     o1 = await fixture.site(other.id);
+    o2 = await fixture.site(other.id);
     paused = await fixture.site(owner.id, { paused: true });
     archived = await fixture.site(owner.id, { archived: true });
     await db.insert(clientSites).values([
@@ -81,6 +83,8 @@ describe.skipIf(!RUN)('client portal API on a real database', { timeout: TIMEOUT
       { domainId: b1, clientId: clientB },
       { domainId: paused, clientId: clientA },
       { domainId: archived, clientId: clientA },
+      // A bad row: a site of another owner in client A. The API must still refuse it.
+      { domainId: o2, clientId: clientA },
     ]);
     const [x, y] = await db
       .insert(aiBriefs)
@@ -88,15 +92,17 @@ describe.skipIf(!RUN)('client portal API on a real database', { timeout: TIMEOUT
       .returning({ id: aiBriefs.id, domainId: aiBriefs.domainId });
     briefOfA1 = [x, y].find((r) => r.domainId === a1)!.id;
     briefOfB1 = [x, y].find((r) => r.domainId === b1)!.id;
-    await db
-      .insert(findings)
-      .values([
-        finding(owner.id, a1, 'f-open', 'open'),
-        finding(owner.id, a1, 'f-pending', 'fixed_pending'),
-        finding(owner.id, a1, 'f-verified', 'verified', { lastVerifiedAt: new Date() }),
-        finding(owner.id, a1, 'f-regressed', 'regressed', { regressedAt: new Date() }),
-        finding(owner.id, b1, 'f-b1', 'open'),
-      ]);
+    await db.insert(findings).values([
+      finding(owner.id, a1, 'f-open', 'open'),
+      finding(owner.id, a1, 'f-pending', 'fixed_pending'),
+      finding(owner.id, a1, 'f-verified', 'verified', { lastVerifiedAt: new Date() }),
+      // A regressed finding keeps the time of its last check: it is not a fix of the period.
+      finding(owner.id, a1, 'f-regressed', 'regressed', {
+        regressedAt: new Date(),
+        lastVerifiedAt: new Date(),
+      }),
+      finding(owner.id, b1, 'f-b1', 'open'),
+    ]);
 
     const clientUser = await fixture.clientUser(owner.id, clientA);
     clientCookie = await fixture.cookie(clientUser);
@@ -173,6 +179,7 @@ describe.skipIf(!RUN)('client portal API on a real database', { timeout: TIMEOUT
   const misses = (): [string, () => string][] => [
     ['a site of another client', () => b1],
     ['a site of another owner', () => o1],
+    ['a site of another owner that sits in the client', () => o2],
     ['a paused site of the client', () => paused],
     ['an archived site of the client', () => archived],
     ['a random id', () => randomUUID()],
@@ -214,6 +221,26 @@ describe.skipIf(!RUN)('client portal API on a real database', { timeout: TIMEOUT
     expect(res.status).toBe(404);
     const site = await get(endpoints(a1).site, ownerCookie);
     expect(site.status).toBe(404);
+  });
+
+  it('answers 403 CLIENT_ACCESS_OFF on every portal route after the owner leaves the Agency plan', async () => {
+    const { users } = await import('@shared/schemas/auth');
+    const { eq } = await import('drizzle-orm');
+    const agency = await fixture.owner('agency25');
+    const client = await fixture.client(agency.id, 'Downgraded');
+    const site = await fixture.site(agency.id);
+    await db.insert(clientSites).values({ domainId: site, clientId: client });
+    const cookie = await fixture.cookie(await fixture.clientUser(agency.id, client));
+    expect((await get('/api/ee/client', cookie)).status).toBe(200);
+
+    await db.update(users).set({ plan: 'pro3' }).where(eq(users.id, agency.id));
+
+    const e = endpoints(site);
+    for (const path of ['/api/ee/client', '/api/ee/client/header', e.site, e.visibility, e.plan]) {
+      const res = await get(path, cookie);
+      expect(res.status, path).toBe(403);
+      expect(res.body.code, path).toBe('CLIENT_ACCESS_OFF');
+    }
   });
 
   it('answers 401 without a login', async () => {

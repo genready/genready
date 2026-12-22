@@ -297,6 +297,46 @@ describe('GET /api/auth/user: the account block', () => {
     expect(res.body.marketingConsent).toBe(false);
   });
 
+  it('gives a client user no plan, no trial and no billing field of the owner, and keeps the brand', async () => {
+    const clientId = '00000000-0000-0000-0000-0000000000cc';
+    membership.rows = [{ ownerId: OWNER.id, role: 'client', clientId, suspendedAt: null }];
+    storageMock.getUser.mockImplementation(async (id: string) =>
+      id === OWNER.id ? OWNER : { ...USER, plan: 'free', trialEndsAt: null },
+    );
+    const app = await makeApp();
+    const res = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: USER.id, email: USER.email, trialUsed: false });
+    expect(res.body).not.toHaveProperty('plan');
+    expect(res.body).not.toHaveProperty('trialEndsAt');
+    expect(res.body.brandName).toBe('Acme Studio');
+    expect(res.body.account).toMatchObject({ role: 'client', plan: null, clientId });
+    expect(JSON.stringify(res.body)).not.toContain('agency25');
+  });
+
+  it('keeps the plan and the trial for an owner and for a member', async () => {
+    storageMock.getUser.mockResolvedValue({ ...OWNER });
+    const app = await makeApp();
+    const owner = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(OWNER.id)}`);
+    expect(owner.body).toMatchObject({ plan: 'agency25', trialUsed: true });
+    expect(owner.body.account.plan).toBe('agency25');
+
+    membership.rows = [{ ownerId: OWNER.id, role: 'member', clientId: null, suspendedAt: null }];
+    storageMock.getUser.mockImplementation(async (id: string) =>
+      id === OWNER.id ? OWNER : { ...USER, plan: 'free', trialEndsAt: null },
+    );
+    const member = await request(app)
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+    expect(member.body).toMatchObject({ plan: 'agency25', trialUsed: true });
+    expect(member.body.account.plan).toBe('agency25');
+  });
+
   it('shows a paused seat as off', async () => {
     membership.rows = [
       { ownerId: OWNER.id, role: 'member', clientId: null, suspendedAt: new Date() },

@@ -344,6 +344,25 @@ describe('POST /api/ee/clients/:id/invites', () => {
     expect(h.createInvite).not.toHaveBeenCalled();
   });
 
+  it('answers 404, not 500, when the client is deleted between the check and the invite', async () => {
+    const { ClientNotFoundError } = await import('../clients');
+    h.createInvite.mockRejectedValue(new ClientNotFoundError());
+    const res = await invite();
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ code: 'CLIENT_NOT_FOUND', message: 'This client was not found.' });
+    expect(h.sendInviteEmail).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 ALREADY_INVITED when the address has an open invite of another kind', async () => {
+    h.createInvite.mockRejectedValue(new AgencyError('ALREADY_INVITED'));
+    const res = await invite();
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      code: 'ALREADY_INVITED',
+      message: 'This email already has an open invite. Cancel it first.',
+    });
+  });
+
   it('answers 409 CLIENT_USER_LIMIT at the sixth login', async () => {
     h.createInvite.mockRejectedValue(new AgencyError('CLIENT_USER_LIMIT'));
     const res = await invite();

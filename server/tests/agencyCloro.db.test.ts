@@ -1,9 +1,18 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import type express from 'express';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { clientSites } from '@shared/schemas/agency';
-import { aiSnapshots, aiTrackingProfiles, aiTrackingRuns } from '@shared/schemas/aiTracking';
+import { aiBriefChecks, aiBriefs, aiGapBuilds, aiGapWeeks } from '@shared/schemas/aiGaps';
+import {
+  aiSnapshots,
+  aiTrackingProfiles,
+  aiTrackingPrompts,
+  aiTrackingRuns,
+  aiTrackingWeekly,
+} from '@shared/schemas/aiTracking';
+import { weekStartOf } from '../services/aiTracking/analysis';
+import { addDays } from '../services/aiTracking/schedule';
 import { AgencyDb } from './helpers/agencyDb';
 import { agencyTestApp } from './helpers/agencyTestApp';
 
@@ -13,6 +22,9 @@ const spy = vi.hoisted(() => ({
   readCountries: vi.fn(),
   checkCountry: vi.fn(),
   supportedOrDefault: vi.fn(),
+  fetchPage: vi.fn(),
+  fetchPageForCheck: vi.fn(),
+  writeBrief: vi.fn(),
 }));
 
 vi.mock('../services/aiTracking/vendors/cloro', async (importOriginal) => ({
@@ -22,6 +34,15 @@ vi.mock('../services/aiTracking/vendors/cloro', async (importOriginal) => ({
 vi.mock('../services/aiTracking/snapshot', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/aiTracking/snapshot')>()),
   requestSnapshot: (...args: unknown[]) => spy.requestSnapshot(...args),
+}));
+vi.mock('../services/aiGaps/pageText', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/aiGaps/pageText')>()),
+  fetchPage: (...args: unknown[]) => spy.fetchPage(...args),
+  fetchPageForCheck: (...args: unknown[]) => spy.fetchPageForCheck(...args),
+}));
+vi.mock('../services/aiGaps/briefWriter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/aiGaps/briefWriter')>()),
+  writeBrief: (...args: unknown[]) => spy.writeBrief(...args),
 }));
 vi.mock('../services/aiTracking/countries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../services/aiTracking/countries')>()),
@@ -33,9 +54,12 @@ vi.mock('../services/aiTracking/countries', async (importOriginal) => ({
 /**
  * The cloro condition (phase 3e): a client user never starts a cloro run, a
  * setup or a snapshot, which are paid calls to a vendor. The client portal
- * reads stored results only. The 3 vendor-facing modules are mocks that count
- * calls, and the row counts of the runs, profiles and snapshots of the owner's
- * sites must not change. Runs only with WP_DB_TESTS=1 against the e2e test
+ * reads stored results only. The site of the client has stored results on
+ * every read path (an active profile with weeks, a gap list of this week and a
+ * done plan with a check), so the portal routes run their deep branches. The
+ * vendor-facing modules, the page fetch and the brief writer are mocks that
+ * count calls, and the row counts of the runs, profiles, snapshots, plans,
+ * checks and gap builds of the owner's sites must not change. Runs only with WP_DB_TESTS=1 against the e2e test
  * database in ~/.genready-e2e-db. Never prints the URL.
  */
 const RUN = process.env.WP_DB_TESTS === '1';
@@ -51,16 +75,20 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
   let clientCookie: string;
   let clientKey: string;
   let sitePath: string;
+  let doneBrief: string;
 
   const total = () =>
     spy.createCloroVendor.mock.calls.length +
     spy.requestSnapshot.mock.calls.length +
     spy.readCountries.mock.calls.length +
     spy.checkCountry.mock.calls.length +
-    spy.supportedOrDefault.mock.calls.length;
+    spy.supportedOrDefault.mock.calls.length +
+    spy.fetchPage.mock.calls.length +
+    spy.fetchPageForCheck.mock.calls.length +
+    spy.writeBrief.mock.calls.length;
 
   async function counts() {
-    const [runs, profiles, snapshots] = await Promise.all([
+    const [runs, profiles, snapshots, briefs, checks, builds] = await Promise.all([
       db
         .select({ id: aiTrackingRuns.id })
         .from(aiTrackingRuns)
@@ -73,8 +101,107 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
         .select({ id: aiSnapshots.userId })
         .from(aiSnapshots)
         .where(inArray(aiSnapshots.domainId, siteIds)),
+      db.select({ id: aiBriefs.id }).from(aiBriefs).where(inArray(aiBriefs.domainId, siteIds)),
+      db
+        .select({ id: aiBriefChecks.briefId })
+        .from(aiBriefChecks)
+        .innerJoin(aiBriefs, eq(aiBriefs.id, aiBriefChecks.briefId))
+        .where(inArray(aiBriefs.domainId, siteIds)),
+      db
+        .select({ id: aiGapBuilds.domainId })
+        .from(aiGapBuilds)
+        .where(inArray(aiGapBuilds.domainId, siteIds)),
     ]);
-    return { runs: runs.length, profiles: profiles.length, snapshots: snapshots.length };
+    return {
+      runs: runs.length,
+      profiles: profiles.length,
+      snapshots: snapshots.length,
+      briefs: briefs.length,
+      checks: checks.length,
+      builds: builds.length,
+    };
+  }
+
+  /** Stored results on every read path of the portal: profile, weeks, gap list, done plan, check. */
+  async function storeResults(domainId: string): Promise<string> {
+    const now = new Date();
+    const thisWeek = weekStartOf(now);
+    await db.insert(aiTrackingProfiles).values({
+      domainId,
+      status: 'active',
+      schedule: 'mwf',
+      slotMinute: 0,
+      brandNames: ['Acme'],
+      reviewedAt: now,
+    });
+    const [prompt] = await db
+      .insert(aiTrackingPrompts)
+      .values({
+        domainId,
+        text: 'best tools for acme work',
+        searchQuery: 'acme tools',
+        group: 'category',
+        source: 'user',
+      })
+      .returning({ id: aiTrackingPrompts.id });
+    await db.insert(aiTrackingWeekly).values([
+      {
+        domainId,
+        weekStart: addDays(thisWeek, -7),
+        engine: 'all',
+        branded: false,
+        answers: 10,
+        mentioned: 2,
+      },
+      { domainId, weekStart: thisWeek, engine: 'all', branded: false, answers: 12, mentioned: 3 },
+      {
+        domainId,
+        weekStart: thisWeek,
+        engine: 'chatgpt',
+        branded: false,
+        answers: 4,
+        mentioned: 1,
+      },
+    ]);
+    const placeKey = 'https://acme.example.com/tools';
+    await db.insert(aiGapBuilds).values({ domainId, weekStart: thisWeek, builtAt: now, places: 1 });
+    await db.insert(aiGapWeeks).values({
+      domainId,
+      weekStart: thisWeek,
+      placeKey,
+      kind: 'own_site',
+      rank: 1,
+      answers: 3,
+      promptIds: [prompt.id],
+      exampleUrls: ['https://other.example.com/list'],
+      title: 'Acme tools',
+    });
+    const [brief] = await db
+      .insert(aiBriefs)
+      .values({
+        domainId,
+        placeKey,
+        kind: 'own_site',
+        title: 'A page on acme tools',
+        promptIds: [prompt.id],
+        exampleUrls: [],
+        content: {
+          kind: 'own_site',
+          summary: 's',
+          whyItMatters: 'w',
+          questions: [],
+          coveredByOthers: [],
+          outline: [],
+        },
+        status: 'done',
+        resultUrl: placeKey,
+        doneAt: new Date(now.getTime() - 3 * 86_400_000),
+      })
+      .returning({ id: aiBriefs.id });
+    await db
+      .insert(aiBriefChecks)
+      .values({ briefId: brief.id, checkedOn: thisWeek, named: true, httpStatus: 200 });
+    return brief.id;
   }
 
   beforeAll(async () => {
@@ -90,6 +217,7 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
     siteIds = [site, second];
     await db.insert(clientSites).values({ domainId: site, clientId: client });
     sitePath = site;
+    doneBrief = await storeResults(site);
     const clientUser = await fixture.clientUser(owner.id, client);
     clientCookie = await fixture.cookie(clientUser);
     // A client user cannot make a key through the API, so the row is made directly.
@@ -130,6 +258,9 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
     spy.readCountries.mockReset().mockResolvedValue(['US']);
     spy.checkCountry.mockReset().mockResolvedValue('ok');
     spy.supportedOrDefault.mockReset().mockResolvedValue('US');
+    spy.fetchPage.mockReset().mockResolvedValue({ status: 200, text: 'Acme' });
+    spy.fetchPageForCheck.mockReset().mockResolvedValue({ status: 200, text: 'Acme' });
+    spy.writeBrief.mockReset();
   });
 
   const code = (body: { code?: string; error?: { code?: string } }) =>
@@ -143,14 +274,33 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
     // The portal routes answer, and read only.
     const portal: [string, number][] = [
       ['/api/ee/client', 200],
+      ['/api/ee/client/header', 200],
       [`/api/ee/client/sites/${id}`, 200],
       [`/api/ee/client/sites/${id}/visibility`, 200],
       [`/api/ee/client/sites/${id}/visibility?range=all`, 200],
+      [`/api/ee/client/sites/${id}/plans/${doneBrief}`, 200],
       [`/api/ee/client/sites/${id}/plans/00000000-0000-4000-8000-000000000000`, 404],
     ];
     for (const [path, status] of portal) {
       expect((await as(path)).status, path).toBe(status);
     }
+
+    // The deep branches ran: the stored results came back.
+    const home = (await as('/api/ee/client')).body;
+    expect(home.sites[0].visibilityPct).toBe(25);
+    const detail = (await as(`/api/ee/client/sites/${id}`)).body;
+    expect(detail.gaps.places).toHaveLength(1);
+    expect(detail.gaps.places[0].brief).toEqual({ id: doneBrief, status: 'done' });
+    expect(detail.gaps.briefs).toHaveLength(1);
+    const visibility = (await as(`/api/ee/client/sites/${id}/visibility`)).body;
+    expect(visibility.state).toBe('active');
+    expect(visibility.latestWeek.mentionedPct).toBe(25);
+    expect(visibility.series.length).toBeGreaterThanOrEqual(2);
+    const plan = (await as(`/api/ee/client/sites/${id}/plans/${doneBrief}`)).body;
+    expect(plan.status).toBe('done');
+    expect(plan.prompts).toEqual([{ text: 'best tools for acme work', tracked: true }]);
+    expect(plan.prove.signal1.state).toBe('live');
+    expect(plan.prove.signal2).toBeDefined();
 
     // Every route that can reach the vendor is refused for the login.
     const post = (path: string, body: object) =>
