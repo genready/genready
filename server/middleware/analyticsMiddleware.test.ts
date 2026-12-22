@@ -1,0 +1,39 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+
+const h = vi.hoisted(() => ({ trackEvent: vi.fn() }));
+vi.mock('../services/analyticsService', () => ({ trackEvent: h.trackEvent }));
+vi.mock('./securityMiddleware', () => ({ getClientIp: () => '203.0.113.9' }));
+vi.mock('../auth', () => ({}));
+
+import { analyticsRequestMiddleware } from './analyticsMiddleware';
+
+const TOKEN = 'Zk3-_aB9'.repeat(5) + 'xyz';
+
+const app = express();
+app.use(analyticsRequestMiddleware as never);
+app.post('/api/ee/invites/:token/accept', (_req, res) => res.status(200).json({ role: 'member' }));
+app.get('/api/other', (_req, res) => res.json({}));
+
+beforeEach(() => {
+  h.trackEvent.mockReset().mockResolvedValue(undefined);
+});
+
+describe('analytics middleware', () => {
+  it('stores the path of an invite call without its token', async () => {
+    await request(app).post(`/api/ee/invites/${TOKEN}/accept`);
+    await vi.waitFor(() => expect(h.trackEvent).toHaveBeenCalledTimes(1));
+    const data = h.trackEvent.mock.calls[0][0].eventData;
+    expect(data.path).toBe('/api/ee/invites/:token/accept');
+    expect(JSON.stringify(h.trackEvent.mock.calls[0][0])).not.toContain(TOKEN);
+  });
+
+  it('stores the referer of the invite page without its token', async () => {
+    await request(app).get('/api/other').set('Referer', `https://genready.ai/invite/${TOKEN}`);
+    await vi.waitFor(() => expect(h.trackEvent).toHaveBeenCalledTimes(1));
+    expect(h.trackEvent.mock.calls[0][0].eventData.referer).toBe(
+      'https://genready.ai/invite/:token',
+    );
+  });
+});

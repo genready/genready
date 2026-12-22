@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { redactSecretPath } from './redactSecretPath';
 
 /**
  * Browser errors, sent to POST /api/client-errors and stored in app_events as
@@ -18,7 +19,7 @@ const MAX_STACK = 4000;
 
 export function scrubClientErrorText(text: string): string {
   return (
-    text
+    redactSecretPath(text)
       .replace(/(https?:\/\/[^\s?#)'"]+)[?#][^\s)'"]*/g, '$1')
       // The lookbehind starts a match only where a run starts, so the scan stays
       // linear (audit run-3 batch 2: 8 s on 100 KB before login).
@@ -29,7 +30,7 @@ export function scrubClientErrorText(text: string): string {
 
 /** The page the error happened on, as a path with no query or fragment. */
 export function clientErrorPath(path: string): string {
-  return path.split(/[?#]/)[0].slice(0, 300) || '/';
+  return redactSecretPath(path.split(/[?#]/)[0]).slice(0, 300) || '/';
 }
 
 export const clientErrorSchema = z.object({

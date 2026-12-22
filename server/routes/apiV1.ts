@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getQueuePlace } from '../workers/analysis/queuePlace';
+import { redactSecretPath } from '@shared/redactSecretPath';
 import type { Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 import {
@@ -94,7 +95,10 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
         userId: req.account.ownerId,
         // As Express routes it (case-insensitive, optional trailing slash), so
         // counts on the endpoint, like the daily verify cap, see every spelling.
-        endpoint: req.path.toLowerCase().replace(/(?<!\/)\/+$/, '') || '/',
+        endpoint:
+          redactSecretPath(req.path)
+            .toLowerCase()
+            .replace(/(?<!\/)\/+$/, '') || '/',
         method: req.method,
         statusCode: res.statusCode,
         responseTimeMs,

@@ -1,5 +1,6 @@
 import { ipBlocks, type IpBlock, type InsertIpBlock } from '@shared/schemas/security';
 import { db } from '../db';
+import { redactSecretPathsDeep } from '@shared/redactSecretPath';
 import { eq, sql, and, or, gte, lte } from 'drizzle-orm';
 
 interface ViolationRecord {
@@ -114,7 +115,7 @@ export class IpBlockService {
         timestamp: new Date(),
         type: violationType,
         severity,
-        details,
+        details: redactSecretPathsDeep(details),
       };
 
       // Get or create IP record

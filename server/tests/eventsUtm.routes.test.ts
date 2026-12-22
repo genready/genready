@@ -130,3 +130,20 @@ describe('POST /api/events urgency panel events', () => {
     expect(mockTrackEvent).toHaveBeenCalledWith(expect.objectContaining({ eventType: event }));
   });
 });
+
+describe('POST /api/events invite tokens', () => {
+  it('keeps an invite token out of the stored event data', async () => {
+    const token = 'Zk3-_aB9'.repeat(5) + 'xyz';
+    const res = await request(makeApp())
+      .post('/api/events')
+      .send({
+        event: 'page_view',
+        data: { path: `/invite/${token}`, url: `https://genready.ai/invite/${token}?a=1` },
+      });
+    expect(res.status).toBe(202);
+    const stored = mockTrackEvent.mock.calls[0][0].eventData;
+    expect(stored.path).toBe('/invite/:token');
+    expect(stored.url).toBe('https://genready.ai/invite/:token?a=1');
+    expect(JSON.stringify(mockTrackEvent.mock.calls[0][0])).not.toContain(token);
+  });
+});

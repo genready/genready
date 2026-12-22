@@ -1,5 +1,6 @@
 import { securityLogs, type SecurityLog, type InsertSecurityLog } from '@shared/schemas/security';
 import { db } from '../db';
+import { redactSecretPath, redactSecretPathsDeep } from '@shared/redactSecretPath';
 import { eq, desc, and, gte, or, inArray, sql, type SQL } from 'drizzle-orm';
 import { securityLog as log } from '../utils/logger';
 
@@ -222,12 +223,14 @@ export class SecurityLogger {
         userId: event.userId,
         userAgent: event.userAgent,
         requestMethod: event.requestMethod,
-        requestPath: event.requestPath,
+        requestPath: event.requestPath ? redactSecretPath(event.requestPath) : event.requestPath,
         requestBody: event.requestBody ? this.sanitizeRequestBody(event.requestBody) : null,
         requestHeaders: event.requestHeaders ? this.sanitizeHeaders(event.requestHeaders) : null,
         responseStatus: event.responseStatus,
-        errorMessage: event.errorMessage,
-        metadata: event.metadata,
+        errorMessage: event.errorMessage
+          ? redactSecretPath(event.errorMessage)
+          : event.errorMessage,
+        metadata: redactSecretPathsDeep(event.metadata),
         attackPattern: event.attackPattern,
         threatScore: event.threatScore,
       }));
