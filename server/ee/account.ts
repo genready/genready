@@ -292,7 +292,7 @@ export function requireClient(req: Request, res: Response, next: NextFunction): 
 }
 
 /** The name of a client row, or null when the row is gone. */
-async function readClientName(clientId: string): Promise<string | null> {
+export async function readClientName(clientId: string): Promise<string | null> {
   const { db } = await import('../db');
   const [row] = await db
     .select({ name: clients.name })
