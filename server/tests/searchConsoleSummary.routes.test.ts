@@ -24,7 +24,7 @@ vi.mock('../auth', () => ({
   authenticateToken: (req: any, res: any, next: any) => {
     const id = req.headers['x-test-user'];
     if (!id) return res.status(401).json({ message: 'No authentication token provided' });
-    req.user = { id, plan: 'pro' };
+    withOwnerAccount(req, { id, plan: 'pro' });
     next();
   },
   optionalAuthenticateToken: (_req: any, _res: any, next: any) => next(),
@@ -60,6 +60,7 @@ import { encryptSecret } from '../lib/crypto';
 import { GoogleApiError } from '../services/searchConsole/googleClient';
 import { clearSummaryCache, revokedMatch } from '../services/searchConsole/liveData';
 import searchConsoleRouter from '../routes/searchConsole';
+import { withOwnerAccount } from './helpers/fakeAccount';
 import domainsRouter from '../routes/domains';
 
 const ENV = {

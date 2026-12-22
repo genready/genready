@@ -27,6 +27,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
+import { requireOwner } from '../ee/account';
 import { apiError, apiRateLimited, API_ERROR_CODES } from '../utils/apiResponse';
 import { publicAppUrl } from '../utils/publicAppUrl';
 import { trackEvent } from '../services/analyticsService';
@@ -56,7 +57,6 @@ import {
   type FixImpact,
 } from '../services/searchConsole/history';
 import { hasFeature } from '@shared/plans';
-import { resolveEffectivePlan } from '../services/usageService';
 import { loadNewHistory } from '../jobs/searchConsoleSync';
 
 const router = Router();
@@ -85,7 +85,7 @@ type FailReason = 'state' | 'scope' | 'denied' | 'exchange' | 'sync';
 const oauthLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
-  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).user!.id,
+  keyGenerator: (req) => req.account!.actorId,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   validate: { trustProxy: false },
@@ -101,7 +101,7 @@ const oauthLimiter = rateLimit({
 const dataLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 120,
-  keyGenerator: (req) => (req as unknown as AuthenticatedRequest).user!.id,
+  keyGenerator: (req) => req.account!.actorId,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   validate: { trustProxy: false },
@@ -176,6 +176,7 @@ router.use(BASE, notConfiguredGuard);
 router.get(
   `${BASE}/connect`,
   authenticateToken as never,
+  requireOwner,
   oauthLimiter,
   (req: AuthenticatedRequest, res: Response) => {
     const state = randomBytes(32).toString('base64url');
@@ -198,6 +199,7 @@ router.get(
   `${BASE}/callback`,
   takeStateCookie,
   authenticateToken as never,
+  requireOwner,
   oauthLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     if (!stateMatches(req.query.state, res.locals.gscState, req.user!.id)) {
@@ -272,7 +274,7 @@ router.get(
   dataLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const data = await listConnections(req.user!.id);
+      const data = await listConnections(req.account!.ownerId);
       return res.json({ success: true, data });
     } catch (err) {
       console.error(`[search-console] listing connections failed: ${errorLabel(err)}`);
@@ -289,6 +291,7 @@ router.get(
 router.delete(
   `${BASE}/connections/:id`,
   authenticateToken as never,
+  requireOwner,
   dataLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const { id } = req.params;
@@ -322,7 +325,7 @@ router.get(
     const notFound = () => apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
     if (!z.string().uuid().safeParse(req.params.id).success) return notFound();
     try {
-      const data = await getSummary(req.user!.id, req.params.id);
+      const data = await getSummary(req.account!.ownerId, req.params.id);
       return res.json({ success: true, data });
     } catch (err) {
       if (err instanceof DomainNotFoundError) return notFound();
@@ -336,8 +339,7 @@ const rangeSchema = z.enum(['28d', '3m', '16m']).default('28d');
 
 /** Paid plans only: the stored history is a `searchConsole.history` feature. */
 function hasHistory(req: AuthenticatedRequest): boolean {
-  const user = req.user as { plan?: string | null; role?: string } | undefined;
-  return hasFeature(resolveEffectivePlan(user?.plan, user?.role), 'searchConsole.history');
+  return hasFeature(req.account!.plan, 'searchConsole.history');
 }
 
 function planRequired(res: Response): void {
@@ -368,7 +370,7 @@ router.get(
       );
     }
     try {
-      const target = await assertDomainOwned(req.user!.id, req.params.id);
+      const target = await assertDomainOwned(req.account!.ownerId, req.params.id);
       if (!hasHistory(req)) return planRequired(res);
       const data = await getDailyHistory(req.params.id, range.data);
       return res.json({
@@ -396,9 +398,9 @@ router.get(
     if (!ids.success) return apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'No such domain.');
     const { id, findingId } = ids.data;
     try {
-      await assertDomainOwned(req.user!.id, id);
+      await assertDomainOwned(req.account!.ownerId, id);
       if (!hasHistory(req)) return planRequired(res);
-      const data = await getFixImpact(req.user!.id, id, findingId, new Date());
+      const data = await getFixImpact(req.account!.ownerId, id, findingId, new Date());
       return res.json({ success: true, data });
     } catch (err) {
       if (err instanceof DomainNotFoundError) {

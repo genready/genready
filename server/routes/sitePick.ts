@@ -9,6 +9,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
 import { effectiveSiteLimit } from '@shared/plans';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
+import { requireOwner } from '../ee/account';
 import { applySiteLimit, listLiveSiteIds, saveSitePick } from '../services/siteLimit';
 import { resolveEffectivePlan } from '../services/usageService';
 
@@ -46,8 +47,7 @@ export function checkPick(
 const pickLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 30,
-  keyGenerator: (req) =>
-    (req as unknown as AuthenticatedRequest).user?.id ?? ipKeyGenerator(req.ip ?? ''),
+  keyGenerator: (req) => req.account?.actorId ?? ipKeyGenerator(req.ip ?? ''),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   validate: { trustProxy: false },
@@ -63,6 +63,7 @@ const router = Router();
 router.post(
   '/pick',
   authenticateToken as any,
+  requireOwner,
   pickLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const user = req.user;

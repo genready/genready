@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { finishApiUsage, logApiUsage } from '../services/apiKeyService';
+import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
 
 /**
  * The report and webhook routes of the versioned API, as seen by a one-site
@@ -51,6 +52,8 @@ const {
     plan: 'pro',
     role: 'user',
     kind: 'api_key' as 'api_key' | 'oauth',
+    /** Set: the key belongs to a member (free plan) of this owner (`plan`). */
+    teamOwnerId: null as string | null,
   },
 }));
 
@@ -129,7 +132,15 @@ vi.mock('../routes/apiV1Wp', async () => {
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (_req: any, _res: any, next: any) => next(),
   apiKeyAuth: (req: any, _res: any, next: any) => {
-    req.user = { id: 'user-1', role: credential.role, plan: credential.plan };
+    if (credential.teamOwnerId) {
+      withMemberAccount(
+        req,
+        { id: 'user-1', role: credential.role, plan: 'free' },
+        { id: credential.teamOwnerId, role: credential.role, plan: credential.plan },
+      );
+    } else {
+      withOwnerAccount(req, { id: 'user-1', role: credential.role, plan: credential.plan });
+    }
     req.apiKey = {
       id: 'key-1',
       userId: 'user-1',
@@ -168,6 +179,7 @@ beforeEach(() => {
   credential.plan = 'pro';
   credential.role = 'user';
   credential.kind = 'api_key';
+  credential.teamOwnerId = null;
   mockGetDomain.mockResolvedValue({
     id: DOMAIN_ID,
     userId: 'user-1',
@@ -799,5 +811,49 @@ describe('usage log endpoint', () => {
     expect(vi.mocked(logApiUsage).mock.calls[0][0]).toMatchObject({
       endpoint: `/reports/${REPORT_ID}`,
     });
+  });
+});
+
+// A member's key reads and counts on the owner's account. The webhook stays
+// with the person whose key it is.
+describe('a key of a team member', () => {
+  beforeEach(() => {
+    credential.teamOwnerId = 'owner-1';
+  });
+
+  it('takes the credit of the scan on the owner, on the plan of the owner', async () => {
+    const res = await request(await app())
+      .post('/api/v1/analyze')
+      .send({ url: 'https://other.com/' });
+
+    expect(res.status).toBe(202);
+    expect(mockReserveApiCredit).toHaveBeenCalledWith(
+      'pro',
+      expect.objectContaining({ userId: 'owner-1' }),
+    );
+  });
+
+  it('logs the call on the owner, so the monthly quota counts on the owner', async () => {
+    mockGetReport.mockResolvedValue(report('https://other.com/', { userId: 'owner-1' }));
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    await vi.waitFor(() => expect(logApiUsage).toHaveBeenCalled());
+    expect(vi.mocked(logApiUsage).mock.calls[0][0]).toMatchObject({ userId: 'owner-1' });
+  });
+
+  it('lists the reports of the owner', async () => {
+    const res = await request(await app()).get('/api/v1/reports?page=1&limit=10');
+
+    expect(res.status).toBe(200);
+    expect(mockGetUserReports).toHaveBeenCalledWith(expect.objectContaining({ userId: 'owner-1' }));
+  });
+
+  it('lists the webhooks of the member, not of the owner', async () => {
+    mockListWebhooks.mockResolvedValue([]);
+    const res = await request(await app()).get('/api/v1/webhooks');
+
+    expect(res.status).toBe(200);
+    expect(mockListWebhooks).toHaveBeenCalledWith('user-1');
   });
 });

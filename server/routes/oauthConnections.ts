@@ -25,7 +25,7 @@ router.get(
   authenticateToken as never,
   async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const connections = await listConnections(req.user!.id);
+      const connections = await listConnections(req.account!.actorId);
       return res.json({ connections });
     } catch (error: unknown) {
       console.error('List OAuth connections error:', (error as Error)?.message || error);
@@ -44,7 +44,7 @@ router.delete(
     }
 
     try {
-      const revoked = await revokeConnection(req.user!.id, grantId);
+      const revoked = await revokeConnection(req.account!.actorId, grantId);
       if (!revoked) {
         // Also the answer when the grant belongs to somebody else: a 403 here
         // would confirm that an id exists.

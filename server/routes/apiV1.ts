@@ -27,12 +27,7 @@ import { storage } from '../storage';
 import { cancelReport } from '../services/reportCancel';
 import { startAnalysisWorker } from '../workers/analysisWorker';
 import { validateURL } from '../utils/urlSecurity';
-import {
-  reserveApiCredit,
-  getFullUsage,
-  getMonthPeriod,
-  resolveEffectivePlan,
-} from '../services/usageService';
+import { reserveApiCredit, getFullUsage, getMonthPeriod } from '../services/usageService';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { apiRateLimitPerMinute } from '../utils/apiRateTiers';
 import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
@@ -83,7 +78,7 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
     // The monthly API credits count these rows, so an OAuth call is logged too.
     // Its key id stays null: api_key_id references api_keys, and a token is
     // not one of them.
-    if (req.apiKey && req.user) {
+    if (req.apiKey && req.user && req.account) {
       const responseTimeMs = Date.now() - startTime;
       // POST /analyze inserted its row before the scan (reserveApiCredit).
       const reservedLogId = res.locals.apiUsageLogId as number | undefined;
@@ -96,7 +91,7 @@ function apiUsageLogger(req: ApiKeyAuthenticatedRequest, res: Response, next: Ne
       }
       logApiUsage({
         apiKeyId: storedApiKeyId(req.apiKey) ?? null,
-        userId: req.user.id,
+        userId: req.account.ownerId,
         // As Express routes it (case-insensitive, optional trailing slash), so
         // counts on the endpoint, like the daily verify cap, see every spelling.
         endpoint: req.path.toLowerCase().replace(/(?<!\/)\/+$/, '') || '/',
@@ -120,8 +115,8 @@ const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: (req) => {
     const apiReq = req as ApiKeyAuthenticatedRequest;
-    if (!apiReq.user) return 60;
-    const plan = resolveEffectivePlan((apiReq.user as any)?.plan, apiReq.user.role);
+    if (!apiReq.account) return 60;
+    const plan = apiReq.account.plan;
     return apiRateLimitPerMinute(plan);
   },
   standardHeaders: true,
@@ -247,9 +242,9 @@ router.post(
       }
 
       // Take the API credit now, before the scan starts. See reserveApiCredit.
-      const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      const effectivePlan = req.account!.plan;
       const usageLimitCheck = await reserveApiCredit(effectivePlan, {
-        userId: req.user!.id,
+        userId: req.account!.ownerId,
         apiKeyId: storedApiKeyId(req.apiKey) ?? null,
         ip: getClientIp(req),
         userAgent: req.headers['user-agent']?.slice(0, 500),
@@ -258,7 +253,7 @@ router.post(
       if (!usageLimitCheck.reserved) {
         // Say when the allowance comes back and how to get more, not only
         // that it ran out.
-        const { periodEnd } = await getMonthPeriod(req.user!.id);
+        const { periodEnd } = await getMonthPeriod(req.account!.ownerId);
         const resetsOn = nextDay(periodEnd);
         return apiError(
           res,
@@ -289,9 +284,9 @@ router.post(
       const report = await storage.createAnalysisReport(
         {
           url: targetUrl,
-          userId: req.user!.id,
+          userId: req.account!.ownerId,
         },
-        { userId: req.user!.id, role: req.user!.role },
+        { userId: req.account!.ownerId, role: req.user!.role },
       );
 
       // Store scope + API key ID in finalScores metadata (best-effort — worker defaults to 'full' if missing)
@@ -306,7 +301,7 @@ router.post(
               apiUsageLogId: usageLimitCheck.logId,
             } as any,
           },
-          { userId: req.user!.id, role: req.user!.role },
+          { userId: req.account!.ownerId, role: req.user!.role },
         )
         .catch((err) => {
           console.warn(
@@ -340,7 +335,7 @@ router.post(
             if (clientDisconnected) break;
 
             const currentReport = await storage.getAnalysisReport(report.id, {
-              userId: req.user!.id,
+              userId: req.account!.ownerId,
               role: req.user!.role,
             });
 
@@ -430,14 +425,14 @@ router.get(
       }
 
       const report = await storage.getAnalysisReportStatus(id, {
-        userId: req.user!.id,
+        userId: req.account!.ownerId,
         role: req.user!.role,
       });
 
       // Reports are readable by link, so the RLS-scoped read above can return
       // another user's report. Ownership is checked here, and someone else's
       // report answers exactly like a missing one.
-      if (!report || (req.user!.role !== 'admin' && report.userId !== req.user!.id)) {
+      if (!report || (req.user!.role !== 'admin' && report.userId !== req.account!.ownerId)) {
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');
       }
       if (!bindingAllowsHost(await resolveBinding(req), hostOf(report.url))) {
@@ -524,7 +519,7 @@ router.get(
       }
 
       const report = await storage.getAnalysisReport(id, {
-        userId: req.user!.id,
+        userId: req.account!.ownerId,
         role: req.user!.role,
       });
 
@@ -533,7 +528,7 @@ router.get(
       }
 
       // Check ownership (non-admin)
-      if (req.user!.role !== 'admin' && report.userId !== req.user!.id) {
+      if (req.user!.role !== 'admin' && report.userId !== req.account!.ownerId) {
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');
       }
       if (!bindingAllowsHost(await resolveBinding(req), hostOf(report.url))) {
@@ -558,9 +553,9 @@ router.get(
 
       const scope = (report.finalScores as any)?.apiScope || 'full';
       const transformed = transformReportForApi(report, scope);
-      const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      const effectivePlan = req.account!.plan;
       const gated = gateApiReport(report, transformed, effectivePlan);
-      const withState = await withFindingState(req.user!.id, gated);
+      const withState = await withFindingState(req.account!.ownerId, gated);
       // Free on every plan, so it is added after the plan gate.
       return apiResponse(
         res,
@@ -586,7 +581,7 @@ const cancelReportHandler = async (req: ApiKeyAuthenticatedRequest, res: Respons
     const binding = await resolveBinding(req);
     if (binding.domainId) {
       const target = await storage.getAnalysisReportStatus(id, {
-        userId: req.user!.id,
+        userId: req.account!.ownerId,
         role: req.user!.role,
       });
       if (!target || !bindingAllowsHost(binding, hostOf(target.url))) {
@@ -597,7 +592,7 @@ const cancelReportHandler = async (req: ApiKeyAuthenticatedRequest, res: Respons
     // Ownership and the conditional update live in cancelReport: reports are
     // readable by link, so the RLS-scoped read alone let any key holder reach
     // another user's report here.
-    const outcome = await cancelReport(id, { id: req.user!.id, role: req.user!.role });
+    const outcome = await cancelReport(id, { id: req.account!.ownerId, role: req.user!.role });
     if (outcome.kind === 'not_found') {
       return apiError(res, 404, 'NOT_FOUND', 'Report not found');
     }
@@ -691,12 +686,10 @@ router.get(
         binding.domainId && binding.hostname === null
           ? { reports: [], total: 0 }
           : await storage.getUserReports({
-              userId: req.user!.id,
+              userId: req.account!.ownerId,
               limit,
               offset,
-              createdAfter: historyRetentionCutoff(
-                resolveEffectivePlan((req.user as any)?.plan, req.user!.role),
-              ),
+              createdAfter: historyRetentionCutoff(req.account!.plan),
               ...filterParams,
               ...(binding.hostname ? { hostname: binding.hostname } : {}),
             });
@@ -729,9 +722,9 @@ router.get(
   requireScope('usage:read'),
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     try {
-      const effectivePlan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
-      const usage = await getFullUsage(effectivePlan, req.user!.id);
-      const period = await getMonthPeriod(req.user!.id);
+      const effectivePlan = req.account!.plan;
+      const usage = await getFullUsage(effectivePlan, req.account!.ownerId);
+      const period = await getMonthPeriod(req.account!.ownerId);
 
       return apiResponse(res, 200, {
         plan: effectivePlan,
@@ -770,7 +763,7 @@ router.get(
       const now = new Date();
       const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
       const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-      const userId = req.user!.id;
+      const userId = req.account!.ownerId;
       const { db: database } = await import('../db');
 
       // Single UNION ALL query instead of two separate round-trips
@@ -832,7 +825,7 @@ async function webhookOutOfReach(
   const binding = await resolveBinding(req);
   if (!binding.domainId) return false;
   const webhook = await getWebhookById(webhookId);
-  return !webhook || webhook.userId !== req.user!.id || webhook.apiKeyId !== req.apiKey!.id;
+  return !webhook || webhook.userId !== req.account!.actorId || webhook.apiKeyId !== req.apiKey!.id;
 }
 
 const webhookEventEnum = z.enum(KNOWN_WEBHOOK_EVENTS);
@@ -876,7 +869,12 @@ router.post(
       }
 
       const { url, events } = parsed.data;
-      const { webhook, secret } = await createWebhook(req.apiKey!.id, req.user!.id, url, events);
+      const { webhook, secret } = await createWebhook(
+        req.apiKey!.id,
+        req.account!.actorId,
+        url,
+        events,
+      );
 
       return apiResponse(res, 201, {
         id: webhook.id,
@@ -912,7 +910,7 @@ router.get(
   async (req: ApiKeyAuthenticatedRequest, res: Response) => {
     try {
       const binding = await resolveBinding(req);
-      const webhooks = (await listWebhooks(req.user!.id)).filter(
+      const webhooks = (await listWebhooks(req.account!.actorId)).filter(
         (w) => !binding.domainId || w.apiKeyId === req.apiKey!.id,
       );
       return apiResponse(res, 200, {
@@ -961,7 +959,7 @@ router.patch(
 
       if (await webhookOutOfReach(req, id)) return boundNotFound(res, 'Webhook not found');
 
-      const updated = await updateWebhook(id, req.user!.id, parsed.data);
+      const updated = await updateWebhook(id, req.account!.actorId, parsed.data);
 
       return apiResponse(res, 200, {
         id: updated.id,
@@ -1006,7 +1004,7 @@ router.delete(
 
       if (await webhookOutOfReach(req, id)) return boundNotFound(res, 'Webhook not found');
 
-      const deleted = await deleteWebhook(id, req.user!.id);
+      const deleted = await deleteWebhook(id, req.account!.actorId);
       if (!deleted) {
         return apiError(res, 404, 'NOT_FOUND', 'Webhook not found');
       }
@@ -1035,7 +1033,12 @@ router.get(
       const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
       const offset = (page - 1) * limit;
 
-      const { deliveries, total } = await getWebhookDeliveries(id, req.user!.id, limit, offset);
+      const { deliveries, total } = await getWebhookDeliveries(
+        id,
+        req.account!.actorId,
+        limit,
+        offset,
+      );
       const totalPages = Math.ceil(total / limit);
 
       return apiResponse(res, 200, {
@@ -1074,7 +1077,7 @@ router.post(
 
       if (await webhookOutOfReach(req, id)) return boundNotFound(res, 'Webhook not found');
 
-      const result = await sendTestWebhook(id, req.user!.id);
+      const result = await sendTestWebhook(id, req.account!.actorId);
 
       return apiResponse(res, 200, {
         success: result.success,

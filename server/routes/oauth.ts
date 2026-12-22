@@ -27,7 +27,7 @@ import { storage } from '../storage';
 import { csrfProtection } from '../middleware/csrf';
 import { allowFormActionTo } from '../middleware/csp';
 import { ensureDomainForUser } from '../services/domainService';
-import { resolveEffectivePlan } from '../services/usageService';
+import { resolveAccount, type Account } from '../ee/account';
 import { escapeHtml } from '../utils/sanitization';
 import {
   ADVERTISED_SCOPES,
@@ -221,6 +221,19 @@ function refusalLinksHtml(links: RefusalLinks | undefined): string {
   );
 }
 
+/** A client user and a paused seat never connect an app: it would act on the owner's data. */
+function refuseUnlessMayConnect(res: Response, account: Account, links?: RefusalLinks): boolean {
+  if (account.role !== 'client' && !account.off) return false;
+  renderError(
+    res,
+    403,
+    'This login cannot connect apps',
+    'Ask the account owner to connect the application.',
+    links,
+  );
+  return true;
+}
+
 /** An error we cannot safely redirect, so the user sees it on our page. */
 function renderError(
   res: Response,
@@ -263,8 +276,14 @@ function redirectError(
   res.redirect(302, url.toString());
 }
 
-/** The logged-in user, or null. Mirrors authenticateToken without its JSON 401. */
-async function currentUser(req: Request): Promise<{ id: string; email: string } | null> {
+/**
+ * The logged-in user and the account behind them, or null. Mirrors
+ * authenticateToken without its JSON 401. This page reads the session itself,
+ * so it resolves the account itself: the auth middlewares never see it.
+ */
+async function currentUser(
+  req: Request,
+): Promise<{ id: string; email: string; account: Account } | null> {
   const token = (req as Request & { cookies?: Record<string, string> }).cookies?.['auth-token'];
   if (!token) return null;
 
@@ -273,7 +292,10 @@ async function currentUser(req: Request): Promise<{ id: string; email: string } 
     const session = await storage.getSession(token);
     if (!session || new Date() > session.expiresAt) return null;
     const user = await storage.getUser(decoded.userId);
-    return user ? { id: user.id, email: user.email } : null;
+    if (!user) return null;
+    // Null when the owner row of a team is gone: the same as no user.
+    const account = await resolveAccount(user);
+    return account ? { id: user.id, email: user.email, account } : null;
   } catch {
     return null;
   }
@@ -494,6 +516,15 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
     if (q.login_hint) login.set('email', q.login_hint);
     return res.redirect(302, `/auth/login?${login.toString()}`);
   }
+  if (
+    refuseUnlessMayConnect(
+      res,
+      user.account,
+      wordpress ? wordpressRefusalLinks(client.metadata.clientId, 'connect') : undefined,
+    )
+  ) {
+    return;
+  }
 
   const consent = signConsent({
     userId: user.id,
@@ -565,6 +596,16 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
     );
   }
 
+  if (
+    refuseUnlessMayConnect(
+      res,
+      user.account,
+      payload.wordpress ? wordpressRefusalLinks(payload.clientId, 'connect') : undefined,
+    )
+  ) {
+    return;
+  }
+
   if (body.approve !== 'yes') {
     return redirectError(
       res,
@@ -577,12 +618,14 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
 
   let domainId: string | null = null;
   if (payload.wordpress) {
-    const owner = await storage.getUser(payload.userId);
-    const plan = resolveEffectivePlan(owner?.plan, owner?.role);
+    // The site belongs to the account, not to the person who approves: a
+    // member's site goes on the owner row. The grant below keeps the actor.
+    const { account } = user;
+    const plan = account.plan;
     const ensured = await ensureDomainForUser({
-      userId: payload.userId,
+      userId: account.ownerId,
       plan,
-      trialEndsAt: owner?.trialEndsAt ?? null,
+      trialEndsAt: account.owner.trialEndsAt ?? null,
       hostname: siteHostOf(payload.clientId),
       connectedVia: 'wordpress',
       pluginVersion: payload.softwareVersion,

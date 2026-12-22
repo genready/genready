@@ -4,6 +4,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
+import { requireOwner } from '../ee/account';
 import { storage } from '../storage';
 import {
   ManySubscriptionsError,
@@ -64,8 +65,7 @@ const CHANGE_WINDOW_MS = 60 * 60 * 1000;
 const changeLimiter = rateLimit({
   windowMs: CHANGE_WINDOW_MS,
   limit: 10,
-  keyGenerator: (req) =>
-    (req as unknown as AuthenticatedRequest).user?.id ?? ipKeyGenerator(req.ip ?? ''),
+  keyGenerator: (req) => req.account?.actorId ?? ipKeyGenerator(req.ip ?? ''),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   validate: { trustProxy: false },
@@ -302,6 +302,7 @@ async function sitesThatPause(
 router.get(
   '/subscription',
   authenticateToken as any,
+  requireOwner,
   async (req: AuthenticatedRequest, res: Response) => {
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Not authenticated' });
@@ -377,6 +378,7 @@ router.get(
 router.post(
   '/change',
   authenticateToken as any,
+  requireOwner,
   changeLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const user = req.user;
@@ -511,6 +513,7 @@ async function downgrade(
 router.post(
   '/change/undo',
   authenticateToken as any,
+  requireOwner,
   changeLimiter,
   async (req: AuthenticatedRequest, res: Response) => {
     const user = req.user;
@@ -534,6 +537,7 @@ router.post(
 router.post(
   '/checkout',
   authenticateToken as any,
+  requireOwner,
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const user = req.user;
@@ -709,51 +713,57 @@ router.post(
 // This is the safety net: it asks Polar what the customer actually holds and
 // makes the local record match.
 
-router.post('/sync', authenticateToken as any, async (req: AuthenticatedRequest, res: Response) => {
-  const user = req.user;
-  if (!user) {
-    return res.status(401).json({ error: 'Not authenticated' });
-  }
+router.post(
+  '/sync',
+  authenticateToken as any,
+  requireOwner,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
 
-  // Staff accounts are granted by hand and have no Polar subscription
-  // backing them. Reconciling would strip their access on the first call.
-  if (user.plan === 'internal') {
-    return res.json({ plan: user.plan, changed: false });
-  }
-
-  try {
-    const { plan: expectedPlan, unmapped, trialEnd } = await planInPolar(user.id);
-
-    if (
-      expectedPlan !== user.plan &&
-      (await keepPlanForUnmapped(user.id, user.plan, expectedPlan, unmapped, 'sync'))
-    ) {
+    // Staff accounts are granted by hand and have no Polar subscription
+    // backing them. Reconciling would strip their access on the first call.
+    if (user.plan === 'internal') {
       return res.json({ plan: user.plan, changed: false });
     }
 
-    const { planChanged } = await storeAndApplyLimit(user.id, user, {
-      plan: expectedPlan,
-      trialEnd,
-    });
-    if (!planChanged) return res.json({ plan: user.plan, changed: false });
-    console.log(`[Polar] Reconciled user ${user.id}: ${user.plan} -> ${expectedPlan}`);
-    return res.json({ plan: expectedPlan, changed: true });
-  } catch (err: any) {
-    console.error('[Polar] Sync error:', err.message);
-    void alertPolarIssue(
-      'sync_failed',
-      "Could not reconcile a user's plan against Polar.",
-      err?.message,
-    );
-    return res.status(500).json({ error: 'Failed to sync subscription' });
-  }
-});
+    try {
+      const { plan: expectedPlan, unmapped, trialEnd } = await planInPolar(user.id);
+
+      if (
+        expectedPlan !== user.plan &&
+        (await keepPlanForUnmapped(user.id, user.plan, expectedPlan, unmapped, 'sync'))
+      ) {
+        return res.json({ plan: user.plan, changed: false });
+      }
+
+      const { planChanged } = await storeAndApplyLimit(user.id, user, {
+        plan: expectedPlan,
+        trialEnd,
+      });
+      if (!planChanged) return res.json({ plan: user.plan, changed: false });
+      console.log(`[Polar] Reconciled user ${user.id}: ${user.plan} -> ${expectedPlan}`);
+      return res.json({ plan: expectedPlan, changed: true });
+    } catch (err: any) {
+      console.error('[Polar] Sync error:', err.message);
+      void alertPolarIssue(
+        'sync_failed',
+        "Could not reconcile a user's plan against Polar.",
+        err?.message,
+      );
+      return res.status(500).json({ error: 'Failed to sync subscription' });
+    }
+  },
+);
 
 // ── GET /portal — create a customer portal session ───────────
 
 router.get(
   '/portal',
   authenticateToken as any,
+  requireOwner,
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const user = req.user;

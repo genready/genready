@@ -29,7 +29,6 @@ import {
   originOf,
   pagePathFor,
 } from '../services/findings/reportArtifacts';
-import { resolveEffectivePlan } from '../services/usageService';
 import { getEntitlements } from '@shared/plans';
 import { getClientIp } from '../middleware/securityMiddleware';
 import {
@@ -83,7 +82,7 @@ router.get(
     }
 
     try {
-      const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+      const plan = req.account!.plan;
       if (!getEntitlements(plan).has(ARTIFACT_FEATURE)) {
         return apiError(
           res,
@@ -99,10 +98,10 @@ router.get(
 
       if (reportId) {
         const report = await storage.getAnalysisReport(reportId, {
-          userId: req.user!.id,
+          userId: req.account!.ownerId,
           role: req.user!.role,
         });
-        if (!report || report.userId !== req.user!.id) {
+        if (!report || report.userId !== req.account!.ownerId) {
           return apiError(res, 404, 'NOT_FOUND', 'Report not found');
         }
         if (!bindingAllowsHost(binding, hostOf(report.url))) {
@@ -131,7 +130,7 @@ router.get(
           return boundNotFound(res, 'Domain not found');
         }
         const domain = await getDomain(domainId!);
-        if (!domain || domain.userId !== req.user!.id) {
+        if (!domain || domain.userId !== req.account!.ownerId) {
           return apiError(res, 404, 'NOT_FOUND', 'Domain not found');
         }
         const origin = `https://${domain.hostname}`;

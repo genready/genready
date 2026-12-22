@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { randomUUID } from 'node:crypto';
 
 /**
  * Agent access to the AI visibility list and its plans (phase 3d, Task 10).
@@ -44,12 +45,22 @@ let boundDomainId: string | null = null;
 let userPlan = 'pro';
 let userId = 'user-1';
 let credentialKind: 'api_key' | 'oauth' = 'api_key';
+/** Set: the key belongs to a member (free plan) of this owner, who has `userPlan`. */
+let teamOwnerId: string | null = null;
 vi.mock('../middleware/apiKeyAuth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../middleware/apiKeyAuth')>();
   return {
     ...actual,
     apiKeyAuth: (req: any, _res: any, next: any) => {
-      req.user = { id: userId, role: 'user', plan: userPlan };
+      if (teamOwnerId) {
+        withMemberAccount(
+          req,
+          { id: userId, role: 'user', plan: 'free' },
+          { id: teamOwnerId, role: 'user', plan: userPlan },
+        );
+      } else {
+        withOwnerAccount(req, { id: userId, role: 'user', plan: userPlan });
+      }
       req.apiKey = { id: 'key-1', userId, scopes, domainId: boundDomainId, kind: credentialKind };
       next();
     },
@@ -57,6 +68,7 @@ vi.mock('../middleware/apiKeyAuth', async (importOriginal) => {
 });
 
 import { BriefError } from '../services/aiGaps/briefs';
+import { withMemberAccount, withOwnerAccount } from '../tests/helpers/fakeAccount';
 import router from './apiV1Visibility';
 
 const DOMAIN_ID = '11111111-1111-4111-8111-111111111111';
@@ -95,7 +107,8 @@ beforeEach(() => {
   userPlan = 'pro';
   userId = 'user-1';
   credentialKind = 'api_key';
-  process.env.CLORO_API_KEY = 'test-key';
+  teamOwnerId = null;
+  process.env.CLORO_API_KEY = randomUUID();
   process.env.AI_TRACKING_ENABLED = '1';
   h.getDomain.mockResolvedValue(domain());
   h.getGapList.mockResolvedValue(LIST);
@@ -167,6 +180,47 @@ describe('GET /domains/:id/visibility/list', () => {
     const res = await request(await makeApp()).get(url(DOMAIN_ID, '/list'));
     expect(res.status).toBe(404);
     expect(h.getGapList).not.toHaveBeenCalled();
+  });
+});
+
+describe('a key of a team member', () => {
+  beforeEach(() => {
+    userId = 'member-1';
+    teamOwnerId = 'owner-1';
+    h.getDomain.mockResolvedValue(domain({ userId: 'owner-1' }));
+  });
+
+  it('reads the list of an owner site on the plan of the owner', async () => {
+    const res = await request(await makeApp()).get(url(DOMAIN_ID, '/list'));
+    expect(res.status).toBe(200);
+    expect(h.getGapList).toHaveBeenCalledWith(DOMAIN_ID, expect.any(Date));
+  });
+
+  it('answers 403 PLAN_REQUIRED when the owner is on the Free plan', async () => {
+    userPlan = 'free';
+    const res = await request(await makeApp()).get(url(DOMAIN_ID, '/list'));
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PLAN_REQUIRED');
+  });
+
+  it('makes a plan on the owner id', async () => {
+    const res = await request(await makeApp())
+      .post(url(DOMAIN_ID, '/plans'))
+      .send({ placeKey: THREAD });
+    expect(res.status).toBe(200);
+    expect(h.createBrief).toHaveBeenCalledWith(
+      'owner-1',
+      DOMAIN_ID,
+      THREAD,
+      expect.anything(),
+      expect.any(Date),
+    );
+  });
+
+  it('answers 404 for a site of the member row', async () => {
+    h.getDomain.mockResolvedValue(domain({ userId: 'member-1' }));
+    const res = await request(await makeApp()).get(url(DOMAIN_ID, '/list'));
+    expect(res.status).toBe(404);
   });
 });
 

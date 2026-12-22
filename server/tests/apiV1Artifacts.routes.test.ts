@@ -18,7 +18,8 @@ const {
   mockFetcher: vi.fn(),
   apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
   /** `domainId` set means a one-site credential. */
-  credential: { domainId: null as string | null },
+  /** `teamOwnerId` set: the key belongs to a member (free plan) of that owner (`apiUser.plan`). */
+  credential: { domainId: null as string | null, teamOwnerId: null as string | null },
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -37,7 +38,15 @@ vi.mock('../services/findings/verifyService', () => ({ defaultFetcher: mockFetch
 vi.mock('../services/usageService', () => ({ resolveEffectivePlan: (plan: string) => plan }));
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (req: any, _res: any, next: any) => {
-    req.user = apiUser;
+    if (credential.teamOwnerId) {
+      withMemberAccount(
+        req,
+        { id: 'member-1', role: 'user', plan: 'free' },
+        { ...apiUser, id: credential.teamOwnerId },
+      );
+    } else {
+      withOwnerAccount(req, apiUser);
+    }
     req.apiKey = {
       id: 'key-1',
       scopes: ['report:read', 'domain:read'],
@@ -49,6 +58,7 @@ vi.mock('../middleware/apiKeyAuth', () => ({
 }));
 
 import artifactsRouter from '../routes/apiV1Artifacts';
+import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
 
 const REPORT_ID = '11111111-1111-1111-1111-111111111111';
 const DOMAIN_ID = '22222222-2222-2222-2222-222222222222';
@@ -65,6 +75,7 @@ describe('GET /artifacts/:kind', () => {
     vi.clearAllMocks();
     apiUser.plan = 'pro';
     credential.domainId = null;
+    credential.teamOwnerId = null;
     mockGetAnalysisReport.mockResolvedValue({
       id: REPORT_ID,
       userId: 'user-1',
@@ -80,6 +91,23 @@ describe('GET /artifacts/:kind', () => {
       finalUrl: 'https://example.com/robots.txt',
       body: 'User-agent: OAI-SearchBot\nDisallow: /',
     });
+  });
+
+  it('returns an artifact of an owner report for a key of a team member', async () => {
+    credential.teamOwnerId = 'owner-1';
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'owner-1',
+      url: 'https://example.com/post',
+    });
+
+    const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(mockGetAnalysisReport).toHaveBeenCalledWith(
+      REPORT_ID,
+      expect.objectContaining({ userId: 'owner-1' }),
+    );
   });
 
   it('returns a robots.txt that unblocks AI crawlers', async () => {

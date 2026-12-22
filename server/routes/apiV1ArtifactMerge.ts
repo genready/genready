@@ -21,7 +21,6 @@ import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
 import { apiResponse, apiError, apiRateLimited } from '../utils/apiResponse';
 import { storage } from '../storage';
 import { getDomain, normalizeHostname } from '../services/domainService';
-import { resolveEffectivePlan } from '../services/usageService';
 import { getEntitlements } from '@shared/plans';
 import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import {
@@ -52,7 +51,7 @@ export async function loadOwnedDomain(
   res: Response,
   domainId: string,
 ) {
-  const plan = resolveEffectivePlan((req.user as any)?.plan, req.user!.role);
+  const plan = req.account!.plan;
   if (!getEntitlements(plan).has('report.fixArtifacts')) {
     apiError(
       res,
@@ -69,7 +68,7 @@ export async function loadOwnedDomain(
     return null;
   }
   const domain = await getDomain(domainId);
-  if (!domain || domain.userId !== req.user!.id || domain.archivedAt) {
+  if (!domain || domain.userId !== req.account!.ownerId || domain.archivedAt) {
     apiError(res, 404, 'NOT_FOUND', 'Domain not found');
     return null;
   }
@@ -89,7 +88,7 @@ const mergeLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   store: new PgRateLimitStore('merge'),
-  keyGenerator: (req) => `merge:${(req as ApiKeyAuthenticatedRequest).user?.id ?? 'anon'}`,
+  keyGenerator: (req) => `merge:${(req as ApiKeyAuthenticatedRequest).account?.actorId ?? 'anon'}`,
   handler: (req, res) =>
     apiRateLimited(req, res, 'Too many file merges. Try again in an hour.', 3600),
 });
@@ -333,13 +332,13 @@ router.post(
       if (!domain) return;
       if (!(await spendMergeBudget(req, res))) return;
       const report = await storage.getAnalysisReport(parsed.data.reportId, {
-        userId: req.user!.id,
+        userId: req.account!.ownerId,
         role: req.user!.role,
       });
       // One answer for missing, someone else's, and another host.
       if (
         !report ||
-        report.userId !== req.user!.id ||
+        report.userId !== req.account!.ownerId ||
         hostOf(report.url) !== normalizeHostname(domain.hostname)
       ) {
         return apiError(res, 404, 'NOT_FOUND', 'Report not found');

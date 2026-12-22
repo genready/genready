@@ -30,7 +30,17 @@ vi.mock('../auth', () => ({
   authenticateToken: (req: any, res: any, next: any) => {
     const id = req.headers['x-test-user'];
     if (!id) return res.status(401).json({ message: 'No authentication token provided' });
-    req.user = { id, plan: req.headers['x-test-plan'] ?? 'pro', role: 'user' };
+    const owner = req.headers['x-test-owner'];
+    // A team member on the free plan of an owner on `x-test-plan`: other id, other plan.
+    if (owner) {
+      withMemberAccount(
+        req,
+        { id, plan: 'free', role: 'user' },
+        { id: owner, plan: req.headers['x-test-plan'] ?? 'pro', role: 'user' },
+      );
+    } else {
+      withOwnerAccount(req, { id, plan: req.headers['x-test-plan'] ?? 'pro', role: 'user' });
+    }
     next();
   },
 }));
@@ -51,6 +61,7 @@ import { domains } from '@shared/schemas/domains';
 import { fakeDb } from '../tests/helpers/fakeDrizzle';
 import { BriefError } from '../services/aiGaps/briefs';
 import aiGapsRouter from './aiGaps';
+import { withMemberAccount, withOwnerAccount } from '../tests/helpers/fakeAccount';
 
 const ENV = { CLORO_API_KEY: randomUUID(), AI_TRACKING_ENABLED: '1' };
 const BRIEF_ID = '44444444-4444-4444-8444-444444444444';
@@ -225,6 +236,26 @@ describe('GET gaps', () => {
     expect(res.status).toBe(503);
     expect(JSON.stringify(res.body)).not.toContain('secret detail');
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('secret detail');
+  });
+});
+
+describe('a team member of the account', () => {
+  it('makes a brief for an owner site and the service gets the owner id', async () => {
+    const actor = randomUUID();
+    const res = await request(app)
+      .post(`${base()}/briefs`)
+      .set('x-test-user', actor)
+      .set('x-test-owner', user)
+      .send({ placeKey: ARTICLE });
+
+    expect(res.status).toBe(200);
+    expect(h.createBrief).toHaveBeenCalledWith(
+      user,
+      domainId,
+      ARTICLE,
+      expect.anything(),
+      expect.any(Date),
+    );
   });
 });
 

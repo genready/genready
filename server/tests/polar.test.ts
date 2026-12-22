@@ -134,6 +134,7 @@ import {
   missingPaidProductEnvVars,
 } from '../services/polarService';
 import { storage } from '../storage';
+import { withOwnerAccount, withMemberAccount } from './helpers/fakeAccount';
 import express from 'express';
 import request from 'supertest';
 
@@ -373,8 +374,10 @@ describe('polar routes', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    // Reset auth to default (no user attached)
-    mockAuthenticateToken.mockImplementation((_req: any, _res: any, next: any) => next());
+    // Reset auth to default (no user: the real middleware answers 401)
+    mockAuthenticateToken.mockImplementation((_req: any, res: any) =>
+      res.status(401).json({ error: 'Not authenticated' }),
+    );
     mockGetExternal.mockResolvedValue({ id: 'cust_1' });
     mockSessionsCreate.mockResolvedValue({ customerPortalUrl: 'https://polar.sh/portal/test' });
     mockCheckoutsCreate.mockResolvedValue({ url: 'https://polar.sh/checkout/test-session' });
@@ -395,7 +398,7 @@ describe('polar routes', () => {
 
     it('returns 400 for invalid plan name (authenticated)', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       app = await buildApp();
@@ -408,7 +411,7 @@ describe('polar routes', () => {
 
     it('creates a checkout for every paid plan, Agency included', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       mockGetStateExternal.mockResolvedValue({ activeSubscriptions: [] });
@@ -425,7 +428,7 @@ describe('polar routes', () => {
 
     it('rejects checkout for the legacy keys, which are no longer sold', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       app = await buildApp();
@@ -439,7 +442,7 @@ describe('polar routes', () => {
 
     it('rejects checkout for the internal plan', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       app = await buildApp();
@@ -452,7 +455,7 @@ describe('polar routes', () => {
 
     it('returns 400 for retired plan names (starter/business)', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       app = await buildApp();
@@ -468,7 +471,7 @@ describe('polar routes', () => {
     // product creates an empty order and a pointless Polar subscription.
     it('rejects checkout for the free plan', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       app = await buildApp();
@@ -481,7 +484,7 @@ describe('polar routes', () => {
 
     it('alerts the operator when checkout creation fails', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       mockCheckoutsCreate.mockRejectedValue(new Error('Polar API unavailable'));
@@ -502,7 +505,7 @@ describe('polar routes', () => {
     // customer is back on /pricing in another tab.
     it('refuses a customer who already pays, by stored plan or in Polar', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'pro' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'pro' });
         next();
       });
       app = await buildApp();
@@ -514,7 +517,7 @@ describe('polar routes', () => {
       );
 
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       mockGetStateExternal.mockResolvedValueOnce({
@@ -529,7 +532,7 @@ describe('polar routes', () => {
 
     it('lets a free customer with the zero-cost subscription check out', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       mockGetStateExternal.mockResolvedValueOnce({
@@ -544,7 +547,12 @@ describe('polar routes', () => {
 
     const authFree = (trialEndsAt: Date | null) =>
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free', trialEndsAt };
+        withOwnerAccount(req, {
+          id: 'user-1',
+          email: 'test@example.com',
+          plan: 'free',
+          trialEndsAt,
+        });
         next();
       });
 
@@ -607,7 +615,7 @@ describe('polar routes', () => {
 
     it('returns checkoutUrl for valid plan', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan: 'free' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan: 'free' });
         next();
       });
       app = await buildApp();
@@ -1059,7 +1067,7 @@ describe('polar routes', () => {
   describe('POST /api/polar/sync', () => {
     const authAs = (plan: string) => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com', plan };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com', plan });
         next();
       });
     };
@@ -1213,7 +1221,7 @@ describe('polar routes', () => {
 
     it('returns 404 if no customer found', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-no-sub', email: 'nosub@test.com' };
+        withOwnerAccount(req, { id: 'user-no-sub', email: 'nosub@test.com' });
         next();
       });
       mockGetExternal.mockRejectedValueOnce(
@@ -1229,7 +1237,7 @@ describe('polar routes', () => {
 
     it('returns portalUrl for valid customer', async () => {
       mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-        req.user = { id: 'user-1', email: 'test@example.com' };
+        withOwnerAccount(req, { id: 'user-1', email: 'test@example.com' });
         next();
       });
       app = await buildApp();
@@ -1258,7 +1266,7 @@ describe('subscription routes', () => {
     userId = `sub-user-${++userSeq}`;
     const user = { id: userId, email: 'sub@example.com', plan, role: 'user', ...extra };
     mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
-      req.user = user;
+      withOwnerAccount(req, user);
       next();
     });
     vi.mocked(storage.getUser).mockResolvedValue(user as any);
@@ -1744,7 +1752,9 @@ describe('subscription routes', () => {
     });
 
     it('answers 401 without a user', async () => {
-      mockAuthenticateToken.mockImplementation((_req: any, _res: any, next: any) => next());
+      mockAuthenticateToken.mockImplementation((_req: any, res: any) =>
+        res.status(401).json({ error: 'Not authenticated' }),
+      );
 
       const res = await request(app)
         .post('/api/polar/change')
@@ -1970,5 +1980,73 @@ describe('subscription routes', () => {
 
       expect(res.status).toBe(500);
     });
+  });
+});
+
+// ══════════════════════════════════════════════════════════════
+// Billing belongs to the account owner (phase 3e)
+// ══════════════════════════════════════════════════════════════
+
+describe('polar routes, team member', () => {
+  const MEMBER = { id: 'member-1', email: 'member@example.com', plan: 'free', role: 'user' };
+  const OWNER = { id: 'owner-1', email: 'owner@example.com', plan: 'agency', role: 'user' };
+
+  async function memberApp() {
+    mockAuthenticateToken.mockImplementation((req: any, _res: any, next: any) => {
+      withMemberAccount(req, MEMBER, OWNER);
+      next();
+    });
+    return buildApp();
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['post', '/api/polar/change', { planName: 'pro1', interval: 'month' }],
+    ['get', '/api/polar/subscription', undefined],
+    ['post', '/api/polar/sync', undefined],
+    ['post', '/api/polar/change/undo', undefined],
+    ['post', '/api/polar/checkout', { planName: 'pro' }],
+    ['get', '/api/polar/portal', undefined],
+  ] as const)('answers a member on %s %s with 403 OWNER_ONLY', async (method, path, body) => {
+    const app = await memberApp();
+    const res = await (request(app) as any)[method](path).send(body);
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('OWNER_ONLY');
+    expect(mockCheckoutsCreate).not.toHaveBeenCalled();
+    expect(mockSubsUpdate).not.toHaveBeenCalled();
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it('keeps requireOwner off the webhook route and on every other route', async () => {
+    const { default: polarRouter } = await import('../routes/polar');
+    const routes = (polarRouter as any).stack
+      .filter((layer: any) => layer.route)
+      .map((layer: any) => ({
+        path: layer.route.path as string,
+        handlers: layer.route.stack.map((s: any) => s.handle.name as string),
+      }));
+
+    const webhook = routes.find((r: any) => r.path === '/webhooks');
+    expect(webhook.handlers).not.toContain('requireOwner');
+    for (const route of routes.filter((r: any) => r.path !== '/webhooks')) {
+      expect(route.handlers, route.path).toContain('requireOwner');
+    }
+  });
+
+  it('does not answer a webhook with OWNER_ONLY', async () => {
+    const app = await memberApp();
+    mockValidateEvent.mockImplementation(() => {
+      throw new MockWebhookVerificationError();
+    });
+    const res = await request(app)
+      .post('/api/polar/webhooks')
+      .set('content-type', 'application/json')
+      .send('{}');
+
+    expect(res.body.code).not.toBe('OWNER_ONLY');
   });
 });

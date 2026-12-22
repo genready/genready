@@ -39,7 +39,7 @@ export const limiterFor = (windowMs: number, limit: number, message: string) =>
   rateLimit({
     windowMs,
     limit,
-    keyGenerator: (req) => (req as unknown as AuthenticatedRequest).user!.id,
+    keyGenerator: (req) => req.account!.actorId,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     validate: { trustProxy: false },
@@ -92,15 +92,15 @@ export const COULD_NOT_LOAD = { status: 503, message: 'Could not load. Try again
 const loadDomain = guarded('the domain check', COULD_NOT_LOAD, async (req, res, next) => {
   const id = uuid.safeParse(req.params.id);
   const domain = id.success ? await getDomain(id.data) : null;
-  if (!domain || domain.userId !== req.user!.id) return noSuchDomain(res);
+  if (!domain || domain.userId !== req.account!.ownerId) return noSuchDomain(res);
   res.locals.domain = domain;
   next();
 });
 
 export const domainOf = (res: Response) => res.locals.domain as Domain;
 
-export const isPaid = ({ user }: AuthenticatedRequest) =>
-  hasTracking({ plan: user!.plan ?? null, role: user!.role });
+export const isPaid = ({ account }: AuthenticatedRequest) =>
+  hasTracking({ plan: account!.owner.plan ?? null, role: account!.owner.role });
 
 export function requirePlan(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   if (isPaid(req)) return next();
@@ -152,7 +152,11 @@ export function sendEvent(
   res: Response,
   eventType: string,
 ): void {
-  send({ userId: req.user!.id, eventType, eventData: { domainId: domainOf(res).id } }).catch(
-    (err) => console.warn(`[ai-tracking] the event ${eventType} failed: ${errorLabel(err)}`),
+  send({
+    userId: req.account!.actorId,
+    eventType,
+    eventData: { domainId: domainOf(res).id },
+  }).catch((err) =>
+    console.warn(`[ai-tracking] the event ${eventType} failed: ${errorLabel(err)}`),
   );
 }

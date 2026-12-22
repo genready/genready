@@ -14,6 +14,7 @@ const {
   mockConsumeRefresh,
   mockRevokeByToken,
   mockEnsureDomain,
+  membershipRows,
 } = vi.hoisted(() => ({
   mockFetchClientMetadata: vi.fn(),
   mockStoreCode: vi.fn(),
@@ -24,12 +25,19 @@ const {
   mockConsumeRefresh: vi.fn(),
   mockRevokeByToken: vi.fn(),
   mockEnsureDomain: vi.fn(),
+  /** The account_members rows that the real resolveAccount finds. Empty: everyone owns an account. */
+  membershipRows: [] as Record<string, unknown>[],
 }));
 
 vi.stubEnv('JWT_SECRET', 'test-secret-for-oauth-consent-signing');
 vi.stubEnv('PUBLIC_ORIGIN', 'https://genready.ai');
 
-vi.mock('../db', () => ({ db: {}, pool: {} }));
+vi.mock('../db', () => ({
+  db: {
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => membershipRows }) }) }),
+  },
+  pool: {},
+}));
 vi.mock('../storage', () => ({
   storage: { getUser: mockGetUser, getSession: mockGetSession },
 }));
@@ -90,6 +98,7 @@ function signedIn() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  membershipRows.length = 0;
   mockGetSession.mockResolvedValue(null);
   mockFetchClientMetadata.mockResolvedValue({
     ok: true,
@@ -809,5 +818,98 @@ describe('POST /oauth/revoke', () => {
   it('advertises the endpoint', async () => {
     const res = await request(app()).get('/.well-known/oauth-authorization-server');
     expect(res.body.revocation_endpoint).toBe('https://genready.ai/oauth/revoke');
+  });
+});
+
+// Phase 3e: the account behind the signed-in person. The consent page reads the
+// session itself, so it resolves the account itself.
+describe('consent for team accounts', () => {
+  const TRIAL_END = new Date('2027-01-20T00:00:00.000Z');
+  const OWNER = {
+    id: 'owner-1',
+    email: 'agency@example.com',
+    plan: 'agency',
+    role: 'user',
+    trialEndsAt: TRIAL_END,
+  };
+  const MEMBER = { id: 'u1', email: 'member@example.com', plan: 'free', role: 'user' };
+
+  function teamLogin(row: Record<string, unknown>) {
+    mockGetSession.mockResolvedValue({ expiresAt: new Date(Date.now() + 60000) });
+    mockGetUser.mockImplementation(async (id: string) =>
+      id === 'u1' ? MEMBER : id === 'owner-1' ? OWNER : undefined,
+    );
+    membershipRows.push({ ownerId: 'owner-1', clientId: null, suspendedAt: null, ...row });
+  }
+
+  const wpConsent = () =>
+    signConsent({
+      userId: 'u1',
+      clientId: WP_CID,
+      clientName: 'GenReady for WordPress',
+      redirectUri: WP_REDIRECT,
+      codeChallenge: CHALLENGE,
+      resource: null,
+      scopes: ['analyze'],
+      state: null,
+      wordpress: true,
+      softwareVersion: '1.0.0',
+      exp: Math.floor(Date.now() / 1000) + 600,
+    } as Parameters<typeof signConsent>[0]);
+
+  const approve = () =>
+    request(app())
+      .post('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .type('form')
+      .send({ consent: wpConsent(), approve: 'yes' });
+
+  it('refuses a client user who approves: 403, no code, no site', async () => {
+    teamLogin({ role: 'client', clientId: 'client-1' });
+
+    const res = await approve();
+
+    expect(res.status).toBe(403);
+    expect(res.text).toContain('This login cannot connect apps');
+    expect(mockStoreCode).not.toHaveBeenCalled();
+    expect(mockEnsureDomain).not.toHaveBeenCalled();
+  });
+
+  it('refuses a paused member who approves', async () => {
+    teamLogin({ role: 'member', suspendedAt: new Date('2026-12-01T00:00:00.000Z') });
+
+    const res = await approve();
+
+    expect(res.status).toBe(403);
+    expect(mockStoreCode).not.toHaveBeenCalled();
+  });
+
+  it('shows no consent screen to a client user', async () => {
+    teamLogin({ role: 'client', clientId: 'client-1' });
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery({ client_id: WP_CID, redirect_uri: WP_REDIRECT }));
+
+    expect(res.status).toBe(403);
+    expect(res.text).not.toContain('name="consent"');
+  });
+
+  it("puts a member's WordPress site on the owner row and keeps the grant on the member", async () => {
+    teamLogin({ role: 'member' });
+    mockEnsureDomain.mockResolvedValue({ ok: true, created: true, domain: { id: 'd1' } });
+    mockStoreCode.mockResolvedValue({ code: 'the-code', expiresAt: new Date() });
+
+    const res = await approve();
+
+    expect(res.status).toBe(302);
+    expect(mockEnsureDomain).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'owner-1', plan: 'agency', trialEndsAt: TRIAL_END }),
+    );
+    expect(mockStoreCode).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'u1', domainId: 'd1' }),
+    );
   });
 });

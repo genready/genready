@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
 
 const { mockAuth, mockApplySiteLimit, mockSaveSitePick, mockListLiveSiteIds } = vi.hoisted(() => ({
   mockAuth: vi.fn((_req: any, _res: any, next: any) => next()),
@@ -10,6 +11,8 @@ const { mockAuth, mockApplySiteLimit, mockSaveSitePick, mockListLiveSiteIds } = 
 }));
 
 vi.mock('../auth', () => ({ authenticateToken: mockAuth }));
+// ee/account reads storage only to resolve a team member; these tests never do.
+vi.mock('../storage', () => ({ storage: {} }));
 vi.mock('../services/siteLimit', () => ({
   applySiteLimit: mockApplySiteLimit,
   saveSitePick: mockSaveSitePick,
@@ -25,7 +28,7 @@ let seq = 0;
 function authAs(plan: string, extra: Record<string, unknown> = {}) {
   const user = { id: `pick-user-${++seq}`, plan, role: 'user', trialEndsAt: null, ...extra };
   mockAuth.mockImplementation((req: any, _res: any, next: any) => {
-    req.user = user;
+    withOwnerAccount(req, user);
     next();
   });
   return user;
@@ -51,6 +54,26 @@ describe('POST /api/sites/pick', () => {
     mockSaveSitePick.mockResolvedValue(undefined);
     mockListLiveSiteIds.mockResolvedValue(ids(5));
     app = await buildApp();
+  });
+
+  it('answers a team member with 403 OWNER_ONLY and saves no pick', async () => {
+    mockAuth.mockImplementation((req: any, _res: any, next: any) => {
+      withMemberAccount(
+        req,
+        { id: 'pick-member', plan: 'free', role: 'user' },
+        { id: 'pick-owner', plan: 'agency', role: 'user' },
+      );
+      next();
+    });
+
+    const res = await request(app)
+      .post('/api/sites/pick')
+      .send({ keepDomainIds: ids(3) });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('OWNER_ONLY');
+    expect(mockSaveSitePick).not.toHaveBeenCalled();
+    expect(mockApplySiteLimit).not.toHaveBeenCalled();
   });
 
   it('swaps paused and active sites', async () => {
@@ -114,7 +137,9 @@ describe('POST /api/sites/pick', () => {
   });
 
   it('answers 401 without a user', async () => {
-    mockAuth.mockImplementation((_req: any, _res: any, next: any) => next());
+    mockAuth.mockImplementation((_req: any, res: any) =>
+      res.status(401).json({ error: 'Not authenticated' }),
+    );
 
     const res = await request(app)
       .post('/api/sites/pick')

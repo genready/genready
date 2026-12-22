@@ -83,10 +83,10 @@ async function domainGate(req: Req, res: Response, next: NextFunction): Promise<
     if (!bindingAllowsDomainId(await resolveBinding(req), id))
       return void boundNotFound(res, NO_SUCH_DOMAIN);
     const domain = await getDomain(id);
-    if (!domain || domain.userId !== req.user!.id) {
+    if (!domain || domain.userId !== req.account!.ownerId) {
       return void apiError(res, 404, API_ERROR_CODES.NOT_FOUND, NO_SUCH_DOMAIN);
     }
-    if (!hasTracking({ plan: req.user!.plan ?? null, role: req.user!.role })) {
+    if (!hasTracking({ plan: req.account!.owner.plan ?? null, role: req.account!.owner.role })) {
       return void apiError(
         res,
         403,
@@ -153,7 +153,7 @@ router.post(
       );
     }
     const view = await createBrief(
-      req.user!.id,
+      req.account!.ownerId,
       domainIdOf(res),
       body.data.placeKey,
       llm,
