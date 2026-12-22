@@ -39,6 +39,18 @@ function sanitizeUser(user: any) {
   return { ...withMarketingConsentFlag(rest), hasPassword: !!password };
 }
 
+/**
+ * The branding routes write the owner's row, and a team member may call them.
+ * The answer carries the branding fields only, never the rest of the owner's row.
+ */
+function brandingFields(user: {
+  brandName: string | null;
+  brandLogo: string | null;
+  brandColor: string | null;
+}) {
+  return { brandName: user.brandName, brandLogo: user.brandLogo, brandColor: user.brandColor };
+}
+
 // Marketing consent (GDPR): store the time and the exact text, or clear both.
 // The person must be signed in. CSRF covers this route like the other profile routes.
 const marketingConsentSchema = z.object({ consent: z.boolean() });
@@ -123,7 +135,7 @@ router.post(
           ? { brandColor: brandColor.length > 0 ? brandColor : null }
           : {}),
       });
-      res.json({ message: 'Branding updated', user: sanitizeUser(updated) });
+      res.json({ message: 'Branding updated', user: brandingFields(updated) });
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.errors[0]?.message || 'Invalid brand name' });
@@ -157,7 +169,7 @@ router.post(
       const brandLogo = `/attached_assets/uploads/logos/${req.file.filename}?t=${Date.now()}`;
       const updated = await storage.updateUser(authReq.account!.ownerId, { brandLogo });
 
-      res.json({ message: 'Logo uploaded', user: sanitizeUser(updated) });
+      res.json({ message: 'Logo uploaded', user: brandingFields(updated) });
     } catch (error) {
       console.error('Error uploading brand logo:', error);
       res.status(500).json({ message: 'Failed to upload logo' });
@@ -182,7 +194,7 @@ router.delete(
         fs.unlink(path.join(process.cwd(), rel.replace(/^\//, ''))).catch(() => {});
       }
 
-      res.json({ message: 'Logo removed', user: sanitizeUser(updated) });
+      res.json({ message: 'Logo removed', user: brandingFields(updated) });
     } catch (error) {
       console.error('Error removing brand logo:', error);
       res.status(500).json({ message: 'Failed to remove logo' });

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { withOwnerAccount } from './helpers/fakeAccount';
+import { withOwnerAccount, withMemberAccount } from './helpers/fakeAccount';
 
 /**
  * Creating a one-site API key. The route must refuse a site the user does not
@@ -17,7 +17,9 @@ const { mockGenerate, mockGetDomain } = vi.hoisted(() => ({
 vi.mock('../db', () => ({ db: {} }));
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
-    withOwnerAccount(req, { id: 'user-1' });
+    const owner = req.headers['x-test-member-of'];
+    if (owner) withMemberAccount(req, { id: 'member-1' }, { id: owner });
+    else withOwnerAccount(req, { id: 'user-1' });
     next();
   },
 }));
@@ -69,6 +71,22 @@ describe('POST /api/keys', () => {
     expect(res.status).toBe(201);
     expect(mockGenerate).toHaveBeenCalledWith('user-1', 'CI', ['analyze'], undefined);
     expect(mockGetDomain).not.toHaveBeenCalled();
+  });
+
+  it('stores a member key on the member and checks the bound site against the owner', async () => {
+    mockGetDomain.mockResolvedValue({
+      id: SITE,
+      userId: 'owner-1',
+      hostname: 'example.com',
+      archivedAt: null,
+    });
+    const res = await request(await app())
+      .post('/api/keys')
+      .set('x-test-member-of', 'owner-1')
+      .send({ name: 'Member key', scopes: ['analyze'], domainId: SITE });
+    expect(res.status).toBe(201);
+    expect(mockGenerate.mock.calls[0][0]).toBe('member-1');
+    expect(mockGenerate.mock.calls[0][3]).toBe(SITE);
   });
 
   it('binds a key to one site and forces the WordPress scopes', async () => {

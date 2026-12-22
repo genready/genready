@@ -11,7 +11,7 @@ import { storage } from '../storage';
 
 const h = vi.hoisted(() => ({
   rows: 0,
-  member: false,
+  member: null as null | { actor: string; owner: string },
   countedFor: [] as string[],
 }));
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -53,8 +53,8 @@ vi.mock('../auth', async () => {
       if (h.member) {
         withMemberAccount(
           req,
-          { id: 'member-1', plan: 'free', role: 'user' },
-          { id: 'owner-1', plan: 'free', role: 'user' },
+          { id: 'member-1', plan: h.member.actor, role: 'user' },
+          { id: 'owner-1', plan: h.member.owner, role: 'user' },
         );
       } else {
         withOwnerAccount(req, { id: 'user-1', plan: 'free', role: 'user' });
@@ -75,7 +75,7 @@ async function app() {
 
 beforeEach(() => {
   h.rows = 27;
-  h.member = false;
+  h.member = null;
   h.countedFor = [];
   vi.mocked(storage.createAnalysisReport).mockClear();
 });
@@ -94,12 +94,24 @@ describe('POST /api/analyze signed-in daily cap', () => {
   });
 
   it('creates a team member scan for the owner and counts the owner reports', async () => {
-    h.member = true;
+    // The member is on pro3 (no daily cap), the owner on free: the owner plan decides.
+    h.member = { actor: 'pro3', owner: 'free' };
+    h.rows = 30;
+    const server = await app();
+    const res = await request(server).post('/api/analyze').send({ url: 'https://example.com/' });
+    expect(res.status).toBe(429);
+    expect(h.countedFor).toEqual(['owner-1']);
+    expect(storage.createAnalysisReport).not.toHaveBeenCalled();
+  });
+
+  it('stores the scan of a member on the owner and takes the owner plan, not the member plan', async () => {
+    // The member is on free (cap 30, already reached), the owner on pro3 (no cap).
+    h.member = { actor: 'free', owner: 'pro3' };
+    h.rows = 100;
     const server = await app();
     const res = await request(server).post('/api/analyze').send({ url: 'https://example.com/' });
     expect(res.status).toBe(200);
-    expect(h.countedFor).toContain('owner-1');
-    expect(h.countedFor).not.toContain('member-1');
+    expect(h.countedFor).toEqual([]);
     expect(storage.createAnalysisReport).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'owner-1' }),
       { userId: 'owner-1', role: 'user' },
