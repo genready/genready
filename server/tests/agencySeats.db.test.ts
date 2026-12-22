@@ -249,8 +249,9 @@ describe.skipIf(!RUN)('seat limit on a real database', { timeout: TIMEOUT_MS }, 
   describe('seatUsage', () => {
     it('counts the owner, the active members and the open member invites', async () => {
       const { owner } = await team('agency25', 2);
-      await fixture.member(owner.id, { suspended: true });
       await invite(owner.id, email());
+      // Made after the invite: an invite gives a free seat to a paused member first.
+      await fixture.member(owner.id, { suspended: true });
       expect(await seats.seatUsage(owner.id, now)).toEqual({
         seats: 5,
         used: 4,

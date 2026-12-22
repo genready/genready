@@ -20,6 +20,7 @@ import { checkRenewingSubscription } from '../services/accountDeletion';
 import { agencyName } from '../utils/pdfBranding';
 import { findUserByEmailAnyCase } from '../repositories/userClaims';
 import { AgencyError } from './errors';
+import { fitSeats, lockSeats, reportFit, type Fitted } from './seats';
 
 const DAY_MS = 86_400_000;
 const UNIQUE_VIOLATION = '23505';
@@ -54,6 +55,8 @@ export interface AcceptFacts {
   invite: { email: string; role: MemberRole } | null;
   userEmail: string;
   ownerPlan: string;
+  /** The inviting owner is a member or client user of another team. Teams do not nest. */
+  ownerInTeam: boolean;
   inTeam: boolean;
   ownsTeam: boolean;
   liveSites: number;
@@ -67,7 +70,7 @@ export function acceptRefusal(f: AcceptFacts): AgencyCode | null {
   if (!f.invite) return 'INVITE_NOT_FOUND';
   if (normalizeEmail(f.userEmail) !== normalizeEmail(f.invite.email))
     return 'INVITE_EMAIL_MISMATCH';
-  if (!isAgencyPlan(f.ownerPlan)) return 'INVITE_OFF';
+  if (!isAgencyPlan(f.ownerPlan) || f.ownerInTeam) return 'INVITE_OFF';
   if (f.inTeam) return 'ALREADY_IN_TEAM';
   if (f.ownsTeam) return 'OWNS_A_TEAM';
   if (f.liveSites > 0) return 'HAS_SITES';
@@ -76,11 +79,30 @@ export function acceptRefusal(f: AcceptFacts): AgencyCode | null {
   return null;
 }
 
-/** The same lock that applySeatLimit takes, so invites, accepts and plan changes of one owner run one by one. */
-export async function lockSeats(client: PoolClient, ownerId: string): Promise<void> {
-  await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('seat-limit:' || $1, 0))`, [
-    ownerId,
-  ]);
+/**
+ * The end of a transaction under the seat lock. A refusal is returned, not
+ * thrown, so the seat fit before it commits: a paused member who got a free
+ * seat keeps it. The caller reports the fit after the commit, then throws.
+ */
+type Locked<T> = { fitted: Fitted | null } & (
+  { refused: AgencyCode } | { refused: null; value: T }
+);
+
+/** Fit the seats of the owner inside the locked transaction. Only a member seat needs it. */
+async function fitForMember(
+  client: PoolClient,
+  ownerId: string,
+  role: MemberRole,
+  now: Date,
+): Promise<Fitted | null> {
+  return role === 'member' ? fitSeats(client, ownerId, now) : null;
+}
+
+/** Report the fit (after the commit), then throw the refusal or return the value. */
+async function settle<T>(ownerId: string, out: Locked<T>): Promise<T> {
+  if (out.fitted) await reportFit(ownerId, out.fitted);
+  if (out.refused) throw new AgencyError(out.refused);
+  return out.value;
 }
 
 interface OwnerRow {
@@ -147,6 +169,8 @@ interface CreateInviteInput {
  * Store an invite and return its id and the token (the caller emails it; the
  * database holds only the hash). One transaction under the seat lock. An
  * unaccepted invite of the same (owner, email) is replaced, also an expired one.
+ * A member invite fits the seats first, so a free seat goes to a paused member
+ * before it goes to a new invite.
  */
 export async function createInvite(
   input: CreateInviteInput,
@@ -155,7 +179,7 @@ export async function createInvite(
   const token = newInviteToken();
   const expiresAt = new Date(input.now.getTime() + INVITE_DAYS * DAY_MS);
 
-  const inviteId = await inTransaction(async (client) => {
+  const locked = await inTransaction(async (client): Promise<Locked<string>> => {
     await lockSeats(client, input.ownerId);
     const owner = await readOwner(client, input.ownerId);
     if (!owner) throw new AgencyError('INVITE_OFF');
@@ -178,8 +202,12 @@ export async function createInvite(
       throw new Error('A member invite has no client');
     }
 
+    const fitted = await fitForMember(client, input.ownerId, input.role, input.now);
     if (!(await hasRoom(client, owner, input.role, input.clientId, email, input.now))) {
-      throw new AgencyError(input.role === 'client' ? 'CLIENT_USER_LIMIT' : 'NO_FREE_SEAT');
+      return {
+        fitted,
+        refused: input.role === 'client' ? 'CLIENT_USER_LIMIT' : 'NO_FREE_SEAT',
+      };
     }
 
     const { rows } = await client.query<{ id: string }>(
@@ -199,10 +227,10 @@ export async function createInvite(
         expiresAt,
       ],
     );
-    return rows[0].id;
+    return { fitted, refused: null, value: rows[0].id };
   });
 
-  return { inviteId, token };
+  return { inviteId: await settle(input.ownerId, locked), token };
 }
 
 export interface InvitePreview {
@@ -266,6 +294,7 @@ interface InviteRow {
 interface AcceptRead {
   invite: InviteRow | null;
   ownerPlan: string;
+  ownerInTeam: boolean;
   inTeam: boolean;
   ownsTeam: boolean;
   liveSites: number;
@@ -290,18 +319,21 @@ async function readAcceptFacts(
     in_team: boolean;
     owns_team: boolean;
     live_sites: string;
+    owner_in_team: boolean;
   }>(
     `SELECT EXISTS (SELECT 1 FROM account_members WHERE user_id = $1) AS in_team,
+            EXISTS (SELECT 1 FROM account_members WHERE user_id = $3) AS owner_in_team,
             (EXISTS (SELECT 1 FROM account_members WHERE owner_id = $1)
              OR EXISTS (SELECT 1 FROM clients WHERE owner_id = $1)
              OR EXISTS (SELECT 1 FROM account_invites
                          WHERE owner_id = $1 AND accepted_at IS NULL AND expires_at > $2)) AS owns_team,
             (SELECT count(*) FROM domains WHERE user_id = $1 AND archived_at IS NULL) AS live_sites`,
-    [userId, now],
+    [userId, now, invite?.owner_id ?? null],
   );
   return {
     invite: owner ? invite : null,
     ownerPlan: owner ? resolveEffectivePlan(owner.plan, owner.role ?? undefined) : 'free',
+    ownerInTeam: Boolean(facts[0].owner_in_team),
     // Someone who accepts their own invite would break the not-self check of the table.
     inTeam: facts[0].in_team || invite?.owner_id === userId,
     ownsTeam: facts[0].owns_team,
@@ -335,6 +367,7 @@ export async function acceptInvite(
     invite: early.invite,
     userEmail: user.email,
     ownerPlan: early.ownerPlan,
+    ownerInTeam: early.ownerInTeam,
     inTeam: early.inTeam,
     ownsTeam: early.ownsTeam,
     liveSites: early.liveSites,
@@ -347,14 +380,20 @@ export async function acceptInvite(
   if (!paid) paid = await deps.renewingSubscription(user.id);
 
   // The early read found the invite, or the early refusal above would have thrown.
-  const ownerId = early.invite?.owner_id;
-  if (!ownerId) throw new AgencyError('INVITE_NOT_FOUND');
-
-  return inTransaction(async (client) => {
+  const earlyInvite = early.invite;
+  if (!earlyInvite) throw new AgencyError('INVITE_NOT_FOUND');
+  const ownerId = earlyInvite.owner_id;
+  type Joined = { ownerId: string; role: MemberRole; clientId: string | null };
+  const locked = await inTransaction(async (client): Promise<Locked<Joined>> => {
     // The lock comes first, as in createInvite, so the 2 never wait for each other's rows.
     await lockSeats(client, ownerId);
+    // A paused member gets a free seat before this invite does.
+    const fitted = await fitForMember(client, ownerId, earlyInvite.role, now);
     const fresh = await readAcceptFacts(client, user.id, tokenHash, now, true);
     const invite = fresh.invite;
+    if (!invite && fitted?.decision.cancelInvites.includes(earlyInvite.id)) {
+      return { fitted, refused: 'NO_FREE_SEAT' };
+    }
     const owner = invite ? await readOwner(client, invite.owner_id) : undefined;
     const free =
       invite && owner
@@ -364,13 +403,14 @@ export async function acceptInvite(
       invite,
       userEmail: user.email,
       ownerPlan: fresh.ownerPlan,
+      ownerInTeam: fresh.ownerInTeam,
       inTeam: fresh.inTeam,
       ownsTeam: fresh.ownsTeam,
       liveSites: fresh.liveSites,
       paid,
       free,
     });
-    if (refusal || !invite) throw new AgencyError(refusal ?? 'INVITE_NOT_FOUND');
+    if (refusal || !invite) return { fitted, refused: refusal ?? 'INVITE_NOT_FOUND' };
 
     try {
       await client.query(
@@ -386,8 +426,13 @@ export async function acceptInvite(
       invite.id,
       now,
     ]);
-    return { ownerId: invite.owner_id, role: invite.role, clientId: invite.client_id };
+    return {
+      fitted,
+      refused: null,
+      value: { ownerId: invite.owner_id, role: invite.role, clientId: invite.client_id },
+    };
   });
+  return settle(ownerId, locked);
 }
 
 /** Sign-up cannot go on: the address or the username is taken. The route answers 400. */
@@ -418,6 +463,8 @@ export async function signUpWithInvite(
     invite: preview,
     userEmail: preview.email,
     ownerPlan: resolveEffectivePlan(owner?.plan, owner?.role ?? undefined),
+    // acceptInvite reads it under the lock.
+    ownerInTeam: false,
     inTeam: false,
     ownsTeam: false,
     liveSites: 0,
@@ -475,7 +522,8 @@ export async function resendInvite(
 ): Promise<{ token: string; email: string; role: MemberRole; clientId: string | null }> {
   const token = newInviteToken();
   const expiresAt = new Date(now.getTime() + INVITE_DAYS * DAY_MS);
-  return inTransaction(async (client) => {
+  type Resent = { token: string; email: string; role: MemberRole; clientId: string | null };
+  const locked = await inTransaction(async (client): Promise<Locked<Resent>> => {
     await lockSeats(client, ownerId);
     const { rows } = await client.query<InviteRow>(
       `SELECT id, owner_id, email, role, client_id FROM account_invites
@@ -485,16 +533,23 @@ export async function resendInvite(
     const invite = rows[0];
     const owner = await readOwner(client, ownerId);
     if (!invite || !owner) throw new AgencyError('INVITE_NOT_FOUND');
+    // A paused member gets a free seat before this invite does.
+    const fitted = await fitForMember(client, ownerId, invite.role, now);
     // An expired invite holds no seat: it needs one again.
     if (!(await hasRoom(client, owner, invite.role, invite.client_id, invite.email, now))) {
-      throw new AgencyError(invite.role === 'client' ? 'CLIENT_USER_LIMIT' : 'NO_FREE_SEAT');
+      return { fitted, refused: invite.role === 'client' ? 'CLIENT_USER_LIMIT' : 'NO_FREE_SEAT' };
     }
     await client.query(
       'UPDATE account_invites SET token_hash = $2, expires_at = $3, created_at = NOW() WHERE id = $1',
       [invite.id, hashInviteToken(token), expiresAt],
     );
-    return { token, email: invite.email, role: invite.role, clientId: invite.client_id };
+    return {
+      fitted,
+      refused: null,
+      value: { token, email: invite.email, role: invite.role, clientId: invite.client_id },
+    };
   });
+  return settle(ownerId, locked);
 }
 
 /** Delete an unaccepted invite of the owner. False when there is none. */

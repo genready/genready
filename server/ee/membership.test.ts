@@ -3,11 +3,12 @@ import { users } from '@shared/schemas/auth';
 import { accountMembers, clients } from '@shared/schemas/agency';
 
 // The membership queries are the real Drizzle calls, on the in-memory fake.
-const { storageMock, revokeKeys, revokeTokens, sendEmail } = vi.hoisted(() => ({
+const { storageMock, revokeKeys, revokeTokens, sendEmail, applySeatLimit } = vi.hoisted(() => ({
   storageMock: { getUser: vi.fn(), deleteSessionsByUserId: vi.fn(), deleteUser: vi.fn() },
   revokeKeys: vi.fn(),
   revokeTokens: vi.fn(),
   sendEmail: vi.fn(),
+  applySeatLimit: vi.fn(),
 }));
 
 vi.mock('drizzle-orm', async () => ({
@@ -19,6 +20,7 @@ vi.mock('../storage', () => ({ storage: storageMock }));
 vi.mock('../services/apiKeyService', () => ({ revokeAllApiKeysForUser: revokeKeys }));
 vi.mock('../services/oauth/tokens', () => ({ revokeAllOAuthTokensForUser: revokeTokens }));
 vi.mock('./membershipEmail', () => ({ sendMembershipEmail: sendEmail }));
+vi.mock('./seats', () => ({ applySeatLimit }));
 
 import { fakeDb } from '../tests/helpers/fakeDrizzle';
 import {
@@ -57,6 +59,7 @@ beforeEach(() => {
   revokeKeys.mockResolvedValue(undefined);
   revokeTokens.mockResolvedValue(undefined);
   sendEmail.mockResolvedValue(undefined);
+  applySeatLimit.mockResolvedValue({ suspend: [], resume: [], cancelInvites: [] });
 });
 
 describe('endAccess', () => {
@@ -126,6 +129,60 @@ describe('removeMember', () => {
     const context = sendEmail.mock.calls[0][2] as { agencyName: string };
     expect(context.agencyName).toEqual(expect.any(String));
     expect(context.agencyName.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the seat fit after a member goes', () => {
+  it('fits the seats of the owner after a member is removed, so a paused member gets the seat', async () => {
+    seedUser('m1');
+    seedMember('m1');
+    await removeMember(OWNER, 'm1', { role: 'member' });
+    expect(applySeatLimit).toHaveBeenCalledWith(OWNER);
+  });
+
+  it('fits the seats of the owner after a member leaves', async () => {
+    seedUser('m1');
+    seedMember('m1');
+    await leaveTeam('m1');
+    expect(applySeatLimit).toHaveBeenCalledWith(OWNER);
+  });
+
+  it('does not fit the seats when a client login goes (it holds no seat)', async () => {
+    fakeDb.seed(clients, { id: 'cl1', ownerId: OWNER, name: 'Beta Ltd' });
+    seedUser('c1');
+    seedUser('c2');
+    seedMember('c1', { role: 'client', clientId: 'cl1' });
+    seedMember('c2', { role: 'client', clientId: 'cl1' });
+    await removeMember(OWNER, 'c1', { role: 'client', clientId: 'cl1' });
+    await leaveTeam('c2');
+    expect(applySeatLimit).not.toHaveBeenCalled();
+  });
+
+  it('does not fit the seats when nothing was removed', async () => {
+    expect(await removeMember(OWNER, 'nobody', { role: 'member' })).toBe(false);
+    expect(await leaveTeam('nobody')).toBe(false);
+    expect(applySeatLimit).not.toHaveBeenCalled();
+  });
+
+  it('keeps a remove and a leave a success when the fit fails, and logs only the owner id and the error name', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    applySeatLimit.mockRejectedValue(
+      Object.assign(new Error('secret detail'), { name: 'NeonDbError' }),
+    );
+    seedUser('m1');
+    seedUser('m2');
+    seedMember('m1');
+    seedMember('m2');
+    expect(await removeMember(OWNER, 'm1', { role: 'member' })).toBe(true);
+    expect(await leaveTeam('m2')).toBe(true);
+    const lines = logged.mock.calls.map((c) => c.join(' '));
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).toContain(OWNER);
+      expect(line).toContain('NeonDbError');
+      expect(line).not.toContain('secret detail');
+    }
+    logged.mockRestore();
   });
 });
 

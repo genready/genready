@@ -7,7 +7,8 @@ import path from 'path';
  *
  * AI bot analytics, citation tracking and competitive benchmarking are on
  * the roadmap but not built, and shared/plans.ts grants none of those feature
- * keys. A pricing
+ * keys. Client logins arrive in phase 3e PR 3: team seats are built, so only
+ * the client part of the old invite pattern stays until then. A pricing
  * row or landing-page bullet promising them would be a false claim to a
  * paying customer, so this walks every client source file plus the
  * server-generated llms.txt and fails the build when one turns up.
@@ -21,6 +22,10 @@ const CLIENT_SRC = path.join(REPO_ROOT, 'client', 'src');
 const EXTRA_FILES = [path.join(REPO_ROOT, 'server', 'routes', 'sitemap.ts')];
 
 const UNBUILT_CLAIMS: { feature: string; pattern: RegExp }[] = [
+  {
+    feature: 'client logins',
+    pattern: /\binvit(e|es|ing)\s+(your\s+)?clients\b/i,
+  },
   {
     feature: 'citation tracking',
     pattern: /\bcitation\s+tracking\b|\btrack(s|ing)?\s+(your\s+|ai\s+)?citations\b/i,
@@ -60,6 +65,15 @@ describe('customer-facing copy', () => {
       }
     }
     expect(hits).toEqual([]);
+  });
+
+  it('catches a client login claim, and lets a team seat claim pass', () => {
+    const claims = (text: string) =>
+      UNBUILT_CLAIMS.some(({ pattern }) => pattern.test(text.replace(/\s+/g, ' ')));
+    expect(claims('Invite your\n      clients to see their reports')).toBe(true);
+    expect(claims('Inviting clients takes one click')).toBe(true);
+    expect(claims('Invite your team to review reports')).toBe(false);
+    expect(claims('Invite teammates to your workspace')).toBe(false);
   });
 
   it('catches a claim split across JSX lines', () => {

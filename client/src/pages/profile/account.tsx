@@ -163,6 +163,8 @@ export default function ProfileAccount() {
   const uploadAvatarMutation = useAvatarUpload();
 
   const isGoogleUser = !!user?.googleId && !user?.hasPassword;
+  // Only the owner can delete an account (the server answers 403 OWNER_ONLY).
+  const inTeamOfOwner = !!user?.account && user.account.role !== 'owner';
   const accountType = user?.googleId ? 'Google Account' : 'Email & Password';
 
   const handleAvatarClick = () => {
@@ -269,7 +271,17 @@ export default function ProfileAccount() {
       {user && hasFeature(user.plan, 'monitoring.alerts') && (
         <RegressionEmailsSwitch enabled={user.regressionEmails !== false} />
       )}
-      {user && user.role !== 'admin' && (
+      {user && user.role !== 'admin' && inTeamOfOwner && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Delete account</CardTitle>
+            <CardDescription data-testid="text-leave-team-first">
+              Leave the team first, then you can delete your account.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+      {user && user.role !== 'admin' && !inTeamOfOwner && (
         <DeleteAccountSection email={user.email} hasPassword={!!user.hasPassword} />
       )}
     </div>

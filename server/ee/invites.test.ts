@@ -16,6 +16,7 @@ const base: AcceptFacts = {
   invite: { email: 'ann@x.com', role: 'member' },
   userEmail: 'Ann@X.com ',
   ownerPlan: 'agency10',
+  ownerInTeam: false,
   inTeam: false,
   ownsTeam: false,
   liveSites: 0,
@@ -39,6 +40,11 @@ describe('acceptRefusal', () => {
   it('refuses when the owner is not on an Agency plan', () => {
     expect(acceptRefusal({ ...base, ownerPlan: 'pro3' })).toBe('INVITE_OFF');
     expect(acceptRefusal({ ...base, ownerPlan: 'free' })).toBe('INVITE_OFF');
+  });
+
+  it('refuses when the inviting owner is in a team of their own (no nested teams), also on the internal plan', () => {
+    expect(acceptRefusal({ ...base, ownerInTeam: true })).toBe('INVITE_OFF');
+    expect(acceptRefusal({ ...base, ownerPlan: 'internal', ownerInTeam: true })).toBe('INVITE_OFF');
   });
 
   it('refuses a user who is in a team', () => {

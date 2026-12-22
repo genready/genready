@@ -208,6 +208,25 @@ describe.skipIf(!RUN)('team and invite routes on a real database', { timeout: TI
     expect(again.status).toBe(404);
   });
 
+  it('shows the paused member active on the Team page after the owner removes a member', async () => {
+    const small = await fixture.owner('agency10');
+    const cookie = await fixture.cookie(small);
+    const a = await fixture.member(small.id);
+    await fixture.member(small.id);
+    const b = await fixture.member(small.id, { suspended: true });
+    sendMail.mockResolvedValue(undefined);
+    const removed = await request(app).delete(`/api/ee/team/members/${a.id}`).set('Cookie', cookie);
+    expect(removed.status).toBe(204);
+
+    const view = await request(app).get('/api/ee/team').set('Cookie', cookie);
+    expect(view.status).toBe(200);
+    expect(view.body).toMatchObject({ seats: 3, used: 3 });
+    const shown = view.body.members.find((m: { userId: string }) => m.userId === b.id);
+    expect(shown.suspended).toBe(false);
+    const refused = await inviteAs(cookie, email());
+    expect(refused.body.code).toBe('NO_FREE_SEAT');
+  });
+
   it('refuses a member who tries to remove another member', async () => {
     const a = await fixture.member(owner.id);
     const b = await fixture.member(owner.id);

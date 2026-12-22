@@ -8,6 +8,7 @@ import { revokeAllApiKeysForUser } from '../services/apiKeyService';
 import { revokeAllOAuthTokensForUser } from '../services/oauth/tokens';
 import { agencyName } from '../utils/pdfBranding';
 import { sendMembershipEmail } from './membershipEmail';
+import { applySeatLimit } from './seats';
 
 export interface MembershipRow {
   userId: string;
@@ -30,6 +31,23 @@ export async function endAccess(userId: string): Promise<void> {
   ]);
   const failed = steps.find((s): s is PromiseRejectedResult => s.status === 'rejected');
   if (failed) throw failed.reason;
+}
+
+/**
+ * A member seat is free: give it to the oldest paused member now, so the Team
+ * page never shows a free seat next to a paused member. Best effort: the
+ * remove or leave is done already, so a failed fit is logged (the owner id
+ * and the error name only) and never fails it. The next invite, accept or
+ * plan change fits the seats again.
+ */
+async function refillSeats(ownerId: string): Promise<void> {
+  try {
+    await applySeatLimit(ownerId);
+  } catch (err) {
+    console.error(
+      `[membership] seat fit failed for owner ${ownerId}: ${err instanceof Error ? err.name : 'unknown'}`,
+    );
+  }
 }
 
 /**
@@ -64,6 +82,7 @@ export async function removeMember(
     .where(and(...where))
     .returning({ userId: accountMembers.userId });
   if (deleted.length === 0) return false;
+  if (scope.role === 'member') await refillSeats(ownerId);
 
   await endAccess(userId);
 
@@ -86,13 +105,17 @@ export async function clientNameOf(clientId: string): Promise<string | null> {
   return row?.name ?? null;
 }
 
-/** A member or a client login leaves the team. No email. False when the user has no row. */
+/**
+ * A member or a client login leaves the team. No email. False when the user
+ * has no row. A member frees a seat, so the seats of the owner are fitted.
+ */
 export async function leaveTeam(userId: string): Promise<boolean> {
   const deleted = await db
     .delete(accountMembers)
     .where(eq(accountMembers.userId, userId))
-    .returning({ userId: accountMembers.userId });
+    .returning({ ownerId: accountMembers.ownerId, role: accountMembers.role });
   if (deleted.length === 0) return false;
+  if (deleted[0].role === 'member') await refillSeats(deleted[0].ownerId);
   await endAccess(userId);
   return true;
 }

@@ -84,6 +84,20 @@ const input = (over: Partial<Parameters<typeof createInvite>[0]> = {}) => ({
 });
 const lastOf = (prefix: string) => script.sql.filter((s) => s.text.startsWith(prefix)).at(-1);
 const committed = () => script.sql.some((s) => s.text === 'COMMIT');
+/** The first read of the seat fit (fitSeats in seats.ts). */
+const FIT_READ = 'SELECT plan, role, name, brand_name FROM users';
+/** The fit runs after the one seat lock and before the seat count. */
+const fitBeforeCount = () => {
+  const lock = script.sql.findIndex((s) => s.text.includes('pg_advisory_xact_lock'));
+  const fit = script.sql.findIndex((s) => s.text.startsWith(FIT_READ));
+  const count = script.sql.findIndex((s) => s.text.includes('AS used'));
+  return (
+    script.sql.filter((s) => s.text.includes('pg_advisory_xact_lock')).length === 1 &&
+    lock >= 0 &&
+    fit > lock &&
+    fit < count
+  );
+};
 
 beforeEach(() => {
   Object.assign(script, {
@@ -141,10 +155,27 @@ describe('createInvite', () => {
     expect(lastOf('INSERT INTO account_invites')).toBeUndefined();
   });
 
-  it('refuses a member invite when all seats are used', async () => {
+  it('refuses a member invite when all seats are used, and commits the seat fit before it', async () => {
     script.used = '3';
     expect(await codeOf(createInvite(input()))).toBe('NO_FREE_SEAT');
-    expect(committed()).toBe(false);
+    expect(lastOf('INSERT INTO account_invites')).toBeUndefined();
+    expect(committed()).toBe(true);
+  });
+
+  it('fits the seats under the lock before it counts them, so a paused member gets a free seat first', async () => {
+    await createInvite(input());
+    const lock = script.sql.findIndex((s) => s.text.includes('pg_advisory_xact_lock'));
+    const fit = script.sql.findIndex((s) => s.text.startsWith(FIT_READ));
+    const count = script.sql.findIndex((s) => s.text.includes('AS used'));
+    expect(lock).toBeGreaterThan(0);
+    expect(fit).toBeGreaterThan(lock);
+    expect(fit).toBeLessThan(count);
+    expect(script.sql.filter((s) => s.text.includes('pg_advisory_xact_lock'))).toHaveLength(1);
+  });
+
+  it('does not fit the seats for a client invite (a client login holds no seat)', async () => {
+    await createInvite(input({ role: 'client', clientId: 'cl1' }));
+    expect(script.sql.some((s) => s.text.startsWith(FIT_READ))).toBe(false);
   });
 
   it('refuses a client invite when the client has the most logins', async () => {
@@ -197,6 +228,11 @@ describe('resendInvite', () => {
     script.used = '3';
     expect(await codeOf(resendInvite('o1', 'inv-1', NOW))).toBe('NO_FREE_SEAT');
     expect(lastOf('UPDATE account_invites')).toBeUndefined();
+  });
+
+  it('fits the seats under the lock before it counts them', async () => {
+    await resendInvite('o1', 'inv-1', NOW);
+    expect(fitBeforeCount()).toBe(true);
   });
 });
 
@@ -277,6 +313,17 @@ describe('acceptInvite', () => {
     script.used = '3';
     expect(await codeOf(acceptInvite('tok', user(), NOW, noPolar))).toBe('NO_FREE_SEAT');
     expect(lastOf('INSERT INTO account_members')).toBeUndefined();
+  });
+
+  it('fits the seats under the lock before it counts them', async () => {
+    await acceptInvite('tok', user(), NOW, noPolar);
+    expect(fitBeforeCount()).toBe(true);
+  });
+
+  it('does not fit the seats for a client invite', async () => {
+    script.invite = { ...script.invite!, role: 'client', client_id: 'cl1' };
+    await acceptInvite('tok', user(), NOW, noPolar);
+    expect(script.sql.some((s) => s.text.startsWith(FIT_READ))).toBe(false);
   });
 
   it('answers ALREADY_IN_TEAM when the insert hits the primary key', async () => {

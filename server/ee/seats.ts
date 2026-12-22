@@ -6,8 +6,17 @@ import { inTransaction } from '../services/aiTracking/transaction';
 import { agencyName } from '../utils/pdfBranding';
 import { isUndefinedTable } from './account';
 import { AgencyError } from './errors';
-import { lockSeats } from './invites';
 import { sendMembershipEmail } from './membershipEmail';
+
+/**
+ * The seat lock of the owner: invites, accepts, resends, picks and plan
+ * changes of one owner run one by one. Take it once per transaction, first.
+ */
+export async function lockSeats(client: PoolClient, ownerId: string): Promise<void> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('seat-limit:' || $1, 0))`, [
+    ownerId,
+  ]);
+}
 
 /** A member or a client user, as the seat rule sees it. */
 export interface SeatRow {
@@ -104,7 +113,8 @@ interface Notice {
   clientName: string | null;
 }
 
-interface Fitted {
+/** What a fit did, for the log and the emails after the commit. */
+export interface Fitted {
   decision: SeatDecision;
   notices: Notice[];
   agency: string;
@@ -112,8 +122,12 @@ interface Fitted {
 
 const EMPTY: SeatDecision = { suspend: [], resume: [], cancelInvites: [] };
 
-/** Read the account of the owner, decide, and write. The caller holds the seat lock inside a transaction. */
-async function fitSeats(client: PoolClient, ownerId: string, now: Date): Promise<Fitted> {
+/**
+ * Read the account of the owner, decide, and write. The caller holds the seat
+ * lock inside a transaction (lockSeats) and calls reportFit after the commit.
+ * Never take the lock again here: one lock per transaction.
+ */
+export async function fitSeats(client: PoolClient, ownerId: string, now: Date): Promise<Fitted> {
   const { rows: owners } = await client.query<OwnerRow>(
     'SELECT plan, role, name, brand_name FROM users WHERE id = $1',
     [ownerId],
@@ -218,14 +232,28 @@ export async function applySeatLimit(
     return EMPTY;
   }
 
+  await reportFit(ownerId, fitted);
+  return fitted.decision;
+}
+
+/**
+ * After the commit of a fit: log what changed and mail the newly suspended
+ * people. A cancelled open invite is logged with its id, so a dropped invite
+ * is never silent. Never throws (sendMembershipEmail never throws).
+ */
+export async function reportFit(ownerId: string, fitted: Fitted): Promise<void> {
   const { decision } = fitted;
   if (decision.suspend.length + decision.resume.length + decision.cancelInvites.length > 0) {
     console.log(
       `[seat-limit] owner ${ownerId}: suspended ${decision.suspend.length}, resumed ${decision.resume.length}, invites cancelled ${decision.cancelInvites.length}`,
     );
   }
+  if (decision.cancelInvites.length > 0) {
+    console.warn(
+      `[seat-limit] owner ${ownerId}: open member invites cancelled, no seat left: ${decision.cancelInvites.join(', ')}`,
+    );
+  }
   await notifySuspended(fitted);
-  return decision;
 }
 
 /** The seats of the owner: the plan size, and the owner, active members and open member invites in it. */

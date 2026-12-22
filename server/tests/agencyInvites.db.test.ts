@@ -116,12 +116,14 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       expect(await inviteRows(owner.id)).toHaveLength(2);
     });
 
-    it('counts an active member as a seat and ignores a suspended one', async () => {
+    it('counts an active member as a seat and gives a free seat to a paused member before an invite', async () => {
       const owner = await fixture.owner('agency10');
       await fixture.member(owner.id);
-      await fixture.member(owner.id, { suspended: true });
-      await invite(owner.id, email());
+      const paused = await fixture.member(owner.id, { suspended: true });
+      // agency10: the owner and 2 members. The free seat goes to the paused member.
       expect(await codeOf(invite(owner.id, email()))).toBe('NO_FREE_SEAT');
+      expect((await memberRow(paused.id)).suspendedAt).toBeNull();
+      expect(await inviteRows(owner.id)).toHaveLength(0);
     });
 
     it('does not count an expired invite as a seat', async () => {
@@ -334,6 +336,19 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       }
     });
 
+    it('refuses INVITE_OFF when the inviting owner joined a team (an admin on plan free is internal)', async () => {
+      const admin = await fixture.owner('free');
+      await db.update(users).set({ role: 'admin' }).where(eq(users.id, admin.id));
+      const user = await fixture.owner('free');
+      const { token } = await invite(admin.id, user.email);
+      const other = await fixture.owner('agency10');
+      await db
+        .insert(accountMembers)
+        .values({ userId: admin.id, ownerId: other.id, role: 'member' });
+      expect(await codeOf(inv.acceptInvite(token, user, now, noPolar))).toBe('INVITE_OFF');
+      expect(await memberRow(user.id)).toBeUndefined();
+    });
+
     it('lets an archived site pass and refuses a user who has an open invite as an owner', async () => {
       const owner = await fixture.owner('agency10');
       const archived = await fixture.owner('free');
@@ -362,6 +377,18 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       ).rejects.toBe(boom);
       expect(await memberRow(user.id)).toBeUndefined();
       expect((await inviteRows(owner.id))[0].acceptedAt).toBeNull();
+    });
+
+    it('gives the seat of an open invite to a paused member first and answers NO_FREE_SEAT', async () => {
+      const owner = await fixture.owner('agency10');
+      const user = await fixture.owner('free');
+      await fixture.member(owner.id);
+      const { token } = await invite(owner.id, user.email);
+      const paused = await fixture.member(owner.id, { suspended: true });
+      expect(await codeOf(inv.acceptInvite(token, user, now, noPolar))).toBe('NO_FREE_SEAT');
+      expect(await memberRow(user.id)).toBeUndefined();
+      expect((await memberRow(paused.id)).suspendedAt).toBeNull();
+      expect(await inviteRows(owner.id)).toHaveLength(0);
     });
 
     it('refuses when the seats shrank below the active members after the invite', async () => {
@@ -447,6 +474,17 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       expect((await inv.readInvite(again.token, now))?.email).toBe(to);
     });
 
+    it('gives the seat of an expired invite to a paused member, not to the resend', async () => {
+      const owner = await fixture.owner('agency10');
+      await fixture.member(owner.id);
+      const { inviteId } = await invite(owner.id, email(), {
+        now: new Date(now.getTime() - 30 * DAY),
+      });
+      const paused = await fixture.member(owner.id, { suspended: true });
+      expect(await codeOf(inv.resendInvite(owner.id, inviteId, now))).toBe('NO_FREE_SEAT');
+      expect((await memberRow(paused.id)).suspendedAt).toBeNull();
+    });
+
     it('refuses an accepted invite and the invite of another owner', async () => {
       const owner = await fixture.owner('agency10');
       const other = await fixture.owner('agency10');
@@ -509,6 +547,34 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       expect(await memberRow(member.id)).toBeUndefined();
       expect(sendMail).not.toHaveBeenCalled();
       expect(await mem.leaveTeam(member.id)).toBe(false);
+    });
+
+    it('gives the seat of a removed member to the paused member, so a new invite finds no free seat', async () => {
+      const owner = await fixture.owner('agency10');
+      const a = await fixture.member(owner.id);
+      await fixture.member(owner.id);
+      const b = await fixture.member(owner.id, { suspended: true });
+      sendMail.mockResolvedValue(undefined);
+      expect(await mem.removeMember(owner.id, a.id, { role: 'member' })).toBe(true);
+      expect((await memberRow(b.id)).suspendedAt).toBeNull();
+      expect(await codeOf(invite(owner.id, email()))).toBe('NO_FREE_SEAT');
+    });
+
+    it('gives the seat of a member who leaves to the oldest paused member', async () => {
+      const owner = await fixture.owner('agency10');
+      const a = await fixture.member(owner.id);
+      await fixture.member(owner.id);
+      const older = await fixture.member(owner.id, {
+        suspended: true,
+        createdAt: new Date(now.getTime() - 2 * DAY),
+      });
+      const newer = await fixture.member(owner.id, {
+        suspended: true,
+        createdAt: new Date(now.getTime() - DAY),
+      });
+      expect(await mem.leaveTeam(a.id)).toBe(true);
+      expect((await memberRow(older.id)).suspendedAt).toBeNull();
+      expect((await memberRow(newer.id)).suspendedAt).not.toBeNull();
     });
 
     it('lists the memberships with the email and the role', async () => {

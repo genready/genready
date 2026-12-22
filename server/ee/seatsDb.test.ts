@@ -147,6 +147,24 @@ describe('applySeatLimit', () => {
     );
   });
 
+  it('logs the owner id and the id of each open invite it cancels, so a dropped invite is never silent', async () => {
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    setDb({
+      people: [person('a', 1), person('b', 2)],
+      invites: [
+        { id: 'i1', created_at: day(4) },
+        { id: 'i2', created_at: day(5) },
+      ],
+    });
+    const d = await applySeatLimit('o1', NOW);
+    expect(d.cancelInvites).toEqual(['i1', 'i2']);
+    const lines = logged.mock.calls.map((c) => c.join(' '));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('o1');
+    expect(lines[0]).toContain('i1');
+    expect(lines[0]).toContain('i2');
+  });
+
   it('suspends the newest members when the size is smaller', async () => {
     // agency10 has 3 seats: the owner and 2 members.
     setDb({ people: [person('a', 1), person('b', 2), person('c', 3)] });

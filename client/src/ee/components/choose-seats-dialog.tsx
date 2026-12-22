@@ -33,8 +33,10 @@ export function ChooseSeatsDialog({ members, limit }: ChooseSeatsDialogProps) {
   const [error, setError] = useState<string | null>(null);
 
   const keep = picked ?? activeIds(members);
-  // Free seats go to paused members at once, oldest first. So with a paused
-  // member the pick must fill every free seat, or the save would undo it.
+  // The server gives a free seat to a paused member at once, oldest first: the
+  // pick, a remove and a leave fit the seats, and an invite, accept or resend
+  // fits them before it takes a seat. So with a paused member the pick must
+  // fill every free seat, or the save would undo it.
   const hasPaused = members.some((m) => m.suspended);
   const need = Math.min(limit, members.length);
   const complete = hasPaused ? keep.length === need : keep.length <= limit;
