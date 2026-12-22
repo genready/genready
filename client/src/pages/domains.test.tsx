@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import {
   buttonByName,
   cleanup,
   click,
   pageText,
   render,
+  settle,
   stubFetch,
 } from '../components/search-console/test-utils';
-import { csrf } from '../components/ai-visibility/test-fixtures';
+import { csrf, field, setValue } from '../components/ai-visibility/test-fixtures';
 import { makeSites } from '../components/billing/test-fixtures';
 
 const account = vi.hoisted(() => ({
@@ -116,5 +118,96 @@ describe('DomainsPage: Add button limit', () => {
     await show([], 10);
     await click(buttonByName('Analyze a full site'));
     expect(pageText()).toContain('ADD MODAL OPEN');
+  });
+});
+
+describe('DomainsPage: client column and filter', () => {
+  const ACME = { id: 'c1', name: 'Acme' };
+  const NORTHWIND = { id: 'c2', name: 'Northwind' };
+
+  async function showClients() {
+    stubFetch({
+      ...csrf,
+      '/api/domains': {
+        body: {
+          domains: [
+            { ...rows([], 4)[0], client: ACME },
+            { ...rows([], 4)[1], client: ACME },
+            { ...rows([], 4)[2], client: NORTHWIND },
+            { ...rows([], 4)[3], client: null },
+          ],
+        },
+      },
+      '/api/polar/subscription': {
+        body: { subscription: null, siteLimit: 10, sites: { active: 4, paused: 0 } },
+      },
+    });
+    await render(<DomainsPage />);
+  }
+  const shown = () =>
+    [...document.querySelectorAll('[data-testid="domain-row"]')].map((r) => r.textContent ?? '');
+
+  it('shows the client of each site in its row', async () => {
+    await showClients();
+    const [first, , third, fourth] = shown();
+    expect(first).toContain('Acme');
+    expect(third).toContain('Northwind');
+    expect(fourth).toContain('No client');
+  });
+
+  it('shows only the sites of the client picked in the filter', async () => {
+    await showClients();
+    await setValue(field('Client'), 'c1');
+    const list = shown();
+    expect(list).toHaveLength(2);
+    expect(list.every((t) => t.includes('Acme'))).toBe(true);
+  });
+
+  it('shows the sites without a client for "No client"', async () => {
+    await showClients();
+    await setValue(field('Client'), 'none');
+    const list = shown();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toContain('site4.example.com');
+  });
+
+  it('offers All, each client and No client', async () => {
+    await showClients();
+    const options = [...field('Client').querySelectorAll('option')].map((o) => o.textContent);
+    expect(options).toEqual(['All', 'Acme', 'Northwind', 'No client']);
+  });
+
+  it('goes back to All when the picked client leaves the list', async () => {
+    await showClients();
+    await setValue(field('Client'), 'c2');
+    expect(shown()).toHaveLength(1);
+    // The client Northwind is deleted: the next read of the list has no site of it.
+    stubFetch({
+      ...csrf,
+      '/api/domains': {
+        body: {
+          domains: [
+            { ...rows([], 4)[0], client: ACME },
+            { ...rows([], 4)[2], client: null },
+            { ...rows([], 4)[3], client: null },
+          ],
+        },
+      },
+      '/api/polar/subscription': {
+        body: { subscription: null, siteLimit: 10, sites: { active: 3, paused: 0 } },
+      },
+    });
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+    await settle();
+    expect(field('Client').value).toBe('all');
+    expect(shown()).toHaveLength(3);
+  });
+
+  it('shows no filter when no site has a client', async () => {
+    await show([]);
+    expect(document.querySelector('select')).toBeNull();
+    expect(pageText()).not.toContain('No client');
   });
 });

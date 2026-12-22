@@ -8,6 +8,7 @@ const auth = vi.hoisted(() => ({ user: null as Record<string, unknown> | null })
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: auth.user }) }));
 
 const LEAVE_FIRST = 'Leave the team first, then you can delete your account.';
+const LEAVE_PORTAL_FIRST = 'Leave the client portal first, then you can delete your account.';
 
 const userWith = (role: 'owner' | 'member' | 'client') => ({
   id: 'u1',
@@ -58,7 +59,8 @@ describe('Profile account page: delete account', () => {
     auth.user = userWith('client');
     const html = render();
     expect(html).not.toContain('data-testid="button-delete-account"');
-    expect(html).toContain(LEAVE_FIRST);
+    expect(html).toContain(LEAVE_PORTAL_FIRST);
+    expect(html).not.toContain(LEAVE_FIRST);
   });
 
   it('shows the delete action when an old server answer has no account block', () => {

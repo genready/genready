@@ -6,7 +6,7 @@ import { db } from '../db';
 import { domains, siteAnalyses, type Domain, type InsertDomain } from '@shared/schemas/domains';
 import { users } from '@shared/schemas/auth';
 import { siteReportAccess } from '../utils/siteReportAccess';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { effectiveSiteLimit, getPlanLimits } from '@shared/plans';
 import { openTags } from '../workers/analysis/htmlStrip';
 import { checkSearchConsoleOwnership } from './searchConsole/verification';
@@ -310,8 +310,15 @@ export function attachLatestScores(
   });
 }
 
-// One row per domain: the user's most recent completed site analysis.
-export async function listLatestSiteRunsForUser(userId: string): Promise<LatestSiteRun[]> {
+/**
+ * One row per domain: the user's most recent completed site analysis. With
+ * `domainIds`, only the runs of those domains are read.
+ */
+export async function listLatestSiteRunsForUser(
+  userId: string,
+  domainIds?: readonly string[],
+): Promise<LatestSiteRun[]> {
+  if (domainIds && domainIds.length === 0) return [];
   return db
     .selectDistinctOn([siteAnalyses.domainId], {
       domainId: siteAnalyses.domainId,
@@ -319,7 +326,13 @@ export async function listLatestSiteRunsForUser(userId: string): Promise<LatestS
       completedAt: siteAnalyses.completedAt,
     })
     .from(siteAnalyses)
-    .where(and(eq(siteAnalyses.userId, userId), eq(siteAnalyses.status, 'complete')))
+    .where(
+      and(
+        eq(siteAnalyses.userId, userId),
+        eq(siteAnalyses.status, 'complete'),
+        ...(domainIds ? [inArray(siteAnalyses.domainId, [...domainIds])] : []),
+      ),
+    )
     .orderBy(siteAnalyses.domainId, sql`${siteAnalyses.completedAt} DESC NULLS LAST`);
 }
 

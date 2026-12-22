@@ -57,7 +57,10 @@ vi.mock('../db', () => {
   };
 });
 vi.mock('../storage', () => ({ storage: {} }));
-vi.mock('./membershipEmail', () => ({ sendMembershipEmail: sendEmail }));
+vi.mock('./membershipEmail', () => ({
+  sendMembershipEmail: sendEmail,
+  sendInvitesCancelledEmail: vi.fn(),
+}));
 
 import { applySeatLimit, seatUsage, setActiveMembers } from './seats';
 

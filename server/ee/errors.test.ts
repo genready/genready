@@ -17,6 +17,15 @@ describe('agencyErrorAnswer', () => {
     expect(status('TOO_MANY_ACTIVE')).toBe(400);
     expect(status('NO_FREE_SEAT')).toBe(409);
     expect(status('HAS_SITES')).toBe(409);
+    expect(status('ALREADY_INVITED')).toBe(409);
+  });
+
+  it('tells the owner to cancel the open invite first', () => {
+    expect(agencyErrorAnswer(new AgencyError('ALREADY_INVITED'))).toEqual({
+      status: 409,
+      code: 'ALREADY_INVITED',
+      message: 'This email already has an open invite. Cancel it first.',
+    });
   });
 
   it('has a plain message for every code, with no em dash and no brief', () => {

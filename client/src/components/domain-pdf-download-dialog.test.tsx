@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
+import { Router } from 'wouter';
 
 vi.mock('@/lib/queryClient', () => ({
   apiRequest: vi.fn(),
@@ -7,7 +8,11 @@ vi.mock('@/lib/queryClient', () => ({
   ApiError: class extends Error {},
 }));
 
-import { clientNameToSave, PdfClientNameFields } from './domain-pdf-download-dialog';
+import {
+  clientNameToSave,
+  PdfClientFixed,
+  PdfClientNameFields,
+} from './domain-pdf-download-dialog';
 
 describe('clientNameToSave', () => {
   it('returns null when the name did not change, so no request is sent', () => {
@@ -36,5 +41,18 @@ describe('PdfClientNameFields', () => {
     expect(html).toContain('(optional)');
     expect(html).toContain('Your PDF cover then says "Prepared for [client]"');
     expect(html).toContain('value="Acme"');
+  });
+});
+
+describe('PdfClientFixed', () => {
+  it('shows the client of the site as text, with no input, and points to the Clients page', () => {
+    const html = renderToString(
+      <Router ssrPath="/domains/d1">
+        <PdfClientFixed name="Acme" />
+      </Router>,
+    ).replace(/<!-- -->/g, '');
+    expect(html).toContain('This report is for Acme.');
+    expect(html).toContain('href="/clients"');
+    expect(html).not.toContain('<input');
   });
 });

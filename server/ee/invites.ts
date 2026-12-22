@@ -19,7 +19,7 @@ import { inTransaction } from '../services/aiTracking/transaction';
 import { checkRenewingSubscription } from '../services/accountDeletion';
 import { agencyName } from '../utils/pdfBranding';
 import { findUserByEmailAnyCase } from '../repositories/userClaims';
-import { AgencyError } from './errors';
+import { AgencyError, ClientNotFoundError } from './errors';
 import { fitSeats, lockSeats, reportFit, type Fitted } from './seats';
 
 const DAY_MS = 86_400_000;
@@ -156,6 +156,19 @@ async function hasRoom(
   return Number(rows[0].used) < seats;
 }
 
+/** A client invite is off when the owner has no Agency plan (a member invite meets the seat count instead). */
+function clientInviteOff(owner: OwnerRow, role: MemberRole): boolean {
+  return (
+    role === 'client' && !isAgencyPlan(resolveEffectivePlan(owner.plan, owner.role ?? undefined))
+  );
+}
+
+/** Limits cancel and resend to the client invites of one client. A route of one client passes it. */
+export interface InviteScope {
+  role: 'client';
+  clientId: string;
+}
+
 interface CreateInviteInput {
   ownerId: string;
   invitedBy: string;
@@ -182,7 +195,7 @@ export async function createInvite(
   const locked = await inTransaction(async (client): Promise<Locked<string>> => {
     await lockSeats(client, input.ownerId);
     const owner = await readOwner(client, input.ownerId);
-    if (!owner) throw new AgencyError('INVITE_OFF');
+    if (!owner || clientInviteOff(owner, input.role)) throw new AgencyError('INVITE_OFF');
 
     if (normalizeEmail(owner.email) === email) throw new AgencyError('ALREADY_IN_TEAM');
     const inTeam = await client.query(
@@ -197,10 +210,24 @@ export async function createInvite(
         input.clientId,
         input.ownerId,
       ]);
-      if (own.rows.length === 0) throw new Error('A client invite needs a client of the owner');
+      // The route checked the client. It can be gone since: the answer is 404, not 500.
+      if (own.rows.length === 0) throw new ClientNotFoundError();
     } else if (input.clientId !== null) {
       throw new Error('A member invite has no client');
     }
+
+    // A new invite refreshes an open invite of the same role and client. It
+    // never turns one into another: a member could else move an owner's seat
+    // invite into a client login, or a login of one client to another.
+    // The uuid compare runs in SQL, so the letter case of the id sent by the caller does not matter.
+    const other = await client.query(
+      `SELECT 1 FROM account_invites
+        WHERE owner_id = $1 AND email = $2 AND accepted_at IS NULL AND expires_at > $3
+          AND (role <> $4 OR client_id IS DISTINCT FROM $5::uuid)
+        LIMIT 1`,
+      [input.ownerId, email, input.now, input.role, input.clientId],
+    );
+    if (other.rows.length > 0) throw new AgencyError('ALREADY_INVITED');
 
     const fitted = await fitForMember(client, input.ownerId, input.role, input.now);
     if (!(await hasRoom(client, owner, input.role, input.clientId, email, input.now))) {
@@ -519,6 +546,7 @@ export async function resendInvite(
   ownerId: string,
   inviteId: string,
   now: Date,
+  scope?: InviteScope,
 ): Promise<{ token: string; email: string; role: MemberRole; clientId: string | null }> {
   const token = newInviteToken();
   const expiresAt = new Date(now.getTime() + INVITE_DAYS * DAY_MS);
@@ -527,12 +555,15 @@ export async function resendInvite(
     await lockSeats(client, ownerId);
     const { rows } = await client.query<InviteRow>(
       `SELECT id, owner_id, email, role, client_id FROM account_invites
-        WHERE id = $1 AND owner_id = $2 AND accepted_at IS NULL FOR UPDATE`,
-      [inviteId, ownerId],
+        WHERE id = $1 AND owner_id = $2 AND accepted_at IS NULL${
+          scope ? " AND role = 'client' AND client_id = $3" : ''
+        } FOR UPDATE`,
+      scope ? [inviteId, ownerId, scope.clientId] : [inviteId, ownerId],
     );
     const invite = rows[0];
     const owner = await readOwner(client, ownerId);
     if (!invite || !owner) throw new AgencyError('INVITE_NOT_FOUND');
+    if (clientInviteOff(owner, invite.role)) throw new AgencyError('INVITE_OFF');
     // A paused member gets a free seat before this invite does.
     const fitted = await fitForMember(client, ownerId, invite.role, now);
     // An expired invite holds no seat: it needs one again.
@@ -553,7 +584,11 @@ export async function resendInvite(
 }
 
 /** Delete an unaccepted invite of the owner. False when there is none. */
-export async function cancelInvite(ownerId: string, inviteId: string): Promise<boolean> {
+export async function cancelInvite(
+  ownerId: string,
+  inviteId: string,
+  scope?: InviteScope,
+): Promise<boolean> {
   const deleted = await db
     .delete(accountInvites)
     .where(
@@ -561,6 +596,9 @@ export async function cancelInvite(ownerId: string, inviteId: string): Promise<b
         eq(accountInvites.id, inviteId),
         eq(accountInvites.ownerId, ownerId),
         isNull(accountInvites.acceptedAt),
+        ...(scope
+          ? [eq(accountInvites.role, scope.role), eq(accountInvites.clientId, scope.clientId)]
+          : []),
       ),
     )
     .returning({ id: accountInvites.id });

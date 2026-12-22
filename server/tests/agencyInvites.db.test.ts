@@ -178,6 +178,57 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
       expect(await inviteRows(owner.id)).toHaveLength(1);
     });
 
+    it('refuses ALREADY_INVITED when an open invite of the address has another role or another client', async () => {
+      const owner = await fixture.owner('agency25');
+      const north = await fixture.client(owner.id, 'North');
+      const south = await fixture.client(owner.id, 'South');
+      const asMember = email();
+      const asClient = email();
+      await invite(owner.id, asMember);
+      await invite(owner.id, asClient, { role: 'client', clientId: north });
+
+      expect(await codeOf(invite(owner.id, asMember, { role: 'client', clientId: north }))).toBe(
+        'ALREADY_INVITED',
+      );
+      expect(await codeOf(invite(owner.id, asClient))).toBe('ALREADY_INVITED');
+      expect(await codeOf(invite(owner.id, asClient, { role: 'client', clientId: south }))).toBe(
+        'ALREADY_INVITED',
+      );
+      // Nothing changed: each invite keeps its role and its client.
+      const rows = await inviteRows(owner.id);
+      const of = (to: string) => rows.find((r) => r.email === to)!;
+      expect([of(asMember).role, of(asMember).clientId]).toEqual(['member', null]);
+      expect([of(asClient).role, of(asClient).clientId]).toEqual(['client', north]);
+
+      // The same role and the same client refresh the invite, as before.
+      await expect(
+        invite(owner.id, asClient, { role: 'client', clientId: north }),
+      ).resolves.toBeDefined();
+      await expect(invite(owner.id, asMember)).resolves.toBeDefined();
+      expect(await inviteRows(owner.id)).toHaveLength(2);
+    });
+
+    it('refreshes a client invite when the API sends the client id in upper case', async () => {
+      const owner = await fixture.owner('agency25');
+      const north = await fixture.client(owner.id, 'North');
+      const a = email();
+      await invite(owner.id, a, { role: 'client', clientId: north });
+      await expect(
+        invite(owner.id, a, { role: 'client', clientId: north.toUpperCase() }),
+      ).resolves.toBeDefined();
+      expect(await inviteRows(owner.id)).toHaveLength(1);
+    });
+
+    it('replaces an expired invite of the address also when the role is different', async () => {
+      const owner = await fixture.owner('agency25');
+      const north = await fixture.client(owner.id, 'North');
+      const a = email();
+      await invite(owner.id, a, { now: new Date(now.getTime() - 30 * DAY) });
+      await expect(invite(owner.id, a, { role: 'client', clientId: north })).resolves.toBeDefined();
+      const rows = await inviteRows(owner.id);
+      expect(rows.map((r) => [r.role, r.clientId])).toEqual([['client', north]]);
+    });
+
     it('refuses the owner address and the address of a user in the team', async () => {
       const owner = await fixture.owner('agency10');
       const member = await fixture.member(owner.id);

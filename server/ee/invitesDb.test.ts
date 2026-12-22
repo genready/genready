@@ -185,6 +185,14 @@ describe('createInvite', () => {
     );
   });
 
+  it('refuses a client invite when the owner has no Agency plan, before any write', async () => {
+    script.owner = { ...OWNER, plan: 'pro3' };
+    expect(await codeOf(createInvite(input({ role: 'client', clientId: 'cl1' })))).toBe(
+      'INVITE_OFF',
+    );
+    expect(lastOf('INSERT INTO account_invites')).toBeUndefined();
+  });
+
   it('rejects a client invite for a client of another owner', async () => {
     script.clientOfOwner = false;
     expect(await codeOf(createInvite(input({ role: 'client', clientId: 'cl9' })))).toMatch(
@@ -233,6 +241,37 @@ describe('resendInvite', () => {
   it('fits the seats under the lock before it counts them', async () => {
     await resendInvite('o1', 'inv-1', NOW);
     expect(fitBeforeCount()).toBe(true);
+  });
+
+  describe('a client invite', () => {
+    beforeEach(() => {
+      script.invite = {
+        id: 'inv-1',
+        owner_id: 'o1',
+        email: 'ann@x.com',
+        role: 'client',
+        client_id: 'cl1',
+      };
+    });
+
+    it('refuses when the owner has no Agency plan, before any write', async () => {
+      script.owner = { ...OWNER, plan: 'free' };
+      expect(await codeOf(resendInvite('o1', 'inv-1', NOW))).toBe('INVITE_OFF');
+      expect(lastOf('UPDATE account_invites')).toBeUndefined();
+    });
+
+    it('looks the invite up by its client when a scope names one', async () => {
+      await resendInvite('o1', 'inv-1', NOW, { role: 'client', clientId: 'cl1' });
+      const read = lastOf('SELECT id, owner_id, email, role, client_id FROM account_invites')!;
+      expect(read.text).toContain("role = 'client' AND client_id = $3");
+      expect(read.params).toEqual(['inv-1', 'o1', 'cl1']);
+    });
+
+    it('does not scope the lookup without a scope', async () => {
+      await resendInvite('o1', 'inv-1', NOW);
+      const read = lastOf('SELECT id, owner_id, email, role, client_id FROM account_invites')!;
+      expect(read.params).toEqual(['inv-1', 'o1']);
+    });
   });
 });
 

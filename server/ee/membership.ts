@@ -50,6 +50,9 @@ async function refillSeats(ownerId: string): Promise<void> {
   }
 }
 
+/** What removeMember removes: a team seat, or a login of one named client. */
+export type MemberScope = { role: 'member' } | { role: 'client'; clientId: string };
+
 /**
  * Remove a team member or a client login of this owner. The scope names the
  * role, and the client for a client login, so an owner of another client or a
@@ -59,13 +62,18 @@ async function refillSeats(ownerId: string): Promise<void> {
 export async function removeMember(
   ownerId: string,
   userId: string,
-  scope: { role: MemberRole; clientId?: string },
+  scope: MemberScope,
 ): Promise<boolean> {
+  // The type forbids it. A caller that casts around the type gets a throw, not
+  // a removal from any client of the owner.
+  if (scope.role === 'client' && !scope.clientId) {
+    throw new Error('Removing a client login needs the client id');
+  }
   const where = [
     eq(accountMembers.userId, userId),
     eq(accountMembers.ownerId, ownerId),
     eq(accountMembers.role, scope.role),
-    ...(scope.clientId ? [eq(accountMembers.clientId, scope.clientId)] : []),
+    ...(scope.role === 'client' ? [eq(accountMembers.clientId, scope.clientId)] : []),
   ];
   const [row] = await db
     .select({
@@ -82,9 +90,13 @@ export async function removeMember(
     .where(and(...where))
     .returning({ userId: accountMembers.userId });
   if (deleted.length === 0) return false;
-  if (scope.role === 'member') await refillSeats(ownerId);
-
-  await endAccess(userId);
+  // The revoke comes first: it never waits for the seat lock. The refill runs
+  // also when the revoke fails, because the seat is free either way.
+  try {
+    await endAccess(userId);
+  } finally {
+    if (scope.role === 'member') await refillSeats(ownerId);
+  }
 
   const owner = await storage.getUser(ownerId);
   const clientName = row.clientId ? await clientNameOf(row.clientId) : null;
@@ -115,8 +127,11 @@ export async function leaveTeam(userId: string): Promise<boolean> {
     .where(eq(accountMembers.userId, userId))
     .returning({ ownerId: accountMembers.ownerId, role: accountMembers.role });
   if (deleted.length === 0) return false;
-  if (deleted[0].role === 'member') await refillSeats(deleted[0].ownerId);
-  await endAccess(userId);
+  try {
+    await endAccess(userId);
+  } finally {
+    if (deleted[0].role === 'member') await refillSeats(deleted[0].ownerId);
+  }
   return true;
 }
 

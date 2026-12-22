@@ -46,6 +46,9 @@ describe('isKnownAppPath', () => {
       '/pricing/',
       '/docs/mcp?client=cursor',
       '/settings/team',
+      '/clients',
+      '/client',
+      '/client/sites/abc-123',
       '/invite/abc-123_XYZ',
       '/help/getting-started#top',
     ]) {

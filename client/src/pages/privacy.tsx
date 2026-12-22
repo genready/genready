@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: December 21, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: December 23, 2026</p>
         </div>
       </div>
 
@@ -413,6 +413,15 @@ export default function Privacy() {
               the pages and platform sites that GenReady checked for the gap list, with the kind it
               gave each one: article, platform or not a gap. Neither list shows which account, site
               or prompt an entry came from. Both can include pages of your site.
+            </p>
+
+            <h3 id="client-users">2.11 Client users</h3>
+            <p>
+              An agency can invite its clients to a read-only portal. When an agency invites a
+              client user, we store their email address. When they join, we also store their name
+              and the agency that invited them. A client user sees the reports of the sites that the
+              agency shares with that client. The agency can remove a client user at any time, and a
+              client user can leave the portal.
             </p>
 
             <h2>3. How we use your data</h2>

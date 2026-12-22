@@ -24,6 +24,7 @@ import {
   CreditCard,
   KeyRound,
   Users,
+  Briefcase,
   type LucideIcon,
 } from 'lucide-react';
 import { useUsage } from '@/hooks/use-usage';
@@ -53,15 +54,24 @@ const ACCOUNT_LINKS: AccountLink[] = [
 ];
 
 const TEAM_LINK: AccountLink = { href: '/settings/team', label: 'Team', icon: Users };
+/** A client user has the portal only: no app page, no plan, no billing. */
+const PORTAL_LINK: AccountLink = {
+  href: '/client',
+  label: 'Portal',
+  icon: LayoutDashboard,
+  testId: 'dropdown-portal',
+};
+const CLIENTS_LINK: AccountLink = { href: '/clients', label: 'Clients', icon: Briefcase };
 
 /** The account menu for a role: no Billing for a member, Team on an Agency plan. */
 function accountLinksFor(account: AccountView | null): AccountLink[] {
+  if (account?.role === 'client') return [PORTAL_LINK];
   const links = ACCOUNT_LINKS.filter(
     ({ href }) => href !== '/profile/billing' || showBillingLink(account),
   );
   if (!showTeamLink(account)) return links;
   const at = links.findIndex(({ href }) => href === '/scheduled-scans');
-  return [...links.slice(0, at), TEAM_LINK, ...links.slice(at)];
+  return [...links.slice(0, at), TEAM_LINK, CLIENTS_LINK, ...links.slice(at)];
 }
 
 interface HeaderProps {
@@ -76,10 +86,17 @@ export function Header({
   onMobileMenuClick,
 }: HeaderProps) {
   const [location] = useLocation();
-  const { user, isAuthenticated, isAdmin, hasCmsAccess, account } = useAuth();
+  const { user, isLoading, isAuthenticated, isAdmin, hasCmsAccess, account } = useAuth();
   const accountLinks = accountLinksFor(account ?? null);
+  const isClient = account?.role === 'client';
+  /** The first link: the dashboard, or the portal for a client user. */
+  const home = isClient ? PORTAL_LINK : ACCOUNT_LINKS[0];
   const logout = useLogout();
-  const { data: usage } = useUsage();
+  // A client user has no plan and no scans of their own: no counter, plan or upgrade,
+  // and no usage request (it would answer 403). The request waits for the
+  // account probe, so a client user's first render sends none either.
+  const { data: usageData } = useUsage({ enabled: !isLoading && !isClient });
+  const usage = isClient ? undefined : usageData;
   const upgradeNudgeEnabled = useUpgradeNudgeEnabled();
   const showUpgrade = shouldShowUpgradeNudge({
     upgradeNudgeEnabled,
@@ -243,10 +260,14 @@ export function Header({
             )}
             {isAuthenticated ? (
               <div className="flex items-center gap-3">
-                <Button asChild size="sm" data-testid="header-dashboard-button">
-                  <Link href="/dashboard">
+                <Button
+                  asChild
+                  size="sm"
+                  data-testid={isClient ? 'header-portal-button' : 'header-dashboard-button'}
+                >
+                  <Link href={home.href}>
                     <LayoutDashboard className="mr-2 h-4 w-4" aria-hidden="true" />
-                    Dashboard
+                    {home.label}
                   </Link>
                 </Button>
                 <DropdownMenu>
@@ -332,7 +353,7 @@ export function Header({
                       asChild
                       className="cursor-pointer text-blue-600 font-semibold focus:text-blue-600"
                     >
-                      <Link href="/dashboard">Dashboard</Link>
+                      <Link href={home.href}>{home.label}</Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                   </>
@@ -432,9 +453,9 @@ export function Header({
                       </div>
                     </div>
                     <DropdownMenuSeparator />
-                    {/* Dashboard already leads the menu. */}
+                    {/* The dashboard (or the portal) already leads the menu. */}
                     {accountLinks
-                      .filter(({ href }) => href !== '/dashboard')
+                      .filter(({ href }) => href !== home.href)
                       .map(({ href, label }) => (
                         <DropdownMenuItem key={href} asChild className="cursor-pointer">
                           <Link href={href}>{label}</Link>

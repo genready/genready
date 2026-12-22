@@ -39,9 +39,11 @@ export interface UsageData {
   resetAt: string;
 }
 
-export function useUsage() {
+/** `enabled: false` sends no request (a client user has no usage of their own). */
+export function useUsage(options: { enabled?: boolean } = {}) {
   return useQuery<UsageData>({
     queryKey: ['/api/usage'],
     refetchInterval: 60000,
+    enabled: options.enabled ?? true,
   });
 }
