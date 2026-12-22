@@ -399,6 +399,35 @@ describe('a key of a team member', () => {
     expect(mockRefreshAfterAdd).toHaveBeenCalledWith('owner-1');
   });
 
+  describe('bound to one site', () => {
+    beforeEach(() => {
+      boundDomainId = DOMAIN_ID;
+    });
+
+    it('reads the owner site it is bound to', async () => {
+      mockListDomains.mockResolvedValue([domain({ userId: 'owner-1' })]);
+
+      const list = await request(await app()).get('/api/v1/domains');
+      expect(list.status).toBe(200);
+      expect(list.body.data.domains.map((d: any) => d.id)).toEqual([DOMAIN_ID]);
+
+      const plan = await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`);
+      expect(plan.status).toBe(200);
+    });
+
+    it('is refused on a site of another owner, as for any bound key', async () => {
+      mockGetDomain.mockResolvedValue(domain({ userId: 'someone-else' }));
+      mockListDomains.mockResolvedValue([domain({ userId: 'someone-else' })]);
+
+      const list = await request(await app()).get('/api/v1/domains');
+      expect(list.body.data.domains).toEqual([]);
+
+      const plan = await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`);
+      expect(plan.status).toBe(404);
+      expect(mockLoadFixPlanForRun).not.toHaveBeenCalled();
+    });
+  });
+
   it('answers 404 for a site of the member row', async () => {
     mockGetDomain.mockResolvedValue(domain({ userId: 'member-1' }));
     const res = await request(await app())

@@ -58,9 +58,12 @@ export async function resolveBinding(req: ApiKeyAuthenticatedRequest): Promise<B
   if (domainId) {
     const domain = await getDomain(domainId);
     // A bound credential whose domain is gone, archived or owned by another
-    // user sees nothing (defense in depth against a bug in bound-key creation).
+    // account sees nothing (defense in depth against a bug in bound-key creation).
+    // The site belongs to the account owner, not to the person who made the key
+    // (a member's key is bound to an owner site). No account: it sees nothing.
     let hostname: string | null = null;
-    if (domain && !domain.archivedAt && domain.userId === req.apiKey?.userId) {
+    const ownerId = req.account?.ownerId;
+    if (domain && !domain.archivedAt && ownerId !== undefined && domain.userId === ownerId) {
       try {
         hostname = normalizeHostname(domain.hostname);
       } catch {
