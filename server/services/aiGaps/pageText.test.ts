@@ -147,6 +147,8 @@ describe('text extraction cost and nesting', () => {
 
   it('a 300 KB body of flat br elements gives its text in a short time', async () => {
     // The old code did a DOM insert per element, which is quadratic in the siblings (about 4 s here).
+    // The limit leaves room for a slow CI runner (516 ms seen once against the old 500 ms limit) and
+    // still fails on the quadratic code.
     const body = `<body>${'<br>'.repeat(75_000)}GenReady${'<br>'.repeat(1000)}</body>`;
     expect(body.length).toBeGreaterThan(300_000 - 1000);
     h.fetch.mockResolvedValue(html(body));
@@ -154,7 +156,7 @@ describe('text extraction cost and nesting', () => {
     const page = await fetchPageForCheck('https://a.example/br');
     const elapsed = performance.now() - started;
     expect(page.text).toBe('GenReady');
-    expect(elapsed).toBeLessThan(500);
+    expect(elapsed).toBeLessThan(1500);
   });
 
   it('a deeply nested body does not overflow the stack', async () => {
