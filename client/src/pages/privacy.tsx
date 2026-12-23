@@ -381,8 +381,11 @@ export default function Privacy() {
                 code. The path has no query string (the part after a &quot;?&quot;).
               </li>
               <li>
-                Which bots the robots.txt file of your site blocks, and which bots you or your team
-                members marked as blocked on purpose
+                Which bots the robots.txt file of your site blocks, as our last check found it
+              </li>
+              <li>
+                Which bots you or your team members marked as blocked on purpose, who set each mark
+                and when
               </li>
             </ul>
             <p>
@@ -390,18 +393,20 @@ export default function Privacy() {
               the totals for each bot for 16 months. If you lose the plan feature, we stop reading,
               and we delete all these counts 90 days later. The connection, the account names and
               the zone names stay until you disconnect or delete your account. The &quot;blocked on
-              purpose&quot; marks stay until you remove them or delete your account. If you delete a
-              site from GenReady, we stop reading its visits. Its stored counts stay for the times
-              above, or until you disconnect.
+              purpose&quot; marks stay until you remove them or delete your account. The result of
+              the robots.txt check stays until you delete your account, also after you disconnect.
+              If you delete a site from GenReady, we stop reading its visits. Its stored counts stay
+              for the times above, or until you disconnect.
             </p>
             <p>
               <strong>How to delete it.</strong> Click Disconnect next to the Cloudflare account on
               the Domains page. We then delete the token, the login ID, the account names, the zone
-              names and the stored counts of the connected sites. We also end the approval at
-              Cloudflare. If another Cloudflare connection of yours covers the same site, the counts
-              of that site stay. When you delete your GenReady account, we delete all of this data
-              and end the approval too. You can also end the approval in your Cloudflare account, or
-              email us (see section 8).
+              names and the stored counts of the connected sites. We also ask Cloudflare to end the
+              approval. You can check this in your Cloudflare account. If another Cloudflare
+              connection of yours covers the same site, the counts of that site stay. When you
+              delete your GenReady account, we delete all of this data and ask Cloudflare to end the
+              approval. You can also end the approval yourself in your Cloudflare account, or email
+              us (see section 8).
             </p>
             <p>
               We show this data only to you and your team members in GenReady. We do not sell it or
@@ -744,7 +749,9 @@ export default function Privacy() {
               For Cloudflare data (section 2.10), we keep the counts for each page for 90 days and
               the totals for each bot for 16 months. The connection stays until you disconnect the
               Cloudflare account or delete your account. If you lose the plan feature, we delete all
-              stored counts 90 days later.
+              stored counts 90 days later. The result of the robots.txt check stays until you delete
+              your account. The &quot;blocked on purpose&quot; marks stay until you remove them or
+              delete your account.
             </p>
             <p>
               For AI visibility tracking (section 2.11), we keep the text of AI answers for 90 days.

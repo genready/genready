@@ -200,9 +200,22 @@ describe('Privacy policy: Cloudflare data', () => {
     );
   });
 
+  // releaseLinks deletes the counts only: ai_bot_sites and the marks stay.
+  it('says what a disconnect does not delete, and that a mark names who set it', () => {
+    expect(section).toContain('who set each mark and when');
+    expect(section).toContain(
+      'The result of the robots.txt check stays until you delete your account, also after you disconnect.',
+    );
+    expect(retention).toContain(
+      'The result of the robots.txt check stays until you delete your account.',
+    );
+  });
+
   it('says how to delete the data, and lists the API in section 5', () => {
     expect(section).toContain('Click Disconnect next to the Cloudflare account');
-    expect(section).toContain('We also end the approval at Cloudflare.');
+    expect(section).toContain(
+      'We also ask Cloudflare to end the approval. You can check this in your Cloudflare account.',
+    );
     expect(thirdParties).toContain('Cloudflare (API)');
   });
 });

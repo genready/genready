@@ -24,6 +24,7 @@ import { FIXTURE_DOMAIN, openFixtureDomain } from './fixtures';
 const SCREENSHOT_DIR = process.env.E2E_SCREENSHOT_DIR;
 
 const AUTH_USER = /\/api\/auth\/user$/;
+const EVENTS = /\/api\/events$/;
 const ANY_AI_BOTS = /\/api\/(cloudflare\/|domains\/[^/]+\/ai-bots)/;
 const VIEW = /\/api\/domains\/[^/]+\/ai-bots$/;
 const BLOCK = /\/api\/domains\/[^/]+\/ai-bots\/blocks\/[^/]+$/;
@@ -98,6 +99,8 @@ test.describe('AI bot visits', () => {
   test.use({ bypassCSP: true });
 
   test.beforeEach(async ({ page }) => {
+    // The section sends analytics events. The test must not write them.
+    await page.route(EVENTS, (route) => route.fulfill(json()));
     await mockPlan(page);
   });
 
