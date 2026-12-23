@@ -45,7 +45,11 @@ import {
 } from '../../tests/helpers/fakeCloudflare';
 import { aiBotDaily, aiBotPageDaily } from '@shared/schemas/aiBots';
 import { encryptSecret } from '../../lib/crypto';
-import { CloudflareApiError, CloudflareGrantRevokedError } from './cloudflareClient';
+import {
+  CloudflareApiError,
+  CloudflareGrantRevokedError,
+  CloudflareTokenEndpointError,
+} from './cloudflareClient';
 import { disconnectCloudflare } from './connections';
 import { CloudflareConnectionNotFoundError, withCloudflareToken } from './connectionTokens';
 
@@ -98,6 +102,29 @@ describe('withCloudflareToken', () => {
     expect(storedToken(id)).toBe('refresh-secret-1');
   });
 
+  it('opens one transaction for ten waiting calls', async () => {
+    const id = seedConnection();
+    const transaction = vi.spyOn(db, 'transaction');
+    try {
+      const calls = Array.from({ length: 10 }, () => withCloudflareToken(id, async (t) => t));
+      expect(new Set(await Promise.all(calls))).toEqual(new Set(['access-secret-1']));
+      expect(transaction).toHaveBeenCalledTimes(1);
+    } finally {
+      transaction.mockRestore();
+    }
+  });
+
+  it('gives a failed refresh to all waiting calls, and the next call tries again', async () => {
+    const id = seedConnection();
+    cf.refreshTokens.mockRejectedValueOnce(new CloudflareTokenEndpointError(503));
+    const calls = [1, 2, 3].map(() => catchError(withCloudflareToken(id, vi.fn())));
+    for (const err of await Promise.all(calls)) {
+      expect(err).toBeInstanceOf(CloudflareTokenEndpointError);
+    }
+    expect(cf.refreshTokens).toHaveBeenCalledTimes(1);
+    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-1');
+  });
+
   it('refreshes with the newest stored token when another process rotated it', async () => {
     const id = seedConnection();
     await withCloudflareToken(id, async () => undefined);
@@ -147,8 +174,10 @@ describe('withCloudflareToken', () => {
   it('changes nothing when Cloudflare does not answer', async () => {
     const id = seedConnection();
     const before = { ...connection(id) };
-    cf.refreshTokens.mockRejectedValue(new CloudflareApiError(0, 'Cloudflare request timed out'));
-    await expect(withCloudflareToken(id, vi.fn())).rejects.toBeInstanceOf(CloudflareApiError);
+    cf.refreshTokens.mockRejectedValue(new CloudflareTokenEndpointError(0));
+    await expect(withCloudflareToken(id, vi.fn())).rejects.toBeInstanceOf(
+      CloudflareTokenEndpointError,
+    );
     expect(connection(id)).toEqual(before);
   });
 
@@ -213,27 +242,48 @@ describe('withCloudflareToken', () => {
     }
   });
 
-  it.each([401, 403])('refreshes on the next call after Cloudflare answers %i', async (status) => {
-    const id = seedConnection();
-    const refused = new CloudflareApiError(status, `Cloudflare API error ${status}`);
-    const fn = vi.fn().mockRejectedValue(refused);
-    await expect(withCloudflareToken(id, fn)).rejects.toBe(refused);
-    expect(fn).toHaveBeenCalledTimes(1);
-    expect(refreshes).toHaveLength(1);
-    expect(connection(id)?.status).toBe('active');
+  const apiError = (status: number) =>
+    new CloudflareApiError(status, `Cloudflare API error ${status}`);
 
-    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-2');
+  it.each([401, 403])('runs fn once more with a new token after a %i', async (status) => {
+    const id = seedConnection();
+    const fn = vi.fn(async (t: string) => t).mockRejectedValueOnce(apiError(status));
+    expect(await withCloudflareToken(id, fn)).toBe('access-secret-2');
+    expect(fn.mock.calls).toEqual([['access-secret-1'], ['access-secret-2']]);
+    expect(refreshes).toHaveLength(2);
   });
 
-  it('finds a grant that the customer ended on the call after a 401', async () => {
+  it.each([401, 403])('gives a second %i to the caller, and stays active', async (status) => {
+    const id = seedConnection();
+    const refused = apiError(status);
+    const fn = vi.fn().mockRejectedValueOnce(apiError(status)).mockRejectedValue(refused);
+    await expect(withCloudflareToken(id, fn)).rejects.toBe(refused);
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(refreshes).toHaveLength(2);
+    expect(connection(id)?.status).toBe('active');
+  });
+
+  it('uses the newer token of another call for the second run, with no refresh', async () => {
+    const id = seedConnection();
+    const fn = vi
+      .fn(async (t: string) => t)
+      .mockImplementationOnce(async () => {
+        // The token expires during the call. The refresh of another call ends it.
+        vi.setSystemTime(NOW.getTime() + HOUR_S * 1000);
+        await withCloudflareToken(id, async () => undefined);
+        throw apiError(403);
+      });
+    expect(await withCloudflareToken(id, fn)).toBe('access-secret-2');
+    expect(refreshes).toHaveLength(2);
+  });
+
+  it('finds a grant that the customer ended in the same call as the 401', async () => {
     const id = seedConnection();
     await withCloudflareToken(id, async () => undefined);
     valid.clear();
-    const refused = new CloudflareApiError(401, 'Cloudflare API error 401');
-    await catchError(withCloudflareToken(id, vi.fn().mockRejectedValue(refused)));
-    await expect(withCloudflareToken(id, vi.fn())).rejects.toBeInstanceOf(
-      CloudflareGrantRevokedError,
-    );
+    const fn = vi.fn().mockRejectedValue(apiError(401));
+    await expect(withCloudflareToken(id, fn)).rejects.toBeInstanceOf(CloudflareGrantRevokedError);
+    expect(fn).toHaveBeenCalledTimes(1);
     expect(connection(id)?.status).toBe('revoked');
   });
 
@@ -245,20 +295,6 @@ describe('withCloudflareToken', () => {
     const id = seedConnection();
     await expect(withCloudflareToken(id, vi.fn().mockRejectedValue(error))).rejects.toBe(error);
     expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-1');
-  });
-
-  it('keeps a newer access token when an old one is refused', async () => {
-    const id = seedConnection();
-    await catchError(
-      withCloudflareToken(id, async () => {
-        // The token expires during the call, and another call gets the next one.
-        vi.setSystemTime(NOW.getTime() + HOUR_S * 1000);
-        await withCloudflareToken(id, async () => undefined);
-        throw new CloudflareApiError(401, 'Cloudflare API error 401');
-      }),
-    );
-    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-2');
-    expect(refreshes).toHaveLength(2);
   });
 
   it('throws not found for an unknown connection', async () => {

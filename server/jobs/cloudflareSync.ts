@@ -24,6 +24,7 @@ import { domains } from '@shared/schemas/domains';
 import {
   CloudflareApiError,
   CloudflareGrantRevokedError,
+  CloudflareTokenEndpointError,
   cloudflareState,
   hostHasTraffic,
   queryBotRows,
@@ -148,7 +149,10 @@ function hasYesterday(link: LinkContext, now: Date): boolean {
   return link.lastSyncedDay >= addDays(todayUtc(now), -1);
 }
 
-/** The label that the link stores for an error. */
+/**
+ * The label that the link stores for an error. A 401 or 403 gets here only when a fresh token
+ * was refused too. A failure of the token endpoint is no lost access: see its error class.
+ */
 function linkErrorOf(err: unknown): string {
   if (
     err instanceof CloudflareGrantRevokedError ||
@@ -156,7 +160,9 @@ function linkErrorOf(err: unknown): string {
   ) {
     return 'access_lost';
   }
-  return err instanceof CloudflareApiError ? 'cloudflare_error' : 'sync_error';
+  const fromCloudflare =
+    err instanceof CloudflareApiError || err instanceof CloudflareTokenEndpointError;
+  return fromCloudflare ? 'cloudflare_error' : 'sync_error';
 }
 
 const hostsOf = (link: LinkContext) => [link.hostname, `www.${link.hostname}`];
@@ -200,7 +206,7 @@ async function syncDays(link: LinkContext, now: Date): Promise<SyncResult> {
     if (!(await replaceDay(link.domainId, link.zoneRowId, day, result, progress))) return 'moved';
     anyRows ||= result.totals.length > 0;
   }
-  if (!anyRows) await checkTraffic(link, now);
+  if (!anyRows) await checkTraffic(link, notOlderThanS, now);
   return 'synced';
 }
 
@@ -208,10 +214,10 @@ async function syncDays(link: LinkContext, now: Date): Promise<SyncResult> {
  * No bot came: does the site use the Cloudflare proxy at all? A failure changes nothing, but a
  * connection that is gone stops the sync.
  */
-async function checkTraffic(link: LinkContext, now: Date): Promise<void> {
+async function checkTraffic(link: LinkContext, notOlderThanS: number, now: Date): Promise<void> {
   try {
     const hasTraffic = await request(link, (token) =>
-      hostHasTraffic(token, link.zoneId, hostsOf(link), now),
+      hostHasTraffic(token, link.zoneId, hostsOf(link), now, notOlderThanS),
     );
     await storeHasTraffic(link.domainId, link.zoneRowId, hasTraffic);
   } catch (err) {

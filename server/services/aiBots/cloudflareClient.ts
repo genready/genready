@@ -8,7 +8,10 @@
  */
 import { z } from 'zod';
 import { AI_BOT_CATALOG } from '@shared/aiBots';
+import { createLogger } from '../../utils/logger';
 import type { CfRow } from './classify';
+
+const log = createLogger('cloudflareClient');
 
 const AUTH_URL = 'https://dash.cloudflare.com/oauth2/auth';
 const TOKEN_URL = 'https://dash.cloudflare.com/oauth2/token';
@@ -16,17 +19,27 @@ const REVOKE_URL = 'https://dash.cloudflare.com/oauth2/revoke';
 const USERINFO_URL = 'https://dash.cloudflare.com/oauth2/userinfo';
 const API_URL = 'https://api.cloudflare.com/client/v4';
 /**
- * Read scopes only. `offline_access` and `openid` are still being checked against a real
- * client: change the list here and nowhere else.
+ * Read scopes only. `offline_access` gives the refresh token. Not `openid`: Cloudflare refuses
+ * the whole request with it, and the userinfo endpoint gives `sub` without it (both checked
+ * against the live API on 2026-12-23).
  */
-const SCOPES = ['analytics.read', 'zone.read', 'offline_access', 'openid'] as const;
+const SCOPES = ['analytics.read', 'zone.read', 'offline_access'] as const;
 const TIMEOUT_MS = 10_000;
+/** Longer than a read: when the answer of a refresh is lost, the customer must reconnect. */
+const TOKEN_TIMEOUT_MS = 30_000;
 /** A query of up to 10,000 rows takes longer than a token call. */
 const GRAPHQL_TIMEOUT_MS = 30_000;
 const ZONES_PER_PAGE = 50;
+/**
+ * The pause before the one repeat of a failed read. A 429 waits as long as Cloudflare asks
+ * for in Retry-After, up to the maximum. Tests set all three to 0.
+ */
+export const RETRY_PAUSES = { errorMs: 2_000, rateLimitMs: 30_000, maxRetryAfterMs: 60_000 };
 /** Stops a loop when Cloudflare reports an absurd number of pages. */
 const MAX_ZONE_PAGES = 100;
 const TRAFFIC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+/** Keeps the start of a window inside what the zone keeps while the request is on its way. */
+const RETENTION_MARGIN_MS = 60 * 60 * 1000;
 
 /** Cloudflare answered with an error, or did not answer (status 0: timeout or network error). */
 export class CloudflareApiError extends Error {
@@ -34,6 +47,20 @@ export class CloudflareApiError extends Error {
   constructor(status: number, message: string) {
     super(message);
     this.name = 'CloudflareApiError';
+    this.status = status;
+  }
+}
+
+/**
+ * The token endpoint failed, but not because of the approval: a changed client secret, a
+ * server error or no answer (status 0). No CloudflareApiError on purpose: a 401 here is about
+ * our client and must not look like an access that the user ended.
+ */
+export class CloudflareTokenEndpointError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`Cloudflare token endpoint error ${status}`);
+    this.name = 'CloudflareTokenEndpointError';
     this.status = status;
   }
 }
@@ -95,6 +122,32 @@ async function send(url: string, init: RequestInit, timeoutMs = TIMEOUT_MS): Pro
   }
 }
 
+/** The pause after a 429: Retry-After in seconds, or the default. */
+function rateLimitPause(res: Response): number {
+  const header = res.headers.get('retry-after') ?? '';
+  if (!/^\d+$/.test(header)) return RETRY_PAUSES.rateLimitMs;
+  const asked = Math.max(Number(header) * 1000, RETRY_PAUSES.errorMs);
+  return Math.min(asked, RETRY_PAUSES.maxRetryAfterMs);
+}
+
+/**
+ * A read, repeated once after a pause when Cloudflare did not answer, limits the rate or has a
+ * server error. Never use it for the token endpoint: when the answer to a refresh was lost,
+ * the old refresh token is used up, and a second use ends the whole approval.
+ */
+async function sendRead(url: string, init: RequestInit, timeoutMs?: number): Promise<Response> {
+  let pauseMs = RETRY_PAUSES.errorMs;
+  try {
+    const res = await send(url, init, timeoutMs);
+    if (res.status !== 429 && res.status < 500) return res;
+    if (res.status === 429) pauseMs = rateLimitPause(res);
+  } catch {
+    // No answer: `send` throws for nothing else.
+  }
+  await new Promise<void>((resolve) => setTimeout(resolve, pauseMs));
+  return send(url, init, timeoutMs);
+}
+
 function failure(res: Response): CloudflareApiError {
   return new CloudflareApiError(res.status, `Cloudflare API error ${res.status}`);
 }
@@ -128,43 +181,61 @@ async function isInvalidGrant(res: Response): Promise<boolean> {
 }
 
 /** A form post to an OAuth endpoint. The client authenticates with client_secret_basic. */
-async function postForm(url: string, form: Record<string, string>): Promise<Response> {
+async function postForm(
+  url: string,
+  form: Record<string, string>,
+  timeoutMs?: number,
+): Promise<Response> {
   const { id, secret } = clientCredentials();
   const basic = Buffer.from(`${id}:${secret}`).toString('base64');
-  return send(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization: `Basic ${basic}`,
+  return send(
+    url,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Authorization: `Basic ${basic}`,
+      },
+      body: new URLSearchParams(form).toString(),
     },
-    body: new URLSearchParams(form).toString(),
-  });
+    timeoutMs,
+  );
 }
 
 export interface TokenSet {
   accessToken: string;
   refreshToken: string | null;
   expiresInS: number;
+  /** The granted scopes, separated by spaces, or null when Cloudflare does not name them. */
+  scope: string | null;
 }
 
 const tokenResponseSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1).nullish(),
   expires_in: z.number().positive(),
+  scope: z.string().nullish(),
 });
 
+/** One request, never repeated: see `sendRead`. */
 async function tokenRequest(form: Record<string, string>): Promise<TokenSet> {
-  const res = await postForm(TOKEN_URL, form);
-  if (!res.ok) {
-    if (await isInvalidGrant(res)) throw new CloudflareGrantRevokedError();
-    throw failure(res);
+  try {
+    const res = await postForm(TOKEN_URL, form, TOKEN_TIMEOUT_MS);
+    if (!res.ok) {
+      if (await isInvalidGrant(res)) throw new CloudflareGrantRevokedError();
+      throw failure(res);
+    }
+    const body = await parseBody(res, tokenResponseSchema);
+    return {
+      accessToken: body.access_token,
+      refreshToken: body.refresh_token ?? null,
+      expiresInS: body.expires_in,
+      scope: body.scope ?? null,
+    };
+  } catch (err) {
+    if (err instanceof CloudflareApiError) throw new CloudflareTokenEndpointError(err.status);
+    throw err;
   }
-  const body = await parseBody(res, tokenResponseSchema);
-  return {
-    accessToken: body.access_token,
-    refreshToken: body.refresh_token ?? null,
-    expiresInS: body.expires_in,
-  };
 }
 
 export async function exchangeCode(code: string, redirectUri: string): Promise<TokenSet> {
@@ -175,12 +246,14 @@ export async function refreshTokens(refreshToken: string): Promise<TokenSet> {
   return tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken });
 }
 
-/** Best effort. Never throws. */
+/** Best effort. Never throws: a failure is logged with its status, 0 for no answer. */
 export async function revokeToken(token: string): Promise<void> {
   try {
-    await postForm(REVOKE_URL, { token });
-  } catch {
-    // Revoking is best effort: the connection is removed locally either way.
+    const res = await postForm(REVOKE_URL, { token });
+    if (!res.ok) log.warn({ status: res.status }, 'Cloudflare refused to revoke a token');
+  } catch (err) {
+    const status = err instanceof CloudflareApiError ? err.status : null;
+    log.warn({ status }, 'revoking a Cloudflare token failed');
   }
 }
 
@@ -189,7 +262,7 @@ function bearer(accessToken: string): Record<string, string> {
 }
 
 export async function readIdentity(accessToken: string): Promise<{ sub: string }> {
-  const res = await send(USERINFO_URL, { headers: bearer(accessToken) });
+  const res = await sendRead(USERINFO_URL, { headers: bearer(accessToken) });
   if (!res.ok) throw failure(res);
   const { sub } = await parseBody(res, z.object({ sub: z.string().min(1) }));
   return { sub };
@@ -228,7 +301,7 @@ export async function listZones(accessToken: string): Promise<CfZone[]> {
       per_page: String(ZONES_PER_PAGE),
       page: String(page),
     });
-    const res = await send(`${API_URL}/zones?${query.toString()}`, {
+    const res = await sendRead(`${API_URL}/zones?${query.toString()}`, {
       headers: bearer(accessToken),
     });
     if (!res.ok) throw failure(res);
@@ -256,7 +329,7 @@ async function graphql<S extends z.ZodTypeAny>(
   variables: Record<string, unknown>,
   schema: S,
 ): Promise<z.infer<S>> {
-  const res = await send(
+  const res = await sendRead(
     `${API_URL}/graphql`,
     {
       method: 'POST',
@@ -416,15 +489,20 @@ const trafficSchema = z.object({
   viewer: z.object({ zones: z.array(z.object({ g: z.array(z.object({ count: z.number() })) })) }),
 });
 
-/** True when the hosts had any request, from anyone, in the last 7 days. */
+/**
+ * True when the hosts had any request, from anyone, in the last 7 days, or in the time that
+ * the zone keeps when that is shorter: Cloudflare refuses an older start.
+ */
 export async function hostHasTraffic(
   accessToken: string,
   zoneId: string,
   hosts: string[],
   now: Date,
+  notOlderThanS: number,
 ): Promise<boolean> {
+  const windowMs = Math.min(TRAFFIC_WINDOW_MS, notOlderThanS * 1000 - RETENTION_MARGIN_MS);
   const filter = {
-    datetime_geq: isoSeconds(new Date(now.getTime() - TRAFFIC_WINDOW_MS)),
+    datetime_geq: isoSeconds(new Date(now.getTime() - windowMs)),
     datetime_lt: isoSeconds(now),
     clientRequestHTTPHost_in: hosts,
   };

@@ -69,6 +69,7 @@ describe('saveCloudflareConnection', () => {
     accessToken: 'access-secret-a',
     refreshToken: 'refresh-secret-a' as string | null,
     expiresInS: HOUR_S,
+    scope: 'analytics.read zone.read',
     ...over,
   });
 

@@ -118,6 +118,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
       accessToken: 'access-0',
       refreshToken,
       expiresInS: 3600,
+      scope: null,
     });
   };
   const listed = (names: string[]) =>

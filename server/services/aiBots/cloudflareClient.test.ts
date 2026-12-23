@@ -1,8 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AI_BOT_CATALOG } from '@shared/aiBots';
+
+const logged = vi.hoisted(() => [] as unknown[]);
+vi.mock('../../utils/logger', () => {
+  const write = (...args: unknown[]) => void logged.push(args);
+  return { createLogger: () => ({ info: write, warn: write, error: write, debug: write }) };
+});
+
 import {
   CloudflareApiError,
   CloudflareGrantRevokedError,
+  CloudflareTokenEndpointError,
+  RETRY_PAUSES,
   buildAuthUrl,
   cloudflareState,
   exchangeCode,
@@ -20,10 +29,10 @@ const REFRESH = 'refresh-secret-abc123';
 const ACCESS = 'access-secret-xyz789';
 const IP = '192.0.2.77';
 
-function json(body: unknown, status = 200): Response {
+function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
   });
 }
 
@@ -35,6 +44,7 @@ const ENV_KEYS = [
   'CLOUDFLARE_ANALYTICS_ENABLED',
 ] as const;
 const savedEnv: Record<string, string | undefined> = {};
+const savedPauses = { ...RETRY_PAUSES };
 
 beforeEach(() => {
   for (const k of ENV_KEYS) savedEnv[k] = process.env[k];
@@ -42,6 +52,8 @@ beforeEach(() => {
   process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET = 'cf-client-secret';
   process.env.CLOUDFLARE_TOKEN_KEY = 'a'.repeat(64);
   process.env.CLOUDFLARE_ANALYTICS_ENABLED = '1';
+  Object.assign(RETRY_PAUSES, { errorMs: 0, rateLimitMs: 0, maxRetryAfterMs: 0 });
+  logged.length = 0;
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -51,6 +63,7 @@ afterEach(() => {
     if (savedEnv[k] === undefined) delete process.env[k];
     else process.env[k] = savedEnv[k];
   }
+  Object.assign(RETRY_PAUSES, savedPauses);
   vi.unstubAllGlobals();
 });
 
@@ -101,10 +114,10 @@ describe('cloudflareState', () => {
 });
 
 describe('buildAuthUrl', () => {
-  it('asks for read scopes only, with the code flow and the state', () => {
+  it('asks for read scopes only and not for openid, with the code flow and the state', () => {
     const url = new URL(buildAuthUrl('state-1', 'https://genready.ai/cb'));
     expect(url.origin + url.pathname).toBe('https://dash.cloudflare.com/oauth2/auth');
-    expect(url.searchParams.get('scope')).toBe('analytics.read zone.read offline_access openid');
+    expect(url.searchParams.get('scope')).toBe('analytics.read zone.read offline_access');
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('state')).toBe('state-1');
     expect(url.searchParams.get('client_id')).toBe('cf-client-id');
@@ -116,10 +129,20 @@ describe('buildAuthUrl', () => {
 describe('token calls', () => {
   it('exchangeCode sends the code with client_secret_basic and reads the tokens', async () => {
     fetchMock.mockResolvedValue(
-      json({ access_token: ACCESS, refresh_token: REFRESH, expires_in: 3600 }),
+      json({
+        access_token: ACCESS,
+        refresh_token: REFRESH,
+        expires_in: 3600,
+        scope: 'analytics.read zone.read',
+      }),
     );
     const tokens = await exchangeCode(CODE, 'https://genready.ai/cb');
-    expect(tokens).toEqual({ accessToken: ACCESS, refreshToken: REFRESH, expiresInS: 3600 });
+    expect(tokens).toEqual({
+      accessToken: ACCESS,
+      refreshToken: REFRESH,
+      expiresInS: 3600,
+      scope: 'analytics.read zone.read',
+    });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('https://dash.cloudflare.com/oauth2/token');
     const basic = Buffer.from('cf-client-id:cf-client-secret').toString('base64');
@@ -131,12 +154,13 @@ describe('token calls', () => {
     expect(form.has('client_secret')).toBe(false);
   });
 
-  it('refreshTokens returns a null refresh token when Cloudflare sends none', async () => {
+  it('refreshTokens returns a null refresh token and scope when Cloudflare sends none', async () => {
     fetchMock.mockResolvedValue(json({ access_token: ACCESS, expires_in: 600 }));
     expect(await refreshTokens(REFRESH)).toEqual({
       accessToken: ACCESS,
       refreshToken: null,
       expiresInS: 600,
+      scope: null,
     });
     const form = new URLSearchParams(fetchMock.mock.calls[0][1].body as string);
     expect(form.get('grant_type')).toBe('refresh_token');
@@ -150,34 +174,34 @@ describe('token calls', () => {
     expectNoLeak(err);
   });
 
-  it('another 400 gives CloudflareApiError with the status', async () => {
+  it('another 400 gives CloudflareTokenEndpointError with the status', async () => {
     fetchMock.mockResolvedValue(json({ error: 'invalid_client', detail: CODE }, 400));
     const err = await catchError(() => exchangeCode(CODE, 'https://genready.ai/cb'));
-    expect(err).toBeInstanceOf(CloudflareApiError);
-    expect((err as CloudflareApiError).status).toBe(400);
+    expect(err).toBeInstanceOf(CloudflareTokenEndpointError);
+    expect((err as CloudflareTokenEndpointError).status).toBe(400);
     expectNoLeak(err);
   });
 
-  it('a 500 gives CloudflareApiError without the body', async () => {
+  it('a 500 gives CloudflareTokenEndpointError without the body', async () => {
     fetchMock.mockResolvedValue(new Response(`boom ${REFRESH} ${IP}`, { status: 500 }));
     const err = await catchError(() => refreshTokens(REFRESH));
-    expect(err).toBeInstanceOf(CloudflareApiError);
-    expect((err as CloudflareApiError).status).toBe(500);
+    expect(err).toBeInstanceOf(CloudflareTokenEndpointError);
+    expect((err as CloudflareTokenEndpointError).status).toBe(500);
     expectNoLeak(err);
   });
 
-  it('a body that is not JSON gives CloudflareApiError', async () => {
+  it('a body that is not JSON gives CloudflareTokenEndpointError', async () => {
     fetchMock.mockResolvedValue(new Response(`not json ${ACCESS} ${IP}`, { status: 200 }));
     const err = await catchError(() => refreshTokens(REFRESH));
-    expect(err).toBeInstanceOf(CloudflareApiError);
-    expect((err as CloudflareApiError).status).toBe(502);
+    expect(err).toBeInstanceOf(CloudflareTokenEndpointError);
+    expect((err as CloudflareTokenEndpointError).status).toBe(502);
     expectNoLeak(err);
   });
 
-  it('a body without an access token gives CloudflareApiError', async () => {
+  it('a body without an access token gives CloudflareTokenEndpointError', async () => {
     fetchMock.mockResolvedValue(json({ refresh_token: REFRESH }));
     const err = await catchError(() => refreshTokens(REFRESH));
-    expect(err).toBeInstanceOf(CloudflareApiError);
+    expect(err).toBeInstanceOf(CloudflareTokenEndpointError);
     expectNoLeak(err);
   });
 
@@ -186,16 +210,43 @@ describe('token calls', () => {
       Object.assign(new Error(`timed out ${REFRESH}`), { name: 'TimeoutError' }),
     );
     const err = await catchError(() => refreshTokens(REFRESH));
-    expect(err).toBeInstanceOf(CloudflareApiError);
-    expect((err as CloudflareApiError).status).toBe(0);
+    expect(err).toBeInstanceOf(CloudflareTokenEndpointError);
+    expect((err as CloudflareTokenEndpointError).status).toBe(0);
     expectNoLeak(err);
   });
 
   it('a network error gives status 0', async () => {
     fetchMock.mockRejectedValue(new Error(`socket ${IP}`));
     const err = await catchError(() => refreshTokens(REFRESH));
-    expect((err as CloudflareApiError).status).toBe(0);
+    expect((err as CloudflareTokenEndpointError).status).toBe(0);
     expectNoLeak(err);
+  });
+
+  it('a refused client is no CloudflareApiError: the 401 is not about the access of the user', async () => {
+    fetchMock.mockResolvedValue(json({ error: 'invalid_client' }, 401));
+    const err = await catchError(() => refreshTokens(REFRESH));
+    expect(err).toBeInstanceOf(CloudflareTokenEndpointError);
+    expect(err).not.toBeInstanceOf(CloudflareApiError);
+    expect((err as CloudflareTokenEndpointError).status).toBe(401);
+  });
+
+  it.each([
+    ['a network error', () => Promise.reject(new Error('down'))],
+    ['a 429', () => Promise.resolve(json({}, 429))],
+    ['a 503', () => Promise.resolve(json({}, 503))],
+  ])('never sends a token request twice after %s', async (_case, answer) => {
+    fetchMock.mockImplementation(answer);
+    await catchError(() => refreshTokens(REFRESH));
+    await catchError(() => exchangeCode(CODE, 'https://genready.ai/cb'));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits 30 seconds for a token, because a lost answer ends the connection', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    fetchMock.mockImplementation(async () => json({ access_token: ACCESS, expires_in: 600 }));
+    await refreshTokens(REFRESH);
+    expect(timeout).toHaveBeenLastCalledWith(30_000);
+    timeout.mockRestore();
   });
 });
 
@@ -205,6 +256,19 @@ describe('revokeToken and readIdentity', () => {
     await expect(revokeToken(REFRESH)).resolves.toBeUndefined();
     fetchMock.mockResolvedValue(new Response('', { status: 500 }));
     await expect(revokeToken(REFRESH)).resolves.toBeUndefined();
+  });
+
+  it('revokeToken logs the status of a refused answer and no token', async () => {
+    fetchMock.mockResolvedValue(new Response(`no ${REFRESH}`, { status: 400 }));
+    await revokeToken(REFRESH);
+    expect(JSON.stringify(logged)).toContain('"status":400');
+    expect(JSON.stringify(logged)).not.toContain(REFRESH);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    logged.length = 0;
+    fetchMock.mockResolvedValue(new Response('', { status: 200 }));
+    await revokeToken(REFRESH);
+    expect(logged).toEqual([]);
   });
 
   it('revokeToken posts the token to the revoke endpoint', async () => {
@@ -332,6 +396,63 @@ describe('readZoneLimits', () => {
   it('an empty zones list is a CloudflareApiError', async () => {
     fetchMock.mockResolvedValue(limitsResponse(LIMITS, []));
     await expect(readZoneLimits(ACCESS, 'z1')).rejects.toBeInstanceOf(CloudflareApiError);
+  });
+});
+
+describe('retry of a read', () => {
+  const noZones = () => json({ success: true, result: [] });
+  /** The pauses, as the timers that were set. */
+  const pausesOf = async (run: () => Promise<unknown>): Promise<number[]> => {
+    const timer = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((fn: () => void) => (fn(), 0)) as never);
+    try {
+      await run();
+      return timer.mock.calls.map((c) => c[1] as number);
+    } finally {
+      timer.mockRestore();
+    }
+  };
+
+  it.each([
+    ['a network error', () => Promise.reject(new Error('down'))],
+    ['a 429', () => Promise.resolve(json({}, 429))],
+    ['a 500', () => Promise.resolve(json({}, 500))],
+    ['a 503', () => Promise.resolve(json({}, 503))],
+  ])('reads once more after %s: zones, GraphQL and userinfo', async (_case, failed) => {
+    fetchMock.mockImplementationOnce(failed).mockResolvedValueOnce(noZones());
+    await expect(listZones(ACCESS)).resolves.toEqual([]);
+    fetchMock.mockImplementationOnce(failed).mockResolvedValueOnce(limitsResponse(LIMITS));
+    await expect(readZoneLimits(ACCESS, 'z1')).resolves.toMatchObject({ maxPageSize: 10000 });
+    fetchMock.mockImplementationOnce(failed).mockResolvedValueOnce(json({ sub: 'user-1' }));
+    await expect(readIdentity(ACCESS)).resolves.toEqual({ sub: 'user-1' });
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('gives up after the second failure, with its status', async () => {
+    fetchMock.mockResolvedValueOnce(json({}, 500)).mockResolvedValueOnce(json({}, 503));
+    const err = await catchError(() => listZones(ACCESS));
+    expect((err as CloudflareApiError).status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([400, 401, 403, 404])('does not repeat a %i', async (status) => {
+    fetchMock.mockResolvedValue(json({}, status));
+    await catchError(() => listZones(ACCESS));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a 500', json({}, 500), 2_000],
+    ['a 429', json({}, 429), 30_000],
+    ['a 429 with Retry-After', json({}, 429, { 'retry-after': '12' }), 12_000],
+    ['a 429 with a long Retry-After', json({}, 429, { 'retry-after': '300' }), 60_000],
+    ['a 429 with Retry-After 0', json({}, 429, { 'retry-after': '0' }), 2_000],
+    ['a 429 with an unknown Retry-After', json({}, 429, { 'retry-after': 'soon' }), 30_000],
+  ])('pauses after %s', async (_case, failed, pause) => {
+    Object.assign(RETRY_PAUSES, savedPauses);
+    fetchMock.mockResolvedValueOnce(failed).mockResolvedValueOnce(noZones());
+    expect(await pausesOf(() => listZones(ACCESS))).toEqual([pause]);
   });
 });
 
@@ -484,10 +605,11 @@ describe('queryBotRows', () => {
 
 describe('hostHasTraffic', () => {
   const now = new Date('2026-12-23T12:00:00Z');
+  const KEEPS_31_DAYS = 2_678_400;
 
   it('asks for any request of the hosts in the last 7 days, limit 1', async () => {
     fetchMock.mockResolvedValue(dataRows([{ count: 5 }]));
-    expect(await hostHasTraffic(ACCESS, 'z1', ['a.com'], now)).toBe(true);
+    expect(await hostHasTraffic(ACCESS, 'z1', ['a.com'], now, KEEPS_31_DAYS)).toBe(true);
     const vars = sentBody().variables as { l: number; f: Record<string, unknown> };
     expect(vars.l).toBe(1);
     expect(vars.f).toEqual({
@@ -499,6 +621,15 @@ describe('hostHasTraffic', () => {
 
   it('is false when there is no row', async () => {
     fetchMock.mockResolvedValue(dataRows([]));
-    expect(await hostHasTraffic(ACCESS, 'z1', ['a.com'], now)).toBe(false);
+    expect(await hostHasTraffic(ACCESS, 'z1', ['a.com'], now, KEEPS_31_DAYS)).toBe(false);
+  });
+
+  it('asks for less than the zone keeps when that is under 7 days', async () => {
+    fetchMock.mockResolvedValue(dataRows([]));
+    await hostHasTraffic(ACCESS, 'z1', ['a.com'], now, 3 * 86_400);
+    const { f } = sentBody().variables as { f: Record<string, unknown> };
+    // One hour less than 3 days: the start must still be inside when the request arrives.
+    expect(f.datetime_geq).toBe('2026-12-20T13:00:00Z');
+    expect(f.datetime_lt).toBe('2026-12-23T12:00:00Z');
   });
 });
