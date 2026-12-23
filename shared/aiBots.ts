@@ -25,6 +25,7 @@ function bot(id: string, label: string, group: AiBotGroup, ipList: IpListId | nu
   return { id, label, group, ipList };
 }
 
+/** No token is a part of another token, so the order of the list does not change a match. */
 export const AI_BOT_CATALOG: readonly AiBot[] = [
   bot('ChatGPT-User', 'ChatGPT', 'answers', 'chatgpt-user'),
   bot('Claude-User', 'Claude', 'answers', 'anthropic'),
@@ -51,7 +52,7 @@ export function botById(id: string): AiBot | undefined {
 
 const TOKENS = AI_BOT_CATALOG.map((b) => ({ bot: b, token: b.id.toLowerCase() }));
 
-/** The bot whose token is in the user agent. No token is a part of another token. */
+/** The bot whose token is in the user agent. */
 export function matchBot(userAgent: string): AiBot | null {
   const ua = userAgent.toLowerCase();
   return TOKENS.find((t) => ua.includes(t.token))?.bot ?? null;
@@ -81,10 +82,11 @@ export function outcomeOf(r: {
   const path = cleanPath(r.path);
   if (path.startsWith('/cdn-cgi/') || MEDIA_PATH.test(path)) return null;
   if (!PAGE_TYPES.has(r.contentType)) return null;
-  if (r.status === 200) return r.contentType === 'html' && path !== '/robots.txt' ? 'read' : null;
+  if (path === '/robots.txt') return REFUSED_STATUSES.has(r.status) ? 'refused' : null;
+  if (r.status === 200) return r.contentType === 'html' ? 'read' : null;
   if (r.status === 304) return 'read';
   if (REFUSED_STATUSES.has(r.status)) return 'refused';
-  if ((r.status === 404 || r.status === 410) && path !== '/robots.txt') return 'not_found';
+  if (r.status === 404 || r.status === 410) return 'not_found';
   if (r.status >= 500 && r.status <= 599) return 'server_error';
   return null;
 }

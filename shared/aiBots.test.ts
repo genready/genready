@@ -15,7 +15,10 @@ describe('ai bot catalog', () => {
 
   it('no token is a part of another token', () => {
     const ids = AI_BOT_CATALOG.map((b) => b.id.toLowerCase());
-    for (const a of ids) for (const b of ids) if (a !== b) expect(b.includes(a)).toBe(false);
+    const offenders: string[] = [];
+    for (const a of ids)
+      for (const b of ids) if (a !== b && b.includes(a)) offenders.push(`${a} in ${b}`);
+    expect(offenders).toEqual([]);
   });
 
   it('keeps the order, the groups and the ip lists of the brief', () => {
@@ -68,6 +71,10 @@ describe('outcomeOf', () => {
     [403, 'html', '/robots.txt', 'refused'],
     [200, 'txt', '/robots.txt', null],
     [404, 'html', '/robots.txt', null],
+    [304, '', '/robots.txt', null],
+    [500, 'html', '/robots.txt', null],
+    [200, 'html', '/robots.txt', null],
+    [403, 'empty', '/guide', 'refused'],
     [404, 'html', '/gone', 'not_found'],
     [410, 'html', '/gone', 'not_found'],
     [500, 'html', '/x', 'server_error'],
