@@ -268,6 +268,7 @@ describe('getAiBotView: owner and state', () => {
   const EMPTY = {
     accessLost: false,
     syncError: false,
+    historyLoading: false,
     estimated: false,
     range: null,
     warnings: [],
@@ -310,7 +311,7 @@ describe('getAiBotView: owner and state', () => {
 
   it('loading during a first load without rows', async () => {
     const d = seedSite({ link: notLoaded });
-    expect(await view(d)).toEqual({ ...EMPTY, state: 'loading' });
+    expect(await view(d)).toEqual({ ...EMPTY, state: 'loading', historyLoading: true });
   });
 
   it('ok during a first load with rows: the range ends on the last settled day', async () => {
@@ -318,11 +319,23 @@ describe('getAiBotView: owner and state', () => {
     seedDay(d, { read: 5 });
     expect(await view(d)).toMatchObject({
       state: 'ok',
+      historyLoading: true,
       range: { start: '2026-11-25', end: '2026-12-22' },
       groups: [{ group: 'search', bots: [{ bot: 'OAI-SearchBot', read: 5 }] }],
     });
     const early = await getAiBotView(USER, d, new Date('2026-12-24T01:59:00Z'));
     expect(early.range?.end).toBe('2026-12-22');
+  });
+
+  it.each([
+    ['the history is loaded', {}],
+    ['the load stopped on an error', { link: { ...notLoaded, lastError: 'cloudflare_error' } }],
+    ['the access ended', { link: notLoaded, connection: { status: 'revoked' } }],
+    ['the site is paused, so the job skips it', { link: notLoaded, domain: { pausedAt: NOW } }],
+  ])('no history is loading when %s, also with stored rows', async (_name, over) => {
+    const d = seedSite(over);
+    seedDay(d, { read: 5 });
+    expect(await view(d)).toMatchObject({ state: 'ok', historyLoading: false });
   });
 
   it.each([

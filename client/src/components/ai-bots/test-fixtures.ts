@@ -20,6 +20,7 @@ export function botView(over: Partial<AiBotView> = {}): AiBotView {
     state: 'ok',
     accessLost: false,
     syncError: false,
+    historyLoading: false,
     estimated: false,
     range: { start: '2026-11-25', end: '2026-12-22' },
     warnings: [

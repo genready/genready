@@ -240,6 +240,7 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
       state: 'ok',
       accessLost: false,
       syncError: false,
+      historyLoading: false,
       estimated: false,
       range: RANGE,
       warnings: [

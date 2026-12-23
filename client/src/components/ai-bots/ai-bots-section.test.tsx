@@ -60,11 +60,12 @@ const { AiBotsSection } = await import('./ai-bots-section');
 
 const BLOCK = `${VIEW}/blocks/Claude-SearchBot`;
 const onVerify = vi.fn();
+const site = { domainId: DOMAIN, hostname: 'example.com', paused: false, onVerify };
 
-async function show(view: AiBotView, extra: Routes = {}) {
+async function show(view: AiBotView, extra: Routes = {}, paused = false) {
   const routes: Routes = { ...csrf, [VIEW]: ok(view), ...extra };
   const mock = stubFetch(routes);
-  await render(<AiBotsSection domainId={DOMAIN} hostname="example.com" onVerify={onVerify} />);
+  await render(<AiBotsSection {...site} paused={paused} />);
   return {
     mock,
     set: (next: Routes) => Object.assign(routes, next),
@@ -135,7 +136,7 @@ describe('AiBotsSection: who sees it', () => {
 describe('AiBotsSection: states', () => {
   it('says that it loads', async () => {
     vi.stubGlobal('fetch', () => new Promise(() => undefined));
-    await render(<AiBotsSection domainId={DOMAIN} hostname="example.com" onVerify={onVerify} />);
+    await render(<AiBotsSection {...site} />);
     expect(pageText()).toContain('Loading AI bot visits...');
   });
 
@@ -168,7 +169,7 @@ describe('AiBotsSection: states', () => {
     await render(
       <>
         <Verify />
-        <AiBotsSection domainId={DOMAIN} hostname="example.com" onVerify={onVerify} />
+        <AiBotsSection {...site} />
       </>,
     );
     routes[VIEW] = ok(emptyBotView({ state: 'not_connected' }));
@@ -194,7 +195,7 @@ describe('AiBotsSection: states', () => {
   });
 
   it('loading, a failed first load and no traffic have their own words', async () => {
-    await show(emptyBotView({ state: 'loading' }));
+    await show(emptyBotView({ state: 'loading', historyLoading: true }));
     expect(pageText()).toContain('GenReady is loading the visits from Cloudflare.');
     cleanup();
     await show(emptyBotView({ state: 'load_failed', syncError: true }));
@@ -254,6 +255,36 @@ describe('AiBotsSection: states', () => {
   });
 });
 
+describe('AiBotsSection: a paused site', () => {
+  const PAUSED = 'This site is paused, so GenReady does not load new visits.';
+
+  it.each(['loading', 'load_failed'] as const)('replaces the text of %s', async (state) => {
+    await show(emptyBotView({ state }), {}, true);
+    expect(pageText()).toContain(PAUSED);
+    expect(pageText()).not.toMatch(/tonight|as soon as they arrive/);
+  });
+
+  it('says it above the stored numbers, in place of the line about a failed update', async () => {
+    await show(botView({ syncError: true }), {}, true);
+    const text = pageText();
+    expect(text.indexOf(PAUSED)).toBeGreaterThan(-1);
+    expect(text.indexOf(PAUSED)).toBeLessThan(text.indexOf('ChatGPT 90'));
+    expect(text).not.toContain('The last update did not work');
+  });
+
+  it('keeps Reconnect when the access ended too', async () => {
+    await show(emptyBotView({ state: 'load_failed', accessLost: true }), {}, true);
+    expect(pageText()).toContain(PAUSED);
+    expect(buttonByName('Reconnect Cloudflare')).toBeDefined();
+  });
+
+  it('leaves the other states alone', async () => {
+    await show(emptyBotView({ state: 'not_connected' }), {}, true);
+    expect(pageText()).not.toContain(PAUSED);
+    expect(buttonByName('Connect Cloudflare')).toBeDefined();
+  });
+});
+
 describe('AiBotsSection: polling of the first load', () => {
   // The time also goes on by itself, so that settle() of the test utils works.
   beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
@@ -269,7 +300,8 @@ describe('AiBotsSection: polling of the first load', () => {
       await settle();
     }
   }
-  const loading = emptyBotView({ state: 'loading' });
+  const loading = emptyBotView({ state: 'loading', historyLoading: true });
+  const LINE = 'GenReady is still loading the last 30 days. The numbers grow until it is done.';
 
   it('asks every 10 seconds until the numbers come', async () => {
     const server = await show(loading);
@@ -282,6 +314,41 @@ describe('AiBotsSection: polling of the first load', () => {
     const loads = server.loads();
     await seconds(60);
     expect(server.loads()).toBe(loads);
+  });
+
+  it('goes on while the numbers grow, with a quiet line above the groups', async () => {
+    const server = await show(botView({ historyLoading: true, syncError: false }));
+    const text = pageText();
+    expect(text.indexOf(LINE)).toBeGreaterThan(-1);
+    expect(text.indexOf(LINE)).toBeLessThan(text.indexOf('ChatGPT 90'));
+    expect(status()?.textContent).not.toContain(LINE);
+    await seconds(20);
+    expect(server.loads()).toBe(3);
+    server.set({ [VIEW]: ok(botView()) });
+    await seconds(10);
+    expect(pageText()).not.toContain(LINE);
+    await seconds(60);
+    expect(server.loads()).toBe(4);
+  });
+
+  it('does not say that no bot came before the load is done', async () => {
+    await show(botView({ historyLoading: true, warnings: [], groups: [], pages: [] }));
+    expect(pageText()).toContain(LINE);
+    expect(pageText()).not.toContain('No AI bot visited');
+  });
+
+  it('keeps the numbers when a poll fails, and offers Try again in place of the line', async () => {
+    const server = await show(botView({ historyLoading: true }));
+    server.set({ [VIEW]: { status: 503, body: {} } });
+    await seconds(10);
+    expect(pageText()).toContain('ChatGPT 90');
+    expect(pageText()).not.toContain(LINE);
+    const loads = server.loads();
+    await seconds(60);
+    expect(server.loads()).toBe(loads);
+    server.set({ [VIEW]: ok(botView()) });
+    await click(buttonByName('Try again'));
+    expect(pageText()).not.toContain('Could not load');
   });
 
   it('stops on an error and says so', async () => {
@@ -546,7 +613,7 @@ describe('AiBotsSection: back from Cloudflare', () => {
     await render(
       <>
         <Connections />
-        <AiBotsSection domainId={DOMAIN} hostname="example.com" onVerify={onVerify} />
+        <AiBotsSection {...site} />
       </>,
     );
     expect(toast).toHaveBeenCalledTimes(1);

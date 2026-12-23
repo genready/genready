@@ -160,6 +160,7 @@ export default function DomainDashboardPage() {
           <AiBotsSection
             domainId={id}
             hostname={domain.hostname}
+            paused={paused}
             onVerify={() => setVerifyOpen(true)}
           />
         </div>

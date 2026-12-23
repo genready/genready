@@ -37,6 +37,8 @@ export const COPY = {
   verify: 'Verify this site',
   firstLoad:
     'GenReady is loading the visits from Cloudflare. The numbers show here as soon as they arrive.',
+  stillLoading: 'GenReady is still loading the last 30 days. The numbers grow until it is done.',
+  paused: 'This site is paused, so GenReady does not load new visits.',
   loadFailed: 'The first load did not work. GenReady tries again tonight.',
   noTraffic:
     'This site does not send its traffic through Cloudflare, so there are no visits to show. To change that, set its DNS record to "Proxied" in Cloudflare.',

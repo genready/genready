@@ -37,7 +37,7 @@ export function useAiBots(domainId: string, enabled: boolean) {
     staleTime: STALE_MS,
     // React Query stops the interval while the tab is hidden.
     refetchInterval: ({ state: { status, data } }) =>
-      status === 'success' && data?.state === 'loading' ? FIRST_LOAD_POLL_MS : false,
+      status === 'success' && data?.historyLoading ? FIRST_LOAD_POLL_MS : false,
   });
 }
 

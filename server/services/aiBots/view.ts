@@ -177,34 +177,38 @@ async function readLink(domainId: string): Promise<Link | null> {
   return link ?? null;
 }
 
-type Status = Pick<AiBotView, 'state' | 'accessLost' | 'syncError'>;
+type Status = Pick<AiBotView, 'state' | 'accessLost' | 'syncError' | 'historyLoading'>;
+const NO_LOAD = { accessLost: false, syncError: false, historyLoading: false };
 
 /** The state of a site with a link. Stored numbers stay on the screen after any error. */
 function linkStatus(link: Link, domain: OwnedDomain, hasRows: boolean): Status {
   const revoked = link.connectionStatus !== 'active';
+  // The job skips a paused site.
   const loadCanRun = !link.lastError && !revoked && !domain.pausedAt;
+  const historyLoading = !link.historyLoadedAt && loadCanRun;
   let state: AiBotState = 'ok';
-  if (!hasRows && !link.historyLoadedAt) state = loadCanRun ? 'loading' : 'load_failed';
+  if (!hasRows && !link.historyLoadedAt) state = historyLoading ? 'loading' : 'load_failed';
   else if (!hasRows && link.hasTraffic === false) state = 'no_traffic';
   return {
     state,
     accessLost: revoked || link.lastError === ACCESS_LOST,
     syncError: link.lastError !== null && link.lastError !== ACCESS_LOST,
+    historyLoading,
   };
 }
 
 /** The state of a site without a link. It can have rows of another source. */
 async function unlinkedStatus(ownerId: string, hasRows: boolean): Promise<Status> {
-  if (hasRows) return { state: 'ok', accessLost: false, syncError: false };
+  if (hasRows) return { state: 'ok', ...NO_LOAD };
   const connections = await db
     .select({ status: cloudflareConnections.status })
     .from(cloudflareConnections)
     .where(eq(cloudflareConnections.userId, ownerId));
   if (connections.length === 0) {
-    return { state: 'not_connected', accessLost: false, syncError: false };
+    return { state: 'not_connected', ...NO_LOAD };
   }
   const accessLost = connections.every((c) => c.status !== 'active');
-  return { state: 'no_zone', accessLost, syncError: false };
+  return { state: 'no_zone', ...NO_LOAD, accessLost };
 }
 
 // --- View ---
@@ -252,7 +256,7 @@ export async function getAiBotView(
 ): Promise<AiBotView> {
   const domain = await ownedDomain(ownerId, domainId);
   if (domain.verificationStatus !== 'verified') {
-    return emptyView({ state: 'unverified', accessLost: false, syncError: false });
+    return emptyView({ state: 'unverified', ...NO_LOAD });
   }
   const [link, [site]] = await Promise.all([
     readLink(domain.id),

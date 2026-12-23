@@ -54,6 +54,8 @@ export interface AiBotView {
   accessLost: boolean;
   /** The last sync failed for another reason. */
   syncError: boolean;
+  /** The first load still runs, so the numbers grow. Also true when some days are stored. */
+  historyLoading: boolean;
   /** One of the 28 days is an estimate. */
   estimated: boolean;
   /** The 28 days (inclusive, UTC) of the numbers. Null in every state but 'ok'. */

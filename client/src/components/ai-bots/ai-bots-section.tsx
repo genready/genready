@@ -27,6 +27,8 @@ import { UpgradeCard } from './upgrade-card';
 interface AiBotsSectionProps {
   domainId: string;
   hostname: string;
+  /** Over the site limit of the plan: the server loads no new visits. */
+  paused: boolean;
   /** Opens the verify dialog of the page. */
   onVerify: () => void;
 }
@@ -41,7 +43,31 @@ function useRefusedShownEvent(domainId: string, bot: string | undefined): void {
   }, [domainId, bot]);
 }
 
-function Numbers({ domainId, view }: { domainId: string; view: AiBotView }) {
+interface NumbersProps {
+  domainId: string;
+  view: AiBotView;
+  paused: boolean;
+  /** Set when a poll of the running first load failed. The polling ended with it. */
+  onRetry?: () => void;
+}
+
+/** Why the numbers are not complete or not new. One line, never a warning. */
+function LoadLine({ view, paused, onRetry }: Omit<NumbersProps, 'domainId'>) {
+  if (view.historyLoading && onRetry) {
+    return (
+      <div className="mb-3">
+        <LoadError onRetry={onRetry} />
+      </div>
+    );
+  }
+  let text: string | null = null;
+  if (paused) text = COPY.paused;
+  else if (view.historyLoading) text = COPY.stillLoading;
+  else if (view.syncError) text = COPY.syncError;
+  return text && <p className={`mb-3 text-sm last:mb-0 ${quietText}`}>{text}</p>;
+}
+
+function Numbers({ domainId, view, paused, onRetry }: NumbersProps) {
   const { toast } = useToast();
   const block = useSetIntentionalBlock(domainId);
   useRefusedShownEvent(domainId, view.warnings[0]?.bot);
@@ -86,10 +112,10 @@ function Numbers({ domainId, view }: { domainId: string; view: AiBotView }) {
         </ul>
       )}
       <Part>
-        {view.syncError && <p className={`mb-3 text-sm ${quietText}`}>{COPY.syncError}</p>}
-        {noVisits ? (
-          <p className="text-sm">{COPY.noVisits}</p>
-        ) : (
+        <LoadLine view={view} paused={paused} onRetry={onRetry} />
+        {/* While the first load runs, nobody knows yet that no bot came. */}
+        {noVisits && !view.historyLoading && <p className="text-sm">{COPY.noVisits}</p>}
+        {!noVisits && (
           <BotGroups
             groups={view.groups}
             estimated={view.estimated}
@@ -119,8 +145,13 @@ interface StateProps extends AiBotsSectionProps {
   isMember: boolean;
 }
 
+function isFirstLoad({ state }: AiBotView): boolean {
+  return state === 'loading' || state === 'load_failed';
+}
+
 /** What the section says in a state without numbers. */
-function StateMessage({ view, domainId, hostname, isMember, onVerify }: StateProps) {
+function StateMessage({ view, domainId, hostname, paused, isMember, onVerify }: StateProps) {
+  if (paused && isFirstLoad(view)) return <Message>{COPY.paused}</Message>;
   switch (view.state) {
     case 'unverified':
       return (
@@ -160,7 +191,7 @@ function StateMessage({ view, domainId, hostname, isMember, onVerify }: StatePro
 }
 
 function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
-  const { domainId, isMember } = props;
+  const { domainId, isMember, paused } = props;
   const { data: view, error, refetch } = useAiBots(domainId, true);
   useCloudflareCallback();
 
@@ -184,12 +215,11 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
     );
   }
   if (view.state !== 'ok') {
-    // Without access no other state gets better by itself: only "Reconnect" helps.
+    // Without access only "Reconnect" helps. A paused site loads nothing after it either.
     return (
       <Shell>
-        {view.accessLost ? (
-          <AccessLost domainId={domainId} isMember={isMember} />
-        ) : (
+        {view.accessLost && <AccessLost domainId={domainId} isMember={isMember} />}
+        {(!view.accessLost || (paused && isFirstLoad(view))) && (
           <StateMessage {...props} view={view} />
         )}
       </Shell>
@@ -197,12 +227,13 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
   }
   return (
     <Shell aside={COPY.window}>
-      {view.accessLost && (
-        <div className="border-b border-slate-100 dark:border-slate-700">
-          <AccessLost domainId={domainId} isMember={isMember} />
-        </div>
-      )}
-      <Numbers domainId={domainId} view={view} />
+      {view.accessLost && <AccessLost domainId={domainId} isMember={isMember} />}
+      <Numbers
+        domainId={domainId}
+        view={view}
+        paused={paused}
+        onRetry={error ? () => void refetch() : undefined}
+      />
     </Shell>
   );
 }
