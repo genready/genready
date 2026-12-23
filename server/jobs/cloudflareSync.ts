@@ -37,6 +37,7 @@ import {
   errorLabel,
   withCloudflareToken,
 } from '../services/aiBots/connectionTokens';
+import { SETTLE_HOURS, lastSettledDay } from '../services/aiBots/days';
 import { getIpLists } from '../services/aiBots/ipLists';
 import { loadDay, type QueryWindow } from '../services/aiBots/loadDay';
 import {
@@ -55,7 +56,6 @@ import { createLogger } from '../utils/logger';
 const log = createLogger('cloudflareSync');
 
 const TICK_MS = 15 * 60 * 1000;
-const RUN_HOUR_UTC = 2;
 
 /**
  * Pauses that keep the job gentle on Cloudflare and on this process. Cloudflare allows 300
@@ -84,7 +84,8 @@ function hasAiBots(owner: { plan: string | null; role: string | null }): boolean
 // --- Days ---
 
 /**
- * The full UTC days to load, never today and never a day that the zone does not keep in full.
+ * The full UTC days to load: never today, never a day that ended less than 2 hours ago and
+ * never a day that the zone does not keep in full.
  * A first load takes the last 30 days, newest first, so the screen fills from the useful end.
  * A later run takes the days after the last synced one, oldest first, so a failure leaves no
  * gap. Days of a gap that are older than the zone keeps are lost.
@@ -95,10 +96,9 @@ export function daysToLoad(
   now: Date,
 ): string[] {
   const oldestMs = now.getTime() - notOlderThanS * 1000;
-  const yesterday = addDays(todayUtc(now), -1);
   const lastSynced = link.historyLoadedAt ? link.lastSyncedDay : null;
   const days: string[] = [];
-  for (let day = yesterday; dayToMs(day) >= oldestMs; day = addDays(day, -1)) {
+  for (let day = lastSettledDay(now); dayToMs(day) >= oldestMs; day = addDays(day, -1)) {
     if (lastSynced ? day <= lastSynced : days.length === FIRST_LOAD_DAYS) break;
     days.push(day);
   }
@@ -157,9 +157,9 @@ async function readSyncableLink(domainId: string): Promise<LinkContext | null> {
   return link && hasAiBots(link) ? link : null;
 }
 
-function hasYesterday(link: LinkContext, now: Date): boolean {
+function isUpToDate(link: LinkContext, now: Date): boolean {
   if (!link.historyLoadedAt || !link.lastSyncedDay) return false;
-  return link.lastSyncedDay >= addDays(todayUtc(now), -1);
+  return link.lastSyncedDay >= lastSettledDay(now);
 }
 
 /**
@@ -269,7 +269,7 @@ async function syncIfDue(domainId: string, now: Date): Promise<SyncResult> {
   let result: SyncResult;
   try {
     link = await readSyncableLink(domainId);
-    if (!link || hasYesterday(link, now)) return 'skipped';
+    if (!link || isUpToDate(link, now)) return 'skipped';
     result = await syncDays(link, now);
   } catch (err) {
     // A disconnect between two requests: its link is gone or moved.
@@ -478,7 +478,7 @@ export async function tickCloudflareSync(
   run: (now: Date) => Promise<unknown> = runCloudflareSync,
 ): Promise<boolean> {
   if (cloudflareState() !== 'enabled') return false;
-  if (now.getUTCHours() < RUN_HOUR_UTC) return false;
+  if (now.getUTCHours() < SETTLE_HOURS) return false;
   const day = todayUtc(now);
   if (running || lastRunDay === day) return false;
   running = true;

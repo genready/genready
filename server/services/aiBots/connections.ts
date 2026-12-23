@@ -182,15 +182,6 @@ async function usableZones(tx: Tx, connections: LockedConnection[]): Promise<Mat
   }));
 }
 
-/**
- * The zone that takes over a link whose zone is of no use any more: another copy of it (the
- * same name), else the closest zone that covers the site. The oldest connection wins.
- */
-function nextZone(zoneName: string, hostname: string, usable: MatchZone[]): string | null {
-  const copies = usable.filter((z) => z.name === zoneName);
-  return zoneForHost(zoneName, copies) ?? zoneForHost(hostname, usable);
-}
-
 /** Points a link at another zone of the same site. The rows and the loaded history stay. */
 async function moveLink(tx: Tx, domainId: string, zoneRowId: string): Promise<void> {
   await tx
@@ -299,12 +290,11 @@ interface CurrentLink {
   lastError: string | null;
   connectionId: string;
   zoneRowId: string;
-  zoneName: string;
 }
 
 /**
- * Keeps an existing link right. It moves only when its zone is of no use any more and an
- * active connection lists another zone for the site.
+ * Keeps an existing link right: the closest usable zone wins. A usable link never moves to
+ * another copy of its zone (the same name under a second connection).
  */
 async function updateLink(
   tx: Tx,
@@ -313,14 +303,15 @@ async function updateLink(
   usable: MatchZone[],
   activeIds: Set<string>,
 ): Promise<void> {
-  if (usable.some((z) => z.rowId === link.zoneRowId)) {
+  const current = usable.find((z) => z.rowId === link.zoneRowId);
+  const closestId = zoneForHost(hostname, usable);
+  const closest = usable.find((z) => z.rowId === closestId);
+  if (closest && closest.name !== current?.name) {
+    await moveLink(tx, link.domainId, closest.rowId);
+  } else if (current) {
     if (link.lastError === ZONE_MISSING) await setLinkError(tx, link.domainId, null);
-    return;
-  }
-  const next = nextZone(link.zoneName, hostname, usable);
-  if (next) await moveLink(tx, link.domainId, next);
-  // Under a revoked connection the zone is not known to be missing: the link stays as it is.
-  else if (activeIds.has(link.connectionId) && link.lastError !== ZONE_MISSING) {
+  } else if (activeIds.has(link.connectionId) && link.lastError !== ZONE_MISSING) {
+    // Under a revoked connection the zone is not known to be missing: the link stays as it is.
     await setLinkError(tx, link.domainId, ZONE_MISSING);
   }
 }
@@ -383,7 +374,6 @@ export async function refreshZonesAndLinks(
         lastError: cloudflareDomainLinks.lastError,
         connectionId: cloudflareZones.connectionId,
         zoneRowId: cloudflareZones.id,
-        zoneName: cloudflareZones.name,
       })
       .from(cloudflareDomainLinks)
       .innerJoin(cloudflareZones, eq(cloudflareDomainLinks.zoneRowId, cloudflareZones.id))
@@ -475,18 +465,22 @@ async function releaseLinks(
   others: LockedConnection[],
 ): Promise<void> {
   const zones = await tx
-    .select({ id: cloudflareZones.id, name: cloudflareZones.name })
+    .select({ id: cloudflareZones.id })
     .from(cloudflareZones)
     .where(eq(cloudflareZones.connectionId, connectionId));
   if (zones.length === 0) return;
-  const zoneName = new Map(zones.map((z) => [z.id, z.name]));
   const links = await tx
     .select({
       domainId: cloudflareDomainLinks.domainId,
       zoneRowId: cloudflareDomainLinks.zoneRowId,
     })
     .from(cloudflareDomainLinks)
-    .where(inArray(cloudflareDomainLinks.zoneRowId, [...zoneName.keys()]))
+    .where(
+      inArray(
+        cloudflareDomainLinks.zoneRowId,
+        zones.map((z) => z.id),
+      ),
+    )
     .orderBy(asc(cloudflareDomainLinks.domainId))
     .for('update');
   if (links.length === 0) return;
@@ -505,11 +499,7 @@ async function releaseLinks(
   const remaining = await usableZones(tx, others);
   const dropped: string[] = [];
   for (const link of links) {
-    const next = nextZone(
-      zoneName.get(link.zoneRowId) as string,
-      hostnameOf.get(link.domainId) as string,
-      remaining,
-    );
+    const next = zoneForHost(hostnameOf.get(link.domainId) as string, remaining);
     if (next) await moveLink(tx, link.domainId, next);
     else dropped.push(link.domainId);
   }

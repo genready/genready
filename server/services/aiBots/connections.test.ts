@@ -193,6 +193,8 @@ describe('saveCloudflareConnection', () => {
 
     valid.add('refresh-secret-a');
     const id = await saveCloudflareConnection(user, tokens());
+    // The database sets this column. The fake does not.
+    connection(id)!.createdAt = NOW;
     const copy = fakeDb.rows(zones).find((z) => z.connectionId === id);
     expect(copy).toMatchObject({ name: 'example.com', userId: user, listed: true });
 
@@ -314,15 +316,51 @@ describe('refreshZonesAndLinks', () => {
     expect(linkOf(site)?.lastError).toBe('cloudflare_403');
   });
 
-  it('does not move a link when a second connection brings the same or a closer zone', async () => {
+  it('does not move a link when a second connection brings the same zone', async () => {
     const newer = seedConnection({ createdAt: new Date('2026-12-10T00:00:00Z') });
     const zone = seedZone(newer, 'example.com');
     const site = seedDomain('blog.example.com');
     seedLink(site, zone);
     seedConnection({ createdAt: new Date('2026-12-01T00:00:00Z') });
-    cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('blog.example.com')]);
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
     await refreshZonesAndLinks(user);
     expect(linkOf(site)?.zoneRowId).toBe(zone);
+  });
+
+  it('moves a link back from the parent zone when the closer zone is listed again', async () => {
+    const id = seedConnection();
+    const closer = seedZone(id, 'blog.example.com');
+    const site = seedDomain('blog.example.com');
+    seedLink(site, closer);
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
+    await refreshZonesAndLinks(user);
+    expect(zoneRow(linkOf(site)?.zoneRowId as string)?.name).toBe('example.com');
+
+    cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('blog.example.com')]);
+    await refreshZonesAndLinks(user);
+    expect(linkOf(site)).toMatchObject({ zoneRowId: closer, historyLoadedAt: NOW });
+    expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
+    expect(sourcesOf(aiBotPageDaily, site)).toEqual(BOTH);
+  });
+
+  it('does not move a link to a closer zone of a revoked connection', async () => {
+    const zone = seedZone(seedConnection(), 'example.com');
+    seedZone(seedConnection({ status: 'revoked' }), 'blog.example.com');
+    const site = seedDomain('blog.example.com');
+    seedLink(site, zone);
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
+    await refreshZonesAndLinks(user);
+    expect(linkOf(site)?.zoneRowId).toBe(zone);
+  });
+
+  it('prefers a closer zone to a copy of the gone zone', async () => {
+    const gone = seedZone(seedConnection({ status: 'revoked' }), 'example.com');
+    seedConnection();
+    const site = seedDomain('blog.example.com');
+    seedLink(site, gone);
+    cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('blog.example.com')]);
+    await refreshZonesAndLinks(user);
+    expect(zoneRow(linkOf(site)?.zoneRowId as string)?.name).toBe('blog.example.com');
   });
 
   it('moves the link of a gone zone to another connection with the same zone name', async () => {
