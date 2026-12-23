@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
+import { Route, Router } from 'wouter';
+import { memoryLocation } from 'wouter/memory-location';
 import {
   buttonByName,
   cleanup,
@@ -164,6 +166,26 @@ describe('DomainsPage: client column and filter', () => {
       '/clients#client-c2',
     ]);
     expect(links[0].textContent).toBe('Acme');
+  });
+
+  it('links to /clients, not /dashboard/clients, inside the dashboard nest', async () => {
+    stubFetch({
+      ...csrf,
+      '/api/domains': { body: { domains: [{ ...rows([], 1)[0], client: ACME }] } },
+      '/api/polar/subscription': {
+        body: { subscription: null, siteLimit: 10, sites: { active: 1, paused: 0 } },
+      },
+    });
+    const { hook } = memoryLocation({ path: '/dashboard/domains', static: true });
+    await render(
+      <Router hook={hook}>
+        <Route path="/dashboard" nest>
+          <DomainsPage />
+        </Route>
+      </Router>,
+    );
+    const link = document.querySelector('[data-testid="domain-client"] a');
+    expect(link?.getAttribute('href')).toBe('/clients#client-c1');
   });
 
   it('renders no link for a site without a client', async () => {

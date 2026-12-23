@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Lock, Mail, Pencil, Trash2, UserMinus } from 'lucide-react';
@@ -667,25 +667,32 @@ function ClientCard({ client, domains, onDelete, marked = false }: ClientCardPro
 const MARK_MS = 2000;
 
 /**
- * The client that a `#client-<id>` link points to: once the list holds it,
- * scroll to its card and mark it for 2 s. Runs in an effect, so the server
- * render never reads `window`.
+ * The client that a `#client-<id>` link points to: once the list has loaded,
+ * scroll to its card and mark it for 2 s. It runs once per load, not on each
+ * refetch: after a rename or an invite the hash is still in the URL, and the
+ * page must not jump back. It runs in an effect, so the server render never
+ * reads `window`.
  */
 function useHashMark(clients: ClientRow[] | undefined): string | null {
   const [marked, setMarked] = useState<string | null>(null);
+  const latest = useRef(clients);
+  // Declared before the effect below, so the effect reads the list of this render.
   useEffect(() => {
-    if (!clients) return;
+    latest.current = clients;
+  });
+  const loaded = clients !== undefined;
+  useEffect(() => {
+    if (!loaded) return;
     const id = /^#client-(.+)$/.exec(window.location.hash)?.[1];
-    const target = id ? clients.find((c) => c.id === id) : undefined;
-    if (!target) return;
-    const el = document.getElementById(`client-${target.id}`);
-    if (!el) return;
+    const target = id ? latest.current?.find((c) => c.id === id) : undefined;
+    const el = target ? document.getElementById(`client-${target.id}`) : null;
+    if (!target || !el) return;
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     el.scrollIntoView(calm ? { block: 'start' } : { block: 'start', behavior: 'smooth' });
     setMarked(target.id);
     const timer = setTimeout(() => setMarked(null), MARK_MS);
     return () => clearTimeout(timer);
-  }, [clients]);
+  }, [loaded]);
   return marked;
 }
 

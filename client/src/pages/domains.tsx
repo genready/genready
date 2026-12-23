@@ -157,8 +157,9 @@ export default function DomainsPage() {
                 >
                   {d.client ? (
                     <Link
-                      href={`/clients#client-${d.client.id}`}
-                      className="hover:underline underline-offset-2"
+                      // `~/` escapes the /dashboard nest base: Clients is a top-level page.
+                      href={`~/clients#client-${d.client.id}`}
+                      className="hover:underline focus-visible:underline focus-visible:outline-none underline-offset-2"
                     >
                       {d.client.name}
                     </Link>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
+import { Link, Route } from 'wouter';
 import type { AccountView } from '@shared/ee/agency';
 import {
   buttonByName,
@@ -420,6 +421,45 @@ describe('Clients page: hash target', () => {
     expect(cleared).toContain(id);
     set.mockRestore();
     clear.mockRestore();
+  });
+
+  it('does not scroll or mark again when the list refetches with new data', async () => {
+    await showAt(`#client-${NORTH}`);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    // Change the list and refetch it with an edit.
+    stubFetch({
+      ...csrf,
+      [CLIENTS]: {
+        body: {
+          clients: [acme(), acme({ id: NORTH, name: 'Northwind 2', domainIds: [] })],
+        },
+      },
+      '/api/domains': { body: { domains: [site(SITE_A, 'a.test')] } },
+    });
+    await setValue(field('Client name'), 'Contoso');
+    await click(buttonByName('Add client'));
+    expect(pageText()).toContain('Northwind 2');
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls after an in-app navigation to /clients#client-<id>', async () => {
+    Element.prototype.scrollIntoView = scrolled;
+    state.account = view();
+    stubFetch({ ...csrf, ...routes });
+    await render(
+      <>
+        <Link href={`/clients#client-${NORTH}`}>go</Link>
+        <Route path="/clients">
+          <ClientsContent />
+        </Route>
+      </>,
+    );
+    expect(scrolled).not.toHaveBeenCalled();
+    await click(document.querySelector('a') ?? undefined);
+    expect(window.location.hash).toBe(`#client-${NORTH}`);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(card(NORTH)?.dataset.marked).toBe('true');
+    window.history.pushState(null, '', '/');
   });
 
   it('does nothing for a hash that matches no client', async () => {
