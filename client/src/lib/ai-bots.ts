@@ -112,11 +112,11 @@ export function oldEndOf(
 }
 
 export function windowText(oldEnd: string | null): string {
-  return oldEnd ? `${SCREEN_DAYS} days until ${oldEnd}` : `Last ${SCREEN_DAYS} days`;
+  return oldEnd ? `${SCREEN_DAYS} days up to ${oldEnd}` : `Last ${SCREEN_DAYS} days`;
 }
 
 function inWindow(days: number, oldEnd: string | null): string {
-  return oldEnd ? `in the ${days} days until ${oldEnd}` : `in the last ${days} days`;
+  return oldEnd ? `in the ${days} days up to ${oldEnd}` : `in the last ${days} days`;
 }
 
 export function noVisitsText(oldEnd: string | null): string {
@@ -272,8 +272,8 @@ const FAILED: Record<string, Pick<CallbackToast, 'title' | 'description'>> = {
 function connectedToast(linked: string | null): CallbackToast {
   if (linked === null) {
     return {
-      title: 'Cloudflare connected.',
-      description: 'GenReady is still linking your sites. Reload this page in a minute.',
+      title: 'Cloudflare is connected.',
+      description: 'GenReady is looking for your sites in this account.',
     };
   }
   const count = Number(linked) || 0;

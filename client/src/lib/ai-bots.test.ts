@@ -71,9 +71,9 @@ describe('old numbers', () => {
 
   it('put the date in the window, the warning and the text about no visits', () => {
     expect(windowText(null)).toBe('Last 28 days');
-    expect(windowText('Oct 14')).toBe('28 days until Oct 14');
+    expect(windowText('Oct 14')).toBe('28 days up to Oct 14');
     expect(noVisitsText(null)).toBe('No AI bot visited this site in the last 28 days.');
-    expect(noVisitsText('Oct 14')).toBe('No AI bot visited this site in the 28 days until Oct 14.');
+    expect(noVisitsText('Oct 14')).toBe('No AI bot visited this site in the 28 days up to Oct 14.');
     const warning = {
       bot: 'Googlebot',
       visits: 610,
@@ -82,7 +82,7 @@ describe('old numbers', () => {
       estimated: true,
     };
     expect(warningText(warning, 'Oct 14').body).toBe(
-      'About 610 visits in the 7 days until Oct 14 were refused (error 403: access forbidden).',
+      'About 610 visits in the 7 days up to Oct 14 were refused (error 403: access forbidden).',
     );
   });
 });
@@ -243,7 +243,10 @@ describe('cloudflareToast', () => {
 
   it('says when no site matches, and when the sites are still being linked', () => {
     expect(toastFor('cf=connected&linked=0')?.description).toContain('None of your verified sites');
-    expect(toastFor('cf=connected')?.description).toContain('still linking');
+    expect(toastFor('cf=connected')).toEqual({
+      title: 'Cloudflare is connected.',
+      description: 'GenReady is looking for your sites in this account.',
+    });
   });
 
   it('says after a cancel only that the new connection was not made', () => {

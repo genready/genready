@@ -183,16 +183,20 @@ async function readLink(domainId: string): Promise<Link | null> {
 }
 
 type Status = Pick<AiBotView, 'state' | 'accessLost' | 'syncError' | 'historyLoading'>;
-/** The server links a site some seconds after a verification or a connect. */
+/** The server links a site some seconds after its verification. */
 const LINK_GRACE_MS = 5 * 60 * 1000;
 const NO_LOAD = { accessLost: false, syncError: false, historyLoading: false };
+
+/** The first load runs or is about to run. The job skips a paused site. */
+function isHistoryLoading(link: Link, domain: OwnedDomain): boolean {
+  const canRun = !link.lastError && link.connectionStatus === 'active' && !domain.pausedAt;
+  return !link.historyLoadedAt && canRun;
+}
 
 /** The state of a site with a link. Stored numbers stay on the screen after any error. */
 function linkStatus(link: Link, domain: OwnedDomain, hasRows: boolean): Status {
   const revoked = link.connectionStatus !== 'active';
-  // The job skips a paused site.
-  const loadCanRun = !link.lastError && !revoked && !domain.pausedAt;
-  const historyLoading = !link.historyLoadedAt && loadCanRun;
+  const historyLoading = isHistoryLoading(link, domain);
   let state: AiBotState = 'ok';
   if (!hasRows && !link.historyLoadedAt) state = historyLoading ? 'loading' : 'load_failed';
   else if (!hasRows && link.hasTraffic === false) state = 'no_traffic';
@@ -208,16 +212,16 @@ interface Connection {
   id: string;
   status: string;
   createdAt: Date;
-  updatedAt: Date;
 }
 
 /**
- * True when the background step of a verification or a connect can still link the site, or a
- * zone matches and the next run links it. `active` is not empty.
+ * True when a zone matches, or when the background step of a new verification still lists the
+ * zones. A connect stores its zones with the connection, so it needs no time. `active` is not
+ * empty.
  */
 async function canStillLink(domain: OwnedDomain, active: Connection[], now: Date) {
-  const isNew = (at: Date | null) => at !== null && now.getTime() - at.getTime() < LINK_GRACE_MS;
-  if (isNew(domain.verifiedAt) || active.some((c) => isNew(c.updatedAt))) return true;
+  const { verifiedAt } = domain;
+  if (verifiedAt && now.getTime() - verifiedAt.getTime() < LINK_GRACE_MS) return true;
   const createdAt = new Map(active.map((c) => [c.id, c.createdAt]));
   const zones = await db
     .select({
@@ -253,7 +257,6 @@ async function unlinkedStatus(
       id: cloudflareConnections.id,
       status: cloudflareConnections.status,
       createdAt: cloudflareConnections.createdAt,
-      updatedAt: cloudflareConnections.updatedAt,
     })
     .from(cloudflareConnections)
     .where(eq(cloudflareConnections.userId, ownerId));
@@ -299,9 +302,33 @@ async function readDays(
     );
 }
 
+/** The newest stored day of a source. The rows are few: a first load stores at most 30 days. */
+async function newestDay(domainId: string, source: string): Promise<string | null> {
+  const rows = await db
+    .select({ date: aiBotDaily.date })
+    .from(aiBotDaily)
+    .where(and(eq(aiBotDaily.domainId, domainId), eq(aiBotDaily.source, source)));
+  return rows.reduce<string | null>((max, { date }) => (max && max > date ? max : date), null);
+}
+
 /**
- * The view of a site: 28 days that end on the last synced day. A first load has no such day
- * yet, so the range then ends on the newest day that it loads.
+ * The last day of the numbers. A first load has no last synced day: the range ends on the
+ * newest day that it loads, or on the newest stored day when it stopped.
+ */
+async function rangeEnd(
+  domain: OwnedDomain,
+  link: Link | null,
+  source: string | undefined,
+  now: Date,
+): Promise<string> {
+  if (link?.lastSyncedDay) return link.lastSyncedDay;
+  const stopped = link && !link.historyLoadedAt && !isHistoryLoading(link, domain);
+  const stored = stopped && source ? await newestDay(domain.id, source) : null;
+  return stored ?? lastSettledDay(now);
+}
+
+/**
+ * The view of a site: 28 days that end on the last synced day, see `rangeEnd`.
  * Throws DomainNotFoundError for an archived site or the site of another owner.
  */
 export async function getAiBotView(
@@ -317,7 +344,7 @@ export async function getAiBotView(
     readLink(domain.id),
     db.select().from(aiBotSites).where(eq(aiBotSites.domainId, domain.id)).limit(1),
   ]);
-  const end = link?.lastSyncedDay ?? lastSettledDay(now);
+  const end = await rangeEnd(domain, link, site?.source, now);
   const range = { start: addDays(end, 1 - SCREEN_DAYS), end };
   const rows = site ? await readDays(domain.id, site.source, range) : [];
 

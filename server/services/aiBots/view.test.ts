@@ -350,23 +350,29 @@ describe('getAiBotView: owner and state', () => {
       expect(await stateOf(seedDomain({ verifiedAt: null }))).toBe('no_zone');
     });
 
-    it('for 5 minutes after a change of an active connection', async () => {
-      const domainId = seedDomain();
-      seedConnection({ updatedAt: minutesAgo(5) });
-      seedConnection({ status: 'revoked', updatedAt: minutesAgo(1) });
-      expect(await stateOf(domainId)).toBe('no_zone');
-      seedConnection({ updatedAt: minutesAgo(4) });
-      expect(await stateOf(domainId)).toBe('linking');
+    it('not for a new connection without a matching zone: its zones are stored with it', async () => {
+      seedZone(seedConnection({ createdAt: NOW, updatedAt: NOW }), { name: 'other.org' });
+      expect(await view(seedDomain())).toEqual({ ...EMPTY, state: 'no_zone' });
+    });
+
+    it('for a new connection with a matching zone', async () => {
+      seedZone(seedConnection({ createdAt: NOW, updatedAt: NOW }));
+      expect(await stateOf(seedDomain())).toBe('linking');
     });
 
     it('never for a paused site: the job does not link it', async () => {
-      seedZone(seedConnection({ updatedAt: minutesAgo(1) }));
-      expect(await stateOf(seedDomain({ pausedAt: NOW }))).toBe('no_zone');
+      seedZone(seedConnection());
+      expect(await stateOf(seedDomain({ pausedAt: NOW, verifiedAt: minutesAgo(1) }))).toBe(
+        'no_zone',
+      );
     });
 
     it('never when every connection is revoked', async () => {
-      seedZone(seedConnection({ status: 'revoked', updatedAt: minutesAgo(1) }));
-      expect(await view(seedDomain())).toMatchObject({ state: 'no_zone', accessLost: true });
+      seedZone(seedConnection({ status: 'revoked' }));
+      expect(await view(seedDomain({ verifiedAt: minutesAgo(1) }))).toMatchObject({
+        state: 'no_zone',
+        accessLost: true,
+      });
     });
   });
 
@@ -399,6 +405,23 @@ describe('getAiBotView: owner and state', () => {
     const d = seedSite(over);
     seedDay(d, { read: 5 });
     expect(await view(d)).toMatchObject({ state: 'ok', historyLoading: false });
+  });
+
+  it.each([
+    ['the access ended', { link: { ...notLoaded, lastError: 'access_lost' } }],
+    ['the connection is revoked', { link: notLoaded, connection: { status: 'revoked' } }],
+    ['the site is paused', { link: notLoaded, domain: { pausedAt: NOW } }],
+  ])('old numbers of a first load that stopped because %s', async (_name, over) => {
+    const d = seedSite(over);
+    // 10 stored days, the newest one 14 days before the newest settled day.
+    for (let i = 14; i < 24; i++) seedDay(d, { date: daysBefore(i), read: 1 });
+    seedDay(d, { date: daysBefore(2), read: 100, source: 'wordpress' });
+    expect(await view(d)).toMatchObject({
+      state: 'ok',
+      outdated: true,
+      range: { start: daysBefore(41), end: daysBefore(14) },
+      groups: [{ bots: [{ read: 10 }] }],
+    });
   });
 
   it.each([

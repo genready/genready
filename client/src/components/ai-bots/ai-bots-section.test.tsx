@@ -258,12 +258,12 @@ describe('AiBotsSection: states', () => {
   it('old numbers show their last day in the header, the warning and the empty text', async () => {
     const range = { start: '2020-09-17', end: '2020-10-14' };
     await show(botView({ outdated: true, range, accessLost: true }));
-    expect(pageText()).toContain('28 days until Oct 14, 2020');
-    expect(status()?.textContent).toContain('in the 7 days until Oct 14, 2020');
+    expect(pageText()).toContain('28 days up to Oct 14, 2020');
+    expect(status()?.textContent).toContain('in the 7 days up to Oct 14, 2020');
     expect(pageText()).not.toMatch(/last (7|28) days/i);
     cleanup();
     await show(botView({ outdated: true, range, warnings: [], groups: [], pages: [] }));
-    expect(pageText()).toContain('No AI bot visited this site in the 28 days until Oct 14, 2020.');
+    expect(pageText()).toContain('No AI bot visited this site in the 28 days up to Oct 14, 2020.');
     expect(pageText()).not.toMatch(/last 28 days/i);
   });
 

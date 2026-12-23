@@ -305,29 +305,43 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
     ]);
   });
 
-  it('is linking while a zone matches or something changed, then no_zone', async () => {
+  it('is linking while a listed zone matches or the site is newly verified', async () => {
     const s = await site('linking');
     const state = async () => (await m.view.getAiBotView(s.userId, s.domainId, NOW)).state;
     const run = (q: ReturnType<typeof m.sql>) => m.db.execute(q);
-    const minutesAgo = (n: number) => new Date(NOW.getTime() - n * 60_000);
-    const at = (verified: number, updated: number) =>
-      Promise.all([
-        run(m.sql`UPDATE domains SET verified_at = ${minutesAgo(verified)}
-                   WHERE id = ${s.domainId}`),
-        run(m.sql`UPDATE cloudflare_connections SET updated_at = ${minutesAgo(updated)}
-                   WHERE user_id = ${s.userId}`),
-      ]);
+    const verifiedMinutesAgo = (n: number) =>
+      run(m.sql`UPDATE domains SET verified_at = ${new Date(NOW.getTime() - n * 60_000)}
+                 WHERE id = ${s.domainId}`);
     await run(m.sql`DELETE FROM cloudflare_domain_links WHERE domain_id = ${s.domainId}`);
-    await at(60, 60);
+    await verifiedMinutesAgo(60);
     expect(await state()).toBe('linking');
+    // A connection that changed now does not count: its zones are stored with it.
     await run(m.sql`UPDATE cloudflare_zones SET listed = false WHERE user_id = ${s.userId}`);
+    await run(m.sql`UPDATE cloudflare_connections SET updated_at = ${NOW}
+                     WHERE user_id = ${s.userId}`);
     expect(await state()).toBe('no_zone');
-    await at(1, 60);
-    expect(await state()).toBe('linking');
-    await at(60, 1);
+    await verifiedMinutesAgo(1);
     expect(await state()).toBe('linking');
     await run(m.sql`UPDATE domains SET paused_at = NOW() WHERE id = ${s.domainId}`);
     expect(await state()).toBe('no_zone');
+  });
+
+  it('ends the range of a stopped first load on its newest stored day', async () => {
+    const s = await site('stopped');
+    await m.db.execute(m.sql`
+      UPDATE cloudflare_domain_links
+         SET history_loaded_at = NULL, last_synced_day = NULL, last_error = 'access_lost'
+       WHERE domain_id = ${s.domainId}`);
+    await dayRow(s.domainId, '2026-12-01', { read: 2 });
+    await dayRow(s.domainId, '2026-12-08', { read: 3 });
+    await dayRow(s.domainId, '2026-12-19', { read: 100, source: 'wordpress' });
+    expect(await m.view.getAiBotView(s.userId, s.domainId, NOW)).toMatchObject({
+      state: 'ok',
+      accessLost: true,
+      outdated: true,
+      range: { start: '2026-11-11', end: '2026-12-08' },
+      groups: [{ bots: [{ read: 5 }] }],
+    });
   });
 
   it('throws not found for the site of another owner', async () => {
