@@ -92,11 +92,17 @@ describe('Pricing switches', () => {
     expect(inCard('pro', '3 sites')?.getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('keeps Agency free of client login, seat and client report wording', async () => {
+  it('shows the seat count of each Agency size', async () => {
     await render(<Pricing />);
-    for (const size of ['10 sites', '25 sites', '50 sites']) {
+    for (const [size, plan] of [
+      ['10 sites', PLANS.agency10],
+      ['25 sites', PLANS.agency25],
+      ['50 sites', PLANS.agency50],
+    ] as const) {
       await click(inCard('agency', size));
-      expect(cardText('agency')).not.toMatch(/client login|seat|client report/i);
+      expect(cardText('agency')).toContain(
+        `${plan.seats} seats: you and ${plan.seats - 1} colleagues`,
+      );
     }
   });
 
