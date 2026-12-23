@@ -494,7 +494,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <li><strong>Your server refuses</strong>: Cloudflare names no rule that stopped the bot, so the refusal most likely came from your own server. Read "Fix your own server" below.</li>
 </ul>
 <p><strong>How to fix</strong> on the warning opens the correct part of this article.</p>
-<p>A block in your robots.txt gives no warning. The line of the bot says "blocked by your robots.txt". A training bot never gives a warning either: GenReady takes that block as your choice. The line of the bot says who refused it. It gives the number of refused visits only if the bot also read pages.</p>
+<p>A block in your robots.txt gives no warning. The line of the bot says "blocked by your robots.txt". If the bot still read pages, the line also shows how often. A training bot never gives a warning either: GenReady takes that block as your choice. The line of the bot says who refused it. It gives the number of refused visits only if the bot also read pages.</p>
 
 <h2>What each group means</h2>
 <table>
@@ -519,7 +519,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 
 <h2 id="cloudflare">Fix a Cloudflare rule</h2>
 <p>Cloudflare can block a bot or give it a challenge. A challenge is a refusal too. A bot cannot solve it, so the bot gets error 403.</p>
-<p>A typical cause is a rule that blocks or challenges whole hosting networks, for example by AS number. Many bots run in these networks. A large part of the published Claude addresses is in the network of Amazon (AS16509). The others are in the network of Google (AS396982).</p>
+<p>A typical cause is a rule that blocks or challenges whole hosting networks, for example by AS number. Many bots run in these networks. The largest range of the published Claude addresses is in the network of Amazon (AS16509). The others are in the network of Google (AS396982).</p>
 
 <h3>Find the rule</h3>
 <ol>
@@ -615,7 +615,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <table>
 <thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
 <tbody>
-<tr><td>GenReady is looking for this site in your Cloudflare account.</td><td>GenReady is about to link the site.</td><td>Wait. The page updates by itself.</td></tr>
+<tr><td>GenReady is looking for this site in your Cloudflare account.</td><td>GenReady is about to link the site.</td><td>Wait. The page updates by itself. This can take until the next day.</td></tr>
 <tr><td>GenReady found no zone for your site in your connected Cloudflare accounts.</td><td>The site is in a different Cloudflare account, or it does not use Cloudflare.</td><td>Click <strong>Connect another account</strong> and approve the account that has the site.</td></tr>
 <tr><td>This site does not send its traffic through Cloudflare, so there are no visits to show.</td><td>The DNS record of the site does not use the Cloudflare proxy.</td><td>Set the DNS record to "Proxied" in Cloudflare.</td></tr>
 <tr><td>Cloudflare access ended, so GenReady cannot load new visits.</td><td>The approval ended at Cloudflare. The stored numbers stay.</td><td>Click <strong>Reconnect</strong> and approve the access again.</td></tr>

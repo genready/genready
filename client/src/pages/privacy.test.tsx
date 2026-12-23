@@ -183,6 +183,19 @@ describe('Privacy policy: Cloudflare data', () => {
     expect(section).toContain('the IP address of a person can be in this check');
   });
 
+  it('gives legitimate interest as the basis of the IP check, here and in section 4', () => {
+    expect(section).toContain(
+      'The legal basis for this check is our legitimate interest (Art. 6(1)(f)): the owner of a site needs to know which visits come from real bots.',
+    );
+    expect(section).toContain('We check the address only in memory and never store it.');
+    const basis = html.slice(html.indexOf('4. Legal basis'), html.indexOf('5. Third-party'));
+    const item = basis.split('<li>').find((part) => part.includes('Legitimate interest')) ?? '';
+    expect(item).toContain('href="#cloudflare"');
+    expect(asText(item).replace(/ (?=[),])/g, '')).toContain(
+      'checking that a visit comes from the real bot (section 2.10)',
+    );
+  });
+
   // The numbers that cleanupAiBots.ts deletes by.
   it('promises the retention of the code, in the section and in Data retention', () => {
     for (const text of [section, retention]) {

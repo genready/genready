@@ -364,7 +364,10 @@ export default function Privacy() {
               request comes from the real bot, we compare its IP address with the lists that the
               operators of the bots publish. We do this in server memory. We do not store the IP
               address and never write it to logs. A tool on a person&apos;s computer can use the
-              name of a bot too. So the IP address of a person can be in this check.
+              name of a bot too. So the IP address of a person can be in this check. The legal basis
+              for this check is our legitimate interest (Art. 6(1)(f)): the owner of a site needs to
+              know which visits come from real bots. We check the address only in memory and never
+              store it.
             </p>
             <p>What we store:</p>
             <ul>
@@ -550,8 +553,10 @@ export default function Privacy() {
               </li>
               <li>
                 <strong>Legitimate interest</strong> (Art. 6(1)(f)) - security, fraud prevention,
-                improving the service through the analytics described in sections 2.4 and 2.5, and
-                publishing aggregated, anonymous research about scanned pages (section 3)
+                improving the service through the analytics described in sections 2.4 and 2.5,
+                publishing aggregated, anonymous research about scanned pages (section 3), and
+                checking that a visit comes from the real bot (section{' '}
+                <a href="#cloudflare">2.10</a>)
               </li>
               <li>
                 <strong>Consent</strong> (Art. 6(1)(a)) - where you voluntarily provide data, such

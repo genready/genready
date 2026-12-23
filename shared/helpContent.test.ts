@@ -220,6 +220,22 @@ describe('AI bot visits article', () => {
     }
   });
 
+  it('says that a wait for the link can take until the next day', () => {
+    const row = text.split('<tr>').find((part) => part.includes(BOT_COPY.linking));
+    expect(row).toContain('The page updates by itself. This can take until the next day.');
+  });
+
+  // 1 of the 15 entries of claude.com/crawling/bots.json, but the one with the most addresses.
+  it('says which network has the largest range of the Claude addresses', () => {
+    expect(text).toContain(
+      'The largest range of the published Claude addresses is in the network of Amazon (AS16509). The others are in the network of Google (AS396982).',
+    );
+  });
+
+  it('says that the line of a blocked bot shows its reads too', () => {
+    expect(text).toContain('If the bot still read pages, the line also shows how often.');
+  });
+
   it('links each published IP list', () => {
     for (const url of Object.values(IP_LIST_URLS)) expect(text).toContain(`href="${url}"`);
   });
