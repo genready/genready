@@ -77,19 +77,35 @@ const dateText = (day: string): string =>
     timeZone: 'UTC',
   });
 
+/** How a caller words the 2 answers that are not a PDF. The default is the shape of /api/ee. */
+export interface ReportAnswers {
+  notFound(res: Response): void;
+  renderFailed(res: Response): void;
+}
+
+const eeAnswers: ReportAnswers = {
+  notFound: (res) => notFound(res, 'CLIENT_NOT_FOUND', NO_CLIENT),
+  renderFailed: (res) => {
+    res
+      .status(500)
+      .json({ code: 'PDF_FAILED', message: 'Failed to generate PDF. Please try again.' });
+  },
+};
+
 /**
  * Render and send the PDF of the report of one client of the account. The
  * caller checked the role and the plan. Answers 404 when the client is not a
  * client of the owner of the account. Shared by the 2 routes below and by the
- * API v1 route.
+ * API v1 route, which passes its own `answers` for the v1 envelope.
  */
 export async function sendClientReport(
   res: Response,
   account: Account,
   clientId: string,
+  answers: ReportAnswers = eeAnswers,
 ): Promise<void> {
   const clientName = await clientNameOf(account.ownerId, clientId);
-  if (clientName === null) return notFound(res, 'CLIENT_NOT_FOUND', NO_CLIENT);
+  if (clientName === null) return answers.notFound(res);
 
   const now = new Date();
   const { periodEnd } = reportPeriods(now);
@@ -117,9 +133,7 @@ export async function sendClientReport(
     console.error(
       `[ee] client report render failed (${err instanceof Error ? err.name : 'unknown'})`,
     );
-    res
-      .status(500)
-      .json({ code: 'PDF_FAILED', message: 'Failed to generate PDF. Please try again.' });
+    answers.renderFailed(res);
     return;
   }
 

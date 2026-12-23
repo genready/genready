@@ -18,6 +18,7 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
+import { clientOfDomains } from '../ee/clients';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import { storedApiKeyId } from '../services/apiKeyService';
 import { apiResponse, apiError, apiRateLimited } from '../utils/apiResponse';
@@ -96,13 +97,16 @@ function originOfHostname(hostname: string): string {
 }
 
 /** Everything a caller needs to address a domain, and nothing more. */
-function publicDomain(d: {
-  id: string;
-  hostname: string;
-  displayName: string | null;
-  verificationStatus: string;
-  createdAt: Date;
-}) {
+function publicDomain(
+  d: {
+    id: string;
+    hostname: string;
+    displayName: string | null;
+    verificationStatus: string;
+    createdAt: Date;
+  },
+  client: { id: string; name: string } | null,
+) {
   return {
     id: d.id,
     hostname: d.hostname,
@@ -110,6 +114,7 @@ function publicDomain(d: {
     verificationStatus: d.verificationStatus,
     createdAt: d.createdAt,
     fixPlanUrl: `/api/v1/domains/${d.id}/fix-plan`,
+    client,
   };
 }
 
@@ -124,7 +129,14 @@ router.get(
       const all = await listDomainsForUser(req.account!.ownerId);
       // A one-site credential sees its own site and none of the account's others.
       const domains = all.filter((d) => bindingAllowsDomainId(binding, d.id));
-      return apiResponse(res, 200, { domains: domains.map(publicDomain) });
+      // The agency client of each site: one read for the whole list.
+      const clientOf = await clientOfDomains(
+        req.account!.ownerId,
+        domains.map((d) => d.id),
+      );
+      return apiResponse(res, 200, {
+        domains: domains.map((d) => publicDomain(d, clientOf.get(d.id) ?? null)),
+      });
     } catch (error: any) {
       console.error('API v1 list domains error:', error?.message || error);
       return apiError(res, 500, 'INTERNAL_ERROR', 'Failed to list domains');
@@ -201,9 +213,13 @@ router.post(
       if (result.created) refreshAfterDomainAdded(req.account!.ownerId);
       // The token is the secret the owner puts on the site to prove control.
       // Only the caller that just added the site gets it; listings never do.
+      // An existing site (200) may already belong to a client.
+      const client =
+        (await clientOfDomains(req.account!.ownerId, [result.domain.id])).get(result.domain.id) ??
+        null;
       return apiResponse(res, result.created ? 201 : 200, {
         domain: {
-          ...publicDomain(result.domain),
+          ...publicDomain(result.domain, client),
           verificationToken: result.domain.verificationToken,
         },
       });
