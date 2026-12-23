@@ -8,7 +8,7 @@
  * never stops the others.
  *
  * PM2 runs one instance, so the "ran today" marker and the running syncs live in memory. A
- * run holds the rows of one day of one site at a time. Log lines hold ids and error labels
+ * run holds the rows of one query of one site at a time. Log lines hold ids and error labels
  * only: no path, hostname, token or IP address.
  */
 import { and, eq, isNull, ne, or } from 'drizzle-orm';

@@ -71,6 +71,42 @@ describe('loadDay totals and pages', () => {
     expect(result.totals[0].refusedStatus).toBe(403);
   });
 
+  it('refusedStatus is the lower one of two statuses with equal visits', async () => {
+    const rows = [
+      row({ path: '/a', status: 429, count: 3 }),
+      row({ path: '/b', status: 403, count: 3 }),
+    ];
+    for (const order of [rows, [...rows].reverse()]) {
+      expect((await loadDay(DAY, fixed(order), 100, lists)).totals[0].refusedStatus).toBe(403);
+    }
+  });
+
+  it.each([
+    ['the server', 4, 5, 429],
+    ['Cloudflare', 6, 5, 403],
+    ['Cloudflare when both refused as much', 5, 5, 403],
+  ])(
+    'refusedStatus comes from %s, the side with more refusals',
+    async (_s, waf, server, status) => {
+      // No single status of the server has as many visits as the one of Cloudflare.
+      const result = await loadDay(
+        DAY,
+        fixed([
+          row({ path: '/a', status: 403, originStatus: 0, securitySource: 'waf', count: waf }),
+          row({ path: '/b', status: 429, originStatus: 429, count: 3 }),
+          row({ path: '/c', status: 401, originStatus: 401, count: server - 3 }),
+        ]),
+        100,
+        lists,
+      );
+      expect(result.totals[0]).toMatchObject({
+        refusedCloudflare: waf,
+        refusedServer: server,
+        refusedStatus: status,
+      });
+    },
+  );
+
   it('refusedStatus is null when nothing was refused', async () => {
     const result = await loadDay(DAY, fixed([row({})]), 100, lists);
     expect(result.totals[0].refusedStatus).toBeNull();
@@ -189,6 +225,61 @@ describe('loadDay windows', () => {
     // The rows of a full window are thrown away; only the 24 one-hour windows stay.
     expect(result.totals[0].read).toBe(24);
     expect(result.estimated).toBe(true);
+  });
+
+  /** 3 rows for a window that holds 05:00 to 06:00, else 1 row. The limit of 3 splits it. */
+  const fullAtFive =
+    (count: number, other: Partial<CfRow>): QueryWindow =>
+    async (from, to) => {
+      const five = at('2026-12-22T05:00:00Z');
+      const full = from.getTime() <= five && to.getTime() > five;
+      return full ? [1, 2, 3].map(() => row({ count })) : [row(other)];
+    };
+
+  it('one full hour among windows that are not full makes the day an estimate', async () => {
+    const query = vi.fn(fullAtFive(10, { count: 10 }));
+    const result = await loadDay(DAY, query, 3, lists);
+    // Full: 0-24, 0-12, 0-6, 3-6, 4-6 and 5-6. Not full: 12-24, 6-12, 0-3, 3-4 and 4-5.
+    expect(query).toHaveBeenCalledTimes(11);
+    // The 3 rows of the full hour stay, and one row of each of the 5 other windows.
+    expect(result.totals[0].read).toBe(80);
+    expect(result.pages).toEqual([
+      { bot: 'GPTBot', path: '/', status: 200, outcome: 'read', visits: 80 },
+    ]);
+    expect(result.estimated).toBe(true);
+  });
+
+  it('a full hour is an estimate also when the sampled share is small', async () => {
+    const query = fullAtFive(100, { count: 1, sampleInterval: 5 });
+    const result = await loadDay(DAY, query, 3, lists);
+    // 5 of 305 visits are sampled: 1.6%.
+    expect(result.totals[0].read).toBe(305);
+    expect(result.estimated).toBe(true);
+    // The same rows in one window that is not full are no estimate.
+    const rows = [row({ count: 300 }), row({ count: 5, sampleInterval: 5 })];
+    expect((await loadDay(DAY, fixed(rows), 3, lists)).estimated).toBe(false);
+  });
+
+  it('sums a window before it asks for the next one, and lets other work run', async () => {
+    const seen: string[] = [];
+    const spy: IpLists = { has: (_list, ip) => (seen.push(ip), true) };
+    const before: { seen: string[]; otherWork: number }[] = [];
+    let otherWork = 0;
+    const query: QueryWindow = async (from, to) => {
+      before.push({ seen: [...seen], otherWork });
+      setImmediate(() => otherWork++);
+      const hours = (to.getTime() - from.getTime()) / 3_600_000;
+      const rows = [row({ clientIp: `half-${from.getUTCHours()}` })];
+      return hours === 24 ? [...rows, ...rows] : rows;
+    };
+    await loadDay(DAY, query, 2, spy);
+    expect(before).toEqual([
+      { seen: [], otherWork: 0 },
+      // The rows of the full day are thrown away, not summed.
+      { seen: [], otherWork: 1 },
+      { seen: ['half-0'], otherWork: 2 },
+    ]);
+    expect(seen).toEqual(['half-0', 'half-12']);
   });
 
   it('splits a window of an odd number of hours on a whole hour', async () => {
