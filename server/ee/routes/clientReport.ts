@@ -12,7 +12,7 @@ import {
   reportPeriods,
 } from '../clientReport';
 import { buildClientReportPrintPath, clientReportFilename } from '../clientReportPath';
-import { createGate } from '../gate';
+import { createGate, createKeyedGate, createSingleFlight } from '../gate';
 import { signPrintToken, verifyPrintToken } from '../printToken';
 import { answerError, notFound } from './answer';
 
@@ -39,7 +39,25 @@ const GOTO_TIMEOUT_MS = 40_000;
  */
 export const reportBuildGate = createGate(2);
 
+/**
+ * One render at a time for each owner. A burst of downloads of one agency
+ * (for example from API v1) then holds one build slot at most, and the
+ * renders of other agencies do not wait behind all of it. The wait is
+ * before the headless page opens, so it is bounded by the request timeout
+ * and not by the 15 s ready wait of the page.
+ */
+const ownerRenders = createKeyedGate(1);
+
+/**
+ * 2 requests for the same report at the same time get one render: the key
+ * holds the owner, the print path (client and branding) and the version.
+ */
+const sameRenders = createSingleFlight<{ pdf: Buffer; cached: boolean }>();
+
 const NO_CLIENT = 'This client was not found.';
+
+/** The request ended before its render could start. Nobody waits for the answer. */
+class RequestGone extends Error {}
 
 /** The path of the print token cookie: the headless page sends it to the print data route only. */
 export const PRINT_TOKEN_PATH = '/api/ee/print/client-report/';
@@ -67,12 +85,14 @@ clientReportRouter.get('/api/ee/print/client-report/:clientId', async (req, res)
   const clientId = uuid.safeParse(req.params.clientId);
   const value = (req.cookies as Record<string, unknown> | undefined)?.[PRINT_TOKEN_COOKIE];
   if (!clientId.success || typeof value !== 'string') return miss();
-  const now = new Date();
-  const grant = verifyPrintToken(value, clientId.data, now);
+  const grant = verifyPrintToken(value, clientId.data, new Date());
   if (!grant) return miss();
   try {
+    // The time of the PDF request, so the data agrees with the cache version it read.
     const data = await reportBuildGate.run(async () =>
-      requestIsGone(req, res) ? null : buildClientReportData(grant.ownerId, clientId.data, now),
+      requestIsGone(req, res)
+        ? null
+        : buildClientReportData(grant.ownerId, clientId.data, grant.issuedAt),
     );
     if (requestIsGone(req, res)) return;
     if (!data) return miss();
@@ -126,10 +146,13 @@ export async function sendClientReport(
   const branding = resolveBranding({ plan: account.plan, user: account.owner, clientName });
   const version = await clientReportVersion(account.ownerId, clientId, now, clientName);
 
-  let result: { pdf: Buffer; cached: boolean };
-  try {
-    result = await renderPdf({
-      printPath: buildClientReportPrintPath(clientId, branding),
+  const printPath = buildClientReportPrintPath(clientId, branding);
+  // A request that ended (408) while it waited for its turn does not render. The print token
+  // then stays inside its 120 s: at most the 60 s request budget of waiting, then the render.
+  const render = async () => {
+    if (res.headersSent) throw new RequestGone();
+    return renderPdf({
+      printPath,
       branding,
       cache: { kind: 'client', id: `${clientId}-${version}`, userId: account.ownerId },
       // With no brand name the header label already is the client name: show it once.
@@ -144,7 +167,15 @@ export async function sendClientReport(
       ],
       gotoTimeoutMs: GOTO_TIMEOUT_MS,
     });
+  };
+
+  let result: { pdf: Buffer; cached: boolean };
+  try {
+    result = await sameRenders.run(`${account.ownerId} ${version} ${printPath}`, () =>
+      ownerRenders.run(account.ownerId, render),
+    );
   } catch (err) {
+    if (err instanceof RequestGone) return;
     // Class name only: the message of a render error can hold a page URL.
     console.error(
       `[ee] client report render failed (${err instanceof Error ? err.name : 'unknown'})`,

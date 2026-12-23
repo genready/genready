@@ -144,6 +144,32 @@ describe('GET /api/ee/clients/:clientId/report.pdf', () => {
       expect(logged()).not.toContain('failed');
     });
 
+    it('a render that waited for its turn past the timeout does not start and logs nothing', async () => {
+      let release!: () => void;
+      const hold = new Promise<void>((resolve) => (release = resolve));
+      h.renderPdf.mockImplementation(async () => {
+        await hold;
+        return { pdf: Buffer.from('%PDF-1.7 test'), cached: false };
+      });
+      const app = makeApp(timeout408);
+      const OTHER = '33333333-3333-4333-8333-333333333333';
+      // The first render of the owner holds the slot; the second request waits and gets 408.
+      const first = request(app)
+        .get(`/api/ee/clients/${CLIENT_ID}/report.pdf`)
+        .set('x-test-user', 'owner-1');
+      const firstDone = first.then((r) => r);
+      await later(5);
+      const second = await request(app)
+        .get(`/api/ee/clients/${OTHER}/report.pdf`)
+        .set('x-test-user', 'owner-1');
+      expect(second.status).toBe(408);
+      release();
+      await firstDone;
+      await later(50);
+      expect(h.renderPdf).toHaveBeenCalledTimes(1);
+      expect(logged()).not.toContain('failed');
+    });
+
     it('a render that fails late writes no second answer and throws nothing', async () => {
       h.renderPdf.mockImplementation(async () => {
         await later(80);
@@ -157,6 +183,52 @@ describe('GET /api/ee/clients/:clientId/report.pdf', () => {
       expect(logged()).toContain('render failed');
       expect(logged()).not.toContain('client report failed');
     });
+  });
+});
+
+describe('report builds at the same time', () => {
+  const OTHER_CLIENT = '22222222-2222-4222-8222-222222222222';
+  const pdf = (id: string) =>
+    request(makeApp()).get(`/api/ee/clients/${id}/report.pdf`).set('x-test-user', 'owner-1');
+
+  /** renderPdf waits until `release`; `started` counts the renders that began. */
+  function holdRenders() {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    const started: string[] = [];
+    h.renderPdf.mockImplementation(async (options: { printPath: string }) => {
+      started.push(options.printPath);
+      await hold;
+      return { pdf: Buffer.from('%PDF-1.7 test'), cached: false };
+    });
+    return { release, started };
+  }
+
+  it('2 requests for the same report share one render', async () => {
+    const renders = holdRenders();
+    const both = Promise.all([pdf(CLIENT_ID).then((r) => r), pdf(CLIENT_ID).then((r) => r)]);
+    await later(50);
+    renders.release();
+    const answers = await both;
+    expect(answers.map((r) => r.status)).toEqual([200, 200]);
+    expect(h.renderPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('control: a request after the render ended starts a new render', async () => {
+    await pdf(CLIENT_ID);
+    await pdf(CLIENT_ID);
+    expect(h.renderPdf).toHaveBeenCalledTimes(2);
+  });
+
+  it('one owner renders one report at a time, so a burst of one agency cannot hold both build slots', async () => {
+    const renders = holdRenders();
+    const both = Promise.all([pdf(CLIENT_ID).then((r) => r), pdf(OTHER_CLIENT).then((r) => r)]);
+    await later(50);
+    expect(renders.started).toHaveLength(1);
+    renders.release();
+    const answers = await both;
+    expect(answers.map((r) => r.status)).toEqual([200, 200]);
+    expect(renders.started).toHaveLength(2);
   });
 });
 
@@ -202,6 +274,18 @@ describe('GET /api/ee/print/client-report/:clientId', () => {
     await gate.done;
     await later(50);
     expect(h.buildClientReportData).not.toHaveBeenCalled();
+  });
+
+  it('builds the data at the time the PDF request signed the token, not at its own time', async () => {
+    const signed = new Date(Date.now() - 30_000);
+    const res = await request(makeApp())
+      .get(`/api/ee/print/client-report/${CLIENT_ID}`)
+      .set(
+        'Cookie',
+        `${PRINT_TOKEN_COOKIE}=${signPrintToken({ ownerId: 'owner-1', clientId: CLIENT_ID }, signed)}`,
+      );
+    expect(res.status).toBe(200);
+    expect(h.buildClientReportData).toHaveBeenCalledWith('owner-1', CLIENT_ID, signed);
   });
 
   it('control: a queued build runs when the connection stays open', async () => {
