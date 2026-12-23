@@ -206,6 +206,7 @@ describe('deleteAccount', () => {
   const noTeam = {
     listMemberships: async () => [],
     afterOwnerDeleted: async () => {},
+    revokeCloudflareApprovals: async () => {},
   };
   const user = {
     id: USER_ID,
@@ -266,6 +267,62 @@ describe('deleteAccount', () => {
     ).resolves.toBeUndefined();
   });
 
+  describe('with Cloudflare approvals', () => {
+    const run = async (revokeCloudflareApprovals: (id: string) => Promise<void>) => {
+      const calls: string[] = [];
+      await deleteAccount(user, {
+        ...noTeam,
+        revokeCloudflareApprovals: (id) => {
+          calls.push(`revoke:${id}`);
+          return revokeCloudflareApprovals(id);
+        },
+        deleteUserRows: async () => {
+          calls.push('rows');
+          return true;
+        },
+        removeFile: async () => {},
+        removeCachedPdfs: async () => {},
+      });
+      return calls;
+    };
+    const DONE = [`revoke:${USER_ID}`, 'rows'];
+
+    it('revokes them before the rows go, because the rows hold the tokens', async () => {
+      let revoked = false;
+      const calls = await run(async () => {
+        await Promise.resolve();
+        revoked = true;
+      });
+      expect(calls).toEqual(DONE);
+      expect(revoked).toBe(true);
+    });
+
+    it('still deletes the account when the revoke fails, and logs no error text', async () => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(await run(async () => Promise.reject(new Error('token abc')))).toEqual(DONE);
+      expect(JSON.stringify(spy.mock.calls)).toContain(USER_ID);
+      expect(JSON.stringify(spy.mock.calls)).not.toContain('token abc');
+      spy.mockRestore();
+    });
+
+    it('waits at most 10 seconds for Cloudflare', async () => {
+      vi.useFakeTimers();
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const done = vi.fn();
+        const deletion = run(() => new Promise(() => {})).then(done);
+        await vi.advanceTimersByTimeAsync(9_900);
+        expect(done).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(200);
+        await deletion;
+        expect(done).toHaveBeenCalledWith(DONE);
+      } finally {
+        spy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe('with a team', () => {
     const rows = [
       { userId: 'm1', email: 'm1@x.com', role: 'member' as const, createdVia: null },
@@ -288,6 +345,7 @@ describe('deleteAccount', () => {
       afterOwnerDeleted: async (name, list) => {
         calls.push(`after:${name}:${list.length}`);
       },
+      revokeCloudflareApprovals: async () => {},
       ...over,
     });
 

@@ -137,7 +137,7 @@ interface OwnedDomain {
 }
 
 /** Throws DomainNotFoundError unless the site is the owner's and not archived. */
-async function ownedDomain(ownerId: string, domainId: string): Promise<OwnedDomain> {
+export async function ownedDomain(ownerId: string, domainId: string): Promise<OwnedDomain> {
   const [domain] = await db
     .select({
       id: domains.id,

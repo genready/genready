@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
 
 /** Approvals, zones, links and the disconnect, on the fakes of `fakeCloudflare`. */
@@ -51,11 +51,13 @@ import {
   cloudflareDomainLinks as links,
   cloudflareZones as zones,
 } from '@shared/schemas/aiBots';
-import { CloudflareApiError } from './cloudflareClient';
+import { BROWSER_READ, CloudflareApiError } from './cloudflareClient';
 import {
   disconnectCloudflare,
+  isApprovalStored,
   listCloudflareConnections,
   refreshZonesAndLinks,
+  revokeAllApprovals,
   saveCloudflareConnection,
 } from './connections';
 import { CloudflareConnectionNotFoundError, withCloudflareToken } from './connectionTokens';
@@ -98,7 +100,9 @@ describe('saveCloudflareConnection', () => {
     });
     expect(connection(id)?.refreshTokenEnc).not.toContain('secret');
     expect(storedToken(id)).toBe('refresh-secret-a');
-    expect(cf.readIdentity).toHaveBeenCalledWith('access-secret-a');
+    // A browser waits for the save, so its reads must not pause for long.
+    expect(cf.readIdentity).toHaveBeenCalledWith('access-secret-a', BROWSER_READ);
+    expect(cf.listZones).toHaveBeenCalledWith('access-secret-a', BROWSER_READ);
   });
 
   it('accepts an approval without zones', async () => {
@@ -212,7 +216,59 @@ describe('saveCloudflareConnection', () => {
   });
 });
 
+describe('isApprovalStored', () => {
+  const approval = (refreshToken: string | null) => ({
+    accessToken: 'access-secret-a',
+    refreshToken,
+    expiresInS: HOUR_S,
+    scope: null,
+  });
+
+  it('finds the token among the connections of the user, also next to an unreadable one', async () => {
+    seedConnection({ refreshTokenEnc: 'broken' });
+    const token = storedToken(seedConnection());
+    expect(await isApprovalStored(user, approval(token))).toBe(true);
+    expect(await isApprovalStored(user, approval('refresh-secret-other'))).toBe(false);
+    expect(await isApprovalStored(randomUUID(), approval(token))).toBe(false);
+    expect(await isApprovalStored(user, approval(null))).toBe(false);
+  });
+});
+
+describe('revokeAllApprovals', () => {
+  beforeEach(() => {
+    vi.stubEnv('CLOUDFLARE_OAUTH_CLIENT_ID', 'client-id');
+    vi.stubEnv('CLOUDFLARE_OAUTH_CLIENT_SECRET', 'client-secret');
+    vi.stubEnv('CLOUDFLARE_ANALYTICS_ENABLED', '1');
+  });
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it('revokes the active approvals of the user only, with the newest token of each', async () => {
+    const refreshed = seedConnection();
+    txState.failCommits = 2;
+    await catchError(withCloudflareToken(refreshed, vi.fn()));
+    const second = storedToken(seedConnection());
+    seedConnection({ status: 'revoked' });
+    seedConnection({ refreshTokenEnc: 'broken' });
+    seedConnection({ userId: randomUUID() });
+    await revokeAllApprovals(user);
+    expect(cf.revokeToken.mock.calls.flat().sort()).toEqual(['refresh-secret-1', second].sort());
+  });
+
+  it('does nothing when Cloudflare is not enabled', async () => {
+    seedConnection();
+    vi.stubEnv('CLOUDFLARE_ANALYTICS_ENABLED', '0');
+    await revokeAllApprovals(user);
+    expect(cf.revokeToken).not.toHaveBeenCalled();
+  });
+});
+
 describe('refreshZonesAndLinks', () => {
+  it('passes the limit of the pauses to the zone list', async () => {
+    seedConnection();
+    await refreshZonesAndLinks(user, BROWSER_READ);
+    expect(cf.listZones).toHaveBeenLastCalledWith('access-secret-1', BROWSER_READ);
+  });
+
   it('stores the zones and links verified, live, not paused sites only', async () => {
     const id = seedConnection();
     const site = seedDomain('blog.example.com');

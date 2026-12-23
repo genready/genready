@@ -35,6 +35,12 @@ const ZONES_PER_PAGE = 50;
  * for in Retry-After, up to the maximum. Tests set all three to 0.
  */
 export const RETRY_PAUSES = { errorMs: 2_000, rateLimitMs: 30_000, maxRetryAfterMs: 60_000 };
+export interface ReadOptions {
+  /** The longest pause before the repeat of a read. A longer one means no repeat. */
+  maxPauseMs?: number;
+}
+/** For a read during a request of a browser: nobody waits a minute for a page. */
+export const BROWSER_READ: ReadOptions = { maxPauseMs: 2_000 };
 /** Stops a loop when Cloudflare reports an absurd number of pages. */
 const MAX_ZONE_PAGES = 100;
 const TRAFFIC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -135,12 +141,17 @@ function rateLimitPause(res: Response): number {
  * server error. Never use it for the token endpoint: when the answer to a refresh was lost,
  * the old refresh token is used up, and a second use ends the whole approval.
  */
-async function sendRead(url: string, init: RequestInit, timeoutMs?: number): Promise<Response> {
+async function sendRead(
+  url: string,
+  init: RequestInit,
+  { timeoutMs, maxPauseMs = Infinity }: ReadOptions & { timeoutMs?: number } = {},
+): Promise<Response> {
   let pauseMs = RETRY_PAUSES.errorMs;
   try {
     const res = await send(url, init, timeoutMs);
     if (res.status !== 429 && res.status < 500) return res;
     if (res.status === 429) pauseMs = rateLimitPause(res);
+    if (pauseMs > maxPauseMs) return res;
   } catch {
     // No answer: `send` throws for nothing else.
   }
@@ -261,8 +272,11 @@ function bearer(accessToken: string): Record<string, string> {
   return { Authorization: `Bearer ${accessToken}` };
 }
 
-export async function readIdentity(accessToken: string): Promise<{ sub: string }> {
-  const res = await sendRead(USERINFO_URL, { headers: bearer(accessToken) });
+export async function readIdentity(
+  accessToken: string,
+  options?: ReadOptions,
+): Promise<{ sub: string }> {
+  const res = await sendRead(USERINFO_URL, { headers: bearer(accessToken) }, options);
   if (!res.ok) throw failure(res);
   const { sub } = await parseBody(res, z.object({ sub: z.string().min(1) }));
   return { sub };
@@ -292,7 +306,7 @@ const zonesResponseSchema = z.object({
 });
 
 /** The active zones of the user, all pages of 50. */
-export async function listZones(accessToken: string): Promise<CfZone[]> {
+export async function listZones(accessToken: string, options?: ReadOptions): Promise<CfZone[]> {
   const zones: CfZone[] = [];
   let totalPages = 1;
   for (let page = 1; page <= Math.min(totalPages, MAX_ZONE_PAGES); page++) {
@@ -301,9 +315,11 @@ export async function listZones(accessToken: string): Promise<CfZone[]> {
       per_page: String(ZONES_PER_PAGE),
       page: String(page),
     });
-    const res = await sendRead(`${API_URL}/zones?${query.toString()}`, {
-      headers: bearer(accessToken),
-    });
+    const res = await sendRead(
+      `${API_URL}/zones?${query.toString()}`,
+      { headers: bearer(accessToken) },
+      options,
+    );
     if (!res.ok) throw failure(res);
     const body = await parseBody(res, zonesResponseSchema);
     if (body.success === false) throw new CloudflareApiError(res.status, 'Cloudflare API error');
@@ -336,7 +352,7 @@ async function graphql<S extends z.ZodTypeAny>(
       headers: { ...bearer(accessToken), 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, variables }),
     },
-    GRAPHQL_TIMEOUT_MS,
+    { timeoutMs: GRAPHQL_TIMEOUT_MS },
   );
   if (!res.ok) throw failure(res);
   const envelope = await parseBody(

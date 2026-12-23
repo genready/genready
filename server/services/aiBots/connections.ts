@@ -34,10 +34,13 @@ import {
 } from '@shared/schemas/aiBots';
 import { domains } from '@shared/schemas/domains';
 import {
+  BROWSER_READ,
+  cloudflareState,
   listZones,
   readIdentity,
   revokeToken,
   type CfZone,
+  type ReadOptions,
   type TokenSet,
 } from './cloudflareClient';
 import {
@@ -82,14 +85,15 @@ function labelOf(zones: CfZone[]): string {
 /**
  * Stores an approval and its zones, or updates the connection when the same login approves the
  * same accounts again. That makes a revoked connection active again, and the approval that it
- * replaces is revoked at Cloudflare, best effort. All or nothing: when this throws, the new
- * approval is not stored. Returns the connection id.
+ * replaces is revoked at Cloudflare, best effort. All or nothing. When this throws, the new
+ * approval is not stored, unless only the answer of the commit was lost: see
+ * `isApprovalStored`. A browser waits for it. Returns the connection id.
  */
 export async function saveCloudflareConnection(userId: string, t: TokenSet): Promise<string> {
   const { refreshToken } = t;
   if (!refreshToken) throw new Error('Cloudflare sent no refresh token');
-  const { sub } = await readIdentity(t.accessToken);
-  const zones = await listZones(t.accessToken);
+  const { sub } = await readIdentity(t.accessToken, BROWSER_READ);
+  const zones = await listZones(t.accessToken, BROWSER_READ);
   const cfUserId = cfUserIdOf(sub, zones);
   const values = {
     label: labelOf(zones),
@@ -119,6 +123,26 @@ export async function saveCloudflareConnection(userId: string, t: TokenSet): Pro
   forgetToken(id);
   if (replacedEnc) await revokeStored(id, replacedEnc);
   return id;
+}
+
+function isToken(tokenEnc: string, refreshToken: string): boolean {
+  try {
+    return decryptSecret(tokenEnc, TOKEN_KEY) === refreshToken;
+  } catch {
+    // Written with another key, so it is not the new approval.
+    return false;
+  }
+}
+
+/** After a save that threw: is the new approval stored all the same? */
+export async function isApprovalStored(userId: string, t: TokenSet): Promise<boolean> {
+  const { refreshToken } = t;
+  if (!refreshToken) return false;
+  const rows = await db
+    .select({ refreshTokenEnc: cloudflareConnections.refreshTokenEnc })
+    .from(cloudflareConnections)
+    .where(eq(cloudflareConnections.userId, userId));
+  return rows.some((r) => isToken(r.refreshTokenEnc, refreshToken));
 }
 
 /** Revokes a stored refresh token at Cloudflare, best effort. This ends only its own approval. */
@@ -270,9 +294,14 @@ async function storeZones(userId: string, connectionId: string, listed: CfZone[]
 }
 
 /** Lists and stores the zones of one connection. A failure is written on it and does not throw. */
-async function syncZones(userId: string, connectionId: string): Promise<void> {
+async function syncZones(
+  userId: string,
+  connectionId: string,
+  options?: ReadOptions,
+): Promise<void> {
   try {
-    await storeZones(userId, connectionId, await withCloudflareToken(connectionId, listZones));
+    const listed = await withCloudflareToken(connectionId, (token) => listZones(token, options));
+    await storeZones(userId, connectionId, listed);
   } catch (err) {
     log.warn({ connectionId, err: errorLabel(err) }, 'listing Cloudflare zones failed');
     // A revoked connection has its own text already.
@@ -344,6 +373,7 @@ async function createLink(tx: Tx, domainId: string, zoneRowId: string): Promise<
  */
 export async function refreshZonesAndLinks(
   userId: string,
+  options?: ReadOptions,
 ): Promise<{ zones: number; linked: number }> {
   const active = await db
     .select({ id: cloudflareConnections.id })
@@ -351,7 +381,7 @@ export async function refreshZonesAndLinks(
     .where(
       and(eq(cloudflareConnections.userId, userId), eq(cloudflareConnections.status, 'active')),
     );
-  for (const { id } of active) await syncZones(userId, id);
+  for (const { id } of active) await syncZones(userId, id, options);
 
   return db.transaction(async (tx) => {
     const connections = await lockConnections(tx, userId);
@@ -534,4 +564,22 @@ export async function disconnectCloudflare(userId: string, connectionId: string)
   forgetToken(connectionId);
 
   await revokeStored(connectionId, tokenEnc);
+}
+
+/**
+ * Before an account deletion: ends the user's active approvals at Cloudflare, best effort. The
+ * rows stay, they go with the user. It does nothing when Cloudflare is not enabled.
+ */
+export async function revokeAllApprovals(userId: string): Promise<void> {
+  if (cloudflareState() !== 'enabled') return;
+  const active = await db
+    .select({
+      id: cloudflareConnections.id,
+      refreshTokenEnc: cloudflareConnections.refreshTokenEnc,
+    })
+    .from(cloudflareConnections)
+    .where(
+      and(eq(cloudflareConnections.userId, userId), eq(cloudflareConnections.status, 'active')),
+    );
+  await Promise.all(active.map((c) => revokeStored(c.id, newestTokenEnc(c.id, c.refreshTokenEnc))));
 }
