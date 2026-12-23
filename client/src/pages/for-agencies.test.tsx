@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
 import { PLANS, TRIAL_DAYS } from '@shared/plans';
+import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
 import ForAgencies from './for-agencies';
 
 vi.mock('@/components/header', () => ({ Header: () => null }));
@@ -44,13 +45,21 @@ describe('Agencies page plans', () => {
     expect(plans).toContain(`from $${PLANS.agency10.monthlyPrice}/mo`);
   });
 
-  it('sells only client sites, the white-label PDF report and priority support on Agency', () => {
+  it('sells client sites, seats, client logins, the white-label PDF report and priority support on Agency', () => {
     expect(plans).toContain(
       `${PLANS.agency10.monitoredDomains} to ${PLANS.agency50.monitoredDomains} client sites`,
     );
+    expect(plans).toContain(`${PLANS.agency10.seats} to ${PLANS.agency50.seats} seats`);
+    expect(plans).toContain('Read-only client logins');
     expect(plans).toContain('White-label PDF report');
     expect(plans).toContain('Priority support');
-    expect(html).not.toMatch(/client login|seats?\b|client report/i);
+  });
+
+  it('states the client login limit and the seats from the code', () => {
+    expect(html).toContain(`${CLIENT_USERS_PER_CLIENT} logins`);
+    expect(html).toContain(
+      `${PLANS.agency10.seats}, ${PLANS.agency25.seats} or ${PLANS.agency50.seats}, depending on the size`,
+    );
   });
 
   it('never names the old Studio plan or an old price', () => {

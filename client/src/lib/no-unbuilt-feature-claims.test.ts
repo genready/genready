@@ -23,10 +23,6 @@ const EXTRA_FILES = [path.join(REPO_ROOT, 'server', 'routes', 'sitemap.ts')];
 
 const UNBUILT_CLAIMS: { feature: string; pattern: RegExp }[] = [
   {
-    feature: 'client logins',
-    pattern: /\binvit(e|es|ing)\s+(your\s+)?clients\b/i,
-  },
-  {
     feature: 'citation tracking',
     pattern: /\bcitation\s+tracking\b|\btrack(s|ing)?\s+(your\s+|ai\s+)?citations\b/i,
   },
@@ -67,13 +63,13 @@ describe('customer-facing copy', () => {
     expect(hits).toEqual([]);
   });
 
-  it('catches a client login claim, and lets a team seat claim pass', () => {
+  // Client logins and team seats are live since phase 3e, so the copy may name them.
+  it('lets client login and team seat claims pass', () => {
     const claims = (text: string) =>
       UNBUILT_CLAIMS.some(({ pattern }) => pattern.test(text.replace(/\s+/g, ' ')));
-    expect(claims('Invite your\n      clients to see their reports')).toBe(true);
-    expect(claims('Inviting clients takes one click')).toBe(true);
+    expect(claims('Invite your\n      clients to see their reports')).toBe(false);
     expect(claims('Invite your team to review reports')).toBe(false);
-    expect(claims('Invite teammates to your workspace')).toBe(false);
+    expect(claims('Bot analytics for every site')).toBe(true);
   });
 
   it('catches a claim split across JSX lines', () => {
