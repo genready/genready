@@ -141,17 +141,27 @@ describe('AiBotsSection: who sees it', () => {
 });
 
 describe('AiBotsSection: states', () => {
-  it('says that it loads', async () => {
+  // The switch can be off on the server, and only the first answer tells it.
+  it('renders nothing before the first answer', async () => {
     vi.stubGlobal('fetch', () => new Promise(() => undefined));
     await render(<AiBotsSection {...site} />);
-    expect(pageText()).toContain('Loading AI bot visits...');
+    expect(document.body.textContent).toBe('');
   });
 
   it('says when the data could not be loaded, and tries again', async () => {
     const server = await show(botView(), { [VIEW]: { status: 503, body: {} } });
     expect(pageText()).toContain('Could not load AI bot visits.');
+    const answer = server.mock.getMockImplementation()!;
+    let finish: () => void = () => undefined;
+    server.mock.mockImplementation(async (input, init) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      return answer(input, init);
+    });
     server.set({ [VIEW]: ok(botView()) });
     await click(buttonByName('Try again'));
+    expect(pageText()).toContain('Loading AI bot visits...');
+    await act(async () => finish());
+    await settle();
     expect(pageText()).toContain('Your firewall refuses Claude-SearchBot');
   });
 
@@ -532,7 +542,10 @@ describe('AiBotsSection: the groups', () => {
     ]);
     expect(lines('Answers a user now')).toEqual(['ChatGPT 90', 'Claude 20 (3 refused)']);
     expect(lines('AI search')).toEqual(['OpenAI 1,190', 'Claude refused']);
-    expect(lines('Training')).toEqual(['Common Crawl 510', 'ClaudeBot blocked by your robots.txt']);
+    expect(lines('Training')).toEqual([
+      'Common Crawl 510',
+      'ClaudeBot 4 (blocked by your robots.txt)',
+    ]);
     expect(group('Google and Bing')?.textContent).toBe('No visits');
   });
 

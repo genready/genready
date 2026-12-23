@@ -129,7 +129,7 @@ test.describe('AI bot visits', () => {
     await expect(lines.nth(0)).toContainText('Claude 20 (3 refused)');
     await expect(lines.nth(1)).toContainText('OpenAI 1,190');
     await expect(lines.nth(1)).toContainText('Claude refused');
-    await expect(lines.nth(2)).toContainText('ClaudeBot blocked by your robots.txt');
+    await expect(lines.nth(2)).toContainText('ClaudeBot 4 (blocked by your robots.txt)');
     await expect(lines.nth(3)).toHaveText('No visits');
 
     const table = section.getByRole('table', { name: 'Fix these first' });

@@ -3,7 +3,7 @@
  * each bot reads pages, and the pages to fix first. The numbers come from Cloudflare, which the
  * account owner connects once. Owner and team members only, like the Search Console section.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AiBotView } from '@shared/aiBotTypes';
 import { useAuth } from '@/hooks/use-auth';
 import { isPlanRequired } from '@/hooks/use-ai-visibility';
@@ -60,12 +60,19 @@ interface NumbersProps {
   view: AiBotView;
   paused: boolean;
   hasIssues: boolean;
+  /** The server loads the missed days after a connect. */
+  catchingUp: boolean;
   /** Set when the last request failed: a poll, or the reload after a saved block. */
   onRetry?: () => void;
 }
 
 /** Why the numbers are not complete or not new. One line, never a warning. */
-function LoadLine({ view, paused, onRetry }: Omit<NumbersProps, 'domainId' | 'hasIssues'>) {
+function LoadLine({
+  view,
+  paused,
+  catchingUp,
+  onRetry,
+}: Omit<NumbersProps, 'domainId' | 'hasIssues'>) {
   if (onRetry) {
     return (
       <div className="mb-3">
@@ -77,6 +84,8 @@ function LoadLine({ view, paused, onRetry }: Omit<NumbersProps, 'domainId' | 'ha
   if (paused) text = COPY.paused;
   else if (view.historyLoading) text = COPY.stillLoading;
   else if (view.syncError) text = COPY.syncError;
+  // With a lost access it was the wrong account, so nothing loads.
+  else if (catchingUp && view.outdated && !view.accessLost) text = COPY.loadingMissed;
   return text && <p className={`mb-3 text-sm last:mb-0 ${quietText}`}>{text}</p>;
 }
 
@@ -85,7 +94,7 @@ function hasAiReads({ groups }: AiBotView): boolean {
   return groups.some((g) => g.group !== 'engines' && g.bots.some((b) => b.read > 0));
 }
 
-function Numbers({ domainId, view, paused, hasIssues, onRetry }: NumbersProps) {
+function Numbers({ domainId, view, paused, hasIssues, catchingUp, onRetry }: NumbersProps) {
   const { toast } = useToast();
   const block = useSetIntentionalBlock(domainId);
   useRefusedShownEvent(domainId, view.warnings[0]?.bot);
@@ -134,7 +143,7 @@ function Numbers({ domainId, view, paused, hasIssues, onRetry }: NumbersProps) {
         </ul>
       )}
       <Part>
-        <LoadLine view={view} paused={paused} onRetry={onRetry} />
+        <LoadLine view={view} paused={paused} catchingUp={catchingUp} onRetry={onRetry} />
         {/* While the first load runs, nobody knows yet that no bot came. */}
         {noVisits && !view.historyLoading && <p className="text-sm">{noVisitsText(oldEnd)}</p>}
         {!noVisits && (
@@ -217,8 +226,13 @@ function StateMessage({ view, domainId, hostname, paused, isMember, onVerify }: 
 
 function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
   const { domainId, isMember, paused, hasIssues } = props;
-  const { data: view, error, refetch } = useAiBots(domainId, true);
-  useCloudflareCallback();
+  const catchingUp = useCloudflareCallback() && !paused;
+  const { data: view, error, refetch } = useAiBots(domainId, true, catchingUp);
+  const [retried, setRetried] = useState(false);
+  function retry() {
+    setRetried(true);
+    void refetch();
+  }
 
   if (isCloudflareDisabled(error)) return null;
   if (isPlanRequired(error)) return <NoAccess access={upgradeOrNone()} domainId={domainId} />;
@@ -227,12 +241,14 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
     return (
       <Shell>
         <Message>
-          <LoadError onRetry={() => void refetch()} />
+          <LoadError onRetry={retry} />
         </Message>
       </Shell>
     );
   }
   if (!view) {
+    // Only the first answer tells if the server has the feature on, so nothing shows before it.
+    if (!retried) return null;
     return (
       <Shell>
         <Message>{COPY.loading}</Message>
@@ -258,7 +274,8 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
         view={view}
         paused={paused}
         hasIssues={hasIssues}
-        onRetry={error ? () => void refetch() : undefined}
+        catchingUp={catchingUp}
+        onRetry={error ? retry : undefined}
       />
     </Shell>
   );

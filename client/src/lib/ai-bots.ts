@@ -43,6 +43,7 @@ export const COPY = {
   firstLoad:
     'GenReady is loading the visits from Cloudflare. The numbers show here as soon as they arrive.',
   linking: 'GenReady is looking for this site in your Cloudflare account.',
+  loadingMissed: 'GenReady is loading the days it missed.',
   stillLoading: 'GenReady is still loading older days. The numbers grow until it is done.',
   paused: 'This site is paused, so GenReady does not load new visits.',
   loadFailed: 'The first load did not work. GenReady tries again tonight.',
@@ -167,13 +168,20 @@ export interface LineParts {
   note: string | null;
 }
 
+/** A bot can still read pages, for example before the block or because it ignores robots.txt. */
+function blockedParts(label: string, read: number, block: string): LineParts {
+  return read > 0
+    ? { label, count: read, note: `(${block})` }
+    : { label, count: null, note: block };
+}
+
 /** One bot of a group. Nothing warns about a training bot, so its text names who refuses it. */
 export function lineParts(l: AiBotLine): LineParts {
   const bot = botById(l.bot);
   const label = bot?.label ?? l.bot;
   // The labels of 2 Claude bots are the same, and the mark is for one of them: use the id.
-  if (l.block === 'intentional') return { label: l.bot, count: null, note: 'blocked on purpose' };
-  if (l.block === 'robots') return { label, count: null, note: 'blocked by your robots.txt' };
+  if (l.block === 'intentional') return blockedParts(l.bot, l.read, 'blocked on purpose');
+  if (l.block === 'robots') return blockedParts(label, l.read, 'blocked by your robots.txt');
   // Reads say that the bot gets pages, so its errors are only in the list of pages.
   if (l.read === 0 && l.refused === 0 && l.errors > 0) {
     return { label, count: null, note: `got only errors (${formatCount(l.errors)})` };
@@ -246,7 +254,7 @@ export function startCloudflareConnect(domainId?: string): void {
   window.location.assign(`/api/cloudflare/connect${query}`);
 }
 
-export const CALLBACK_PARAMS = ['cf', 'linked', 'reason'] as const;
+export const CALLBACK_PARAMS = ['cf', 'linked', 'already', 'reason'] as const;
 
 const FAILED: Record<string, Pick<CallbackToast, 'title' | 'description'>> = {
   state: {
@@ -269,7 +277,8 @@ const FAILED: Record<string, Pick<CallbackToast, 'title' | 'description'>> = {
   },
 };
 
-function connectedToast(linked: string | null): CallbackToast {
+/** `already`: the sites of this account that another connected account links. */
+function connectedToast(linked: string | null, already: string | null): CallbackToast {
   if (linked === null) {
     return {
       title: 'Cloudflare is connected.',
@@ -280,6 +289,14 @@ function connectedToast(linked: string | null): CallbackToast {
   if (count > 0) {
     return { title: `Cloudflare connected. ${plural(count, 'site', 'sites')} linked.` };
   }
+  const elsewhere = Number(already) || 0;
+  if (elsewhere > 0) {
+    const they = elsewhere === 1 ? 'It is' : 'They are';
+    return {
+      title: 'Cloudflare connected.',
+      description: `This account covers ${formatCount(elsewhere)} of your sites. ${they} connected through another account already.`,
+    };
+  }
   return {
     title: 'Cloudflare connected.',
     description: 'None of your verified sites is in this Cloudflare account.',
@@ -289,7 +306,7 @@ function connectedToast(linked: string | null): CallbackToast {
 /** The toast for the `?cf=` that the OAuth callback adds to the address. */
 export function cloudflareToast(params: URLSearchParams): CallbackToast | null {
   const cf = params.get('cf');
-  if (cf === 'connected') return connectedToast(params.get('linked'));
+  if (cf === 'connected') return connectedToast(params.get('linked'), params.get('already'));
   if (cf !== 'error') return null;
   const reason = params.get('reason') ?? '';
   if (reason === 'sync') {

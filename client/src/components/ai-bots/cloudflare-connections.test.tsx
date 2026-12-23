@@ -169,6 +169,38 @@ describe('CloudflareConnections', () => {
     expect(buttonByName(/^(Rec|C)onnect/)).toBeUndefined();
   });
 
+  describe('the reload after a connect', () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => void vi.useRealTimers());
+    async function loadsAfter(address: string, ms: number) {
+      window.history.replaceState(null, '', address);
+      const { mock } = await show(ok([connection({ zones: [] })]));
+      expect(pageText()).toContain('No linked site');
+      const before = requestedPaths(mock).length;
+      mock.mockImplementation(async () => Response.json({ success: true, data: [active] }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+      await settle();
+      return requestedPaths(mock).length - before;
+    }
+
+    it('loads the list once more after 20 seconds, for a slow connect', async () => {
+      expect(await loadsAfter('/dashboard/domains?cf=connected', 21_000)).toBe(1);
+      expect(pageText()).not.toContain('No linked site');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300_000);
+      });
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(2);
+    });
+
+    it('does not load it again after an error or without a callback', async () => {
+      expect(await loadsAfter('/dashboard/domains?cf=error&reason=denied', 60_000)).toBe(0);
+      cleanup();
+      expect(await loadsAfter('/dashboard/domains', 60_000)).toBe(0);
+    });
+  });
+
   it('shows the callback result once and loads the list again', async () => {
     window.history.replaceState(null, '', '/dashboard/domains?cf=error&reason=sync');
     await show(ok([active]));

@@ -127,8 +127,18 @@ describe('lineText', () => {
     ],
     [
       'a robots.txt block',
-      line({ bot: 'ClaudeBot', read: 4, block: 'robots' }),
+      line({ bot: 'ClaudeBot', block: 'robots' }),
       'ClaudeBot blocked by your robots.txt',
+    ],
+    [
+      'a block on purpose of a bot that still reads pages',
+      line({ read: 500, refused: 3, refusedBy: 'cloudflare', block: 'intentional' }),
+      'Claude-SearchBot 500 (blocked on purpose)',
+    ],
+    [
+      'a robots.txt block of a bot that still reads pages',
+      line({ bot: 'ClaudeBot', read: 1200, block: 'robots' }),
+      'ClaudeBot 1,200 (blocked by your robots.txt)',
     ],
     [
       'a training bot that the firewall refuses',
@@ -247,6 +257,20 @@ describe('cloudflareToast', () => {
       title: 'Cloudflare is connected.',
       description: 'GenReady is looking for your sites in this account.',
     });
+  });
+
+  it('says that another account links the sites already', () => {
+    expect(toastFor('cf=connected&linked=0&already=3')).toEqual({
+      title: 'Cloudflare connected.',
+      description:
+        'This account covers 3 of your sites. They are connected through another account already.',
+    });
+    expect(toastFor('cf=connected&linked=0&already=1')?.description).toBe(
+      'This account covers 1 of your sites. It is connected through another account already.',
+    );
+    expect(toastFor('cf=connected&linked=0&already=x')?.description).toContain(
+      'None of your verified sites',
+    );
   });
 
   it('says after a cancel only that the new connection was not made', () => {
