@@ -458,6 +458,10 @@ process.on('SIGINT', () => {
   const { startSearchConsoleSyncJob } = await import('./jobs/searchConsoleSync');
   startSearchConsoleSyncJob();
 
+  // Nightly AI bot visits from Cloudflare (does nothing unless the OAuth client is set and CLOUDFLARE_ANALYTICS_ENABLED=1)
+  const { startCloudflareSyncJob } = await import('./jobs/cloudflareSync');
+  startCloudflareSyncJob();
+
   // AI visibility tracking (does nothing unless AI_TRACKING_ENABLED=1, CLORO_API_KEY is set and AI_TRACKING_WORKER is inline)
   const { startAiTrackingJob } = await import('./jobs/aiTracking');
   startAiTrackingJob();

@@ -26,6 +26,7 @@ import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWo
 import { canStartRescan, canStartSiteAnalysis } from '../services/usageService';
 import { startRescan } from '../services/siteRescan';
 import { withKeyLock } from '../utils/keyedLock';
+import { cloudflareAfterDomainVerified } from '../jobs/cloudflareSync';
 import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { buildRescanView, loadOwnedRescan } from '../services/rescanView';
 import { rescanIssueSchema } from '@shared/rescan';
@@ -123,6 +124,10 @@ router.post(
           });
         }
         return res.status(409).json({ error: 'verified_elsewhere' });
+      }
+      // A verified site can get its Cloudflare link now. Fire and forget.
+      if (result.domain.verificationStatus === 'verified') {
+        cloudflareAfterDomainVerified(req.account!.ownerId);
       }
       // One row per site per account. A second row for the same hostname
       // split its history, and verifying it hit the verified-hostname index.
@@ -243,6 +248,7 @@ router.post(
 
     try {
       const result = await runVerification(domain, parsed.data.method);
+      if (result.status === 'verified') cloudflareAfterDomainVerified(req.account!.ownerId);
       return res.json({ status: result.status, detail: result.detail });
     } catch (err) {
       // An async route that throws is never answered under Express 4; the

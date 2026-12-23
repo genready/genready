@@ -4,10 +4,14 @@ import request from 'supertest';
 
 // Mock '../auth' directly (the real module boots the live app) and the
 // service layer, so only the route's mapping of results to responses runs.
-const { mockEnsure, mockRefreshAfterAdd } = vi.hoisted(() => ({
-  mockEnsure: vi.fn(),
-  mockRefreshAfterAdd: vi.fn(),
-}));
+const { mockEnsure, mockRefreshAfterAdd, mockAfterVerified, mockGetDomain, mockRunVerification } =
+  vi.hoisted(() => ({
+    mockEnsure: vi.fn(),
+    mockRefreshAfterAdd: vi.fn(),
+    mockAfterVerified: vi.fn(),
+    mockGetDomain: vi.fn(),
+    mockRunVerification: vi.fn(),
+  }));
 
 vi.mock('../auth', () => ({
   authenticateToken: (req: any, _res: any, next: any) => {
@@ -22,9 +26,9 @@ vi.mock('../services/domainService', () => ({
   listDomainsForUser: vi.fn(),
   listLatestSiteRunsForUser: vi.fn(),
   attachLatestScores: vi.fn(),
-  getDomain: vi.fn(),
+  getDomain: mockGetDomain,
   archiveDomain: vi.fn(),
-  runVerification: vi.fn(),
+  runVerification: mockRunVerification,
   updateDomainClientName: vi.fn(),
   getOwnedSiteAnalysis: vi.fn(),
 }));
@@ -32,6 +36,8 @@ vi.mock('../services/domainService', () => ({
 vi.mock('../services/searchConsole/connections', () => ({
   refreshAfterDomainAdded: mockRefreshAfterAdd,
 }));
+
+vi.mock('../jobs/cloudflareSync', () => ({ cloudflareAfterDomainVerified: mockAfterVerified }));
 
 import domainsRouter from '../routes/domains';
 import { withOwnerAccount } from './helpers/fakeAccount';
@@ -48,6 +54,7 @@ describe('POST /api/domains', () => {
   beforeEach(() => {
     mockEnsure.mockReset();
     mockRefreshAfterAdd.mockReset();
+    mockAfterVerified.mockReset();
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   });
   afterEach(() => errorSpy.mockRestore());
@@ -70,6 +77,14 @@ describe('POST /api/domains', () => {
       displayName: 'Ex',
     });
     expect(mockRefreshAfterAdd).toHaveBeenCalledWith('u1');
+    expect(mockAfterVerified).not.toHaveBeenCalled();
+  });
+
+  it('links Cloudflare when the added site is verified already', async () => {
+    const domain = { id: 'd1', verificationStatus: 'verified' };
+    mockEnsure.mockResolvedValue({ ok: true, domain, created: false });
+    expect((await post()).status).toBe(409);
+    expect(mockAfterVerified).toHaveBeenCalledExactlyOnceWith('u1');
   });
 
   it('409 domain_already_added with the existing id', async () => {
@@ -148,5 +163,26 @@ describe('POST /api/domains', () => {
     expect(res.body).toEqual({ error: 'internal_error' });
     expect(JSON.stringify(res.body)).not.toContain('neon');
     expect(errorSpy).toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/domains/:id/verify', () => {
+  const verify = async (result: unknown) => {
+    mockAfterVerified.mockReset();
+    mockGetDomain.mockResolvedValue({ id: 'd1', userId: 'u1' });
+    mockRunVerification.mockResolvedValue(result);
+    return request(makeApp()).post('/api/domains/d1/verify').send({ method: 'dns' });
+  };
+
+  it('links Cloudflare when the site becomes verified', async () => {
+    const res = await verify({ status: 'verified', detail: 'ok' });
+    expect(res.body).toEqual({ status: 'verified', detail: 'ok' });
+    expect(mockAfterVerified).toHaveBeenCalledExactlyOnceWith('u1');
+  });
+
+  it('does not link Cloudflare when the check fails', async () => {
+    const res = await verify({ status: 'failed', detail: 'no record' });
+    expect(res.body).toEqual({ status: 'failed', detail: 'no record' });
+    expect(mockAfterVerified).not.toHaveBeenCalled();
   });
 });

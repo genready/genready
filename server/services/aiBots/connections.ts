@@ -43,9 +43,9 @@ const TOKEN_KEY = 'CLOUDFLARE_TOKEN_KEY';
 const EXPIRY_MARGIN_MS = 60_000;
 const LABEL_LENGTH = 320;
 const PLAN_LENGTH = 64;
-const SOURCE = 'cloudflare';
-/** The link error of a zone that Cloudflare does not list any more. */
-const ZONE_MISSING = 'zone_missing';
+export const SOURCE = 'cloudflare';
+/** The link error of a zone that Cloudflare does not list any more. Only a refresh clears it. */
+export const ZONE_MISSING = 'zone_missing';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -57,7 +57,8 @@ export class CloudflareConnectionNotFoundError extends Error {
   }
 }
 
-function errorLabel(err: unknown): string {
+/** Error class and status or code, safe for a log line. An error text can hold request data. */
+export function errorLabel(err: unknown): string {
   if (err instanceof CloudflareApiError) return `${err.name} ${err.status}`;
   const { name, cause } = err as { name?: string; cause?: { code?: unknown } };
   return typeof cause?.code === 'string' ? `${name} ${cause.code}` : String(name);

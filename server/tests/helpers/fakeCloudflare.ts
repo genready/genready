@@ -33,6 +33,8 @@ export const cf = {
 
 const logged: unknown[] = [];
 const write = (...args: unknown[]) => void logged.push(args);
+/** Everything that this test logged. */
+export const loggedText = () => JSON.stringify(logged);
 export const loggerMock = {
   createLogger: () => ({ info: write, warn: write, error: write, debug: write }),
 };
@@ -151,7 +153,7 @@ export function useFakeCloudflare(): void {
     if (savedKey === undefined) delete process.env[KEY];
     else process.env[KEY] = savedKey;
     // No log line of any test holds a token, plain or encrypted.
-    const text = JSON.stringify(logged);
+    const text = loggedText();
     expect(text).not.toContain('secret');
     expect(text).not.toMatch(/[0-9a-f]{24}:[0-9a-f]{32}:/);
   });

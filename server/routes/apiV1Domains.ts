@@ -34,6 +34,7 @@ import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
+import { cloudflareAfterDomainVerified } from '../jobs/cloudflareSync';
 import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { canStartSiteAnalysis } from '../services/usageService';
 import {
@@ -211,6 +212,10 @@ router.post(
       }
       // Link a new domain to a Search Console property at once. Fire and forget.
       if (result.created) refreshAfterDomainAdded(req.account!.ownerId);
+      // A verified site can get its Cloudflare link now. Fire and forget.
+      if (result.domain.verificationStatus === 'verified') {
+        cloudflareAfterDomainVerified(req.account!.ownerId);
+      }
       // The token is the secret the owner puts on the site to prove control.
       // Only the caller that just added the site gets it; listings never do.
       // An existing site (200) may already belong to a client.
@@ -284,6 +289,7 @@ router.post(
       // also on www. when the bare host does not load (spec 8.4).
       const method = domain.verificationMethod === 'wordpress' ? 'wordpress' : 'meta';
       const result = await runVerification(domain, method);
+      if (result.status === 'verified') cloudflareAfterDomainVerified(req.account!.ownerId);
       return apiResponse(res, 200, {
         verified: result.status === 'verified',
         detail: result.detail,
