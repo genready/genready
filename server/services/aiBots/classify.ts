@@ -28,12 +28,14 @@ export type Visit =
   | { kind: 'unconfirmed'; bot: string; count: number };
 
 /**
- * A refusal came from Cloudflare when the origin did not send that status
- * (a rule answered before the origin, so the origin status is 0 or another code).
+ * A refusal came from Cloudflare when the origin sent no answer (origin status 0) and
+ * Cloudflare names the rule that acted. Cloudflare sends "unknown" for no rule.
  */
 function refusedBy(outcome: Outcome, row: CfRow): 'cloudflare' | 'server' | null {
   if (outcome !== 'refused') return null;
-  return row.originStatus === row.status ? 'server' : 'cloudflare';
+  const source = row.securitySource.trim();
+  const known = source !== '' && source.toLowerCase() !== 'unknown';
+  return row.originStatus === 0 && known ? 'cloudflare' : 'server';
 }
 
 /**

@@ -87,6 +87,16 @@ describe('classify', () => {
     });
   });
 
+  it('a refusal is by Cloudflare only when the origin sent nothing and the rule is known', () => {
+    const refusedBy = (originStatus: number, securitySource: string) =>
+      classify(row({ status: 403, originStatus, securitySource }), lists);
+    expect(refusedBy(0, 'firewallCustom')).toMatchObject({ refusedBy: 'cloudflare' });
+    expect(refusedBy(403, 'unknown')).toMatchObject({ refusedBy: 'server' });
+    expect(refusedBy(0, 'unknown')).toMatchObject({ refusedBy: 'server' });
+    expect(refusedBy(0, '')).toMatchObject({ refusedBy: 'server' });
+    expect(refusedBy(500, 'unknown')).toMatchObject({ refusedBy: 'server' });
+  });
+
   it('a file or a person gives null', () => {
     expect(classify(row({ contentType: 'css', path: '/a.css' }), lists)).toBeNull();
     expect(classify(row({ userAgent: 'Chrome/140' }), lists)).toBeNull();
