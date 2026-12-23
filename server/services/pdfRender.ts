@@ -64,14 +64,28 @@ export function cookiesFor(options: Pick<RenderPdfOptions, 'authToken' | 'extraC
   }));
 }
 
-export async function renderPdf(
-  options: RenderPdfOptions,
-): Promise<{ pdf: Buffer; cached: boolean }> {
-  const key: PdfCacheKey = {
+function cacheKeyOf(options: Pick<RenderPdfOptions, 'cache' | 'branding'>): PdfCacheKey {
+  return {
     ...options.cache,
     whiteLabel: options.branding.variant === 'whitelabel',
     brandTag: brandTagFor(options.branding),
   };
+}
+
+/**
+ * The cached PDF of these options, or null. The same key as renderPdf, so a
+ * caller can answer a cached file without waiting for a render slot.
+ */
+export function readRenderCache(
+  options: Pick<RenderPdfOptions, 'cache' | 'branding'>,
+): Promise<Buffer | null> {
+  return readCachedPdf(cacheKeyOf(options));
+}
+
+export async function renderPdf(
+  options: RenderPdfOptions,
+): Promise<{ pdf: Buffer; cached: boolean }> {
+  const key = cacheKeyOf(options);
 
   const hit = await readCachedPdf(key);
   if (hit) return { pdf: hit, cached: true };

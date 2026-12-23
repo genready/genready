@@ -180,3 +180,35 @@ describe('Track your AI visibility article', () => {
     expect(hasEmDash(text + (article?.excerpt ?? ''))).toBe(false);
   });
 });
+
+describe('Agency: team, clients and client reports article', () => {
+  const article = allArticles.find((a) => a.slug === 'agency-team-clients-and-client-reports');
+  const text = article?.content ?? '';
+
+  it('is in the Using GenReady category', () => {
+    expect(article?.title).toBe('Agency: team, clients and client reports');
+    expect(article?.helpCategory).toBe('using-genready');
+  });
+
+  it('names the buttons as the Team and Clients pages do', () => {
+    for (const label of [
+      'Send invite',
+      'Add a client',
+      'Add client',
+      'Choose sites',
+      'Download report',
+      'Create clients from your existing client names',
+      'Remove member',
+      'Remove client user',
+      'Choose who keeps a seat',
+      'Invite a client user to',
+      'Powered by GenReady',
+    ]) {
+      expect(text).toContain(label);
+    }
+  });
+
+  it('uses no em dash', () => {
+    expect(hasEmDash(text)).toBe(false);
+  });
+});

@@ -641,6 +641,7 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       expect(cookie.name).toBe('client-report-token');
       expect(token.verifyPrintToken(cookie.value, clientA, new Date())).toEqual({
         ownerId: owner.id,
+        issuedAt: expect.any(Date),
       });
       expect(token.verifyPrintToken(cookie.value, clientB, new Date())).toBeNull();
       expect(options.printPath).toMatch(new RegExp(`^/print/client-report/${clientA}\\?wl=1`));

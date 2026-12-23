@@ -440,4 +440,128 @@ export const usingGenreadyArticles: SeedArticle[] = [
 </tbody>
 </table>`,
   },
+  {
+    title: 'Agency: team, clients and client reports',
+    slug: 'agency-team-clients-and-client-reports',
+    helpCategory: 'using-genready',
+    helpOrder: 70,
+    metricKey: 'agency-team-clients-and-client-reports',
+    excerpt:
+      'How to add team members, group sites into clients, give clients a read-only login and download a white-label client report on an Agency plan.',
+    content: `
+<p>These features are part of the Agency plans. They let you share one account with colleagues, group your sites by client, give clients a read-only login, and download one PDF report for each client.</p>
+<h2>What you get</h2>
+<ul>
+<li><strong>Seats.</strong> Agency 10 sites has 3 seats, Agency 25 sites has 5, and Agency 50 sites has 10. You take one. Colleagues take the rest.</li>
+<li><strong>Clients.</strong> A client is a name that groups some of your sites. There is no limit on how many clients you make.</li>
+<li><strong>Client logins.</strong> Up to 5 for each client. They never use a seat.</li>
+<li><strong>Client reports.</strong> One PDF for each client, with your branding.</li>
+</ul>
+<p>Client logins and reports show results that GenReady already measured. They never start a new AI run.</p>
+<h2>Add a colleague to your team</h2>
+<p>Only the account owner can do this.</p>
+<ol>
+<li>Open Profile Settings, then Team.</li>
+<li>Type the email address of your colleague.</li>
+<li>Select Send invite.</li>
+</ol>
+<p>The invite link works for 7 days. If it expires, select Resend in the list. To cancel it, select Cancel.</p>
+<p>Your colleague opens the link and does one of two things:</p>
+<ul>
+<li>If the email has no GenReady account, they create one. The email address is fixed to the one you invited.</li>
+<li>If the email already has an account, they sign in, then accept.</li>
+</ul>
+<p>GenReady refuses the accept in these cases:</p>
+<ul>
+<li>The account already belongs to a team, or has a team or clients of its own.</li>
+<li>The account has sites that are not archived.</li>
+<li>The account has a paid plan or a subscription.</li>
+</ul>
+<p>In these cases, ask your colleague to archive their sites or cancel the plan first, or invite a different email address.</p>
+<p>A seat is used by you, each active colleague and each open invite. When all seats are in use, the Send invite button is off. Remove a colleague or cancel an open invite to free a seat.</p>
+<h3>What a colleague can do</h3>
+<p>A colleague works on all sites in your account: scans, results, reports, clients and client reports. They cannot:</p>
+<ul>
+<li>change billing or seats,</li>
+<li>delete the account,</li>
+<li>connect or disconnect Google Search Console.</li>
+</ul>
+<p>GenReady sends the emails about your sites, such as regression alerts and scheduled scan results, to the owner only. Colleagues get only the emails about their own access.</p>
+<h2>Make a client</h2>
+<p>The owner and colleagues can do this.</p>
+<ol>
+<li>Open Clients. The link is in the left sidebar, and each site in the site list links to its client.</li>
+<li>Under Add a client, type the client name (up to 120 characters) and select Add client. Two clients cannot have the same name.</li>
+<li>On the client card, select Choose sites, tick the sites of this client and save. A site belongs to one client at most.</li>
+</ol>
+<p>If your sites already have a client name from the PDF report, the page offers Create clients from your existing client names. It makes one client for each name and puts the sites in it. Nothing changes until you select it.</p>
+<p>Sites you leave out of every client stay private to your team.</p>
+<h2>Give a client a login</h2>
+<ol>
+<li>Open Clients.</li>
+<li>On the client card, type the email address under &quot;Invite a client user to&quot; and the client name.</li>
+<li>Select Send invite.</li>
+</ol>
+<p>The client gets an email from GenReady that names your agency. The link works for 7 days. The client creates an account or signs in with the invited email address, and then sees the client portal.</p>
+<p>One client can have 5 logins, open invites included. If you reach the limit, remove a login first.</p>
+<h2>Download a client report</h2>
+<ol>
+<li>Open Clients.</li>
+<li>On the client card, select Download report.</li>
+</ol>
+<p>You get one PDF for the client. It covers all of the client&#39;s sites that are active and shows:</p>
+<ul>
+<li>A cover page with the client name, your logo, the period, and totals for sites, AI readiness, open issues, AI visibility and fixes.</li>
+<li>For each site, the AI readiness score and its change, the most important issues the audit found, and your work: the fixes GenReady verified in the last 28 days and the regressions that are still open.</li>
+<li>For each site with AI visibility tracking, AI visibility for each AI engine in the last 4 weeks against the 4 weeks before, and the change in points.</li>
+<li>The top places where AI looks for answers, and what to do at each place.</li>
+<li>Your plans for those places, with their status and the &quot;Did it work?&quot; result.</li>
+</ul>
+<p>A site with no AI visibility tracking shows the score, the issues and your work only.</p>
+<p>Paused sites are left out. A client with many sites takes longer to build.</p>
+<p>The report uses the name, logo and color from Profile Settings, then Branding. Set them first. Without a brand name, the report uses your account name.</p>
+<p>The limit is 10 PDF exports an hour for each person. It counts every PDF, not only client reports.</p>
+<h3>From the API</h3>
+<p>An Agency API key with the <code>domain:read</code> scope can call:</p>
+<ul>
+<li><code>GET /api/v1/clients</code> for the list of clients and their site ids.</li>
+<li><code>GET /api/v1/clients/:id/report</code> for the PDF.</li>
+</ul>
+<p>A key that belongs to a colleague works too. A key limited to one site does not.</p>
+<h2>What a client sees</h2>
+<p>A client who signs in sees the client portal, with your logo, your name and your color. A small &quot;Powered by GenReady&quot; line is in the footer.</p>
+<ul>
+<li><strong>Home.</strong> The client name, the list of their sites with the score and the AI visibility figure, and a Download report button.</li>
+<li><strong>A site.</strong> The AI readiness score, the issues the audit found (by severity, by category, and the most important open issues), and your work: fixes verified in the last 28 days and open regressions with the date they came back.</li>
+<li><strong>AI visibility.</strong> The chart over time, and the sites that AI cites most.</li>
+<li><strong>Places and plans.</strong> The places where AI looks for answers, and the plans you wrote. The client can open a plan to read it.</li>
+</ul>
+<p>The client can also change their password and leave the portal.</p>
+<h3>What a client cannot do</h3>
+<ul>
+<li>Add or remove sites.</li>
+<li>Start scans or any AI run.</li>
+<li>Edit prompts, write plans or change a status.</li>
+<li>See your billing, your plan, other clients or other sites.</li>
+<li>Use the normal GenReady app. Their login opens the portal only.</li>
+</ul>
+<p>If a site is paused or archived, or you take it out of the client, the client no longer sees it.</p>
+<h2>Remove access</h2>
+<p><strong>A colleague.</strong> Open Team, find the person and select Remove, then Remove member. They are signed out now. Their API keys and app connections stop working. They keep a free account of their own.</p>
+<p><strong>A client login.</strong> Open Clients, find the person in the client card and select Remove, then Remove client user. You can invite them again later. A client can also leave the portal themselves.</p>
+<p><strong>An open invite.</strong> Select Cancel next to the invite.</p>
+<p><strong>A whole client.</strong> Select Delete on the client card. Every client login of that client loses access, and open invites are cancelled. Your sites and their reports stay in your account.</p>
+<h2>What happens when you change or end the plan</h2>
+<ul>
+<li><strong>To a smaller Agency size with fewer seats.</strong> If you have more colleagues than the new seats allow, GenReady pauses the newest ones. The oldest stay. On the Team page, select Choose who keeps a seat to pick who stays. Open invites above the limit are cancelled. If seats come back later, paused colleagues return, oldest first.</li>
+<li><strong>To Pro or Free, or the plan ends.</strong> All colleagues and all client logins are paused. Open colleague invites are cancelled. Your clients, sites and data stay. A paused colleague sees a page that says their seat is paused. They can leave the team or sign out. A paused client sees that the portal is off. When you return to an Agency plan, they get access again.</li>
+<li><strong>Fewer sites on the new plan.</strong> Sites that you pause do not show in the client portal and are left out of the client report.</li>
+</ul>
+<p>Client logins never use a seat. When the plan is Agency again, every paused client login comes back at once.</p>
+<h2>Common questions</h2>
+<p><strong>Can a colleague belong to two teams?</strong> No. One account belongs to one team.</p>
+<p><strong>Can I give a client more than 5 logins?</strong> No. The limit is 5 for each client.</p>
+<p><strong>Who gets the regression alert emails?</strong> The owner.</p>
+<p><strong>Does a client login cost anything?</strong> No. It does not use a seat.</p>`,
+  },
 ];

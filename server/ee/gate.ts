@@ -30,3 +30,31 @@ export function createGate(max: number): Gate {
     },
   };
 }
+
+/** A gate for each key, made on first use and forgotten when its last job ends. */
+export interface KeyedGate {
+  run<T>(key: string, fn: () => Promise<T>): Promise<T>;
+  /** The keys with a running or waiting job. For the tests. */
+  size(): number;
+}
+
+export function createKeyedGate(max: number): KeyedGate {
+  const gates = new Map<string, { gate: Gate; jobs: number }>();
+  return {
+    async run<T>(key: string, fn: () => Promise<T>): Promise<T> {
+      let entry = gates.get(key);
+      if (!entry) {
+        entry = { gate: createGate(max), jobs: 0 };
+        gates.set(key, entry);
+      }
+      entry.jobs += 1;
+      try {
+        return await entry.gate.run(fn);
+      } finally {
+        entry.jobs -= 1;
+        if (entry.jobs === 0) gates.delete(key);
+      }
+    },
+    size: () => gates.size,
+  };
+}

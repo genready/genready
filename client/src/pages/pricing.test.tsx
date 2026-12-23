@@ -2,12 +2,14 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
 import {
+  PDF_EXPORTS_PER_HOUR,
   PLANS,
   PUBLIC_PLAN_NAMES,
   SOLD_PAID_PLAN_NAMES,
   TRIAL_DAYS,
   planDisplayName,
 } from '@shared/plans';
+import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
 import Pricing from './pricing';
 import { comparisonData } from '@/components/pricing/pricing-content';
 
@@ -100,11 +102,31 @@ describe('Pricing page', () => {
     expect(card('free')).not.toContain('free trial');
   });
 
-  it('lists only client sites, the white-label PDF report and priority support on Agency', () => {
+  it('lists client sites, seats, client logins, the white-label PDF report and priority support on Agency', () => {
     const agency = card('agency');
     expect(agency).toContain('White-label PDF report');
     expect(agency).toContain('Priority support');
-    expect(agency).not.toMatch(/client login|seat|client report/i);
+    expect(agency).toContain(`${PLANS.agency10.seats} seats`);
+    expect(agency).toContain('Read-only client logins');
+  });
+
+  it('reads the seats, client logins, client report and PDF hour limit rows from the code', () => {
+    const rows = comparisonData('USD').flatMap((g) => g.rows);
+    const row = (label: string) => rows.find((r) => r.label === label)?.values;
+    expect(row('Seats (you and your colleagues)')).toEqual(
+      PUBLIC_PLAN_NAMES.map((k) => String(PLANS[k].seats)),
+    );
+    expect(row('Read-only client logins')).toEqual(
+      PUBLIC_PLAN_NAMES.map((k) =>
+        PLANS[k].family === 'agency' ? `${CLIENT_USERS_PER_CLIENT} for each client` : false,
+      ),
+    );
+    expect(row('Client report (one PDF for each client)')).toEqual(
+      PUBLIC_PLAN_NAMES.map((k) => PLANS[k].family === 'agency'),
+    );
+    expect(row('PDF exports an hour (all PDF reports together)')).toEqual(
+      PUBLIC_PLAN_NAMES.map((k) => (PLANS[k].monthlyPrice ? String(PDF_EXPORTS_PER_HOUR) : false)),
+    );
   });
 
   it('ticks priority support for the Agency sizes only in the comparison table', () => {

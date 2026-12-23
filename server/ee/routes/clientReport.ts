@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { authenticateToken } from '../../auth';
 import { pdfExportLimiter } from '../../middleware/pdfRateLimit';
-import { renderPdf } from '../../services/pdfRender';
+import { readRenderCache, renderPdf, type RenderPdfOptions } from '../../services/pdfRender';
 import { resolveBranding } from '../../utils/pdfBranding';
 import { requireAgencyPlan, requireClient, requireTeamRole, type Account } from '../account';
 import {
@@ -12,7 +12,7 @@ import {
   reportPeriods,
 } from '../clientReport';
 import { buildClientReportPrintPath, clientReportFilename } from '../clientReportPath';
-import { createGate } from '../gate';
+import { createGate, createKeyedGate } from '../gate';
 import { signPrintToken, verifyPrintToken } from '../printToken';
 import { answerError, notFound } from './answer';
 
@@ -39,7 +39,19 @@ const GOTO_TIMEOUT_MS = 40_000;
  */
 export const reportBuildGate = createGate(2);
 
+/**
+ * One render at a time for each owner. A burst of downloads of one agency
+ * (for example from API v1) then holds one build slot at most, and the
+ * renders of other agencies do not wait behind all of it. The wait is
+ * before the headless page opens, so it is bounded by the request timeout
+ * and not by the 15 s ready wait of the page.
+ */
+const ownerRenders = createKeyedGate(1);
+
 const NO_CLIENT = 'This client was not found.';
+
+/** The request ended before its render could start. Nobody waits for the answer. */
+class RequestGone extends Error {}
 
 /** The path of the print token cookie: the headless page sends it to the print data route only. */
 export const PRINT_TOKEN_PATH = '/api/ee/print/client-report/';
@@ -67,12 +79,14 @@ clientReportRouter.get('/api/ee/print/client-report/:clientId', async (req, res)
   const clientId = uuid.safeParse(req.params.clientId);
   const value = (req.cookies as Record<string, unknown> | undefined)?.[PRINT_TOKEN_COOKIE];
   if (!clientId.success || typeof value !== 'string') return miss();
-  const now = new Date();
-  const grant = verifyPrintToken(value, clientId.data, now);
+  const grant = verifyPrintToken(value, clientId.data, new Date());
   if (!grant) return miss();
   try {
+    // The time of the PDF request, so the data agrees with the cache version it read.
     const data = await reportBuildGate.run(async () =>
-      requestIsGone(req, res) ? null : buildClientReportData(grant.ownerId, clientId.data, now),
+      requestIsGone(req, res)
+        ? null
+        : buildClientReportData(grant.ownerId, clientId.data, grant.issuedAt),
     );
     if (requestIsGone(req, res)) return;
     if (!data) return miss();
@@ -126,25 +140,39 @@ export async function sendClientReport(
   const branding = resolveBranding({ plan: account.plan, user: account.owner, clientName });
   const version = await clientReportVersion(account.ownerId, clientId, now, clientName);
 
+  const options: RenderPdfOptions = {
+    printPath: buildClientReportPrintPath(clientId, branding),
+    branding,
+    cache: { kind: 'client', id: `${clientId}-${version}`, userId: account.ownerId },
+    // With no brand name the header label already is the client name: show it once.
+    documentDomain: branding.headerLabel === clientName.toUpperCase() ? '' : clientName,
+    documentDate: dateText(periodEnd),
+    extraCookies: [
+      {
+        name: PRINT_TOKEN_COOKIE,
+        value: signPrintToken({ ownerId: account.ownerId, clientId }, now),
+        path: PRINT_TOKEN_PATH,
+      },
+    ],
+    gotoTimeoutMs: GOTO_TIMEOUT_MS,
+  };
+
   let result: { pdf: Buffer; cached: boolean };
   try {
-    result = await renderPdf({
-      printPath: buildClientReportPrintPath(clientId, branding),
-      branding,
-      cache: { kind: 'client', id: `${clientId}-${version}`, userId: account.ownerId },
-      // With no brand name the header label already is the client name: show it once.
-      documentDomain: branding.headerLabel === clientName.toUpperCase() ? '' : clientName,
-      documentDate: dateText(periodEnd),
-      extraCookies: [
-        {
-          name: PRINT_TOKEN_COOKIE,
-          value: signPrintToken({ ownerId: account.ownerId, clientId }, now),
-          path: PRINT_TOKEN_PATH,
-        },
-      ],
-      gotoTimeoutMs: GOTO_TIMEOUT_MS,
-    });
+    // A cached file needs no render slot. Another request for the same report that waits in the
+    // owner queue finds the file of the first one there (renderPdf reads the cache first).
+    const hit = await readRenderCache(options);
+    result = hit
+      ? { pdf: hit, cached: true }
+      : await ownerRenders.run(account.ownerId, async () => {
+          // A request that ended (408, or a closed connection) while it waited does not render.
+          // The print token then stays inside its 120 s: at most the 60 s request budget of
+          // waiting, then the render.
+          if (requestIsGone(res.req, res)) throw new RequestGone();
+          return renderPdf(options);
+        });
   } catch (err) {
+    if (err instanceof RequestGone) return;
     // Class name only: the message of a render error can hold a page URL.
     console.error(
       `[ee] client report render failed (${err instanceof Error ? err.name : 'unknown'})`,

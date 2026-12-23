@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   clientNameOf: vi.fn(),
   clientReportVersion: vi.fn(),
   renderPdf: vi.fn(),
+  readRenderCache: vi.fn(),
   getDomain: vi.fn(),
 }));
 
@@ -35,7 +36,10 @@ vi.mock('../clientReport', async () => ({
   clientNameOf: h.clientNameOf,
   clientReportVersion: h.clientReportVersion,
 }));
-vi.mock('../../services/pdfRender', () => ({ renderPdf: h.renderPdf }));
+vi.mock('../../services/pdfRender', () => ({
+  renderPdf: h.renderPdf,
+  readRenderCache: h.readRenderCache,
+}));
 
 let scopes: string[] = [];
 let boundDomainId: string | null = null;
@@ -105,6 +109,7 @@ beforeEach(() => {
   h.clientNameOf.mockResolvedValue('Acme');
   h.clientReportVersion.mockResolvedValue('v1');
   h.renderPdf.mockResolvedValue({ pdf: Buffer.from('%PDF-1.7 test'), cached: false });
+  h.readRenderCache.mockResolvedValue(null);
   h.getDomain.mockResolvedValue({
     id: DOMAIN_ID,
     userId: 'owner-1',

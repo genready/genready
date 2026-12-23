@@ -65,7 +65,7 @@ export interface SiteAuditSummary {
   open: number;
   bySeverity: Record<Severity, number>;
   byCategory: Record<FindingCategory, number>;
-  /** At most TOP_OPEN_LIMIT rules: highest severity, then most pages. */
+  /** At most TOP_OPEN_LIMIT rules: highest severity, then most findings. */
   topOpen: AuditIssue[];
   /**
    * Fixes verified in the last 28 days, one entry per rule: pages as in

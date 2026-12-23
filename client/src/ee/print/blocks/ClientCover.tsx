@@ -1,8 +1,9 @@
 /**
  * The cover of the client report: the agency wordmark, the client, the period
  * and the totals: sites, average AI readiness with its change, open issues,
- * AI visibility and verified fixes. It reads the
- * branding slots like PrintCover does and never asks which variant it is in.
+ * AI visibility and the fixes of the last 28 days (COVER_FIXES_LABEL). It
+ * reads the branding slots like PrintCover does and never asks which variant
+ * it is in.
  * It has no QR code: the client report has no interactive page to scan to.
  */
 import type { ClientReportData } from '@shared/ee/clientReport';

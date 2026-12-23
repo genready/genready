@@ -77,6 +77,12 @@ export interface PlanLimits {
 export const RESCANS_PER_SITE_PER_DAY = 10;
 export const RESCAN_PAGE_CAP = 25;
 
+/**
+ * PDF exports in one hour for each signed-in person, all PDF routes together
+ * (server/middleware/pdfRateLimit.ts). The pricing table shows it.
+ */
+export const PDF_EXPORTS_PER_HOUR = 10;
+
 /** Abuse guardrail: max scans/day/IP for unauthenticated (anonymous) users. */
 export const ANON_SCANS_PER_DAY_PER_IP = 3;
 

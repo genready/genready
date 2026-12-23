@@ -34,9 +34,10 @@ const PERIOD_WEEKS = 4;
 /**
  * Sites that are read at the same time. The pool has 20 connections and every
  * other request uses it too. Inside a site the reads run one after the other
- * and getGapList runs 3 at a time, so a report holds at most 3 x 3 = 9.
+ * and getGapList runs 3 at a time, so a report holds at most 2 x 3 = 6. With 2
+ * builds at once (reportBuildGate) that leaves 8 of the 20 for other requests.
  */
-export const SITES_AT_A_TIME = 3;
+export const SITES_AT_A_TIME = 2;
 
 // --- Pure -----------------------------------------------------------------------
 

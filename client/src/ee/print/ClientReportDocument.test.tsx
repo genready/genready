@@ -329,11 +329,10 @@ describe('ClientReportView: the cover totals', () => {
 
   it('shows the average score, its change and the open issues', () => {
     const t = cover(report([site(1), site(2)]));
-    expect(t).toContain('72');
-    expect(t).toContain('AI readiness');
+    // Each number next to its own label, so a number in another stat cannot pass for it.
+    expect(t).toMatch(/\b72\s+AI readiness\b/);
     expect(t).toContain('Up 6 points in 28 days');
-    expect(t).toContain('12');
-    expect(t).toContain('Open issues');
+    expect(t).toMatch(/\b12\s+Open issues\b/);
     expect(t).toContain('Fixes in the last 28 days');
     expect(COVER_FIXES_LABEL).toBe(`Fixes in the last ${CLIENT_REPORT_DAYS} days`);
     expect(t).not.toContain('Verified fixes');
