@@ -202,7 +202,11 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
     expect(s.open).toBe(3);
     expect(s.bySeverity).toEqual({ critical: 1, high: 1, medium: 1, low: 0 });
     expect(s.byCategory).toEqual({ content: 1, crawlability: 1, discovery: 0, agent_readiness: 1 });
-    expect(s.topOpen.map((i) => i.severity)).toEqual(['critical', 'high', 'medium']);
+    // 'b' (high) and 'c' (medium) share a rule: one entry, the higher severity, 2 pages.
+    expect(s.topOpen.map((i) => [i.ruleId, i.severity, i.pages])).toEqual([
+      ['x.a', 'critical', 1],
+      ['content.filler.high', 'high', 2],
+    ]);
     expect(s.fixedSinceStart).toBe(2);
     expect(s.fixedInPeriod).toHaveLength(1);
     expect(s.regressions).toHaveLength(1);

@@ -8,6 +8,7 @@ import {
   AUDIT_CATEGORIES,
   AUDIT_SEVERITIES,
   TOP_OPEN_LIMIT,
+  type AuditIssue,
   type SiteAuditSummary,
 } from '@shared/ee/auditSummary';
 import { db } from '../db';
@@ -45,6 +46,43 @@ function zeroed<K extends string>(keys: readonly K[]): Record<K, number> {
 }
 
 /**
+ * Pure. The open findings grouped by rule: one issue per rule, with the count
+ * of findings (pages) and the highest severity among them. Order: severity,
+ * pages (most first), newest first seen, rule id. At most TOP_OPEN_LIMIT.
+ */
+function topIssues(open: readonly AuditRow[]): AuditIssue[] {
+  const groups = new Map<string, { rows: AuditRow[]; newest: number }>();
+  for (const r of open) {
+    const g = groups.get(r.ruleId) ?? { rows: [], newest: 0 };
+    g.rows.push(r);
+    g.newest = Math.max(g.newest, r.firstSeenAt.getTime());
+    groups.set(r.ruleId, g);
+  }
+  return [...groups.entries()]
+    .map(([ruleId, g]) => {
+      const worst = [...g.rows].sort(
+        (a, b) => severityRank(a.severity) - severityRank(b.severity),
+      )[0];
+      return { ruleId, pages: g.rows.length, newest: g.newest, worst };
+    })
+    .sort(
+      (a, b) =>
+        severityRank(a.worst.severity) - severityRank(b.worst.severity) ||
+        b.pages - a.pages ||
+        b.newest - a.newest ||
+        a.ruleId.localeCompare(b.ruleId),
+    )
+    .slice(0, TOP_OPEN_LIMIT)
+    .map(({ ruleId, pages, worst }) => ({
+      ruleId,
+      label: label(ruleId),
+      severity: worst.severity as Severity,
+      category: worst.category as FindingCategory,
+      pages,
+    }));
+}
+
+/**
  * Pure. The audit summary of one site from its findings, its score now and
  * its earlier score. The client portal and the client report both use it.
  * Open means open, pending or regressed. An ignored finding is in no count and
@@ -64,20 +102,7 @@ export function summarizeAudit(
     if (r.category in byCategory) byCategory[r.category as FindingCategory] += 1;
   }
 
-  const topOpen = [...open]
-    .sort(
-      (a, b) =>
-        severityRank(a.severity) - severityRank(b.severity) ||
-        b.firstSeenAt.getTime() - a.firstSeenAt.getTime() ||
-        a.id.localeCompare(b.id),
-    )
-    .slice(0, TOP_OPEN_LIMIT)
-    .map((r) => ({
-      ruleId: r.ruleId,
-      label: label(r.ruleId),
-      severity: r.severity as Severity,
-      category: r.category as FindingCategory,
-    }));
+  const topOpen = topIssues(open);
 
   const fixedInPeriod = rows
     .filter((r) => isVerifiedInPeriod(r, now))

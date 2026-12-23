@@ -113,16 +113,20 @@ export function IssuesBlock({ audit }: { audit: SiteAuditSummary }) {
         />
       </div>
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-slate-900">
-          {open > topOpen.length ? `The ${topOpen.length} most important` : 'Open issues'}
-        </h3>
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">Most important open issues</h3>
         <ul aria-label="Open issues" className="m-0 list-none space-y-2 p-0 text-sm">
           {topOpen.map((issue, i) => (
             <li
               key={`${issue.ruleId}-${i}`}
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
             >
-              <span className="min-w-0 break-words font-medium text-slate-900">{issue.label}</span>
+              <span className="min-w-0 break-words font-medium text-slate-900">
+                {issue.label}
+                <span className="font-normal text-slate-600">
+                  {' · '}
+                  {plural(issue.pages, 'page', 'pages')}
+                </span>
+              </span>
               <span className="flex items-center gap-2 text-slate-600">
                 {CATEGORY_LABELS[issue.category]}
                 <span

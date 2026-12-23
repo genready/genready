@@ -119,7 +119,7 @@ describe('summarizeAudit', () => {
     const known = s.topOpen.find((i) => i.ruleId === 'content.filler.high')!;
     expect(known.label).toBe('Filler Words');
     expect(s.topOpen.find((i) => i.ruleId === 'gone.rule')!.label).toBe('gone.rule');
-    expect(Object.keys(known).sort()).toEqual(['category', 'label', 'ruleId', 'severity']);
+    expect(Object.keys(known).sort()).toEqual(['category', 'label', 'pages', 'ruleId', 'severity']);
   });
 
   it('counts every verified finding since the start, and lists those of the last 28 days, newest first', () => {
@@ -141,6 +141,64 @@ describe('summarizeAudit', () => {
       { ruleId: 'r.a', label: 'r.a', date: '2026-12-21' },
       { ruleId: 'r.b', label: 'r.b', date: '2026-11-26' },
     ]);
+  });
+
+  it('lists a rule that fails on 7 pages once, with pages 7, and keeps the counts per finding', () => {
+    const rows = Array.from({ length: 7 }, (_, i) =>
+      row({ id: `p${i}`, ruleId: 'r.many', severity: 'medium', firstSeenAt: daysAgo(i + 1) }),
+    );
+    const s = summarizeAudit(rows, null, NO_THEN, NOW);
+    expect(s.topOpen).toEqual([
+      { ruleId: 'r.many', label: 'r.many', severity: 'medium', category: 'content', pages: 7 },
+    ]);
+    expect(s.open).toBe(7);
+    expect(s.bySeverity.medium).toBe(7);
+    expect(s.byCategory.content).toBe(7);
+  });
+
+  it('gives a grouped rule the highest severity of its findings', () => {
+    const s = summarizeAudit(
+      [
+        row({ id: 'a', ruleId: 'r.x', severity: 'low' }),
+        row({ id: 'b', ruleId: 'r.x', severity: 'high' }),
+        row({ id: 'c', ruleId: 'r.x', severity: 'medium' }),
+      ],
+      null,
+      NO_THEN,
+      NOW,
+    );
+    expect(s.topOpen).toEqual([
+      { ruleId: 'r.x', label: 'r.x', severity: 'high', category: 'content', pages: 3 },
+    ]);
+  });
+
+  it('ranks a high rule on 1 page above a medium rule on 9 pages', () => {
+    const rows = [
+      ...Array.from({ length: 9 }, (_, i) =>
+        row({ id: `m${i}`, ruleId: 'r.med', severity: 'medium' }),
+      ),
+      row({ id: 'h', ruleId: 'r.high', severity: 'high' }),
+    ];
+    expect(summarizeAudit(rows, null, NO_THEN, NOW).topOpen.map((i) => i.ruleId)).toEqual([
+      'r.high',
+      'r.med',
+    ]);
+  });
+
+  it('ranks by pages, then newest first seen, then rule id, within a severity', () => {
+    const s = summarizeAudit(
+      [
+        row({ id: 'a1', ruleId: 'r.a', firstSeenAt: daysAgo(9) }),
+        row({ id: 'b1', ruleId: 'r.b', firstSeenAt: daysAgo(2) }),
+        row({ id: 'c1', ruleId: 'r.c', firstSeenAt: daysAgo(2) }),
+        row({ id: 'd1', ruleId: 'r.d', firstSeenAt: daysAgo(30) }),
+        row({ id: 'd2', ruleId: 'r.d', firstSeenAt: daysAgo(31) }),
+      ],
+      null,
+      NO_THEN,
+      NOW,
+    );
+    expect(s.topOpen.map((i) => i.ruleId)).toEqual(['r.d', 'r.b', 'r.c', 'r.a']);
   });
 
   it('counts a regressed finding with a recent check as open, not as a fix', () => {

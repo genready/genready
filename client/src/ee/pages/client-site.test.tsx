@@ -47,8 +47,15 @@ const audit = (over: Record<string, unknown> = {}) => ({
       label: 'Robots file blocks AI crawlers',
       severity: 'critical',
       category: 'crawlability',
+      pages: 12,
     },
-    { ruleId: 'a.b', label: 'No llms.txt file', severity: 'high', category: 'agent_readiness' },
+    {
+      ruleId: 'a.b',
+      label: 'No llms.txt file',
+      severity: 'high',
+      category: 'agent_readiness',
+      pages: 1,
+    },
   ],
   fixedInPeriod: [
     { ruleId: 'f.a', label: 'Missing page titles', date: '2026-12-20' },
@@ -146,6 +153,9 @@ describe('Client portal: one site', () => {
     expect(text).toContain('Crawlability');
     expect(text).toContain('Robots file blocks AI crawlers');
     expect(text).toContain('No llms.txt file');
+    expect(text).toContain('12 pages');
+    expect(text).toContain('1 page');
+    expect(text).not.toContain('1 pages');
     expect(text.toLowerCase()).not.toContain('how to fix');
   });
 
