@@ -153,7 +153,6 @@ function hasYesterday(link: LinkContext, now: Date): boolean {
 function linkErrorOf(err: unknown): string {
   if (
     err instanceof CloudflareGrantRevokedError ||
-    err instanceof CloudflareConnectionNotFoundError ||
     (err instanceof CloudflareApiError && (err.status === 401 || err.status === 403))
   ) {
     return 'access_lost';
@@ -206,7 +205,10 @@ async function syncDays(link: LinkContext, now: Date): Promise<SyncResult> {
   return 'synced';
 }
 
-/** No bot came: does the site use the Cloudflare proxy at all? A failure changes nothing. */
+/**
+ * No bot came: does the site use the Cloudflare proxy at all? A failure changes nothing, but a
+ * connection that is gone stops the sync.
+ */
 async function checkTraffic(link: LinkContext, now: Date): Promise<void> {
   try {
     const hasTraffic = await request(link, (token) =>
@@ -214,6 +216,7 @@ async function checkTraffic(link: LinkContext, now: Date): Promise<void> {
     );
     await storeHasTraffic(link.domainId, link.zoneRowId, hasTraffic);
   } catch (err) {
+    if (err instanceof CloudflareConnectionNotFoundError) throw err;
     log.warn({ domainId: link.domainId, err: errorLabel(err) }, 'traffic check failed');
   }
 }
@@ -234,6 +237,14 @@ async function checkRobots(link: LinkContext, now: Date): Promise<void> {
   }
 }
 
+/** Logs an error of a sync and writes its label on the link. */
+async function recordFailure(domainId: string, link: LinkContext | null, err: unknown) {
+  const label = linkErrorOf(err);
+  log.warn({ domainId, label, err: errorLabel(err) }, 'Cloudflare sync of a site failed');
+  // When this write fails too, the link keeps its old state and the next run tries again.
+  if (link) await storeLinkError(domainId, link.zoneRowId, label).catch(() => undefined);
+}
+
 /** Syncs a site when it may sync and misses a day. An error goes on the link. Never throws. */
 async function syncIfDue(domainId: string, now: Date): Promise<SyncResult> {
   let link: LinkContext | null = null;
@@ -243,15 +254,12 @@ async function syncIfDue(domainId: string, now: Date): Promise<SyncResult> {
     if (!link || hasYesterday(link, now)) return 'skipped';
     result = await syncDays(link, now);
   } catch (err) {
-    const label = linkErrorOf(err);
-    log.warn({ domainId, label, err: errorLabel(err) }, 'Cloudflare sync of a site failed');
-    if (!link) return 'failed';
-    // When this write fails too, the link keeps its old state and the next run tries again.
-    await storeLinkError(domainId, link.zoneRowId, label).catch(() => undefined);
-    result = 'failed';
+    // A disconnect between two requests: its link is gone or moved.
+    result = err instanceof CloudflareConnectionNotFoundError ? 'moved' : 'failed';
+    if (result === 'failed') await recordFailure(domainId, link, err);
   }
   if (result === 'moved') log.info({ domainId }, 'the link changed during the sync, stopped');
-  else await checkRobots(link, now);
+  else if (link) await checkRobots(link, now);
   return result;
 }
 
@@ -271,34 +279,43 @@ async function syncSite(domainId: string, now: Date): Promise<SyncResult> {
 
 /** Syncs the sites one after the other, with a pause after each one that did work. */
 async function syncSites(
-  sites: { domainId: string }[],
+  domainIds: string[],
   now: Date,
-): Promise<{ synced: number; failed: number }> {
-  const count = { synced: 0, failed: 0 };
-  for (const { domainId } of sites) {
+): Promise<{ synced: number; failed: string[] }> {
+  let synced = 0;
+  const failed: string[] = [];
+  for (const domainId of domainIds) {
     const result = await syncSite(domainId, now);
     if (result === 'skipped') continue;
-    if (result !== 'moved') count[result]++;
+    if (result === 'synced') synced++;
+    if (result === 'failed') failed.push(domainId);
     await sleep(SYNC_PAUSES.betweenLinksMs);
   }
-  return count;
+  return { synced, failed };
 }
 
 // --- Nightly run ---
 
-/** Lists the zones of each user with an active connection again, and links new sites. */
-async function refreshAllUsers(): Promise<void> {
-  const rows = await db
-    .select({ userId: cloudflareConnections.userId })
-    .from(cloudflareConnections)
-    .where(eq(cloudflareConnections.status, 'active'));
-  for (const userId of new Set(rows.map((r) => r.userId))) {
-    try {
-      await refreshZonesAndLinks(userId);
-    } catch (err) {
-      log.warn({ userId, err: errorLabel(err) }, 'Cloudflare zone refresh failed');
-    }
-    await sleep(SYNC_PAUSES.betweenLinksMs);
+/** Lists the zones of a user again and links new sites. The known links work without it. */
+async function refreshUser(userId: string): Promise<void> {
+  try {
+    await refreshZonesAndLinks(userId);
+  } catch (err) {
+    log.warn({ userId, err: errorLabel(err) }, 'Cloudflare zone refresh failed');
+  }
+}
+
+/** The users with an active connection. After an error none: the known links still sync. */
+async function usersToRefresh(): Promise<string[]> {
+  try {
+    const rows = await db
+      .select({ userId: cloudflareConnections.userId })
+      .from(cloudflareConnections)
+      .where(eq(cloudflareConnections.status, 'active'));
+    return [...new Set(rows.map((r) => r.userId))];
+  } catch (err) {
+    log.error({ err: errorLabel(err) }, 'listing the Cloudflare users failed');
+    return [];
   }
 }
 
@@ -308,13 +325,20 @@ async function refreshAllUsers(): Promise<void> {
  */
 export async function runCloudflareSync(now: Date): Promise<{ synced: number; failed: number }> {
   if (cloudflareState() !== 'enabled') return { synced: 0, failed: 0 };
+  for (const userId of await usersToRefresh()) {
+    await refreshUser(userId);
+    await sleep(SYNC_PAUSES.betweenLinksMs);
+  }
   try {
-    await refreshAllUsers();
     // Ids only: the run can take hours, so each link is read right before its sync.
     const sites = await db
       .select({ domainId: cloudflareDomainLinks.domainId })
       .from(cloudflareDomainLinks);
-    return await syncSites(sites, now);
+    const { synced, failed } = await syncSites(
+      sites.map((s) => s.domainId),
+      now,
+    );
+    return { synced, failed: failed.length };
   } catch (err) {
     log.error({ err: errorLabel(err) }, 'Cloudflare sync run failed');
     return { synced: 0, failed: 0 };
@@ -323,45 +347,76 @@ export async function runCloudflareSync(now: Date): Promise<{ synced: number; fa
 
 // --- First load ---
 
-/** Users whose load after a connect is still going. */
-const loadingUsers = new Set<string>();
-/** Users who asked again during their load: a site linked meanwhile gets one more pass. */
-const reloadUsers = new Set<string>();
+interface UserPass {
+  /** List the zones and link new sites before the load. */
+  refresh: boolean;
+}
+
+/** The users whose run is going, with the pass that later calls asked for, or null. */
+const userRuns = new Map<string, UserPass | null>();
+
+async function hasActiveConnection(userId: string): Promise<boolean> {
+  const [connection] = await db
+    .select({ id: cloudflareConnections.id })
+    .from(cloudflareConnections)
+    .where(
+      and(eq(cloudflareConnections.userId, userId), eq(cloudflareConnections.status, 'active')),
+    )
+    .limit(1);
+  return Boolean(connection);
+}
+
+/** The user's sites whose link has no history yet. */
+async function sitesWithoutHistory(userId: string): Promise<string[]> {
+  const rows = await db
+    .select({ domainId: cloudflareDomainLinks.domainId })
+    .from(cloudflareDomainLinks)
+    .innerJoin(domains, eq(domains.id, cloudflareDomainLinks.domainId))
+    .where(and(eq(domains.userId, userId), isNull(cloudflareDomainLinks.historyLoadedAt)));
+  return rows.map((r) => r.domainId);
+}
 
 /**
- * Right after a connect or a new verified site: loads the first 30 days of the user's links
- * that have no history yet, so the screen does not wait for the next run. A call during a
- * running load makes that load do one more pass. Returns the number of links loaded. Never
- * throws.
+ * The refresh and the first loads of a user, one run at a time. All calls during a pass
+ * together ask for one more pass, so a site that was linked or verified meanwhile is not
+ * missed. A site that failed is not tried again in the same run. Returns the number of links
+ * loaded. Never throws.
+ */
+async function runForUser(userId: string, asked: UserPass, now: Date): Promise<number> {
+  if (userRuns.has(userId)) {
+    userRuns.set(userId, { refresh: asked.refresh || Boolean(userRuns.get(userId)?.refresh) });
+    return 0;
+  }
+  let loaded = 0;
+  const failed = new Set<string>();
+  try {
+    for (let pass: UserPass | null = asked; pass; pass = userRuns.get(userId) ?? null) {
+      userRuns.set(userId, null);
+      if (pass.refresh && (await hasActiveConnection(userId))) await refreshUser(userId);
+      const sites = (await sitesWithoutHistory(userId)).filter((id) => !failed.has(id));
+      const result = await syncSites(sites, now);
+      loaded += result.synced;
+      result.failed.forEach((id) => failed.add(id));
+    }
+  } catch (err) {
+    log.error({ userId, err: errorLabel(err) }, 'first Cloudflare load failed');
+  } finally {
+    userRuns.delete(userId);
+  }
+  return loaded;
+}
+
+/**
+ * Right after a connect: loads the first 30 days of the user's links that have no history
+ * yet, so the screen does not wait for the next run. During a running load it returns 0, and
+ * that load does one more pass. Returns the number of links loaded. Never throws.
  */
 export async function loadNewCloudflareHistory(
   userId: string,
   now: Date = new Date(),
 ): Promise<number> {
   if (cloudflareState() !== 'enabled') return 0;
-  if (loadingUsers.has(userId)) {
-    reloadUsers.add(userId);
-    return 0;
-  }
-  loadingUsers.add(userId);
-  let loaded = 0;
-  try {
-    do {
-      reloadUsers.delete(userId);
-      const sites = await db
-        .select({ domainId: cloudflareDomainLinks.domainId })
-        .from(cloudflareDomainLinks)
-        .innerJoin(domains, eq(domains.id, cloudflareDomainLinks.domainId))
-        .where(and(eq(domains.userId, userId), isNull(cloudflareDomainLinks.historyLoadedAt)));
-      loaded += (await syncSites(sites, now)).synced;
-    } while (reloadUsers.has(userId));
-  } catch (err) {
-    log.error({ userId, err: errorLabel(err) }, 'first Cloudflare load failed');
-  } finally {
-    loadingUsers.delete(userId);
-    reloadUsers.delete(userId);
-  }
-  return loaded;
+  return runForUser(userId, { refresh: false }, now);
 }
 
 /**
@@ -370,20 +425,7 @@ export async function loadNewCloudflareHistory(
  */
 export function cloudflareAfterDomainVerified(userId: string): void {
   if (cloudflareState() !== 'enabled') return;
-  void (async () => {
-    const [connection] = await db
-      .select({ id: cloudflareConnections.id })
-      .from(cloudflareConnections)
-      .where(
-        and(eq(cloudflareConnections.userId, userId), eq(cloudflareConnections.status, 'active')),
-      )
-      .limit(1);
-    if (!connection) return;
-    await refreshZonesAndLinks(userId);
-    await loadNewCloudflareHistory(userId);
-  })().catch((err) =>
-    log.warn({ userId, err: errorLabel(err) }, 'Cloudflare link after a verified site failed'),
-  );
+  void runForUser(userId, { refresh: true }, new Date());
 }
 
 // --- Schedule ---
@@ -396,8 +438,7 @@ export function resetCloudflareSyncState(): void {
   lastRunDay = null;
   running = false;
   runningSites.clear();
-  loadingUsers.clear();
-  reloadUsers.clear();
+  userRuns.clear();
 }
 
 /**

@@ -892,17 +892,7 @@ describe('POST /api/v1/domains', () => {
       .send({ hostname: 'example.com' });
     expect(res.status).toBe(200);
     expect(mockRefreshAfterAdd).not.toHaveBeenCalled();
-    // The site is verified, so it can get its Cloudflare link now.
-    expect(mockAfterVerified).toHaveBeenCalledExactlyOnceWith('user-1');
-  });
-
-  it('does not link Cloudflare for a new site that is not verified', async () => {
-    const added = domain({ verificationStatus: 'pending', verificationToken: 'tok' });
-    mockEnsure.mockResolvedValue({ ok: true, created: true, domain: added });
-    const res = await request(await app())
-      .post('/api/v1/domains')
-      .send({ hostname: 'example.com' });
-    expect(res.status).toBe(201);
+    // The site is verified, but a repeated add starts no Cloudflare refresh.
     expect(mockAfterVerified).not.toHaveBeenCalled();
   });
 

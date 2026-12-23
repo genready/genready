@@ -13,6 +13,7 @@ import {
   aiBotSites,
   cloudflareDomainLinks,
 } from '@shared/schemas/aiBots';
+import { domains } from '@shared/schemas/domains';
 import { SOURCE, ZONE_MISSING } from './connections';
 import type { DayResult } from './loadDay';
 
@@ -43,6 +44,10 @@ export interface DayProgress {
  * Replaces the Cloudflare rows of one site and day, and moves the link forward, in one
  * transaction that holds the lock on the link row. Returns false and writes nothing when the
  * link is gone or uses another zone now.
+ *
+ * Lock order: the domain row first (FOR KEY SHARE, the lock that the foreign key check of the
+ * day rows takes anyway), then the link row (FOR UPDATE). The delete of a domain locks the
+ * domain first and then cascades to the link, so both sides take the locks in the same order.
  */
 export async function replaceDay(
   domainId: string,
@@ -52,6 +57,12 @@ export async function replaceDay(
   progress: DayProgress = {},
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
+    const [domain] = await tx
+      .select({ id: domains.id })
+      .from(domains)
+      .where(eq(domains.id, domainId))
+      .for('key share');
+    if (!domain) return false;
     const [link] = await tx
       .select({ lastError: cloudflareDomainLinks.lastError })
       .from(cloudflareDomainLinks)

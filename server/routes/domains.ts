@@ -125,10 +125,6 @@ router.post(
         }
         return res.status(409).json({ error: 'verified_elsewhere' });
       }
-      // A verified site can get its Cloudflare link now. Fire and forget.
-      if (result.domain.verificationStatus === 'verified') {
-        cloudflareAfterDomainVerified(req.account!.ownerId);
-      }
       // One row per site per account. A second row for the same hostname
       // split its history, and verifying it hit the verified-hostname index.
       if (!result.created) {

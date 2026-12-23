@@ -80,11 +80,11 @@ describe('POST /api/domains', () => {
     expect(mockAfterVerified).not.toHaveBeenCalled();
   });
 
-  it('links Cloudflare when the added site is verified already', async () => {
+  it('starts no Cloudflare refresh for a repeated add of a verified site', async () => {
     const domain = { id: 'd1', verificationStatus: 'verified' };
     mockEnsure.mockResolvedValue({ ok: true, domain, created: false });
     expect((await post()).status).toBe(409);
-    expect(mockAfterVerified).toHaveBeenCalledExactlyOnceWith('u1');
+    expect(mockAfterVerified).not.toHaveBeenCalled();
   });
 
   it('409 domain_already_added with the existing id', async () => {

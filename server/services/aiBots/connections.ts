@@ -2,10 +2,14 @@
  * The Cloudflare approvals of a user: tokens, zones, the link of each site to one zone, and
  * the disconnect.
  *
- * Locks: every change of zones or links, and the disconnect, first locks all connection rows
- * of the user (`lockConnections`), then the link rows. A token refresh locks one connection
- * row. The sync job locks one link row and nothing before it. So all take their locks in the
- * same order and cannot deadlock. The only network call under a lock is the token refresh.
+ * Locks: a zone and link refresh and a disconnect first lock all connection rows of the user
+ * (`lockConnections`), then link rows. A token refresh locks one connection row. The sync job
+ * writes a day under a share lock on the domain row, then the lock on the link row. These four
+ * paths cannot deadlock with each other, and the day write cannot deadlock with the delete of
+ * a domain, which locks the domain and then its link. Not covered: an account deletion can
+ * lock links before connections, so it can deadlock with a refresh or a disconnect of the same
+ * user. Postgres then ends one of the two. The only network call under a lock is the token
+ * refresh.
  *
  * Unlike Search Console, a revoked approval keeps its zones, links and visit rows.
  */

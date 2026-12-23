@@ -47,6 +47,7 @@ import { fakeDb } from '../tests/helpers/fakeDrizzle';
 import {
   cf,
   cfZone,
+  db,
   linkOf,
   loggedText,
   seedConnection,
@@ -57,7 +58,13 @@ import {
   user,
 } from '../tests/helpers/fakeCloudflare';
 import { users } from '@shared/schemas/auth';
-import { aiBotDaily, aiBotPageDaily, aiBotSites } from '@shared/schemas/aiBots';
+import { domains } from '@shared/schemas/domains';
+import {
+  aiBotDaily,
+  aiBotPageDaily,
+  aiBotSites,
+  cloudflareDomainLinks,
+} from '@shared/schemas/aiBots';
 import type { CfRow } from '../services/aiBots/classify';
 import { CloudflareApiError } from '../services/aiBots/cloudflareClient';
 import { disconnectCloudflare } from '../services/aiBots/connections';
@@ -270,6 +277,50 @@ describe('runCloudflareSync: first load', () => {
     expect(h.fetchRobots).not.toHaveBeenCalled();
   });
 
+  it('stops when the user disconnects in the pause between two days', async () => {
+    const s = seedSite('a.example');
+    const site = { ...siteRow(s.domainId) };
+    SYNC_PAUSES.betweenRequestsMs = 50;
+    const run = runCloudflareSync(now);
+    await vi.waitFor(() => expect(storedDays(s.domainId)).toContain('2026-12-22'), { interval: 1 });
+    await disconnectCloudflare(user, s.connectionId);
+
+    expect(await run).toEqual({ synced: 0, failed: 0 });
+
+    expect(h.queryBotRows).toHaveBeenCalledTimes(1);
+    expect(storedDays(s.domainId)).toEqual([]);
+    expect(h.fetchRobots).not.toHaveBeenCalled();
+    expect(siteRow(s.domainId)).toEqual(site);
+  });
+
+  it('stops when the user disconnects before the traffic check', async () => {
+    const s = seedSite('a.example', { link: loadedUntil('2026-12-21') });
+    SYNC_PAUSES.betweenRequestsMs = 50;
+    h.queryBotRows.mockResolvedValue([]);
+    const run = runCloudflareSync(now);
+    await vi.waitFor(() => expect(linkOf(s.domainId)?.lastSyncedDay).toBe('2026-12-22'), {
+      interval: 1,
+    });
+    await disconnectCloudflare(user, s.connectionId);
+
+    expect(await run).toEqual({ synced: 0, failed: 0 });
+    expect(h.hostHasTraffic).not.toHaveBeenCalled();
+    expect(h.fetchRobots).not.toHaveBeenCalled();
+  });
+
+  it('locks the domain before the link, the order of an account deletion', async () => {
+    seedSite('a.example', { link: loadedUntil('2026-12-21') });
+    h.queryBotRows.mockImplementation(async () => {
+      fakeDb.locks.length = 0;
+      return [botRow()];
+    });
+    await runCloudflareSync(now);
+    expect(fakeDb.locks).toEqual([
+      { table: domains, strength: 'key share' },
+      { table: cloudflareDomainLinks, strength: 'update' },
+    ]);
+  });
+
   it('stops when the link moves to another zone, and leaves the new link alone', async () => {
     const s = seedSite('a.example', { link: loadedUntil('2026-12-19') });
     const other = seedZone(seedConnection(), 'a.example');
@@ -469,6 +520,18 @@ describe('runCloudflareSync: which links', () => {
     expect(cf.listZones).toHaveBeenCalledTimes(2);
   });
 
+  it('syncs the links when the list of users cannot be read', async () => {
+    const s = seedSite('a.example', { link: loadedUntil('2026-12-21') });
+    // The first query of a run is the list of users.
+    vi.spyOn(db, 'select').mockImplementationOnce(() => {
+      throw new Error('params: secret-user');
+    });
+    expect(await runCloudflareSync(now)).toEqual({ synced: 1, failed: 0 });
+    expect(cf.listZones).not.toHaveBeenCalled();
+    expect(linkOf(s.domainId)?.lastSyncedDay).toBe('2026-12-22');
+    expect(loggedText()).toContain('listing the Cloudflare users failed');
+  });
+
   it('links a site that the zone refresh finds and loads it in the same run', async () => {
     seedConnection();
     const domainId = seedDomain('new.example');
@@ -601,6 +664,42 @@ describe('loadNewCloudflareHistory (right after a connect)', () => {
     expect(linkOf(late.domainId)?.historyLoadedAt).toEqual(now);
   });
 
+  it('does not try a failed site again in the extra pass', async () => {
+    seedSite('bad.example');
+    let fail!: () => void;
+    h.queryBotRows.mockImplementation((_token: string, q: { zoneId: string }) =>
+      q.zoneId === 'cf-bad.example'
+        ? new Promise((_resolve, reject) => {
+            fail = () => reject(new CloudflareApiError(503, 'down'));
+          })
+        : Promise.resolve([botRow()]),
+    );
+    const load = loadNewCloudflareHistory(user, now);
+    await firstQuery();
+    const late = seedSite('late.example');
+    expect(await loadNewCloudflareHistory(user, now)).toBe(0);
+    fail();
+    expect(await load).toBe(1);
+    expect(queriedDays('bad.example')).toHaveLength(1);
+    expect(linkOf(late.domainId)?.historyLoadedAt).toEqual(now);
+  });
+
+  it('refreshes the zones in the extra pass when a site is verified during a load', async () => {
+    seedSite('a.example');
+    const release = holdFirstQuery();
+    const load = loadNewCloudflareHistory(user, now);
+    await firstQuery();
+    const domainId = seedDomain('new.example');
+    cf.listZones.mockResolvedValue([cfZone('a.example'), cfZone('new.example')]);
+    cloudflareAfterDomainVerified(user);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cf.listZones).not.toHaveBeenCalled();
+    release();
+    expect(await load).toBe(2);
+    expect(cf.listZones).toHaveBeenCalledTimes(1);
+    expect(linkOf(domainId)?.historyLoadedAt).toEqual(now);
+  });
+
   it('never throws', async () => {
     seedSite('a.example');
     h.readZoneLimits.mockRejectedValue(new Error('down'));
@@ -616,6 +715,28 @@ describe('cloudflareAfterDomainVerified', () => {
     expect(cloudflareAfterDomainVerified(user)).toBeUndefined();
     expect(linkOf(domainId)).toBeUndefined();
     await vi.waitFor(() => expect(linkOf(domainId)?.historyLoadedAt).toBeInstanceOf(Date));
+  });
+
+  it('lists the zones at most twice for 20 calls at once', async () => {
+    seedConnection();
+    const domainId = seedDomain('new.example');
+    cf.listZones.mockResolvedValue([cfZone('new.example')]);
+    for (let i = 0; i < 20; i++) cloudflareAfterDomainVerified(user);
+    await vi.waitFor(() => expect(linkOf(domainId)?.historyLoadedAt).toBeInstanceOf(Date));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cf.listZones.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(queriedDays()).toHaveLength(30);
+  });
+
+  it('loads the known links when the zone refresh fails', async () => {
+    const s = seedSite('a.example');
+    // The first transaction stores the token, the second one updates the links.
+    const real = db.transaction;
+    const spy = vi.spyOn(db, 'transaction');
+    spy.mockImplementationOnce(real).mockRejectedValueOnce(new Error('down'));
+    cloudflareAfterDomainVerified(user);
+    await vi.waitFor(() => expect(linkOf(s.domainId)?.historyLoadedAt).toBeInstanceOf(Date));
+    expect(loggedText()).toContain('Cloudflare zone refresh failed');
   });
 
   it('makes no Cloudflare call for a user without an active connection', async () => {

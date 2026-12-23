@@ -160,12 +160,14 @@ describe.skipIf(!RUN)('Cloudflare sync on a real database', { timeout: TIMEOUT_M
     all(m.sql`
       SELECT source, date::text AS date, bot, path, path_hash, status, outcome, visits
         FROM ai_bot_page_daily WHERE domain_id = ${domainId} ORDER BY path, path_hash, status`);
-  const link = async (domainId: string) =>
-    (
-      await all(m.sql`
+  /** A raw query gives a timestamp as text. */
+  const asDate = (value: unknown) => (value === null ? null : new Date(value as string));
+  const link = async (domainId: string) => {
+    const [row] = await all(m.sql`
       SELECT history_loaded_at, last_synced_day::text AS last_synced_day, has_traffic, last_error
-        FROM cloudflare_domain_links WHERE domain_id = ${domainId}`)
-    )[0];
+        FROM cloudflare_domain_links WHERE domain_id = ${domainId}`);
+    return { ...row, history_loaded_at: asDate(row.history_loaded_at) };
+  };
 
   it('replaceDay twice for one day gives the same rows', async () => {
     const s = await site('twice');
@@ -203,7 +205,7 @@ describe.skipIf(!RUN)('Cloudflare sync on a real database', { timeout: TIMEOUT_M
     expect(await m.store.replaceDay(s.domainId, s.zoneRowId, DAY, empty, progress)).toBe(true);
     expect((await dailyRows(s.domainId)).map((r) => r.source)).toEqual(['wordpress']);
     expect(await pageRows(s.domainId)).toEqual([]);
-    expect((await link(s.domainId)).last_synced_day).toBe(DAY);
+    expect(await link(s.domainId)).toMatchObject({ last_synced_day: DAY });
   });
 
   it('stores broken and long paths', async () => {
@@ -247,7 +249,8 @@ describe.skipIf(!RUN)('Cloudflare sync on a real database', { timeout: TIMEOUT_M
     const [checked] = await all(m.sql`
       SELECT robots_blocked_bots, robots_checked_at FROM ai_bot_sites
        WHERE domain_id = ${s.domainId}`);
-    expect(checked).toEqual({ robots_blocked_bots: ['ClaudeBot'], robots_checked_at: NOW });
+    expect(checked.robots_blocked_bots).toEqual(['ClaudeBot']);
+    expect(asDate(checked.robots_checked_at)).toEqual(NOW);
   });
 
   it('a disconnect during a first load stops it, and no day row exists after it', async () => {
@@ -282,6 +285,23 @@ describe.skipIf(!RUN)('Cloudflare sync on a real database', { timeout: TIMEOUT_M
       expect(done).toBe(false);
       await tx.execute(m.sql`
         DELETE FROM cloudflare_domain_links WHERE domain_id = ${s.domainId}`);
+    });
+    expect(await written).toBe(false);
+    expect(await dailyRows(s.domainId)).toEqual([]);
+  });
+
+  it('a day write that waits for the delete of its domain holds no lock on the link', async () => {
+    const s = await site('delete');
+    const result: DayResult = { totals: [totals()], pages: [page('/')], estimated: false };
+    let written: Promise<boolean> | undefined;
+    await m.db.transaction(async (tx) => {
+      await tx.execute(m.sql`SELECT 1 FROM domains WHERE id = ${s.domainId} FOR UPDATE`);
+      written = m.store.replaceDay(s.domainId, s.zoneRowId, DAY, result);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      // NOWAIT fails when the day write locked the link first: that is the deadlock.
+      await tx.execute(m.sql`
+        SELECT 1 FROM cloudflare_domain_links WHERE domain_id = ${s.domainId} FOR UPDATE NOWAIT`);
+      await tx.execute(m.sql`DELETE FROM domains WHERE id = ${s.domainId}`);
     });
     expect(await written).toBe(false);
     expect(await dailyRows(s.domainId)).toEqual([]);

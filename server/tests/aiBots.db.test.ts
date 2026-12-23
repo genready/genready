@@ -222,7 +222,8 @@ describe.skipIf(!RUN)('AI bot tables on a real database', { timeout: TIMEOUT_MS 
     await m.cleanup.markLostAiBots(new Date('2026-12-10T10:00:00Z'));
 
     const s = await one(m.sql`SELECT history_lost_at FROM ai_bot_sites WHERE domain_id = ${d}`);
-    expect(s.history_lost_at).toEqual(first);
+    // A raw query gives a timestamp as text.
+    expect(new Date(s.history_lost_at as string)).toEqual(first);
   });
 
   it('rejects a second row for one site, source, day and bot (the primary key)', async () => {
