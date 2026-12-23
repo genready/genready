@@ -31,12 +31,10 @@ import {
 import { domains } from '@shared/schemas/domains';
 import { addDays } from '../aiTracking/schedule';
 import { DomainNotFoundError } from '../searchConsole/liveData';
+import { ACCESS_LOST } from './connections';
 import { lastSettledDay } from './days';
 import { loadFixFirst } from './fixFirst';
 import { zoneForHost } from './zoneMatch';
-
-/** The label that the sync job stores when Cloudflare refuses the access. */
-const ACCESS_LOST = 'access_lost';
 
 /** The id is no bot of the catalog. */
 export class UnknownBotError extends Error {
@@ -353,7 +351,7 @@ export async function getAiBotView(
     : await unlinkedStatus(ownerId, domain, rows.length > 0, now);
   if (status.state !== 'ok') return emptyView(status);
 
-  // At most 4 queries at once: the pool is shared with the whole server.
+  // At most 3 queries at once: the pool is shared with the whole server.
   const [blocks, pages] = await Promise.all([
     db
       .select({ bot: aiBotIntentionalBlocks.bot })

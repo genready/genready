@@ -15,8 +15,8 @@
  * `locks` records it),
  * insert().values().onConflictDoUpdate()/onConflictDoNothing().returning(),
  * update().set().where().returning(), delete().where().returning(),
- * transaction(), execute() of a SET LOCAL. Unique constraints and ON DELETE CASCADE are declared with
- * `configure`. Anything else throws, so a query the fake does not model
+ * transaction(), execute() of a SET LOCAL. Unique constraints, ON DELETE CASCADE and the default
+ * values of an insert are declared with `configure`. Anything else throws, so a query the fake does not model
  * fails loudly instead of passing by accident.
  */
 import { randomUUID } from 'node:crypto';
@@ -96,10 +96,15 @@ export const fakeOperators = {
   lte: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x <= y)),
   gt: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x > y)),
   gte: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x >= y)),
-  /** A prefix only: `text%`. */
+  /** As in SQL: `%` is any text, `_` is any character, and a backslash takes the next one as it is. */
   like: (a: unknown, pattern: string) => {
-    if (!/^[^%]*%$/.test(pattern)) throw new Error('fakeDrizzle: like supports a prefix only');
-    return pred((c) => String(valueOf(c, a) ?? '').startsWith(pattern.slice(0, -1)));
+    const source = pattern.replace(/\\?[\s\S]/g, (part) => {
+      if (part === '%') return '[\\s\\S]*';
+      if (part === '_') return '[\\s\\S]';
+      return part.slice(-1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    });
+    const matcher = new RegExp(`^${source}$`);
+    return pred((c) => matcher.test(String(valueOf(c, a) ?? '')));
   },
   and: (...ps: unknown[]) => pred((c) => ps.every((p) => p === undefined || test(p, c))),
   or: (...ps: unknown[]) => pred((c) => ps.some((p) => p !== undefined && test(p, c))),
@@ -165,11 +170,17 @@ export class FakeDb {
   private tables = new Map<Table, Row[]>();
   private uniques = new Map<Table, string[][]>();
   private cascades: Cascade[] = [];
+  private defaults = new Map<Table, () => Row>();
   /** Each `.for(strength)` in order. It takes no lock. */
   readonly locks: { table: Table; strength: string }[] = [];
 
-  configure(opts: { uniques?: [Table, string[][]][]; cascades?: Cascade[] }): void {
+  configure(opts: {
+    uniques?: [Table, string[][]][];
+    cascades?: Cascade[];
+    defaults?: [Table, () => Row][];
+  }): void {
     this.uniques = new Map(opts.uniques ?? []);
+    this.defaults = new Map(opts.defaults ?? []);
     this.cascades = opts.cascades ?? [];
   }
 
@@ -266,7 +277,7 @@ export class FakeDb {
               }
               continue;
             }
-            written.push(this.seed(table, values));
+            written.push(this.seed(table, { ...this.defaults.get(table)?.(), ...values }));
           }
           if (!returning) return undefined;
           return written.map((r) =>

@@ -236,7 +236,12 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
       await domain(u, `b.${zone}`, { archivedAt: new Date() }),
       await domain(u, `c.${zone}`, { pausedAt: new Date() }),
     ];
-    expect(await m.connections.refreshZonesAndLinks(u)).toEqual({ zones: 1, linked: 1 });
+    await m.connections.refreshZonesAndLinks(u);
+    expect(await m.connections.connectionSites(u, id)).toEqual({
+      zones: 1,
+      linked: 1,
+      already: 0,
+    });
     expect(await link(site)).toMatchObject({ connection_id: id, name: zone });
     expect(await one(m.sql`SELECT source FROM ai_bot_sites WHERE domain_id = ${site}`)).toEqual({
       source: 'cloudflare',
@@ -275,9 +280,44 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
     const first = await connect(u, 'second-a', [zone]);
     const site = await domain(u, zone);
     await m.connections.refreshZonesAndLinks(u);
-    await connect(u, 'second-b', [zone]);
-    expect(await m.connections.refreshZonesAndLinks(u)).toEqual({ zones: 2, linked: 1 });
+    const second = await connect(u, 'second-b', [zone]);
+    await m.connections.refreshZonesAndLinks(u);
     expect((await link(site)).connection_id).toBe(first);
+    expect(await m.connections.connectionSites(u, first)).toEqual({
+      zones: 1,
+      linked: 1,
+      already: 0,
+    });
+    expect(await m.connections.connectionSites(u, second)).toEqual({
+      zones: 1,
+      linked: 0,
+      already: 1,
+    });
+  });
+
+  it('a new approval clears the lost access of its links, the wrong account does not', async () => {
+    const u = await user('lost');
+    const zone = zoneName('lost');
+    const id = await connect(u, 'lost', [zone]);
+    const site = await domain(u, zone);
+    await m.connections.refreshZonesAndLinks(u);
+    await m.db.execute(m.sql`
+      UPDATE cloudflare_domain_links SET last_error = 'access_lost' WHERE domain_id = ${site}`);
+    await m.db.execute(m.sql`
+      UPDATE cloudflare_connections SET status = 'revoked' WHERE id = ${id}`);
+
+    const wrong = await connect(u, 'lost-wrong', [zoneName('lost-other')]);
+    await m.connections.refreshZonesAndLinks(u);
+    expect(await link(site)).toMatchObject({ connection_id: id, last_error: 'access_lost' });
+    expect(await m.connections.connectionSites(u, wrong)).toEqual({
+      zones: 1,
+      linked: 0,
+      already: 0,
+    });
+
+    expect(await connect(u, 'lost', [zone])).toBe(id);
+    expect(await link(site)).toMatchObject({ connection_id: id, last_error: null });
+    expect(await m.connections.connectionSites(u, id)).toMatchObject({ linked: 1 });
   });
 
   it('disconnect deletes the Cloudflare rows and keeps those of WordPress', async () => {
@@ -354,10 +394,12 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
     expect(await stored(other)).toMatchObject({ status: 'active' });
   });
 
+  // The switch is off here: a deletion must revoke also then.
   describe('before an account deletion', () => {
     const NAMES = ['CLIENT_ID', 'CLIENT_SECRET'].map((n) => `CLOUDFLARE_OAUTH_${n}`);
     beforeEach(() => {
-      for (const name of [...NAMES, 'CLOUDFLARE_ANALYTICS_ENABLED']) vi.stubEnv(name, '1');
+      for (const name of NAMES) vi.stubEnv(name, '1');
+      vi.stubEnv('CLOUDFLARE_ANALYTICS_ENABLED', '0');
     });
     afterEach(() => void vi.unstubAllEnvs());
     const lock = (tx: { execute: typeof m.db.execute }, id: string) =>

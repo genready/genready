@@ -54,6 +54,7 @@ import {
 } from '@shared/schemas/aiBots';
 import { BROWSER_READ, CloudflareApiError } from './cloudflareClient';
 import {
+  connectionSites,
   disconnectCloudflare,
   listCloudflareConnections,
   refreshZonesAndLinks,
@@ -243,8 +244,6 @@ describe('saveCloudflareConnection', () => {
 
     valid.add('refresh-secret-a');
     const id = await saveCloudflareConnection(user, tokens());
-    // The database sets this column. The fake does not.
-    connection(id)!.createdAt = NOW;
     const copy = fakeDb.rows(zones).find((z) => z.connectionId === id);
     expect(copy).toMatchObject({ name: 'example.com', userId: user, listed: true });
 
@@ -252,6 +251,25 @@ describe('saveCloudflareConnection', () => {
     await disconnectCloudflare(user, first);
     expect(linkOf(site)?.zoneRowId).toBe(copy?.id);
     expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
+  });
+
+  it('clears the lost access of its links only, and no other error', async () => {
+    const id = approved();
+    const other = seedConnection({ status: 'revoked' });
+    const link = (connectionId: string, name: string, lastError: string) => {
+      const site = seedDomain(name);
+      seedLink(site, seedZone(connectionId, name), { lastError });
+      return site;
+    };
+    const lost = link(id, 'a.com', 'access_lost');
+    const missing = link(id, 'b.com', 'zone_missing');
+    const failed = link(id, 'c.com', 'cloudflare_error');
+    const elsewhere = link(other, 'd.com', 'access_lost');
+    await saveCloudflareConnection(user, tokens());
+    expect(linkOf(lost)).toMatchObject({ lastError: null, historyLoadedAt: NOW });
+    expect(linkOf(missing)?.lastError).toBe('zone_missing');
+    expect(linkOf(failed)?.lastError).toBe('cloudflare_error');
+    expect(linkOf(elsewhere)?.lastError).toBe('access_lost');
   });
 
   it('never touches the connection of another user with the same login', async () => {
@@ -295,11 +313,20 @@ describe('revokeAllApprovals', () => {
     expect(refreshes).toEqual([]);
   });
 
-  it('does nothing when Cloudflare is not enabled', async () => {
-    seedConnection();
+  it('revokes also while the switch is off: the privacy policy promises it', async () => {
+    const id = seedConnection();
+    const token = storedToken(id);
     vi.stubEnv('CLOUDFLARE_ANALYTICS_ENABLED', '0');
     await revokeAllApprovals(user);
+    expect(cf.revokeToken.mock.calls).toEqual([[token]]);
+  });
+
+  it('does nothing without a Cloudflare client', async () => {
+    const id = seedConnection();
+    vi.stubEnv('CLOUDFLARE_OAUTH_CLIENT_ID', '');
+    await revokeAllApprovals(user);
     expect(cf.revokeToken).not.toHaveBeenCalled();
+    expect(connection(id)?.status).toBe('active');
   });
 });
 
@@ -322,7 +349,7 @@ describe('refreshZonesAndLinks', () => {
     ];
     cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('second.com')]);
 
-    expect(await refreshZonesAndLinks(user)).toEqual({ zones: 2, linked: 1 });
+    await refreshZonesAndLinks(user);
 
     const zone = fakeDb.rows(zones).find((z) => z.name === 'example.com');
     expect(zone).toMatchObject({ connectionId: id, userId: user, listed: true });
@@ -349,7 +376,7 @@ describe('refreshZonesAndLinks', () => {
     const zone = seedZone(id, 'example.com');
     const site = seedDomain('example.com');
     seedLink(site, zone);
-    expect(await refreshZonesAndLinks(user)).toEqual({ zones: 1, linked: 1 });
+    await refreshZonesAndLinks(user);
     expect(zoneRow(zone)?.listed).toBe(true);
     expect(linkOf(site)).toMatchObject({ zoneRowId: zone, lastError: null });
     expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
@@ -491,7 +518,7 @@ describe('refreshZonesAndLinks', () => {
   it('stores a zone once when Cloudflare lists it twice', async () => {
     seedConnection();
     cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('example.com', { plan: null })]);
-    expect(await refreshZonesAndLinks(user)).toEqual({ zones: 1, linked: 0 });
+    await refreshZonesAndLinks(user);
     expect(fakeDb.rows(zones)).toEqual([expect.objectContaining({ plan: null, listed: true })]);
   });
 
@@ -517,7 +544,7 @@ describe('refreshZonesAndLinks', () => {
     const site = seedDomain('example.com');
     const unlinked = seedDomain('new.example.com');
     seedLink(site, zone);
-    expect(await refreshZonesAndLinks(user)).toEqual({ zones: 0, linked: 1 });
+    await refreshZonesAndLinks(user);
     expect(linkOf(site)).toMatchObject({ zoneRowId: zone, lastError: null });
     expect(linkOf(unlinked)).toBeUndefined();
     expect(cf.listZones).not.toHaveBeenCalled();
@@ -530,7 +557,7 @@ describe('refreshZonesAndLinks', () => {
     cf.listZones
       .mockRejectedValueOnce(new CloudflareApiError(500, 'Cloudflare API error 500'))
       .mockResolvedValueOnce([cfZone('example.com')]);
-    expect(await refreshZonesAndLinks(user)).toEqual({ zones: 1, linked: 1 });
+    await refreshZonesAndLinks(user);
     expect(connection(failing)).toMatchObject({
       status: 'active',
       lastError: 'Cloudflare could not list the zones.',
@@ -545,8 +572,41 @@ describe('refreshZonesAndLinks', () => {
       await disconnectCloudflare(user, id);
       return [cfZone('example.com')];
     });
-    expect(await refreshZonesAndLinks(user)).toEqual({ zones: 0, linked: 0 });
+    await refreshZonesAndLinks(user);
     expect(fakeDb.rows(zones)).toEqual([]);
+  });
+});
+
+describe('connectionSites', () => {
+  it('counts the zones of the connection and the sites that are linked through it', async () => {
+    const id = seedConnection();
+    const zone = seedZone(id, 'example.com');
+    seedZone(id, 'unused.com');
+    const gone = seedZone(id, 'gone.com', { listed: false });
+    seedLink(seedDomain('example.com'), zone);
+    seedLink(seedDomain('blog.example.com', { pausedAt: NOW }), zone);
+    seedLink(seedDomain('old.example.com', { archivedAt: NOW }), zone);
+    seedLink(seedDomain('lost.example.com', { verificationStatus: 'failed' }), zone);
+    seedLink(seedDomain('gone.com'), gone);
+    seedLink(seedDomain('other.com'), seedZone(seedConnection(), 'other.com'));
+    expect(await connectionSites(user, id)).toEqual({ zones: 2, linked: 2, already: 0 });
+  });
+
+  it('counts apart the sites that it covers and that another active connection links', async () => {
+    const id = seedConnection();
+    seedZone(id, 'example.com');
+    seedZone(id, 'ended.com');
+    const first = seedConnection();
+    seedLink(seedDomain('example.com'), seedZone(first, 'example.com'));
+    seedLink(seedDomain('blog.example.com'), seedZone(first, 'blog.example.com'));
+    seedLink(seedDomain('ended.com'), seedZone(seedConnection({ status: 'revoked' }), 'ended.com'));
+    expect(await connectionSites(user, id)).toEqual({ zones: 2, linked: 0, already: 2 });
+  });
+
+  it('is empty for the connection of another user', async () => {
+    const id = seedConnection({ userId: randomUUID() });
+    seedZone(id, 'example.com', { userId: randomUUID() });
+    expect(await connectionSites(user, id)).toEqual({ zones: 0, linked: 0, already: 0 });
   });
 });
 

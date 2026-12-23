@@ -393,6 +393,80 @@ describe('callback: connected', () => {
   });
 });
 
+describe('callback: the sites of this account only', () => {
+  const matched = () =>
+    h.trackEvent.mock.calls
+      .map(([e]) => e)
+      .filter((e) => e.eventType === 'cloudflare_zone_matched')
+      .map((e) => e.eventData);
+  /** An approval whose access ended, with the site that it links. It covers `acc-1`. */
+  async function lostAccess(): Promise<string> {
+    const site = seedDomain('example.com');
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
+    valid.add('refresh-secret-first');
+    grant({ refreshToken: 'refresh-secret-first' });
+    await callback();
+    fakeDb.rows(connections)[0].status = 'revoked';
+    Object.assign(linkOf(site)!, { historyLoadedAt: new Date(), lastError: 'access_lost' });
+    h.trackEvent.mockClear();
+    return site;
+  }
+
+  it('does not count an old link after a connect to the wrong account', async () => {
+    const site = await lostAccess();
+    cf.listZones.mockResolvedValue([cfZone('unrelated.net', { accountId: 'acc-2' })]);
+    grant();
+    expect(target(await callback())).toBe('/dashboard/domains?cf=connected&linked=0');
+    expect(matched()).toEqual([]);
+    expect(linkOf(site)?.lastError).toBe('access_lost');
+  });
+
+  it('counts the site after a reconnect with the right account, and ends its lost access', async () => {
+    const site = await lostAccess();
+    grant();
+    expect(target(await callback())).toBe('/dashboard/domains?cf=connected&linked=1');
+    expect(matched()).toEqual([{ linked: 1 }]);
+    expect(fakeDb.rows(connections)).toHaveLength(1);
+    expect(linkOf(site)?.lastError).toBeNull();
+  });
+
+  it('says how many sites another active account links already', async () => {
+    const first = seedConnection();
+    for (const name of ['example.com', 'second.com']) {
+      seedLink(seedDomain(name), seedZone(first, name));
+    }
+    const zones = [cfZone('example.com'), cfZone('second.com')];
+    cf.listZones.mockResolvedValue(zones);
+    grant();
+    expect(target(await callback())).toBe('/dashboard/domains?cf=connected&linked=0&already=2');
+    expect(matched()).toEqual([]);
+    expect(h.trackEvent.mock.calls.map(([e]) => e)).toEqual([
+      { userId: user, eventType: 'cloudflare_connected', eventData: { zones: 2, linked: 0 } },
+    ]);
+  });
+
+  it('answers without a count when only the count fails, and the load still starts', async () => {
+    seedDomain('example.com');
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
+    grant();
+    const select = vi.spyOn(db, 'select');
+    h.loadNewCloudflareHistory.mockImplementation(async () => {
+      select.mockImplementation(() => {
+        throw new Error(CF_TEXT);
+      });
+      return 0;
+    });
+    try {
+      expect(target(await callback())).toBe('/dashboard/domains?cf=connected');
+    } finally {
+      select.mockRestore();
+    }
+    expect(fakeDb.rows(links)).toHaveLength(1);
+    expect(h.trackEvent).not.toHaveBeenCalled();
+    expect(loggedText()).toContain('counting the linked sites failed');
+  });
+});
+
 describe('callback: the save fails', () => {
   const EXCHANGE_ERROR = '/dashboard/domains?cf=error&reason=exchange';
 

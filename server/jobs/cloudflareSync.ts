@@ -31,7 +31,7 @@ import {
   queryBotRows,
   readZoneLimits,
 } from '../services/aiBots/cloudflareClient';
-import { ZONE_MISSING, refreshZonesAndLinks } from '../services/aiBots/connections';
+import { ACCESS_LOST, ZONE_MISSING, refreshZonesAndLinks } from '../services/aiBots/connections';
 import {
   CloudflareConnectionNotFoundError,
   errorLabel,
@@ -171,7 +171,7 @@ function linkErrorOf(err: unknown): string {
     err instanceof CloudflareGrantRevokedError ||
     (err instanceof CloudflareApiError && (err.status === 401 || err.status === 403))
   ) {
-    return 'access_lost';
+    return ACCESS_LOST;
   }
   const fromCloudflare =
     err instanceof CloudflareApiError || err instanceof CloudflareTokenEndpointError;

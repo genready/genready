@@ -29,6 +29,7 @@ import {
   type TokenSet,
 } from '../services/aiBots/cloudflareClient';
 import {
+  connectionSites,
   disconnectCloudflare,
   listCloudflareConnections,
   refreshZonesAndLinks,
@@ -70,8 +71,13 @@ const STATE_MAX_AGE_MS = 10 * 60 * 1000;
 const CALLBACK_BUDGET_MS = 20_000;
 
 type FailReason = 'state' | 'denied' | 'scope' | 'exchange' | 'sync';
-/** What the page after the callback shows. No `linked`: the sites are not linked yet. */
-type Result = { cf: 'connected'; linked?: string } | { cf: 'error'; reason: FailReason };
+/**
+ * What the page after the callback shows. The numbers are of the account that was approved now.
+ * No `linked`: the sites are not linked yet. `already`: no site is linked through this account,
+ * but it covers so many sites that another connected account links.
+ */
+type Result =
+  { cf: 'connected'; linked?: string; already?: string } | { cf: 'error'; reason: FailReason };
 
 // --- State ---
 // A copy of the state cookie code in searchConsole.ts: make a security fix in both files.
@@ -150,18 +156,29 @@ function track(userId: string, eventType: string, eventData: Record<string, numb
 }
 
 /** Links the sites of a stored approval and starts the first load. Never throws. */
-async function linkSites(userId: string): Promise<Result> {
+async function linkSites(userId: string, connectionId: string): Promise<Result> {
   try {
-    const { zones, linked } = await refreshZonesAndLinks(userId, BROWSER_READ);
-    track(userId, 'cloudflare_connected', { zones, linked });
-    if (linked > 0) track(userId, 'cloudflare_zone_matched', { linked });
-    // After the refresh: it loads only sites with a link. It never throws.
-    void loadNewCloudflareHistory(userId);
-    return { cf: 'connected', linked: String(linked) };
+    await refreshZonesAndLinks(userId, BROWSER_READ);
   } catch (err) {
     // The connection is stored. The nightly run links the sites.
     log.error({ userId, err: errorLabel(err) }, 'linking Cloudflare zones failed');
     return { cf: 'error', reason: 'sync' };
+  }
+  // After the refresh: it loads only sites with a link. It never throws.
+  void loadNewCloudflareHistory(userId);
+  try {
+    const { zones, linked, already } = await connectionSites(userId, connectionId);
+    track(userId, 'cloudflare_connected', { zones, linked });
+    if (linked > 0) track(userId, 'cloudflare_zone_matched', { linked });
+    const noneIsNew = linked === 0 && already > 0;
+    return {
+      cf: 'connected',
+      linked: String(linked),
+      ...(noneIsNew ? { already: String(already) } : {}),
+    };
+  } catch (err) {
+    log.error({ userId, err: errorLabel(err) }, 'counting the linked sites failed');
+    return { cf: 'connected' };
   }
 }
 
@@ -182,14 +199,15 @@ async function finishConnect(userId: string, code: string, onStored: () => void)
     void revokeToken(tokens.refreshToken ?? tokens.accessToken);
     return { cf: 'error', reason: 'scope' };
   }
+  let connectionId: string;
   try {
-    await saveCloudflareConnection(userId, tokens);
+    connectionId = await saveCloudflareConnection(userId, tokens);
   } catch (err) {
     log.error({ userId, err: errorLabel(err) }, 'saving a Cloudflare connection failed');
     return { cf: 'error', reason: 'exchange' };
   }
   onStored();
-  return linkSites(userId);
+  return linkSites(userId, connectionId);
 }
 
 /** The result of `work`, or of `late` when the budget of the callback ends first. */

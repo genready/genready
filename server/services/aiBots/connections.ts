@@ -63,6 +63,8 @@ const PLAN_LENGTH = 64;
 export const SOURCE = 'cloudflare';
 /** The link error of a zone that Cloudflare does not list any more. Only a refresh clears it. */
 export const ZONE_MISSING = 'zone_missing';
+/** The link error of a refused access. The sync job stores it, a new approval clears it. */
+export const ACCESS_LOST = 'access_lost';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -120,9 +122,31 @@ async function writeApproval(userId: string, t: TokenSet, attempt: SaveAttempt):
         .returning({ id: cloudflareConnections.id });
       // Stored here too: a disconnect before the next listing can then move links to them.
       if (zones.length > 0) await writeZones(tx, userId, row.id, zones);
+      if (old) await clearLostAccess(tx, row.id);
       return row.id;
     }),
   );
+}
+
+/** After a new approval of a connection: its sites have access again. */
+async function clearLostAccess(tx: Tx, connectionId: string): Promise<void> {
+  const zones = await tx
+    .select({ id: cloudflareZones.id })
+    .from(cloudflareZones)
+    .where(eq(cloudflareZones.connectionId, connectionId));
+  if (zones.length === 0) return;
+  await tx
+    .update(cloudflareDomainLinks)
+    .set({ lastError: null, updatedAt: new Date() })
+    .where(
+      and(
+        inArray(
+          cloudflareDomainLinks.zoneRowId,
+          zones.map((z) => z.id),
+        ),
+        eq(cloudflareDomainLinks.lastError, ACCESS_LOST),
+      ),
+    );
 }
 
 function isToken(tokenEnc: string, refreshToken: string): boolean {
@@ -223,12 +247,15 @@ async function lockConnections(tx: Tx, userId: string): Promise<LockedConnection
 }
 
 /** The listed zones of the active connections among `connections`: the ones a link can use. */
-async function usableZones(tx: Tx, connections: LockedConnection[]): Promise<MatchZone[]> {
+async function usableZones(
+  executor: typeof db | Tx,
+  connections: Pick<LockedConnection, 'id' | 'status' | 'createdAt'>[],
+): Promise<MatchZone[]> {
   const createdAt = new Map(
     connections.filter((c) => c.status === 'active').map((c) => [c.id, c.createdAt]),
   );
   if (createdAt.size === 0) return [];
-  const rows = await tx
+  const rows = await executor
     .select({
       rowId: cloudflareZones.id,
       name: cloudflareZones.name,
@@ -411,12 +438,8 @@ async function createLink(tx: Tx, domainId: string, zoneRowId: string): Promise<
  * Lists the zones of every active connection, then links each verified, live and not paused
  * site without a link to its closest zone, and keeps the existing links of these sites right.
  * No link is deleted here. A failing connection keeps its zones and does not stop the others.
- * Returns the number of usable zones and of these sites that have a link.
  */
-export async function refreshZonesAndLinks(
-  userId: string,
-  options?: ReadOptions,
-): Promise<{ zones: number; linked: number }> {
+export async function refreshZonesAndLinks(userId: string, options?: ReadOptions): Promise<void> {
   const active = await db
     .select({ id: cloudflareConnections.id })
     .from(cloudflareConnections)
@@ -425,7 +448,7 @@ export async function refreshZonesAndLinks(
     );
   for (const { id } of active) await syncZones(userId, id, options);
 
-  return db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const connections = await lockConnections(tx, userId);
     const activeIds = new Set(connections.filter((c) => c.status === 'active').map((c) => c.id));
     const usable = await usableZones(tx, connections);
@@ -452,16 +475,68 @@ export async function refreshZonesAndLinks(
       .where(eq(cloudflareZones.userId, userId));
     const linkOf = new Map(links.map((l) => [l.domainId, l]));
 
-    let linked = 0;
     for (const site of sites) {
       const link = linkOf.get(site.id);
       const zone = link ? null : zoneForHost(site.hostname, usable);
       if (link) await updateLink(tx, link, site.hostname, usable, activeIds);
       else if (zone) await createLink(tx, site.id, zone);
-      if (link || zone) linked++;
     }
-    return { zones: usable.length, linked };
   });
+}
+
+/** What one connection covers. */
+export interface ConnectionSites {
+  /** The zones that Cloudflare lists for it. */
+  zones: number;
+  /** The verified and live sites that are linked through it. */
+  linked: number;
+  /** The sites that one of its zones covers too, but another active connection links. */
+  already: number;
+}
+
+/** Call it after `refreshZonesAndLinks`, which stores the zones and makes the links. */
+export async function connectionSites(
+  userId: string,
+  connectionId: string,
+): Promise<ConnectionSites> {
+  const own = await db
+    .select({
+      id: cloudflareConnections.id,
+      status: cloudflareConnections.status,
+      createdAt: cloudflareConnections.createdAt,
+    })
+    .from(cloudflareConnections)
+    .where(
+      and(eq(cloudflareConnections.id, connectionId), eq(cloudflareConnections.userId, userId)),
+    );
+  const zones = await usableZones(db, own);
+  const sites = await db
+    .select({
+      hostname: domains.hostname,
+      zoneRowId: cloudflareZones.id,
+      connectionId: cloudflareConnections.id,
+      connectionStatus: cloudflareConnections.status,
+    })
+    .from(domains)
+    .innerJoin(cloudflareDomainLinks, eq(cloudflareDomainLinks.domainId, domains.id))
+    .innerJoin(cloudflareZones, eq(cloudflareZones.id, cloudflareDomainLinks.zoneRowId))
+    .innerJoin(cloudflareConnections, eq(cloudflareConnections.id, cloudflareZones.connectionId))
+    .where(
+      and(
+        eq(domains.userId, userId),
+        eq(domains.verificationStatus, 'verified'),
+        isNull(domains.archivedAt),
+      ),
+    );
+  const ownZones = new Set(zones.map((z) => z.rowId));
+  const elsewhere = sites.filter(
+    (s) => s.connectionId !== connectionId && s.connectionStatus === 'active',
+  );
+  return {
+    zones: zones.length,
+    linked: sites.filter((s) => ownZones.has(s.zoneRowId)).length,
+    already: elsewhere.filter((s) => zoneForHost(s.hostname, zones) !== null).length,
+  };
 }
 
 // --- View ---
@@ -604,11 +679,12 @@ export async function disconnectCloudflare(userId: string, connectionId: string)
 /**
  * Before an account deletion: ends the user's active approvals at Cloudflare, best effort. The
  * rows become `revoked` under the lock, so a refresh that ran has stored its token and no
- * refresh can follow. The rows go with the user. It throws when the lock does not come in time,
- * and does nothing when Cloudflare is not enabled.
+ * refresh can follow. The rows go with the user. It throws when the lock does not come in time.
+ * It runs also while the switch is off, because the privacy policy promises it. Without a
+ * Cloudflare client it does nothing.
  */
 export async function revokeAllApprovals(userId: string): Promise<void> {
-  if (cloudflareState() !== 'enabled') return;
+  if (cloudflareState() === 'not_configured') return;
   const ended = await db.transaction(async (tx) => {
     // Half of the time that the deletion waits, so a waiting lock ends before the row delete.
     await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
