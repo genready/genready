@@ -80,18 +80,28 @@ export class CloudflareGrantRevokedError extends Error {
 }
 
 /**
- * - `not_configured`: the OAuth client or the token key is missing (self-host).
+ * - `not_configured`: the OAuth client is missing (self-host), or the token key is missing or wrong.
  * - `disabled`: configured, but the kill switch CLOUDFLARE_ANALYTICS_ENABLED is not "1".
  * - `enabled`: configured and switched on.
  */
 export type CloudflareState = 'enabled' | 'disabled' | 'not_configured';
 
+let badKeyLogged = false;
+
+/** A wrong key would fail only after the user approved, so it counts as no key. */
+function hasTokenKey(): boolean {
+  const key = process.env.CLOUDFLARE_TOKEN_KEY;
+  if (!key) return false;
+  if (/^[0-9a-f]{64}$/i.test(key)) return true;
+  if (!badKeyLogged) log.warn('CLOUDFLARE_TOKEN_KEY is not 64 hex characters, Cloudflare is off');
+  badKeyLogged = true;
+  return false;
+}
+
 export function cloudflareState(): CloudflareState {
-  const configured = Boolean(
-    process.env.CLOUDFLARE_OAUTH_CLIENT_ID &&
-    process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET &&
-    process.env.CLOUDFLARE_TOKEN_KEY,
-  );
+  const configured =
+    Boolean(process.env.CLOUDFLARE_OAUTH_CLIENT_ID && process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET) &&
+    hasTokenKey();
   if (!configured) return 'not_configured';
   return process.env.CLOUDFLARE_ANALYTICS_ENABLED === '1' ? 'enabled' : 'disabled';
 }

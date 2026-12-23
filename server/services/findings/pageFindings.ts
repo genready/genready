@@ -107,10 +107,11 @@ export async function scannedPageKeys(
   return new Set([...reports, ...pages].map((r) => pageKey(r.url)));
 }
 
-/** A URL on one of the hosts. In LIKE a "_" matches any character, so check the result. */
+/** A URL on one of the hosts. A hostname can have a "_", which is any character in LIKE. */
 function onHosts(url: AnyColumn, hosts: string[]) {
   const origins = hosts.flatMap((host) => [`https://${host}`, `http://${host}`]);
-  return or(inArray(url, origins), ...origins.map((origin) => like(url, `${origin}/%`)));
+  const escaped = origins.map((origin) => origin.replace(/[\\%_]/g, '\\$&'));
+  return or(inArray(url, origins), ...escaped.map((origin) => like(url, `${origin}/%`)));
 }
 
 /**

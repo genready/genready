@@ -82,7 +82,7 @@ function problemOf(
 /**
  * Up to 20 pages: first the ones with a known problem, then at most 5 that GenReady never
  * scanned. Inside each part, most visits first. Refused visits do not count: they have their own
- * warning. Clean pages are not on the list. It makes at most 3 queries at once.
+ * warning. Clean pages are not on the list. It makes at most 2 queries at once.
  */
 export async function loadFixFirst(
   ownerId: string,
@@ -90,8 +90,9 @@ export async function loadFixFirst(
   query: Omit<PageSumQuery, 'bots'>,
 ): Promise<AiBotPage[]> {
   const { domainId } = query;
-  const [sums, { byPage }, host] = await Promise.all([
-    sumPageRows({ ...query, bots: PAGE_BOTS }),
+  const sums = await sumPageRows({ ...query, bots: PAGE_BOTS });
+  if (sums.length === 0) return [];
+  const [{ byPage }, host] = await Promise.all([
     loadPageFindings(ownerId, domainId),
     scannedHost(ownerId, domainId, hostname),
   ]);

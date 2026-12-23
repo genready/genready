@@ -111,6 +111,19 @@ describe('cloudflareState', () => {
       expect(cloudflareState()).toBe('not_configured');
       process.env[k] = saved;
     }
+    expect(logged).toEqual([]);
+  });
+
+  it('is not_configured with a key that is not 64 hex characters, with one warning', () => {
+    for (const key of ['a'.repeat(63), 'a'.repeat(65), 'z'.repeat(64), ` ${'a'.repeat(63)}`]) {
+      process.env.CLOUDFLARE_TOKEN_KEY = key;
+      expect(cloudflareState()).toBe('not_configured');
+      expect(JSON.stringify(logged)).not.toContain(key);
+    }
+    expect(logged).toHaveLength(1);
+    expect(JSON.stringify(logged)).toContain('CLOUDFLARE_TOKEN_KEY');
+    process.env.CLOUDFLARE_TOKEN_KEY = 'Ab'.repeat(32);
+    expect(cloudflareState()).toBe('enabled');
   });
 });
 

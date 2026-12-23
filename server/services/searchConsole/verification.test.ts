@@ -8,7 +8,9 @@ const h = vi.hoisted(() => ({
   listSites: vi.fn(),
   ne: vi.fn(),
   selectError: null as Error | null,
+  linkSoon: vi.fn(),
 }));
+vi.mock('../aiBots/linkSoon', () => ({ linkCloudflareSoon: h.linkSoon }));
 
 /** A query builder: every method returns it, awaiting it takes the next queued result. */
 function builder(): any {
@@ -92,6 +94,7 @@ beforeEach(() => {
   Object.assign(process.env, ENV);
   h.selects.length = 0;
   h.selectError = null;
+  h.linkSoon.mockReset();
   h.updateWhere.mockReset().mockResolvedValue([{ id: 'row' }]);
   h.updateSet.mockReset();
   h.withAccessToken.mockReset().mockImplementation(async (_id, fn) => fn('access-token'));
@@ -355,6 +358,13 @@ describe('autoVerify', () => {
     h.selects.push(props, [domain]);
     h.updateWhere.mockResolvedValueOnce([]);
     expect(await autoVerify('u1')).toBe(0);
+    expect(h.linkSoon).not.toHaveBeenCalled();
+  });
+
+  it('starts the Cloudflare link step once for all new verified domains', async () => {
+    h.selects.push(props, [domain, { ...domain, id: 'd2', hostname: 'blog.example.com' }]);
+    expect(await autoVerify('u1')).toBe(2);
+    expect(h.linkSoon.mock.calls).toEqual([['u1']]);
   });
 
   it('rethrows any other database error', async () => {

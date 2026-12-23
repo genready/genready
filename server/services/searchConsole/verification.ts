@@ -2,6 +2,7 @@ import { and, eq, isNull, ne } from 'drizzle-orm';
 import { db } from '../../db';
 import { domains, type Domain } from '@shared/schemas/domains';
 import { searchConsoleConnections, searchConsoleProperties } from '@shared/schemas/searchConsole';
+import { linkCloudflareSoon } from '../aiBots/linkSoon';
 import { withAccessToken } from './connections';
 import { GoogleApiError, GrantRevokedError, listSites } from './googleClient';
 import { provesOwnership } from './matching';
@@ -159,5 +160,6 @@ export async function autoVerify(userId: string): Promise<number> {
       console.warn(`[search-console] ${domain.hostname} is verified by another account, skipped`);
     }
   }
+  if (verified > 0) linkCloudflareSoon(userId);
   return verified;
 }

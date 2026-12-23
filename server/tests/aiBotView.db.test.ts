@@ -402,6 +402,17 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
     expect(pages.map((p) => p.url)).toEqual([`https://${www}/b`]);
   });
 
+  it('takes a "_" in a hostname as it is, not as any character', async () => {
+    const s = await site('like');
+    const hostname = `a_${host('like')}`;
+    // LIKE without an escape finds this newer page of another host first.
+    await analysisPage(s.userId, s.domainId, `https://www.${hostname}/a`, 'complete', NOW);
+    const other = hostname.replace('_', 'x');
+    const later = new Date(NOW.getTime() + 60_000);
+    await analysisPage(s.userId, s.domainId, `https://www.${other}/a`, 'complete', later);
+    expect(await m.pages.scannedHost(s.userId, s.domainId, hostname)).toBe(`www.${hostname}`);
+  });
+
   it('stores a block once and takes it away', async () => {
     const s = await site('block');
     const blocks = () =>
