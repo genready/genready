@@ -32,7 +32,7 @@ import { domains, siteAnalyses, siteAnalysisPages } from '@shared/schemas/domain
 import { findings } from '@shared/schemas/findings';
 import { analysisReports } from '@shared/schemas/reports';
 import { DomainNotFoundError } from '../searchConsole/liveData';
-import type { PageSumQuery } from './pageSums';
+import type { PageSum, PageSumQuery } from './pageSums';
 import { UnknownBotError, getAiBotView, refusalOf, setIntentionalBlock, warningsOf } from './view';
 
 type Row = Record<string, unknown>;
@@ -60,21 +60,45 @@ const day = (over: Partial<AiBotDailyRow> = {}): AiBotDailyRow => ({
 const refused = (visits: number, over: Partial<AiBotDailyRow> = {}) =>
   day({ refusedCloudflare: visits, refusedStatus: 403, ...over });
 
-function sumLikeSql(q: PageSumQuery) {
-  const groups = new Map<
-    string,
-    { path: string; status: number; outcome: string; visits: number; bots: string[] }
-  >();
-  for (const r of fakeDb.rows(aiBotPageDaily) as unknown as AiBotPageDailyRow[]) {
-    if (r.domainId !== q.domainId || r.source !== q.source || !q.bots.includes(r.bot)) continue;
-    if (r.date < q.range.start || r.date > q.range.end) continue;
-    const key = `${r.path} ${r.status} ${r.outcome}`;
-    const g = groups.get(key) ?? { ...r, visits: 0, bots: [] };
-    g.visits += r.visits;
-    if (!g.bots.includes(r.bot)) g.bots.push(r.bot);
-    groups.set(key, g);
-  }
-  return [...groups.values()].sort((a, b) => b.visits - a.visits);
+function sumLikeSql(q: PageSumQuery): PageSum[] {
+  const rows = (fakeDb.rows(aiBotPageDaily) as unknown as AiBotPageDailyRow[]).filter(
+    (r) =>
+      r.domainId === q.domainId &&
+      r.source === q.source &&
+      q.bots.includes(r.bot) &&
+      r.outcome !== 'refused' &&
+      r.date >= q.range.start &&
+      r.date <= q.range.end,
+  );
+  const visitsOf = (list: AiBotPageDailyRow[]) => list.reduce((n, r) => n + r.visits, 0);
+  const lastDay = (list: AiBotPageDailyRow[]) =>
+    list
+      .map((r) => r.date)
+      .sort()
+      .at(-1) ?? null;
+  return [...new Set(rows.map((r) => r.path))]
+    .map((path) => {
+      const own = rows.filter((r) => r.path === path);
+      const errors = own.filter((r) => r.outcome !== 'read');
+      const lastErrorDay = lastDay(errors);
+      const onLastDay = errors.filter((r) => r.date === lastErrorDay);
+      const [worst] = [...new Set(onLastDay.map((r) => r.status))]
+        .map((status) => ({
+          status,
+          visits: visitsOf(onLastDay.filter((r) => r.status === status)),
+        }))
+        .sort((a, b) => b.visits - a.visits || a.status - b.status);
+      return {
+        path,
+        visits: visitsOf(own),
+        bots: [...new Set(own.map((r) => r.bot))],
+        lastReadDay: lastDay(own.filter((r) => r.outcome === 'read')),
+        lastErrorDay,
+        errorStatus: worst?.status ?? null,
+        errorVisits: worst?.visits ?? null,
+      };
+    })
+    .sort((a, b) => b.visits - a.visits);
 }
 
 beforeEach(() => {
@@ -565,14 +589,73 @@ describe('getAiBotView: pages to fix first', () => {
     expect(await pagesOf(d)).toEqual([]);
   });
 
-  it('shows the status problem of a page with open issues, the status with most visits', async () => {
+  it('does not count refused visits, in the number, the order and the bots', async () => {
     const d = seedSite();
-    seedPage(d, '/a', 100);
-    seedPage(d, '/a', 1, { status: 500, outcome: 'server_error' });
-    seedPage(d, '/a', 2, { status: 404, outcome: 'not_found' });
-    seedFinding(d, 'https://example.com/a');
+    seedPage(d, '/a', 1);
+    seedPage(d, '/a', 500, { bot: 'Claude-SearchBot', status: 403, outcome: 'refused' });
+    seedPage(d, '/b', 2);
     expect(await pagesOf(d)).toMatchObject([
-      { visits: 103, problem: { kind: 'status', status: 404 } },
+      { url: 'https://example.com/b', visits: 2 },
+      { url: 'https://example.com/a', visits: 1, bots: ['OAI-SearchBot'] },
+    ]);
+  });
+
+  const notFound = { status: 404, outcome: 'not_found' };
+  const serverError = { status: 500, outcome: 'server_error' };
+
+  it('drops the status problem when a bot reads the page on a later day', async () => {
+    const d = seedSite();
+    for (const path of ['/clean', '/issues', '/new']) {
+      seedPage(d, path, 50, { ...notFound, date: daysBefore(2) });
+      seedPage(d, path, 1, { bot: 'ChatGPT-User', date: daysBefore(1) });
+    }
+    seedReport('https://example.com/clean');
+    seedFinding(d, 'https://example.com/issues');
+    expect(await pagesOf(d)).toMatchObject([
+      { url: 'https://example.com/issues', visits: 51, problem: { kind: 'issues', count: 1 } },
+      { url: 'https://example.com/new', visits: 51, problem: { kind: 'not_scanned' } },
+    ]);
+  });
+
+  it('keeps the status problem after an older read, a read on the same day and a refusal', async () => {
+    const d = seedSite();
+    seedPage(d, '/older-read', 900, { date: daysBefore(3) });
+    seedPage(d, '/older-read', 1, { ...serverError, date: daysBefore(2) });
+    seedPage(d, '/same-day', 800, { date: daysBefore(2) });
+    seedPage(d, '/same-day', 1, { ...notFound, date: daysBefore(2) });
+    seedPage(d, '/refused-later', 700, { ...notFound, date: daysBefore(2) });
+    seedPage(d, '/refused-later', 9, { status: 403, outcome: 'refused' });
+    expect((await pagesOf(d)).map((p) => [p.visits, p.problem])).toEqual([
+      [901, { kind: 'status', status: 500 }],
+      [801, { kind: 'status', status: 404 }],
+      [700, { kind: 'status', status: 404 }],
+    ]);
+  });
+
+  it('shows the status of the latest day with an error, then the one with more visits', async () => {
+    const d = seedSite();
+    seedPage(d, '/latest', 90, { ...notFound, date: daysBefore(1) });
+    seedPage(d, '/latest', 1, serverError);
+    seedPage(d, '/tie', 3, notFound);
+    seedPage(d, '/tie', 2, serverError);
+    seedPage(d, '/tie', 2, { ...serverError, bot: 'ChatGPT-User' });
+    seedPage(d, '/tie', 50, { status: 410, outcome: 'not_found', date: daysBefore(1) });
+    seedFinding(d, 'https://example.com/tie');
+    expect((await pagesOf(d)).map((p) => [p.url, p.problem])).toEqual([
+      ['https://example.com/latest', { kind: 'status', status: 500 }],
+      ['https://example.com/tie', { kind: 'status', status: 500 }],
+    ]);
+  });
+
+  it('looks at both forms of a page for the last error and the last read', async () => {
+    const d = seedSite();
+    seedPage(d, '/fixed', 5, { ...notFound, date: daysBefore(2) });
+    seedPage(d, '/fixed/', 1, { date: daysBefore(1) });
+    seedReport('https://example.com/fixed');
+    seedPage(d, '/broken', 5, { ...notFound, date: daysBefore(2) });
+    seedPage(d, '/broken/', 1, { ...serverError, date: daysBefore(1) });
+    expect(await pagesOf(d)).toMatchObject([
+      { url: 'https://example.com/broken', visits: 6, problem: { kind: 'status', status: 500 } },
     ]);
   });
 

@@ -33,13 +33,16 @@ export interface AiBotLine {
   block: 'none' | 'robots' | 'intentional';
 }
 
+/** 'status': bots got this error, and no bot read the page on a later day. */
 export type AiBotProblem =
   { kind: 'issues'; count: number } | { kind: 'status'; status: number } | { kind: 'not_scanned' };
 
 /** One page of "Fix these first". */
 export interface AiBotPage {
   url: string;
+  /** Confirmed visits that the site did not refuse, without Google and Bing. */
   visits: number;
+  /** The bots of these visits. */
   bots: string[];
   problem: AiBotProblem;
   reportId?: string;

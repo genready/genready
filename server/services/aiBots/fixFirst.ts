@@ -9,48 +9,74 @@ const PAGE_BOTS = AI_BOT_CATALOG.filter((b) => b.group !== 'engines').map((b) =>
 /** The pages with the most visits that are checked for a scan. */
 const SCAN_CHECKS = 50;
 
+interface PageError {
+  day: string;
+  status: number;
+  visits: number;
+}
+
 interface PageVisits {
   key: string;
   url: string;
   visits: number;
   bots: Set<string>;
-  onlyRefused: boolean;
-  /** Visits by status, for "not found" and "server error". */
-  errors: Map<number, number>;
+  lastReadDay: string | null;
+  lastError: PageError | null;
+}
+
+function errorOf({ lastErrorDay, errorStatus, errorVisits }: PageSum): PageError | null {
+  if (lastErrorDay === null || errorStatus === null) return null;
+  return { day: lastErrorDay, status: errorStatus, visits: errorVisits ?? 0 };
+}
+
+/** The later error. On the same day the one with more visits. */
+function laterError(a: PageError | null, b: PageError | null): PageError | null {
+  if (!a || !b) return a ?? b;
+  if (a.day !== b.day) return a.day > b.day ? a : b;
+  return b.visits > a.visits ? b : a;
+}
+
+function laterDay(a: string | null, b: string | null): string | null {
+  if (a === null || b === null) return a ?? b;
+  return a > b ? a : b;
 }
 
 /** One entry for each page, most visits first. Its URL is the form with the most visits. */
 function mergePages(hostname: string, sums: PageSum[]): PageVisits[] {
   const pages = new Map<string, PageVisits>();
-  for (const { path, status, outcome, visits, bots } of sums) {
-    const url = `https://${hostname}${path}`;
+  for (const sum of sums) {
+    const url = `https://${hostname}${sum.path}`;
     const key = pageKey(url);
-    let page = pages.get(key);
-    if (!page) {
-      page = { key, url, visits: 0, bots: new Set(), onlyRefused: true, errors: new Map() };
-      pages.set(key, page);
-    }
-    page.visits += visits;
-    for (const bot of bots) page.bots.add(bot);
-    if (outcome !== 'refused') page.onlyRefused = false;
-    if (outcome === 'not_found' || outcome === 'server_error') {
-      page.errors.set(status, (page.errors.get(status) ?? 0) + visits);
-    }
+    const page = pages.get(key);
+    pages.set(key, {
+      key,
+      url: page?.url ?? url,
+      visits: (page?.visits ?? 0) + sum.visits,
+      bots: new Set([...(page?.bots ?? []), ...sum.bots]),
+      lastReadDay: laterDay(page?.lastReadDay ?? null, sum.lastReadDay),
+      lastError: laterError(page?.lastError ?? null, errorOf(sum)),
+    });
   }
   return [...pages.values()].sort((a, b) => b.visits - a.visits);
 }
 
-/** The known problem of a page. A page that bots cannot open comes before its issues. */
-function problemOf(page: PageVisits, openIssues: number): AiBotProblem | null {
-  const [worst] = [...page.errors].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-  if (worst) return { kind: 'status', status: worst[0] };
+/**
+ * The known problem of a page. An error comes before open issues, but only while it is current:
+ * a read on a later day means that the page works again. A read on the same day does not.
+ */
+function problemOf(
+  { lastError, lastReadDay }: PageVisits,
+  openIssues: number,
+): AiBotProblem | null {
+  const readLater = lastError !== null && lastReadDay !== null && lastReadDay > lastError.day;
+  if (lastError && !readLater) return { kind: 'status', status: lastError.status };
   return openIssues > 0 ? { kind: 'issues', count: openIssues } : null;
 }
 
 /**
  * Up to 20 pages: first the ones with a known problem, then at most 5 that GenReady never
- * scanned. Inside each part, most visits first. Clean pages and pages where every visit was
- * refused are not on the list.
+ * scanned. Inside each part, most visits first. Refused visits do not count: they have their own
+ * warning. Clean pages are not on the list.
  */
 export async function loadFixFirst(
   ownerId: string,
@@ -76,7 +102,6 @@ export async function loadFixFirst(
   const known: AiBotPage[] = [];
   const unknown: PageVisits[] = [];
   for (const page of mergePages(hostname, sums)) {
-    if (page.onlyRefused) continue;
     const problem = problemOf(page, byPage.get(page.key)?.open ?? 0);
     if (problem) known.push(toPage(page, problem));
     else if (!byPage.has(page.key)) unknown.push(page);

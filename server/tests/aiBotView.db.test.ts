@@ -128,38 +128,94 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
       VALUES (${runId}, ${url}, 'other', ${status})`);
   };
 
-  it('sums the page rows by path and status, for one site, source, range and set of bots', async () => {
+  const query = (domainId: string) => ({
+    domainId,
+    source: 'cloudflare',
+    range: RANGE,
+    bots: ['OAI-SearchBot', 'ChatGPT-User'],
+  });
+  const notFound = { status: 404, outcome: 'not_found' };
+  const serverError = { status: 500, outcome: 'server_error' };
+  const refused = { status: 403, outcome: 'refused' };
+
+  it('sums the page rows by path, for one site, source, range and set of bots', async () => {
     const s = await site('sums');
     const other = await site('sums-other');
     await pageRow(s.domainId, '/a', 3);
     await pageRow(s.domainId, '/a', 4, { date: RANGE.start, bot: 'ChatGPT-User' });
-    await pageRow(s.domainId, '/a', 5, { status: 404, outcome: 'not_found' });
+    await pageRow(s.domainId, '/a', 5, { ...notFound, date: '2026-12-01' });
     await pageRow(s.domainId, '/b', 1);
+    await pageRow(s.domainId, '/b', 500, { ...refused, bot: 'ChatGPT-User' });
+    await pageRow(s.domainId, '/refused', 500, refused);
     await pageRow(s.domainId, '/a', 100, { date: '2026-11-22' });
     await pageRow(s.domainId, '/a', 100, { date: '2026-12-21' });
     await pageRow(s.domainId, '/a', 100, { source: 'wordpress' });
     await pageRow(s.domainId, '/a', 100, { bot: 'Googlebot' });
     await pageRow(other.domainId, '/a', 100);
 
-    const query = {
-      domainId: s.domainId,
-      source: 'cloudflare',
-      range: RANGE,
-      bots: ['OAI-SearchBot', 'ChatGPT-User'],
-    };
-    const rows = await m.sums.sumPageRows(query);
+    const rows = await m.sums.sumPageRows(query(s.domainId));
     expect(rows.map((r) => ({ ...r, bots: [...r.bots].sort() }))).toEqual([
       {
         path: '/a',
-        status: 200,
-        outcome: 'read',
-        visits: 7,
+        visits: 12,
         bots: ['ChatGPT-User', 'OAI-SearchBot'],
+        lastReadDay: LAST_DAY,
+        lastErrorDay: '2026-12-01',
+        errorStatus: 404,
+        errorVisits: 5,
       },
-      { path: '/a', status: 404, outcome: 'not_found', visits: 5, bots: ['OAI-SearchBot'] },
-      { path: '/b', status: 200, outcome: 'read', visits: 1, bots: ['OAI-SearchBot'] },
+      {
+        path: '/b',
+        visits: 1,
+        bots: ['OAI-SearchBot'],
+        lastReadDay: LAST_DAY,
+        lastErrorDay: null,
+        errorStatus: null,
+        errorVisits: null,
+      },
     ]);
-    expect((await m.sums.sumPageRows(query, 2)).map((r) => r.visits)).toEqual([7, 5]);
+    const top = await m.sums.sumPageRows(query(s.domainId), 1);
+    expect(top.map((r) => r.path)).toEqual(['/a']);
+  });
+
+  it('gives the error status of the latest day, on a tie the one with more visits', async () => {
+    const s = await site('errors');
+    await pageRow(s.domainId, '/a', 90, { ...notFound, date: '2026-12-10' });
+    await pageRow(s.domainId, '/a', 3, notFound);
+    await pageRow(s.domainId, '/a', 2, serverError);
+    await pageRow(s.domainId, '/a', 2, { ...serverError, bot: 'ChatGPT-User' });
+    expect(await m.sums.sumPageRows(query(s.domainId))).toMatchObject([
+      {
+        visits: 97,
+        lastReadDay: null,
+        lastErrorDay: LAST_DAY,
+        errorStatus: 500,
+        errorVisits: 4,
+      },
+    ]);
+  });
+
+  it('lists a status problem only while no bot read the page on a later day', async () => {
+    const s = await site('current');
+    const [before, day, after] = ['2026-12-09', '2026-12-10', '2026-12-11'];
+    await pageRow(s.domainId, '/fixed', 50, { ...notFound, date: day });
+    await pageRow(s.domainId, '/fixed', 1, { bot: 'ChatGPT-User', date: after });
+    await report(s.userId, `${s.url}/fixed`);
+    await pageRow(s.domainId, '/broken', 30, { date: before });
+    await pageRow(s.domainId, '/broken', 1, { ...serverError, date: day });
+    await pageRow(s.domainId, '/same-day', 20, { date: day });
+    await pageRow(s.domainId, '/same-day', 1, { ...notFound, date: day });
+    await pageRow(s.domainId, '/refused', 1, { date: day });
+    await pageRow(s.domainId, '/refused', 500, { ...refused, date: day });
+
+    // One day row, so the state is 'ok'.
+    await dayRow(s.domainId, day, { read: 1 });
+    const { pages } = await m.view.getAiBotView(s.userId, s.domainId, NOW);
+    expect(pages.map((p) => [p.url, p.visits, p.problem])).toEqual([
+      [`${s.url}/broken`, 31, { kind: 'status', status: 500 }],
+      [`${s.url}/same-day`, 21, { kind: 'status', status: 404 }],
+      [`${s.url}/refused`, 1, { kind: 'not_scanned' }],
+    ]);
   });
 
   it('builds the view from the rows of the 28 days and the source in use', async () => {
