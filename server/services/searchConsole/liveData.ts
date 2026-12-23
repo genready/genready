@@ -12,14 +12,12 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { domains } from '@shared/schemas/domains';
-import { findings } from '@shared/schemas/findings';
 import {
   searchConsoleConnections,
   searchConsoleDomainLinks,
   searchConsoleProperties,
 } from '@shared/schemas/searchConsole';
-import { normalizeUrl } from '../spiderUrlUtils';
-import { ownerKeyForDomain } from '../findings/store';
+import { loadPageFindings, pageKey, type PageFindings } from '../findings/pageFindings';
 import { ttlCache } from './cache';
 import { withAccessToken } from './connections';
 import {
@@ -78,18 +76,6 @@ export function summaryRange(now: Date = new Date()): { start: string; end: stri
 /** Error class and Google status only. A message could echo request data. */
 export function errorLabel(err: unknown): string {
   return err instanceof GoogleApiError ? `GoogleApiError ${err.status}` : (err as Error)?.name;
-}
-
-/**
- * One key for a page, so a Google URL and a finding's primary URL compare
- * equal. normalizeUrl (the spider helper) drops the hash, tracking params and
- * a trailing slash and lowercases the host. Scheme and a leading www are also
- * folded: a Domain property reports one canonical form, a scan may store
- * another.
- */
-function pageKey(url: string): string {
-  const normalized = normalizeUrl(url, url) ?? url.trim();
-  return normalized.replace(/^https?:\/\/(www\.)?/i, '');
 }
 
 export interface Target {
@@ -183,43 +169,6 @@ async function loadAnswers(
     });
   }
   return { ai: ai ?? [], pages: pages ?? [], aiScopeWholeProperty };
-}
-
-interface PageFindings {
-  open: number;
-  reportId?: string;
-  reportSeenAt: number;
-}
-
-/** Findings of the domain, by page: open count and the report of the latest finding that has one. */
-async function loadFindings(
-  userId: string,
-  domainId: string,
-): Promise<{ any: boolean; byPage: Map<string, PageFindings> }> {
-  const rows = await db
-    .select({
-      primaryUrl: findings.primaryUrl,
-      status: findings.status,
-      lastSeenAt: findings.lastSeenAt,
-      lastSeenReportId: findings.lastSeenReportId,
-    })
-    .from(findings)
-    .where(and(eq(findings.userId, userId), eq(findings.ownerKey, ownerKeyForDomain(domainId))));
-
-  const byPage = new Map<string, PageFindings>();
-  for (const row of rows) {
-    if (!row.primaryUrl) continue;
-    const key = pageKey(row.primaryUrl);
-    const entry = byPage.get(key) ?? { open: 0, reportSeenAt: -1 };
-    if (row.status === 'open' || row.status === 'regressed') entry.open += 1;
-    const seenAt = row.lastSeenAt ? new Date(row.lastSeenAt).getTime() : 0;
-    if (row.lastSeenReportId && seenAt > entry.reportSeenAt) {
-      entry.reportId = row.lastSeenReportId;
-      entry.reportSeenAt = seenAt;
-    }
-    byPage.set(key, entry);
-  }
-  return { any: rows.length > 0, byPage };
 }
 
 function joinPages(
@@ -317,7 +266,7 @@ export async function getSummary(
     if (recentErrors.get(errorKey)) return { status: 'error', range };
     try {
       const google = await loadAnswers(target, range);
-      const known = await loadFindings(userId, domainId);
+      const known = await loadPageFindings(userId, domainId);
       return {
         status: 'ok',
         ...base,

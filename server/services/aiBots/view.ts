@@ -1,0 +1,328 @@
+/**
+ * The data of the screen "AI bot visits" of one site, built from the stored rows. It reads only
+ * the database: no call to Cloudflare or to the customer's site. Every query is limited to a
+ * site that the owner has. No answer holds an IP address, a token or an error text.
+ */
+import { and, eq, gte, isNull, lte } from 'drizzle-orm';
+import { db } from '../../db';
+import {
+  AI_BOT_CATALOG,
+  SCREEN_DAYS,
+  WARNING_DAYS,
+  WARNING_MIN_REFUSED,
+  WARNING_MIN_SHARE,
+  botById,
+} from '@shared/aiBots';
+import type {
+  AiBotLine,
+  AiBotRefusedBy,
+  AiBotState,
+  AiBotView,
+  AiBotWarning,
+} from '@shared/aiBotTypes';
+import {
+  aiBotDaily,
+  aiBotIntentionalBlocks,
+  aiBotSites,
+  cloudflareConnections,
+  cloudflareDomainLinks,
+  cloudflareZones,
+} from '@shared/schemas/aiBots';
+import { domains } from '@shared/schemas/domains';
+import { addDays } from '../aiTracking/schedule';
+import { DomainNotFoundError } from '../searchConsole/liveData';
+import { lastSettledDay } from './days';
+import { loadFixFirst } from './fixFirst';
+
+/** The label that the sync job stores when Cloudflare refuses the access. */
+const ACCESS_LOST = 'access_lost';
+
+/** The id is no bot of the catalog. */
+export class UnknownBotError extends Error {
+  constructor() {
+    super('Unknown bot');
+    this.name = 'UnknownBotError';
+  }
+}
+
+export type DailyRow = typeof aiBotDaily.$inferSelect;
+
+// --- Numbers ---
+
+const refusedOf = (r: DailyRow) => r.refusedCloudflare + r.refusedServer;
+const confirmedOf = (r: DailyRow) => r.read + refusedOf(r) + r.notFound + r.serverError;
+const sum = (rows: DailyRow[], value: (r: DailyRow) => number) =>
+  rows.reduce((total, r) => total + value(r), 0);
+
+/** The side with more refusals. Cloudflare wins a tie, as in the day loader. */
+function sideOf(rows: DailyRow[]): AiBotRefusedBy {
+  const byCloudflare = sum(rows, (r) => r.refusedCloudflare);
+  return byCloudflare >= sum(rows, (r) => r.refusedServer) ? 'cloudflare' : 'server';
+}
+
+/**
+ * The refusals in the rows of one bot: how many, which side, and the status that this side
+ * gave last. The stored status of a day belongs to the side with more refusals on that day, so
+ * only those days count for the status. The side of the sum leads on at least one day.
+ */
+export function refusalOf(
+  rows: DailyRow[],
+): { visits: number; by: AiBotRefusedBy; status: number } | null {
+  const days = rows.filter((r) => refusedOf(r) > 0);
+  if (days.length === 0) return null;
+  const by = sideOf(days);
+  const [latest] = days
+    .filter((r) => sideOf([r]) === by && r.refusedStatus !== null)
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  // The loader stores a status with every refusal. 403 is the usual one if a row has none.
+  return { visits: sum(days, refusedOf), by, status: latest?.refusedStatus ?? 403 };
+}
+
+/**
+ * The bots that the site refuses too often. `rows` are the rows of the 7 warning days: a day
+ * without bots has no row, so this function cannot find the 7 days itself. A block of a
+ * training bot, a block in robots.txt and a block on purpose are the owner's choice.
+ */
+export function warningsOf(
+  rows: DailyRow[],
+  ctx: { robots: string[] | null; intentional: string[] },
+): AiBotWarning[] {
+  const chosen = new Set([...(ctx.robots ?? []), ...ctx.intentional]);
+  return AI_BOT_CATALOG.filter((b) => b.group !== 'training' && !chosen.has(b.id))
+    .flatMap(({ id }): AiBotWarning[] => {
+      const own = rows.filter((r) => r.bot === id);
+      const refusal = refusalOf(own);
+      if (!refusal || refusal.visits < WARNING_MIN_REFUSED) return [];
+      if (refusal.visits / sum(own, confirmedOf) < WARNING_MIN_SHARE) return [];
+      return [{ bot: id, ...refusal, estimated: own.some((r) => r.estimated) }];
+    })
+    .sort((a, b) => b.visits - a.visits);
+}
+
+/** The bots with a confirmed visit, in the order of the catalog, without empty groups. */
+function groupsOf(
+  rows: DailyRow[],
+  ctx: { robots: string[] | null; intentional: string[] },
+): AiBotView['groups'] {
+  const groups: AiBotView['groups'] = [];
+  for (const { id, group } of AI_BOT_CATALOG) {
+    const own = rows.filter((r) => r.bot === id);
+    if (sum(own, confirmedOf) === 0) continue;
+    const refusal = refusalOf(own);
+    let block: AiBotLine['block'] = 'none';
+    if (ctx.intentional.includes(id)) block = 'intentional';
+    else if (ctx.robots?.includes(id)) block = 'robots';
+    const line: AiBotLine = {
+      bot: id,
+      read: sum(own, (r) => r.read),
+      refused: refusal?.visits ?? 0,
+      refusedBy: refusal?.by ?? null,
+      block,
+    };
+    // The catalog lists the bots of a group together.
+    const last = groups.at(-1);
+    if (last?.group === group) last.bots.push(line);
+    else groups.push({ group, bots: [line] });
+  }
+  return groups;
+}
+
+// --- State ---
+
+interface OwnedDomain {
+  id: string;
+  hostname: string;
+  verificationStatus: string;
+  pausedAt: Date | null;
+}
+
+/** Throws DomainNotFoundError unless the site is the owner's and not archived. */
+async function ownedDomain(ownerId: string, domainId: string): Promise<OwnedDomain> {
+  const [domain] = await db
+    .select({
+      id: domains.id,
+      hostname: domains.hostname,
+      verificationStatus: domains.verificationStatus,
+      pausedAt: domains.pausedAt,
+    })
+    .from(domains)
+    .where(and(eq(domains.id, domainId), eq(domains.userId, ownerId), isNull(domains.archivedAt)))
+    .limit(1);
+  if (!domain) throw new DomainNotFoundError();
+  return domain;
+}
+
+interface Link {
+  historyLoadedAt: Date | null;
+  lastSyncedDay: string | null;
+  hasTraffic: boolean | null;
+  lastError: string | null;
+  connectionStatus: string;
+}
+
+async function readLink(domainId: string): Promise<Link | null> {
+  const [link] = await db
+    .select({
+      historyLoadedAt: cloudflareDomainLinks.historyLoadedAt,
+      lastSyncedDay: cloudflareDomainLinks.lastSyncedDay,
+      hasTraffic: cloudflareDomainLinks.hasTraffic,
+      lastError: cloudflareDomainLinks.lastError,
+      connectionStatus: cloudflareConnections.status,
+    })
+    .from(cloudflareDomainLinks)
+    .innerJoin(cloudflareZones, eq(cloudflareZones.id, cloudflareDomainLinks.zoneRowId))
+    .innerJoin(cloudflareConnections, eq(cloudflareConnections.id, cloudflareZones.connectionId))
+    .where(eq(cloudflareDomainLinks.domainId, domainId))
+    .limit(1);
+  return link ?? null;
+}
+
+type Status = Pick<AiBotView, 'state' | 'accessLost' | 'syncError'>;
+
+/** The state of a site with a link. Stored numbers stay on the screen after any error. */
+function linkStatus(link: Link, domain: OwnedDomain, hasRows: boolean): Status {
+  const revoked = link.connectionStatus !== 'active';
+  const loadCanRun = !link.lastError && !revoked && !domain.pausedAt;
+  let state: AiBotState = 'ok';
+  if (!hasRows && !link.historyLoadedAt) state = loadCanRun ? 'loading' : 'load_failed';
+  else if (!hasRows && link.hasTraffic === false) state = 'no_traffic';
+  return {
+    state,
+    accessLost: revoked || link.lastError === ACCESS_LOST,
+    syncError: link.lastError !== null && link.lastError !== ACCESS_LOST,
+  };
+}
+
+/** The state of a site without a link. It can have rows of another source. */
+async function unlinkedStatus(ownerId: string, hasRows: boolean): Promise<Status> {
+  if (hasRows) return { state: 'ok', accessLost: false, syncError: false };
+  const connections = await db
+    .select({ status: cloudflareConnections.status })
+    .from(cloudflareConnections)
+    .where(eq(cloudflareConnections.userId, ownerId));
+  if (connections.length === 0) {
+    return { state: 'not_connected', accessLost: false, syncError: false };
+  }
+  const accessLost = connections.every((c) => c.status !== 'active');
+  return { state: 'no_zone', accessLost, syncError: false };
+}
+
+// --- View ---
+
+function emptyView(status: Status): AiBotView {
+  return {
+    ...status,
+    estimated: false,
+    range: null,
+    warnings: [],
+    groups: [],
+    pages: [],
+    unconfirmed: 0,
+  };
+}
+
+/** The rows of the source in use only: a site can have rows of two sources for one day. */
+async function readDays(
+  domainId: string,
+  source: string,
+  range: { start: string; end: string },
+): Promise<DailyRow[]> {
+  return db
+    .select()
+    .from(aiBotDaily)
+    .where(
+      and(
+        eq(aiBotDaily.domainId, domainId),
+        eq(aiBotDaily.source, source),
+        gte(aiBotDaily.date, range.start),
+        lte(aiBotDaily.date, range.end),
+      ),
+    );
+}
+
+/**
+ * The view of a site: 28 days that end on the last synced day. A first load has no such day
+ * yet, so the range then ends on the newest day that it loads.
+ * Throws DomainNotFoundError for an archived site or the site of another owner.
+ */
+export async function getAiBotView(
+  ownerId: string,
+  domainId: string,
+  now: Date = new Date(),
+): Promise<AiBotView> {
+  const domain = await ownedDomain(ownerId, domainId);
+  if (domain.verificationStatus !== 'verified') {
+    return emptyView({ state: 'unverified', accessLost: false, syncError: false });
+  }
+  const link = await readLink(domain.id);
+  const [site] = await db
+    .select()
+    .from(aiBotSites)
+    .where(eq(aiBotSites.domainId, domain.id))
+    .limit(1);
+  const end = link?.lastSyncedDay ?? lastSettledDay(now);
+  const range = { start: addDays(end, 1 - SCREEN_DAYS), end };
+  const rows = site ? await readDays(domain.id, site.source, range) : [];
+
+  const status = link
+    ? linkStatus(link, domain, rows.length > 0)
+    : await unlinkedStatus(ownerId, rows.length > 0);
+  if (status.state !== 'ok') return emptyView(status);
+
+  const blocks = await db
+    .select({ bot: aiBotIntentionalBlocks.bot })
+    .from(aiBotIntentionalBlocks)
+    .where(eq(aiBotIntentionalBlocks.domainId, domain.id));
+  const ctx = {
+    robots: site?.robotsCheckedAt ? site.robotsBlockedBots : null,
+    intentional: blocks.map((b) => b.bot),
+  };
+  const warningStart = addDays(end, 1 - WARNING_DAYS);
+  return {
+    ...status,
+    estimated: rows.some((r) => r.estimated),
+    range,
+    warnings: warningsOf(
+      rows.filter((r) => r.date >= warningStart),
+      ctx,
+    ),
+    groups: groupsOf(rows, ctx),
+    pages: site
+      ? await loadFixFirst(ownerId, domain.hostname, {
+          domainId: domain.id,
+          source: site.source,
+          range,
+        })
+      : [],
+    unconfirmed: sum(rows, (r) => r.unconfirmed),
+  };
+}
+
+/**
+ * Marks a bot as blocked on purpose, or takes the mark away. A second call changes nothing.
+ * Throws UnknownBotError for an id outside the catalog, and DomainNotFoundError as the view.
+ */
+export async function setIntentionalBlock(
+  ownerId: string,
+  domainId: string,
+  bot: string,
+  actorId: string,
+  on: boolean,
+): Promise<void> {
+  const domain = await ownedDomain(ownerId, domainId);
+  if (!botById(bot)) throw new UnknownBotError();
+  if (on) {
+    await db
+      .insert(aiBotIntentionalBlocks)
+      .values({ domainId: domain.id, bot, createdBy: actorId })
+      .onConflictDoNothing({
+        target: [aiBotIntentionalBlocks.domainId, aiBotIntentionalBlocks.bot],
+      });
+    return;
+  }
+  await db
+    .delete(aiBotIntentionalBlocks)
+    .where(
+      and(eq(aiBotIntentionalBlocks.domainId, domain.id), eq(aiBotIntentionalBlocks.bot, bot)),
+    );
+}
