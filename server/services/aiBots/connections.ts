@@ -1,6 +1,6 @@
 /**
- * The Cloudflare approvals of a user: tokens, zones, the link of each site to one zone, and
- * the disconnect.
+ * The Cloudflare approvals of a user: zones, the link of each site to one zone, and the
+ * disconnect. The tokens are in connectionTokens.ts.
  *
  * Locks: a zone and link refresh and a disconnect first lock all connection rows of the user
  * (`lockConnections`), then link rows. A token refresh locks one connection row. The sync job
@@ -28,23 +28,26 @@ import {
 } from '@shared/schemas/aiBots';
 import { domains } from '@shared/schemas/domains';
 import {
-  CloudflareApiError,
-  CloudflareGrantRevokedError,
   listZones,
   readIdentity,
-  refreshTokens,
   revokeToken,
   type CfZone,
   type TokenSet,
 } from './cloudflareClient';
+import {
+  CloudflareConnectionNotFoundError,
+  TOKEN_KEY,
+  errorLabel,
+  forgetToken,
+  newestTokenEnc,
+  storing,
+  withCloudflareToken,
+} from './connectionTokens';
 import { zoneForHost, type MatchZone } from './zoneMatch';
 
 // Log lines hold ids and error labels only, never a token or an error text.
 const log = createLogger('aiBotConnections');
 
-const TOKEN_KEY = 'CLOUDFLARE_TOKEN_KEY';
-/** An access token is not used in its last minute. */
-const EXPIRY_MARGIN_MS = 60_000;
 const LABEL_LENGTH = 320;
 const PLAN_LENGTH = 64;
 export const SOURCE = 'cloudflare';
@@ -52,193 +55,6 @@ export const SOURCE = 'cloudflare';
 export const ZONE_MISSING = 'zone_missing';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/** The connection does not exist or belongs to another user. */
-export class CloudflareConnectionNotFoundError extends Error {
-  constructor() {
-    super('Cloudflare connection not found');
-    this.name = 'CloudflareConnectionNotFoundError';
-  }
-}
-
-/** Error class and status or code, safe for a log line. An error text can hold request data. */
-export function errorLabel(err: unknown): string {
-  if (err instanceof CloudflareApiError) return `${err.name} ${err.status}`;
-  const { name, cause } = err as { name?: string; cause?: { code?: unknown } };
-  return typeof cause?.code === 'string' ? `${name} ${cause.code}` : String(name);
-}
-
-/** Runs a write that has a token as parameter. The error text of Drizzle holds the parameters. */
-async function storing<T>(write: () => PromiseLike<T>): Promise<T> {
-  try {
-    return await write();
-  } catch (err) {
-    log.warn({ err: errorLabel(err) }, 'storing a Cloudflare connection failed');
-    throw new Error('Cloudflare connection could not be stored');
-  }
-}
-
-// --- Tokens ---
-
-interface KnownToken {
-  accessToken: string;
-  expiresAt: number;
-  /**
-   * The refresh token that came with it, encrypted. Each encryption gives a new text, so an
-   * equal text in the row proves that the row did not change since: no reconnect, no refresh
-   * in another process.
-   */
-  refreshTokenEnc: string;
-  /**
-   * The stored text at the time of the refresh. While the row still has it, the commit of the
-   * new refresh token failed. The old one is used up, so this is the only copy.
-   */
-  replaces: string;
-}
-
-/** By connection id. A token here is used only while the row is active and has its text. */
-const knownTokens = new Map<string, KnownToken>();
-
-function freshAccessToken(connectionId: string, refreshTokenEnc: string): string | null {
-  const known = knownTokens.get(connectionId);
-  if (!known || known.refreshTokenEnc !== refreshTokenEnc) return null;
-  return Date.now() < known.expiresAt - EXPIRY_MARGIN_MS ? known.accessToken : null;
-}
-
-/** The newest refresh token (encrypted): the stored one, or the one whose commit failed. */
-function newestTokenEnc(connectionId: string, storedEnc: string): string {
-  const known = knownTokens.get(connectionId);
-  return known?.replaces === storedEnc ? known.refreshTokenEnc : storedEnc;
-}
-
-/** What a refresh did, also when its transaction failed. */
-interface RefreshAttempt {
-  storedEnc: string | null;
-  refreshed: boolean;
-}
-
-/**
- * An access token, read or refreshed under the row lock. The new refresh token is committed
- * when this returns. It goes to the memory before the write, so a failed commit cannot lose it.
- */
-async function refreshUnderLock(connectionId: string, attempt: RefreshAttempt): Promise<string> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({
-        status: cloudflareConnections.status,
-        refreshTokenEnc: cloudflareConnections.refreshTokenEnc,
-      })
-      .from(cloudflareConnections)
-      .where(eq(cloudflareConnections.id, connectionId))
-      .for('update');
-    if (!row) throw new CloudflareConnectionNotFoundError();
-    if (row.status !== 'active') throw new CloudflareGrantRevokedError();
-    attempt.storedEnc = row.refreshTokenEnc;
-
-    let newestEnc = newestTokenEnc(connectionId, row.refreshTokenEnc);
-    let accessToken = freshAccessToken(connectionId, newestEnc);
-    if (accessToken === null) {
-      const tokens = await refreshTokens(decryptSecret(newestEnc, TOKEN_KEY));
-      if (tokens.refreshToken) newestEnc = encryptSecret(tokens.refreshToken, TOKEN_KEY);
-      accessToken = tokens.accessToken;
-      knownTokens.set(connectionId, {
-        accessToken,
-        expiresAt: Date.now() + tokens.expiresInS * 1000,
-        refreshTokenEnc: newestEnc,
-        replaces: row.refreshTokenEnc,
-      });
-      attempt.refreshed = true;
-    }
-    if (newestEnc !== row.refreshTokenEnc) {
-      await storing(() =>
-        tx
-          .update(cloudflareConnections)
-          .set({ refreshTokenEnc: newestEnc, updatedAt: new Date() })
-          .where(eq(cloudflareConnections.id, connectionId)),
-      );
-    }
-    return accessToken;
-  });
-}
-
-/** Marks the connection revoked, but only while it still has the token that Cloudflare refused. */
-async function markRevoked(connectionId: string, refusedEnc: string): Promise<void> {
-  await storing(() =>
-    db
-      .update(cloudflareConnections)
-      .set({
-        status: 'revoked',
-        lastError: 'Cloudflare access was revoked or expired.',
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(cloudflareConnections.id, connectionId),
-          eq(cloudflareConnections.refreshTokenEnc, refusedEnc),
-        ),
-      ),
-  );
-}
-
-async function currentAccessToken(connectionId: string): Promise<string> {
-  const [row] = await db
-    .select({
-      status: cloudflareConnections.status,
-      refreshTokenEnc: cloudflareConnections.refreshTokenEnc,
-    })
-    .from(cloudflareConnections)
-    .where(eq(cloudflareConnections.id, connectionId))
-    .limit(1);
-  if (!row) throw new CloudflareConnectionNotFoundError();
-  if (row.status !== 'active') throw new CloudflareGrantRevokedError();
-  const known = freshAccessToken(connectionId, row.refreshTokenEnc);
-  if (known !== null) return known;
-
-  const attempt: RefreshAttempt = { storedEnc: null, refreshed: false };
-  try {
-    return await refreshUnderLock(connectionId, attempt);
-  } catch (err) {
-    if (err instanceof CloudflareGrantRevokedError && attempt.storedEnc) {
-      // A failure is logged there. The caller needs to know about the grant, not about the mark.
-      await markRevoked(connectionId, attempt.storedEnc).catch(() => undefined);
-    }
-    if (!attempt.refreshed) throw err;
-    log.warn({ connectionId, err: errorLabel(err) }, 'new Cloudflare token not stored, retrying');
-  }
-  // The new token is in the memory: this stores it, with no second refresh.
-  return refreshUnderLock(connectionId, { storedEnc: null, refreshed: false });
-}
-
-/**
- * True when the access token itself may be refused. The client drops the error text of
- * Cloudflare, so a 403 for a dead token looks the same as one for a missing right. A wrong
- * guess costs one refresh.
- */
-function mayBeRefusedToken(err: unknown): boolean {
-  return err instanceof CloudflareApiError && (err.status === 401 || err.status === 403);
-}
-
-/**
- * Runs `fn` with an access token of the connection, outside any transaction. A refused refresh
- * marks the connection revoked and throws CloudflareGrantRevokedError, as does a connection
- * that is revoked already. When `fn` fails because Cloudflare refused the access token, the
- * token is forgotten and the error goes on: the next call refreshes, and finds a revoked grant.
- */
-export async function withCloudflareToken<T>(
-  connectionId: string,
-  fn: (accessToken: string) => Promise<T>,
-): Promise<T> {
-  const accessToken = await currentAccessToken(connectionId);
-  try {
-    return await fn(accessToken);
-  } catch (err) {
-    // Another call can have a newer token by now: that one stays.
-    if (mayBeRefusedToken(err) && knownTokens.get(connectionId)?.accessToken === accessToken) {
-      knownTokens.delete(connectionId);
-    }
-    throw err;
-  }
-}
 
 // --- Save ---
 
@@ -282,7 +98,7 @@ export async function saveCloudflareConnection(userId: string, t: TokenSet): Pro
       })
       .returning({ id: cloudflareConnections.id }),
   );
-  knownTokens.delete(row.id);
+  forgetToken(row.id);
   return row.id;
 }
 
@@ -668,7 +484,7 @@ export async function disconnectCloudflare(userId: string, connectionId: string)
     return own;
   });
   const tokenEnc = newestTokenEnc(connectionId, removed.refreshTokenEnc);
-  knownTokens.delete(connectionId);
+  forgetToken(connectionId);
 
   try {
     if (await loginStillInUse(removed.cfUserId)) return;

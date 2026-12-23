@@ -46,11 +46,8 @@ import {
 import { aiBotDaily, aiBotPageDaily } from '@shared/schemas/aiBots';
 import { encryptSecret } from '../../lib/crypto';
 import { CloudflareApiError, CloudflareGrantRevokedError } from './cloudflareClient';
-import {
-  CloudflareConnectionNotFoundError,
-  disconnectCloudflare,
-  withCloudflareToken,
-} from './connections';
+import { disconnectCloudflare } from './connections';
+import { CloudflareConnectionNotFoundError, withCloudflareToken } from './connectionTokens';
 
 useFakeCloudflare();
 

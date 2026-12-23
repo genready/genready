@@ -52,13 +52,12 @@ import {
 } from '@shared/schemas/aiBots';
 import { CloudflareApiError } from './cloudflareClient';
 import {
-  CloudflareConnectionNotFoundError,
   disconnectCloudflare,
   listCloudflareConnections,
   refreshZonesAndLinks,
   saveCloudflareConnection,
-  withCloudflareToken,
 } from './connections';
+import { CloudflareConnectionNotFoundError, withCloudflareToken } from './connectionTokens';
 
 useFakeCloudflare();
 

@@ -36,6 +36,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
     sql: (typeof import('drizzle-orm'))['sql'];
     decryptSecret: (typeof import('../lib/crypto'))['decryptSecret'];
     connections: typeof import('../services/aiBots/connections');
+    tokens: typeof import('../services/aiBots/connectionTokens');
   };
   const savedKey = process.env.CLOUDFLARE_TOKEN_KEY;
 
@@ -56,6 +57,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
       sql: (await import('drizzle-orm')).sql,
       decryptSecret: (await import('../lib/crypto')).decryptSecret,
       connections: await import('../services/aiBots/connections'),
+      tokens: await import('../services/aiBots/connectionTokens'),
     };
   }, TIMEOUT_MS);
 
@@ -160,8 +162,8 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
   it('refreshes once for two parallel calls and stores the newest refresh token', async () => {
     const id = await connect(await user('parallel'), 'parallel', []);
     const tokens = await Promise.all([
-      m.connections.withCloudflareToken(id, async (t) => t),
-      m.connections.withCloudflareToken(id, async (t) => t),
+      m.tokens.withCloudflareToken(id, async (t) => t),
+      m.tokens.withCloudflareToken(id, async (t) => t),
     ]);
     expect(tokens).toEqual(['access-1', 'access-1']);
     expect(refreshes).toBe(1);
@@ -176,14 +178,14 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
     const u = await user('revoked');
     const id = await connect(u, 'revoked', []);
     valid.clear();
-    await expect(m.connections.withCloudflareToken(id, async () => 1)).rejects.toThrow(
+    await expect(m.tokens.withCloudflareToken(id, async () => 1)).rejects.toThrow(
       'Cloudflare grant revoked',
     );
     expect(await stored(id)).toMatchObject({ status: 'revoked' });
 
     expect(await connect(u, 'revoked', [])).toBe(id);
     expect(await stored(id)).toMatchObject({ status: 'active', last_error: null });
-    expect(await m.connections.withCloudflareToken(id, async (t) => t)).toBe('access-2');
+    expect(await m.tokens.withCloudflareToken(id, async (t) => t)).toBe('access-2');
   });
 
   it('links only verified, live, not paused sites, and creates their site rows', async () => {
@@ -251,7 +253,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
 
     await expect(
       m.connections.disconnectCloudflare(await user('stranger'), id),
-    ).rejects.toBeInstanceOf(m.connections.CloudflareConnectionNotFoundError);
+    ).rejects.toBeInstanceOf(m.tokens.CloudflareConnectionNotFoundError);
     expect(await count('cloudflare_zones', id)).toBe(1);
 
     await m.connections.disconnectCloudflare(u, id);
