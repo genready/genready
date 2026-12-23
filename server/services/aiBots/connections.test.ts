@@ -1,88 +1,47 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { randomUUID } from 'node:crypto';
+import { describe, it, expect, vi } from 'vitest';
+import { createHash, randomUUID } from 'node:crypto';
 
-/**
- * Cloudflare connections on the in-memory fake database, so the real joins, upserts and
- * cascades run. Transactions run one after the other (as with the row lock) and roll back.
- * Cloudflare is a fake that accepts each refresh token once. No test uses the network.
- */
-
-const h = vi.hoisted(() => ({
-  refreshTokens: vi.fn(),
-  revokeToken: vi.fn(),
-  readIdentity: vi.fn(),
-  listZones: vi.fn(),
-  log: [] as unknown[],
-  tx: {
-    open: 0,
-    failCommits: 0,
-    /** The next commit works, but its answer is lost. */
-    loseAnswer: false,
-    /** Runs once, after the next transaction rolled back. */
-    afterRollback: null as null | (() => void),
-    queue: Promise.resolve() as Promise<unknown>,
-  },
-}));
+/** Approvals, zones, links and the disconnect, on the fakes of `fakeCloudflare`. */
 
 vi.mock('drizzle-orm', async () => ({
   ...(await vi.importActual<object>('drizzle-orm')),
   ...(await import('../../tests/helpers/fakeDrizzle')).fakeOperators,
 }));
-vi.mock('../../db', async () => {
-  const { fakeDb } = await import('../../tests/helpers/fakeDrizzle');
-  const tables = Object.values(await import('@shared/schemas/aiBots'));
-  const snapshot = () => tables.map((t) => fakeDb.rows(t).map((r) => ({ ...r })));
-  const restore = (saved: Record<string, unknown>[][]) =>
-    tables.forEach((t, i) => {
-      const rows = fakeDb.rows(t);
-      rows.splice(0, rows.length, ...saved[i]);
-    });
-  const run = async (fn: (tx: unknown) => Promise<unknown>) => {
-    const saved = snapshot();
-    let committed = false;
-    h.tx.open++;
-    try {
-      const out = await fn(fakeDb.db);
-      if (h.tx.loseAnswer) {
-        h.tx.loseAnswer = false;
-        committed = true;
-        throw new Error('connection lost');
-      }
-      if (h.tx.failCommits > 0) {
-        h.tx.failCommits--;
-        throw new Error('commit failed');
-      }
-      return out;
-    } catch (err) {
-      if (!committed) restore(saved);
-      h.tx.afterRollback?.();
-      h.tx.afterRollback = null;
-      throw err;
-    } finally {
-      h.tx.open--;
-    }
-  };
-  const transaction = (fn: (tx: unknown) => Promise<unknown>) => {
-    const result = h.tx.queue.then(() => run(fn));
-    h.tx.queue = result.catch(() => undefined);
-    return result;
-  };
-  return { db: { ...fakeDb.db, transaction } };
-});
-vi.mock('../../utils/logger', () => {
-  const write = (...args: unknown[]) => void h.log.push(args);
-  return { createLogger: () => ({ info: write, warn: write, error: write, debug: write }) };
-});
+vi.mock('../../db', async () => ({
+  db: (await import('../../tests/helpers/fakeCloudflare')).db,
+}));
+vi.mock(
+  '../../utils/logger',
+  async () => (await import('../../tests/helpers/fakeCloudflare')).loggerMock,
+);
 vi.mock('./cloudflareClient', async () => ({
   ...(await vi.importActual<object>('./cloudflareClient')),
-  refreshTokens: h.refreshTokens,
-  revokeToken: h.revokeToken,
-  readIdentity: h.readIdentity,
-  listZones: h.listZones,
+  ...(await import('../../tests/helpers/fakeCloudflare')).cf,
 }));
 
 import { fakeDb } from '../../tests/helpers/fakeDrizzle';
-import { domains } from '@shared/schemas/domains';
+import {
+  BOTH,
+  HOUR_S,
+  NOW,
+  catchError,
+  cf,
+  cfZone,
+  connection,
+  linkOf,
+  refreshes,
+  seedConnection,
+  seedDomain,
+  seedLink,
+  seedZone,
+  sourcesOf,
+  storedToken,
+  txState,
+  user,
+  valid,
+  zoneRow,
+  useFakeCloudflare,
+} from '../../tests/helpers/fakeCloudflare';
 import {
   aiBotDaily,
   aiBotPageDaily,
@@ -91,8 +50,7 @@ import {
   cloudflareDomainLinks as links,
   cloudflareZones as zones,
 } from '@shared/schemas/aiBots';
-import { decryptSecret, encryptSecret } from '../../lib/crypto';
-import { CloudflareApiError, CloudflareGrantRevokedError, type CfZone } from './cloudflareClient';
+import { CloudflareApiError } from './cloudflareClient';
 import {
   CloudflareConnectionNotFoundError,
   disconnectCloudflare,
@@ -102,319 +60,10 @@ import {
   withCloudflareToken,
 } from './connections';
 
-const KEY = 'CLOUDFLARE_TOKEN_KEY';
-const HOUR_S = 3600;
-const NOW = new Date('2026-12-23T02:00:00Z');
-const savedKey = process.env[KEY];
-let user: string;
+useFakeCloudflare();
 
-/** The refresh tokens Cloudflare accepts now. Each one works once and gives the next one. */
-let valid: Set<string>;
-let refreshes: string[];
-
-fakeDb.configure({
-  uniques: [
-    [connections, [['userId', 'cfUserId']]],
-    [zones, [['connectionId', 'zoneId']]],
-    [links, [['domainId']]],
-    [aiBotSites, [['domainId']]],
-  ],
-  cascades: [
-    { child: zones, childKey: 'connectionId', parent: connections, parentKey: 'id' },
-    { child: links, childKey: 'zoneRowId', parent: zones, parentKey: 'id' },
-  ],
-});
-
-beforeEach(() => {
-  process.env[KEY] = 'c'.repeat(64);
-  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
-  fakeDb.reset();
-  h.log.length = 0;
-  Object.assign(h.tx, {
-    open: 0,
-    failCommits: 0,
-    loseAnswer: false,
-    afterRollback: null,
-    queue: Promise.resolve(),
-  });
-  user = randomUUID();
-  valid = new Set();
-  refreshes = [];
-  h.refreshTokens.mockReset().mockImplementation(async (token: string) => {
-    refreshes.push(token);
-    await Promise.resolve();
-    if (!valid.delete(token)) throw new CloudflareGrantRevokedError();
-    const n = refreshes.length;
-    valid.add(`refresh-secret-${n}`);
-    return {
-      accessToken: `access-secret-${n}`,
-      refreshToken: `refresh-secret-${n}`,
-      expiresInS: HOUR_S,
-    };
-  });
-  h.revokeToken.mockReset().mockResolvedValue(undefined);
-  h.readIdentity.mockReset().mockResolvedValue({ sub: 'sub-1' });
-  h.listZones.mockReset().mockResolvedValue([]);
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  if (savedKey === undefined) delete process.env[KEY];
-  else process.env[KEY] = savedKey;
-  // No log line of any test holds a token, plain or encrypted.
-  const logged = JSON.stringify(h.log);
-  expect(logged).not.toContain('secret');
-  expect(logged).not.toMatch(/[0-9a-f]{24}:[0-9a-f]{32}:/);
-});
-
-type Row = Record<string, unknown>;
-
-function seedConnection(over: Row = {}): string {
-  const refresh = `refresh-secret-first-${randomUUID()}`;
-  valid.add(refresh);
-  return fakeDb.seed(connections, {
-    userId: user,
-    cfUserId: `sub-1:${randomUUID()}`,
-    label: 'Acme',
-    refreshTokenEnc: encryptSecret(refresh, KEY),
-    status: 'active',
-    lastError: null,
-    createdAt: new Date('2026-12-01T00:00:00Z'),
-    ...over,
-  }).id as string;
-}
-const seedZone = (connectionId: string, name: string, over: Row = {}): string =>
-  fakeDb.seed(zones, {
-    connectionId,
-    userId: user,
-    zoneId: `cf-${name}`,
-    name,
-    plan: 'Free Website',
-    listed: true,
-    ...over,
-  }).id as string;
-const seedDomain = (hostname: string, over: Row = {}): string =>
-  fakeDb.seed(domains, {
-    userId: user,
-    hostname,
-    verificationStatus: 'verified',
-    archivedAt: null,
-    pausedAt: null,
-    ...over,
-  }).id as string;
-/** A link with loaded history, one Cloudflare day (totals and page) and one WordPress day. */
-function seedLink(domainId: string, zoneRowId: string, over: Row = {}): void {
-  fakeDb.seed(links, { domainId, zoneRowId, historyLoadedAt: NOW, lastError: null, ...over });
-  for (const table of [aiBotDaily, aiBotPageDaily]) {
-    fakeDb.seed(table, { domainId, source: 'cloudflare', date: '2026-12-20', bot: 'GPTBot' });
-    fakeDb.seed(table, { domainId, source: 'wordpress', date: '2026-12-20', bot: 'GPTBot' });
-  }
-}
-const cfZone = (name: string, over: Partial<CfZone> = {}): CfZone => ({
-  zoneId: `cf-${name}`,
-  name,
-  plan: 'Free Website',
-  accountId: 'acc-1',
-  accountName: 'Acme',
-  ...over,
-});
-const connection = (id: string) => fakeDb.rows(connections).find((r) => r.id === id);
-const storedToken = (id: string) => decryptSecret(connection(id)?.refreshTokenEnc as string, KEY);
-const linkOf = (domainId: string) => fakeDb.rows(links).find((r) => r.domainId === domainId);
-const zoneRow = (id: string) => fakeDb.rows(zones).find((r) => r.id === id);
-const sourcesOf = (table: object, domainId: string) =>
-  fakeDb
-    .rows(table)
-    .filter((r) => r.domainId === domainId)
-    .map((r) => r.source)
-    .sort();
-const BOTH = ['cloudflare', 'wordpress'];
-const catchError = async (p: Promise<unknown>): Promise<Error> =>
-  p.then(
-    () => {
-      throw new Error('expected an error');
-    },
-    (err: Error) => err,
-  );
-
-describe('withCloudflareToken', () => {
-  it('stores the new refresh token before fn runs, and runs fn outside the transaction', async () => {
-    const id = seedConnection();
-    const seen = await withCloudflareToken(id, async (accessToken) => ({
-      accessToken,
-      stored: storedToken(id),
-      open: h.tx.open,
-    }));
-    expect(seen).toEqual({ accessToken: 'access-secret-1', stored: 'refresh-secret-1', open: 0 });
-  });
-
-  it('keeps the access token until 60 seconds before it expires', async () => {
-    const id = seedConnection();
-    const token = () => withCloudflareToken(id, async (t) => t);
-    expect(await token()).toBe('access-secret-1');
-    vi.setSystemTime(NOW.getTime() + (HOUR_S - 61) * 1000);
-    expect(await token()).toBe('access-secret-1');
-    vi.setSystemTime(NOW.getTime() + (HOUR_S - 60) * 1000);
-    expect(await token()).toBe('access-secret-2');
-    expect(storedToken(id)).toBe('refresh-secret-2');
-  });
-
-  it('keeps the stored refresh token when Cloudflare sends none', async () => {
-    const id = seedConnection();
-    const before = connection(id)?.refreshTokenEnc;
-    h.refreshTokens.mockResolvedValue({
-      accessToken: 'access-secret-x',
-      refreshToken: null,
-      expiresInS: HOUR_S,
-    });
-    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-x');
-    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-x');
-    expect(connection(id)?.refreshTokenEnc).toBe(before);
-    expect(h.refreshTokens).toHaveBeenCalledTimes(1);
-  });
-
-  it('refreshes once for two parallel calls', async () => {
-    const id = seedConnection();
-    const both = await Promise.all([
-      withCloudflareToken(id, async (t) => t),
-      withCloudflareToken(id, async (t) => t),
-    ]);
-    expect(both).toEqual(['access-secret-1', 'access-secret-1']);
-    expect(refreshes).toHaveLength(1);
-    expect(storedToken(id)).toBe('refresh-secret-1');
-  });
-
-  it('refreshes with the newest stored token when another process rotated it', async () => {
-    const id = seedConnection();
-    await withCloudflareToken(id, async () => undefined);
-    valid = new Set(['refresh-secret-other']);
-    connection(id)!.refreshTokenEnc = encryptSecret('refresh-secret-other', KEY);
-
-    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-2');
-    expect(refreshes[1]).toBe('refresh-secret-other');
-  });
-
-  it('marks a refused grant revoked, keeps link, zone and rows, and does not ask again', async () => {
-    const id = seedConnection();
-    const zone = seedZone(id, 'example.com');
-    const site = seedDomain('example.com');
-    seedLink(site, zone);
-    valid.clear();
-    const fn = vi.fn();
-
-    await expect(withCloudflareToken(id, fn)).rejects.toBeInstanceOf(CloudflareGrantRevokedError);
-    expect(connection(id)).toMatchObject({
-      status: 'revoked',
-      lastError: 'Cloudflare access was revoked or expired.',
-    });
-    expect(linkOf(site)).toMatchObject({ zoneRowId: zone, lastError: null });
-    expect(zoneRow(zone)?.listed).toBe(true);
-    expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
-    expect(sourcesOf(aiBotPageDaily, site)).toEqual(BOTH);
-
-    await expect(withCloudflareToken(id, fn)).rejects.toBeInstanceOf(CloudflareGrantRevokedError);
-    expect(refreshes).toHaveLength(1);
-    expect(fn).not.toHaveBeenCalled();
-  });
-
-  it('does not mark a connection that was approved again meanwhile', async () => {
-    const id = seedConnection();
-    valid.clear();
-    h.tx.afterRollback = () => {
-      connection(id)!.refreshTokenEnc = encryptSecret('refresh-secret-new', KEY);
-    };
-    await expect(withCloudflareToken(id, vi.fn())).rejects.toBeInstanceOf(
-      CloudflareGrantRevokedError,
-    );
-    expect(connection(id)).toMatchObject({ status: 'active', lastError: null });
-  });
-
-  it('changes nothing when Cloudflare does not answer', async () => {
-    const id = seedConnection();
-    const before = { ...connection(id) };
-    h.refreshTokens.mockRejectedValue(new CloudflareApiError(0, 'Cloudflare request timed out'));
-    await expect(withCloudflareToken(id, vi.fn())).rejects.toBeInstanceOf(CloudflareApiError);
-    expect(connection(id)).toEqual(before);
-  });
-
-  it('stores the new token again when the commit fails, without a second refresh', async () => {
-    const id = seedConnection();
-    h.tx.failCommits = 1;
-    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-1');
-    expect(refreshes).toHaveLength(1);
-    expect(storedToken(id)).toBe('refresh-secret-1');
-  });
-
-  it('does not refresh again when the commit worked but its answer was lost', async () => {
-    const id = seedConnection();
-    h.tx.loseAnswer = true;
-    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-1');
-    expect(refreshes).toHaveLength(1);
-    expect(storedToken(id)).toBe('refresh-secret-1');
-  });
-
-  it('does not run fn while the new token is not stored, and a later call recovers', async () => {
-    const id = seedConnection();
-    const first = storedToken(id);
-    h.tx.failCommits = 2;
-    const fn = vi.fn(async (t: string) => t);
-    const err = await catchError(withCloudflareToken(id, fn));
-    expect(err.message).not.toContain('secret');
-    expect(fn).not.toHaveBeenCalled();
-    expect(storedToken(id)).toBe(first);
-
-    expect(await withCloudflareToken(id, fn)).toBe('access-secret-1');
-    expect(storedToken(id)).toBe('refresh-secret-1');
-    expect(refreshes).toHaveLength(1);
-  });
-
-  it('refreshes with the unsaved token when the access token expired before it was stored', async () => {
-    const id = seedConnection();
-    h.tx.failCommits = 2;
-    await catchError(withCloudflareToken(id, vi.fn()));
-    vi.setSystemTime(NOW.getTime() + 2 * HOUR_S * 1000);
-
-    expect(await withCloudflareToken(id, async (t) => t)).toBe('access-secret-2');
-    expect(refreshes[1]).toBe('refresh-secret-1');
-    expect(storedToken(id)).toBe('refresh-secret-2');
-  });
-
-  it('does not leak the encrypted token of a failed write', async () => {
-    const id = seedConnection();
-    const update = vi.spyOn(fakeDb.db, 'update');
-    const { db } = await import('../../db');
-    const dbUpdate = vi.spyOn(db, 'update');
-    const failing = (() => {
-      throw new Error('Failed query: update params: refresh-secret-enc');
-    }) as never;
-    update.mockImplementation(failing);
-    dbUpdate.mockImplementation(failing);
-    try {
-      const err = await catchError(withCloudflareToken(id, vi.fn()));
-      expect(err.message).toBe('Cloudflare connection could not be stored');
-      expect(err.cause).toBeUndefined();
-    } finally {
-      update.mockRestore();
-      dbUpdate.mockRestore();
-    }
-  });
-
-  it('throws not found for an unknown connection', async () => {
-    await expect(withCloudflareToken(randomUUID(), vi.fn())).rejects.toBeInstanceOf(
-      CloudflareConnectionNotFoundError,
-    );
-    expect(h.refreshTokens).not.toHaveBeenCalled();
-  });
-
-  it('does not use the memory of a connection that is gone', async () => {
-    const id = seedConnection();
-    await withCloudflareToken(id, async () => undefined);
-    await disconnectCloudflare(user, id);
-    await expect(withCloudflareToken(id, vi.fn())).rejects.toBeInstanceOf(
-      CloudflareConnectionNotFoundError,
-    );
-  });
-});
+/** The hash that `cf_user_id` holds after the login. */
+const hashOf = (accountIds: string) => createHash('sha256').update(accountIds).digest('hex');
 
 describe('saveCloudflareConnection', () => {
   const tokens = (over = {}) => ({
@@ -429,11 +78,11 @@ describe('saveCloudflareConnection', () => {
       'Cloudflare sent no refresh token',
     );
     expect(fakeDb.rows(connections)).toEqual([]);
-    expect(h.readIdentity).not.toHaveBeenCalled();
+    expect(cf.readIdentity).not.toHaveBeenCalled();
   });
 
   it('stores the token encrypted, the login with its sorted accounts, and the account names', async () => {
-    h.listZones.mockResolvedValue([
+    cf.listZones.mockResolvedValue([
       cfZone('b.com', { accountId: 'acc-2', accountName: 'Beta' }),
       cfZone('a.com', { accountId: 'acc-1', accountName: 'Acme' }),
       cfZone('c.com', { accountId: 'acc-2', accountName: 'Beta' }),
@@ -441,29 +90,48 @@ describe('saveCloudflareConnection', () => {
     const id = await saveCloudflareConnection(user, tokens());
     expect(connection(id)).toMatchObject({
       userId: user,
-      cfUserId: 'sub-1:acc-1,acc-2',
+      cfUserId: `sub-1:${hashOf('acc-1,acc-2')}`,
       label: 'Beta, Acme',
       status: 'active',
       lastError: null,
     });
     expect(connection(id)?.refreshTokenEnc).not.toContain('secret');
     expect(storedToken(id)).toBe('refresh-secret-a');
-    expect(h.readIdentity).toHaveBeenCalledWith('access-secret-a');
+    expect(cf.readIdentity).toHaveBeenCalledWith('access-secret-a');
   });
 
   it('accepts an approval without zones', async () => {
     const id = await saveCloudflareConnection(user, tokens());
-    expect(connection(id)).toMatchObject({ cfUserId: 'sub-1:', label: 'Cloudflare' });
+    expect(connection(id)).toMatchObject({
+      cfUserId: `sub-1:${hashOf('')}`,
+      label: 'Cloudflare',
+    });
+  });
+
+  it('gives an identity of one length, by the set of accounts and not by the order', async () => {
+    const save = async (accountIds: string[]) => {
+      cf.listZones.mockResolvedValue(
+        accountIds.map((accountId) => cfZone(`${accountId}.com`, { accountId })),
+      );
+      return connection(await saveCloudflareConnection(user, tokens()))?.cfUserId as string;
+    };
+    const many = Array.from({ length: 200 }, (_, i) => `acc-${i}`);
+    const one = await save(['acc-0']);
+    const all = await save(many);
+    expect(all).toHaveLength(one.length);
+    expect(await save([...many].reverse())).toBe(all);
+    expect(await save(many.slice(1))).not.toBe(all);
+    expect(new Set([one, all]).size).toBe(2);
   });
 
   it('cuts the label at 320 characters', async () => {
-    h.listZones.mockResolvedValue([cfZone('a.com', { accountName: 'x'.repeat(400) })]);
+    cf.listZones.mockResolvedValue([cfZone('a.com', { accountName: 'x'.repeat(400) })]);
     const id = await saveCloudflareConnection(user, tokens());
     expect(connection(id)?.label).toBe('x'.repeat(320));
   });
 
   it('activates a revoked connection again and forgets its old access token', async () => {
-    const id = seedConnection({ cfUserId: 'sub-1:' });
+    const id = seedConnection({ cfUserId: `sub-1:${hashOf('')}` });
     await withCloudflareToken(id, async () => undefined);
     Object.assign(connection(id)!, { status: 'revoked', lastError: 'old' });
     valid.add('refresh-secret-a');
@@ -476,7 +144,7 @@ describe('saveCloudflareConnection', () => {
   });
 
   it('never touches the connection of another user with the same login', async () => {
-    const other = seedConnection({ userId: randomUUID(), cfUserId: 'sub-1:' });
+    const other = seedConnection({ userId: randomUUID(), cfUserId: `sub-1:${hashOf('')}` });
     const before = { ...connection(other) };
     expect(await saveCloudflareConnection(user, tokens())).not.toBe(other);
     expect(connection(other)).toEqual(before);
@@ -494,7 +162,7 @@ describe('refreshZonesAndLinks', () => {
       seedDomain('d.example.com', { userId: randomUUID() }),
       seedDomain('unrelated.org'),
     ];
-    h.listZones.mockResolvedValue([cfZone('example.com'), cfZone('second.com')]);
+    cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('second.com')]);
 
     expect(await refreshZonesAndLinks(user)).toEqual({ zones: 2, linked: 1 });
 
@@ -511,7 +179,7 @@ describe('refreshZonesAndLinks', () => {
     seedConnection();
     const site = seedDomain('example.com');
     fakeDb.seed(aiBotSites, { domainId: site, source: 'wordpress', robotsBlockedBots: ['GPTBot'] });
-    h.listZones.mockResolvedValue([cfZone('example.com')]);
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
     await refreshZonesAndLinks(user);
     expect(fakeDb.rows(aiBotSites)).toEqual([
       expect.objectContaining({ source: 'cloudflare', robotsBlockedBots: ['GPTBot'] }),
@@ -535,7 +203,7 @@ describe('refreshZonesAndLinks', () => {
     const site = seedDomain('example.com');
     seedLink(site, zone);
 
-    h.listZones.mockResolvedValue([cfZone('other.com')]);
+    cf.listZones.mockResolvedValue([cfZone('other.com')]);
     await refreshZonesAndLinks(user);
     expect(zoneRow(zone)?.listed).toBe(false);
     expect(linkOf(site)).toMatchObject({ zoneRowId: zone, lastError: 'zone_missing' });
@@ -547,7 +215,7 @@ describe('refreshZonesAndLinks', () => {
     await refreshZonesAndLinks(user);
     expect(linkOf(late)).toBeUndefined();
 
-    h.listZones.mockResolvedValue([cfZone('other.com'), cfZone('example.com')]);
+    cf.listZones.mockResolvedValue([cfZone('other.com'), cfZone('example.com')]);
     await refreshZonesAndLinks(user);
     expect(zoneRow(zone)?.listed).toBe(true);
     expect(linkOf(site)).toMatchObject({ zoneRowId: zone, lastError: null });
@@ -557,7 +225,7 @@ describe('refreshZonesAndLinks', () => {
     const id = seedConnection();
     const site = seedDomain('example.com');
     seedLink(site, seedZone(id, 'example.com'), { lastError: 'cloudflare_403' });
-    h.listZones.mockResolvedValue([cfZone('example.com')]);
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
     await refreshZonesAndLinks(user);
     expect(linkOf(site)?.lastError).toBe('cloudflare_403');
   });
@@ -568,7 +236,7 @@ describe('refreshZonesAndLinks', () => {
     const site = seedDomain('blog.example.com');
     seedLink(site, zone);
     seedConnection({ createdAt: new Date('2026-12-01T00:00:00Z') });
-    h.listZones.mockResolvedValue([cfZone('example.com'), cfZone('blog.example.com')]);
+    cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('blog.example.com')]);
     await refreshZonesAndLinks(user);
     expect(linkOf(site)?.zoneRowId).toBe(zone);
   });
@@ -580,7 +248,7 @@ describe('refreshZonesAndLinks', () => {
     const copy = seedZone(second, 'example.com');
     const site = seedDomain('example.com');
     seedLink(site, gone, { lastError: 'zone_missing' });
-    h.listZones.mockRejectedValue(new CloudflareApiError(503, 'Cloudflare API error 503'));
+    cf.listZones.mockRejectedValue(new CloudflareApiError(503, 'Cloudflare API error 503'));
 
     await refreshZonesAndLinks(user);
     expect(linkOf(site)).toMatchObject({
@@ -595,7 +263,7 @@ describe('refreshZonesAndLinks', () => {
     const site = seedDomain('example.com');
     seedLink(site, seedZone(seedConnection({ status: 'revoked' }), 'example.com'));
     const copy = seedZone(seedConnection(), 'example.com');
-    h.listZones.mockResolvedValue([cfZone('example.com')]);
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
     await refreshZonesAndLinks(user);
     expect(linkOf(site)).toMatchObject({ zoneRowId: copy, historyLoadedAt: NOW });
     expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
@@ -603,7 +271,7 @@ describe('refreshZonesAndLinks', () => {
 
   it('stores a zone once when Cloudflare lists it twice', async () => {
     seedConnection();
-    h.listZones.mockResolvedValue([cfZone('example.com'), cfZone('example.com', { plan: null })]);
+    cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('example.com', { plan: null })]);
     expect(await refreshZonesAndLinks(user)).toEqual({ zones: 1, linked: 0 });
     expect(fakeDb.rows(zones)).toEqual([expect.objectContaining({ plan: null, listed: true })]);
   });
@@ -617,7 +285,7 @@ describe('refreshZonesAndLinks', () => {
       seedDomain('c.example.com', { verificationStatus: 'failed' }),
     ];
     for (const site of sites) seedLink(site, zone);
-    h.listZones.mockResolvedValue([cfZone('other.com')]);
+    cf.listZones.mockResolvedValue([cfZone('other.com')]);
     await refreshZonesAndLinks(user);
     for (const site of sites) {
       expect(linkOf(site)).toMatchObject({ zoneRowId: zone, lastError: null });
@@ -633,14 +301,14 @@ describe('refreshZonesAndLinks', () => {
     expect(await refreshZonesAndLinks(user)).toEqual({ zones: 0, linked: 1 });
     expect(linkOf(site)).toMatchObject({ zoneRowId: zone, lastError: null });
     expect(linkOf(unlinked)).toBeUndefined();
-    expect(h.listZones).not.toHaveBeenCalled();
+    expect(cf.listZones).not.toHaveBeenCalled();
   });
 
   it('goes on with the other connections when one fails', async () => {
     const failing = seedConnection();
     const working = seedConnection();
     const site = seedDomain('example.com');
-    h.listZones
+    cf.listZones
       .mockRejectedValueOnce(new CloudflareApiError(500, 'Cloudflare API error 500'))
       .mockResolvedValueOnce([cfZone('example.com')]);
     expect(await refreshZonesAndLinks(user)).toEqual({ zones: 1, linked: 1 });
@@ -654,7 +322,7 @@ describe('refreshZonesAndLinks', () => {
 
   it('stores nothing for a connection that is disconnected during the listing', async () => {
     const id = seedConnection();
-    h.listZones.mockImplementation(async () => {
+    cf.listZones.mockImplementation(async () => {
       await disconnectCloudflare(user, id);
       return [cfZone('example.com')];
     });
@@ -714,7 +382,7 @@ describe('disconnectCloudflare', () => {
     for (const table of [connections, zones, links]) expect(fakeDb.rows(table)).toEqual([]);
     expect(sourcesOf(aiBotDaily, site)).toEqual(['wordpress']);
     expect(sourcesOf(aiBotPageDaily, site)).toEqual(['wordpress']);
-    expect(h.revokeToken.mock.calls).toEqual([[token]]);
+    expect(cf.revokeToken.mock.calls).toEqual([[token]]);
   });
 
   it('moves a link to another active connection that lists the zone, and keeps its rows', async () => {
@@ -754,7 +422,7 @@ describe('disconnectCloudflare', () => {
       CloudflareConnectionNotFoundError,
     );
     expect(connection(id)).toBeDefined();
-    expect(h.revokeToken).not.toHaveBeenCalled();
+    expect(cf.revokeToken).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -767,15 +435,15 @@ describe('disconnectCloudflare', () => {
     seedConnection({ userId: randomUUID(), cfUserId, status });
     await disconnectCloudflare(user, id);
     expect(connection(id)).toBeUndefined();
-    expect(h.revokeToken).toHaveBeenCalledTimes(revokes);
+    expect(cf.revokeToken).toHaveBeenCalledTimes(revokes);
   });
 
   it('revokes the newest token when the last one was never stored', async () => {
     const id = seedConnection();
-    h.tx.failCommits = 2;
+    txState.failCommits = 2;
     await catchError(withCloudflareToken(id, vi.fn()));
     await disconnectCloudflare(user, id);
-    expect(h.revokeToken.mock.calls).toEqual([['refresh-secret-1']]);
+    expect(cf.revokeToken.mock.calls).toEqual([['refresh-secret-1']]);
   });
 
   it('ends a refresh that waits for the lock with not found, before any call', async () => {
@@ -793,6 +461,6 @@ describe('disconnectCloudflare', () => {
     const id = seedConnection({ refreshTokenEnc: 'broken' });
     await disconnectCloudflare(user, id);
     expect(connection(id)).toBeUndefined();
-    expect(h.revokeToken).not.toHaveBeenCalled();
+    expect(cf.revokeToken).not.toHaveBeenCalled();
   });
 });

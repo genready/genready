@@ -304,8 +304,10 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
   });
 
   it('does not revoke while another user has an active connection of the same login', async () => {
+    // Other accounts, so the ids differ after the ':' and only the login is the same.
     const id = await connect(await user('login-a'), 'login', []);
-    const other = await connect(await user('login-b'), 'login', []);
+    const other = await connect(await user('login-b'), 'login', [zoneName('login')]);
+    expect((await stored(id)).cf_user_id).not.toBe((await stored(other)).cf_user_id);
     const [ownerA, ownerB] = [(await stored(id)).user_id, (await stored(other)).user_id];
 
     await m.connections.disconnectCloudflare(ownerA as string, id);

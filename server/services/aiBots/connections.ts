@@ -9,6 +9,7 @@
  *
  * Unlike Search Console, a revoked approval keeps its zones, links and visit rows.
  */
+import { createHash } from 'node:crypto';
 import { and, asc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { decryptSecret, encryptSecret } from '../../lib/crypto';
@@ -204,26 +205,46 @@ async function currentAccessToken(connectionId: string): Promise<string> {
 }
 
 /**
+ * True when the access token itself may be refused. The client drops the error text of
+ * Cloudflare, so a 403 for a dead token looks the same as one for a missing right. A wrong
+ * guess costs one refresh.
+ */
+function mayBeRefusedToken(err: unknown): boolean {
+  return err instanceof CloudflareApiError && (err.status === 401 || err.status === 403);
+}
+
+/**
  * Runs `fn` with an access token of the connection, outside any transaction. A refused refresh
  * marks the connection revoked and throws CloudflareGrantRevokedError, as does a connection
- * that is revoked already.
+ * that is revoked already. When `fn` fails because Cloudflare refused the access token, the
+ * token is forgotten and the error goes on: the next call refreshes, and finds a revoked grant.
  */
 export async function withCloudflareToken<T>(
   connectionId: string,
   fn: (accessToken: string) => Promise<T>,
 ): Promise<T> {
-  return fn(await currentAccessToken(connectionId));
+  const accessToken = await currentAccessToken(connectionId);
+  try {
+    return await fn(accessToken);
+  } catch (err) {
+    // Another call can have a newer token by now: that one stays.
+    if (mayBeRefusedToken(err) && knownTokens.get(connectionId)?.accessToken === accessToken) {
+      knownTokens.delete(connectionId);
+    }
+    throw err;
+  }
 }
 
 // --- Save ---
 
 /**
- * The identity of an approval: the login and the accounts it covers. An approval of other
- * accounts by the same login is another connection.
+ * The identity of an approval: the login and a hash of the accounts it covers. An approval of
+ * other accounts by the same login is another connection. A hash, because the column has a
+ * unique index and a login can have hundreds of accounts.
  */
 function cfUserIdOf(sub: string, zones: CfZone[]): string {
   const accountIds = [...new Set(zones.map((z) => z.accountId))].sort();
-  return `${sub}:${accountIds.join(',')}`;
+  return `${sub}:${createHash('sha256').update(accountIds.join(',')).digest('hex')}`;
 }
 
 function labelOf(zones: CfZone[]): string {
