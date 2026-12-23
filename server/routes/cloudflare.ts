@@ -16,24 +16,20 @@
  * an answer or a log line.
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
-import { hasFeature } from '@shared/plans';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { requireOwner } from '../ee/account';
 import { loadNewCloudflareHistory } from '../jobs/cloudflareSync';
 import {
   BROWSER_READ,
   buildAuthUrl,
-  cloudflareState,
   exchangeCode,
   revokeToken,
   type TokenSet,
 } from '../services/aiBots/cloudflareClient';
 import {
   disconnectCloudflare,
-  isApprovalStored,
   listCloudflareConnections,
   refreshZonesAndLinks,
   saveCloudflareConnection,
@@ -46,9 +42,10 @@ import {
 import { ownedDomain } from '../services/aiBots/view';
 import { trackEvent } from '../services/analyticsService';
 import { DomainNotFoundError } from '../services/searchConsole/liveData';
-import { apiError, apiRateLimited, API_ERROR_CODES } from '../utils/apiResponse';
+import { apiError, API_ERROR_CODES } from '../utils/apiResponse';
 import { createLogger } from '../utils/logger';
 import { publicAppUrl } from '../utils/publicAppUrl';
+import { aiBotsLimiter, cloudflareGuard, oauthLimiter, requireAiBots, sendOk } from './aiBotGuards';
 
 // Log lines hold ids and error labels only.
 const log = createLogger('cloudflareRoutes');
@@ -69,41 +66,15 @@ const STATE_COOKIE_OPTIONS = {
 };
 const STATE_MAX_AGE_MS = 10 * 60 * 1000;
 
+/** The callback answers in this time. The global request timeout answers after 30 seconds. */
+const CALLBACK_BUDGET_MS = 20_000;
+
 type FailReason = 'state' | 'denied' | 'scope' | 'exchange' | 'sync';
-
-// --- Guards, also for the routes of aiBots.ts ---
-
-/** The client hides every AI bot panel on this code. */
-export const CLOUDFLARE_DISABLED = 'CLOUDFLARE_DISABLED';
-
-export function cloudflareGuard(_req: Request, res: Response, next: NextFunction): void {
-  if (cloudflareState() === 'enabled') return next();
-  apiError(res, 404, CLOUDFLARE_DISABLED, 'The Cloudflare connection is turned off.');
-}
-
-/** The plan of the account counts, not the plan of the member. Runs after authenticateToken. */
-export function requireAiBots(req: Request, res: Response, next: NextFunction): void {
-  if (hasFeature(req.account?.plan, 'analytics.aiBots')) return next();
-  apiError(res, 403, API_ERROR_CODES.PLAN_REQUIRED, 'AI bot visits are not part of your plan.');
-}
-
-/** Both limits are keyed on the user, so they run after authenticateToken. */
-const limiter = (limit: number, message: string) =>
-  rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit,
-    keyGenerator: (req) => req.account!.actorId,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    validate: { trustProxy: false },
-    handler: (req, res) => apiRateLimited(req, res, message, 900),
-  });
-
-const oauthLimiter = limiter(20, 'Too many Cloudflare connection attempts. Try again later.');
-/** One budget for the connections, the bot visits and the blocks. */
-export const aiBotsLimiter = limiter(120, 'Too many requests for AI bot visits. Try again later.');
+/** What the page after the callback shows. No `linked`: the sites are not linked yet. */
+type Result = { cf: 'connected'; linked?: string } | { cf: 'error'; reason: FailReason };
 
 // --- State ---
+// A copy of the state cookie code in searchConsole.ts: make a security fix in both files.
 
 function stateMac(state: string, userId: string, domainId: string): string {
   // The token key is set whenever these routes run (cloudflareGuard).
@@ -158,7 +129,9 @@ async function liveDomainId(ownerId: string, id: unknown): Promise<string> {
 const redirectUri = () => `${publicAppUrl()}${BASE}/callback`;
 
 /** `domainId` comes from the signed cookie, or is ''. */
-function goBack(res: Response, domainId: string, params: Record<string, string>): void {
+function goBack(res: Response, domainId: string, params: Result): void {
+  // The request timeout can have answered already.
+  if (res.headersSent) return;
   const page = domainId ? `${DOMAINS_PAGE}/${domainId}` : DOMAINS_PAGE;
   res.redirect(`${page}?${new URLSearchParams(params).toString()}`);
 }
@@ -170,35 +143,66 @@ function hasNeededScopes(scope: string | null): boolean {
   return NEEDED_SCOPES.every((s) => granted.includes(s));
 }
 
-/** Ends an approval that is not stored. This ends no other approval of the same login. */
-const revokeApproval = (t: TokenSet) => revokeToken(t.refreshToken ?? t.accessToken);
-
-/**
- * Stores the approval. False when it is not stored: it is then revoked, so it does not stay open
- * at Cloudflare. When nobody can tell if it is stored it stays open, because a revoke could end
- * a stored one.
- */
-async function storeApproval(userId: string, t: TokenSet): Promise<boolean> {
-  try {
-    await saveCloudflareConnection(userId, t);
-    return true;
-  } catch (err) {
-    log.error({ userId, err: errorLabel(err) }, 'saving a Cloudflare connection failed');
-  }
-  try {
-    if (await isApprovalStored(userId, t)) return true;
-  } catch (err) {
-    log.error({ userId, err: errorLabel(err) }, 'Cloudflare approval not checked, not revoked');
-    return false;
-  }
-  await revokeApproval(t);
-  return false;
-}
-
 function track(userId: string, eventType: string, eventData: Record<string, number>): void {
   trackEvent({ userId, eventType, eventData }).catch((err) =>
     log.warn({ userId, err: errorLabel(err) }, 'tracking a Cloudflare event failed'),
   );
+}
+
+/** Links the sites of a stored approval and starts the first load. Never throws. */
+async function linkSites(userId: string): Promise<Result> {
+  try {
+    const { zones, linked } = await refreshZonesAndLinks(userId, BROWSER_READ);
+    track(userId, 'cloudflare_connected', { zones, linked });
+    if (linked > 0) track(userId, 'cloudflare_zone_matched', { linked });
+    // After the refresh: it loads only sites with a link. It never throws.
+    void loadNewCloudflareHistory(userId);
+    return { cf: 'connected', linked: String(linked) };
+  } catch (err) {
+    // The connection is stored. The nightly run links the sites.
+    log.error({ userId, err: errorLabel(err) }, 'linking Cloudflare zones failed');
+    return { cf: 'error', reason: 'sync' };
+  }
+}
+
+/**
+ * Everything after the state check. It goes on in the background when the callback answered
+ * already, so it never throws. `onStored` runs as soon as the approval is stored.
+ */
+async function finishConnect(userId: string, code: string, onStored: () => void): Promise<Result> {
+  let tokens: TokenSet;
+  try {
+    tokens = await exchangeCode(code, redirectUri());
+  } catch (err) {
+    log.warn({ userId, err: errorLabel(err) }, 'Cloudflare code exchange failed');
+    return { cf: 'error', reason: 'exchange' };
+  }
+  if (!hasNeededScopes(tokens.scope)) {
+    // Not awaited: the browser waits. It never throws, and it ends only this approval.
+    void revokeToken(tokens.refreshToken ?? tokens.accessToken);
+    return { cf: 'error', reason: 'scope' };
+  }
+  try {
+    await saveCloudflareConnection(userId, tokens);
+  } catch (err) {
+    log.error({ userId, err: errorLabel(err) }, 'saving a Cloudflare connection failed');
+    return { cf: 'error', reason: 'exchange' };
+  }
+  onStored();
+  return linkSites(userId);
+}
+
+/** The result of `work`, or of `late` when the budget of the callback ends first. */
+async function withinBudget(work: Promise<Result>, late: () => Result): Promise<Result> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<Result>((resolve) => {
+    timer = setTimeout(() => resolve(late()), CALLBACK_BUDGET_MS);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 router.use(BASE, cloudflareGuard);
@@ -212,6 +216,8 @@ router.get(
   async (req: AuthenticatedRequest, res: Response) => {
     const { ownerId, actorId } = req.account!;
     const domainId = await liveDomainId(ownerId, req.query.domain);
+    // The request timeout can have answered already.
+    if (res.headersSent) return;
     const state = randomBytes(32).toString('base64url');
     res.cookie(STATE_COOKIE, stateCookieValue(state, actorId, domainId), {
       ...STATE_COOKIE_OPTIONS,
@@ -238,31 +244,14 @@ router.get(
     const { code } = req.query;
     if (typeof code !== 'string' || !code || code.length > MAX_CODE_LENGTH) return fail('exchange');
 
-    let tokens: TokenSet;
-    try {
-      tokens = await exchangeCode(code, redirectUri());
-    } catch (err) {
-      log.warn({ userId: ownerId, err: errorLabel(err) }, 'Cloudflare code exchange failed');
-      return fail('exchange');
-    }
-    if (!hasNeededScopes(tokens.scope)) {
-      await revokeApproval(tokens);
-      return fail('scope');
-    }
-    if (!(await storeApproval(ownerId, tokens))) return fail('exchange');
-
-    try {
-      const { zones, linked } = await refreshZonesAndLinks(ownerId, BROWSER_READ);
-      track(ownerId, 'cloudflare_connected', { zones, linked });
-      if (linked > 0) track(ownerId, 'cloudflare_zone_matched', { linked });
-      // After the refresh: it loads only sites with a link. It never throws.
-      void loadNewCloudflareHistory(ownerId);
-      return goBack(res, domainId, { cf: 'connected', linked: String(linked) });
-    } catch (err) {
-      // The connection is stored. The nightly run links the sites.
-      log.error({ userId: ownerId, err: errorLabel(err) }, 'linking Cloudflare zones failed');
-      return fail('sync');
-    }
+    let stored = false;
+    const work = finishConnect(ownerId, code, () => {
+      stored = true;
+    });
+    const result = await withinBudget(work, () =>
+      stored ? { cf: 'connected' } : { cf: 'error', reason: 'exchange' },
+    );
+    goBack(res, domainId, result);
   },
 );
 
@@ -276,13 +265,14 @@ router.get(
   async (req: AuthenticatedRequest, res: Response) => {
     const { ownerId } = req.account!;
     try {
-      return res.json({ success: true, data: await listCloudflareConnections(ownerId) });
+      return sendOk(res, await listCloudflareConnections(ownerId));
     } catch (err) {
       log.error({ userId: ownerId, err: errorLabel(err) }, 'listing Cloudflare connections failed');
+      if (res.headersSent) return;
       return apiError(
         res,
         503,
-        'SERVICE_UNAVAILABLE',
+        API_ERROR_CODES.SERVICE_UNAVAILABLE,
         'Could not load connections. Try again later.',
       );
     }
@@ -303,10 +293,14 @@ router.delete(
     if (!z.string().uuid().safeParse(id).success) return notFound();
     try {
       await disconnectCloudflare(ownerId, id);
-      return res.json({ success: true });
+      return sendOk(res);
     } catch (err) {
-      if (err instanceof CloudflareConnectionNotFoundError) return notFound();
-      log.error({ connectionId: id, err: errorLabel(err) }, 'Cloudflare disconnect failed');
+      const unknown = err instanceof CloudflareConnectionNotFoundError;
+      if (!unknown) {
+        log.error({ connectionId: id, err: errorLabel(err) }, 'Cloudflare disconnect failed');
+      }
+      if (res.headersSent) return;
+      if (unknown) return notFound();
       return apiError(res, 500, API_ERROR_CODES.INTERNAL_ERROR, 'Could not disconnect.');
     }
   },

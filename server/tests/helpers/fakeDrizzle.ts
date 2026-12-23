@@ -15,7 +15,7 @@
  * `locks` records it),
  * insert().values().onConflictDoUpdate()/onConflictDoNothing().returning(),
  * update().set().where().returning(), delete().where().returning(),
- * transaction(). Unique constraints and ON DELETE CASCADE are declared with
+ * transaction(), execute() of a SET LOCAL. Unique constraints and ON DELETE CASCADE are declared with
  * `configure`. Anything else throws, so a query the fake does not model
  * fails loudly instead of passing by accident.
  */
@@ -336,6 +336,12 @@ export class FakeDb {
     insert: (table: Table) => this.insert(table),
     update: (table: Table) => this.update(table),
     delete: (table: Table) => this.delete(table),
+    /** Only a setting of the transaction, which the fake ignores. */
+    execute: async (query: unknown) => {
+      if (!sqlText(query).startsWith('SET LOCAL ')) {
+        throw new Error('fakeDrizzle: execute supports SET LOCAL only');
+      }
+    },
     transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(this.db),
   };
 }

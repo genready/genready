@@ -28,6 +28,7 @@ import {
   cf,
   cfZone,
   connection,
+  db,
   linkOf,
   loggedText,
   refreshes,
@@ -54,7 +55,6 @@ import {
 import { BROWSER_READ, CloudflareApiError } from './cloudflareClient';
 import {
   disconnectCloudflare,
-  isApprovalStored,
   listCloudflareConnections,
   refreshZonesAndLinks,
   revokeAllApprovals,
@@ -82,6 +82,7 @@ describe('saveCloudflareConnection', () => {
     );
     expect(fakeDb.rows(connections)).toEqual([]);
     expect(cf.readIdentity).not.toHaveBeenCalled();
+    expect(cf.revokeToken.mock.calls).toEqual([['access-secret-a']]);
   });
 
   it('stores the token encrypted, the login with its sorted accounts, and the account names', async () => {
@@ -171,12 +172,57 @@ describe('saveCloudflareConnection', () => {
     expect(cf.revokeToken.mock.calls).toEqual([['refresh-secret-1']]);
   });
 
-  it('revokes nothing for a first approval or when the new token is not stored', async () => {
+  it('revokes nothing for a first approval', async () => {
     await saveCloudflareConnection(user, tokens());
+    expect(cf.revokeToken).not.toHaveBeenCalled();
+  });
+
+  it('revokes the new approval and keeps the old one when the write fails', async () => {
+    const id = approved();
+    const old = storedToken(id);
     txState.failCommits = 1;
     const err = await catchError(saveCloudflareConnection(user, tokens()));
     expect(err.message).toBe('Cloudflare connection could not be stored');
-    expect(cf.revokeToken).not.toHaveBeenCalled();
+    expect(cf.revokeToken.mock.calls).toEqual([['refresh-secret-a']]);
+    expect(storedToken(id)).toBe(old);
+  });
+
+  it('revokes the new approval when Cloudflare does not list the zones', async () => {
+    cf.listZones.mockRejectedValue(new CloudflareApiError(429, 'Cloudflare API error 429'));
+    expect(await catchError(saveCloudflareConnection(user, tokens()))).toMatchObject({
+      status: 429,
+    });
+    expect(cf.revokeToken.mock.calls).toEqual([['refresh-secret-a']]);
+  });
+
+  it('is done when only the answer of the commit was lost, and revokes the replaced token', async () => {
+    seedConnection({ refreshTokenEnc: 'broken' });
+    const id = approved();
+    const old = storedToken(id);
+    txState.loseAnswer = true;
+    expect(await saveCloudflareConnection(user, tokens())).toBe(id);
+    expect(storedToken(id)).toBe('refresh-secret-a');
+    expect(cf.revokeToken.mock.calls).toEqual([[old]]);
+  });
+
+  it('revokes nothing when it cannot read if the approval is stored', async () => {
+    txState.failCommits = 1;
+    const select = vi.spyOn(db, 'select').mockImplementation(() => {
+      throw new Error('no answer for refresh-secret-a');
+    });
+    try {
+      const err = await catchError(saveCloudflareConnection(user, tokens()));
+      expect(err.message).toBe('Cloudflare connection could not be stored');
+      expect(cf.revokeToken).not.toHaveBeenCalled();
+    } finally {
+      select.mockRestore();
+    }
+  });
+
+  it('does not wait for the revoke of the replaced token', async () => {
+    const id = approved();
+    cf.revokeToken.mockReturnValue(new Promise(() => {}));
+    expect(await saveCloudflareConnection(user, tokens())).toBe(id);
   });
 
   it('is done also when the replaced token cannot be read', async () => {
@@ -216,24 +262,6 @@ describe('saveCloudflareConnection', () => {
   });
 });
 
-describe('isApprovalStored', () => {
-  const approval = (refreshToken: string | null) => ({
-    accessToken: 'access-secret-a',
-    refreshToken,
-    expiresInS: HOUR_S,
-    scope: null,
-  });
-
-  it('finds the token among the connections of the user, also next to an unreadable one', async () => {
-    seedConnection({ refreshTokenEnc: 'broken' });
-    const token = storedToken(seedConnection());
-    expect(await isApprovalStored(user, approval(token))).toBe(true);
-    expect(await isApprovalStored(user, approval('refresh-secret-other'))).toBe(false);
-    expect(await isApprovalStored(randomUUID(), approval(token))).toBe(false);
-    expect(await isApprovalStored(user, approval(null))).toBe(false);
-  });
-});
-
 describe('revokeAllApprovals', () => {
   beforeEach(() => {
     vi.stubEnv('CLOUDFLARE_OAUTH_CLIENT_ID', 'client-id');
@@ -252,6 +280,19 @@ describe('revokeAllApprovals', () => {
     seedConnection({ userId: randomUUID() });
     await revokeAllApprovals(user);
     expect(cf.revokeToken.mock.calls.flat().sort()).toEqual(['refresh-secret-1', second].sort());
+  });
+
+  it('ends the rows under the lock before the revoke, so no refresh can follow', async () => {
+    const id = seedConnection();
+    let atRevoke: unknown;
+    cf.revokeToken.mockImplementation(async () => {
+      atRevoke = { status: connection(id)?.status, open: txState.open };
+    });
+    await revokeAllApprovals(user);
+    expect(fakeDb.locks).toEqual([{ table: connections, strength: 'update' }]);
+    expect(atRevoke).toEqual({ status: 'revoked', open: 0 });
+    await expect(withCloudflareToken(id, vi.fn())).rejects.toThrow('Cloudflare grant revoked');
+    expect(refreshes).toEqual([]);
   });
 
   it('does nothing when Cloudflare is not enabled', async () => {

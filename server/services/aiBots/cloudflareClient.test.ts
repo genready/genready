@@ -242,11 +242,13 @@ describe('token calls', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('waits 30 seconds for a token, because a lost answer ends the connection', async () => {
+  it('waits 30 seconds for a refresh, whose lost answer ends the connection, and 10 for a code', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     fetchMock.mockImplementation(async () => json({ access_token: ACCESS, expires_in: 600 }));
     await refreshTokens(REFRESH);
     expect(timeout).toHaveBeenLastCalledWith(30_000);
+    await exchangeCode(CODE, 'https://genready.ai/cb');
+    expect(timeout).toHaveBeenLastCalledWith(10_000);
     timeout.mockRestore();
   });
 });

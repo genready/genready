@@ -16,7 +16,7 @@ import { UnknownBotError, getAiBotView, setIntentionalBlock } from '../services/
 import { DomainNotFoundError } from '../services/searchConsole/liveData';
 import { apiError, API_ERROR_CODES } from '../utils/apiResponse';
 import { createLogger } from '../utils/logger';
-import { aiBotsLimiter, cloudflareGuard, requireAiBots } from './cloudflare';
+import { aiBotsLimiter, cloudflareGuard, requireAiBots, sendOk } from './aiBotGuards';
 
 // Log lines hold ids and error labels only.
 const log = createLogger('aiBotsRoutes');
@@ -42,12 +42,21 @@ function requireDomainId(req: Request, res: Response, next: NextFunction): void 
 
 /** Never a raw 500: the dashboard shows "Could not load" for the envelope. */
 function sendError(res: Response, domainId: string, err: unknown): void {
-  if (err instanceof DomainNotFoundError) return notFound(res);
-  if (err instanceof UnknownBotError) {
-    return apiError(res, 400, API_ERROR_CODES.VALIDATION_ERROR, 'Unknown bot.');
+  const noDomain = err instanceof DomainNotFoundError;
+  const noBot = err instanceof UnknownBotError;
+  if (!noDomain && !noBot) {
+    log.error({ domainId, err: errorLabel(err) }, 'AI bot visits route failed');
   }
-  log.error({ domainId, err: errorLabel(err) }, 'AI bot visits route failed');
-  apiError(res, 503, 'SERVICE_UNAVAILABLE', 'AI bot visits are not available. Try again later.');
+  // The request timeout can have answered already.
+  if (res.headersSent) return;
+  if (noDomain) return notFound(res);
+  if (noBot) return apiError(res, 400, API_ERROR_CODES.VALIDATION_ERROR, 'Unknown bot.');
+  apiError(
+    res,
+    503,
+    API_ERROR_CODES.SERVICE_UNAVAILABLE,
+    'AI bot visits are not available. Try again later.',
+  );
 }
 
 const access = [authenticateToken as never, requireAiBots, aiBotsLimiter, requireDomainId];
@@ -57,7 +66,7 @@ router.use(VIEW_PATH, cloudflareGuard, neverStore);
 router.get(VIEW_PATH, ...access, async (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   try {
-    res.json({ success: true, data: await getAiBotView(req.account!.ownerId, id) });
+    sendOk(res, await getAiBotView(req.account!.ownerId, id));
   } catch (err) {
     sendError(res, id, err);
   }
@@ -68,7 +77,7 @@ const setBlock = (on: boolean) => async (req: AuthenticatedRequest, res: Respons
   const { ownerId, actorId } = req.account!;
   try {
     await setIntentionalBlock(ownerId, id, bot, actorId, on);
-    res.json({ success: true });
+    sendOk(res);
   } catch (err) {
     sendError(res, id, err);
   }

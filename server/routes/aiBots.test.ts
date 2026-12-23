@@ -57,7 +57,13 @@ const ENV = {
 };
 const DB_TEXT = 'no answer for 192.0.2.77';
 
+/** Answers the running request as the global request timeout does. */
+let timeOut: () => void;
 const app = express();
+app.use((_req, res, next) => {
+  timeOut = () => void res.status(408).json({ message: 'Request timeout' });
+  next();
+});
 app.use(aiBotsRouter);
 
 type Method = 'get' | 'put' | 'delete';
@@ -129,6 +135,29 @@ describe('access', () => {
       expect(res.body.error.code).toBe('NOT_FOUND');
     }
     expect(fakeDb.rows(blocks)).toEqual([]);
+  });
+});
+
+describe('after the request timeout', () => {
+  /** The request is answered while it reads the site. */
+  const answerDuringRead = (failing: boolean) => {
+    const real = db.select.bind(db);
+    const select = vi.spyOn(db, 'select').mockImplementation((fields) => {
+      timeOut();
+      select.mockRestore();
+      if (failing) throw new Error(DB_TEXT);
+      return real(fields);
+    });
+  };
+
+  it.each([false, true])('no route answers again (the read fails: %s)', async (failing) => {
+    for (const [method, path] of routes(seedDomain('example.com'))) {
+      answerDuringRead(failing);
+      expect((await call(method, path)).status).toBe(408);
+      // A throw in a later turn fails the test run.
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(loggedText().includes('AI bot visits route failed')).toBe(failing);
   });
 });
 

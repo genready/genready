@@ -84,8 +84,14 @@ const REFRESH = 'refresh-secret-new';
 const ACCESS = 'access-secret-new';
 const CF_TEXT = 'cf-error-text from 192.0.2.77';
 
+/** Answers the running request as the global request timeout does. */
+let timeOut: () => void;
 const app = express();
 app.use(cookieParser());
+app.use((_req, res, next) => {
+  timeOut = () => void res.status(408).json({ message: 'Request timeout' });
+  next();
+});
 app.use(cloudflareRouter);
 
 type Method = 'get' | 'delete';
@@ -426,6 +432,143 @@ describe('callback: the save fails', () => {
     } finally {
       select.mockRestore();
     }
+  });
+});
+
+describe('callback: a slow Cloudflare', () => {
+  const BUDGET_MS = 20_000;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  });
+
+  /** A step that starts, then waits for the test. */
+  function slowStep<T>() {
+    let started!: () => void;
+    let end!: { resolve: (value: T) => void; reject: (err: Error) => void };
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const result = new Promise<T>((resolve, reject) => (end = { resolve, reject }));
+    const step = () => (started(), result);
+    return { step, running, ...end };
+  }
+  /** The zone step after the save hangs. The save itself lists the zones first. */
+  function slowZones() {
+    seedDomain('example.com');
+    grant();
+    const zones = slowStep<ReturnType<typeof cfZone>[]>();
+    cf.listZones.mockResolvedValueOnce([]).mockImplementationOnce(zones.step);
+    return zones;
+  }
+  /** Sends the request now. Supertest is lazy. */
+  const start = (site?: string) => callback(undefined, { domainId: site }).then((res) => res);
+
+  it('answers `connected` without a count when the zones take too long, then goes on', async () => {
+    const zones = slowZones();
+    const site = seedDomain('other.org');
+    const answer = start(site);
+    await zones.running;
+    await vi.advanceTimersByTimeAsync(BUDGET_MS);
+    expect(target(await answer)).toBe(`/dashboard/domains/${site}?cf=connected`);
+    expect(h.trackEvent).not.toHaveBeenCalled();
+
+    zones.resolve([cfZone('example.com')]);
+    await vi.waitFor(() => expect(h.loadNewCloudflareHistory).toHaveBeenCalledWith(user));
+    expect(fakeDb.rows(links)).toHaveLength(1);
+    expect(h.trackEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs a label when the zone step fails after the answer', async () => {
+    const zones = slowZones();
+    const answer = start();
+    await zones.running;
+    await vi.advanceTimersByTimeAsync(BUDGET_MS);
+    await answer;
+    txState.failCommits = 1;
+    zones.resolve([]);
+    await vi.waitFor(() => expect(loggedText()).toContain('linking Cloudflare zones failed'));
+    expect(h.loadNewCloudflareHistory).not.toHaveBeenCalled();
+  });
+
+  const approval = { accessToken: ACCESS, refreshToken: REFRESH, expiresInS: 3600, scope: null };
+
+  it('answers `exchange` when the exchange takes too long, and stores a late approval', async () => {
+    const exchange = slowStep<typeof approval>();
+    h.exchangeCode.mockImplementation(exchange.step);
+    const answer = start();
+    await exchange.running;
+    await vi.advanceTimersByTimeAsync(BUDGET_MS);
+    expect(target(await answer)).toBe('/dashboard/domains?cf=error&reason=exchange');
+    expect(fakeDb.rows(connections)).toEqual([]);
+
+    valid.add(REFRESH);
+    exchange.resolve(approval);
+    await vi.waitFor(() => expect(h.loadNewCloudflareHistory).toHaveBeenCalled());
+    expect(fakeDb.rows(connections)).toHaveLength(1);
+    expect(cf.revokeToken).not.toHaveBeenCalled();
+  });
+
+  it('revokes a late approval that cannot be stored', async () => {
+    const exchange = slowStep<typeof approval>();
+    h.exchangeCode.mockImplementation(exchange.step);
+    const answer = start();
+    await exchange.running;
+    await vi.advanceTimersByTimeAsync(BUDGET_MS);
+    await answer;
+    txState.failCommits = 1;
+    exchange.resolve(approval);
+    await vi.waitFor(() => expect(cf.revokeToken.mock.calls).toEqual([[REFRESH]]));
+    expect(fakeDb.rows(connections)).toEqual([]);
+  });
+
+  it('does not answer a second time after the request timeout', async () => {
+    const zones = slowZones();
+    const answer = start();
+    await zones.running;
+    timeOut();
+    expect((await answer).status).toBe(408);
+    zones.resolve([cfZone('example.com')]);
+    await vi.waitFor(() => expect(h.loadNewCloudflareHistory).toHaveBeenCalled());
+    // The answer of the route comes in the next turns. A throw there fails the test run.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(loggedText()).not.toContain('failed');
+  });
+
+  it('does not hold the `scope` answer for the revoke', async () => {
+    grant({ scope: 'zone.read' });
+    cf.revokeToken.mockReturnValue(new Promise(() => {}));
+    expect(target(await start())).toBe('/dashboard/domains?cf=error&reason=scope');
+  });
+});
+
+describe('after the request timeout', () => {
+  /** The request is answered while it reads the database. */
+  async function timedOut(method: Method, path: string, failing = false) {
+    const real = db.select.bind(db);
+    const select = vi.spyOn(db, 'select').mockImplementation((fields) => {
+      timeOut();
+      select.mockRestore();
+      if (failing) throw new Error(CF_TEXT);
+      return real(fields);
+    });
+    const res = await call(method, path);
+    await new Promise((resolve) => setImmediate(resolve));
+    return res.status;
+  }
+
+  it('connect and connections do not answer again', async () => {
+    const site = seedDomain('example.com');
+    expect(await timedOut('get', `${BASE}/connect?domain=${site}`)).toBe(408);
+    expect(await timedOut('get', `${BASE}/connections`)).toBe(408);
+    expect(loggedText()).not.toContain('failed');
+    expect(await timedOut('get', `${BASE}/connections`, true)).toBe(408);
+    expect(loggedText()).toContain('listing Cloudflare connections failed');
+  });
+
+  it('disconnect does not answer again', async () => {
+    const id = seedConnection();
+    cf.revokeToken.mockImplementation(async () => timeOut());
+    expect((await call('delete', `${BASE}/connections/${id}`)).status).toBe(408);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(loggedText()).not.toContain('failed');
   });
 });
 

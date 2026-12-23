@@ -26,7 +26,7 @@ const API_URL = 'https://api.cloudflare.com/client/v4';
 const SCOPES = ['analytics.read', 'zone.read', 'offline_access'] as const;
 const TIMEOUT_MS = 10_000;
 /** Longer than a read: when the answer of a refresh is lost, the customer must reconnect. */
-const TOKEN_TIMEOUT_MS = 30_000;
+const REFRESH_TIMEOUT_MS = 30_000;
 /** A query of up to 10,000 rows takes longer than a token call. */
 const GRAPHQL_TIMEOUT_MS = 30_000;
 const ZONES_PER_PAGE = 50;
@@ -229,9 +229,9 @@ const tokenResponseSchema = z.object({
 });
 
 /** One request, never repeated: see `sendRead`. */
-async function tokenRequest(form: Record<string, string>): Promise<TokenSet> {
+async function tokenRequest(form: Record<string, string>, timeoutMs: number): Promise<TokenSet> {
   try {
-    const res = await postForm(TOKEN_URL, form, TOKEN_TIMEOUT_MS);
+    const res = await postForm(TOKEN_URL, form, timeoutMs);
     if (!res.ok) {
       if (await isInvalidGrant(res)) throw new CloudflareGrantRevokedError();
       throw failure(res);
@@ -249,12 +249,17 @@ async function tokenRequest(form: Record<string, string>): Promise<TokenSet> {
   }
 }
 
+/** A browser waits for it, and a lost answer costs only a new click. So it gets less time. */
 export async function exchangeCode(code: string, redirectUri: string): Promise<TokenSet> {
-  return tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri });
+  const form = { grant_type: 'authorization_code', code, redirect_uri: redirectUri };
+  return tokenRequest(form, TIMEOUT_MS);
 }
 
 export async function refreshTokens(refreshToken: string): Promise<TokenSet> {
-  return tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken });
+  return tokenRequest(
+    { grant_type: 'refresh_token', refresh_token: refreshToken },
+    REFRESH_TIMEOUT_MS,
+  );
 }
 
 /** Best effort. Never throws: a failure is logged with its status, 0 for no answer. */

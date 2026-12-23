@@ -82,14 +82,14 @@ function labelOf(zones: CfZone[]): string {
   return names.slice(0, LABEL_LENGTH) || 'Cloudflare';
 }
 
-/**
- * Stores an approval and its zones, or updates the connection when the same login approves the
- * same accounts again. That makes a revoked connection active again, and the approval that it
- * replaces is revoked at Cloudflare, best effort. All or nothing. When this throws, the new
- * approval is not stored, unless only the answer of the commit was lost: see
- * `isApprovalStored`. A browser waits for it. Returns the connection id.
- */
-export async function saveCloudflareConnection(userId: string, t: TokenSet): Promise<string> {
+/** What the write of an approval did, also when its commit failed. */
+interface SaveAttempt {
+  /** The connection whose approval the new one replaces, with its newest token (encrypted). */
+  replaced: { id: string; tokenEnc: string } | null;
+}
+
+/** Writes the approval with its zones, all or nothing. Returns the connection id. */
+async function writeApproval(userId: string, t: TokenSet, attempt: SaveAttempt): Promise<string> {
   const { refreshToken } = t;
   if (!refreshToken) throw new Error('Cloudflare sent no refresh token');
   const { sub } = await readIdentity(t.accessToken, BROWSER_READ);
@@ -102,11 +102,13 @@ export async function saveCloudflareConnection(userId: string, t: TokenSet): Pro
     lastError: null,
     updatedAt: new Date(),
   };
-  const { id, replacedEnc } = await storing(() =>
+  return storing(() =>
     db.transaction(async (tx) => {
       const old = (await lockConnections(tx, userId)).find((c) => c.cfUserId === cfUserId);
       // Read under the lock: no refresh runs now, and the memory can hold a newer token.
-      const replacedEnc = old ? newestTokenEnc(old.id, old.refreshTokenEnc) : null;
+      if (old) {
+        attempt.replaced = { id: old.id, tokenEnc: newestTokenEnc(old.id, old.refreshTokenEnc) };
+      }
       const [row] = await tx
         .insert(cloudflareConnections)
         .values({ userId, cfUserId, ...values })
@@ -117,12 +119,9 @@ export async function saveCloudflareConnection(userId: string, t: TokenSet): Pro
         .returning({ id: cloudflareConnections.id });
       // Stored here too: a disconnect before the next listing can then move links to them.
       if (zones.length > 0) await writeZones(tx, userId, row.id, zones);
-      return { id: row.id, replacedEnc };
+      return row.id;
     }),
   );
-  forgetToken(id);
-  if (replacedEnc) await revokeStored(id, replacedEnc);
-  return id;
 }
 
 function isToken(tokenEnc: string, refreshToken: string): boolean {
@@ -134,15 +133,57 @@ function isToken(tokenEnc: string, refreshToken: string): boolean {
   }
 }
 
-/** After a save that threw: is the new approval stored all the same? */
-export async function isApprovalStored(userId: string, t: TokenSet): Promise<boolean> {
-  const { refreshToken } = t;
-  if (!refreshToken) return false;
+/** The connection that holds the approval, or null. */
+async function connectionOf(userId: string, { refreshToken }: TokenSet): Promise<string | null> {
+  if (!refreshToken) return null;
   const rows = await db
-    .select({ refreshTokenEnc: cloudflareConnections.refreshTokenEnc })
+    .select({
+      id: cloudflareConnections.id,
+      refreshTokenEnc: cloudflareConnections.refreshTokenEnc,
+    })
     .from(cloudflareConnections)
     .where(eq(cloudflareConnections.userId, userId));
-  return rows.some((r) => isToken(r.refreshTokenEnc, refreshToken));
+  return rows.find((r) => isToken(r.refreshTokenEnc, refreshToken))?.id ?? null;
+}
+
+/**
+ * After a write that threw. Returns the connection id when only the answer of the commit was
+ * lost. An approval that is not stored is revoked, so it does not stay open at Cloudflare, and
+ * the error goes on. When nobody can tell if it is stored it stays open, because a revoke could
+ * end a stored one.
+ */
+async function recoverSave(userId: string, t: TokenSet, cause: unknown): Promise<string> {
+  let id: string | null;
+  try {
+    id = await connectionOf(userId, t);
+  } catch (err) {
+    log.error({ userId, err: errorLabel(err) }, 'Cloudflare approval not checked, not revoked');
+    throw cause;
+  }
+  if (id) return id;
+  // Not awaited: a browser waits. It never throws.
+  void revokeToken(t.refreshToken ?? t.accessToken);
+  throw cause;
+}
+
+/**
+ * Stores an approval and its zones, or updates the connection when the same login approves the
+ * same accounts again. That makes a revoked connection active again, and the approval that it
+ * replaces is revoked at Cloudflare, best effort. When this throws, the new approval is not
+ * stored and is revoked: see `recoverSave`. Returns the connection id.
+ */
+export async function saveCloudflareConnection(userId: string, t: TokenSet): Promise<string> {
+  const attempt: SaveAttempt = { replaced: null };
+  let id: string;
+  try {
+    id = await writeApproval(userId, t, attempt);
+  } catch (err) {
+    id = await recoverSave(userId, t, err);
+  }
+  forgetToken(id);
+  // Not awaited: the approval is stored and a browser waits. It never throws.
+  if (attempt.replaced) void revokeStored(attempt.replaced.id, attempt.replaced.tokenEnc);
+  return id;
 }
 
 /** Revokes a stored refresh token at Cloudflare, best effort. This ends only its own approval. */
@@ -568,18 +609,33 @@ export async function disconnectCloudflare(userId: string, connectionId: string)
 
 /**
  * Before an account deletion: ends the user's active approvals at Cloudflare, best effort. The
- * rows stay, they go with the user. It does nothing when Cloudflare is not enabled.
+ * rows become `revoked` under the lock, so a refresh that ran has stored its token and no
+ * refresh can follow. The rows go with the user. It throws when the lock does not come in time,
+ * and does nothing when Cloudflare is not enabled.
  */
 export async function revokeAllApprovals(userId: string): Promise<void> {
   if (cloudflareState() !== 'enabled') return;
-  const active = await db
-    .select({
-      id: cloudflareConnections.id,
-      refreshTokenEnc: cloudflareConnections.refreshTokenEnc,
-    })
-    .from(cloudflareConnections)
-    .where(
-      and(eq(cloudflareConnections.userId, userId), eq(cloudflareConnections.status, 'active')),
-    );
-  await Promise.all(active.map((c) => revokeStored(c.id, newestTokenEnc(c.id, c.refreshTokenEnc))));
+  const ended = await db.transaction(async (tx) => {
+    // Half of the time that the deletion waits, so a waiting lock ends before the row delete.
+    await tx.execute(sql`SET LOCAL statement_timeout = '5s'`);
+    const active = (await lockConnections(tx, userId)).filter((c) => c.status === 'active');
+    if (active.length === 0) return [];
+    await tx
+      .update(cloudflareConnections)
+      .set({ status: 'revoked', updatedAt: new Date() })
+      .where(
+        inArray(
+          cloudflareConnections.id,
+          active.map((c) => c.id),
+        ),
+      );
+    return active;
+  });
+  await Promise.all(
+    ended.map((c) => {
+      const tokenEnc = newestTokenEnc(c.id, c.refreshTokenEnc);
+      forgetToken(c.id);
+      return revokeStored(c.id, tokenEnc);
+    }),
+  );
 }

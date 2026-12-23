@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -352,5 +352,46 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
     await m.connections.disconnectCloudflare(owner, id);
     expect(cf.revokeToken).toHaveBeenCalledTimes(1);
     expect(await stored(other)).toMatchObject({ status: 'active' });
+  });
+
+  describe('before an account deletion', () => {
+    const NAMES = ['CLIENT_ID', 'CLIENT_SECRET'].map((n) => `CLOUDFLARE_OAUTH_${n}`);
+    beforeEach(() => {
+      for (const name of [...NAMES, 'CLOUDFLARE_ANALYTICS_ENABLED']) vi.stubEnv(name, '1');
+    });
+    afterEach(() => void vi.unstubAllEnvs());
+    const lock = (tx: { execute: typeof m.db.execute }, id: string) =>
+      tx.execute(m.sql`SELECT 1 FROM cloudflare_connections WHERE id = ${id} FOR UPDATE`);
+
+    it('waits for a running refresh and revokes the token that it stored', async () => {
+      const u = await user('delete');
+      const id = await connect(u, 'delete', []);
+      let done: Promise<void> | undefined;
+      await m.db.transaction(async (tx) => {
+        await lock(tx, id);
+        done = m.connections.revokeAllApprovals(u);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(cf.revokeToken).not.toHaveBeenCalled();
+        const enc = m.encryptSecret('refreshed-meanwhile', 'CLOUDFLARE_TOKEN_KEY');
+        await tx.execute(m.sql`
+          UPDATE cloudflare_connections SET refresh_token_enc = ${enc} WHERE id = ${id}`);
+      });
+      await done;
+      expect(cf.revokeToken.mock.calls).toEqual([['refreshed-meanwhile']]);
+      expect(await stored(id)).toMatchObject({ status: 'revoked' });
+    });
+
+    it('gives up on a lock that stays, within the time of a deletion', async () => {
+      const u = await user('stuck');
+      const id = await connect(u, 'stuck', []);
+      const start = Date.now();
+      await m.db.transaction(async (tx) => {
+        await lock(tx, id);
+        await expect(m.connections.revokeAllApprovals(u)).rejects.toThrow();
+      });
+      expect(Date.now() - start).toBeLessThan(10_000);
+      expect(cf.revokeToken).not.toHaveBeenCalled();
+      expect(await stored(id)).toMatchObject({ status: 'active' });
+    });
   });
 });
