@@ -45,6 +45,16 @@ export function parsePrefixes(json: unknown): string[] {
   return out;
 }
 
+/**
+ * The widest prefix that is believed. One wrong entry such as 0.0.0.0/0 would confirm every
+ * visitor who names a bot. The widest published prefix is far smaller (/16 and /56 today).
+ */
+const MIN_LENGTH = { 4: 8, 6: 16 } as const;
+/** Holds the IPv6 forms of IPv4 addresses: a BlockList matches IPv4 addresses against them. */
+const IPV4_IN_IPV6 = new BlockList();
+IPV4_IN_IPV6.addSubnet('::', 16, 'ipv6');
+
+/** The parts of a prefix, or null when it is broken, too wide or IPv4 written as IPv6. */
 function splitPrefix(text: string): { address: string; length: number; family: 4 | 6 } | null {
   const [address, lengthText, ...rest] = text.trim().split('/');
   const family = isIP(address);
@@ -52,6 +62,8 @@ function splitPrefix(text: string): { address: string; length: number; family: 4
   const max = family === 4 ? 32 : 128;
   const length = lengthText === undefined ? max : Number(lengthText);
   if (!/^\d{1,3}$/.test(lengthText ?? '0') || length > max) return null;
+  if (length < MIN_LENGTH[family]) return null;
+  if (family === 6 && IPV4_IN_IPV6.check(address, 'ipv6')) return null;
   return { address, length, family };
 }
 

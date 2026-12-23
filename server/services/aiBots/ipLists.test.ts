@@ -49,6 +49,26 @@ describe('parsePrefixes', () => {
     ).toEqual(['192.0.2.0/24', '2001:db8::/32']);
   });
 
+  it('refuses a prefix wider than /8 for IPv4 and /16 for IPv6', () => {
+    const wide = ['0.0.0.0/0', '10.0.0.0/7'].map((ipv4Prefix) => ({ ipv4Prefix }));
+    const wide6 = ['::/0', '2000::/3', '2001::/15'].map((ipv6Prefix) => ({ ipv6Prefix }));
+    for (const entry of [...wide, ...wide6]) {
+      expect(() => parsePrefixes({ prefixes: [entry] }), JSON.stringify(entry)).toThrow();
+    }
+    expect(
+      parsePrefixes({
+        prefixes: [...wide, { ipv4Prefix: '10.0.0.0/8' }, ...wide6, { ipv6Prefix: '2001::/16' }],
+      }),
+    ).toEqual(['10.0.0.0/8', '2001::/16']);
+  });
+
+  it('refuses an IPv6 prefix that stands for IPv4 addresses', () => {
+    // A BlockList matches every IPv4 address against these.
+    for (const ipv6Prefix of ['::/16', '::ffff:0:0/96', '::ffff:0.0.0.0/96', '0:0::/32']) {
+      expect(() => parsePrefixes({ prefixes: [{ ipv6Prefix }] }), ipv6Prefix).toThrow();
+    }
+  });
+
   it('throws when the file holds no valid prefix', () => {
     expect(() => parsePrefixes({})).toThrow();
     expect(() => parsePrefixes({ prefixes: [] })).toThrow();
@@ -63,15 +83,13 @@ describe('snapshot', () => {
     for (const id of IDS) {
       const prefixes = (snapshot as Record<string, string[]>)[id];
       expect(prefixes?.length, id).toBeGreaterThan(0);
+      // Each one passes: none is broken or too wide.
       expect(
-        () =>
-          parsePrefixes({
-            prefixes: prefixes.map((p) =>
-              p.includes(':') ? { ipv6Prefix: p } : { ipv4Prefix: p },
-            ),
-          }),
+        parsePrefixes({
+          prefixes: prefixes.map((p) => (p.includes(':') ? { ipv6Prefix: p } : { ipv4Prefix: p })),
+        }),
         id,
-      ).not.toThrow();
+      ).toEqual(prefixes);
     }
   });
 });
@@ -132,6 +150,7 @@ describe('getIpLists', () => {
       () => new Response('oops', { status: 500 }),
       () => new Response('<html>moved</html>', { status: 200 }),
       () => new Response(JSON.stringify({ prefixes: [] }), { status: 200 }),
+      () => file({ ipv4Prefix: '0.0.0.0/0' }, { ipv6Prefix: '::/0' }),
       () => {
         throw new Error('network down');
       },
