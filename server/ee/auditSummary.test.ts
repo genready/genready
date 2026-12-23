@@ -15,7 +15,6 @@ const row = (over: Partial<AuditRow>): AuditRow => ({
   status: 'open',
   severity: 'medium',
   category: 'content',
-  primaryUrl: null,
   firstSeenAt: daysAgo(10),
   lastVerifiedAt: null,
   regressedAt: null,
@@ -39,8 +38,10 @@ describe('summarizeAudit', () => {
       byCategory: { content: 0, crawlability: 0, discovery: 0, agent_readiness: 0 },
       topOpen: [],
       fixedInPeriod: [],
+      fixedInPeriodTotal: 0,
       fixedSinceStart: 0,
       regressions: [],
+      regressionsOpen: 0,
     });
   });
 
@@ -138,9 +139,111 @@ describe('summarizeAudit', () => {
     expect(s.fixedSinceStart).toBe(5);
     expect(s.open).toBe(0);
     expect(s.fixedInPeriod).toEqual([
-      { ruleId: 'r.a', label: 'r.a', date: '2026-12-21' },
-      { ruleId: 'r.b', label: 'r.b', date: '2026-11-26' },
+      { ruleId: 'r.a', label: 'r.a', pages: 1, date: '2026-12-21' },
+      { ruleId: 'r.b', label: 'r.b', pages: 1, date: '2026-11-26' },
     ]);
+    expect(s.fixedInPeriodTotal).toBe(2);
+  });
+
+  it('lists the fixes of a rule once, with its pages and the newest check date', () => {
+    const s = summarizeAudit(
+      [
+        row({ id: 'a', status: 'verified', ruleId: 'r.many', lastVerifiedAt: daysAgo(10) }),
+        row({ id: 'b', status: 'verified', ruleId: 'r.many', lastVerifiedAt: daysAgo(3) }),
+        row({ id: 'c', status: 'verified', ruleId: 'r.many', lastVerifiedAt: daysAgo(5) }),
+      ],
+      null,
+      NO_THEN,
+      NOW,
+    );
+    expect(s.fixedInPeriod).toEqual([
+      { ruleId: 'r.many', label: 'r.many', pages: 3, date: '2026-12-20' },
+    ]);
+    expect(s.fixedInPeriodTotal).toBe(3);
+  });
+
+  it('orders the fixes by date, then pages, then rule id', () => {
+    const at = (n: number) => daysAgo(n + 0.01);
+    const s = summarizeAudit(
+      [
+        row({ id: 'a', status: 'verified', ruleId: 'r.a', lastVerifiedAt: at(5) }),
+        row({ id: 'b', status: 'verified', ruleId: 'r.b', lastVerifiedAt: at(2) }),
+        row({ id: 'c1', status: 'verified', ruleId: 'r.c', lastVerifiedAt: at(5) }),
+        row({ id: 'c2', status: 'verified', ruleId: 'r.c', lastVerifiedAt: at(6) }),
+        row({ id: 'd', status: 'verified', ruleId: 'r.d', lastVerifiedAt: at(5) }),
+      ],
+      null,
+      NO_THEN,
+      NOW,
+    );
+    expect(s.fixedInPeriod.map((f) => f.ruleId)).toEqual(['r.b', 'r.c', 'r.a', 'r.d']);
+  });
+
+  it('lists at most 10 fixes and counts all of them in fixedInPeriodTotal', () => {
+    const rows = Array.from({ length: 12 }, (_, i) =>
+      row({
+        id: `v${i}`,
+        status: 'verified',
+        ruleId: `r.v${String(i).padStart(2, '0')}`,
+        lastVerifiedAt: daysAgo(i + 1),
+      }),
+    );
+    const s = summarizeAudit(rows, null, NO_THEN, NOW);
+    expect(s.fixedInPeriod).toHaveLength(10);
+    expect(s.fixedInPeriod[0].ruleId).toBe('r.v00');
+    expect(s.fixedInPeriodTotal).toBe(12);
+  });
+
+  it('takes the count since the start from the caller when the rows hold only the period', () => {
+    const s = summarizeAudit(
+      [row({ id: 'a', status: 'verified', lastVerifiedAt: daysAgo(2) })],
+      null,
+      NO_THEN,
+      NOW,
+      6,
+    );
+    expect(s.fixedSinceStart).toBe(6);
+    expect(s.fixedInPeriodTotal).toBe(1);
+  });
+
+  it('gives a grouped rule the category of its highest-severity finding, then the newest, then the id', () => {
+    const group = (rows: AuditRow[]) =>
+      summarizeAudit(rows, null, NO_THEN, NOW).topOpen[0].category;
+    expect(
+      group([
+        row({ id: 'a', ruleId: 'r.x', severity: 'low', category: 'content' }),
+        row({ id: 'b', ruleId: 'r.x', severity: 'high', category: 'discovery' }),
+      ]),
+    ).toBe('discovery');
+    expect(
+      group([
+        row({
+          id: 'a',
+          ruleId: 'r.x',
+          severity: 'high',
+          category: 'content',
+          firstSeenAt: daysAgo(9),
+        }),
+        row({
+          id: 'b',
+          ruleId: 'r.x',
+          severity: 'high',
+          category: 'discovery',
+          firstSeenAt: daysAgo(2),
+        }),
+      ]),
+    ).toBe('discovery');
+    expect(
+      group([
+        row({ id: 'b', ruleId: 'r.x', severity: 'high', category: 'discovery' }),
+        row({ id: 'a', ruleId: 'r.x', severity: 'high', category: 'content' }),
+      ]),
+    ).toBe('content');
+  });
+
+  it('gives a rule with an unknown severity the severity low', () => {
+    const s = summarizeAudit([row({ ruleId: 'r.x', severity: 'weird' })], null, NO_THEN, NOW);
+    expect(s.topOpen[0].severity).toBe('low');
   });
 
   it('lists a rule that fails on 7 pages once, with pages 7, and keeps the counts per finding', () => {
@@ -257,6 +360,7 @@ describe('summarizeAudit', () => {
     );
     const s = summarizeAudit(rows, null, NO_THEN, NOW);
     expect(s.open).toBe(25);
+    expect(s.regressionsOpen).toBe(25);
     expect(s.regressions).toHaveLength(20);
     expect(s.regressions[0].regressedAt).toBe(daysAgo(1).toISOString());
   });

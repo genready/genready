@@ -144,16 +144,19 @@ export function IssuesBlock({ audit }: { audit: SiteAuditSummary }) {
 }
 
 export function WorkBlock({ audit }: { audit: SiteAuditSummary }) {
-  const { fixedInPeriod, fixedSinceStart, regressions } = audit;
+  const { fixedInPeriod, fixedInPeriodTotal, fixedSinceStart, regressions, regressionsOpen } =
+    audit;
+  const listed = fixedInPeriod.reduce((sum, f) => sum + f.pages, 0);
+  const more = fixedInPeriodTotal - listed;
   return (
     <>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-3">
         <Stat
           label={`Fixed in the last ${CLIENT_REPORT_DAYS} days`}
-          value={String(fixedInPeriod.length)}
+          value={String(fixedInPeriodTotal)}
         />
         <Stat label="Fixed since the start" value={String(fixedSinceStart)} />
-        <Stat label="Open regressions" value={String(regressions.length)} />
+        <Stat label="Open regressions" value={String(regressionsOpen)} />
       </dl>
       {fixedInPeriod.length === 0 ? (
         <p className="mt-8 border-t border-slate-200 pt-5 text-sm text-slate-600">
@@ -164,12 +167,18 @@ export function WorkBlock({ audit }: { audit: SiteAuditSummary }) {
           aria-label={`Fixed in the last ${CLIENT_REPORT_DAYS} days`}
           className="mt-8 list-none space-y-2 border-t border-slate-200 p-0 pt-5 text-sm"
         >
-          {fixedInPeriod.map((f, i) => (
-            <li key={`${f.ruleId}-${i}`} className="flex flex-wrap justify-between gap-x-4 gap-y-1">
-              <span className="min-w-0 break-words font-medium text-slate-900">{f.label}</span>
-              <span className="text-slate-600">Fixed {formatDay(f.date)}</span>
+          {fixedInPeriod.map((f) => (
+            <li key={f.ruleId} className="break-words">
+              <span className="font-medium text-slate-900">{f.label}</span>
+              <span className="text-slate-600">
+                {' · '}
+                {plural(f.pages, 'page', 'pages')}
+                {' · '}
+                {formatDay(f.date)}
+              </span>
             </li>
           ))}
+          {more > 0 && <li className="text-slate-600">and {more} more</li>}
         </ul>
       )}
       {regressions.length > 0 && (

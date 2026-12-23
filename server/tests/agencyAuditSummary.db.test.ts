@@ -163,6 +163,35 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
     expect(value.size).toBe(50);
   });
 
+  it('counts every verified finding in SQL, also when the period holds fewer of them', async () => {
+    const mostlyOld = await fixture.site(owner.id);
+    const onlyOld = await fixture.site(owner.id);
+    await db
+      .insert(findings)
+      .values([
+        finding(mostlyOld, 'n1', 'verified', { lastVerifiedAt: daysAgo(2) }),
+        ...[40, 50, 60, 70, 80].map((d, i) =>
+          finding(mostlyOld, `o${i}`, 'verified', { lastVerifiedAt: daysAgo(d) }),
+        ),
+        ...[40, 50, 60].map((d, i) =>
+          finding(onlyOld, `q${i}`, 'verified', { lastVerifiedAt: daysAgo(d) }),
+        ),
+        finding(onlyOld, 'q-null', 'verified'),
+      ]);
+    const { value, queries } = await measure(() =>
+      m.readAuditSummaries(owner.id, [mostlyOld, onlyOld, rich], now),
+    );
+    expect(queries).toBeLessThanOrEqual(2);
+    expect(value.get(mostlyOld)).toMatchObject({ fixedSinceStart: 6, fixedInPeriodTotal: 1 });
+    // No row of this site is in the period, and the count still holds.
+    expect(value.get(onlyOld)).toMatchObject({
+      fixedSinceStart: 4,
+      fixedInPeriodTotal: 0,
+      fixedInPeriod: [],
+    });
+    expect(value.get(rich)!.fixedSinceStart).toBe(2);
+  });
+
   it('reads nothing for no sites', async () => {
     const { value, queries } = await measure(() => m.readAuditSummaries(owner.id, [], now));
     expect(queries).toBe(0);
@@ -192,7 +221,9 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
       fixedSinceStart: 0,
       topOpen: [],
       fixedInPeriod: [],
+      fixedInPeriodTotal: 0,
       regressions: [],
+      regressionsOpen: 0,
     });
   });
 
@@ -209,7 +240,10 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
     ]);
     expect(s.fixedSinceStart).toBe(2);
     expect(s.fixedInPeriod).toHaveLength(1);
+    expect(s.fixedInPeriod[0]).toMatchObject({ pages: 1 });
+    expect(s.fixedInPeriodTotal).toBe(1);
     expect(s.regressions).toHaveLength(1);
+    expect(s.regressionsOpen).toBe(1);
     expect(all.get(young)!.open).toBe(1);
     // A site of another owner has an entry with empty values: the scope is the owner.
     expect(all.get(foreign)!.open).toBe(0);
@@ -234,9 +268,11 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
           'bySeverity',
           'byCategory',
           'fixedInPeriod',
+          'fixedInPeriodTotal',
           'fixedSinceStart',
           'open',
           'regressions',
+          'regressionsOpen',
           'score',
           'scoreThen',
           'scoreThenAt',

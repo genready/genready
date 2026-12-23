@@ -22,6 +22,9 @@ export const CATEGORY_LABELS: Record<FindingCategory, string> = {
 /** The most issues that the list of open issues shows. */
 export const TOP_OPEN_LIMIT = 5;
 
+/** The most fixes (one per rule) that the list of fixes shows. */
+export const FIXED_LIST_LIMIT = 10;
+
 /**
  * One open issue of a site: one rule, however many pages it fails on. A title,
  * two labels and the count of pages. No fix steps. The severity is the highest
@@ -53,9 +56,18 @@ export interface SiteAuditSummary {
   byCategory: Record<FindingCategory, number>;
   /** At most TOP_OPEN_LIMIT rules: highest severity, then most pages. */
   topOpen: AuditIssue[];
-  /** Fixes verified in the last 28 days, newest first. date is YYYY-MM-DD. */
-  fixedInPeriod: { ruleId: string; label: string; date: string }[];
+  /**
+   * Fixes verified in the last 28 days, one entry per rule: pages is the count
+   * of its fixed findings, date (YYYY-MM-DD) is the newest check of them.
+   * Newest date first, then most pages, then rule id. At most FIXED_LIST_LIMIT.
+   */
+  fixedInPeriod: { ruleId: string; label: string; pages: number; date: string }[];
+  /** All fixes of the period, per finding (the list above groups them). */
+  fixedInPeriodTotal: number;
   /** Every verified finding of the site. */
   fixedSinceStart: number;
+  /** The newest regressions, at most 20. */
   regressions: { ruleId: string; label: string; regressedAt: string }[];
+  /** All open regressions, per finding (the list above is capped). */
+  regressionsOpen: number;
 }

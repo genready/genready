@@ -166,7 +166,7 @@ export async function listClientSites(account: Account): Promise<ClientSiteSumma
       score: audit?.score ?? null,
       visibilityPct: pct.get(domain.id) ?? null,
       open: audit?.open ?? 0,
-      fixedInPeriod: audit?.fixedInPeriod.length ?? 0,
+      fixedInPeriod: audit?.fixedInPeriodTotal ?? 0,
     };
   });
 }

@@ -58,10 +58,12 @@ const audit = (over: Record<string, unknown> = {}) => ({
     },
   ],
   fixedInPeriod: [
-    { ruleId: 'f.a', label: 'Missing page titles', date: '2026-12-20' },
-    { ruleId: 'f.b', label: 'Slow server answer', date: '2026-12-02' },
+    { ruleId: 'f.a', label: 'Missing page titles', pages: 12, date: '2026-12-20' },
+    { ruleId: 'f.b', label: 'Slow server answer', pages: 1, date: '2026-12-02' },
   ],
+  fixedInPeriodTotal: 13,
   fixedSinceStart: 9,
+  regressionsOpen: 31,
   regressions: [
     { ruleId: 'x.y', label: 'Sitemap is missing', regressedAt: '2026-12-20T00:00:00Z' },
   ],
@@ -179,19 +181,32 @@ describe('Client portal: one site', () => {
   it("shows the agency's work: the fixes with their dates, the count since the start and the regressions", async () => {
     await show({});
     const text = pageText();
-    expect(text).toContain('Missing page titles');
-    expect(text).toContain('20 Dec 2026');
-    expect(text).toContain('Slow server answer');
+    expect(text).toContain('Missing page titles · 12 pages · 20 Dec 2026');
+    expect(text).toContain('Slow server answer · 1 page · 2 Dec 2026');
+    expect(text).not.toContain('and 0 more');
+    expect(text).not.toMatch(/and \d+ more/);
     expect(text).toContain('Fixed in the last 28 days');
     expect(text).toContain('Fixed since the start');
     expect(text).toContain('9');
+    expect(text).toContain('Open regressions31');
     expect(text).toContain('Sitemap is missing');
     expect(text).toContain('Back since 20 Dec 2026');
   });
 
+  it('says how many fixes the list leaves out', async () => {
+    await show({
+      [SITE_URL]: { body: siteBody({ audit: audit({ fixedInPeriodTotal: 20 }) }) },
+    });
+    expect(pageText()).toContain('and 7 more');
+  });
+
   it('says that no fix was checked in the period', async () => {
     await show({
-      [SITE_URL]: { body: siteBody({ audit: audit({ fixedInPeriod: [], regressions: [] }) }) },
+      [SITE_URL]: {
+        body: siteBody({
+          audit: audit({ fixedInPeriod: [], fixedInPeriodTotal: 0, regressions: [] }),
+        }),
+      },
     });
     expect(pageText()).toContain('No fixes checked in the last 28 days.');
   });

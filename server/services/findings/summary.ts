@@ -35,12 +35,10 @@ export interface SummaryRow {
  * keeps its old check time and is not one. The portal number and the client
  * report PDF both use this, so they cannot differ on the same day.
  */
-export function isVerifiedInPeriod(
-  row: SummaryRow,
+export function isVerifiedInPeriod<T extends Pick<SummaryRow, 'status' | 'lastVerifiedAt'>>(
+  row: T,
   now: Date,
-): row is SummaryRow & {
-  lastVerifiedAt: Date;
-} {
+): row is T & { lastVerifiedAt: Date } {
   return (
     row.status === 'verified' &&
     row.lastVerifiedAt !== null &&
