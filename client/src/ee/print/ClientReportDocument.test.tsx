@@ -254,3 +254,29 @@ describe('report text helpers', () => {
     expect(proveText('article', null)).toBeNull();
   });
 });
+
+describe('ClientReportView: white-label without a brand name', () => {
+  const NO_BRAND = parsePrintBranding('?wl=1&brand=&color=%231d4ed8&client=Northwind');
+  const out = html(report([site(1)]), NO_BRAND);
+
+  it('renders no person name, no GenReady and no prepared-by line', () => {
+    expect(out).not.toMatch(/kris|petkov/i);
+    expect(out).not.toMatch(/genready/i);
+    expect(out).not.toContain('Prepared by');
+  });
+
+  it('keeps the title, the client and the layout spacer', () => {
+    expect(out).toContain('AI Visibility Report');
+    expect(out).toContain('Northwind');
+    expect(out).toContain('data-wordmark-spacer');
+  });
+
+  it('shows the logo and no prepared-by line when only a logo is set', () => {
+    const branding = parsePrintBranding(
+      '?wl=1&brand=&logo=%2Fattached_assets%2Fuploads%2Flogos%2Fa.png&client=Northwind',
+    );
+    const withLogo = html(report([site(1)]), branding);
+    expect(withLogo).toContain('/attached_assets/uploads/logos/a.png');
+    expect(withLogo).not.toContain('Prepared by');
+  });
+});

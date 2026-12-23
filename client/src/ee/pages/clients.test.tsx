@@ -12,9 +12,16 @@ import {
 } from '@/components/search-console/test-utils';
 import { csrf, field, sentBodies, setValue } from '@/components/ai-visibility/test-fixtures';
 
-const state = vi.hoisted(() => ({ account: null as AccountView | null }));
+const state = vi.hoisted(() => ({
+  account: null as AccountView | null,
+  brandName: null as string | null,
+}));
 vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ user: { id: 'u1' }, account: state.account, isLoading: false }),
+  useAuth: () => ({
+    user: { id: 'u1', brandName: state.brandName },
+    account: state.account,
+    isLoading: false,
+  }),
 }));
 const toast = vi.fn();
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
@@ -79,6 +86,7 @@ const callsTo = (mock: ReturnType<typeof stubFetch>, method: string, path: strin
   mock.mock.calls.filter(([u, init]) => String(u) === path && init?.method === method);
 
 afterEach(() => {
+  state.brandName = null;
   cleanup();
   toast.mockClear();
 });
@@ -342,5 +350,42 @@ describe('Clients page: client report', () => {
       '/api/domains': { body: { domains: [] } },
     });
     expect(buttonByName('Download report for Acme')?.disabled).toBe(true);
+  });
+});
+
+describe('Clients page: brand name hint', () => {
+  const HINT = 'Add your brand name in Settings to show it on client reports.';
+  const routes = {
+    [CLIENTS]: { body: { clients: [acme()] } },
+    '/api/domains': { body: { domains: [site(SITE_A, 'a.test')] } },
+  };
+
+  it('shows the hint next to the download button when the account has no brand name', async () => {
+    await show(routes);
+    expect(pageText()).toContain(HINT);
+    const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Settings');
+    expect(link?.getAttribute('href')).toBe('/profile/branding');
+  });
+
+  it('shows the hint to a member', async () => {
+    await show(routes, view({ role: 'member' }));
+    expect(pageText()).toContain(HINT);
+  });
+
+  it('hides the hint when a brand name is set', async () => {
+    state.brandName = 'Studio Nord';
+    await show(routes);
+    expect(pageText()).not.toContain('Add your brand name');
+  });
+
+  it('shows the hint when the brand name is only spaces', async () => {
+    state.brandName = '   ';
+    await show(routes);
+    expect(pageText()).toContain(HINT);
+  });
+
+  it('hides the hint for a client user', async () => {
+    await show(routes, view({ role: 'client' }));
+    expect(pageText()).not.toContain('Add your brand name');
   });
 });

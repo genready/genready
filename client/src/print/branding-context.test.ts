@@ -51,13 +51,23 @@ describe('parsePrintBranding', () => {
     });
   });
 
-  it('falls back to a text wordmark when wl=1 arrives with no brand name', () => {
-    expect(parsePrintBranding('?wl=1').wordmark).toEqual({
-      kind: 'text',
-      text: 'Report',
-      letterSpacing: '2px',
-      color: '#334155',
-    });
+  it('has no wordmark text, no footer and no prepared-by when wl=1 arrives with no brand name', () => {
+    const b = parsePrintBranding('?wl=1&client=Northwind');
+    expect(b.wordmark).toEqual({ kind: 'none' });
+    expect(b.footerLabel).toBe('');
+    expect(b.headerLabel).toBe('NORTHWIND');
+    expect(b.preparedByName).toBeNull();
+    expect(b.titlePrefix).toBe('Report');
+  });
+
+  it('treats an empty brand param like a missing one', () => {
+    expect(parsePrintBranding('?wl=1&brand=&client=Northwind').wordmark).toEqual({ kind: 'none' });
+  });
+
+  it('keeps the logo when wl=1 has a logo and no brand name', () => {
+    const b = parsePrintBranding('?wl=1&logo=%2Fattached_assets%2Fuploads%2Flogos%2Fa.png');
+    expect(b.wordmark).toEqual({ kind: 'logo', src: '/attached_assets/uploads/logos/a.png' });
+    expect(b.preparedByName).toBeNull();
   });
 
   it('keeps the GenReady and white-label text wordmarks visually distinct', () => {

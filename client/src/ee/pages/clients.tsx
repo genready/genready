@@ -560,6 +560,9 @@ interface ClientCardProps {
 }
 
 function ClientCard({ client, domains, onDelete }: ClientCardProps) {
+  const { user, account } = useAuth();
+  const showBrandHint =
+    (account?.role === 'owner' || account?.role === 'member') && !user?.brandName?.trim();
   const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState(false);
   const sites = (domains ?? []).filter((d) => client.domainIds.includes(d.id));
@@ -602,6 +605,15 @@ function ClientCard({ client, domains, onDelete }: ClientCardProps) {
             </>
           )}
         </div>
+        {showBrandHint && !renaming && (
+          <p className="text-sm text-slate-500">
+            Add your brand name in{' '}
+            <Link href="/profile/branding" className="underline underline-offset-2">
+              Settings
+            </Link>{' '}
+            to show it on client reports.
+          </p>
+        )}
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">

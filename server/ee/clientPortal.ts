@@ -8,7 +8,7 @@ import { db } from '../db';
 import { getBrief, getGapList } from '../services/aiGaps/briefs';
 import { getOverview } from '../services/aiTracking/views';
 import { extractOverallScore, listLatestSiteRunsForUser } from '../services/domainService';
-import { resolveBranding } from '../utils/pdfBranding';
+import { agencyName, resolveBranding } from '../utils/pdfBranding';
 import { readClientName, type Account } from './account';
 
 /**
@@ -208,7 +208,7 @@ export async function portalHeader(
   const branding = resolveBranding({ plan: account.plan, user: account.owner });
   return {
     agency: {
-      label: branding.preparedByName,
+      label: branding.preparedByName ?? agencyName(account.owner),
       logo: branding.wordmark.kind === 'logo' ? branding.wordmark.src : null,
       accent: branding.accent,
     },

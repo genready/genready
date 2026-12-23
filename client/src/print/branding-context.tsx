@@ -25,7 +25,8 @@ export interface PrintBranding {
   variant: 'genready' | 'whitelabel';
   wordmark:
     | { kind: 'logo'; src: string }
-    | { kind: 'text'; text: string; letterSpacing: string; color: string };
+    | { kind: 'text'; text: string; letterSpacing: string; color: string }
+    | { kind: 'none' };
   accent: string;
   tagline: string | null;
   showQr: boolean;
@@ -35,12 +36,13 @@ export interface PrintBranding {
   titlePrefix: string;
   /**
    * Who the cover's "Prepared by" line credits - GenReady itself on the
-   * GenReady variant, the agency on white-label. Mirrors
+   * GenReady variant, the agency brand name on white-label, null (line left
+   * out) when the agency has no brand name. Mirrors
    * server/utils/pdfBranding.ts's ResolvedBranding.preparedByName; kept a
    * distinct slot from footerLabel even though white-label happens to
    * share the same value today.
    */
-  preparedByName: string;
+  preparedByName: string | null;
   clientName: string | null;
 }
 
@@ -74,28 +76,32 @@ export function parsePrintBranding(search: string): PrintBranding {
     };
   }
 
-  const label = params.get('brand')?.trim() || 'Report';
+  const label = params.get('brand')?.trim() || '';
   const logo = safeLogo(params.get('logo'));
   const color = params.get('color') || '';
 
+  let wordmark: PrintBranding['wordmark'] = { kind: 'none' };
+  if (logo) wordmark = { kind: 'logo', src: logo };
+  else if (label) {
+    wordmark = {
+      kind: 'text',
+      text: label,
+      letterSpacing: WHITELABEL_WORDMARK_TRACKING,
+      color: WHITELABEL_WORDMARK_COLOR,
+    };
+  }
+
   return {
     variant: 'whitelabel',
-    wordmark: logo
-      ? { kind: 'logo', src: logo }
-      : {
-          kind: 'text',
-          text: label,
-          letterSpacing: WHITELABEL_WORDMARK_TRACKING,
-          color: WHITELABEL_WORDMARK_COLOR,
-        },
+    wordmark,
     accent: HEX_COLOR.test(color) ? color : DEFAULT_ACCENT,
     tagline: null,
     showQr: false,
     creditLine: null,
-    headerLabel: label.toUpperCase(),
+    headerLabel: label ? label.toUpperCase() : (clientName ?? '').toUpperCase(),
     footerLabel: label,
-    titlePrefix: label,
-    preparedByName: label,
+    titlePrefix: label || 'Report',
+    preparedByName: label || null,
     clientName,
   };
 }

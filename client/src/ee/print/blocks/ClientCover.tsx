@@ -7,6 +7,7 @@
 import type { ClientReportData } from '@shared/ee/clientReport';
 import { formatPct } from '@/lib/ai-visibility';
 import { usePrintBranding } from '@/print/branding-context';
+import { PrintWordmark } from '@/print/blocks/PrintWordmark';
 import { longDay, trendText } from '../report-text';
 
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
@@ -67,34 +68,7 @@ export function ClientCover({ data }: { data: ClientReportData }) {
         }}
       />
 
-      {branding.wordmark.kind === 'logo' ? (
-        <img
-          src={branding.wordmark.src}
-          alt={branding.footerLabel}
-          onError={(e) => {
-            e.currentTarget.style.display = 'none';
-          }}
-          style={{
-            maxHeight: '64px',
-            maxWidth: '320px',
-            objectFit: 'contain',
-            marginBottom: '8px',
-          }}
-        />
-      ) : (
-        <div
-          style={{
-            fontSize: '32px',
-            fontWeight: 800,
-            letterSpacing: branding.wordmark.letterSpacing,
-            color: branding.wordmark.color,
-            marginBottom: '8px',
-            textAlign: 'center',
-          }}
-        >
-          {branding.wordmark.text}
-        </div>
-      )}
+      <PrintWordmark />
       {branding.tagline ? (
         <div
           style={{ fontSize: '14px', color: '#94a3b8', letterSpacing: '1px', marginBottom: '64px' }}
@@ -155,9 +129,11 @@ export function ClientCover({ data }: { data: ClientReportData }) {
       </div>
 
       <div style={{ flex: 1 }} />
-      <div style={{ fontSize: '13px', color: '#64748b', marginTop: '48px' }}>
-        {`Prepared by ${branding.preparedByName}`}
-      </div>
+      {branding.preparedByName && (
+        <div style={{ fontSize: '13px', color: '#64748b', marginTop: '48px' }}>
+          {`Prepared by ${branding.preparedByName}`}
+        </div>
+      )}
       {branding.creditLine && (
         <div
           style={{

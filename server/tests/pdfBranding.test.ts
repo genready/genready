@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { agencyName, brandingAccountId, resolveBranding } from '../utils/pdfBranding';
+import { buildSitePrintPath } from '../utils/sitePrintPath';
+import { buildClientReportPrintPath } from '../ee/clientReportPath';
 
 const agency = {
   id: 'u1',
@@ -87,11 +89,6 @@ describe('resolveBranding: white-label variant', () => {
     expect(b.accent).toBe('#1d4ed8');
   });
 
-  it('falls back to the account name when no brand name is set', () => {
-    const r = resolveBranding({ plan: 'agency', user: { ...agency, brandName: null } });
-    expect(r.footerLabel).toBe('Jane Doe');
-  });
-
   it('falls back to the text wordmark when no logo is set', () => {
     const r = resolveBranding({ plan: 'agency', user: { ...agency, brandLogo: null } });
     expect(r.wordmark).toEqual({
@@ -146,5 +143,78 @@ describe('agencyName', () => {
     expect(agencyName({ brandName: '', name: ' Kris ' })).toBe('Kris');
     expect(agencyName({ brandName: null, name: null })).toBe('Your agency');
     expect(agencyName({})).toBe('Your agency');
+  });
+});
+
+describe('resolveBranding: white-label without a brand name', () => {
+  const person = { id: 'u1', name: 'Kris Petkov', brandName: null, brandLogo: null };
+  const noBrand = resolveBranding({ plan: 'agency', user: person, clientName: 'Northwind Ltd' });
+
+  it('never uses the account name of the person as a brand', () => {
+    expect(JSON.stringify(noBrand)).not.toMatch(/kris|petkov/i);
+  });
+
+  it('has no wordmark text and no logo', () => {
+    expect(noBrand.wordmark).toEqual({ kind: 'none' });
+  });
+
+  it('shows the client in the header and nothing in the footer', () => {
+    expect(noBrand.headerLabel).toBe('NORTHWIND LTD');
+    expect(noBrand.footerLabel).toBe('');
+  });
+
+  it('has an empty header when there is no client', () => {
+    const r = resolveBranding({ plan: 'agency', user: person });
+    expect(r.headerLabel).toBe('');
+  });
+
+  it('leaves out the prepared-by line', () => {
+    expect(noBrand.preparedByName).toBeNull();
+  });
+
+  it('uses a neutral title prefix and filename slug', () => {
+    expect(noBrand.titlePrefix).toBe('Report');
+    expect(noBrand.filenameSlug).toBe('report');
+  });
+
+  it('treats a blank brand name as no brand name', () => {
+    const r = resolveBranding({ plan: 'agency', user: { ...person, brandName: '   ' } });
+    expect(r.wordmark).toEqual({ kind: 'none' });
+    expect(r.footerLabel).toBe('');
+  });
+
+  it('keeps the accent rules', () => {
+    const r = resolveBranding({ plan: 'agency', user: { ...person, brandColor: '#1d4ed8' } });
+    expect(r.accent).toBe('#1d4ed8');
+    expect(noBrand.accent).toBe('#3b82f6');
+  });
+
+  it('still shows the logo when there is a logo and no brand name', () => {
+    const r = resolveBranding({
+      plan: 'agency',
+      user: { ...person, brandLogo: '/attached_assets/uploads/logos/a.png' },
+    });
+    expect(r.wordmark).toEqual({ kind: 'logo', src: '/attached_assets/uploads/logos/a.png' });
+    expect(r.footerLabel).toBe('');
+    expect(r.preparedByName).toBeNull();
+    expect(r.headerLabel).toBe('');
+  });
+
+  it('keeps the GenReady variant unchanged for the same person', () => {
+    const r = resolveBranding({ plan: 'pro', user: person });
+    expect(r.wordmark).toMatchObject({ kind: 'text', text: 'GENREADY' });
+    expect(r.footerLabel).toBe('Analyzed by GenReady - genready.ai');
+    expect(r.preparedByName).toBe('GenReady');
+  });
+
+  it('leaves agencyName for the emails as it was', () => {
+    expect(agencyName(person)).toBe('Kris Petkov');
+  });
+
+  it('puts no person name in the print path of either document', () => {
+    expect(buildSitePrintPath('a1', noBrand)).not.toMatch(/kris|petkov/i);
+    expect(buildClientReportPrintPath('22222222-2222-4222-8222-222222222222', noBrand)).not.toMatch(
+      /kris|petkov/i,
+    );
   });
 });
