@@ -11,7 +11,8 @@
  *   vi.mock('../db', async () => ({ db: (await import('./helpers/fakeDrizzle')).fakeDb.db }));
  *
  * The mocked operators (eq, and, ...) return predicates that only this fake
- * understands. Supported: select(fields?).from().innerJoin().where().limit().for() (no lock),
+ * understands. Supported: select(fields?).from().innerJoin().where().limit().for() (no lock, but
+ * `locks` records it),
  * insert().values().onConflictDoUpdate()/onConflictDoNothing().returning(),
  * update().set().where().returning(), delete().where().returning(),
  * transaction(). Unique constraints and ON DELETE CASCADE are declared with
@@ -159,6 +160,8 @@ export class FakeDb {
   private tables = new Map<Table, Row[]>();
   private uniques = new Map<Table, string[][]>();
   private cascades: Cascade[] = [];
+  /** Each `.for(strength)` in order. It takes no lock. */
+  readonly locks: { table: Table; strength: string }[] = [];
 
   configure(opts: { uniques?: [Table, string[][]][]; cascades?: Cascade[] }): void {
     this.uniques = new Map(opts.uniques ?? []);
@@ -167,6 +170,7 @@ export class FakeDb {
 
   reset(): void {
     this.tables = new Map();
+    this.locks.length = 0;
   }
 
   rows(table: Table): Row[] {
@@ -227,7 +231,7 @@ export class FakeDb {
           where: (p: unknown) => ((where = p), q),
           limit: (n: number) => ((limit = n), q),
           orderBy: () => q,
-          for: () => q,
+          for: (strength: string) => (this.locks.push({ table: base, strength }), q),
         });
         return q;
       },

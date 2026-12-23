@@ -7,6 +7,7 @@ import { users } from '@shared/schemas/auth';
 import { domains } from '@shared/schemas/domains';
 import { lt, lte, eq, or, sql, and, isNull, inArray } from 'drizzle-orm';
 import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/searchConsole';
+import { markLostAiBots, purgeLostAiBots, purgeOldAiBotRows } from './cleanupAiBots';
 import { GAP_WEEKS_KEPT } from '@shared/aiGaps';
 import { ANSWER_TEXT_RETENTION_DAYS } from '@shared/aiTracking';
 import { LISTEN_WEEKS_KEPT, POST_TEXT_DAYS } from '@shared/listen';
@@ -355,6 +356,30 @@ export async function runCleanup(): Promise<void> {
       }
     } else {
       console.warn('[cleanup] Search Console history purge skipped: the plan pass failed');
+    }
+
+    // The AI bot visits follow the same plan: mark first, purge after a good mark.
+    // The old-row purge needs no mark. Each step has its own try.
+    let aiBotsMarkOk = true;
+    try {
+      await markLostAiBots();
+    } catch (err) {
+      aiBotsMarkOk = false;
+      console.warn(`[cleanup] AI bot history mark failed: ${errorLabel(err)}`);
+    }
+    if (aiBotsMarkOk) {
+      try {
+        await purgeLostAiBots();
+      } catch (err) {
+        console.warn(`[cleanup] AI bot history purge failed: ${errorLabel(err)}`);
+      }
+    } else {
+      console.warn('[cleanup] AI bot history purge skipped: the plan pass failed');
+    }
+    try {
+      await purgeOldAiBotRows();
+    } catch (err) {
+      console.warn(`[cleanup] Purge of old AI bot rows failed: ${errorLabel(err)}`);
     }
 
     await runDailySteps(new Date());

@@ -26,6 +26,7 @@ const {
   mockRunVerification,
   mockLiveCheck,
   mockRefreshAfterAdd,
+  mockAfterVerified,
   mockClientOfDomains,
 } = vi.hoisted(() => ({
   mockFindLatestCompleteRun: vi.fn(),
@@ -39,6 +40,7 @@ const {
   mockRunVerification: vi.fn(),
   mockLiveCheck: vi.fn(),
   mockRefreshAfterAdd: vi.fn(),
+  mockAfterVerified: vi.fn(),
   mockClientOfDomains: vi.fn(),
 }));
 
@@ -49,6 +51,8 @@ vi.mock('../ee/clients', () => ({ clientOfDomains: mockClientOfDomains }));
 vi.mock('../services/searchConsole/connections', () => ({
   refreshAfterDomainAdded: mockRefreshAfterAdd,
 }));
+
+vi.mock('../jobs/cloudflareSync', () => ({ cloudflareAfterDomainVerified: mockAfterVerified }));
 
 /** Mimics a drizzle query builder: chainable, and awaitable to `result`. */
 function chain(result: unknown) {
@@ -888,6 +892,8 @@ describe('POST /api/v1/domains', () => {
       .send({ hostname: 'example.com' });
     expect(res.status).toBe(200);
     expect(mockRefreshAfterAdd).not.toHaveBeenCalled();
+    // The site is verified, but a repeated add starts no Cloudflare refresh.
+    expect(mockAfterVerified).not.toHaveBeenCalled();
   });
 
   it('still answers 201 with client null when the read of the client fails, and logs the class only', async () => {
@@ -1057,6 +1063,7 @@ describe('POST /api/v1/domains/:id/verify', () => {
     const res = await verify(await app());
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ verified: false, detail: 'purge your page cache' });
+    expect(mockAfterVerified).not.toHaveBeenCalled();
     expect(mockRunVerification).toHaveBeenCalledWith(
       expect.objectContaining({ id: DOMAIN_ID }),
       'meta',
@@ -1089,6 +1096,7 @@ describe('POST /api/v1/domains/:id/verify', () => {
     mockRunVerification.mockResolvedValue({ status: 'verified', detail: 'Meta tag found.' });
     const res = await verify(await app());
     expect(res.body.data).toEqual({ verified: true, detail: 'Meta tag found.' });
+    expect(mockAfterVerified).toHaveBeenCalledExactlyOnceWith('user-1');
   });
 
   it('only accepts the meta method', async () => {

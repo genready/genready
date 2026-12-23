@@ -11,6 +11,15 @@ import {
   searchConsoleDomainLinks,
   searchConsoleProperties,
 } from '@shared/schemas/searchConsole';
+import {
+  aiBotDaily,
+  aiBotIntentionalBlocks,
+  aiBotPageDaily,
+  aiBotSites,
+  cloudflareConnections,
+  cloudflareDomainLinks,
+  cloudflareZones,
+} from '@shared/schemas/aiBots';
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 vi.mock('../storage', () => ({ storage: {} }));
@@ -409,5 +418,37 @@ describe('Search Console tables cascade on account deletion', () => {
 
   it('domains cascade from users, closing the chain', () => {
     expect(cascadesTo(domains, 'users')).toBe(true);
+  });
+});
+
+// The same chain for the AI bot tables: a deleted account must not leave a
+// Cloudflare token or bot traffic data behind.
+describe('AI bot tables cascade on account deletion', () => {
+  const foreignKey = (table: Parameters<typeof getTableConfig>[0], target: string) =>
+    getTableConfig(table).foreignKeys.find(
+      (fk) => getTableName(fk.reference().foreignTable) === target,
+    );
+  const cascadesTo = (table: Parameters<typeof getTableConfig>[0], target: string) =>
+    foreignKey(table, target)?.onDelete === 'cascade';
+
+  it('connections and zones cascade from users', () => {
+    expect(cascadesTo(cloudflareConnections, 'users')).toBe(true);
+    expect(cascadesTo(cloudflareZones, 'users')).toBe(true);
+    expect(cascadesTo(cloudflareZones, 'cloudflare_connections')).toBe(true);
+  });
+
+  it('domain links cascade from domains and zones', () => {
+    expect(cascadesTo(cloudflareDomainLinks, 'domains')).toBe(true);
+    expect(cascadesTo(cloudflareDomainLinks, 'cloudflare_zones')).toBe(true);
+  });
+
+  it('site, block and visit tables cascade from domains', () => {
+    for (const table of [aiBotSites, aiBotIntentionalBlocks, aiBotDaily, aiBotPageDaily]) {
+      expect(cascadesTo(table, 'domains'), getTableName(table)).toBe(true);
+    }
+  });
+
+  it('keeps a block when the user who made it is deleted', () => {
+    expect(foreignKey(aiBotIntentionalBlocks, 'users')?.onDelete).toBe('set null');
   });
 });

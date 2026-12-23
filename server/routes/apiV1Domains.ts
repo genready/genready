@@ -34,6 +34,7 @@ import { projectFixPlan } from '../services/findings/project';
 import { withFindingState } from '../services/findings/store';
 import { startDiscovery } from '../services/siteAnalysisService';
 import { withKeyLock } from '../utils/keyedLock';
+import { cloudflareAfterDomainVerified } from '../jobs/cloudflareSync';
 import { refreshAfterDomainAdded } from '../services/searchConsole/connections';
 import { canStartSiteAnalysis } from '../services/usageService';
 import {
@@ -284,6 +285,7 @@ router.post(
       // also on www. when the bare host does not load (spec 8.4).
       const method = domain.verificationMethod === 'wordpress' ? 'wordpress' : 'meta';
       const result = await runVerification(domain, method);
+      if (result.status === 'verified') cloudflareAfterDomainVerified(req.account!.ownerId);
       return apiResponse(res, 200, {
         verified: result.status === 'verified',
         detail: result.detail,
