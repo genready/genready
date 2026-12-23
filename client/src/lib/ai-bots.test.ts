@@ -1,0 +1,223 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AI_BOT_CATALOG } from '@shared/aiBots';
+import type { AiBotLine } from '@shared/aiBotTypes';
+import type { PublicPlanName } from '@shared/plans';
+
+const sold = vi.hoisted(() => ({ plans: [] as string[] }));
+vi.mock('@shared/plans', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/plans')>()),
+  plansWithFeature: () => sold.plans as PublicPlanName[],
+}));
+
+const {
+  aiBotAccess,
+  botNames,
+  cloudflareToast,
+  lineText,
+  problemText,
+  soldPlanNames,
+  unconfirmedText,
+  warningText,
+} = await import('./ai-bots');
+
+afterEach(() => {
+  sold.plans = [];
+});
+
+describe('warningText', () => {
+  it('names the firewall when Cloudflare refuses the bot', () => {
+    expect(
+      warningText({
+        bot: 'Claude-SearchBot',
+        visits: 610,
+        status: 403,
+        by: 'cloudflare',
+        estimated: true,
+      }),
+    ).toEqual({
+      title: 'Your firewall refuses Claude-SearchBot',
+      body: 'About 610 visits in the last 7 days were refused (error 403: access forbidden).',
+    });
+  });
+
+  it('names the server, and says no "About" for exact numbers', () => {
+    expect(
+      warningText({ bot: 'Googlebot', visits: 1200, status: 429, by: 'server', estimated: false }),
+    ).toEqual({
+      title: 'Your server refuses Googlebot',
+      body: '1,200 visits in the last 7 days were told to slow down (error 429: too many requests).',
+    });
+  });
+});
+
+describe('lineText', () => {
+  const line = (over: Partial<AiBotLine>): AiBotLine => ({
+    bot: 'Claude-SearchBot',
+    read: 0,
+    refused: 0,
+    refusedBy: null,
+    block: 'none',
+    ...over,
+  });
+  const training = (over: Partial<AiBotLine>) => line({ bot: 'GPTBot', ...over });
+
+  it.each([
+    ['a count', line({ read: 1190 }), 'Claude 1,190'],
+    [
+      'a count with refusals',
+      line({ read: 20, refused: 3, refusedBy: 'cloudflare' }),
+      'Claude 20 (3 refused)',
+    ],
+    ['only refusals', line({ refused: 610, refusedBy: 'cloudflare' }), 'Claude refused'],
+    ['a bot that got only errors', line({}), 'Claude 0'],
+    [
+      'a block on purpose',
+      line({ refused: 610, refusedBy: 'cloudflare', block: 'intentional' }),
+      'Claude-SearchBot blocked on purpose',
+    ],
+    [
+      'a robots.txt block',
+      line({ bot: 'ClaudeBot', read: 4, block: 'robots' }),
+      'ClaudeBot blocked by your robots.txt',
+    ],
+    [
+      'a training bot that the firewall refuses',
+      training({ refused: 40, refusedBy: 'cloudflare' }),
+      'GPTBot refused by your firewall',
+    ],
+    [
+      'a training bot that the server refuses',
+      training({ refused: 40, refusedBy: 'server' }),
+      'GPTBot refused by your server',
+    ],
+    [
+      'a training bot that is refused at times',
+      training({ read: 90, refused: 1300, refusedBy: 'server' }),
+      'GPTBot 90 (1,300 refused by your server)',
+    ],
+  ])('%s', (_name, input, text) => {
+    expect(lineText(input)).toBe(text);
+  });
+});
+
+describe('problemText', () => {
+  it('writes the words first and the code in brackets', () => {
+    expect(problemText({ kind: 'status', status: 404 })).toBe(
+      'The page does not exist (error 404: not found)',
+    );
+    expect(problemText({ kind: 'status', status: 503 })).toBe(
+      'The site failed to answer (error 503: server error)',
+    );
+  });
+  it('counts the open issues', () => {
+    expect(problemText({ kind: 'issues', count: 1 })).toBe('1 open issue');
+    expect(problemText({ kind: 'issues', count: 4 })).toBe('4 open issues');
+  });
+  it('says when a page was not scanned', () => {
+    expect(problemText({ kind: 'not_scanned' })).toBe('Not scanned');
+  });
+});
+
+describe('botNames', () => {
+  it('gives each name once', () => {
+    expect(botNames(['Claude-User', 'OAI-SearchBot', 'Claude-SearchBot'])).toBe('Claude, OpenAI');
+  });
+  it('keeps the id of a bot that this client does not know yet', () => {
+    expect(botNames(['NewBot'])).toBe('NewBot');
+    expect(AI_BOT_CATALOG.some((b) => b.id === 'NewBot')).toBe(false);
+  });
+});
+
+describe('unconfirmedText', () => {
+  it('follows the number', () => {
+    expect(unconfirmedText(1200, false)).toBe(
+      '1,200 visits used a bot name but could not be confirmed. They are not counted.',
+    );
+    expect(unconfirmedText(120, true)).toMatch(/^About 120 visits used/);
+    expect(unconfirmedText(1, false)).toBe(
+      '1 visit used a bot name but could not be confirmed. It is not counted.',
+    );
+  });
+});
+
+describe('aiBotAccess', () => {
+  const user = (plan: string) => ({ plan });
+
+  it('is none without a user, and for a plan without the feature while no plan sells it', () => {
+    expect(aiBotAccess({ user: null, isAdmin: false, account: null })).toBe('none');
+    expect(aiBotAccess({ user: user('agency50'), isAdmin: false, account: null })).toBe('none');
+  });
+
+  it('is upgrade for the same plan once a plan sells it', () => {
+    sold.plans = ['agency10'];
+    expect(aiBotAccess({ user: user('free'), isAdmin: false, account: null })).toBe('upgrade');
+  });
+
+  it('is full for the internal plan and for an admin', () => {
+    expect(aiBotAccess({ user: user('internal'), isAdmin: false, account: null })).toBe('full');
+    expect(aiBotAccess({ user: user('free'), isAdmin: true, account: null })).toBe('full');
+  });
+
+  it('uses the plan of the account, not the role of the person, for a team member', () => {
+    const member = (plan: string) => ({ role: 'member' as const, plan });
+    expect(aiBotAccess({ user: user('free'), isAdmin: false, account: member('internal') })).toBe(
+      'full',
+    );
+    expect(aiBotAccess({ user: user('free'), isAdmin: true, account: member('agency10') })).toBe(
+      'none',
+    );
+  });
+});
+
+describe('soldPlanNames', () => {
+  it('names each plan family once', () => {
+    sold.plans = ['pro1', 'pro3', 'agency10', 'agency25'];
+    expect(soldPlanNames()).toBe('Pro and Agency');
+  });
+});
+
+describe('cloudflareToast', () => {
+  const toastFor = (query: string) => cloudflareToast(new URLSearchParams(query));
+
+  it('is null without a cf result', () => {
+    expect(toastFor('gsc=connected&linked=2')).toBeNull();
+    expect(toastFor('cf=other')).toBeNull();
+  });
+
+  it('counts the linked sites', () => {
+    expect(toastFor('cf=connected&linked=1')).toEqual({
+      title: 'Cloudflare connected. 1 site linked.',
+    });
+    expect(toastFor('cf=connected&linked=3')?.title).toBe('Cloudflare connected. 3 sites linked.');
+  });
+
+  it('says when no site matches, and when the sites are still being linked', () => {
+    expect(toastFor('cf=connected&linked=0')?.description).toContain('None of your verified sites');
+    expect(toastFor('cf=connected')?.description).toContain('still linking');
+  });
+
+  it.each(['state', 'denied', 'scope', 'exchange'])('the reason %s is an error', (reason) => {
+    const toast = toastFor(`cf=error&reason=${reason}`);
+    expect(toast?.variant).toBe('destructive');
+    expect(toast?.description).toBeTruthy();
+  });
+
+  it('does not say after an exchange error that nothing was saved', () => {
+    const toast = toastFor('cf=error&reason=exchange');
+    expect(toast?.title).toBe('Cloudflare did not finish the connection.');
+    expect(toast?.description).toContain('Try again in a minute.');
+    expect(`${toast?.title} ${toast?.description}`).not.toMatch(/saved|stored|nothing/i);
+  });
+
+  it('says after a sync error that Cloudflare is connected', () => {
+    expect(toastFor('cf=error&reason=sync')).toEqual({
+      title: 'Cloudflare is connected, but your sites could not be linked yet.',
+      description: 'GenReady tries again tonight.',
+    });
+  });
+
+  it('shows no text from the address', () => {
+    const toast = toastFor('cf=error&reason=%3Cb%3Eevil');
+    expect(toast).toEqual({ title: 'Could not connect Cloudflare.', variant: 'destructive' });
+  });
+});

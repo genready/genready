@@ -13,6 +13,7 @@ import { RankedPagesTable } from '../components/ranked-pages-table';
 import { DomainIssuesSection } from '../components/domain-issues-section';
 import { AiVisibilitySection } from '../components/ai-visibility/ai-visibility-section';
 import { GoogleSearchSection } from '../components/search-console/google-search-section';
+import { AiBotsSection } from '../components/ai-bots/ai-bots-section';
 import { DomainFixFilesCard } from '../components/domain-fix-files-card';
 import { DomainIssuesTrend } from '../components/domain-issues-trend';
 import { SiteAnalysisDeltaCard } from '../components/site-analysis-delta-card';
@@ -137,7 +138,7 @@ export default function DomainDashboardPage() {
 
   const runLabel = siteRunActionLabel(latest?.status, starting);
 
-  // Owner only: the AI visibility and the Search Console routes answer 404 for a link viewer.
+  // Owner only: the routes of these sections answer 404 for a link viewer.
   // Above the issues section when the report shows, else after the setup or
   // run state, so free accounts without a site analysis see it too. Rendered at
   // one place in the tree: a second place would mount the sections again when
@@ -154,6 +155,13 @@ export default function DomainDashboardPage() {
         </div>
         <div className="mt-8">
           <GoogleSearchSection domainId={id} hostname={domain.hostname} />
+        </div>
+        <div className="mt-8 empty:hidden">
+          <AiBotsSection
+            domainId={id}
+            hostname={domain.hostname}
+            onVerify={() => setVerifyOpen(true)}
+          />
         </div>
       </>
     ) : null;

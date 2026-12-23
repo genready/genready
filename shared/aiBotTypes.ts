@@ -65,3 +65,11 @@ export interface AiBotView {
   /** Visits that used a bot name and could not be confirmed. No other number has them. */
   unconfirmed: number;
 }
+
+/** One Cloudflare approval of the account, with the sites (zones) that it gives access to. */
+export interface CloudflareConnectionView {
+  id: string;
+  label: string;
+  status: 'active' | 'revoked';
+  zones: { name: string; domainIds: string[] }[];
+}

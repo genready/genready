@@ -32,6 +32,7 @@ import {
   cloudflareDomainLinks,
   cloudflareZones,
 } from '@shared/schemas/aiBots';
+import type { CloudflareConnectionView } from '@shared/aiBotTypes';
 import { domains } from '@shared/schemas/domains';
 import {
   BROWSER_READ,
@@ -464,13 +465,6 @@ export async function refreshZonesAndLinks(
 }
 
 // --- View ---
-
-export interface CloudflareConnectionView {
-  id: string;
-  label: string;
-  status: 'active' | 'revoked';
-  zones: { name: string; domainIds: string[] }[];
-}
 
 /** The user's connections with their zones: the listed ones, and any that a site still uses. */
 export async function listCloudflareConnections(

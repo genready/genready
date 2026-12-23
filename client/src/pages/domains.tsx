@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useUsage } from '@/hooks/use-usage';
 import { WordPressBadge, WordPressSubtitle } from '../components/wordpress-site-label';
 import { ConnectionsPanel } from '../components/search-console/connections-panel';
+import { CloudflareConnections } from '../components/ai-bots/cloudflare-connections';
 import { PausedSitesBanner } from '../components/paused-sites-banner';
 import type { Domain } from '../lib/api-domains';
 
@@ -182,6 +183,7 @@ export default function DomainsPage() {
       </div>
 
       <ConnectionsPanel />
+      <CloudflareConnections sites={domains} />
 
       <AddDomainModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={handleAdded} />
       <DomainUpgradePrompt

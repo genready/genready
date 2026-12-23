@@ -53,6 +53,7 @@ vi.mock('../components/domain-pdf-download-dialog', () => ({
 vi.mock('../components/search-console/google-search-section', () => ({
   GoogleSearchSection: part('google'),
 }));
+vi.mock('../components/ai-bots/ai-bots-section', () => ({ AiBotsSection: part('ai-bots') }));
 vi.mock('../components/site-analysis-runner-panel', () => ({
   SiteAnalysisRunnerPanel: part('runner'),
 }));
@@ -219,11 +220,21 @@ describe('DomainDashboardPage: the search sections keep their place', () => {
   it.each([
     [
       'complete',
-      ['report', 'ai-visibility', 'google', 'issues', 'fix-files', 'delta', 'history', 'trend'],
+      [
+        'report',
+        'ai-visibility',
+        'google',
+        'ai-bots',
+        'issues',
+        'fix-files',
+        'delta',
+        'history',
+        'trend',
+      ],
     ],
-    ['analyzing', ['runner', 'ai-visibility', 'google']],
-    ['failed', ['ai-visibility', 'google']],
-    [null, ['ai-visibility', 'google']],
+    ['analyzing', ['runner', 'ai-visibility', 'google', 'ai-bots']],
+    ['failed', ['ai-visibility', 'google', 'ai-bots']],
+    [null, ['ai-visibility', 'google', 'ai-bots']],
   ] as const)('the visual order with the status %s', async (status, expected) => {
     await show(status);
     expect(order()).toEqual(expected);

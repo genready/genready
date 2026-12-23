@@ -6,7 +6,7 @@
  * The OAuth callback lands here with `?gsc=...`. The panel shows that result
  * once as a toast and removes the parameters, so a reload does not repeat it.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { SiGoogle } from 'react-icons/si';
@@ -23,6 +23,7 @@ import {
 import { ToastAction } from '@/components/ui/toast';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
+import { useCallbackParams } from '@/hooks/use-callback-params';
 import {
   isDisabled,
   isNotConfigured,
@@ -30,14 +31,7 @@ import {
   useDisconnectSearchConsole,
   useSearchConsoleConnections,
 } from '@/hooks/use-search-console';
-import {
-  COPY,
-  HELP_URL,
-  callbackToast,
-  plural,
-  startGoogleConnect,
-  stripCallbackParams,
-} from '@/lib/search-console';
+import { COPY, HELP_URL, callbackToast, plural, startGoogleConnect } from '@/lib/search-console';
 import type { ConnectionView } from '@shared/searchConsoleTypes';
 import { UnlinkedProperties } from './unlinked-properties';
 
@@ -48,12 +42,9 @@ const RETRY_TOAST_MS = 20_000;
 function useCallbackToast(): void {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const done = useRef(false);
-  useEffect(() => {
-    if (done.current) return;
-    done.current = true;
-    const result = callbackToast(new URLSearchParams(window.location.search));
-    if (!result) return;
+  useCallbackParams((params) => {
+    const result = callbackToast(params);
+    if (!result) return false;
     const { retry, ...shown } = result;
     toast(
       retry
@@ -68,14 +59,9 @@ function useCallbackToast(): void {
           }
         : shown,
     );
-    const { pathname, hash } = window.location;
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${pathname}${stripCallbackParams(window.location.search)}${hash}`,
-    );
-    qc.invalidateQueries({ queryKey: searchConsoleKeys.connections });
-  }, [toast, qc]);
+    void qc.invalidateQueries({ queryKey: searchConsoleKeys.connections });
+    return true;
+  });
 }
 
 const buttonBase =

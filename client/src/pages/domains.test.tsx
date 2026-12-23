@@ -26,6 +26,11 @@ vi.mock('@/hooks/use-auth', () => ({
 vi.mock('../components/search-console/connections-panel', () => ({
   ConnectionsPanel: () => null,
 }));
+vi.mock('../components/ai-bots/cloudflare-connections', () => ({
+  CloudflareConnections: ({ sites }: { sites: { hostname: string }[] }) => (
+    <div data-testid="cloudflare">{sites.map((s) => s.hostname).join(' ')}</div>
+  ),
+}));
 vi.mock('../components/add-domain-modal', () => ({
   AddDomainModal: ({ open }: { open: boolean }) => (open ? <div>ADD MODAL OPEN</div> : null),
 }));
@@ -83,6 +88,15 @@ describe('DomainsPage: paused sites', () => {
     await show([]);
     expect(badges()).toHaveLength(0);
     expect(pageText()).not.toContain('are paused');
+  });
+});
+
+describe('DomainsPage: Cloudflare connections', () => {
+  it('gets every site of the account, to name the linked ones', async () => {
+    await show([1], 2);
+    expect(document.querySelector('[data-testid="cloudflare"]')?.textContent).toBe(
+      'site1.example.com site2.example.com',
+    );
   });
 });
 
