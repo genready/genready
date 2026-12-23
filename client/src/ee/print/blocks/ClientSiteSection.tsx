@@ -5,6 +5,7 @@
  * heading styles follow the site report blocks (client/src/print/blocks).
  */
 import type { ReactNode } from 'react';
+import { CLIENT_REPORT_DAYS } from '@shared/ee/agency';
 import type { ClientReportSite, PeriodShare } from '@shared/ee/clientReport';
 import { COPY, ENGINE_LABELS, formatPct, formatRange, urlLabel } from '@/lib/ai-visibility';
 import { usePrintBranding } from '@/print/branding-context';
@@ -188,9 +189,9 @@ function FixTable({
 function Fixes({ fixes }: { fixes: ClientReportSite['fixes'] }) {
   return (
     <>
-      <SubHeading>Verified in this period</SubHeading>
+      <SubHeading>{`Verified in the last ${CLIENT_REPORT_DAYS} days`}</SubHeading>
       {fixes.verified.length === 0 ? (
-        <p style={EMPTY}>No fix was verified in this period.</p>
+        <p style={EMPTY}>{`No fix was verified in the last ${CLIENT_REPORT_DAYS} days.`}</p>
       ) : (
         <FixTable
           dateLabel="Verified on"

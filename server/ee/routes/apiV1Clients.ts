@@ -79,8 +79,11 @@ function requireUuidParam(req: Req, res: Response, next: NextFunction): void {
 /** The answers of sendClientReport in the v1 envelope. */
 const v1Answers: ReportAnswers = {
   notFound: (res) => apiError(res, 404, API_ERROR_CODES.NOT_FOUND, NO_SUCH_CLIENT),
-  renderFailed: (res) =>
-    apiError(res, 500, 'PDF_FAILED', 'Failed to generate PDF. Please try again.'),
+  renderFailed: (res) => {
+    // The request timeout may have answered 408 already.
+    if (res.headersSent) return;
+    apiError(res, 500, 'PDF_FAILED', 'Failed to generate PDF. Please try again.');
+  },
 };
 
 router.get('/clients', requireScope(DOMAIN_READ), agencyGate, async (req: Req, res: Response) => {

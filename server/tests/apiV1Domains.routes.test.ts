@@ -890,6 +890,25 @@ describe('POST /api/v1/domains', () => {
     expect(mockRefreshAfterAdd).not.toHaveBeenCalled();
   });
 
+  it('still answers 201 with client null when the read of the client fails, and logs the class only', async () => {
+    mockEnsure.mockResolvedValue({
+      ok: true,
+      created: true,
+      domain: domain({ verificationToken: 'tok' }),
+    });
+    mockClientOfDomains.mockRejectedValue(new TypeError('secret detail of the database'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'example.com' });
+    expect(res.status).toBe(201);
+    expect(res.body.data.domain.client).toBeNull();
+    expect(res.body.data.domain.verificationToken).toBe('tok');
+    expect(JSON.stringify(log.mock.calls)).toContain('TypeError');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret detail');
+    log.mockRestore();
+  });
+
   it('says the plan is full', async () => {
     mockEnsure.mockResolvedValue({
       ok: false,

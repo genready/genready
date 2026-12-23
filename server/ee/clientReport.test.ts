@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AI_ENGINES } from '@shared/aiTracking';
 import type { EngineWeek, WeekView } from '@shared/aiVisibilityTypes';
-import { periodShare, reportPeriods, verifiedFixes, type FixRow } from './clientReport';
+import { summarizeFindings, type SummaryRow } from '../services/findings/summary';
+import { periodShare, reportPeriods, verifiedFixes } from './clientReport';
 
 // periodShare is pure. The module that holds it imports the database, which a unit test has not.
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -90,73 +91,77 @@ describe('reportPeriods', () => {
 });
 
 describe('verifiedFixes', () => {
-  const day = (d: string) => new Date(`${d}T12:00:00Z`);
+  const NOW = new Date('2026-12-23T10:00:00Z');
+  const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
   const row = (
     id: string,
     status: string,
-    checked: string | null,
-    extra: Partial<FixRow> = {},
-  ): FixRow => ({
+    checked: Date | null,
+    extra: Partial<SummaryRow> = {},
+  ): SummaryRow => ({
     id,
     ruleId: 'content.filler.high',
     status,
     primaryUrl: null,
-    lastVerifiedAt: checked ? day(checked) : null,
+    lastVerifiedAt: checked,
+    regressedAt: null,
     ...extra,
   });
-  const START = '2026-11-30';
-  const END = '2026-12-23';
 
-  it('lists a finding that is verified now and was checked in the period', () => {
+  it('lists a finding that is verified now and was checked in the window', () => {
     const fixes = verifiedFixes(
-      [row('a', 'verified', '2026-12-10', { primaryUrl: 'https://x.test/p' })],
-      START,
-      END,
+      [row('a', 'verified', ago(3), { primaryUrl: 'https://x.test/p' })],
+      NOW,
     );
     expect(fixes).toEqual([
       {
         ruleId: 'content.filler.high',
         label: expect.any(String),
         primaryUrl: 'https://x.test/p',
-        date: '2026-12-10',
+        date: ago(3).toISOString().slice(0, 10),
       },
     ]);
   });
 
   it.each(['open', 'fixed_pending', 'regressed', 'ignored'])(
-    'leaves out a %s finding whose old check time is inside the period',
+    'leaves out a %s finding whose old check time is inside the window',
     (status) => {
-      expect(verifiedFixes([row('a', status, '2026-12-10')], START, END)).toEqual([]);
+      expect(verifiedFixes([row('a', status, ago(3))], NOW)).toEqual([]);
     },
   );
 
-  it('leaves out a verified finding checked before the period, after today, or never', () => {
-    expect(
-      verifiedFixes(
-        [
-          row('a', 'verified', '2026-11-29'),
-          row('b', 'verified', '2026-12-24'),
-          row('c', 'verified', null),
-        ],
-        START,
-        END,
-      ),
-    ).toEqual([]);
+  it('leaves out a verified finding checked before the window, or never', () => {
+    expect(verifiedFixes([row('a', 'verified', ago(29)), row('c', 'verified', null)], NOW)).toEqual(
+      [],
+    );
   });
 
-  it('counts a day at both ends of the period, and orders by day', () => {
+  it('orders by day', () => {
     const fixes = verifiedFixes(
-      [row('b', 'verified', END), row('a', 'verified', START), row('c', 'verified', '2026-12-05')],
-      START,
-      END,
+      [row('b', 'verified', ago(1)), row('a', 'verified', ago(27)), row('c', 'verified', ago(5))],
+      NOW,
     );
-    expect(fixes.map((f) => f.date)).toEqual([START, '2026-12-05', END]);
+    expect(fixes.map((f) => f.date)).toEqual(
+      [ago(27), ago(5), ago(1)].map((d) => d.toISOString().slice(0, 10)),
+    );
   });
 
   it('does not depend on how many regressions there are (no cap)', () => {
-    const rows = Array.from({ length: 30 }, (_, i) => row(`r${i}`, 'regressed', '2026-12-10'));
-    expect(verifiedFixes([...rows, row('ok', 'verified', '2026-12-11')], START, END)).toHaveLength(
-      1,
-    );
+    const rows = Array.from({ length: 30 }, (_, i) => row(`r${i}`, 'regressed', ago(3)));
+    expect(verifiedFixes([...rows, row('ok', 'verified', ago(2))], NOW)).toHaveLength(1);
   });
+
+  // The same 28 days as the portal number, on any weekday (the visibility periods are week-aligned).
+  it.each([0, 1, 2, 3, 4, 5, 6])(
+    'a fix 25 days ago counts in the PDF and in the portal number on weekday offset %i',
+    (offset) => {
+      const now = new Date(NOW.getTime() + offset * 86_400_000);
+      const rows = [
+        row('in', 'verified', new Date(now.getTime() - 25 * 86_400_000)),
+        row('out', 'verified', new Date(now.getTime() - 29 * 86_400_000)),
+      ];
+      expect(verifiedFixes(rows, now)).toHaveLength(1);
+      expect(summarizeFindings(rows, now).verifiedInPeriod).toBe(1);
+    },
+  );
 });

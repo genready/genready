@@ -214,9 +214,16 @@ router.post(
       // The token is the secret the owner puts on the site to prove control.
       // Only the caller that just added the site gets it; listings never do.
       // An existing site (200) may already belong to a client.
-      const client =
-        (await clientOfDomains(req.account!.ownerId, [result.domain.id])).get(result.domain.id) ??
-        null;
+      // The site exists now: a failed read of its client must not turn the answer into a 500.
+      const clientOf = await clientOfDomains(req.account!.ownerId, [result.domain.id]).catch(
+        (err: unknown) => {
+          console.error(
+            `API v1 add domain: client read failed (${err instanceof Error ? err.name : 'unknown'})`,
+          );
+          return new Map<string, { id: string; name: string }>();
+        },
+      );
+      const client = clientOf.get(result.domain.id) ?? null;
       return apiResponse(res, result.created ? 201 : 200, {
         domain: {
           ...publicDomain(result.domain, client),

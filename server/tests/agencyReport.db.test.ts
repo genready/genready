@@ -373,6 +373,25 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       expect(data!.totals.fixes).toBe(2); // 1 here and 1 of the site with no tracking
     });
 
+    it('counts the fixes of the last 28 days, the same number as the portal summary', async () => {
+      const { getFindingsSummary } = await import('../services/findings/summary');
+      const client = await fixture.client(owner.id, 'Window client');
+      const site = await fixture.site(owner.id);
+      await db.insert(clientSites).values({ domainId: site, clientId: client });
+      await db
+        .insert(findings)
+        .values([
+          finding(site, 'w-25', 'verified', { lastVerifiedAt: new Date(now.getTime() - 25 * DAY) }),
+          finding(site, 'w-27', 'verified', { lastVerifiedAt: new Date(now.getTime() - 27 * DAY) }),
+          finding(site, 'w-29', 'verified', { lastVerifiedAt: new Date(now.getTime() - 29 * DAY) }),
+        ]);
+      const portal = await getFindingsSummary(site, now);
+      const data = await m.buildClientReportData(owner.id, client, now);
+      expect(portal.verifiedInPeriod).toBe(2);
+      expect(data!.sites[0].fixes.verified).toHaveLength(2);
+      expect(data!.totals.fixes).toBe(2);
+    });
+
     it('writes nothing', async () => {
       const count = async () =>
         (

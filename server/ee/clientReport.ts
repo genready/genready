@@ -21,7 +21,12 @@ import { weekStartOf } from '../services/aiTracking/analysis';
 import { addDays, todayUtc } from '../services/aiTracking/schedule';
 import { toWeekView, type WeeklyRow } from '../services/aiTracking/views';
 import { ownerKeyForDomain } from '../services/findings/store';
-import { getFindingsSummary } from '../services/findings/summary';
+import {
+  isVerifiedInPeriod,
+  readSummaryRows,
+  summarizeFindings,
+  type SummaryRow,
+} from '../services/findings/summary';
 import { liveSitesOf } from './clientPortal';
 import { ClientNotFoundError } from './errors';
 
@@ -186,34 +191,25 @@ async function readWeeksOfSites(
 
 const fixLabel = (ruleId: string): string => RULES[ruleId]?.metric ?? ruleId;
 
-export interface FixRow {
-  id: string;
-  ruleId: string;
-  status: string;
-  primaryUrl: string | null;
-  lastVerifiedAt: Date | null;
-}
-
 /**
- * Pure. The fixes that count as verified in the period: the finding is verified
- * NOW (a reopened, pending or regressed finding keeps its old check time and
- * is not a fix) and its check fell on a day from `periodStart` to `periodEnd`.
- * Oldest day first.
+ * Pure. The fixes of the report: verified now and checked in the last
+ * CLIENT_REPORT_DAYS days, the same rule and the same window as the portal
+ * number (isVerifiedInPeriod). The visibility shares use week-aligned periods
+ * and the fixes do not. Oldest day first.
  */
 export function verifiedFixes(
-  rows: readonly FixRow[],
-  periodStart: string,
-  periodEnd: string,
+  rows: readonly SummaryRow[],
+  now: Date,
 ): (ClientReportFix & { date: string })[] {
   return rows
-    .flatMap((r) => {
-      if (r.status !== 'verified' || !r.lastVerifiedAt) return [];
-      const date = r.lastVerifiedAt.toISOString().slice(0, 10);
-      if (date < periodStart || date > periodEnd) return [];
-      return [
-        { id: r.id, ruleId: r.ruleId, label: fixLabel(r.ruleId), primaryUrl: r.primaryUrl, date },
-      ];
-    })
+    .filter((r) => isVerifiedInPeriod(r, now))
+    .map((r) => ({
+      id: r.id,
+      ruleId: r.ruleId,
+      label: fixLabel(r.ruleId),
+      primaryUrl: r.primaryUrl,
+      date: (r.lastVerifiedAt as Date).toISOString().slice(0, 10),
+    }))
     .sort(
       (a, b) =>
         a.date.localeCompare(b.date) ||
@@ -223,44 +219,16 @@ export function verifiedFixes(
     .map(({ id: _id, ...fix }) => fix);
 }
 
-/** The findings of one site that were checked from `periodStart` on and are verified now. One read. */
-async function readFixRows(domainId: string, periodStart: string): Promise<FixRow[]> {
-  return db
-    .select({
-      id: findings.id,
-      ruleId: findings.ruleId,
-      status: findings.status,
-      primaryUrl: findings.primaryUrl,
-      lastVerifiedAt: findings.lastVerifiedAt,
-    })
-    .from(findings)
-    .where(
-      and(
-        eq(findings.ownerKey, ownerKeyForDomain(domainId)),
-        eq(findings.status, 'verified'),
-        gte(findings.lastVerifiedAt, new Date(`${periodStart}T00:00:00Z`)),
-      ),
-    );
-}
-
-/** The fixes of one site: verified in the period and still verified, and the open regressions. */
-async function readFixes(
-  domainId: string,
-  periodStart: string,
-  periodEnd: string,
-  now: Date,
-): Promise<ClientReportSite['fixes']> {
-  const [rows, summary] = await Promise.all([
-    readFixRows(domainId, periodStart),
-    getFindingsSummary(domainId, now),
-  ]);
-  const regressions = summary.regressions.map((r) => ({
+/** The fixes of one site and its open regressions, from one read of its findings. */
+async function readFixes(domainId: string, now: Date): Promise<ClientReportSite['fixes']> {
+  const rows = await readSummaryRows(domainId, now);
+  const regressions = summarizeFindings(rows, now).regressions.map((r) => ({
     ruleId: r.ruleId,
     label: r.label,
     primaryUrl: r.primaryUrl,
     regressedAt: r.regressedAt,
   }));
-  return { verified: verifiedFixes(rows, periodStart, periodEnd), regressions };
+  return { verified: verifiedFixes(rows, now), regressions };
 }
 
 /** The top places of the week and the plans that were made or done in the period. Prove only for a done plan. */
@@ -292,12 +260,11 @@ async function readSite(
   site: Domain,
   weeks: { current: WeekView[]; previous: WeekView[] } | undefined,
   periodStart: string,
-  periodEnd: string,
   now: Date,
 ): Promise<ClientReportSite> {
   // One after the other: a site holds 3 connections at most (see SITES_AT_A_TIME).
   const gaps = weeks ? await readGaps(site.id, periodStart, now) : null;
-  const fixes = await readFixes(site.id, periodStart, periodEnd, now);
+  const fixes = await readFixes(site.id, now);
   return {
     domainId: site.id,
     hostname: site.hostname,
@@ -354,7 +321,7 @@ export async function buildClientReportData(
   };
 
   const reports = await inGroups(sites, SITES_AT_A_TIME, (site) =>
-    readSite(site, split(site.id), periodStart, periodEnd, now),
+    readSite(site, split(site.id), periodStart, now),
   );
   const pooled = (pick: 'current' | 'previous') =>
     periodShare(sites.flatMap((s) => split(s.id)?.[pick] ?? [])).mentionedPct;

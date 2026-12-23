@@ -113,7 +113,9 @@ describe('ClientReportView: no site', () => {
     expect(out).toContain('Acme Digital');
     expect(out).toContain('December 1, 2026');
     expect(out).toContain('December 22, 2026');
-    expect(out).toContain('No sites are shared in this client yet.');
+    expect(out).toContain(
+      'No live sites in this client yet. Paused sites are left out of the report.',
+    );
     expect(sectionCount(out)).toBe(0);
   });
 });
@@ -172,7 +174,7 @@ describe('ClientReportView: one site without tracking', () => {
 
   it('says so when a tracked site has no fix and no regression', () => {
     const out = html(report([site(1, { fixes: { verified: [], regressions: [] } })]));
-    expect(out).toContain('No fix was verified in this period.');
+    expect(out).toContain('No fix was verified in the last 28 days.');
     expect(out).toContain('No open regressions.');
   });
 });

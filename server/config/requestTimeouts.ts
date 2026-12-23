@@ -50,6 +50,8 @@ export const REQUEST_TIMEOUT_OVERRIDES: readonly TimeoutOverride[] = [
     timeoutMs: AI_SETUP_MAX_MS,
   },
   ...[
+    // The data of the print page: the wait for a build slot plus the build.
+    '/api/ee/print/client-report/:clientId',
     '/api/ee/clients/:clientId/report.pdf',
     '/api/ee/client/report.pdf',
     '/api/v1/clients/:id/report',

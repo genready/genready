@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { authenticateToken } from '../../auth';
 import { pdfExportLimiter } from '../../middleware/pdfRateLimit';
@@ -41,6 +41,21 @@ export const reportBuildGate = createGate(2);
 
 const NO_CLIENT = 'This client was not found.';
 
+/** The path of the print token cookie: the headless page sends it to the print data route only. */
+export const PRINT_TOKEN_PATH = '/api/ee/print/client-report/';
+
+/**
+ * True when nobody waits for the answer any more: the response was sent (the
+ * request timeout answered 408) or its connection closed. Not req.destroyed:
+ * since Node 16 that is true once the request body is read, also on a live
+ * request.
+ */
+export function requestIsGone(req: Request, res: Response): boolean {
+  return (
+    res.headersSent || res.writableEnded || res.destroyed || res.closed || !!req.socket?.destroyed
+  );
+}
+
 /**
  * The print data. No session middleware: the headless browser has no login,
  * only the token in its cookie. One 404 for a missing, bad, old or wrong
@@ -57,11 +72,9 @@ clientReportRouter.get('/api/ee/print/client-report/:clientId', async (req, res)
   if (!grant) return miss();
   try {
     const data = await reportBuildGate.run(async () =>
-      res.headersSent || res.writableEnded
-        ? null
-        : buildClientReportData(grant.ownerId, clientId.data, now),
+      requestIsGone(req, res) ? null : buildClientReportData(grant.ownerId, clientId.data, now),
     );
-    if (res.headersSent) return;
+    if (requestIsGone(req, res)) return;
     if (!data) return miss();
     res.json(data);
   } catch (err) {
@@ -86,6 +99,7 @@ export interface ReportAnswers {
 const eeAnswers: ReportAnswers = {
   notFound: (res) => notFound(res, 'CLIENT_NOT_FOUND', NO_CLIENT),
   renderFailed: (res) => {
+    if (res.headersSent) return;
     res
       .status(500)
       .json({ code: 'PDF_FAILED', message: 'Failed to generate PDF. Please try again.' });
@@ -124,6 +138,7 @@ export async function sendClientReport(
         {
           name: PRINT_TOKEN_COOKIE,
           value: signPrintToken({ ownerId: account.ownerId, clientId }, now),
+          path: PRINT_TOKEN_PATH,
         },
       ],
       gotoTimeoutMs: GOTO_TIMEOUT_MS,
@@ -136,6 +151,8 @@ export async function sendClientReport(
     answers.renderFailed(res);
     return;
   }
+  // The request timeout answered 408 while the render ran. The file is cached for the next click.
+  if (res.headersSent) return;
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader(
@@ -148,18 +165,25 @@ export async function sendClientReport(
 
 const login = authenticateToken as never;
 
+/** 404 for a client id that is not a uuid, before the limiter, so a bad id spends no part of the budget. */
+function requireClientIdParam(req: Request, res: Response, next: NextFunction): void {
+  if (!uuid.safeParse(req.params.clientId).success) {
+    return notFound(res, 'CLIENT_NOT_FOUND', NO_CLIENT);
+  }
+  next();
+}
+
 /** The owner or a member, on an Agency plan: any client of the owner. */
 clientReportRouter.get(
   '/api/ee/clients/:clientId/report.pdf',
   login,
   requireTeamRole,
   requireAgencyPlan,
+  requireClientIdParam,
   pdfExportLimiter,
   async (req: Request, res: Response) => {
-    const clientId = uuid.safeParse(req.params.clientId);
-    if (!clientId.success) return notFound(res, 'CLIENT_NOT_FOUND', NO_CLIENT);
     try {
-      await sendClientReport(res, req.account!, clientId.data);
+      await sendClientReport(res, req.account!, req.params.clientId);
     } catch (err) {
       answerError(res, 'client report', err);
     }

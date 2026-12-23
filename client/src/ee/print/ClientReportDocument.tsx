@@ -36,7 +36,7 @@ export function ClientReportView({ data, branding, ready = true }: ClientReportV
       {data.sites.length === 0 ? (
         <section className="print-avoid-break" style={{ padding: '40px' }}>
           <p style={{ fontSize: '14px', color: '#64748b' }}>
-            No sites are shared in this client yet.
+            No live sites in this client yet. Paused sites are left out of the report.
           </p>
         </section>
       ) : (

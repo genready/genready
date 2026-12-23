@@ -262,6 +262,51 @@ describe('GET /api/v1/clients/:id/report', () => {
     expect(JSON.stringify((console.error as any).mock.calls)).not.toContain('secret');
   });
 
+  describe('after the request timeout answered 408 (the render runs on)', () => {
+    const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    async function timedOutApp() {
+      const { apiKeyAuth } = await import('../../middleware/apiKeyAuth');
+      const server = express();
+      server.use(
+        '/api/v1',
+        (_req: any, res: any, next: any) => {
+          setTimeout(() => {
+            if (!res.headersSent) res.status(408).json({ code: 'REQUEST_TIMEOUT' });
+          }, 10);
+          next();
+        },
+        apiKeyAuth as never,
+        router,
+      );
+      return server;
+    }
+    const logged = () => JSON.stringify((console.error as any).mock.calls);
+
+    it('a render that succeeds late logs no failure', async () => {
+      h.renderPdf.mockImplementation(async () => {
+        await later(80);
+        return { pdf: Buffer.from('%PDF-1.7 test'), cached: false };
+      });
+      const res = await request(await timedOutApp()).get(url());
+      expect(res.status).toBe(408);
+      await later(150);
+      expect(logged()).not.toContain('failed');
+    });
+
+    it('a render that fails late writes no second answer and throws nothing', async () => {
+      h.renderPdf.mockImplementation(async () => {
+        await later(80);
+        throw new Error('late failure');
+      });
+      const res = await request(await timedOutApp()).get(url());
+      expect(res.status).toBe(408);
+      await later(150);
+      // Only the real render failure is logged: no "the client report failed" from a thrown second answer.
+      expect(logged()).toContain('render failed');
+      expect(logged()).not.toContain('API v1 the client report failed');
+    });
+  });
+
   it('answers a 500 envelope when a read fails', async () => {
     h.clientNameOf.mockRejectedValue(new Error('secret connection string'));
     const res = await request(await makeApp()).get(url());

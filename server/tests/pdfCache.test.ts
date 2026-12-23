@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
+  removeCachedPdfsForClient,
   pdfCacheFilename,
   isExpiredCacheEntry,
   PDF_CACHE_TTL_MS,
@@ -168,5 +172,37 @@ describe('pdfCacheFilename for a client report', () => {
       pdfCacheFilename({ kind, id, userId: owner, whiteLabel: true, brandTag: 'abc123' }),
     );
     expect(new Set(names).size).toBe(3);
+  });
+});
+
+describe('removeCachedPdfsForClient', () => {
+  const key = (kind: 'client' | 'site', id: string, userId: string, brandTag = 'abc123') =>
+    pdfCacheFilename({ kind, id, userId, whiteLabel: true, brandTag });
+
+  it('removes every version and brand of that client of that owner, and nothing else', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdfcache-'));
+    const mine = [
+      key('client', 'client-a-v1', 'owner-1'),
+      key('client', 'client-a-v2', 'owner-1', 'other999'),
+    ];
+    const keep = [
+      key('client', 'client-b-v1', 'owner-1'),
+      key('client', 'client-a-v1', 'owner-2'),
+      key('site', 'client-a-v1', 'owner-1'),
+      key('client', 'client-ab-v1', 'owner-1'),
+    ];
+    for (const name of [...mine, ...keep]) fs.writeFileSync(path.join(dir, name), 'x');
+    try {
+      await removeCachedPdfsForClient('owner-1', 'client-a', dir);
+      expect(fs.readdirSync(dir).sort()).toEqual([...keep].sort());
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not throw when the cache directory does not exist', async () => {
+    await expect(
+      removeCachedPdfsForClient('owner-1', 'client-a', path.join(os.tmpdir(), 'no-such-pdfcache')),
+    ).resolves.toBeUndefined();
   });
 });

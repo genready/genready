@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { CLIENT_NAME_MAX } from '@shared/ee/agency';
 import { authenticateToken } from '../../auth';
+import { removeCachedPdfsForClient } from '../../utils/pdfCache';
 import { requireAgencyPlan, requireTeamRole } from '../account';
 import {
   ClientNotFoundError,
@@ -23,6 +24,7 @@ export const clientsRouter = Router();
 
 const BASE = '/api/ee/clients';
 const uuid = z.string().uuid();
+const errName = (err: unknown): string => (err instanceof Error ? err.name : 'unknown');
 
 const nameBody = z.object({ name: z.string().trim().min(1).max(CLIENT_NAME_MAX) });
 const sitesBody = z.object({ domainIds: z.array(uuid).max(50) });
@@ -101,6 +103,12 @@ clientsRouter.delete(`${BASE}/:id`, ...guards, async (req, res) => {
   try {
     if (!(await deleteClient(req.account!.ownerId, id.data))) {
       return notFound(res, 'CLIENT_NOT_FOUND', NO_CLIENT);
+    }
+    // The cached report PDFs hold the client name and its sites. A failure never blocks the delete.
+    try {
+      await removeCachedPdfsForClient(req.account!.ownerId, id.data);
+    } catch (err) {
+      console.error(`[ee] client report cache removal failed (${errName(err)})`);
     }
     res.status(204).end();
   } catch (err) {
