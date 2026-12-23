@@ -30,7 +30,10 @@ jobs:
     # 2026-09-04 every step passed and the job was cancelled anyway at 8m28s,
     # which skipped the deploy. The suite only grows, so leave real headroom
     # rather than trimming the cap to the current runtime.
-    timeout-minutes: 20
+    # 2026-12-22: the database tests alone took 14 minutes when a second
+    # client used the same test database, and the job was cancelled at 20
+    # minutes with every test passed. Normal runs take about 14 minutes.
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
