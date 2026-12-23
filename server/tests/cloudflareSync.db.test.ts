@@ -240,17 +240,36 @@ describe.skipIf(!RUN)('Cloudflare sync on a real database', { timeout: TIMEOUT_M
     const days = (await dailyRows(s.domainId)).map((r) => r.date);
     expect(days).toHaveLength(30);
     expect([days[0], days[29]]).toEqual(['2026-11-23', '2026-12-22']);
-    expect(await link(s.domainId)).toEqual({
-      history_loaded_at: NOW,
+    const loaded = await link(s.domainId);
+    expect(loaded).toMatchObject({
       last_synced_day: '2026-12-22',
       has_traffic: true,
       last_error: null,
     });
+    // The job counts on from NOW: a site gets the time at its own start.
+    const sinceNow = (value: unknown) => (value as Date).getTime() - NOW.getTime();
+    expect(sinceNow(loaded.history_loaded_at)).toBeGreaterThanOrEqual(0);
+    expect(sinceNow(loaded.history_loaded_at)).toBeLessThan(TIMEOUT_MS);
     const [checked] = await all(m.sql`
       SELECT robots_blocked_bots, robots_checked_at FROM ai_bot_sites
        WHERE domain_id = ${s.domainId}`);
     expect(checked.robots_blocked_bots).toEqual(['ClaudeBot']);
-    expect(asDate(checked.robots_checked_at)).toEqual(NOW);
+    expect(asDate(checked.robots_checked_at)).toEqual(loaded.history_loaded_at);
+  });
+
+  it('a load after a reconnect also gets the missed days of a known link', async () => {
+    const s = await site('missed');
+    await m.db.execute(m.sql`
+      UPDATE cloudflare_domain_links
+         SET history_loaded_at = ${NOW}, last_synced_day = '2026-12-20', last_error = 'access_lost'
+       WHERE domain_id = ${s.domainId}`);
+    expect(await m.job.loadNewCloudflareHistory(s.userId, NOW)).toBe(1);
+    expect((await dailyRows(s.domainId)).map((r) => r.date)).toEqual(['2026-12-21', '2026-12-22']);
+    expect(await link(s.domainId)).toMatchObject({
+      last_synced_day: '2026-12-22',
+      last_error: null,
+    });
+    expect(await m.job.loadNewCloudflareHistory(s.userId, NOW)).toBe(0);
   });
 
   it('a disconnect during a first load stops it, and no day row exists after it', async () => {

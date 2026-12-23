@@ -617,15 +617,15 @@ describe('has_traffic', () => {
 });
 
 describe('loadNewCloudflareHistory (right after a connect)', () => {
-  it('loads the links of the user that have no history, and no other', async () => {
+  it('loads new links and the missed days of old ones, and of no other user', async () => {
     const other = randomUUID();
     fakeDb.seed(users, { id: other, plan: 'pro', role: 'user' });
     const fresh = seedSite('a.example');
     const loaded = seedSite('b.example', { link: loadedUntil('2026-12-20') });
     const foreign = seedSite('c.example', { domain: { userId: other } });
-    expect(await loadNewCloudflareHistory(user, now)).toBe(1);
+    expect(await loadNewCloudflareHistory(user, now)).toBe(2);
     expect(linkOf(fresh.domainId)?.historyLoadedAt).toEqual(now);
-    expect(linkOf(loaded.domainId)?.lastSyncedDay).toBe('2026-12-20');
+    expect(linkOf(loaded.domainId)?.lastSyncedDay).toBe('2026-12-22');
     expect(linkOf(foreign.domainId)?.historyLoadedAt).toBeNull();
   });
 
@@ -661,7 +661,7 @@ describe('loadNewCloudflareHistory (right after a connect)', () => {
     expect(await loadNewCloudflareHistory(user, now)).toBe(0);
     release();
     expect(await load).toBe(2);
-    expect(linkOf(late.domainId)?.historyLoadedAt).toEqual(now);
+    expect(linkOf(late.domainId)?.historyLoadedAt).toBeInstanceOf(Date);
   });
 
   it('does not try a failed site again in the extra pass', async () => {
@@ -681,7 +681,7 @@ describe('loadNewCloudflareHistory (right after a connect)', () => {
     fail();
     expect(await load).toBe(1);
     expect(queriedDays('bad.example')).toHaveLength(1);
-    expect(linkOf(late.domainId)?.historyLoadedAt).toEqual(now);
+    expect(linkOf(late.domainId)?.historyLoadedAt).toBeInstanceOf(Date);
   });
 
   it('refreshes the zones in the extra pass when a site is verified during a load', async () => {
@@ -697,7 +697,7 @@ describe('loadNewCloudflareHistory (right after a connect)', () => {
     release();
     expect(await load).toBe(2);
     expect(cf.listZones).toHaveBeenCalledTimes(1);
-    expect(linkOf(domainId)?.historyLoadedAt).toEqual(now);
+    expect(linkOf(domainId)?.historyLoadedAt).toBeInstanceOf(Date);
   });
 
   it('never throws', async () => {

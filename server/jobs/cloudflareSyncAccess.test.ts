@@ -43,8 +43,10 @@ vi.mock('@shared/plans', async () => {
 
 import { fakeDb } from '../tests/helpers/fakeDrizzle';
 import {
+  NOW,
   cf,
   cfZone,
+  connection,
   linkOf,
   refreshes,
   seedConnection,
@@ -136,5 +138,89 @@ describe('the traffic check', () => {
     h.readZoneLimits.mockResolvedValue({ notOlderThanS: 259_200, maxPageSize: 10_000 });
     await runCloudflareSync(now);
     expect(h.hostHasTraffic.mock.calls[0][4]).toBe(259_200);
+  });
+});
+
+describe('a user without the feature', () => {
+  beforeEach(() => {
+    fakeDb.rows(users)[0].plan = 'free';
+  });
+
+  it('gets no token refresh, no zone list and no new link from the nightly run', async () => {
+    const other = randomUUID();
+    fakeDb.seed(users, { id: other, plan: 'pro', role: 'user' });
+    const lost = seedConnection();
+    const paying = seedConnection({ userId: other });
+    const site = seedDomain('new.example');
+    const payingSite = seedDomain('paying.example', { userId: other });
+    cf.listZones.mockResolvedValue([cfZone('new.example'), cfZone('paying.example')]);
+    const stored = { ...connection(lost) };
+
+    await runCloudflareSync(now);
+
+    expect(cf.listZones).toHaveBeenCalledTimes(1);
+    expect(refreshes).toHaveLength(1);
+    expect(connection(lost)).toEqual(stored);
+    expect(linkOf(site)).toBeUndefined();
+    expect(connection(paying)?.lastError).toBeNull();
+    expect(linkOf(payingSite)).toBeDefined();
+  });
+
+  it('gets none after a verified site either', async () => {
+    seedConnection();
+    const site = seedDomain('new.example');
+    cf.listZones.mockResolvedValue([cfZone('new.example')]);
+    cloudflareAfterDomainVerified(user);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cf.refreshTokens).not.toHaveBeenCalled();
+    expect(cf.listZones).not.toHaveBeenCalled();
+    expect(linkOf(site)).toBeUndefined();
+  });
+});
+
+describe('a long run', () => {
+  it.each([
+    ['the nightly run', () => runCloudflareSync(now)],
+    ['a load after a connect', () => loadNewCloudflareHistory(user, now)],
+  ])('gives each site the time at its start: %s', async (_name, run) => {
+    const a = seedSite('a.example', '2026-12-21');
+    const b = seedSite('b.example', '2026-12-21');
+    h.queryBotRows.mockImplementationOnce(async () => {
+      vi.setSystemTime(NOW.getTime() + 24 * 60 * 60 * 1000);
+      return [];
+    });
+    await run();
+    expect(linkOf(a.domainId)?.lastSyncedDay).toBe('2026-12-22');
+    expect(linkOf(b.domainId)?.lastSyncedDay).toBe('2026-12-23');
+  });
+});
+
+describe('after a reconnect', () => {
+  const daysOf = (zone: string) =>
+    h.queryBotRows.mock.calls
+      .map((c) => c[1] as { zoneId: string; from: Date })
+      .filter((q) => q.zoneId === `cf-${zone}`)
+      .map((q) => q.from.toISOString().slice(0, 10));
+
+  it('loads the missed days of a known link, after the new links', async () => {
+    const connectionId = seedConnection();
+    const known = seedSite('known.example', '2026-12-19', connectionId);
+    const fresh = seedSite('fresh.example', null, connectionId);
+    linkOf(known.domainId)!.lastError = 'access_lost';
+
+    expect(await loadNewCloudflareHistory(user, now)).toBe(2);
+
+    expect(daysOf('known.example')).toEqual(['2026-12-20', '2026-12-21', '2026-12-22']);
+    expect(daysOf('fresh.example')).toHaveLength(30);
+    expect(h.queryBotRows.mock.calls[0][1].zoneId).toBe('cf-fresh.example');
+    expect(linkOf(known.domainId)).toMatchObject({ lastSyncedDay: '2026-12-22', lastError: null });
+    expect(linkOf(fresh.domainId)?.historyLoadedAt).toEqual(now);
+  });
+
+  it('makes no call for links that are up to date', async () => {
+    seedSite('a.example', '2026-12-22');
+    expect(await loadNewCloudflareHistory(user, now)).toBe(0);
+    expect(cf.refreshTokens).not.toHaveBeenCalled();
+    expect(h.readZoneLimits).not.toHaveBeenCalled();
   });
 });

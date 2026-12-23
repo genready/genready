@@ -3,8 +3,9 @@
  *
  * Once a day (at or after 02:00 UTC) every linked site whose owner has the feature
  * `analytics.aiBots` gets its missing full UTC days, oldest first. A new link gets the last
- * 30 days, newest first, right after the connect or in the next run. One link's error is
- * written on the link as a label and never stops the others.
+ * 30 days, newest first, right after the connect or in the next run. A connect also loads the
+ * days that the known links missed. One link's error is written on the link as a label and
+ * never stops the others.
  *
  * PM2 runs one instance, so the "ran today" marker and the running syncs live in memory. A
  * run holds the rows of one day of one site at a time. Log lines hold ids and error labels
@@ -58,13 +59,27 @@ const RUN_HOUR_UTC = 2;
 
 /**
  * Pauses that keep the job gentle on Cloudflare and on this process. Cloudflare allows 300
- * GraphQL queries in 5 minutes for a user: one second before each query stays below that.
- * Tests set them to 0.
+ * GraphQL queries in 5 minutes for a user. One second before each query keeps ONE flow below
+ * that. A load after a connect beside the nightly run is two flows and can pass the limit: the
+ * client then waits and repeats the query. Tests set them to 0.
  */
 export const SYNC_PAUSES = { betweenLinksMs: 500, betweenRequestsMs: 1000 };
 
 const sleep = (ms: number) =>
   ms > 0 ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+
+/**
+ * A clock that starts at `now`. A run can take hours, also past midnight, so each site gets
+ * the time at its own start and not the start of the run.
+ */
+function clockFrom(now: Date): () => Date {
+  const offsetMs = now.getTime() - Date.now();
+  return () => new Date(Date.now() + offsetMs);
+}
+
+function hasAiBots(owner: { plan: string | null; role: string | null }): boolean {
+  return hasFeature(resolveEffectivePlan(owner.plan, owner.role ?? undefined), 'analytics.aiBots');
+}
 
 // --- Days ---
 
@@ -139,9 +154,7 @@ async function readSyncableLink(domainId: string): Promise<LinkContext | null> {
       ),
     )
     .limit(1);
-  if (!link) return null;
-  const plan = resolveEffectivePlan(link.plan, link.role ?? undefined);
-  return hasFeature(plan, 'analytics.aiBots') ? link : null;
+  return link && hasAiBots(link) ? link : null;
 }
 
 function hasYesterday(link: LinkContext, now: Date): boolean {
@@ -285,12 +298,12 @@ async function syncSite(domainId: string, now: Date): Promise<SyncResult> {
 /** Syncs the sites one after the other, with a pause after each one that did work. */
 async function syncSites(
   domainIds: string[],
-  now: Date,
+  clock: () => Date,
 ): Promise<{ synced: number; failed: string[] }> {
   let synced = 0;
   const failed: string[] = [];
   for (const domainId of domainIds) {
-    const result = await syncSite(domainId, now);
+    const result = await syncSite(domainId, clock());
     if (result === 'skipped') continue;
     if (result === 'synced') synced++;
     if (result === 'failed') failed.push(domainId);
@@ -310,14 +323,28 @@ async function refreshUser(userId: string): Promise<void> {
   }
 }
 
-/** The users with an active connection. After an error none: the known links still sync. */
+/**
+ * The users, or the one user, with an active connection and the feature. A user who lost the
+ * feature gets no token refresh, no zone list and no new link.
+ */
+async function connectedUsers(userId?: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: cloudflareConnections.userId, plan: users.plan, role: users.role })
+    .from(cloudflareConnections)
+    .innerJoin(users, eq(users.id, cloudflareConnections.userId))
+    .where(
+      and(
+        eq(cloudflareConnections.status, 'active'),
+        userId ? eq(cloudflareConnections.userId, userId) : undefined,
+      ),
+    );
+  return [...new Set(rows.filter(hasAiBots).map((r) => r.userId))];
+}
+
+/** The users of the nightly run. After an error none: the known links still sync. */
 async function usersToRefresh(): Promise<string[]> {
   try {
-    const rows = await db
-      .select({ userId: cloudflareConnections.userId })
-      .from(cloudflareConnections)
-      .where(eq(cloudflareConnections.status, 'active'));
-    return [...new Set(rows.map((r) => r.userId))];
+    return await connectedUsers();
   } catch (err) {
     log.error({ err: errorLabel(err) }, 'listing the Cloudflare users failed');
     return [];
@@ -330,6 +357,7 @@ async function usersToRefresh(): Promise<string[]> {
  */
 export async function runCloudflareSync(now: Date): Promise<{ synced: number; failed: number }> {
   if (cloudflareState() !== 'enabled') return { synced: 0, failed: 0 };
+  const clock = clockFrom(now);
   for (const userId of await usersToRefresh()) {
     await refreshUser(userId);
     await sleep(SYNC_PAUSES.betweenLinksMs);
@@ -341,7 +369,7 @@ export async function runCloudflareSync(now: Date): Promise<{ synced: number; fa
       .from(cloudflareDomainLinks);
     const { synced, failed } = await syncSites(
       sites.map((s) => s.domainId),
-      now,
+      clock,
     );
     return { synced, failed: failed.length };
   } catch (err) {
@@ -350,7 +378,7 @@ export async function runCloudflareSync(now: Date): Promise<{ synced: number; fa
   }
 }
 
-// --- First load ---
+// --- Load after a connect ---
 
 interface UserPass {
   /** List the zones and link new sites before the load. */
@@ -360,29 +388,22 @@ interface UserPass {
 /** The users whose run is going, with the pass that later calls asked for, or null. */
 const userRuns = new Map<string, UserPass | null>();
 
-async function hasActiveConnection(userId: string): Promise<boolean> {
-  const [connection] = await db
-    .select({ id: cloudflareConnections.id })
-    .from(cloudflareConnections)
-    .where(
-      and(eq(cloudflareConnections.userId, userId), eq(cloudflareConnections.status, 'active')),
-    )
-    .limit(1);
-  return Boolean(connection);
-}
-
-/** The user's sites whose link has no history yet. */
-async function sitesWithoutHistory(userId: string): Promise<string[]> {
+/** The user's sites with a link. The new links first: their screen is empty. */
+async function linkedSites(userId: string): Promise<string[]> {
   const rows = await db
-    .select({ domainId: cloudflareDomainLinks.domainId })
+    .select({
+      domainId: cloudflareDomainLinks.domainId,
+      historyLoadedAt: cloudflareDomainLinks.historyLoadedAt,
+    })
     .from(cloudflareDomainLinks)
     .innerJoin(domains, eq(domains.id, cloudflareDomainLinks.domainId))
-    .where(and(eq(domains.userId, userId), isNull(cloudflareDomainLinks.historyLoadedAt)));
-  return rows.map((r) => r.domainId);
+    .where(eq(domains.userId, userId));
+  const isNew = (r: { historyLoadedAt: Date | null }) => r.historyLoadedAt === null;
+  return [...rows.filter(isNew), ...rows.filter((r) => !isNew(r))].map((r) => r.domainId);
 }
 
 /**
- * The refresh and the first loads of a user, one run at a time. All calls during a pass
+ * The refresh and the loads of a user, one run at a time. All calls during a pass
  * together ask for one more pass, so a site that was linked or verified meanwhile is not
  * missed. A site that failed is not tried again in the same run. Returns the number of links
  * loaded. Never throws.
@@ -392,19 +413,20 @@ async function runForUser(userId: string, asked: UserPass, now: Date): Promise<n
     userRuns.set(userId, { refresh: asked.refresh || Boolean(userRuns.get(userId)?.refresh) });
     return 0;
   }
+  const clock = clockFrom(now);
   let loaded = 0;
   const failed = new Set<string>();
   try {
     for (let pass: UserPass | null = asked; pass; pass = userRuns.get(userId) ?? null) {
       userRuns.set(userId, null);
-      if (pass.refresh && (await hasActiveConnection(userId))) await refreshUser(userId);
-      const sites = (await sitesWithoutHistory(userId)).filter((id) => !failed.has(id));
-      const result = await syncSites(sites, now);
+      if (pass.refresh && (await connectedUsers(userId)).length > 0) await refreshUser(userId);
+      const sites = (await linkedSites(userId)).filter((id) => !failed.has(id));
+      const result = await syncSites(sites, clock);
       loaded += result.synced;
       result.failed.forEach((id) => failed.add(id));
     }
   } catch (err) {
-    log.error({ userId, err: errorLabel(err) }, 'first Cloudflare load failed');
+    log.error({ userId, err: errorLabel(err) }, 'Cloudflare load of a user failed');
   } finally {
     userRuns.delete(userId);
   }
@@ -412,9 +434,10 @@ async function runForUser(userId: string, asked: UserPass, now: Date): Promise<n
 }
 
 /**
- * Right after a connect: loads the first 30 days of the user's links that have no history
- * yet, so the screen does not wait for the next run. During a running load it returns 0, and
- * that load does one more pass. Returns the number of links loaded. Never throws.
+ * Right after a connect: loads the first 30 days of the user's new links and, after a
+ * reconnect, the days that the known links missed, so the screen does not wait for the next
+ * run. A link that is up to date costs no call. During a running load it returns 0, and that
+ * load does one more pass. Returns the number of links loaded. Never throws.
  */
 export async function loadNewCloudflareHistory(
   userId: string,
@@ -426,7 +449,7 @@ export async function loadNewCloudflareHistory(
 
 /**
  * After a site becomes verified: links it to a zone when the user has an active connection,
- * then loads its first days. Fire and forget: it never delays or fails the caller.
+ * then loads what its links miss. Fire and forget: it never delays or fails the caller.
  */
 export function cloudflareAfterDomainVerified(userId: string): void {
   if (cloudflareState() !== 'enabled') return;
