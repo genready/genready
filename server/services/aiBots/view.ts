@@ -3,7 +3,7 @@
  * the database: no call to Cloudflare or to the customer's site. Every query is limited to a
  * site that the owner has. No answer holds an IP address, a token or an error text.
  */
-import { and, eq, gte, isNull, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { db } from '../../db';
 import {
   AI_BOT_CATALOG,
@@ -33,6 +33,7 @@ import { addDays } from '../aiTracking/schedule';
 import { DomainNotFoundError } from '../searchConsole/liveData';
 import { lastSettledDay } from './days';
 import { loadFixFirst } from './fixFirst';
+import { zoneForHost } from './zoneMatch';
 
 /** The label that the sync job stores when Cloudflare refuses the access. */
 const ACCESS_LOST = 'access_lost';
@@ -50,7 +51,8 @@ export type DailyRow = typeof aiBotDaily.$inferSelect;
 // --- Numbers ---
 
 const refusedOf = (r: DailyRow) => r.refusedCloudflare + r.refusedServer;
-const confirmedOf = (r: DailyRow) => r.read + refusedOf(r) + r.notFound + r.serverError;
+const errorsOf = (r: DailyRow) => r.notFound + r.serverError;
+const confirmedOf = (r: DailyRow) => r.read + refusedOf(r) + errorsOf(r);
 const sum = (rows: DailyRow[], value: (r: DailyRow) => number) =>
   rows.reduce((total, r) => total + value(r), 0);
 
@@ -117,6 +119,7 @@ function groupsOf(
       read: sum(own, (r) => r.read),
       refused: refusal?.visits ?? 0,
       refusedBy: refusal?.by ?? null,
+      errors: sum(own, errorsOf),
       block,
     };
     // The catalog lists the bots of a group together.
@@ -133,6 +136,7 @@ interface OwnedDomain {
   id: string;
   hostname: string;
   verificationStatus: string;
+  verifiedAt: Date | null;
   pausedAt: Date | null;
 }
 
@@ -143,6 +147,7 @@ export async function ownedDomain(ownerId: string, domainId: string): Promise<Ow
       id: domains.id,
       hostname: domains.hostname,
       verificationStatus: domains.verificationStatus,
+      verifiedAt: domains.verifiedAt,
       pausedAt: domains.pausedAt,
     })
     .from(domains)
@@ -178,6 +183,8 @@ async function readLink(domainId: string): Promise<Link | null> {
 }
 
 type Status = Pick<AiBotView, 'state' | 'accessLost' | 'syncError' | 'historyLoading'>;
+/** The server links a site some seconds after a verification or a connect. */
+const LINK_GRACE_MS = 5 * 60 * 1000;
 const NO_LOAD = { accessLost: false, syncError: false, historyLoading: false };
 
 /** The state of a site with a link. Stored numbers stay on the screen after any error. */
@@ -197,18 +204,65 @@ function linkStatus(link: Link, domain: OwnedDomain, hasRows: boolean): Status {
   };
 }
 
+interface Connection {
+  id: string;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * True when the background step of a verification or a connect can still link the site, or a
+ * zone matches and the next run links it. `active` is not empty.
+ */
+async function canStillLink(domain: OwnedDomain, active: Connection[], now: Date) {
+  const isNew = (at: Date | null) => at !== null && now.getTime() - at.getTime() < LINK_GRACE_MS;
+  if (isNew(domain.verifiedAt) || active.some((c) => isNew(c.updatedAt))) return true;
+  const createdAt = new Map(active.map((c) => [c.id, c.createdAt]));
+  const zones = await db
+    .select({
+      rowId: cloudflareZones.id,
+      name: cloudflareZones.name,
+      connectionId: cloudflareZones.connectionId,
+    })
+    .from(cloudflareZones)
+    .where(
+      and(
+        inArray(cloudflareZones.connectionId, [...createdAt.keys()]),
+        eq(cloudflareZones.listed, true),
+      ),
+    );
+  const usable = zones.map(({ rowId, name, connectionId }) => ({
+    rowId,
+    name,
+    connectionCreatedAt: createdAt.get(connectionId) as Date,
+  }));
+  return zoneForHost(domain.hostname, usable) !== null;
+}
+
 /** The state of a site without a link. It can have rows of another source. */
-async function unlinkedStatus(ownerId: string, hasRows: boolean): Promise<Status> {
+async function unlinkedStatus(
+  ownerId: string,
+  domain: OwnedDomain,
+  hasRows: boolean,
+  now: Date,
+): Promise<Status> {
   if (hasRows) return { state: 'ok', ...NO_LOAD };
   const connections = await db
-    .select({ status: cloudflareConnections.status })
+    .select({
+      id: cloudflareConnections.id,
+      status: cloudflareConnections.status,
+      createdAt: cloudflareConnections.createdAt,
+      updatedAt: cloudflareConnections.updatedAt,
+    })
     .from(cloudflareConnections)
     .where(eq(cloudflareConnections.userId, ownerId));
-  if (connections.length === 0) {
-    return { state: 'not_connected', ...NO_LOAD };
-  }
-  const accessLost = connections.every((c) => c.status !== 'active');
-  return { state: 'no_zone', ...NO_LOAD, accessLost };
+  if (connections.length === 0) return { state: 'not_connected', ...NO_LOAD };
+  const active = connections.filter((c) => c.status === 'active');
+  if (active.length === 0) return { state: 'no_zone', ...NO_LOAD, accessLost: true };
+  // The job does not link a paused site.
+  const linking = !domain.pausedAt && (await canStillLink(domain, active, now));
+  return { state: linking ? 'linking' : 'no_zone', ...NO_LOAD };
 }
 
 // --- View ---
@@ -216,6 +270,7 @@ async function unlinkedStatus(ownerId: string, hasRows: boolean): Promise<Status
 function emptyView(status: Status): AiBotView {
   return {
     ...status,
+    outdated: false,
     estimated: false,
     range: null,
     warnings: [],
@@ -268,7 +323,7 @@ export async function getAiBotView(
 
   const status = link
     ? linkStatus(link, domain, rows.length > 0)
-    : await unlinkedStatus(ownerId, rows.length > 0);
+    : await unlinkedStatus(ownerId, domain, rows.length > 0, now);
   if (status.state !== 'ok') return emptyView(status);
 
   // At most 4 queries at once: the pool is shared with the whole server.
@@ -292,6 +347,8 @@ export async function getAiBotView(
   const warningStart = addDays(end, 1 - WARNING_DAYS);
   return {
     ...status,
+    // One more day: before the run of a normal night the newest day is not loaded yet.
+    outdated: end < addDays(lastSettledDay(now), -1),
     estimated: rows.some((r) => r.estimated),
     range,
     warnings: warningsOf(

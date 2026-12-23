@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicPlanName } from '@shared/plans';
 import {
@@ -9,6 +10,7 @@ import {
   pageText,
   render,
   requestedPaths,
+  settle,
   stubFetch,
   type Reply,
 } from '../search-console/test-utils';
@@ -99,6 +101,26 @@ describe('CloudflareConnections', () => {
     const del = mock.mock.calls.find(([, init]) => init?.method === 'DELETE');
     expect(String(del?.[0])).toBe(`${CONNECTIONS}/${active.id}`);
     expect(requestedPaths(mock).filter((p) => p === CONNECTIONS)).toHaveLength(2);
+    expect(document.activeElement?.id).toBe('cloudflare-heading');
+  });
+
+  it('keeps the button focusable while it disconnects', async () => {
+    const { mock } = await show(ok([active]));
+    const answer = mock.getMockImplementation()!;
+    let finish: () => void = () => undefined;
+    mock.mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') await new Promise<void>((resolve) => (finish = resolve));
+      return answer(input, init);
+    });
+    await click(buttonByName('Disconnect Acme Agency'));
+    await click(buttonByName('Disconnect'));
+    const button = buttonByName('Disconnect Acme Agency');
+    expect(button?.getAttribute('aria-disabled')).toBe('true');
+    expect(button?.disabled).toBe(false);
+    await click(button);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    await act(async () => finish());
+    await settle();
     expect(document.activeElement?.id).toBe('cloudflare-heading');
   });
 

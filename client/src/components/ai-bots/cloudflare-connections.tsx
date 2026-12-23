@@ -88,10 +88,10 @@ function ConnectionRow({
           )}
           <button
             type="button"
-            onClick={onDisconnect}
-            disabled={busy}
+            onClick={() => !busy && onDisconnect()}
+            aria-disabled={busy}
             aria-label={`${COPY.disconnect} ${label}`}
-            className={secondaryButton}
+            className={`${secondaryButton} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
           >
             {busy && (
               <Loader2

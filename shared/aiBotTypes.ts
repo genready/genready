@@ -5,9 +5,20 @@
  */
 import type { AiBotGroup } from './aiBots';
 
-/** 'load_failed': the first load stopped or cannot run, and no day is stored. */
+/**
+ * 'linking': the server is about to link the site to its zone, or can still find one.
+ * 'no_zone': no zone of a connected account matches the site.
+ * 'load_failed': the first load stopped or cannot run, and no day is stored.
+ */
 export type AiBotState =
-  'unverified' | 'not_connected' | 'no_zone' | 'loading' | 'load_failed' | 'no_traffic' | 'ok';
+  | 'unverified'
+  | 'not_connected'
+  | 'linking'
+  | 'no_zone'
+  | 'loading'
+  | 'load_failed'
+  | 'no_traffic'
+  | 'ok';
 
 /** Who refused the bot: a rule of Cloudflare or the server of the site. */
 export type AiBotRefusedBy = 'cloudflare' | 'server';
@@ -30,6 +41,8 @@ export interface AiBotLine {
   read: number;
   refused: number;
   refusedBy: AiBotRefusedBy | null;
+  /** Not found and server errors. */
+  errors: number;
   block: 'none' | 'robots' | 'intentional';
 }
 
@@ -56,6 +69,8 @@ export interface AiBotView {
   syncError: boolean;
   /** The first load still runs, so the numbers grow. Also true when some days are stored. */
   historyLoading: boolean;
+  /** The range ends before the newest days that a normal night has, so the client shows its end. */
+  outdated: boolean;
   /** One of the 28 days is an estimate. */
   estimated: boolean;
   /** The 28 days (inclusive, UTC) of the numbers. Null in every state but 'ok'. */

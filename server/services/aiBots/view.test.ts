@@ -42,6 +42,8 @@ type Row = Record<string, unknown>;
 
 const NOW = new Date('2026-12-23T12:00:00Z');
 const LAST_DAY = '2026-12-22';
+const LONG_AGO = new Date('2026-12-01T02:00:00Z');
+const minutesAgo = (n: number) => new Date(NOW.getTime() - n * 60_000);
 const USER = randomUUID();
 const OTHER = randomUUID();
 
@@ -114,22 +116,37 @@ const seedDomain = (over: Row = {}) =>
     userId: USER,
     hostname: 'example.com',
     verificationStatus: 'verified',
+    verifiedAt: LONG_AGO,
     archivedAt: null,
     pausedAt: null,
     ...over,
   }).id as string;
 const seedConnection = (over: Row = {}) =>
-  fakeDb.seed(cloudflareConnections, { userId: USER, status: 'active', ...over }).id as string;
+  fakeDb.seed(cloudflareConnections, {
+    userId: USER,
+    status: 'active',
+    createdAt: LONG_AGO,
+    updatedAt: LONG_AGO,
+    ...over,
+  }).id as string;
+const seedZone = (connectionId: string, over: Row = {}) =>
+  fakeDb.seed(cloudflareZones, {
+    connectionId,
+    userId: USER,
+    name: 'example.com',
+    listed: true,
+    ...over,
+  });
 
 /** A verified site with an active connection, a loaded link and its site row. */
 function seedSite(over: { domain?: Row; connection?: Row; link?: Row; site?: Row } = {}): string {
   const domainId = seedDomain(over.domain);
   const connectionId = seedConnection(over.connection);
-  const zone = fakeDb.seed(cloudflareZones, { connectionId, userId: USER, name: 'example.com' });
+  const zone = seedZone(connectionId);
   fakeDb.seed(cloudflareDomainLinks, {
     domainId,
     zoneRowId: zone.id,
-    historyLoadedAt: new Date('2026-12-01T02:00:00Z'),
+    historyLoadedAt: LONG_AGO,
     lastSyncedDay: LAST_DAY,
     hasTraffic: true,
     lastError: null,
@@ -269,6 +286,7 @@ describe('getAiBotView: owner and state', () => {
     accessLost: false,
     syncError: false,
     historyLoading: false,
+    outdated: false,
     estimated: false,
     range: null,
     warnings: [],
@@ -305,6 +323,51 @@ describe('getAiBotView: owner and state', () => {
   it('no_zone with a lost access when every connection is revoked', async () => {
     seedConnection({ status: 'revoked' });
     expect(await view(seedDomain())).toEqual({ ...EMPTY, state: 'no_zone', accessLost: true });
+  });
+
+  describe('linking', () => {
+    const stateOf = async (domainId: string) => (await view(domainId)).state;
+
+    it('when a listed zone of an active connection matches the site or a parent of it', async () => {
+      const connectionId = seedConnection();
+      seedZone(connectionId);
+      expect(await view(seedDomain())).toEqual({ ...EMPTY, state: 'linking' });
+      expect(await stateOf(seedDomain({ hostname: 'blog.example.com' }))).toBe('linking');
+      expect(await stateOf(seedDomain({ hostname: 'other.org' }))).toBe('no_zone');
+    });
+
+    it('not for a zone that is gone, of a revoked connection or of another user', async () => {
+      seedZone(seedConnection(), { listed: false });
+      seedZone(seedConnection({ status: 'revoked' }));
+      seedZone(seedConnection({ userId: OTHER }), { userId: OTHER });
+      expect(await stateOf(seedDomain())).toBe('no_zone');
+    });
+
+    it('for 5 minutes after the verification of the site', async () => {
+      seedConnection();
+      expect(await stateOf(seedDomain({ verifiedAt: minutesAgo(4) }))).toBe('linking');
+      expect(await stateOf(seedDomain({ verifiedAt: minutesAgo(5) }))).toBe('no_zone');
+      expect(await stateOf(seedDomain({ verifiedAt: null }))).toBe('no_zone');
+    });
+
+    it('for 5 minutes after a change of an active connection', async () => {
+      const domainId = seedDomain();
+      seedConnection({ updatedAt: minutesAgo(5) });
+      seedConnection({ status: 'revoked', updatedAt: minutesAgo(1) });
+      expect(await stateOf(domainId)).toBe('no_zone');
+      seedConnection({ updatedAt: minutesAgo(4) });
+      expect(await stateOf(domainId)).toBe('linking');
+    });
+
+    it('never for a paused site: the job does not link it', async () => {
+      seedZone(seedConnection({ updatedAt: minutesAgo(1) }));
+      expect(await stateOf(seedDomain({ pausedAt: NOW }))).toBe('no_zone');
+    });
+
+    it('never when every connection is revoked', async () => {
+      seedZone(seedConnection({ status: 'revoked', updatedAt: minutesAgo(1) }));
+      expect(await view(seedDomain())).toMatchObject({ state: 'no_zone', accessLost: true });
+    });
   });
 
   const notLoaded = { historyLoadedAt: null, lastSyncedDay: null, hasTraffic: null };
@@ -401,7 +464,9 @@ describe('getAiBotView: numbers', () => {
     expect(out.groups).toEqual([
       {
         group: 'search',
-        bots: [{ bot: 'OAI-SearchBot', read: 11, refused: 0, refusedBy: null, block: 'none' }],
+        bots: [
+          { bot: 'OAI-SearchBot', read: 11, refused: 0, refusedBy: null, errors: 0, block: 'none' },
+        ],
       },
     ]);
     expect(out.unconfirmed).toBe(29);
@@ -452,8 +517,28 @@ describe('getAiBotView: numbers', () => {
       read: 0,
       refused: 3,
       refusedBy: 'server',
+      errors: 0,
       block: 'none',
     });
+  });
+
+  it('counts the confirmed errors of a bot: not found and server errors', async () => {
+    const d = seedSite();
+    seedDay(d, { bot: 'Googlebot', notFound: 2, serverError: 3, unconfirmed: 50 });
+    seedDay(d, { bot: 'Googlebot', date: daysBefore(1), serverError: 7 });
+    expect(await linesOf(d)).toEqual([
+      { bot: 'Googlebot', read: 0, refused: 0, refusedBy: null, errors: 12, block: 'none' },
+    ]);
+  });
+
+  it.each([
+    ['the last settled day', '2026-12-22', false],
+    ['the day before it, as before the run of a normal night', '2026-12-21', false],
+    ['an older day', '2026-12-20', true],
+  ])('outdated when the range ends on %s', async (_name, lastSyncedDay, outdated) => {
+    const d = seedSite({ link: { lastSyncedDay } });
+    seedDay(d, { date: '2026-12-20', read: 1 });
+    expect(await view(d)).toMatchObject({ range: { end: lastSyncedDay }, outdated });
   });
 
   it('names a block on purpose before one in robots.txt, and gives no warning for both', async () => {

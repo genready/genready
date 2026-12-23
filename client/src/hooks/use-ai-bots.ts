@@ -4,7 +4,8 @@
  *
  * A 404 with the code CLOUDFLARE_DISABLED means that the server has the feature off:
  * `isCloudflareDisabled` tells the UI to render nothing. All routes share one limit of 120
- * requests in 15 minutes for a user, so only the first load of a site polls.
+ * requests in 15 minutes for a user, so only a site that the server links or loads for the
+ * first time polls.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AiBotView, CloudflareConnectionView } from '@shared/aiBotTypes';
@@ -15,7 +16,10 @@ import { useCallbackParams } from './use-callback-params';
 import { useToast } from './use-toast';
 
 const STALE_MS = 5 * 60 * 1000;
-const FIRST_LOAD_POLL_MS = 10 * 1000;
+const POLL_MS = 10 * 1000;
+const SLOW_POLL_MS = 60 * 1000;
+/** 3 minutes of quick polls. A load that a restart of the server stopped goes on in the night. */
+const QUICK_POLLS = 18;
 
 export const aiBotKeys = {
   all: ['ai-bots'] as const,
@@ -29,6 +33,11 @@ export function isCloudflareDisabled(err: unknown): boolean {
   );
 }
 
+/** The server changes the view by itself: it links the site or loads its first days. */
+export function isMoving(view: AiBotView): boolean {
+  return view.state === 'linking' || view.historyLoading;
+}
+
 export function useAiBots(domainId: string, enabled: boolean) {
   return useQuery({
     queryKey: aiBotKeys.view(domainId),
@@ -36,16 +45,17 @@ export function useAiBots(domainId: string, enabled: boolean) {
     enabled,
     staleTime: STALE_MS,
     // React Query stops the interval while the tab is hidden.
-    refetchInterval: ({ state: { status, data } }) =>
-      status === 'success' && data?.historyLoading ? FIRST_LOAD_POLL_MS : false,
+    refetchInterval: ({ state: { status, data, dataUpdateCount } }) => {
+      if (status !== 'success' || !data || !isMoving(data)) return false;
+      return dataUpdateCount <= QUICK_POLLS ? POLL_MS : SLOW_POLL_MS;
+    },
   });
 }
 
-export function useCloudflareConnections(enabled = true) {
+export function useCloudflareConnections() {
   return useQuery({
     queryKey: aiBotKeys.connections,
     queryFn: () => getData<CloudflareConnectionView[]>('/api/cloudflare/connections'),
-    enabled,
     staleTime: STALE_MS,
   });
 }

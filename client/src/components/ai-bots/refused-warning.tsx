@@ -6,6 +6,8 @@ import { amberButton } from './connect-card';
 
 interface RefusedWarningProps {
   warning: AiBotWarning;
+  /** The last day of old numbers, or null. */
+  oldEnd: string | null;
   /** A block is being saved. The button stays focusable, so the focus is not lost. */
   busy: boolean;
   onBlockOnPurpose: () => void;
@@ -14,8 +16,8 @@ interface RefusedWarningProps {
 const quietButton =
   'rounded-lg px-1 py-1.5 text-sm font-medium text-amber-900 underline decoration-amber-400 underline-offset-4 transition-colors hover:decoration-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 dark:text-amber-100 dark:decoration-amber-600 dark:hover:decoration-amber-100';
 
-export function RefusedWarning({ warning, busy, onBlockOnPurpose }: RefusedWarningProps) {
-  const { title, body } = warningText(warning);
+export function RefusedWarning({ warning, oldEnd, busy, onBlockOnPurpose }: RefusedWarningProps) {
+  const { title, body } = warningText(warning, oldEnd);
   return (
     <li className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-amber-200 last:border-b-0 bg-amber-50 px-5 py-4 dark:border-amber-800 dark:bg-amber-950/40 sm:px-6">
       <div role="status" className="flex min-w-[14rem] flex-1 gap-3">

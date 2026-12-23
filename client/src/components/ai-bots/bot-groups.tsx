@@ -14,8 +14,8 @@ interface BotGroupsProps {
 /** The text is `lineText`, with a stronger count. */
 function BotLine({ line }: { line: AiBotLine }) {
   const { label, count, note } = lineParts(line);
-  // Refusals that nobody chose stand out. A block that the owner chose is quiet.
-  const refused = line.block === 'none' && line.refused > 0;
+  // Refusals that nobody chose and errors stand out. A block that the owner chose is quiet.
+  const isProblem = line.block === 'none';
   return (
     <span className="tabular-nums">
       {label}
@@ -28,7 +28,9 @@ function BotLine({ line }: { line: AiBotLine }) {
       {note && (
         <>
           {' '}
-          <span className={refused ? 'font-medium text-amber-800 dark:text-amber-300' : quietText}>
+          <span
+            className={isProblem ? 'font-medium text-amber-800 dark:text-amber-300' : quietText}
+          >
             {note}
           </span>
         </>

@@ -9,13 +9,23 @@ import { useAuth } from '@/hooks/use-auth';
 import { isPlanRequired } from '@/hooks/use-ai-visibility';
 import {
   isCloudflareDisabled,
+  isMoving,
   useAiBots,
   useCloudflareCallback,
   useSetIntentionalBlock,
 } from '@/hooks/use-ai-bots';
 import { useToast } from '@/hooks/use-toast';
 import { trackEvent } from '@/lib/analytics';
-import { aiBotAccess, COPY, noZoneText, unconfirmedText, upgradeOrNone } from '@/lib/ai-bots';
+import {
+  aiBotAccess,
+  COPY,
+  noVisitsText,
+  noZoneText,
+  oldEndOf,
+  unconfirmedText,
+  upgradeOrNone,
+  windowText,
+} from '@/lib/ai-bots';
 import { Message, Part, primaryButton, quietText } from '../ai-visibility/ui';
 import { BotGroups } from './bot-groups';
 import { AccessLost, ConnectButton, ConnectCard } from './connect-card';
@@ -29,6 +39,8 @@ interface AiBotsSectionProps {
   hostname: string;
   /** Over the site limit of the plan: the server loads no new visits. */
   paused: boolean;
+  /** The page shows a list of open issues (#issues-heading). */
+  hasIssues: boolean;
   /** Opens the verify dialog of the page. */
   onVerify: () => void;
 }
@@ -47,13 +59,14 @@ interface NumbersProps {
   domainId: string;
   view: AiBotView;
   paused: boolean;
-  /** Set when a poll of the running first load failed. The polling ended with it. */
+  hasIssues: boolean;
+  /** Set when the last request failed: a poll, or the reload after a saved block. */
   onRetry?: () => void;
 }
 
 /** Why the numbers are not complete or not new. One line, never a warning. */
-function LoadLine({ view, paused, onRetry }: Omit<NumbersProps, 'domainId'>) {
-  if (view.historyLoading && onRetry) {
+function LoadLine({ view, paused, onRetry }: Omit<NumbersProps, 'domainId' | 'hasIssues'>) {
+  if (onRetry) {
     return (
       <div className="mb-3">
         <LoadError onRetry={onRetry} />
@@ -67,7 +80,12 @@ function LoadLine({ view, paused, onRetry }: Omit<NumbersProps, 'domainId'>) {
   return text && <p className={`mb-3 text-sm last:mb-0 ${quietText}`}>{text}</p>;
 }
 
-function Numbers({ domainId, view, paused, onRetry }: NumbersProps) {
+/** Google and Bing have no part in the list of pages. */
+function hasAiReads({ groups }: AiBotView): boolean {
+  return groups.some((g) => g.group !== 'engines' && g.bots.some((b) => b.read > 0));
+}
+
+function Numbers({ domainId, view, paused, hasIssues, onRetry }: NumbersProps) {
   const { toast } = useToast();
   const block = useSetIntentionalBlock(domainId);
   useRefusedShownEvent(domainId, view.warnings[0]?.bot);
@@ -96,7 +114,10 @@ function Numbers({ domainId, view, paused, onRetry }: NumbersProps) {
     );
   }
 
+  const oldEnd = oldEndOf(view);
   const noVisits = view.groups.length === 0;
+  // An empty list is good news only when an AI bot read pages and all days are loaded.
+  const showPages = view.pages.length > 0 || (!view.historyLoading && hasAiReads(view));
   return (
     <>
       {view.warnings.length > 0 && (
@@ -105,6 +126,7 @@ function Numbers({ domainId, view, paused, onRetry }: NumbersProps) {
             <RefusedWarning
               key={w.bot}
               warning={w}
+              oldEnd={oldEnd}
               busy={block.isPending}
               onBlockOnPurpose={() => setBlock(w.bot, true)}
             />
@@ -114,7 +136,7 @@ function Numbers({ domainId, view, paused, onRetry }: NumbersProps) {
       <Part>
         <LoadLine view={view} paused={paused} onRetry={onRetry} />
         {/* While the first load runs, nobody knows yet that no bot came. */}
-        {noVisits && !view.historyLoading && <p className="text-sm">{COPY.noVisits}</p>}
+        {noVisits && !view.historyLoading && <p className="text-sm">{noVisitsText(oldEnd)}</p>}
         {!noVisits && (
           <BotGroups
             groups={view.groups}
@@ -124,9 +146,9 @@ function Numbers({ domainId, view, paused, onRetry }: NumbersProps) {
           />
         )}
       </Part>
-      {!noVisits && (
+      {showPages && (
         <Part>
-          <FixFirstTable pages={view.pages} estimated={view.estimated} />
+          <FixFirstTable pages={view.pages} estimated={view.estimated} hasIssues={hasIssues} />
         </Part>
       )}
       {view.unconfirmed > 0 && (
@@ -145,13 +167,14 @@ interface StateProps extends AiBotsSectionProps {
   isMember: boolean;
 }
 
-function isFirstLoad({ state }: AiBotView): boolean {
-  return state === 'loading' || state === 'load_failed';
+/** Only a run of the server helps in these states, and it skips a paused site. */
+function waitsForServer({ state }: AiBotView): boolean {
+  return ['linking', 'no_zone', 'loading', 'load_failed'].includes(state);
 }
 
 /** What the section says in a state without numbers. */
 function StateMessage({ view, domainId, hostname, paused, isMember, onVerify }: StateProps) {
-  if (paused && isFirstLoad(view)) return <Message>{COPY.paused}</Message>;
+  if (paused && waitsForServer(view)) return <Message>{COPY.paused}</Message>;
   switch (view.state) {
     case 'unverified':
       return (
@@ -167,6 +190,8 @@ function StateMessage({ view, domainId, hostname, paused, isMember, onVerify }: 
       );
     case 'not_connected':
       return <ConnectCard domainId={domainId} hostname={hostname} isMember={isMember} />;
+    case 'linking':
+      return <Message>{COPY.linking}</Message>;
     case 'no_zone':
       return (
         <Message
@@ -191,14 +216,14 @@ function StateMessage({ view, domainId, hostname, paused, isMember, onVerify }: 
 }
 
 function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
-  const { domainId, isMember, paused } = props;
+  const { domainId, isMember, paused, hasIssues } = props;
   const { data: view, error, refetch } = useAiBots(domainId, true);
   useCloudflareCallback();
 
   if (isCloudflareDisabled(error)) return null;
   if (isPlanRequired(error)) return <NoAccess access={upgradeOrNone()} domainId={domainId} />;
-  // A failed poll ends the polling of the first load, so its text would wait forever.
-  if (error && (!view || view.state === 'loading')) {
+  // A failed poll ends the polling, so the text of a moving state would wait forever.
+  if (error && (!view || (view.state !== 'ok' && isMoving(view)))) {
     return (
       <Shell>
         <Message>
@@ -219,19 +244,20 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
     return (
       <Shell>
         {view.accessLost && <AccessLost domainId={domainId} isMember={isMember} />}
-        {(!view.accessLost || (paused && isFirstLoad(view))) && (
+        {(!view.accessLost || (paused && waitsForServer(view))) && (
           <StateMessage {...props} view={view} />
         )}
       </Shell>
     );
   }
   return (
-    <Shell aside={COPY.window}>
+    <Shell aside={windowText(oldEndOf(view))}>
       {view.accessLost && <AccessLost domainId={domainId} isMember={isMember} />}
       <Numbers
         domainId={domainId}
         view={view}
         paused={paused}
+        hasIssues={hasIssues}
         onRetry={error ? () => void refetch() : undefined}
       />
     </Shell>

@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { focusManager, useQuery } from '@tanstack/react-query';
+import { botById } from '@shared/aiBots';
 import type { AiBotView } from '@shared/aiBotTypes';
 import type { PublicPlanName } from '@shared/plans';
 import {
@@ -60,12 +61,18 @@ const { AiBotsSection } = await import('./ai-bots-section');
 
 const BLOCK = `${VIEW}/blocks/Claude-SearchBot`;
 const onVerify = vi.fn();
-const site = { domainId: DOMAIN, hostname: 'example.com', paused: false, onVerify };
+const site = {
+  domainId: DOMAIN,
+  hostname: 'example.com',
+  paused: false,
+  hasIssues: true,
+  onVerify,
+};
 
-async function show(view: AiBotView, extra: Routes = {}, paused = false) {
+async function show(view: AiBotView, extra: Routes = {}, props: Partial<typeof site> = {}) {
   const routes: Routes = { ...csrf, [VIEW]: ok(view), ...extra };
   const mock = stubFetch(routes);
-  await render(<AiBotsSection {...site} paused={paused} />);
+  await render(<AiBotsSection {...site} {...props} />);
   return {
     mock,
     set: (next: Routes) => Object.assign(routes, next),
@@ -189,7 +196,9 @@ describe('AiBotsSection: states', () => {
 
   it('no zone: names the site and offers another account', async () => {
     await show(emptyBotView({ state: 'no_zone' }));
-    expect(pageText()).toContain('example.com is not in the Cloudflare account');
+    expect(pageText()).toContain(
+      'GenReady found no zone for example.com in your connected Cloudflare accounts. It checks again every night.',
+    );
     await click(buttonByName('Connect another account'));
     expect(startCloudflareConnect).toHaveBeenCalledWith(DOMAIN);
   });
@@ -225,11 +234,10 @@ describe('AiBotsSection: states', () => {
     },
   );
 
-  it('a failed update leaves the numbers, with a line about their age', async () => {
+  it('a failed update leaves the numbers, with a line about it', async () => {
     await show(botView({ syncError: true }));
-    expect(pageText()).toContain(
-      'The last update did not work, so these numbers can be a day or more old.',
-    );
+    expect(pageText()).toContain('The last update from Cloudflare did not work.');
+    expect(pageText()).not.toContain('or more old');
     expect(pageText()).toContain('ChatGPT 90');
   });
 
@@ -247,6 +255,18 @@ describe('AiBotsSection: states', () => {
     }
   });
 
+  it('old numbers show their last day in the header, the warning and the empty text', async () => {
+    const range = { start: '2020-09-17', end: '2020-10-14' };
+    await show(botView({ outdated: true, range, accessLost: true }));
+    expect(pageText()).toContain('28 days until Oct 14, 2020');
+    expect(status()?.textContent).toContain('in the 7 days until Oct 14, 2020');
+    expect(pageText()).not.toMatch(/last (7|28) days/i);
+    cleanup();
+    await show(botView({ outdated: true, range, warnings: [], groups: [], pages: [] }));
+    expect(pageText()).toContain('No AI bot visited this site in the 28 days until Oct 14, 2020.');
+    expect(pageText()).not.toMatch(/last 28 days/i);
+  });
+
   it('says in one sentence that no bot came', async () => {
     await show(botView({ warnings: [], groups: [], pages: [], unconfirmed: 0 }));
     expect(pageText()).toContain('No AI bot visited this site in the last 28 days.');
@@ -258,14 +278,17 @@ describe('AiBotsSection: states', () => {
 describe('AiBotsSection: a paused site', () => {
   const PAUSED = 'This site is paused, so GenReady does not load new visits.';
 
-  it.each(['loading', 'load_failed'] as const)('replaces the text of %s', async (state) => {
-    await show(emptyBotView({ state }), {}, true);
-    expect(pageText()).toContain(PAUSED);
-    expect(pageText()).not.toMatch(/tonight|as soon as they arrive/);
-  });
+  it.each(['loading', 'load_failed', 'no_zone'] as const)(
+    'replaces the text of %s',
+    async (state) => {
+      await show(emptyBotView({ state }), {}, { paused: true });
+      expect(pageText()).toContain(PAUSED);
+      expect(pageText()).not.toMatch(/tonight|as soon as they arrive|every night/);
+    },
+  );
 
   it('says it above the stored numbers, in place of the line about a failed update', async () => {
-    await show(botView({ syncError: true }), {}, true);
+    await show(botView({ syncError: true }), {}, { paused: true });
     const text = pageText();
     expect(text.indexOf(PAUSED)).toBeGreaterThan(-1);
     expect(text.indexOf(PAUSED)).toBeLessThan(text.indexOf('ChatGPT 90'));
@@ -273,13 +296,13 @@ describe('AiBotsSection: a paused site', () => {
   });
 
   it('keeps Reconnect when the access ended too', async () => {
-    await show(emptyBotView({ state: 'load_failed', accessLost: true }), {}, true);
+    await show(emptyBotView({ state: 'load_failed', accessLost: true }), {}, { paused: true });
     expect(pageText()).toContain(PAUSED);
     expect(buttonByName('Reconnect Cloudflare')).toBeDefined();
   });
 
   it('leaves the other states alone', async () => {
-    await show(emptyBotView({ state: 'not_connected' }), {}, true);
+    await show(emptyBotView({ state: 'not_connected' }), {}, { paused: true });
     expect(pageText()).not.toContain(PAUSED);
     expect(buttonByName('Connect Cloudflare')).toBeDefined();
   });
@@ -301,7 +324,7 @@ describe('AiBotsSection: polling of the first load', () => {
     }
   }
   const loading = emptyBotView({ state: 'loading', historyLoading: true });
-  const LINE = 'GenReady is still loading the last 30 days. The numbers grow until it is done.';
+  const LINE = 'GenReady is still loading older days. The numbers grow until it is done.';
 
   it('asks every 10 seconds until the numbers come', async () => {
     const server = await show(loading);
@@ -359,6 +382,37 @@ describe('AiBotsSection: polling of the first load', () => {
     const loads = server.loads();
     await seconds(60);
     expect(server.loads()).toBe(loads);
+  });
+
+  it('asks once a minute after the first 3 minutes', async () => {
+    const server = await show(loading);
+    await seconds(180);
+    const loads = server.loads();
+    expect(loads).toBeGreaterThanOrEqual(18);
+    expect(loads).toBeLessThanOrEqual(20);
+    await seconds(300);
+    expect(server.loads() - loads).toBeGreaterThanOrEqual(4);
+    expect(server.loads() - loads).toBeLessThanOrEqual(6);
+  });
+
+  it('linking: asks until the site has a link', async () => {
+    const server = await show(emptyBotView({ state: 'linking' }));
+    expect(pageText()).toContain('GenReady is looking for this site in your Cloudflare account.');
+    expect(buttonByName('Connect another account')).toBeUndefined();
+    server.set({ [VIEW]: ok(emptyBotView({ state: 'no_zone' })) });
+    await seconds(10);
+    expect(pageText()).toContain('GenReady found no zone for example.com');
+    const loads = server.loads();
+    await seconds(60);
+    expect(server.loads()).toBe(loads);
+  });
+
+  it('linking: a failed poll offers Try again', async () => {
+    const server = await show(emptyBotView({ state: 'linking' }));
+    server.set({ [VIEW]: { status: 503, body: {} } });
+    await seconds(10);
+    expect(buttonByName('Try again')).toBeDefined();
+    expect(pageText()).not.toContain('is looking for this site');
   });
 
   it('stops while the tab is hidden', async () => {
@@ -438,6 +492,19 @@ describe('AiBotsSection: the refused warning', () => {
     expect(events('ai_bots_block_marked_intentional')).toHaveLength(0);
   });
 
+  it('says so when the block is saved and the new numbers do not load', async () => {
+    const server = await show(botView(), { [BLOCK]: ok(undefined) });
+    server.set({ [VIEW]: { status: 503, body: {} } });
+    await click(buttonByName('I block this on purpose: Claude-SearchBot'));
+    expect(toast).not.toHaveBeenCalled();
+    expect(pageText()).toContain('Could not load AI bot visits.');
+    expect(pageText()).toContain('ChatGPT 90');
+    server.set({ [VIEW]: ok(botView({ warnings: [] })) });
+    await click(buttonByName('Try again'));
+    expect(status()).toBeNull();
+    expect(pageText()).not.toContain('Could not load');
+  });
+
   it('says when the block could not be saved, and keeps the warning', async () => {
     await show(botView(), { [BLOCK]: { status: 503, body: {} } });
     await click(buttonByName('I block this on purpose: Claude-SearchBot'));
@@ -469,17 +536,15 @@ describe('AiBotsSection: the groups', () => {
     expect(group('Google and Bing')?.textContent).toBe('No visits');
   });
 
-  it('says "About" once for the block when the numbers are an estimate', async () => {
+  it('says once for each block that the numbers are estimates', async () => {
     await show(botView({ estimated: true, warnings: [] }));
-    expect(pageText()).toContain('About how often each bot read a page');
-    expect(document.querySelector('dl')?.textContent).not.toMatch(/about/i);
-    expect(pageText()).toContain('About how many visits each page got');
-    expect(document.querySelector('table')?.textContent).not.toMatch(/about/i);
+    expect(pageText()).toContain('How often each bot read a page. These numbers are estimates.');
+    expect(pageText()).toContain('How many visits each page got. These numbers are estimates.');
     expect(pageText()).toContain('About 120 visits used a bot name');
     cleanup();
     await show(botView({ warnings: [] }));
     expect(pageText()).toContain('How often each bot read a page');
-    expect(pageText()).not.toMatch(/\babout\b/i);
+    expect(pageText()).not.toMatch(/\babout\b|estimate/i);
   });
 });
 
@@ -514,10 +579,28 @@ describe('AiBotsSection: Fix these first', () => {
     expect(open('/pricing')?.getAttribute('href')).toBe('#issues-heading');
   });
 
+  it('has no button for open issues when the page shows no issues', async () => {
+    await show(botView(), {}, { hasIssues: false });
+    expect(rowOf('/pricing')?.querySelector('a, button')).toBeNull();
+    expect(rowOf('/submit-ai-tool')?.querySelector('a')).not.toBeNull();
+  });
+
   it('says when no page needs a fix', async () => {
     await show(botView({ pages: [] }));
     expect(pageText()).toContain('No known problems on the pages that these bots visited.');
     expect(document.querySelector('table')).toBeNull();
+  });
+
+  it.each([
+    ['every AI bot was refused', { bot: 'Claude-SearchBot', refused: 90 }, {}],
+    ['only Google came', { bot: 'Googlebot', read: 900 }, {}],
+    ['the first load runs', { bot: 'ChatGPT-User', read: 9 }, { historyLoading: true }],
+  ])('says nothing about the pages when %s', async (_name, bot, over) => {
+    const line = { read: 0, refused: 0, refusedBy: null, errors: 0, block: 'none' as const };
+    const group = botById(bot.bot)!.group;
+    await show(botView({ pages: [], groups: [{ group, bots: [{ ...line, ...bot }] }], ...over }));
+    expect(pageText()).not.toContain('No known problems');
+    expect(pageText()).not.toContain('Fix these first');
   });
 
   it('scans a page, and only its row is busy', async () => {

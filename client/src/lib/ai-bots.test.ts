@@ -12,6 +12,11 @@ vi.mock('@shared/plans', async (importOriginal) => ({
 const {
   aiBotAccess,
   botNames,
+  groupsCaption,
+  noVisitsText,
+  oldEndOf,
+  pagesCaption,
+  windowText,
   cloudflareToast,
   lineText,
   problemText,
@@ -50,12 +55,56 @@ describe('warningText', () => {
   });
 });
 
+describe('old numbers', () => {
+  const view = (end: string, outdated = true) => ({ outdated, range: { start: end, end } });
+  const now = new Date('2026-12-23T12:00:00Z');
+
+  it('give the last day, and nothing while the numbers are current', () => {
+    expect(oldEndOf(view('2026-10-14'), now)).toBe('Oct 14');
+    expect(oldEndOf(view('2026-12-22', false), now)).toBeNull();
+    expect(oldEndOf({ outdated: false, range: null }, now)).toBeNull();
+  });
+
+  it('name the year when it is another one', () => {
+    expect(oldEndOf(view('2025-12-24'), now)).toBe('Dec 24, 2025');
+  });
+
+  it('put the date in the window, the warning and the text about no visits', () => {
+    expect(windowText(null)).toBe('Last 28 days');
+    expect(windowText('Oct 14')).toBe('28 days until Oct 14');
+    expect(noVisitsText(null)).toBe('No AI bot visited this site in the last 28 days.');
+    expect(noVisitsText('Oct 14')).toBe('No AI bot visited this site in the 28 days until Oct 14.');
+    const warning = {
+      bot: 'Googlebot',
+      visits: 610,
+      status: 403,
+      by: 'cloudflare' as const,
+      estimated: true,
+    };
+    expect(warningText(warning, 'Oct 14').body).toBe(
+      'About 610 visits in the 7 days until Oct 14 were refused (error 403: access forbidden).',
+    );
+  });
+});
+
+describe('captions', () => {
+  it('say in a sentence of their own that the numbers are estimates', () => {
+    expect(groupsCaption(false)).toBe('How often each bot read a page');
+    expect(groupsCaption(true)).toBe(
+      'How often each bot read a page. These numbers are estimates.',
+    );
+    expect(pagesCaption(false)).toBeNull();
+    expect(pagesCaption(true)).toBe('How many visits each page got. These numbers are estimates.');
+  });
+});
+
 describe('lineText', () => {
   const line = (over: Partial<AiBotLine>): AiBotLine => ({
     bot: 'Claude-SearchBot',
     read: 0,
     refused: 0,
     refusedBy: null,
+    errors: 0,
     block: 'none',
     ...over,
   });
@@ -69,7 +118,8 @@ describe('lineText', () => {
       'Claude 20 (3 refused)',
     ],
     ['only refusals', line({ refused: 610, refusedBy: 'cloudflare' }), 'Claude refused'],
-    ['a bot that got only errors', line({}), 'Claude 0'],
+    ['a bot that got only errors', line({ errors: 1200 }), 'Claude got only errors (1,200)'],
+    ['a bot with reads and errors', line({ read: 5, errors: 12 }), 'Claude 5'],
     [
       'a block on purpose',
       line({ refused: 610, refusedBy: 'cloudflare', block: 'intentional' }),
@@ -194,6 +244,12 @@ describe('cloudflareToast', () => {
   it('says when no site matches, and when the sites are still being linked', () => {
     expect(toastFor('cf=connected&linked=0')?.description).toContain('None of your verified sites');
     expect(toastFor('cf=connected')?.description).toContain('still linking');
+  });
+
+  it('says after a cancel only that the new connection was not made', () => {
+    expect(toastFor('cf=error&reason=denied')?.title).toBe(
+      'The new Cloudflare connection was not made.',
+    );
   });
 
   it.each(['state', 'denied', 'scope', 'exchange'])('the reason %s is an error', (reason) => {

@@ -21,6 +21,7 @@ export function botView(over: Partial<AiBotView> = {}): AiBotView {
     accessLost: false,
     syncError: false,
     historyLoading: false,
+    outdated: false,
     estimated: false,
     range: { start: '2026-11-25', end: '2026-12-22' },
     warnings: [
@@ -30,19 +31,34 @@ export function botView(over: Partial<AiBotView> = {}): AiBotView {
       {
         group: 'answers',
         bots: [
-          { bot: 'ChatGPT-User', read: 90, refused: 0, refusedBy: null, block: 'none' },
-          { bot: 'Claude-User', read: 20, refused: 3, refusedBy: 'server', block: 'none' },
+          { bot: 'ChatGPT-User', read: 90, refused: 0, refusedBy: null, errors: 0, block: 'none' },
+          {
+            bot: 'Claude-User',
+            read: 20,
+            refused: 3,
+            refusedBy: 'server',
+            errors: 0,
+            block: 'none',
+          },
         ],
       },
       {
         group: 'search',
         bots: [
-          { bot: 'OAI-SearchBot', read: 1190, refused: 0, refusedBy: null, block: 'none' },
+          {
+            bot: 'OAI-SearchBot',
+            read: 1190,
+            refused: 0,
+            refusedBy: null,
+            errors: 0,
+            block: 'none',
+          },
           {
             bot: 'Claude-SearchBot',
             read: 0,
             refused: 2400,
             refusedBy: 'cloudflare',
+            errors: 0,
             block: 'none',
           },
         ],
@@ -50,8 +66,8 @@ export function botView(over: Partial<AiBotView> = {}): AiBotView {
       {
         group: 'training',
         bots: [
-          { bot: 'CCBot', read: 510, refused: 0, refusedBy: null, block: 'none' },
-          { bot: 'ClaudeBot', read: 4, refused: 0, refusedBy: null, block: 'robots' },
+          { bot: 'CCBot', read: 510, refused: 0, refusedBy: null, errors: 0, block: 'none' },
+          { bot: 'ClaudeBot', read: 4, refused: 0, refusedBy: null, errors: 0, block: 'robots' },
         ],
       },
     ],

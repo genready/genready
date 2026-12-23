@@ -241,6 +241,7 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
       accessLost: false,
       syncError: false,
       historyLoading: false,
+      outdated: true,
       estimated: false,
       range: RANGE,
       warnings: [
@@ -255,9 +256,17 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
               read: 7,
               refused: 11,
               refusedBy: 'cloudflare',
+              errors: 0,
               block: 'none',
             },
-            { bot: 'Applebot', read: 0, refused: 50, refusedBy: 'cloudflare', block: 'robots' },
+            {
+              bot: 'Applebot',
+              read: 0,
+              refused: 50,
+              refusedBy: 'cloudflare',
+              errors: 0,
+              block: 'robots',
+            },
           ],
         },
       ],
@@ -277,6 +286,48 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
       ],
       unconfirmed: 4,
     });
+  });
+
+  it('counts the errors of a bot, confirmed visits only', async () => {
+    const s = await site('bot-errors');
+    await m.db.execute(m.sql`
+      INSERT INTO ai_bot_daily
+        (domain_id, source, date, bot, not_found, server_error, unconfirmed)
+      VALUES (${s.domainId}, 'cloudflare', ${LAST_DAY}, 'Googlebot', 4, 8, 90)`);
+    const { groups } = await m.view.getAiBotView(s.userId, s.domainId, NOW);
+    expect(groups).toEqual([
+      {
+        group: 'engines',
+        bots: [
+          { bot: 'Googlebot', read: 0, refused: 0, refusedBy: null, errors: 12, block: 'none' },
+        ],
+      },
+    ]);
+  });
+
+  it('is linking while a zone matches or something changed, then no_zone', async () => {
+    const s = await site('linking');
+    const state = async () => (await m.view.getAiBotView(s.userId, s.domainId, NOW)).state;
+    const run = (q: ReturnType<typeof m.sql>) => m.db.execute(q);
+    const minutesAgo = (n: number) => new Date(NOW.getTime() - n * 60_000);
+    const at = (verified: number, updated: number) =>
+      Promise.all([
+        run(m.sql`UPDATE domains SET verified_at = ${minutesAgo(verified)}
+                   WHERE id = ${s.domainId}`),
+        run(m.sql`UPDATE cloudflare_connections SET updated_at = ${minutesAgo(updated)}
+                   WHERE user_id = ${s.userId}`),
+      ]);
+    await run(m.sql`DELETE FROM cloudflare_domain_links WHERE domain_id = ${s.domainId}`);
+    await at(60, 60);
+    expect(await state()).toBe('linking');
+    await run(m.sql`UPDATE cloudflare_zones SET listed = false WHERE user_id = ${s.userId}`);
+    expect(await state()).toBe('no_zone');
+    await at(1, 60);
+    expect(await state()).toBe('linking');
+    await at(60, 1);
+    expect(await state()).toBe('linking');
+    await run(m.sql`UPDATE domains SET paused_at = NOW() WHERE id = ${s.domainId}`);
+    expect(await state()).toBe('no_zone');
   });
 
   it('throws not found for the site of another owner', async () => {

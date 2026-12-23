@@ -161,6 +161,7 @@ export default function DomainDashboardPage() {
             domainId={id}
             hostname={domain.hostname}
             paused={paused}
+            hasIssues={isComplete && (issues?.length ?? 0) > 0}
             onVerify={() => setVerifyOpen(true)}
           />
         </div>
