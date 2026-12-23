@@ -155,7 +155,17 @@ export default function DomainsPage() {
                   className={`text-sm ${d.client ? 'font-medium text-gray-800' : 'text-gray-400'}`}
                   data-testid="domain-client"
                 >
-                  {d.client ? d.client.name : 'No client'}
+                  {d.client ? (
+                    <Link
+                      // `~/` escapes the /dashboard nest base: Clients is a top-level page.
+                      href={`~/clients#client-${d.client.id}`}
+                      className="hover:underline focus-visible:underline focus-visible:outline-none underline-offset-2"
+                    >
+                      {d.client.name}
+                    </Link>
+                  ) : (
+                    'No client'
+                  )}
                 </span>
               )}
               {d.verificationStatus !== 'verified' && (

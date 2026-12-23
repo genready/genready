@@ -33,7 +33,7 @@ const GOTO_TIMEOUT_MS = 40_000;
 
 /**
  * At most 2 report builds at once in this process. A build of 50 sites runs
- * about 450 queries, and the pool of 20 connections serves every other request.
+ * about 360 queries, and the pool of 20 connections serves every other request.
  * A caller above the limit waits. The request timeout bounds the wait: a
  * caller whose request already ended does not build.
  */

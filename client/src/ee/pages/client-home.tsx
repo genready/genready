@@ -1,6 +1,7 @@
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
+import { CLIENT_REPORT_DAYS } from '@shared/ee/agency';
 import { formatPct } from '@/lib/ai-visibility';
 import { ClientReportButton } from '../components/client-report-button';
 import { ClientFrame } from '../components/client-shell';
@@ -31,7 +32,7 @@ function SiteRow({ site }: { site: PortalSite }) {
     <li>
       <Link
         href={`/client/sites/${site.domainId}`}
-        className="group grid items-center text-slate-900 gap-x-8 gap-y-4 border-b border-slate-200 py-6 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 sm:grid-cols-[minmax(0,1fr)_11rem_9rem_1.5rem]"
+        className="group grid items-center text-slate-900 gap-x-8 gap-y-4 border-b border-slate-200 py-6 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 sm:grid-cols-[minmax(0,1fr)_11rem_8rem_9rem_1.5rem]"
         data-testid="portal-site-row"
       >
         <div className="min-w-0">
@@ -52,6 +53,15 @@ function SiteRow({ site }: { site: PortalSite }) {
             ) : (
               formatPct(site.visibilityPct)
             )}
+          </p>
+        </div>
+        <div>
+          <p className="mb-1.5 text-sm text-slate-500">Open issues</p>
+          <p className="text-3xl font-semibold leading-none tabular-nums tracking-tight">
+            {site.open}
+          </p>
+          <p className="mt-1.5 text-sm text-slate-600">
+            {site.fixedInPeriod} fixed in {CLIENT_REPORT_DAYS} days
           </p>
         </div>
         <ChevronRight

@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
 import type { BriefView, GapList } from '@shared/aiGapTypes';
 import type { AiVisibilityOverview, OverviewRange } from '@shared/aiVisibilityTypes';
+import type { SiteAuditSummary } from '@shared/ee/auditSummary';
 import type { InviteSent } from './api-team';
 
 /** The message of an error, or the fallback for a value that is not an error. */
@@ -99,6 +100,8 @@ export interface PortalSite {
   displayName: string;
   score: number | null;
   visibilityPct: number | null;
+  open: number;
+  fixedInPeriod: number;
 }
 
 export interface PortalHome {
@@ -106,23 +109,11 @@ export interface PortalHome {
   sites: PortalSite[];
 }
 
-export interface PortalFindings {
-  open: number;
-  verifiedInPeriod: number;
-  regressions: {
-    findingId: string;
-    ruleId: string;
-    label: string;
-    primaryUrl: string | null;
-    regressedAt: string;
-  }[];
-}
-
 export type PortalGaps = Omit<GapList, 'briefsLeft' | 'monthLabel'>;
 
 export interface PortalSiteView {
   site: { domainId: string; hostname: string; displayName: string; score: number | null };
-  findings: PortalFindings;
+  audit: SiteAuditSummary;
   gaps: PortalGaps;
 }
 

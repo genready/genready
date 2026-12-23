@@ -3,13 +3,12 @@ import { z } from 'zod';
 import { OVERVIEW_RANGES } from '@shared/aiVisibilityTypes';
 import type { Domain } from '@shared/schemas/domains';
 import { authenticateToken } from '../../auth';
-import { getFindingsSummary } from '../../services/findings/summary';
 import { requireClient } from '../account';
+import { readAuditSummaries } from '../auditSummary';
 import {
   clientBrief,
   clientGapList,
   clientSiteOf,
-  clientSiteScore,
   clientVisibility,
   listClientSites,
   portalHeader,
@@ -65,19 +64,19 @@ clientPortalRouter.get(`${BASE}/sites/:domainId`, ...guards, async (req, res) =>
     const site = await siteOf(req, res);
     if (!site) return;
     const now = new Date();
-    const [score, findings, gaps] = await Promise.all([
-      clientSiteScore(req.account!, site.id),
-      getFindingsSummary(site.id, now),
+    const [audits, gaps] = await Promise.all([
+      readAuditSummaries(req.account!.ownerId, [site.id], now),
       clientGapList(site.id, now),
     ]);
+    const audit = audits.get(site.id)!;
     res.json({
       site: {
         domainId: site.id,
         hostname: site.hostname,
         displayName: site.displayName?.trim() || site.hostname,
-        score,
+        score: audit.score,
       },
-      findings,
+      audit,
       gaps,
     });
   } catch (err) {

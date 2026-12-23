@@ -64,6 +64,8 @@ const home = (over: Record<string, unknown> = {}): Reply => ({
         displayName: 'Acme Shop',
         score: 82,
         visibilityPct: 34,
+        open: 12,
+        fixedInPeriod: 3,
       },
       {
         domainId: '88888888-8888-4888-8888-888888888888',
@@ -71,6 +73,8 @@ const home = (over: Record<string, unknown> = {}): Reply => ({
         displayName: 'blog.acme.test',
         score: null,
         visibilityPct: null,
+        open: 0,
+        fixedInPeriod: 0,
       },
     ],
     ...over,
@@ -108,6 +112,17 @@ describe('ClientShell', () => {
       expect(text).not.toContain(word);
     }
     expect(document.querySelector('footer')?.textContent).toContain('Powered by GenReady');
+  });
+
+  it('shows the open issues and the fixes of the last 28 days on each site', async () => {
+    await show();
+    const rows = [...document.querySelectorAll('[data-testid="portal-site-row"]')].map(
+      (r) => r.textContent ?? '',
+    );
+    expect(rows[0]).toContain('12');
+    expect(rows[0]).toContain('3 fixed in 28 days');
+    expect(rows[1]).toContain('0');
+    expect(rows[1]).toContain('0 fixed in 28 days');
   });
 
   it('offers the report of the client when a site is shared, and asks the portal route', async () => {

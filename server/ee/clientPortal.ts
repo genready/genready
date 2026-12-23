@@ -7,8 +7,8 @@ import type { AiVisibilityOverview, OverviewRange } from '@shared/aiVisibilityTy
 import { db } from '../db';
 import { getBrief, getGapList } from '../services/aiGaps/briefs';
 import { getOverview } from '../services/aiTracking/views';
-import { extractOverallScore, listLatestSiteRunsForUser } from '../services/domainService';
 import { resolveBranding } from '../utils/pdfBranding';
+import { readAuditSummaries } from './auditSummary';
 import { readClientName, type Account } from './account';
 
 /**
@@ -30,6 +30,10 @@ export interface ClientSiteSummary {
   displayName: string;
   score: number | null;
   visibilityPct: number | null;
+  /** Open, pending and regressed findings. */
+  open: number;
+  /** Fixes verified in the last CLIENT_REPORT_DAYS days. */
+  fixedInPeriod: number;
 }
 
 /** The fields of the visibility overview that a client sees. No setup, progress or Search Console data. */
@@ -73,12 +77,6 @@ export async function clientSiteOf(account: Account, domainId: string): Promise<
   if (!account.clientId) return null;
   const [row] = await liveSitesOf(account.clientId, account.ownerId, eq(domains.id, domainId));
   return row?.domain ?? null;
-}
-
-/** The latest score of a site: the overall score of its newest complete site analysis. */
-export async function clientSiteScore(account: Account, domainId: string): Promise<number | null> {
-  const [run] = await listLatestSiteRunsForUser(account.ownerId, [domainId]);
-  return run ? extractOverallScore(run.aggregateScores) : null;
 }
 
 /**
@@ -141,7 +139,9 @@ async function visibilityPcts(domainIds: string[]): Promise<Map<string, number |
 
 /**
  * The live sites of the client, oldest first, with the score and the share of
- * answers that name the brand. 3 reads, whatever the count of sites.
+ * answers that name the brand, the open issues and the fixes of the period.
+ * The same number of reads whatever the count of sites: the sites, the audit
+ * summaries (2) and the visibility shares.
  */
 export async function listClientSites(account: Account): Promise<ClientSiteSummary[]> {
   if (!account.clientId) return [];
@@ -152,19 +152,23 @@ export async function listClientSites(account: Account): Promise<ClientSiteSumma
   if (rows.length === 0) return [];
   const ids = rows.map(({ domain }) => domain.id);
 
-  const [runs, pct] = await Promise.all([
-    listLatestSiteRunsForUser(account.ownerId, ids),
+  const [audits, pct] = await Promise.all([
+    readAuditSummaries(account.ownerId, ids, new Date()),
     visibilityPcts(ids),
   ]);
-  const scoreOf = new Map(runs.map((r) => [r.domainId, extractOverallScore(r.aggregateScores)]));
 
-  return rows.map(({ domain }) => ({
-    domainId: domain.id,
-    hostname: domain.hostname,
-    displayName: domain.displayName?.trim() || domain.hostname,
-    score: scoreOf.get(domain.id) ?? null,
-    visibilityPct: pct.get(domain.id) ?? null,
-  }));
+  return rows.map(({ domain }) => {
+    const audit = audits.get(domain.id);
+    return {
+      domainId: domain.id,
+      hostname: domain.hostname,
+      displayName: domain.displayName?.trim() || domain.hostname,
+      score: audit?.score ?? null,
+      visibilityPct: pct.get(domain.id) ?? null,
+      open: audit?.open ?? 0,
+      fixedInPeriod: audit?.fixedInPeriodTotal ?? 0,
+    };
+  });
 }
 
 /** The caller checked the site with clientSiteOf. */

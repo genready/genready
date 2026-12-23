@@ -34,12 +34,11 @@ vi.mock('../clientPortal', () => ({
   listClientSites: h.listClientSites,
   portalHeader: h.portalHeader,
   clientSiteOf: vi.fn(),
-  clientSiteScore: vi.fn(),
   clientVisibility: vi.fn(),
   clientGapList: vi.fn(),
   clientBrief: vi.fn(),
 }));
-vi.mock('../../services/findings/summary', () => ({ getFindingsSummary: vi.fn() }));
+vi.mock('../auditSummary', () => ({ readAuditSummaries: vi.fn() }));
 
 import { clientPortalRouter } from './clientPortal';
 
