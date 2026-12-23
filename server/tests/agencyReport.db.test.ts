@@ -409,7 +409,12 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
         new Date(now.getTime() - 30 * DAY).toISOString().slice(0, 10),
       );
       // The site with no scan is not in the average.
-      expect(data!.totals.score).toEqual({ current: 72, previous: 60 });
+      expect(data!.totals.score).toEqual({
+        current: 72,
+        change: 12,
+        comparedSites: 1,
+        scoredSites: 1,
+      });
       expect(data!.totals.openIssues).toBe(site.audit.open);
       expect(site.audit.open).toBe(28); // 26 regressed + 1 open + 1 pending
     });

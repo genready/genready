@@ -116,7 +116,7 @@ const report = (sites: ClientReportSite[]): ClientReportData => ({
   totals: {
     sites: sites.length,
     visibility: { current: 40, previous: 30 },
-    score: { current: 72, previous: 66 },
+    score: { current: 72, change: 6, comparedSites: 2, scoredSites: 2 },
     openIssues: 6 * sites.length,
     fixes: 3 * sites.length,
   },
@@ -281,17 +281,23 @@ describe('ClientReportView: the cover totals', () => {
     const t = cover(report([site(1), site(2)]));
     expect(t).toContain('72');
     expect(t).toContain('AI readiness');
-    expect(t).toContain('Up 6 points from 66');
+    expect(t).toContain('Up 6 points in 28 days');
     expect(t).toContain('12');
     expect(t).toContain('Open issues');
   });
 
   it('says there is no score when no site has a scan, and no comparison when there is none', () => {
     const none = { ...report([site(1)]) };
-    none.totals = { ...none.totals, score: { current: null, previous: null } };
+    none.totals = {
+      ...none.totals,
+      score: { current: null, change: null, comparedSites: 0, scoredSites: 0 },
+    };
     expect(cover(none)).toContain('No scan yet');
     const young = { ...report([site(1)]) };
-    young.totals = { ...young.totals, score: { current: 72, previous: null } };
+    young.totals = {
+      ...young.totals,
+      score: { current: 72, change: null, comparedSites: 0, scoredSites: 2 },
+    };
     expect(cover(young)).toContain('No earlier scan to compare');
   });
 });
@@ -364,11 +370,25 @@ describe('report text helpers', () => {
   });
 
   it('words the change of the average score in points of the 0 to 100 scale', () => {
-    expect(scoreTrendText(72, 66)).toBe('Up 6 points from 66');
-    expect(scoreTrendText(65, 66)).toBe('Down 1 point from 66');
-    expect(scoreTrendText(66, 66)).toBe('No change from 66');
-    expect(scoreTrendText(66, null)).toBe('No earlier scan to compare');
-    expect(scoreTrendText(null, null)).toBe('No scan yet');
+    const score = (
+      current: number | null,
+      change: number | null,
+      comparedSites: number,
+      scoredSites: number,
+    ) => ({ current, change, comparedSites, scoredSites });
+    // All sites compared: no "for K of M" tail.
+    expect(scoreTrendText(score(72, 6, 4, 4))).toBe('Up 6 points in 28 days');
+    expect(scoreTrendText(score(65, -1, 2, 2))).toBe('Down 1 point in 28 days');
+    expect(scoreTrendText(score(66, 0, 1, 1))).toBe('No change in 28 days');
+    // Only some sites have a score 28 days ago.
+    expect(scoreTrendText(score(70, 6, 3, 4))).toBe('Up 6 points in 28 days, for 3 of 4 sites');
+    expect(scoreTrendText(score(70, 10, 1, 2))).toBe('Up 10 points in 28 days, for 1 of 2 sites');
+    expect(scoreTrendText(score(70, -3, 1, 2))).toBe('Down 3 points in 28 days, for 1 of 2 sites');
+    expect(scoreTrendText(score(70, 0, 1, 3))).toBe('No change in 28 days, for 1 of 3 sites');
+    // No site has both scores: no trend.
+    expect(scoreTrendText(score(66, null, 0, 2))).toBe('No earlier scan to compare');
+    expect(scoreTrendText(score(null, null, 0, 0))).toBe('No scan yet');
+    expect(scoreTrendText(score(72, 6, 2, 2))).not.toMatch(/from \d/);
   });
 
   it('words the Prove signal of a plan', () => {

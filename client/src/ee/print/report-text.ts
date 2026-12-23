@@ -6,6 +6,7 @@
  */
 import type { BriefStatus, ProveView } from '@shared/aiGapTypes';
 import type { GapKind } from '@shared/aiGaps';
+import type { ClientReportData } from '@shared/ee/clientReport';
 import { COPY, formatPct } from '@/lib/ai-visibility';
 
 type Signal1 = ProveView['signal1']['state'];
@@ -52,13 +53,18 @@ export function trendText(current: number | null, previous: number | null): stri
 }
 
 /** The line under the average score on the cover. The score is a number from 0 to 100, not a percent. */
-export function scoreTrendText(current: number | null, previous: number | null): string {
+export function scoreTrendText(score: ClientReportData['totals']['score']): string {
+  const { current, change, comparedSites, scoredSites } = score;
   if (current === null) return 'No scan yet';
-  if (previous === null) return 'No earlier scan to compare';
-  const points = current - previous;
-  if (points === 0) return `No change from ${previous}`;
-  const unit = Math.abs(points) === 1 ? 'point' : 'points';
-  return `${points > 0 ? 'Up' : 'Down'} ${Math.abs(points)} ${unit} from ${previous}`;
+  if (change === null) return 'No earlier scan to compare';
+  const unit = Math.abs(change) === 1 ? 'point' : 'points';
+  const text =
+    change === 0
+      ? 'No change in 28 days'
+      : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} ${unit} in 28 days`;
+  return comparedSites < scoredSites
+    ? `${text}, for ${comparedSites} of ${scoredSites} sites`
+    : text;
 }
 
 /** The first Prove signal of a plan. Null for a plan that is not done. */

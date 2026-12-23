@@ -122,7 +122,7 @@ export function ClientCover({ data }: { data: ClientReportData }) {
           <Stat
             value={totals.score.current === null ? '-' : String(totals.score.current)}
             label="AI readiness"
-            note={scoreTrendText(totals.score.current, totals.score.previous)}
+            note={scoreTrendText(totals.score)}
             color={branding.accent}
           />
           <Stat value={String(totals.openIssues)} label="Open issues" />

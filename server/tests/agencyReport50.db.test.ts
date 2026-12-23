@@ -206,7 +206,12 @@ describe.skipIf(!RUN)(
         expect(data!.totals.fixes).toBe(50);
         expect(data!.totals.openIssues).toBe(0);
         // The scores are 50 + (i % 20) now and 40 + (i % 20) then: the means are 58.5 and 48.5.
-        expect(data!.totals.score).toEqual({ current: 59, previous: 49 });
+        expect(data!.totals.score).toEqual({
+          current: 59,
+          change: 10,
+          comparedSites: 50,
+          scoredSites: 50,
+        });
         expect(
           data!.sites.every((s) => s.audit.fixedInPeriodTotal === 1 && s.audit.score !== null),
         ).toBe(true);

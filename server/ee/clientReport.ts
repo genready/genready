@@ -231,20 +231,24 @@ const mean = (values: readonly number[]): number | null =>
 
 /**
  * Pure. The totals of the cover from the audits of the sites: the mean score,
- * the mean score 28 days ago, the open issues and the fixes of the period. A
- * site with a score and no earlier one (a young scan) counts as unchanged in
- * the earlier mean, so a new site does not move the change. The earlier mean
- * is null when no site has an earlier score.
+ * its change, the open issues and the fixes of the period. The change compares
+ * like for like: only the sites with a score now and a score 28 days ago, the
+ * mean of the first minus the mean of the second. It is null when no site has
+ * both.
  */
 export function auditTotals(
   audits: readonly SiteAuditSummary[],
 ): Pick<ClientReportData['totals'], 'score' | 'openIssues' | 'fixes'> {
   const scored = audits.flatMap((a) => (a.score === null ? [] : [a]));
-  const compared = scored.some((a) => a.scoreThen !== null);
+  const compared = scored.flatMap((a) => (a.scoreThen === null ? [] : [a]));
+  const nowMean = mean(compared.map((a) => a.score as number));
+  const thenMean = mean(compared.map((a) => a.scoreThen as number));
   return {
     score: {
       current: mean(scored.map((a) => a.score as number)),
-      previous: compared ? mean(scored.map((a) => a.scoreThen ?? (a.score as number))) : null,
+      change: nowMean === null || thenMean === null ? null : nowMean - thenMean,
+      comparedSites: compared.length,
+      scoredSites: scored.length,
     },
     openIssues: audits.reduce((sum, a) => sum + a.open, 0),
     fixes: audits.reduce((sum, a) => sum + a.fixedInPeriodTotal, 0),

@@ -50,12 +50,18 @@ export interface ClientReportData {
     sites: number;
     visibility: { current: number | null; previous: number | null };
     /**
-     * The mean of the AI readiness scores of the sites that have one, rounded.
-     * previous is the mean of the same sites 28 days ago: a site with no scan
-     * of that age counts with its score now, so a new site does not move the
-     * change. Null when no site has an earlier score.
+     * current is the mean of the AI readiness scores of the sites that have
+     * one, rounded. change is in points over 28 days and compares like for
+     * like: only the sites with a score now and a score 28 days ago, the mean
+     * of the first minus the mean of the second. It is null when no site has
+     * both. comparedSites of scoredSites sites went into change.
      */
-    score: { current: number | null; previous: number | null };
+    score: {
+      current: number | null;
+      change: number | null;
+      comparedSites: number;
+      scoredSites: number;
+    };
     /** Open issues over all sites, per finding. */
     openIssues: number;
     /** Fixes of the last 28 days over all sites, per finding. */

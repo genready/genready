@@ -100,7 +100,7 @@ describe('auditTotals', () => {
 
   it('is null and 0 for no site', () => {
     expect(auditTotals([])).toEqual({
-      score: { current: null, previous: null },
+      score: { current: null, change: null, comparedSites: 0, scoredSites: 0 },
       openIssues: 0,
       fixes: 0,
     });
@@ -113,26 +113,40 @@ describe('auditTotals', () => {
       audit({ score: null }), // no scan: not in the average
     ]);
     expect(t.score.current).toBe(73); // 72.5
-    expect(t.score.previous).toBeNull(); // no earlier score
+    expect(t.score).toEqual({ current: 73, change: null, comparedSites: 0, scoredSites: 2 });
   });
 
-  it('compares with the earlier average of the same sites', () => {
+  it('gives the change of the means when every site has an earlier score', () => {
     const both = auditTotals([
       audit({ score: 80, scoreThen: 70 }),
       audit({ score: 60, scoreThen: 50 }),
       audit({ score: null }),
     ]);
-    expect(both.score).toEqual({ current: 70, previous: 60 });
+    expect(both.score).toEqual({ current: 70, change: 10, comparedSites: 2, scoredSites: 2 });
   });
 
-  it('counts a site with a young scan as unchanged, so a new site does not move the change', () => {
+  it('compares like for like: a new site does not move the change', () => {
+    // One site went 70 to 80, a new site scores 60. The change is 10, not 5.
     const mixed = auditTotals([audit({ score: 80, scoreThen: 70 }), audit({ score: 60 })]);
-    // Now (80 + 60) / 2 = 70. Then (70 + 60) / 2 = 65.
-    expect(mixed.score).toEqual({ current: 70, previous: 65 });
+    expect(mixed.score).toEqual({ current: 70, change: 10, comparedSites: 1, scoredSites: 2 });
+  });
+
+  it('has no change when no site has an earlier score', () => {
     expect(auditTotals([audit({ score: 60 }), audit({ score: 90 })]).score).toEqual({
       current: 75,
-      previous: null,
+      change: null,
+      comparedSites: 0,
+      scoredSites: 2,
     });
+    // An earlier score without a score now is not compared.
+    expect(auditTotals([audit({ score: null, scoreThen: 50 })]).score.comparedSites).toBe(0);
+  });
+
+  it('gives a negative change for a fall and 0 for no change', () => {
+    expect(
+      auditTotals([audit({ score: 60, scoreThen: 70 }), audit({ score: 50, scoreThen: 58 })]).score,
+    ).toEqual({ current: 55, change: -9, comparedSites: 2, scoredSites: 2 });
+    expect(auditTotals([audit({ score: 60, scoreThen: 60 })]).score.change).toBe(0);
   });
 
   it('adds the open issues and the fixes of the period over the sites', () => {
