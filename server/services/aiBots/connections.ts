@@ -2,14 +2,20 @@
  * The Cloudflare approvals of a user: zones, the link of each site to one zone, and the
  * disconnect. The tokens are in connectionTokens.ts.
  *
- * Locks: a zone and link refresh and a disconnect first lock all connection rows of the user
- * (`lockConnections`), then link rows. A token refresh locks one connection row. The sync job
- * writes a day under a share lock on the domain row, then the lock on the link row. These four
+ * Locks: a save, a zone and link refresh and a disconnect first lock all connection rows of the
+ * user (`lockConnections`), then link rows. A token refresh locks one connection row. The sync
+ * job writes a day under a share lock on the domain row, then the lock on the link row. These
  * paths cannot deadlock with each other, and the day write cannot deadlock with the delete of
- * a domain, which locks the domain and then its link. Not covered: an account deletion can
- * lock links before connections, so it can deadlock with a refresh or a disconnect of the same
- * user. Postgres then ends one of the two. The only network call under a lock is the token
- * refresh.
+ * a domain, which locks the domain and then its link. The only network call under a lock is
+ * the token refresh.
+ *
+ * Two paths can still deadlock with these. Postgres then ends one side, and nothing is half
+ * done:
+ * - An account deletion: the cascade can lock links before connections (against a save, a
+ *   refresh or a disconnect of that user) and links before domains (against a day write).
+ * - The hourly cleanup (cleanupAiBots.ts): one statement of `purgeLostAiBots` or
+ *   `markLostAiBots` locks the link, day or site rows of many users in any order (against a
+ *   link refresh, a disconnect or a day write).
  *
  * Unlike Search Console, a revoked approval keeps its zones, links and visit rows.
  */
@@ -74,32 +80,54 @@ function labelOf(zones: CfZone[]): string {
 }
 
 /**
- * Stores an approval, or updates the connection when the same login approves the same
- * accounts again. That makes a revoked connection active again. Returns the connection id.
+ * Stores an approval and its zones, or updates the connection when the same login approves the
+ * same accounts again. That makes a revoked connection active again, and the approval that it
+ * replaces is revoked at Cloudflare, best effort. All or nothing: when this throws, the new
+ * approval is not stored. Returns the connection id.
  */
 export async function saveCloudflareConnection(userId: string, t: TokenSet): Promise<string> {
-  if (!t.refreshToken) throw new Error('Cloudflare sent no refresh token');
+  const { refreshToken } = t;
+  if (!refreshToken) throw new Error('Cloudflare sent no refresh token');
   const { sub } = await readIdentity(t.accessToken);
   const zones = await listZones(t.accessToken);
+  const cfUserId = cfUserIdOf(sub, zones);
   const values = {
     label: labelOf(zones),
-    refreshTokenEnc: encryptSecret(t.refreshToken, TOKEN_KEY),
+    refreshTokenEnc: encryptSecret(refreshToken, TOKEN_KEY),
     status: 'active',
     lastError: null,
     updatedAt: new Date(),
   };
-  const [row] = await storing(() =>
-    db
-      .insert(cloudflareConnections)
-      .values({ userId, cfUserId: cfUserIdOf(sub, zones), ...values })
-      .onConflictDoUpdate({
-        target: [cloudflareConnections.userId, cloudflareConnections.cfUserId],
-        set: values,
-      })
-      .returning({ id: cloudflareConnections.id }),
+  const { id, replacedEnc } = await storing(() =>
+    db.transaction(async (tx) => {
+      const old = (await lockConnections(tx, userId)).find((c) => c.cfUserId === cfUserId);
+      // Read under the lock: no refresh runs now, and the memory can hold a newer token.
+      const replacedEnc = old ? newestTokenEnc(old.id, old.refreshTokenEnc) : null;
+      const [row] = await tx
+        .insert(cloudflareConnections)
+        .values({ userId, cfUserId, ...values })
+        .onConflictDoUpdate({
+          target: [cloudflareConnections.userId, cloudflareConnections.cfUserId],
+          set: values,
+        })
+        .returning({ id: cloudflareConnections.id });
+      // Stored here too: a disconnect before the next listing can then move links to them.
+      if (zones.length > 0) await writeZones(tx, userId, row.id, zones);
+      return { id: row.id, replacedEnc };
+    }),
   );
-  forgetToken(row.id);
-  return row.id;
+  forgetToken(id);
+  if (replacedEnc) await revokeStored(id, replacedEnc);
+  return id;
+}
+
+/** Revokes a stored refresh token at Cloudflare, best effort. This ends only its own approval. */
+async function revokeStored(connectionId: string, tokenEnc: string): Promise<void> {
+  try {
+    await revokeToken(decryptSecret(tokenEnc, TOKEN_KEY));
+  } catch (err) {
+    log.warn({ connectionId, err: errorLabel(err) }, 'Cloudflare revoke skipped');
+  }
 }
 
 // --- Zones and links ---
@@ -154,15 +182,16 @@ async function usableZones(tx: Tx, connections: LockedConnection[]): Promise<Mat
   }));
 }
 
-/** Another copy of the zone: the same name. The oldest connection wins. */
-function sameZone(name: string, zones: MatchZone[]): string | null {
-  return zoneForHost(
-    name,
-    zones.filter((z) => z.name === name),
-  );
+/**
+ * The zone that takes over a link whose zone is of no use any more: another copy of it (the
+ * same name), else the closest zone that covers the site. The oldest connection wins.
+ */
+function nextZone(zoneName: string, hostname: string, usable: MatchZone[]): string | null {
+  const copies = usable.filter((z) => z.name === zoneName);
+  return zoneForHost(zoneName, copies) ?? zoneForHost(hostname, usable);
 }
 
-/** Points a link at another copy of its zone. The rows and the loaded history stay. */
+/** Points a link at another zone of the same site. The rows and the loaded history stay. */
 async function moveLink(tx: Tx, domainId: string, zoneRowId: string): Promise<void> {
   await tx
     .update(cloudflareDomainLinks)
@@ -171,55 +200,81 @@ async function moveLink(tx: Tx, domainId: string, zoneRowId: string): Promise<vo
 }
 
 /**
- * Stores the zones Cloudflare listed for a connection. A zone that is gone stays with
- * `listed = false`. An empty answer changes nothing: for a connection with stored zones it is
- * more likely a fault of Cloudflare than a real change.
+ * Writes the listed zones of a connection. A zone that is gone stays with `listed = false`.
+ * The caller holds the lock on the connections, and `listed` is not empty.
+ */
+async function writeZones(
+  tx: Tx,
+  userId: string,
+  connectionId: string,
+  listed: CfZone[],
+): Promise<void> {
+  // One row per zone: a zone can be on two pages when the list changes between the calls.
+  const zones = [...new Map(listed.map((z) => [z.zoneId, z])).values()];
+  const now = new Date();
+  await tx
+    .insert(cloudflareZones)
+    .values(
+      zones.map((zone) => ({
+        connectionId,
+        userId,
+        zoneId: zone.zoneId,
+        name: zone.name,
+        plan: zone.plan?.slice(0, PLAN_LENGTH) ?? null,
+        listed: true,
+        updatedAt: now,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [cloudflareZones.connectionId, cloudflareZones.zoneId],
+      set: { name: sql`excluded.name`, plan: sql`excluded.plan`, listed: true, updatedAt: now },
+    });
+  await tx
+    .update(cloudflareZones)
+    .set({ listed: false, updatedAt: now })
+    .where(
+      and(
+        eq(cloudflareZones.connectionId, connectionId),
+        eq(cloudflareZones.listed, true),
+        notInArray(
+          cloudflareZones.zoneId,
+          zones.map((z) => z.zoneId),
+        ),
+      ),
+    );
+}
+
+/** Clears the error of a connection, unless it is revoked. */
+async function clearError(executor: typeof db | Tx, connectionId: string): Promise<void> {
+  await executor
+    .update(cloudflareConnections)
+    .set({ lastError: null, updatedAt: new Date() })
+    .where(
+      and(eq(cloudflareConnections.id, connectionId), eq(cloudflareConnections.status, 'active')),
+    );
+}
+
+/**
+ * Stores what Cloudflare listed for a connection. An empty answer changes no zone: for a
+ * connection with stored zones it is more likely a fault of Cloudflare than a real change.
+ * Without stored zones it is a good answer, so an old error goes.
  */
 async function storeZones(userId: string, connectionId: string, listed: CfZone[]): Promise<void> {
   if (listed.length === 0) {
     log.info({ connectionId }, 'Cloudflare listed no zones, nothing changed');
+    const [stored] = await db
+      .select({ id: cloudflareZones.id })
+      .from(cloudflareZones)
+      .where(eq(cloudflareZones.connectionId, connectionId))
+      .limit(1);
+    if (!stored) await clearError(db, connectionId);
     return;
   }
-  // One row per zone: a zone can be on two pages when the list changes between the calls.
-  const zones = [...new Map(listed.map((z) => [z.zoneId, z])).values()];
   await db.transaction(async (tx) => {
     const own = (await lockConnections(tx, userId)).find((c) => c.id === connectionId);
     if (own?.status !== 'active') return;
-    const now = new Date();
-    await tx
-      .insert(cloudflareZones)
-      .values(
-        zones.map((zone) => ({
-          connectionId,
-          userId,
-          zoneId: zone.zoneId,
-          name: zone.name,
-          plan: zone.plan?.slice(0, PLAN_LENGTH) ?? null,
-          listed: true,
-          updatedAt: now,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [cloudflareZones.connectionId, cloudflareZones.zoneId],
-        set: { name: sql`excluded.name`, plan: sql`excluded.plan`, listed: true, updatedAt: now },
-      });
-    await tx
-      .update(cloudflareZones)
-      .set({ listed: false, updatedAt: now })
-      .where(
-        and(
-          eq(cloudflareZones.connectionId, connectionId),
-          eq(cloudflareZones.listed, true),
-          notInArray(
-            cloudflareZones.zoneId,
-            zones.map((z) => z.zoneId),
-          ),
-        ),
-      );
-    await tx
-      .update(cloudflareConnections)
-      .set({ lastError: null, updatedAt: now })
-      .where(eq(cloudflareConnections.id, connectionId));
+    await writeZones(tx, userId, connectionId, listed);
+    await clearError(tx, connectionId);
   });
 }
 
@@ -249,11 +304,12 @@ interface CurrentLink {
 
 /**
  * Keeps an existing link right. It moves only when its zone is of no use any more and an
- * active connection lists a zone with the same name.
+ * active connection lists another zone for the site.
  */
 async function updateLink(
   tx: Tx,
   link: CurrentLink,
+  hostname: string,
   usable: MatchZone[],
   activeIds: Set<string>,
 ): Promise<void> {
@@ -261,8 +317,8 @@ async function updateLink(
     if (link.lastError === ZONE_MISSING) await setLinkError(tx, link.domainId, null);
     return;
   }
-  const copy = sameZone(link.zoneName, usable);
-  if (copy) await moveLink(tx, link.domainId, copy);
+  const next = nextZone(link.zoneName, hostname, usable);
+  if (next) await moveLink(tx, link.domainId, next);
   // Under a revoked connection the zone is not known to be missing: the link stays as it is.
   else if (activeIds.has(link.connectionId) && link.lastError !== ZONE_MISSING) {
     await setLinkError(tx, link.domainId, ZONE_MISSING);
@@ -338,7 +394,7 @@ export async function refreshZonesAndLinks(
     for (const site of sites) {
       const link = linkOf.get(site.id);
       const zone = link ? null : zoneForHost(site.hostname, usable);
-      if (link) await updateLink(tx, link, usable, activeIds);
+      if (link) await updateLink(tx, link, site.hostname, usable, activeIds);
       else if (zone) await createLink(tx, site.id, zone);
       if (link || zone) linked++;
     }
@@ -408,27 +464,10 @@ export async function listCloudflareConnections(
 // --- Disconnect ---
 
 /**
- * True when an active connection of any user has the same Cloudflare login. A revoke could end
- * that approval too. Only this yes or no leaves the function.
- */
-async function loginStillInUse(cfUserId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: cloudflareConnections.id })
-    .from(cloudflareConnections)
-    .where(
-      and(
-        eq(sql`split_part(${cloudflareConnections.cfUserId}, ':', 1)`, cfUserId.split(':')[0]),
-        eq(cloudflareConnections.status, 'active'),
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
-}
-
-/**
- * Moves each link of the connection to another active connection with the same zone, or
- * deletes it with its Cloudflare rows. The link rows are locked first: a sync write that runs
- * now ends before this and its rows are deleted, a later one finds no link and writes nothing.
+ * Moves each link of the connection to a zone of another active connection that covers the
+ * site, or deletes it with its Cloudflare rows. The link rows are locked first, in the order of
+ * the domain ids: a sync write that runs now ends before this and its rows are deleted, a later
+ * one finds no link and writes nothing.
  */
 async function releaseLinks(
   tx: Tx,
@@ -448,13 +487,30 @@ async function releaseLinks(
     })
     .from(cloudflareDomainLinks)
     .where(inArray(cloudflareDomainLinks.zoneRowId, [...zoneName.keys()]))
+    .orderBy(asc(cloudflareDomainLinks.domainId))
     .for('update');
+  if (links.length === 0) return;
+  // Not a join above: that would lock the domain rows too, after the link rows.
+  const sites = await tx
+    .select({ id: domains.id, hostname: domains.hostname })
+    .from(domains)
+    .where(
+      inArray(
+        domains.id,
+        links.map((l) => l.domainId),
+      ),
+    );
+  const hostnameOf = new Map(sites.map((d) => [d.id, d.hostname]));
 
   const remaining = await usableZones(tx, others);
   const dropped: string[] = [];
   for (const link of links) {
-    const copy = sameZone(zoneName.get(link.zoneRowId) as string, remaining);
-    if (copy) await moveLink(tx, link.domainId, copy);
+    const next = nextZone(
+      zoneName.get(link.zoneRowId) as string,
+      hostnameOf.get(link.domainId) as string,
+      remaining,
+    );
+    if (next) await moveLink(tx, link.domainId, next);
     else dropped.push(link.domainId);
   }
   if (dropped.length === 0) return;
@@ -466,8 +522,9 @@ async function releaseLinks(
 
 /**
  * Removes a connection of the user with its zones, links and Cloudflare rows. After it returns
- * no running sync can write rows for its sites. The token is revoked at Cloudflare last, best
- * effort: only then is it sure to be the newest one.
+ * no running sync can write rows for its sites. The token is always revoked at Cloudflare: a
+ * revoke ends only this approval, not another one of the same login. It comes last, best
+ * effort: only then is the token sure to be the newest one.
  * Throws CloudflareConnectionNotFoundError for an unknown id or the id of another user.
  */
 export async function disconnectCloudflare(userId: string, connectionId: string): Promise<void> {
@@ -486,10 +543,5 @@ export async function disconnectCloudflare(userId: string, connectionId: string)
   const tokenEnc = newestTokenEnc(connectionId, removed.refreshTokenEnc);
   forgetToken(connectionId);
 
-  try {
-    if (await loginStillInUse(removed.cfUserId)) return;
-    await revokeToken(decryptSecret(tokenEnc, TOKEN_KEY));
-  } catch (err) {
-    log.warn({ connectionId, err: errorLabel(err) }, 'Cloudflare revoke skipped');
-  }
+  await revokeStored(connectionId, tokenEnc);
 }

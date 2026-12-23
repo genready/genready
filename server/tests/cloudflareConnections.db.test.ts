@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 
 /**
  * The parts of the Cloudflare connections that the in-memory fake cannot prove: the row
- * locks, the upserts, the login check in SQL and the cascades. Runs only with WP_DB_TESTS=1
+ * locks, the upserts and the cascades. Runs only with WP_DB_TESTS=1
  * against the e2e test database in ~/.genready-e2e-db, after migrations/0037_ai_bots.sql is
  * applied. Never prints the URL. Cloudflare is mocked: no request leaves the machine. Every
  * row hangs off a user of this run and goes in afterAll.
@@ -20,7 +20,7 @@ const zoneName = (n: string) => `cf-conn-db-${run}-${n}.example`;
 
 const cf = vi.hoisted(() => ({
   refreshTokens: vi.fn(),
-  revokeToken: vi.fn(async () => undefined),
+  revokeToken: vi.fn(async (_token: string) => undefined),
   readIdentity: vi.fn(),
   listZones: vi.fn(),
 }));
@@ -35,6 +35,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
     pool: (typeof import('../db'))['pool'];
     sql: (typeof import('drizzle-orm'))['sql'];
     decryptSecret: (typeof import('../lib/crypto'))['decryptSecret'];
+    encryptSecret: (typeof import('../lib/crypto'))['encryptSecret'];
     connections: typeof import('../services/aiBots/connections');
     tokens: typeof import('../services/aiBots/connectionTokens');
   };
@@ -56,6 +57,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
       pool: dbModule.pool,
       sql: (await import('drizzle-orm')).sql,
       decryptSecret: (await import('../lib/crypto')).decryptSecret,
+      encryptSecret: (await import('../lib/crypto')).encryptSecret,
       connections: await import('../services/aiBots/connections'),
       tokens: await import('../services/aiBots/connectionTokens'),
     };
@@ -67,7 +69,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
     refreshes = 0;
     cf.refreshTokens.mockReset().mockImplementation(async (token: string) => {
       refreshes++;
-      // Long enough for the second caller to reach the lock.
+      // Long enough for the second caller to find the running refresh.
       await new Promise((resolve) => setTimeout(resolve, 300));
       if (!valid.delete(token)) throw new CloudflareGrantRevokedError();
       const refreshToken = randomBytes(8).toString('hex');
@@ -173,6 +175,41 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
       'CLOUDFLARE_TOKEN_KEY',
     );
     expect([...valid]).toEqual([token]);
+  });
+
+  it('waits for the refresh of another process and then uses its token', async () => {
+    const id = await connect(await user('process'), 'process', []);
+    let token: Promise<string> | undefined;
+    // As the other process: lock the row, use the old token up, store the new one.
+    await m.db.transaction(async (tx) => {
+      await tx.execute(m.sql`SELECT 1 FROM cloudflare_connections WHERE id = ${id} FOR UPDATE`);
+      token = m.tokens.withCloudflareToken(id, async (t) => t);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(refreshes).toBe(0);
+      valid = new Set(['from-the-other-process']);
+      const enc = m.encryptSecret('from-the-other-process', 'CLOUDFLARE_TOKEN_KEY');
+      await tx.execute(m.sql`
+        UPDATE cloudflare_connections SET refresh_token_enc = ${enc} WHERE id = ${id}`);
+    });
+    expect(await token).toBe('access-1');
+    expect(cf.refreshTokens).toHaveBeenCalledWith('from-the-other-process');
+    expect(await stored(id)).toMatchObject({ status: 'active' });
+  });
+
+  it('an approval stores its zones, and a second one revokes the token it replaces', async () => {
+    const u = await user('again');
+    const zone = zoneName('again');
+    const id = await connect(u, 'again', [zone]);
+    expect(await count('cloudflare_zones', id)).toBe(1);
+    expect(cf.revokeToken).not.toHaveBeenCalled();
+    const old = m.decryptSecret(
+      (await stored(id)).refresh_token_enc as string,
+      'CLOUDFLARE_TOKEN_KEY',
+    );
+
+    expect(await connect(u, 'again', [zone])).toBe(id);
+    expect(await count('cloudflare_zones', id)).toBe(1);
+    expect(cf.revokeToken.mock.calls).toEqual([[old]]);
   });
 
   it('marks a refused grant revoked, and a new approval makes the same row active', async () => {
@@ -306,18 +343,14 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
     expect(await link(site)).toEqual({});
   });
 
-  it('does not revoke while another user has an active connection of the same login', async () => {
-    // Other accounts, so the ids differ after the ':' and only the login is the same.
-    const id = await connect(await user('login-a'), 'login', []);
-    const other = await connect(await user('login-b'), 'login', [zoneName('login')]);
-    expect((await stored(id)).cf_user_id).not.toBe((await stored(other)).cf_user_id);
-    const [ownerA, ownerB] = [(await stored(id)).user_id, (await stored(other)).user_id];
+  it('revokes also when another user has an active connection of the same login', async () => {
+    const owner = await user('login-a');
+    const id = await connect(owner, 'login', []);
+    const other = await connect(await user('login-b'), 'login', []);
+    expect((await stored(id)).cf_user_id).toBe((await stored(other)).cf_user_id);
 
-    await m.connections.disconnectCloudflare(ownerA as string, id);
-    expect(cf.revokeToken).not.toHaveBeenCalled();
-    expect(await stored(other)).toMatchObject({ status: 'active' });
-
-    await m.connections.disconnectCloudflare(ownerB as string, other);
+    await m.connections.disconnectCloudflare(owner, id);
     expect(cf.revokeToken).toHaveBeenCalledTimes(1);
+    expect(await stored(other)).toMatchObject({ status: 'active' });
   });
 });

@@ -29,6 +29,7 @@ import {
   cfZone,
   connection,
   linkOf,
+  loggedText,
   refreshes,
   seedConnection,
   seedDomain,
@@ -143,6 +144,64 @@ describe('saveCloudflareConnection', () => {
     expect(refreshes[1]).toBe('refresh-secret-a');
   });
 
+  /** A stored connection that `tokens()` approves again. */
+  const approved = () => seedConnection({ cfUserId: `sub-1:${hashOf('')}` });
+
+  it('revokes the replaced token after the new one is stored', async () => {
+    const id = approved();
+    const old = storedToken(id);
+    let atRevoke: unknown;
+    cf.revokeToken.mockImplementation(async () => {
+      atRevoke = { stored: storedToken(id), open: txState.open };
+    });
+    await saveCloudflareConnection(user, tokens());
+    expect(cf.revokeToken.mock.calls).toEqual([[old]]);
+    expect(atRevoke).toEqual({ stored: 'refresh-secret-a', open: 0 });
+  });
+
+  it('revokes the newer token of a refresh whose commit failed', async () => {
+    const id = approved();
+    txState.failCommits = 2;
+    await catchError(withCloudflareToken(id, vi.fn()));
+    await saveCloudflareConnection(user, tokens());
+    expect(cf.revokeToken.mock.calls).toEqual([['refresh-secret-1']]);
+  });
+
+  it('revokes nothing for a first approval or when the new token is not stored', async () => {
+    await saveCloudflareConnection(user, tokens());
+    txState.failCommits = 1;
+    const err = await catchError(saveCloudflareConnection(user, tokens()));
+    expect(err.message).toBe('Cloudflare connection could not be stored');
+    expect(cf.revokeToken).not.toHaveBeenCalled();
+  });
+
+  it('is done also when the replaced token cannot be read', async () => {
+    const id = approved();
+    connection(id)!.refreshTokenEnc = 'broken';
+    expect(await saveCloudflareConnection(user, tokens())).toBe(id);
+    expect(storedToken(id)).toBe('refresh-secret-a');
+    expect(cf.revokeToken).not.toHaveBeenCalled();
+    expect(loggedText()).toContain('Cloudflare revoke skipped');
+  });
+
+  it('stores the zones, so a disconnect of the old connection keeps the rows', async () => {
+    const first = seedConnection();
+    const site = seedDomain('example.com');
+    seedLink(site, seedZone(first, 'example.com'));
+    cf.listZones.mockResolvedValueOnce([cfZone('example.com')]);
+    cf.listZones.mockRejectedValue(new CloudflareApiError(503, 'Cloudflare API error 503'));
+
+    valid.add('refresh-secret-a');
+    const id = await saveCloudflareConnection(user, tokens());
+    const copy = fakeDb.rows(zones).find((z) => z.connectionId === id);
+    expect(copy).toMatchObject({ name: 'example.com', userId: user, listed: true });
+
+    await refreshZonesAndLinks(user);
+    await disconnectCloudflare(user, first);
+    expect(linkOf(site)?.zoneRowId).toBe(copy?.id);
+    expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
+  });
+
   it('never touches the connection of another user with the same login', async () => {
     const other = seedConnection({ userId: randomUUID(), cfUserId: `sub-1:${hashOf('')}` });
     const before = { ...connection(other) };
@@ -194,6 +253,31 @@ describe('refreshZonesAndLinks', () => {
     expect(await refreshZonesAndLinks(user)).toEqual({ zones: 1, linked: 1 });
     expect(zoneRow(zone)?.listed).toBe(true);
     expect(linkOf(site)).toMatchObject({ zoneRowId: zone, lastError: null });
+    expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
+  });
+
+  it('clears an old error of a connection without zones after an empty answer', async () => {
+    const empty = seedConnection({ lastError: 'Cloudflare could not list the zones.' });
+    const withZones = seedConnection({ lastError: 'Cloudflare could not list the zones.' });
+    seedZone(withZones, 'example.com');
+    await refreshZonesAndLinks(user);
+    expect(connection(empty)?.lastError).toBeNull();
+    // Here the empty answer is more likely a fault of Cloudflare.
+    expect(connection(withZones)?.lastError).toBe('Cloudflare could not list the zones.');
+  });
+
+  it('moves the link of a gone zone to the parent zone that covers the site', async () => {
+    const id = seedConnection();
+    const site = seedDomain('www.blog.example.com');
+    seedLink(site, seedZone(id, 'blog.example.com'));
+    cf.listZones.mockResolvedValue([cfZone('example.com'), cfZone('com-example.com')]);
+    await refreshZonesAndLinks(user);
+    const parent = fakeDb.rows(zones).find((z) => z.name === 'example.com');
+    expect(linkOf(site)).toMatchObject({
+      zoneRowId: parent?.id,
+      lastError: null,
+      historyLoadedAt: NOW,
+    });
     expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
   });
 
@@ -402,6 +486,16 @@ describe('disconnectCloudflare', () => {
     expect(sourcesOf(aiBotDaily, dropped)).toEqual(['wordpress']);
   });
 
+  it('moves a link to the parent zone of another connection', async () => {
+    const id = seedConnection();
+    const parent = seedZone(seedConnection(), 'example.com');
+    const site = seedDomain('blog.example.com');
+    seedLink(site, seedZone(id, 'blog.example.com'));
+    await disconnectCloudflare(user, id);
+    expect(linkOf(site)).toMatchObject({ zoneRowId: parent, historyLoadedAt: NOW });
+    expect(sourcesOf(aiBotDaily, site)).toEqual(BOTH);
+  });
+
   it('does not move a link to a revoked connection, a gone zone or another user', async () => {
     const id = seedConnection();
     const site = seedDomain('example.com');
@@ -425,17 +519,12 @@ describe('disconnectCloudflare', () => {
     expect(cf.revokeToken).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['an active connection of any user has the same login', 'sub-1:acc-9', 'active', 0],
-    ['the other connection is revoked', 'sub-1:acc-9', 'revoked', 1],
-    ['the other login only starts with the same text', 'sub-10:acc-9', 'active', 1],
-    ['the login has a LIKE wildcard in it', 'sub_1:acc-9', 'active', 1],
-  ])('when %s', async (_case, cfUserId, status, revokes) => {
+  it('revokes also when another user is connected with the same login', async () => {
     const id = seedConnection({ cfUserId: 'sub-1:acc-1' });
-    seedConnection({ userId: randomUUID(), cfUserId, status });
+    const token = storedToken(id);
+    seedConnection({ userId: randomUUID(), cfUserId: 'sub-1:acc-9' });
     await disconnectCloudflare(user, id);
-    expect(connection(id)).toBeUndefined();
-    expect(cf.revokeToken).toHaveBeenCalledTimes(revokes);
+    expect(cf.revokeToken.mock.calls).toEqual([[token]]);
   });
 
   it('revokes the newest token when the last one was never stored', async () => {
