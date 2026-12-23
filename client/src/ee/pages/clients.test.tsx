@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
 import type { AccountView } from '@shared/ee/agency';
 import {
   buttonByName,
@@ -350,6 +351,99 @@ describe('Clients page: client report', () => {
       '/api/domains': { body: { domains: [] } },
     });
     expect(buttonByName('Download report for Acme')?.disabled).toBe(true);
+  });
+});
+
+describe('Clients page: hash target', () => {
+  const NORTH = '44444444-4444-4444-8444-444444444444';
+  const routes = {
+    [CLIENTS]: {
+      body: { clients: [acme(), acme({ id: NORTH, name: 'Northwind', domainIds: [] })] },
+    },
+    '/api/domains': { body: { domains: [site(SITE_A, 'a.test')] } },
+  };
+  const card = (id: string) => document.getElementById(`client-${id}`);
+  const scrolled = vi.fn();
+
+  beforeEach(() => scrolled.mockClear());
+  afterEach(() => {
+    window.location.hash = '';
+  });
+
+  async function showAt(hash: string) {
+    window.location.hash = hash;
+    Element.prototype.scrollIntoView = scrolled;
+    await show(routes);
+  }
+
+  it('gives each client card an id', async () => {
+    await showAt('');
+    expect(card(ACME)).not.toBeNull();
+    expect(card(NORTH)).not.toBeNull();
+  });
+
+  it('scrolls to the client in the hash once the list has loaded and marks it', async () => {
+    await showAt(`#client-${NORTH}`);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    expect(scrolled.mock.contexts[0]).toBe(card(NORTH));
+    expect(card(NORTH)?.dataset.marked).toBe('true');
+    expect(card(ACME)?.dataset.marked).toBeUndefined();
+  });
+
+  it('clears the mark after 2 seconds', async () => {
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    await showAt(`#client-${NORTH}`);
+    expect(card(NORTH)?.dataset.marked).toBe('true');
+    const call = set.mock.calls.find(([, ms]) => ms === 2000);
+    expect(call).toBeDefined();
+    await act(async () => {
+      (call?.[0] as () => void)();
+    });
+    expect(card(NORTH)?.dataset.marked).toBeUndefined();
+    set.mockRestore();
+    clear.mockRestore();
+  });
+
+  it('clears the timer when the page unmounts before the 2 seconds end', async () => {
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    const cleared: unknown[] = [];
+    const real = globalThis.clearTimeout;
+    const clear = vi.spyOn(globalThis, 'clearTimeout').mockImplementation((id) => {
+      cleared.push(id);
+      real(id);
+    });
+    await showAt(`#client-${NORTH}`);
+    const at = set.mock.calls.findIndex(([, ms]) => ms === 2000);
+    const id = set.mock.results[at]?.value;
+    cleanup();
+    expect(cleared).toContain(id);
+    set.mockRestore();
+    clear.mockRestore();
+  });
+
+  it('does nothing for a hash that matches no client', async () => {
+    await showAt('#client-nope');
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-marked]')).toBeNull();
+  });
+
+  it('scrolls without animation when the user prefers reduced motion', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: true })),
+    );
+    await showAt(`#client-${ACME}`);
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('scrolls smoothly otherwise', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({ matches: false })),
+    );
+    await showAt(`#client-${ACME}`);
+    expect(scrolled).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
   });
 });
 

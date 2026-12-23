@@ -155,6 +155,24 @@ describe('DomainsPage: client column and filter', () => {
     expect(fourth).toContain('No client');
   });
 
+  it('links the client name of a site to its card on the Clients page', async () => {
+    await showClients();
+    const links = [...document.querySelectorAll('[data-testid="domain-client"] a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/clients#client-c1',
+      '/clients#client-c1',
+      '/clients#client-c2',
+    ]);
+    expect(links[0].textContent).toBe('Acme');
+  });
+
+  it('renders no link for a site without a client', async () => {
+    await showClients();
+    const fourth = document.querySelectorAll('[data-testid="domain-row"]')[3];
+    expect(fourth.querySelector('[data-testid="domain-client"]')?.textContent).toBe('No client');
+    expect(fourth.querySelector('[data-testid="domain-client"] a')).toBeNull();
+  });
+
   it('shows only the sites of the client picked in the filter', async () => {
     await showClients();
     await setValue(field('Client'), 'c1');

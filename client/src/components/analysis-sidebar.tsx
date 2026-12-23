@@ -4,6 +4,7 @@ import { Link, useRoute, useLocation } from 'wouter';
 import { AddDomainModal } from './add-domain-modal';
 import { DomainUpgradePrompt } from './domain-upgrade-prompt';
 import { SidebarDomainsSection } from './sidebar-domains-section';
+import { SidebarClientsLink } from './sidebar-clients-link';
 import { hostnameOf } from '@/lib/sidebar-domains';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 import { getScoreColor } from '@/lib/score-color';
@@ -243,7 +244,7 @@ export function AnalysisSidebar({
   const [, routeParams] = useRoute('/report/:jobId');
   const jobId = routeParams?.jobId;
   const { toast } = useToast();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, account } = useAuth();
   const { data: usage } = useUsage();
   const { data: domainsData } = useDomainsList(isAuthenticated);
   const [, navigate] = useLocation();
@@ -476,6 +477,9 @@ export function AnalysisSidebar({
               testIdSuffix="-mobile"
             />
           )}
+          {isAuthenticated && (
+            <SidebarClientsLink account={account} variant="row" onNavigate={handleLinkClick} />
+          )}
           <div className="p-3">
             <h3 className="font-semibold text-sm text-slate-700 mb-2">Page reports</h3>
             <input
@@ -675,6 +679,7 @@ export function AnalysisSidebar({
                   </TooltipContent>
                 </Tooltip>
               )}
+              {isAuthenticated && <SidebarClientsLink account={account} variant="icon" />}
             </div>
           </>
         ) : (
@@ -721,6 +726,7 @@ export function AnalysisSidebar({
                 onAddDomain={handleAddDomainClick}
               />
             )}
+            {isAuthenticated && <SidebarClientsLink account={account} variant="row" />}
             <div className="p-3">
               <h3 className="font-semibold text-sm text-slate-700 mb-2">Page reports</h3>
               <input

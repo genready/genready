@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Lock, Mail, Pencil, Trash2, UserMinus } from 'lucide-react';
@@ -31,6 +31,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/hooks/use-auth';
+import { cn } from '@/lib/utils';
 import { useDomainsList } from '@/hooks/use-domains';
 import { useToast } from '@/hooks/use-toast';
 import { formatBillingDate } from '@/lib/api-billing';
@@ -557,15 +558,25 @@ interface ClientCardProps {
   /** The site list, or null while it loads or when it failed. The picker needs it. */
   domains: Domain[] | null;
   onDelete: (client: ClientRow) => void;
+  /** True for 2 s after a link to this card (`#client-<id>`) scrolled to it. */
+  marked?: boolean;
 }
 
-function ClientCard({ client, domains, onDelete }: ClientCardProps) {
+function ClientCard({ client, domains, onDelete, marked = false }: ClientCardProps) {
   const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState(false);
   const sites = (domains ?? []).filter((d) => client.domainIds.includes(d.id));
 
   return (
-    <Card data-testid="client-card">
+    <Card
+      id={`client-${client.id}`}
+      data-testid="client-card"
+      data-marked={marked ? 'true' : undefined}
+      className={cn(
+        'scroll-mt-24 transition-shadow',
+        marked && 'ring-2 ring-blue-400 bg-blue-50/40',
+      )}
+    >
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           {renaming ? (
@@ -653,6 +664,31 @@ function ClientCard({ client, domains, onDelete }: ClientCardProps) {
   );
 }
 
+const MARK_MS = 2000;
+
+/**
+ * The client that a `#client-<id>` link points to: once the list holds it,
+ * scroll to its card and mark it for 2 s. Runs in an effect, so the server
+ * render never reads `window`.
+ */
+function useHashMark(clients: ClientRow[] | undefined): string | null {
+  const [marked, setMarked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!clients) return;
+    const id = /^#client-(.+)$/.exec(window.location.hash)?.[1];
+    const target = id ? clients.find((c) => c.id === id) : undefined;
+    if (!target) return;
+    const el = document.getElementById(`client-${target.id}`);
+    if (!el) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView(calm ? { block: 'start' } : { block: 'start', behavior: 'smooth' });
+    setMarked(target.id);
+    const timer = setTimeout(() => setMarked(null), MARK_MS);
+    return () => clearTimeout(timer);
+  }, [clients]);
+  return marked;
+}
+
 /** The content of the page, without the site header. The page below wraps it. */
 export function ClientsContent() {
   const { user, account } = useAuth();
@@ -665,6 +701,7 @@ export function ClientsContent() {
     retry: false,
   });
   const sites = useDomainsList(agency);
+  const marked = useHashMark(clients.data);
 
   if (!agency) return <UpgradeCard />;
   if (clients.isLoading) {
@@ -724,7 +761,13 @@ export function ClientsContent() {
         <p className="text-sm text-slate-500">No client yet.</p>
       ) : (
         clients.data.map((client) => (
-          <ClientCard key={client.id} client={client} domains={domains} onDelete={setDeleting} />
+          <ClientCard
+            key={client.id}
+            client={client}
+            domains={domains}
+            onDelete={setDeleting}
+            marked={client.id === marked}
+          />
         ))
       )}
 
