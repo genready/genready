@@ -315,7 +315,7 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       expect(site.audit.fixedInPeriod).toEqual([
         {
           ruleId: 'content.filler.high',
-          label: RULES['content.filler.high'].metric,
+          label: RULES['content.filler.high'].problem,
           pages: 1,
           date: new Date(now.getTime() - 2 * DAY).toISOString().slice(0, 10),
         },
