@@ -11,6 +11,8 @@ import { randomBytes } from 'node:crypto';
  * after migrations/0037_ai_bots.sql is applied. Never prints the URL. Every
  * row carries the run ID and goes in afterAll.
  *
+ * The cleanup functions act on the WHOLE test database, not only on the rows of this run.
+ *
  * No plan has the feature `analytics.aiBots` yet, so every owner counts as
  * having lost it. The mark test relies on that. When a plan gets the feature,
  * change that test to an owner on that plan.

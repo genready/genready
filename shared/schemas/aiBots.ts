@@ -116,7 +116,7 @@ export const aiBotSites = pgTable('ai_bot_sites', {
     .notNull()
     .default(sql`'{}'`),
   robotsCheckedAt: timestamp('robots_checked_at', { withTimezone: true }),
-  /** Set when the owner lacks the plan feature. All rows go 90 days after it. */
+  /** Set when the owner lacks the plan feature. The visit rows go 90 days after it. */
   historyLostAt: timestamp('history_lost_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()

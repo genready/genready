@@ -25,7 +25,10 @@ function bot(id: string, label: string, group: AiBotGroup, ipList: IpListId | nu
   return { id, label, group, ipList };
 }
 
-/** No token is a part of another token, so the order of the list does not change a match. */
+/**
+ * No token is a part of another token. A user agent with two tokens is the bot that comes first
+ * in this list, so the order matters for it.
+ */
 export const AI_BOT_CATALOG: readonly AiBot[] = [
   bot('ChatGPT-User', 'ChatGPT', 'answers', 'chatgpt-user'),
   bot('Claude-User', 'Claude', 'answers', 'anthropic'),

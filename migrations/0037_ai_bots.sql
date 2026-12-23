@@ -6,7 +6,7 @@
 -- cloudflare_zones:          a zone that a connection can read.
 -- cloudflare_domain_links:   the one zone a domain reads from, and the sync state.
 -- ai_bot_sites:              the AI bot state of a domain. history_lost_at starts
---                            the 90 days after which all rows of the domain go.
+--                            the 90 days after which the visit rows go.
 -- ai_bot_intentional_blocks: a bot that the owner blocks on purpose.
 -- ai_bot_daily:              daily totals per domain, source and bot. Kept 16 months.
 -- ai_bot_page_daily:         daily visits per page, bot and status. Kept 90 days.
