@@ -560,9 +560,6 @@ interface ClientCardProps {
 }
 
 function ClientCard({ client, domains, onDelete }: ClientCardProps) {
-  const { user, account } = useAuth();
-  const showBrandHint =
-    (account?.role === 'owner' || account?.role === 'member') && !user?.brandName?.trim();
   const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState(false);
   const sites = (domains ?? []).filter((d) => client.domainIds.includes(d.id));
@@ -605,15 +602,6 @@ function ClientCard({ client, domains, onDelete }: ClientCardProps) {
             </>
           )}
         </div>
-        {showBrandHint && !renaming && (
-          <p className="text-sm text-slate-500">
-            Add your brand name in{' '}
-            <Link href="/profile/branding" className="underline underline-offset-2">
-              Settings
-            </Link>{' '}
-            to show it on client reports.
-          </p>
-        )}
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -667,7 +655,7 @@ function ClientCard({ client, domains, onDelete }: ClientCardProps) {
 
 /** The content of the page, without the site header. The page below wraps it. */
 export function ClientsContent() {
-  const { account } = useAuth();
+  const { user, account } = useAuth();
   const agency = isAgencyPlan(account?.plan);
   const [deleting, setDeleting] = useState<ClientRow | null>(null);
   const clients = useQuery({
@@ -693,6 +681,9 @@ export function ClientsContent() {
       </ErrorNote>
     );
   }
+  // The brand name of the account owner. Without it a client report has no agency name.
+  const showBrandHint =
+    (account?.role === 'owner' || account?.role === 'member') && !user?.brandName?.trim();
   // Null until the site list has loaded: no card sends a site list that it does not hold.
   const domains = sites.isSuccess ? sites.data.domains : null;
 
@@ -718,6 +709,16 @@ export function ClientsContent() {
         </ErrorNote>
       )}
       {domains?.some(hasLooseName) && <FromNames />}
+
+      {showBrandHint && clients.data.length > 0 && (
+        <p className="text-sm text-slate-500">
+          Add your brand name in{' '}
+          <Link href="/profile/branding" className="underline underline-offset-2">
+            Settings
+          </Link>{' '}
+          to show it on client reports.
+        </p>
+      )}
 
       {clients.data.length === 0 ? (
         <p className="text-sm text-slate-500">No client yet.</p>

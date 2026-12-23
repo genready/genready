@@ -367,6 +367,26 @@ describe('Clients page: brand name hint', () => {
     expect(link?.getAttribute('href')).toBe('/profile/branding');
   });
 
+  it('shows the hint once, not on every client card', async () => {
+    await show({
+      [CLIENTS]: {
+        body: {
+          clients: [
+            acme(),
+            acme({
+              id: '44444444-4444-4444-8444-444444444444',
+              name: 'Northwind',
+              users: [],
+              invites: [],
+            }),
+          ],
+        },
+      },
+      '/api/domains': { body: { domains: [site(SITE_A, 'a.test')] } },
+    });
+    expect(pageText().split('Add your brand name').length - 1).toBe(1);
+  });
+
   it('shows the hint to a member', async () => {
     await show(routes, view({ role: 'member' }));
     expect(pageText()).toContain(HINT);

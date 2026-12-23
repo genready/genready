@@ -37,6 +37,8 @@ import { teamApi } from '../lib/api-team';
 import { messageOf, PORTAL_HEADER_KEY, portalApi, type PortalHeader } from '../lib/api-clients';
 import { ErrorNote } from './error-note';
 
+/** The title of the portal when the agency has no brand name and no logo. */
+const PORTAL_TITLE = 'Client portal';
 const FALLBACK_ACCENT = '#0f172a';
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
@@ -265,11 +267,13 @@ export function ClientShell({ header, children }: { header: PortalHeader; childr
             {agency.logo ? (
               <img
                 src={agency.logo}
-                alt={agency.label}
+                alt={agency.label || PORTAL_TITLE}
                 className="h-9 max-w-[10rem] object-contain"
               />
             ) : (
-              <span className="truncate text-lg font-semibold tracking-tight">{agency.label}</span>
+              <span className="truncate text-lg font-semibold tracking-tight">
+                {agency.label || PORTAL_TITLE}
+              </span>
             )}
           </Link>
           <AccountMenu clientName={clientName} />

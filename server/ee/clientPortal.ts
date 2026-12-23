@@ -8,7 +8,7 @@ import { db } from '../db';
 import { getBrief, getGapList } from '../services/aiGaps/briefs';
 import { getOverview } from '../services/aiTracking/views';
 import { extractOverallScore, listLatestSiteRunsForUser } from '../services/domainService';
-import { agencyName, resolveBranding } from '../utils/pdfBranding';
+import { resolveBranding } from '../utils/pdfBranding';
 import { readClientName, type Account } from './account';
 
 /**
@@ -200,7 +200,11 @@ export async function clientBrief(
   return getBrief(domainId, briefId, now);
 }
 
-/** The agency brand and the client name, from the same branding as the reports. */
+/**
+ * The agency brand and the client name, from the same branding as the reports.
+ * With no brand name the label is empty: the account name of a person is never
+ * shown to a client. The shell then shows the logo, or a neutral title.
+ */
 export async function portalHeader(
   account: Account,
   readName: (clientId: string) => Promise<string | null> = readClientName,
@@ -208,7 +212,7 @@ export async function portalHeader(
   const branding = resolveBranding({ plan: account.plan, user: account.owner });
   return {
     agency: {
-      label: branding.preparedByName ?? agencyName(account.owner),
+      label: branding.preparedByName ?? '',
       logo: branding.wordmark.kind === 'logo' ? branding.wordmark.src : null,
       accent: branding.accent,
     },

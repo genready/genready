@@ -99,9 +99,20 @@ describe('portalHeader', () => {
     });
   });
 
-  it('falls back to the owner name and no logo when there is no brand', async () => {
+  it('shows no agency name and no logo when there is no brand', async () => {
     const header = await portalHeader(account({ brandName: null }), async () => 'Client One');
-    expect(header.agency.label).toBe('Agency Person');
+    expect(header.agency.label).toBe('');
     expect(header.agency.logo).toBeNull();
+    expect(JSON.stringify(header)).not.toContain('Agency Person');
+  });
+
+  it('shows the logo and no name when there is a logo and no brand name', async () => {
+    const header = await portalHeader(
+      account({ brandName: '  ', brandLogo: 'https://x.test/l.png' }),
+      async () => 'Client One',
+    );
+    expect(header.agency.label).toBe('');
+    expect(header.agency.logo).toBe('https://x.test/l.png');
+    expect(JSON.stringify(header)).not.toContain('Agency Person');
   });
 });

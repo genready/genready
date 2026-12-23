@@ -72,6 +72,8 @@ export function ClientHomeContent() {
   });
   if (!data) return null;
   const { header, sites } = data;
+  // An agency with no brand name sends an empty label.
+  const agencyLabel = header.agency.label || 'your agency';
 
   return (
     <>
@@ -79,14 +81,14 @@ export function ClientHomeContent() {
         {header.clientName || 'Your sites'}
       </h1>
       <p className="mt-3 max-w-prose text-slate-600">
-        The sites that {header.agency.label} checks for you, and how AI search sees them.
+        The sites that {agencyLabel} checks for you, and how AI search sees them.
       </p>
       {sites.length > 0 && (
         <ClientReportButton path={PORTAL_REPORT_PATH} label="Download report" className="mt-5" />
       )}
       {sites.length === 0 ? (
         <p className="mt-12 border-t border-slate-200 pt-6 text-slate-600">
-          No site is shared with you yet. Ask {header.agency.label} to add one.
+          No site is shared with you yet. Ask {agencyLabel} to add one.
         </p>
       ) : (
         <ul className="mt-10 list-none border-t border-slate-200 p-0" aria-label="Your sites">
