@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
+import { LOST_PLAN_DAYS, PAGE_ROWS_KEPT_DAYS, TOTALS_KEPT_MONTHS } from '@shared/aiBots';
 import { ANSWER_TEXT_RETENTION_DAYS } from '@shared/aiTracking';
 import Privacy from './privacy';
 
@@ -147,6 +148,65 @@ describe('Privacy policy: Google Search Console data', () => {
   });
 });
 
+describe('Privacy policy: Cloudflare data', () => {
+  const asText = (part: string) =>
+    part
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#x27;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ');
+  const start = html.indexOf('id="cloudflare"');
+  const section = asText(html.slice(start, html.indexOf('id="ai-visibility"')));
+  const retention = asText(
+    html.slice(html.indexOf('7. Data retention'), html.indexOf('8. Your rights')),
+  );
+
+  it('has an anchored section after Search Console', () => {
+    expect(start).toBeGreaterThan(html.indexOf('id="google-search-console"'));
+    expect(section).toContain('2.10 Cloudflare data');
+  });
+
+  // The fields of ROWS_QUERY, readIdentity and listZones in aiBots/cloudflareClient.ts.
+  it('names each kind of data that GenReady reads', () => {
+    for (const part of [
+      'ID of your Cloudflare login',
+      'names and plans of their zones',
+      'the page path, the user agent, the IP address, the status code and the content type',
+      'how Cloudflare labels the bot',
+    ]) {
+      expect(section).toContain(part);
+    }
+  });
+
+  it('says that the IP address is checked in memory, not stored, and can be of a person', () => {
+    expect(section).toContain('We do this in server memory. We do not store the IP address');
+    expect(section).toContain('the IP address of a person can be in this check');
+  });
+
+  // The numbers that cleanupAiBots.ts deletes by.
+  it('promises the retention of the code, in the section and in Data retention', () => {
+    for (const text of [section, retention]) {
+      expect(text).toContain(`the counts for each page for ${PAGE_ROWS_KEPT_DAYS} days`);
+      expect(text).toContain(`the totals for each bot for ${TOTALS_KEPT_MONTHS} months`);
+      expect(text).toMatch(new RegExp(`counts ${LOST_PLAN_DAYS} days later`));
+    }
+  });
+
+  // Deleting a site archives it (archiveDomain), so its rows stay.
+  it('does not promise that the counts go with a deleted site', () => {
+    expect(section).toContain('If you delete a site from GenReady, we stop reading its visits.');
+    expect(section).toContain(
+      'Its stored counts stay for the times above, or until you disconnect.',
+    );
+  });
+
+  it('says how to delete the data, and lists the API in section 5', () => {
+    expect(section).toContain('Click Disconnect next to the Cloudflare account');
+    expect(section).toContain('We also end the approval at Cloudflare.');
+    expect(thirdParties).toContain('Cloudflare (API)');
+  });
+});
+
 describe('Privacy policy: AI visibility tracking', () => {
   const asText = (part: string) =>
     part
@@ -158,7 +218,7 @@ describe('Privacy policy: AI visibility tracking', () => {
     html.slice(html.indexOf('id="ai-visibility"'), html.indexOf('3. How we use your data')),
   );
   const searchConsole = asText(
-    html.slice(html.indexOf('id="google-search-console"'), html.indexOf('id="ai-visibility"')),
+    html.slice(html.indexOf('id="google-search-console"'), html.indexOf('id="cloudflare"')),
   );
   const rowOf = (name: string) =>
     asText(
@@ -306,7 +366,7 @@ describe('Privacy policy: AI visibility tracking', () => {
 
 describe('Privacy policy: client users', () => {
   const section = html.slice(
-    html.indexOf('2.11 Client users'),
+    html.indexOf('2.12 Client users'),
     html.indexOf('3. How we use your data'),
   );
 

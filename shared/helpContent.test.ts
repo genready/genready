@@ -17,7 +17,10 @@ import { readFileSync, readdirSync, statSync } from 'fs';
 import { join, relative } from 'path';
 import { allArticles } from '../scripts/seed-data/help-articles';
 import { metricHelpContent } from '../client/src/lib/metric-help';
+import { COPY as BOT_COPY, GROUP_TITLES } from '../client/src/lib/ai-bots';
 import { COPY } from '../client/src/lib/ai-visibility';
+import { IP_LIST_URLS } from '../server/services/aiBots/ipLists';
+import { AI_BOT_CATALOG } from './aiBots';
 import { isHelpCategoryId } from './helpCategories';
 import { HELP_SEARCH_ALIASES } from './helpSearch';
 
@@ -74,19 +77,11 @@ describe('links into the help center', () => {
     expect(orphaned).toEqual([]);
   });
 
-  // The link is in the client and the article comes before the release (phase 4, task 11).
-  const ARTICLE_TO_COME = 'ai-bot-visits';
-
-  it('keeps no exception for an article that exists', () => {
-    expect(seedSlugs.has(ARTICLE_TO_COME), 'delete ARTICLE_TO_COME').toBe(false);
-  });
-
   it('points every hardcoded /help/<slug> link in the client at a defined article', () => {
     const dead: string[] = [];
     for (const file of sourceFiles(join(ROOT, 'client', 'src'))) {
       const text = readFileSync(file, 'utf8');
       for (const match of text.matchAll(/["'`]\/help\/([a-z0-9-]+)["'`#?]/g)) {
-        if (match[1] === ARTICLE_TO_COME) continue;
         if (!seedSlugs.has(match[1])) dead.push(`${relative(ROOT, file)}: /help/${match[1]}`);
       }
     }
@@ -178,6 +173,60 @@ describe('Track your AI visibility article', () => {
     expect(text).toContain('A small change can be chance.');
     expect(text).toContain('On the lowest check day of the week');
     expect(text).toContain('A search without one does not count as an answer');
+  });
+
+  it('links only to help articles that exist, and uses no em dash', () => {
+    const dead = [...text.matchAll(/href="\/help\/([a-z0-9-]+)"/g)]
+      .map((m) => m[1])
+      .filter((slug) => !seedSlugs.has(slug));
+    expect(dead).toEqual([]);
+    expect(hasEmDash(text + (article?.excerpt ?? ''))).toBe(false);
+  });
+});
+
+describe('AI bot visits article', () => {
+  const article = allArticles.find((a) => a.slug === 'ai-bot-visits');
+  const text = article?.content ?? '';
+
+  it('is in the Using GenReady category', () => {
+    expect(article?.title).toBe('AI bot visits: which bots read your site');
+    expect(article?.helpCategory).toBe('using-genready');
+  });
+
+  // "How to fix" on the warning opens #cloudflare or #server (refused-warning.tsx).
+  it('has the 2 anchors of the warning', () => {
+    expect(text).toContain('<h2 id="cloudflare">');
+    expect(text).toContain('<h2 id="server">');
+  });
+
+  it('names the buttons, groups, bots and messages as the dashboard does', () => {
+    for (const label of [
+      BOT_COPY.title,
+      BOT_COPY.connect,
+      BOT_COPY.connectAnother,
+      BOT_COPY.reconnect,
+      BOT_COPY.howToFix,
+      BOT_COPY.blockOnPurpose,
+      BOT_COPY.undo,
+      BOT_COPY.fixTitle,
+      BOT_COPY.linking,
+      BOT_COPY.paused,
+      BOT_COPY.syncError,
+      BOT_COPY.accessLost,
+      ...GROUP_TITLES.map((g) => g.title),
+      ...AI_BOT_CATALOG.map((b) => b.label),
+    ]) {
+      expect(text).toContain(label);
+    }
+  });
+
+  it('links each published IP list', () => {
+    for (const url of Object.values(IP_LIST_URLS)) expect(text).toContain(`href="${url}"`);
+  });
+
+  it('never tells the owner to trust a user agent', () => {
+    expect(text).toContain('Never let a bot pass by its user agent alone.');
+    expect(text).not.toMatch(/allow (this|the) user agent/i);
   });
 
   it('links only to help articles that exist, and uses no em dash', () => {

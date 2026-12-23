@@ -75,6 +75,9 @@ const slugify = (text: string) =>
 // rest of the value into live markup).
 const HEADING_SOURCE = `<h([23])((?:[^>"']|"[^"]*"|'[^']*')*)>([\\s\\S]*?)<\\/h[23]>`;
 
+/** The id that a heading has already, for example <h2 id="cloudflare">. Skips quoted values too. */
+const OWN_ID = /^(?:[^"']|"[^"]*"|'[^']*')*?\sid="([^"]+)"/i;
+
 /** Parse H2/H3 from HTML, return list of headings with generated IDs */
 function extractHeadings(html: string): Heading[] {
   const regex = new RegExp(HEADING_SOURCE, 'gi');
@@ -83,7 +86,9 @@ function extractHeadings(html: string): Heading[] {
   while ((m = regex.exec(html)) !== null) matches.push(m);
   const seen = new Map<string, number>();
   return matches.map((m) => {
+    const own = OWN_ID.exec(m[2])?.[1];
     const rawText = m[3].replace(/<[^>]+>/g, '').trim();
+    if (own) return { level: parseInt(m[1]), text: rawText, id: own };
     const base = slugify(rawText);
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
@@ -96,6 +101,7 @@ function injectIds(html: string, headings: Heading[]): string {
   let result = html;
   const seen = new Map<string, number>();
   result = result.replace(new RegExp(HEADING_SOURCE, 'gi'), (match, level, attrs, inner) => {
+    if (OWN_ID.test(attrs)) return match;
     const rawText = inner.replace(/<[^>]+>/g, '').trim();
     const base = slugify(rawText);
     const count = seen.get(base) ?? 0;

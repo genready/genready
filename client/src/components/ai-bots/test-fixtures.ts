@@ -1,4 +1,4 @@
-/** Data for the AI bot tests. Imported by the *.test.tsx files only. */
+/** Data for the AI bot tests: the *.test.tsx files and e2e/ai-bots.spec.ts. */
 import type { AiBotView, CloudflareConnectionView } from '@shared/aiBotTypes';
 import type { Reply } from '../search-console/test-utils';
 
