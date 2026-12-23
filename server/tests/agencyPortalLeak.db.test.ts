@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import type express from 'express';
 import { randomUUID } from 'node:crypto';
-import type { User } from '@shared/schemas/auth';
+import { eq } from 'drizzle-orm';
+import { users, type User } from '@shared/schemas/auth';
 import { clientSites } from '@shared/schemas/agency';
 import { aiBriefs } from '@shared/schemas/aiGaps';
 import { findings } from '@shared/schemas/findings';
@@ -152,7 +153,21 @@ describe.skipIf(!RUN)('client portal API on a real database', { timeout: TIMEOUT
     expect(res.status).toBe(200);
     expect(res.body.sites.map((s: { domainId: string }) => s.domainId)).toEqual([a1]);
     expect(res.body.header.clientName).toBe('Client A');
-    expect(res.body.header.agency.label).toBeTruthy();
+    // The owner fixture has no brand name: the label is empty, and the person's name never reaches a client.
+    expect(res.body.header.agency.label).toBe('');
+    expect(JSON.stringify(res.body.header)).not.toContain(owner.name);
+  });
+
+  it('shows the brand name in the header when the owner has one', async () => {
+    await db.update(users).set({ brandName: 'Studio Nord' }).where(eq(users.id, owner.id));
+    try {
+      const res = await get('/api/ee/client');
+      expect(res.status).toBe(200);
+      expect(res.body.header.agency.label).toBe('Studio Nord');
+      expect(JSON.stringify(res.body.header)).not.toContain(owner.name);
+    } finally {
+      await db.update(users).set({ brandName: null }).where(eq(users.id, owner.id));
+    }
   });
 
   it('shows the findings summary and the gaps of a site, with no brief allowance', async () => {

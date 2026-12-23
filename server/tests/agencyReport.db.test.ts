@@ -502,7 +502,9 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       expect(options.printPath).not.toContain(cookie.value);
       expect(JSON.stringify(options.cache)).not.toContain(cookie.value);
       expect(options.authToken).toBeUndefined();
-      expect(options.documentDomain).toBe('Client A');
+      // The owner fixture has no brand name: the header shows the client, so the right side is empty.
+      expect(options.branding.headerLabel).toBe('CLIENT A');
+      expect(options.documentDomain).toBe('');
     });
 
     it('a client user of B on the route of client A gets 403 CLIENT_ACCOUNT', async () => {
