@@ -1,6 +1,7 @@
 /**
  * The cover of the client report: the agency wordmark, the client, the period
- * and one total line (sites, AI visibility, verified fixes). It reads the
+ * and the totals: sites, average AI readiness with its change, open issues,
+ * AI visibility and verified fixes. It reads the
  * branding slots like PrintCover does and never asks which variant it is in.
  * It has no QR code: the client report has no interactive page to scan to.
  */
@@ -8,7 +9,7 @@ import type { ClientReportData } from '@shared/ee/clientReport';
 import { formatPct } from '@/lib/ai-visibility';
 import { usePrintBranding } from '@/print/branding-context';
 import { PrintWordmark } from '@/print/blocks/PrintWordmark';
-import { longDay, trendText } from '../report-text';
+import { longDay, scoreTrendText, trendText } from '../report-text';
 
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
@@ -111,21 +112,29 @@ export function ClientCover({ data }: { data: ClientReportData }) {
       <div
         style={{
           width: '100%',
-          maxWidth: '520px',
-          display: 'flex',
-          alignItems: 'flex-start',
+          maxWidth: '560px',
           borderTop: `3px solid ${branding.accent}`,
           paddingTop: '28px',
         }}
       >
-        <Stat value={String(totals.sites)} label={totals.sites === 1 ? 'Site' : 'Sites'} />
-        <Stat
-          value={formatPct(totals.visibility.current)}
-          label="Named in AI answers"
-          note={trendText(totals.visibility.current, totals.visibility.previous)}
-          color={branding.accent}
-        />
-        <Stat value={String(totals.fixes)} label="Verified fixes" />
+        <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+          <Stat value={String(totals.sites)} label={totals.sites === 1 ? 'Site' : 'Sites'} />
+          <Stat
+            value={totals.score.current === null ? '-' : String(totals.score.current)}
+            label="AI readiness"
+            note={scoreTrendText(totals.score.current, totals.score.previous)}
+            color={branding.accent}
+          />
+          <Stat value={String(totals.openIssues)} label="Open issues" />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'flex-start', marginTop: '32px' }}>
+          <Stat
+            value={formatPct(totals.visibility.current)}
+            label="Named in AI answers"
+            note={trendText(totals.visibility.current, totals.visibility.previous)}
+          />
+          <Stat value={String(totals.fixes)} label="Verified fixes" />
+        </div>
       </div>
 
       <div style={{ flex: 1 }} />

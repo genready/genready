@@ -51,6 +51,16 @@ export function trendText(current: number | null, previous: number | null): stri
   return `${points > 0 ? 'Up' : 'Down'} ${Math.abs(points)} ${unit} ${from}`;
 }
 
+/** The line under the average score on the cover. The score is a number from 0 to 100, not a percent. */
+export function scoreTrendText(current: number | null, previous: number | null): string {
+  if (current === null) return 'No scan yet';
+  if (previous === null) return 'No earlier scan to compare';
+  const points = current - previous;
+  if (points === 0) return `No change from ${previous}`;
+  const unit = Math.abs(points) === 1 ? 'point' : 'points';
+  return `${points > 0 ? 'Up' : 'Down'} ${Math.abs(points)} ${unit} from ${previous}`;
+}
+
 /** The first Prove signal of a plan. Null for a plan that is not done. */
 export function proveText(kind: GapKind, prove: ProveView | null): string | null {
   if (!prove) return null;

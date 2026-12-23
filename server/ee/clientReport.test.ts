@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AI_ENGINES } from '@shared/aiTracking';
 import type { EngineWeek, WeekView } from '@shared/aiVisibilityTypes';
+import type { SiteAuditSummary } from '@shared/ee/auditSummary';
 import { summarizeFindings, type SummaryRow } from '../services/findings/summary';
-import { periodShare, reportPeriods, verifiedFixes } from './clientReport';
+import { summarizeAudit, type AuditRow } from './auditSummary';
+import { auditTotals, periodShare, reportPeriods } from './clientReport';
 
 // periodShare is pure. The module that holds it imports the database, which a unit test has not.
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -90,65 +92,71 @@ describe('reportPeriods', () => {
   });
 });
 
-describe('verifiedFixes', () => {
+describe('auditTotals', () => {
+  const audit = (over: Partial<SiteAuditSummary> = {}): SiteAuditSummary => ({
+    ...summarizeAudit([], null, { score: null, at: null }, new Date('2026-12-23T10:00:00Z')),
+    ...over,
+  });
+
+  it('is null and 0 for no site', () => {
+    expect(auditTotals([])).toEqual({
+      score: { current: null, previous: null },
+      openIssues: 0,
+      fixes: 0,
+    });
+  });
+
+  it('averages the scores of the sites that have one, and rounds', () => {
+    const t = auditTotals([
+      audit({ score: 70 }),
+      audit({ score: 75 }),
+      audit({ score: null }), // no scan: not in the average
+    ]);
+    expect(t.score.current).toBe(73); // 72.5
+    expect(t.score.previous).toBeNull(); // no earlier score
+  });
+
+  it('compares with the earlier average of the same sites', () => {
+    const both = auditTotals([
+      audit({ score: 80, scoreThen: 70 }),
+      audit({ score: 60, scoreThen: 50 }),
+      audit({ score: null }),
+    ]);
+    expect(both.score).toEqual({ current: 70, previous: 60 });
+  });
+
+  it('counts a site with a young scan as unchanged, so a new site does not move the change', () => {
+    const mixed = auditTotals([audit({ score: 80, scoreThen: 70 }), audit({ score: 60 })]);
+    // Now (80 + 60) / 2 = 70. Then (70 + 60) / 2 = 65.
+    expect(mixed.score).toEqual({ current: 70, previous: 65 });
+    expect(auditTotals([audit({ score: 60 }), audit({ score: 90 })]).score).toEqual({
+      current: 75,
+      previous: null,
+    });
+  });
+
+  it('adds the open issues and the fixes of the period over the sites', () => {
+    const t = auditTotals([
+      audit({ open: 4, fixedInPeriodTotal: 2 }),
+      audit({ open: 0, fixedInPeriodTotal: 3 }),
+    ]);
+    expect(t.openIssues).toBe(4);
+    expect(t.fixes).toBe(5);
+  });
+});
+
+describe('the fix window of the PDF', () => {
   const NOW = new Date('2026-12-23T10:00:00Z');
-  const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000);
-  const row = (
-    id: string,
-    status: string,
-    checked: Date | null,
-    extra: Partial<SummaryRow> = {},
-  ): SummaryRow => ({
+  const row = (id: string, status: string, checked: Date | null): AuditRow & SummaryRow => ({
     id,
     ruleId: 'content.filler.high',
     status,
     primaryUrl: null,
+    severity: 'medium',
+    category: 'content',
+    firstSeenAt: new Date('2026-11-01T00:00:00Z'),
     lastVerifiedAt: checked,
     regressedAt: null,
-    ...extra,
-  });
-
-  it('lists a finding that is verified now and was checked in the window', () => {
-    const fixes = verifiedFixes(
-      [row('a', 'verified', ago(3), { primaryUrl: 'https://x.test/p' })],
-      NOW,
-    );
-    expect(fixes).toEqual([
-      {
-        ruleId: 'content.filler.high',
-        label: expect.any(String),
-        primaryUrl: 'https://x.test/p',
-        date: ago(3).toISOString().slice(0, 10),
-      },
-    ]);
-  });
-
-  it.each(['open', 'fixed_pending', 'regressed', 'ignored'])(
-    'leaves out a %s finding whose old check time is inside the window',
-    (status) => {
-      expect(verifiedFixes([row('a', status, ago(3))], NOW)).toEqual([]);
-    },
-  );
-
-  it('leaves out a verified finding checked before the window, or never', () => {
-    expect(verifiedFixes([row('a', 'verified', ago(29)), row('c', 'verified', null)], NOW)).toEqual(
-      [],
-    );
-  });
-
-  it('orders by day', () => {
-    const fixes = verifiedFixes(
-      [row('b', 'verified', ago(1)), row('a', 'verified', ago(27)), row('c', 'verified', ago(5))],
-      NOW,
-    );
-    expect(fixes.map((f) => f.date)).toEqual(
-      [ago(27), ago(5), ago(1)].map((d) => d.toISOString().slice(0, 10)),
-    );
-  });
-
-  it('does not depend on how many regressions there are (no cap)', () => {
-    const rows = Array.from({ length: 30 }, (_, i) => row(`r${i}`, 'regressed', ago(3)));
-    expect(verifiedFixes([...rows, row('ok', 'verified', ago(2))], NOW)).toHaveLength(1);
   });
 
   // The same 28 days as the portal number, on any weekday (the visibility periods are week-aligned).
@@ -160,7 +168,7 @@ describe('verifiedFixes', () => {
         row('in', 'verified', new Date(now.getTime() - 25 * 86_400_000)),
         row('out', 'verified', new Date(now.getTime() - 29 * 86_400_000)),
       ];
-      expect(verifiedFixes(rows, now)).toHaveLength(1);
+      expect(summarizeAudit(rows, null, { score: null, at: null }, now).fixedInPeriodTotal).toBe(1);
       expect(summarizeFindings(rows, now).verifiedInPeriod).toBe(1);
     },
   );

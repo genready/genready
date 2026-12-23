@@ -1,19 +1,14 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, gte, inArray, isNotNull, max, ne, or } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, max, ne, or } from 'drizzle-orm';
 import { AI_ENGINES, type AiEngine } from '@shared/aiTracking';
 import { clients } from '@shared/schemas/agency';
 import { aiTrackingProfiles, aiTrackingWeekly } from '@shared/schemas/aiTracking';
 import { aiBriefs, aiGapBuilds } from '@shared/schemas/aiGaps';
 import { findings } from '@shared/schemas/findings';
-import { domains, type Domain } from '@shared/schemas/domains';
-import { RULES } from '@shared/findings/rules';
+import { domains, siteAnalyses, type Domain } from '@shared/schemas/domains';
 import { REPORT_TOP_PLACES } from '@shared/ee/agency';
-import type {
-  ClientReportData,
-  ClientReportFix,
-  ClientReportSite,
-  PeriodShare,
-} from '@shared/ee/clientReport';
+import type { SiteAuditSummary } from '@shared/ee/auditSummary';
+import type { ClientReportData, ClientReportSite, PeriodShare } from '@shared/ee/clientReport';
 import type { WeekView } from '@shared/aiVisibilityTypes';
 import { db } from '../db';
 import { getBrief, getGapList } from '../services/aiGaps/briefs';
@@ -21,21 +16,17 @@ import { weekStartOf } from '../services/aiTracking/analysis';
 import { addDays, todayUtc } from '../services/aiTracking/schedule';
 import { toWeekView, type WeeklyRow } from '../services/aiTracking/views';
 import { ownerKeyForDomain } from '../services/findings/store';
-import {
-  isVerifiedInPeriod,
-  readSummaryRows,
-  summarizeFindings,
-  type SummaryRow,
-} from '../services/findings/summary';
+import { readAuditSummaries } from './auditSummary';
 import { liveSitesOf } from './clientPortal';
 import { ClientNotFoundError } from './errors';
 
 /**
  * The data of the client report PDF. It reads stored results only (see
  * clientPortal.ts for what the tests prove about that). The visibility numbers
- * of all sites come from one batched read of the weekly table. The other reads
- * run per site, at most SITES_AT_A_TIME sites at once, so one report never
- * holds more than that many connections of the pool.
+ * of all sites come from one batched read of the weekly table, and the audit
+ * summaries of all sites from 2 batched reads (readAuditSummaries). The other
+ * reads run per site, at most SITES_AT_A_TIME sites at once, so one report
+ * never holds more than that many connections of the pool.
  */
 
 /** Weeks in each of the 2 periods. */
@@ -189,48 +180,6 @@ async function readWeeksOfSites(
   return result;
 }
 
-const fixLabel = (ruleId: string): string => RULES[ruleId]?.metric ?? ruleId;
-
-/**
- * Pure. The fixes of the report: verified now and checked in the last
- * CLIENT_REPORT_DAYS days, the same rule and the same window as the portal
- * number (isVerifiedInPeriod). The visibility shares use week-aligned periods
- * and the fixes do not. Oldest day first.
- */
-export function verifiedFixes(
-  rows: readonly SummaryRow[],
-  now: Date,
-): (ClientReportFix & { date: string })[] {
-  return rows
-    .filter((r) => isVerifiedInPeriod(r, now))
-    .map((r) => ({
-      id: r.id,
-      ruleId: r.ruleId,
-      label: fixLabel(r.ruleId),
-      primaryUrl: r.primaryUrl,
-      date: (r.lastVerifiedAt as Date).toISOString().slice(0, 10),
-    }))
-    .sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        a.ruleId.localeCompare(b.ruleId) ||
-        a.id.localeCompare(b.id),
-    )
-    .map(({ id: _id, ...fix }) => fix);
-}
-
-/** The fixes of one site and its open regressions, from one read of its findings. */
-async function readFixes(domainId: string, now: Date): Promise<ClientReportSite['fixes']> {
-  const rows = await readSummaryRows(domainId, now);
-  const regressions = summarizeFindings(rows, now).regressions.map((r) => ({
-    ruleId: r.ruleId,
-    label: r.label,
-    primaryUrl: r.primaryUrl,
-    regressedAt: r.regressedAt,
-  }));
-  return { verified: verifiedFixes(rows, now), regressions };
-}
-
 /** The top places of the week and the plans that were made or done in the period. Prove only for a done plan. */
 async function readGaps(
   domainId: string,
@@ -259,12 +208,12 @@ async function readGaps(
 async function readSite(
   site: Domain,
   weeks: { current: WeekView[]; previous: WeekView[] } | undefined,
+  audit: SiteAuditSummary,
   periodStart: string,
   now: Date,
 ): Promise<ClientReportSite> {
   // One after the other: a site holds 3 connections at most (see SITES_AT_A_TIME).
   const gaps = weeks ? await readGaps(site.id, periodStart, now) : null;
-  const fixes = await readFixes(site.id, now);
   return {
     domainId: site.id,
     hostname: site.hostname,
@@ -273,7 +222,32 @@ async function readSite(
       ? { current: periodShare(weeks.current), previous: periodShare(weeks.previous) }
       : null,
     gaps,
-    fixes,
+    audit,
+  };
+}
+
+const mean = (values: readonly number[]): number | null =>
+  values.length === 0 ? null : Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+
+/**
+ * Pure. The totals of the cover from the audits of the sites: the mean score,
+ * the mean score 28 days ago, the open issues and the fixes of the period. A
+ * site with a score and no earlier one (a young scan) counts as unchanged in
+ * the earlier mean, so a new site does not move the change. The earlier mean
+ * is null when no site has an earlier score.
+ */
+export function auditTotals(
+  audits: readonly SiteAuditSummary[],
+): Pick<ClientReportData['totals'], 'score' | 'openIssues' | 'fixes'> {
+  const scored = audits.flatMap((a) => (a.score === null ? [] : [a]));
+  const compared = scored.some((a) => a.scoreThen !== null);
+  return {
+    score: {
+      current: mean(scored.map((a) => a.score as number)),
+      previous: compared ? mean(scored.map((a) => a.scoreThen ?? (a.score as number))) : null,
+    },
+    openIssues: audits.reduce((sum, a) => sum + a.open, 0),
+    fixes: audits.reduce((sum, a) => sum + a.fixedInPeriodTotal, 0),
   };
 }
 
@@ -292,9 +266,10 @@ async function inGroups<T, R>(
 
 /**
  * The report of one client. Null when the client is not a client of the owner.
- * Queries: 2 for the client and its sites, 2 for the weeks of all sites, then
- * per site 1 for the fix days and 1 for the findings, and for a site with
- * tracking also the gap list (see getGapList) and 1 plan read per done plan.
+ * Queries: 2 for the client and its sites, 2 for the weeks of all sites and 2
+ * for the audit summaries of all sites (findings, scores), then per site, for
+ * a site with tracking only, the gap list (see getGapList) and 1 plan read per
+ * done plan.
  */
 export async function buildClientReportData(
   ownerId: string,
@@ -306,10 +281,11 @@ export async function buildClientReportData(
   const sites = (await liveSitesByHostname(ownerId, clientId)).map((r) => r.domain);
   const { periodStart, periodEnd, previousStart } = reportPeriods(now);
 
-  const all = await readWeeksOfSites(
-    sites.map((s) => s.id),
-    previousStart,
-  );
+  const ids = sites.map((s) => s.id);
+  const [all, audits] = await Promise.all([
+    readWeeksOfSites(ids, previousStart),
+    readAuditSummaries(ownerId, ids, now),
+  ]);
   const split = (id: string) => {
     const weeks = all.get(id);
     return weeks
@@ -321,7 +297,7 @@ export async function buildClientReportData(
   };
 
   const reports = await inGroups(sites, SITES_AT_A_TIME, (site) =>
-    readSite(site, split(site.id), periodStart, now),
+    readSite(site, split(site.id), audits.get(site.id)!, periodStart, now),
   );
   const pooled = (pick: 'current' | 'previous') =>
     periodShare(sites.flatMap((s) => split(s.id)?.[pick] ?? [])).mentionedPct;
@@ -332,7 +308,7 @@ export async function buildClientReportData(
     totals: {
       sites: reports.length,
       visibility: { current: pooled('current'), previous: pooled('previous') },
-      fixes: reports.reduce((sum, r) => sum + r.fixes.verified.length, 0),
+      ...auditTotals(reports.map((r) => r.audit)),
     },
     sites: reports,
   };
@@ -344,7 +320,10 @@ const stamp = (value: Date | string | null | undefined): string =>
 /**
  * A short tag of the data of the report, for the cache key of the PDF: the
  * first 12 hex characters of a sha1 over the end of the period, the sites, the
- * client name and the newest change of the rows that the report reads. 6 reads.
+ * client name and the newest change of the rows that the report reads: the
+ * weekly numbers, the gap builds, the plans, the findings (newest update,
+ * check and regression time, and their count) and the complete scans (newest
+ * finish time and their count). 5 reads, in parallel, whatever the site count.
  * Throws ClientNotFoundError for a client that is not of the owner.
  */
 export async function clientReportVersion(
@@ -363,7 +342,7 @@ export async function clientReportVersion(
   let changes: string[] = [];
   if (ids.length > 0) {
     const keys = ids.map(ownerKeyForDomain);
-    const [[weekly], [builds], [plans], [finds]] = await Promise.all([
+    const [[weekly], [builds], [plans], [finds], [scans]] = await Promise.all([
       db
         .select({ at: max(aiTrackingWeekly.updatedAt) })
         .from(aiTrackingWeekly)
@@ -385,9 +364,16 @@ export async function clientReportVersion(
           updated: max(findings.updatedAt),
           verified: max(findings.lastVerifiedAt),
           regressed: max(findings.regressedAt),
+          total: count(),
         })
         .from(findings)
         .where(inArray(findings.ownerKey, keys)),
+      // A new scan changes the score and the score of 28 days ago. A scan that is not complete
+      // changes neither. The count catches a scan that is removed.
+      db
+        .select({ at: max(siteAnalyses.completedAt), total: count() })
+        .from(siteAnalyses)
+        .where(and(inArray(siteAnalyses.domainId, ids), eq(siteAnalyses.status, 'complete'))),
     ]);
     changes = [
       stamp(weekly?.at),
@@ -399,6 +385,9 @@ export async function clientReportVersion(
       stamp(finds?.updated),
       stamp(finds?.verified),
       stamp(finds?.regressed),
+      String(finds?.total ?? 0),
+      stamp(scans?.at),
+      String(scans?.total ?? 0),
     ];
   }
   const names = sites.map((s) => [s.id, s.hostname, s.displayName ?? ''].join('|')).sort();

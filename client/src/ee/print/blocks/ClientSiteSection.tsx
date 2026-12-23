@@ -1,77 +1,16 @@
 /**
- * One site of the client report, on its own page: AI visibility per engine,
- * the places and plans of the latest week, then the fixes. A site with no
- * tracking prints the fixes only, with one line that says so. Table and
- * heading styles follow the site report blocks (client/src/print/blocks).
+ * One site of the client report, on its own page, in this order: AI readiness,
+ * Issues found and the agency's work (the audit, the same words as the client
+ * portal), then AI visibility per engine and the places and plans of the latest
+ * week. A site with no tracking has the audit and one line that says so. Table
+ * and heading styles follow the site report blocks (client/src/print/blocks).
  */
-import type { ReactNode } from 'react';
-import { CLIENT_REPORT_DAYS } from '@shared/ee/agency';
 import type { ClientReportSite, PeriodShare } from '@shared/ee/clientReport';
-import { COPY, ENGINE_LABELS, formatPct, formatRange, urlLabel } from '@/lib/ai-visibility';
+import { COPY, ENGINE_LABELS, formatPct, formatRange } from '@/lib/ai-visibility';
 import { usePrintBranding } from '@/print/branding-context';
-import { changeText, proveShareText, proveText, shortDay, STATUS_TEXT } from '../report-text';
-
-const TH = { padding: '8px', color: '#334155', fontWeight: 600 } as const;
-const TD = { padding: '8px', color: '#1e293b', verticalAlign: 'top' } as const;
-const ROW = {
-  borderBottom: '1px solid #e2e8f0',
-  breakInside: 'avoid',
-  pageBreakInside: 'avoid',
-} as const;
-const MUTED = { fontSize: '12px', color: '#64748b' } as const;
-const EMPTY = { fontSize: '14px', color: '#64748b', margin: '0 0 8px 0' } as const;
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const { accent } = usePrintBranding();
-  return (
-    // A part may break across pages: a site with many places and fixes is longer than a
-    // page. The heading stays with its table, and a table row never splits.
-    <div style={{ marginTop: '32px' }}>
-      <div style={{ breakAfter: 'avoid', pageBreakAfter: 'avoid', marginBottom: '16px' }}>
-        <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a', margin: '0 0 8px 0' }}>
-          {title}
-        </h3>
-        <div style={{ height: '2px', width: '32px', background: accent }} />
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function SubHeading({ children }: { children: string }) {
-  return (
-    <h4
-      style={{
-        fontSize: '14px',
-        fontWeight: 700,
-        color: '#334155',
-        margin: '20px 0 8px 0',
-        breakAfter: 'avoid',
-        pageBreakAfter: 'avoid',
-      }}
-    >
-      {children}
-    </h4>
-  );
-}
-
-function Table({ head, children }: { head: string[]; children: ReactNode }) {
-  const { accent } = usePrintBranding();
-  return (
-    <table style={{ width: '100%', fontSize: '13px', borderCollapse: 'collapse' }}>
-      <thead>
-        <tr style={{ borderBottom: `2px solid ${accent}`, textAlign: 'left' }}>
-          {head.map((h, i) => (
-            <th key={h} style={{ ...TH, paddingLeft: i === 0 ? 0 : 8 }}>
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
-  );
-}
+import { changeText, proveShareText, proveText, STATUS_TEXT } from '../report-text';
+import { AuditParts } from './ClientAuditParts';
+import { EMPTY, MUTED, Part, ROW, SubHeading, Table, TD } from './print-parts';
 
 function Share({ share }: { share: PeriodShare }) {
   if (share.mentionedPct === null)
@@ -164,56 +103,6 @@ function Places({ gaps }: { gaps: NonNullable<ClientReportSite['gaps']> }) {
   );
 }
 
-function FixTable({
-  rows,
-  dateLabel,
-}: {
-  rows: { ruleId: string; label: string; primaryUrl: string | null; day: string }[];
-  dateLabel: string;
-}) {
-  return (
-    <Table head={['Fix', 'Page', dateLabel]}>
-      {rows.map((r) => (
-        <tr key={`${r.ruleId}-${r.day}-${r.primaryUrl ?? ''}`} style={ROW}>
-          <td style={{ ...TD, paddingLeft: 0, fontWeight: 600 }}>{r.label}</td>
-          <td style={{ ...TD, wordBreak: 'break-all' }}>
-            {r.primaryUrl ? urlLabel(r.primaryUrl) : 'Whole site'}
-          </td>
-          <td style={{ ...TD, whiteSpace: 'nowrap' }}>{shortDay(r.day)}</td>
-        </tr>
-      ))}
-    </Table>
-  );
-}
-
-function Fixes({ fixes }: { fixes: ClientReportSite['fixes'] }) {
-  return (
-    <>
-      <SubHeading>{`Verified in the last ${CLIENT_REPORT_DAYS} days`}</SubHeading>
-      {fixes.verified.length === 0 ? (
-        <p style={EMPTY}>{`No fix was verified in the last ${CLIENT_REPORT_DAYS} days.`}</p>
-      ) : (
-        <FixTable
-          dateLabel="Verified on"
-          rows={fixes.verified.map((f) => ({ ...f, day: f.date }))}
-        />
-      )}
-      <SubHeading>Open regressions</SubHeading>
-      {fixes.regressions.length === 0 ? (
-        <p style={EMPTY}>No open regressions.</p>
-      ) : (
-        <>
-          <p style={{ ...MUTED, margin: '0 0 8px 0' }}>Fixed before, broken again.</p>
-          <FixTable
-            dateLabel="Broken on"
-            rows={fixes.regressions.map((f) => ({ ...f, day: f.regressedAt }))}
-          />
-        </>
-      )}
-    </>
-  );
-}
-
 export function ClientSiteSection({ site }: { site: ClientReportSite }) {
   const branding = usePrintBranding();
   const name = site.displayName?.trim() || site.hostname;
@@ -240,6 +129,8 @@ export function ClientSiteSection({ site }: { site: ClientReportSite }) {
         style={{ height: '3px', width: '48px', background: branding.accent, margin: '8px 0 0 0' }}
       />
 
+      <AuditParts audit={site.audit} />
+
       {site.visibility ? (
         <Part title="AI visibility">
           <Visibility visibility={site.visibility} />
@@ -254,9 +145,6 @@ export function ClientSiteSection({ site }: { site: ClientReportSite }) {
           <Places gaps={site.gaps} />
         </Part>
       )}
-      <Part title="Fixes">
-        <Fixes fixes={site.fixes} />
-      </Part>
     </section>
   );
 }

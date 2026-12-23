@@ -1,9 +1,5 @@
-import { and, eq, gte, inArray, or } from 'drizzle-orm';
-import { findings } from '@shared/schemas/findings';
 import { RULES } from '@shared/findings/rules';
 import { CLIENT_REPORT_DAYS } from '@shared/ee/agency';
-import { db } from '../../db';
-import { ownerKeyForDomain } from './store';
 
 const DAY_MS = 86_400_000;
 export const MAX_REGRESSIONS = 20;
@@ -64,37 +60,4 @@ export function summarizeFindings(rows: readonly SummaryRow[], now: Date): Findi
       regressedAt: r.regressedAt!.toISOString(),
     })),
   };
-}
-
-/**
- * The rows that the summary and the client report read, in one read: the open,
- * pending and regressed findings of the site, and the verified ones that were
- * checked in the period. Nothing is written and no scan or check is started.
- */
-export async function readSummaryRows(domainId: string, now: Date): Promise<SummaryRow[]> {
-  const since = new Date(now.getTime() - CLIENT_REPORT_DAYS * DAY_MS);
-  return db
-    .select({
-      id: findings.id,
-      ruleId: findings.ruleId,
-      status: findings.status,
-      primaryUrl: findings.primaryUrl,
-      lastVerifiedAt: findings.lastVerifiedAt,
-      regressedAt: findings.regressedAt,
-    })
-    .from(findings)
-    .where(
-      and(
-        eq(findings.ownerKey, ownerKeyForDomain(domainId)),
-        or(
-          inArray(findings.status, ['open', 'fixed_pending', 'regressed']),
-          and(eq(findings.status, 'verified'), gte(findings.lastVerifiedAt, since)),
-        ),
-      ),
-    );
-}
-
-/** The findings of a site in numbers, for the client portal. One read of the findings of the site. */
-export async function getFindingsSummary(domainId: string, now: Date): Promise<FindingsSummary> {
-  return summarizeFindings(await readSummaryRows(domainId, now), now);
 }

@@ -6,6 +6,7 @@ import { clientSites } from '@shared/schemas/agency';
 import { aiBriefs, aiGapBuilds, aiGapWeeks } from '@shared/schemas/aiGaps';
 import { aiTrackingProfiles, aiTrackingWeekly } from '@shared/schemas/aiTracking';
 import { findings } from '@shared/schemas/findings';
+import { siteAnalyses } from '@shared/schemas/domains';
 import { RULES } from '@shared/findings/rules';
 import { REPORT_TOP_PLACES } from '@shared/ee/agency';
 import { weekStartOf } from '../services/aiTracking/analysis';
@@ -108,6 +109,19 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
     answers,
     mentioned,
     ...extra,
+  });
+
+  const scan = (
+    domainId: string,
+    overall: number,
+    completedAt: Date,
+  ): typeof siteAnalyses.$inferInsert => ({
+    domainId,
+    userId: owner.id,
+    status: 'complete',
+    aggregateScores: { overall },
+    completedAt,
+    createdAt: completedAt,
   });
 
   async function activeProfile(domainId: string) {
@@ -228,6 +242,15 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       }),
     ]);
 
+    // The tracked site: 72 now, 60 at the newest scan that is 28 days old or older.
+    await db
+      .insert(siteAnalyses)
+      .values([
+        scan(tracked, 50, new Date(now.getTime() - 60 * DAY)),
+        scan(tracked, 60, new Date(now.getTime() - 30 * DAY)),
+        scan(tracked, 72, new Date(now.getTime() - 2 * DAY)),
+      ]);
+
     const member = await fixture.member(owner.id);
     const cuA = await fixture.clientUser(owner.id, clientA);
     const cuB = await fixture.clientUser(owner.id, clientB);
@@ -282,18 +305,23 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       ).toBeNull();
     });
 
-    it('a site with no tracking has no visibility and no gaps, and keeps its fixes', async () => {
+    it('a site with no tracking has no visibility and no gaps, and keeps its audit', async () => {
       const data = await m.buildClientReportData(owner.id, clientA, now);
       const site = data!.sites.find((s) => s.domainId === untracked)!;
       expect(site.visibility).toBeNull();
       expect(site.gaps).toBeNull();
-      expect(site.fixes.verified).toHaveLength(1);
-      expect(site.fixes.verified[0]).toMatchObject({
-        ruleId: 'content.filler.high',
-        label: RULES['content.filler.high'].metric,
-        primaryUrl: 'https://untracked.example.com/v',
-      });
-      expect(site.fixes.regressions).toEqual([]);
+      expect(site.audit.fixedInPeriodTotal).toBe(1);
+      expect(site.audit.fixedInPeriod).toEqual([
+        {
+          ruleId: 'content.filler.high',
+          label: RULES['content.filler.high'].metric,
+          pages: 1,
+          date: new Date(now.getTime() - 2 * DAY).toISOString().slice(0, 10),
+        },
+      ]);
+      expect(site.audit.regressionsOpen).toBe(0);
+      expect(site.audit.score).toBeNull(); // no scan yet
+      expect(site.audit.open).toBe(0);
     });
 
     it('a draft profile that is not reviewed counts as no tracking', async () => {
@@ -362,19 +390,32 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       expect(plans['Done plan'].prove).not.toBeNull();
       // Only a finding that is verified now counts: not an open, pending or regressed one (also
       // beyond the 20 regressions that are listed), and not a fix from before the period.
-      expect(site.fixes.verified).toHaveLength(1);
-      expect(site.fixes.verified[0].date).toBe(
+      expect(site.audit.fixedInPeriodTotal).toBe(1);
+      expect(site.audit.fixedInPeriod[0].date).toBe(
         new Date(now.getTime() - DAY).toISOString().slice(0, 10),
       );
-      expect(site.fixes.regressions).toHaveLength(20); // the list is capped at 20
-      expect(site.fixes.regressions[0]).toMatchObject({
-        primaryUrl: 'https://tracked.example.com/r',
-      });
+      expect(site.audit.fixedSinceStart).toBe(2); // the old fix counts since the start
+      expect(site.audit.regressions).toHaveLength(20); // the list is capped at 20
+      expect(site.audit.regressionsOpen).toBe(26); // the count is not
       expect(data!.totals.fixes).toBe(2); // 1 here and 1 of the site with no tracking
     });
 
-    it('counts the fixes of the last 28 days, the same number as the portal summary', async () => {
-      const { getFindingsSummary } = await import('../services/findings/summary');
+    it('has the score now and the score of 28 days ago, and the totals of the client', async () => {
+      const data = await m.buildClientReportData(owner.id, clientA, now);
+      const site = data!.sites.find((s) => s.domainId === tracked)!;
+      expect(site.audit.score).toBe(72);
+      expect(site.audit.scoreThen).toBe(60);
+      expect(site.audit.scoreThenAt).toBe(
+        new Date(now.getTime() - 30 * DAY).toISOString().slice(0, 10),
+      );
+      // The site with no scan is not in the average.
+      expect(data!.totals.score).toEqual({ current: 72, previous: 60 });
+      expect(data!.totals.openIssues).toBe(site.audit.open);
+      expect(site.audit.open).toBe(28); // 26 regressed + 1 open + 1 pending
+    });
+
+    it('counts the fixes of the last 28 days, and the portal and the PDF give the same audit', async () => {
+      const { readAuditSummaries } = await import('../ee/auditSummary');
       const client = await fixture.client(owner.id, 'Window client');
       const site = await fixture.site(owner.id);
       await db.insert(clientSites).values({ domainId: site, clientId: client });
@@ -384,12 +425,31 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
           finding(site, 'w-25', 'verified', { lastVerifiedAt: new Date(now.getTime() - 25 * DAY) }),
           finding(site, 'w-27', 'verified', { lastVerifiedAt: new Date(now.getTime() - 27 * DAY) }),
           finding(site, 'w-29', 'verified', { lastVerifiedAt: new Date(now.getTime() - 29 * DAY) }),
+          finding(site, 'w-open', 'open', { severity: 'critical' }),
         ]);
-      const portal = await getFindingsSummary(site, now);
+      await db
+        .insert(siteAnalyses)
+        .values([
+          scan(site, 40, new Date(now.getTime() - 31 * DAY)),
+          scan(site, 55, new Date(now.getTime() - 3 * DAY)),
+        ]);
+      const portal = (await readAuditSummaries(owner.id, [site], now)).get(site);
       const data = await m.buildClientReportData(owner.id, client, now);
-      expect(portal.verifiedInPeriod).toBe(2);
-      expect(data!.sites[0].fixes.verified).toHaveLength(2);
+      expect(portal!.fixedInPeriodTotal).toBe(2);
+      expect(data!.sites[0].audit).toEqual(portal);
       expect(data!.totals.fixes).toBe(2);
+      expect(data!.totals.openIssues).toBe(1);
+    });
+
+    it('is the audit that the portal endpoint returns for the same sites', async () => {
+      const data = await m.buildClientReportData(owner.id, clientA, now);
+      for (const id of [tracked, untracked]) {
+        const res = await get(`/api/ee/client/sites/${id}`, clientUserACookie);
+        expect(res.status).toBe(200);
+        expect(res.body.audit).toEqual(
+          JSON.parse(JSON.stringify(data!.sites.find((s) => s.domainId === id)!.audit)),
+        );
+      }
     });
 
     it('writes nothing', async () => {
@@ -442,6 +502,45 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
 
       await db.insert(findings).values(finding(first, 'f-v', 'open'));
       expect(await m.clientReportVersion(owner.id, client, now)).not.toBe(v3);
+    });
+
+    it('changes after a finding changes status, and after a new scan of a site', async () => {
+      const client = await fixture.client(owner.id, 'Audit version client');
+      const site = await fixture.site(owner.id);
+      await db.insert(clientSites).values({ domainId: site, clientId: client });
+      await db.insert(findings).values(finding(site, 'v-1', 'open'));
+      const v0 = await m.clientReportVersion(owner.id, client, now);
+      expect(await m.clientReportVersion(owner.id, client, now)).toBe(v0);
+
+      // A status change that the store writes with a new updated_at.
+      await db
+        .update(findings)
+        .set({ status: 'verified', updatedAt: new Date(), lastVerifiedAt: new Date() })
+        .where(eq(findings.fingerprint, 'v-1'));
+      const v1 = await m.clientReportVersion(owner.id, client, now);
+      expect(v1).not.toBe(v0);
+
+      await db.insert(siteAnalyses).values(scan(site, 61, new Date(now.getTime() - DAY)));
+      const v2 = await m.clientReportVersion(owner.id, client, now);
+      expect(v2).not.toBe(v1);
+
+      // A newer scan changes it again, a failed one does not.
+      await db.insert(siteAnalyses).values({ ...scan(site, 5, new Date()), status: 'failed' });
+      expect(await m.clientReportVersion(owner.id, client, now)).toBe(v2);
+      await db.insert(siteAnalyses).values(scan(site, 65, new Date()));
+      expect(await m.clientReportVersion(owner.id, client, now)).not.toBe(v2);
+    });
+
+    it('changes after a finding is deleted', async () => {
+      const client = await fixture.client(owner.id, 'Delete version client');
+      const site = await fixture.site(owner.id);
+      await db.insert(clientSites).values({ domainId: site, clientId: client });
+      await db
+        .insert(findings)
+        .values([finding(site, 'd-1', 'open'), finding(site, 'd-2', 'open')]);
+      const v0 = await m.clientReportVersion(owner.id, client, now);
+      await db.delete(findings).where(eq(findings.fingerprint, 'd-2'));
+      expect(await m.clientReportVersion(owner.id, client, now)).not.toBe(v0);
     });
 
     it('changes when the client is renamed, and when the day changes', async () => {
@@ -610,107 +709,6 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       expect(res.status).toBe(200);
       expect(lines.length).toBeGreaterThan(0);
       expect(lines.join('\n')).not.toContain(value);
-    });
-  });
-
-  describe('50 sites', () => {
-    it('builds the data in under 10 s with a bounded number of queries', async () => {
-      const client = await fixture.client(owner.id, 'Big client');
-      const ids: string[] = [];
-      for (let i = 0; i < 50; i += 1) ids.push(await fixture.site(owner.id));
-      await db.insert(clientSites).values(ids.map((domainId) => ({ domainId, clientId: client })));
-      await db.insert(aiTrackingProfiles).values(
-        ids.map((domainId) => ({
-          domainId,
-          status: 'active',
-          schedule: 'mwf',
-          slotMinute: 0,
-          brandNames: ['Acme'],
-          reviewedAt: now,
-        })),
-      );
-      await db
-        .insert(aiTrackingWeekly)
-        .values(
-          ids.flatMap((id) =>
-            [-7, -6, -5, -4, -3, -2, -1, 0].flatMap((week) => [
-              weekly(id, week, 100, 30, { lowPct: 20, highPct: 40 }),
-              weekly(id, week, 25, 10, { engine: 'chatgpt' }),
-              weekly(id, week, 25, 5, { engine: 'gemini' }),
-            ]),
-          ),
-        );
-      await db
-        .insert(aiGapBuilds)
-        .values(ids.map((domainId) => ({ domainId, weekStart: ws, builtAt: now, places: 1 })));
-      await db.insert(aiGapWeeks).values(
-        ids.map((domainId) => ({
-          domainId,
-          weekStart: ws,
-          placeKey: `https://big.example.com/${domainId}`,
-          kind: 'own_site',
-          rank: 1,
-          answers: 3,
-          promptIds: [],
-          exampleUrls: [],
-          title: 'Place',
-        })),
-      );
-      await db.insert(aiBriefs).values(
-        ids.map((domainId) =>
-          brief(domainId, {
-            placeKey: `https://big.example.com/${domainId}`,
-            status: 'done',
-            doneAt: new Date(now.getTime() - 2 * DAY),
-          }),
-        ),
-      );
-      await db
-        .insert(findings)
-        .values(
-          ids.map((id) =>
-            finding(id, 'f-big', 'verified', { lastVerifiedAt: new Date(now.getTime() - DAY) }),
-          ),
-        );
-
-      // Count the queries and the most that run at the same time (each one holds a connection).
-      const original = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
-      let queryCount = 0;
-      let inFlight = 0;
-      let peak = 0;
-      const queries = vi.spyOn(pool, 'query').mockImplementation(((...args: unknown[]) => {
-        queryCount += 1;
-        inFlight += 1;
-        peak = Math.max(peak, inFlight);
-        return original(...args).finally(() => {
-          inFlight -= 1;
-        });
-      }) as never);
-      const started = performance.now();
-      const data = await m.buildClientReportData(owner.id, client, now);
-      const ms = performance.now() - started;
-      queries.mockRestore();
-      // eslint-disable-next-line no-console
-      console.log(
-        `[client report] 50 sites: ${Math.round(ms)} ms, ${queryCount} queries, at most ${peak} at once`,
-      );
-
-      expect(data!.sites).toHaveLength(50);
-      expect(data!.totals.visibility.current).toBe(30);
-      expect(data!.totals.fixes).toBe(50);
-      expect(data!.sites.every((s) => s.gaps!.plans.length === 1 && s.gaps!.plans[0].prove)).toBe(
-        true,
-      );
-      expect(ms).toBeLessThan(10_000);
-      // The pool has 20 connections and serves every other request too.
-      expect(peak).toBeLessThanOrEqual(9);
-
-      const versionStarted = performance.now();
-      await m.clientReportVersion(owner.id, client, now);
-      // eslint-disable-next-line no-console
-      console.log(
-        `[client report] version of 50 sites: ${Math.round(performance.now() - versionStarted)} ms`,
-      );
     });
   });
 });

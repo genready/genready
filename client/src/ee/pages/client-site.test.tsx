@@ -197,7 +197,7 @@ describe('Client portal: one site', () => {
     await show({
       [SITE_URL]: { body: siteBody({ audit: audit({ fixedInPeriodTotal: 20 }) }) },
     });
-    expect(pageText()).toContain('and 7 more');
+    expect(pageText()).toContain('and 7 more pages');
   });
 
   it('says that no fix was checked in the period', async () => {

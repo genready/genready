@@ -9,7 +9,7 @@ import {
 } from '@shared/ee/auditSummary';
 import { formatDay, plural } from '@/lib/search-console';
 
-const SEVERITY_LABELS: Record<Severity, string> = {
+export const SEVERITY_LABELS: Record<Severity, string> = {
   critical: 'Critical',
   high: 'High',
   medium: 'Medium',
@@ -38,11 +38,17 @@ function Stat({ label, value, children }: { label: string; value: string; childr
   );
 }
 
-/** The change line: "+6 since 20 Nov 2026". None when there is no earlier score. */
-export function changeLine(audit: SiteAuditSummary): string | null {
+/**
+ * The change line: "+6 since 20 Nov 2026". None when there is no earlier score.
+ * The print pages pass their own date format.
+ */
+export function changeLine(
+  audit: SiteAuditSummary,
+  formatDate: (isoDay: string) => string = formatDay,
+): string | null {
   const { score, scoreThen, scoreThenAt } = audit;
   if (score === null || scoreThen === null || scoreThenAt === null) return null;
-  const since = `since ${formatDay(scoreThenAt)}`;
+  const since = `since ${formatDate(scoreThenAt)}`;
   const delta = score - scoreThen;
   if (delta === 0) return `No change ${since}`;
   return `${delta > 0 ? '+' : '-'}${Math.abs(delta)} ${since}`;
@@ -178,7 +184,7 @@ export function WorkBlock({ audit }: { audit: SiteAuditSummary }) {
               </span>
             </li>
           ))}
-          {more > 0 && <li className="text-slate-600">and {more} more</li>}
+          {more > 0 && <li className="text-slate-600">and {more} more pages</li>}
         </ul>
       )}
       {regressions.length > 0 && (
