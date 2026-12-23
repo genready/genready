@@ -277,6 +277,7 @@ describe('ClientReportView: white-label without a brand name', () => {
     );
     const withLogo = html(report([site(1)]), branding);
     expect(withLogo).toContain('/attached_assets/uploads/logos/a.png');
+    expect(withLogo).toContain('alt="Logo"');
     expect(withLogo).not.toContain('Prepared by');
   });
 });

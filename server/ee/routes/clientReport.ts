@@ -132,7 +132,8 @@ export async function sendClientReport(
       printPath: buildClientReportPrintPath(clientId, branding),
       branding,
       cache: { kind: 'client', id: `${clientId}-${version}`, userId: account.ownerId },
-      documentDomain: clientName,
+      // With no brand name the header label already is the client name: show it once.
+      documentDomain: branding.headerLabel === clientName.toUpperCase() ? '' : clientName,
       documentDate: dateText(periodEnd),
       extraCookies: [
         {

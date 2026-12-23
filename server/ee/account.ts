@@ -303,6 +303,16 @@ export async function readClientName(clientId: string): Promise<string | null> {
 }
 
 /**
+ * The agency name of the `account` block. A client user sees the brand name or
+ * null, never the account name of the owner as a person.
+ */
+function agencyNameShown(account: Account, isAgency: boolean): string | null {
+  if (!isAgency) return null;
+  if (account.role === 'client') return account.owner.brandName?.trim() || null;
+  return agencyName(account.owner);
+}
+
+/**
  * The `account` block of GET /api/auth/user. An owner without an Agency plan
  * runs no agency, so agencyName is null for that owner.
  */
@@ -316,7 +326,7 @@ export async function accountView(
     // The plan of the agency is not the business of its client. The portal reads no plan.
     plan: account.role === 'client' ? null : account.plan,
     off: account.off,
-    agencyName: isAgency ? agencyName(account.owner) : null,
+    agencyName: agencyNameShown(account, isAgency),
     clientId: account.clientId ?? null,
     clientName: account.clientId ? await readName(account.clientId) : null,
   };

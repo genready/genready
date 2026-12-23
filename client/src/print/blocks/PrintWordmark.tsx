@@ -12,7 +12,7 @@ export function PrintWordmark() {
     return (
       <img
         src={wordmark.src}
-        alt={footerLabel}
+        alt={footerLabel || 'Logo'}
         onError={(e) => {
           e.currentTarget.style.display = 'none';
         }}

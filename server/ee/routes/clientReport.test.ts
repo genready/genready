@@ -105,6 +105,14 @@ describe('GET /api/ee/clients/:clientId/report.pdf', () => {
     expect(h.limiter).toHaveBeenCalledTimes(1);
   });
 
+  it('does not repeat the client name on the right of the header when the header already shows it', async () => {
+    // The mock owner has no brand name, so the header label is the client name.
+    await get(CLIENT_ID);
+    const options = h.renderPdf.mock.calls[0][0];
+    expect(options.branding.headerLabel).toBe('ACME');
+    expect(options.documentDomain).toBe('');
+  });
+
   it('puts the print token in a cookie for the print data route only, and never in the URL', async () => {
     await get(CLIENT_ID);
     const options = h.renderPdf.mock.calls[0][0];
