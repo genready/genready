@@ -26,6 +26,7 @@ const {
   mockRunVerification,
   mockLiveCheck,
   mockRefreshAfterAdd,
+  mockClientOfDomains,
 } = vi.hoisted(() => ({
   mockFindLatestCompleteRun: vi.fn(),
   mockLoadFixPlanForRun: vi.fn(),
@@ -38,7 +39,12 @@ const {
   mockRunVerification: vi.fn(),
   mockLiveCheck: vi.fn(),
   mockRefreshAfterAdd: vi.fn(),
+  mockClientOfDomains: vi.fn(),
 }));
+
+// The client of each site (phase 3e). The db mock below has no join, so the
+// real read needs this stand-in.
+vi.mock('../ee/clients', () => ({ clientOfDomains: mockClientOfDomains }));
 
 vi.mock('../services/searchConsole/connections', () => ({
   refreshAfterDomainAdded: mockRefreshAfterAdd,
@@ -215,6 +221,7 @@ beforeEach(() => {
   currentScopes = ['domain:read'];
   boundDomainId = null;
   teamOwnerId = null;
+  mockClientOfDomains.mockResolvedValue(new Map());
   mockGetDomain.mockResolvedValue(domain());
   mockListDomains.mockResolvedValue([domain()]);
   mockFindLatestCompleteRun.mockResolvedValue(run());
@@ -341,6 +348,22 @@ describe('GET /api/v1/domains', () => {
       hostname: 'example.com',
       verificationStatus: 'verified',
     });
+  });
+
+  it('gives each domain its client, or null, from one batched read', async () => {
+    const second = domain({ id: OTHER_ID, hostname: 'other.com' });
+    mockListDomains.mockResolvedValue([domain(), second]);
+    mockClientOfDomains.mockResolvedValue(new Map([[DOMAIN_ID, { id: 'client-1', name: 'Acme' }]]));
+
+    const res = await request(await app()).get('/api/v1/domains');
+
+    expect(res.body.data.domains.map((d: any) => d.client)).toEqual([
+      { id: 'client-1', name: 'Acme' },
+      null,
+    ]);
+    expect(mockClientOfDomains).toHaveBeenCalledTimes(1);
+    // The owner of the account, and every listed id in one call.
+    expect(mockClientOfDomains).toHaveBeenCalledWith('user-1', [DOMAIN_ID, OTHER_ID]);
   });
 
   it('never exposes the verification token', async () => {
@@ -865,6 +888,25 @@ describe('POST /api/v1/domains', () => {
       .send({ hostname: 'example.com' });
     expect(res.status).toBe(200);
     expect(mockRefreshAfterAdd).not.toHaveBeenCalled();
+  });
+
+  it('still answers 201 with client null when the read of the client fails, and logs the class only', async () => {
+    mockEnsure.mockResolvedValue({
+      ok: true,
+      created: true,
+      domain: domain({ verificationToken: 'tok' }),
+    });
+    mockClientOfDomains.mockRejectedValue(new TypeError('secret detail of the database'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await request(await app())
+      .post('/api/v1/domains')
+      .send({ hostname: 'example.com' });
+    expect(res.status).toBe(201);
+    expect(res.body.data.domain.client).toBeNull();
+    expect(res.body.data.domain.verificationToken).toBe('tok');
+    expect(JSON.stringify(log.mock.calls)).toContain('TypeError');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret detail');
+    log.mockRestore();
   });
 
   it('says the plan is full', async () => {

@@ -19,6 +19,13 @@ export interface RenderPdfOptions {
   documentDate: string;
   /** Forwarded so the print route can read the requester's own data. */
   authToken?: string;
+  /**
+   * More cookies for the headless page only, e.g. the print token of a client
+   * report. They never reach a URL, a log line or the cache key.
+   */
+  extraCookies?: { name: string; value: string; path?: string }[];
+  /** How long the page may take to load. Default 25000. */
+  gotoTimeoutMs?: number;
 }
 
 /** Short hash of every branding slot, so any branding edit busts the cache. */
@@ -38,6 +45,24 @@ const CHROME_STYLE =
   "font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; " +
   'width: 100%; font-size: 8px; color: #94a3b8; padding: 0 15mm; ' +
   'display: flex; justify-content: space-between; align-items: center;';
+
+/**
+ * The cookies of the headless page: the login of the requester (path /) and
+ * the extra cookies, each on its own path (default /). A cookie with a narrow
+ * path, like the print token, is sent to that part of the site only.
+ */
+export function cookiesFor(options: Pick<RenderPdfOptions, 'authToken' | 'extraCookies'>) {
+  return [
+    ...(options.authToken ? [{ name: 'auth-token', value: options.authToken }] : []),
+    ...(options.extraCookies ?? []),
+  ].map(({ path, ...cookie }) => ({
+    ...cookie,
+    domain: 'localhost',
+    path: path ?? '/',
+    httpOnly: true,
+    sameSite: 'Lax' as const,
+  }));
+}
 
 export async function renderPdf(
   options: RenderPdfOptions,
@@ -72,21 +97,11 @@ export async function renderPdf(
     const browser = await getBrowser();
     page = await browser.newPage();
 
-    if (options.authToken) {
-      await page.context().addCookies([
-        {
-          name: 'auth-token',
-          value: options.authToken,
-          domain: 'localhost',
-          path: '/',
-          httpOnly: true,
-          sameSite: 'Lax',
-        },
-      ]);
-    }
+    const cookies = cookiesFor(options);
+    if (cookies.length > 0) await page.context().addCookies(cookies);
 
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 25000 });
+    await page.goto(url, { waitUntil: 'networkidle', timeout: options.gotoTimeoutMs ?? 25000 });
     // Deliberately NOT wrapped in try/catch with a blind waitForTimeout
     // fallback, which is what the old inline code did: a document that never
     // signals ready must fail loudly rather than cache a half-rendered PDF.

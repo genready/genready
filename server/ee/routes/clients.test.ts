@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   cancelInvite: vi.fn(),
   removeMember: vi.fn(),
   sendInviteEmail: vi.fn(),
+  removeCachedPdfsForClient: vi.fn(),
 }));
 
 vi.mock('../../db', () => ({ db: {}, pool: {} }));
@@ -58,6 +59,7 @@ vi.mock('../invites', async () => ({
   cancelInvite: h.cancelInvite,
 }));
 vi.mock('../membership', () => ({ removeMember: h.removeMember, clientNameOf: vi.fn() }));
+vi.mock('../../utils/pdfCache', () => ({ removeCachedPdfsForClient: h.removeCachedPdfsForClient }));
 vi.mock('./inviteMail', () => ({ sendInviteEmail: h.sendInviteEmail }));
 
 import { clientsRouter } from './clients';
@@ -107,6 +109,7 @@ beforeEach(() => {
   h.cancelInvite.mockResolvedValue(true);
   h.removeMember.mockResolvedValue(true);
   h.sendInviteEmail.mockResolvedValue(true);
+  h.removeCachedPdfsForClient.mockResolvedValue(undefined);
 });
 
 const ALL: [Parameters<typeof call>[0], string, object?][] = [
@@ -251,6 +254,23 @@ describe('DELETE /api/ee/clients/:id', () => {
     h.deleteClient.mockResolvedValue(false);
     expect((await call('delete', `/api/ee/clients/${C1}`)).status).toBe(404);
     expect((await call('delete', '/api/ee/clients/nope')).status).toBe(404);
+    // Nothing was deleted, so no cached PDF is removed.
+    expect(h.removeCachedPdfsForClient).not.toHaveBeenCalled();
+  });
+
+  it('removes the cached report PDFs of the client of this owner', async () => {
+    await call('delete', `/api/ee/clients/${C1}`);
+    expect(h.removeCachedPdfsForClient).toHaveBeenCalledWith('owner-1', C1);
+  });
+
+  it('answers 204 when the removal of the cached PDFs fails, and logs the class only', async () => {
+    h.removeCachedPdfsForClient.mockRejectedValue(new RangeError('secret path /cache/x'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await call('delete', `/api/ee/clients/${C1}`);
+    expect(res.status).toBe(204);
+    expect(JSON.stringify(log.mock.calls)).toContain('RangeError');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret path');
+    log.mockRestore();
   });
 });
 

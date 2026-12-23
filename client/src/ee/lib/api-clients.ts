@@ -164,3 +164,37 @@ export const portalApi = {
     return (await res.json()) as BriefView;
   },
 };
+
+/** The PDF of the client report of the owner side and of the portal side. */
+export const clientReportPath = (clientId: string) => `${CLIENTS}/${clientId}/report.pdf`;
+export const PORTAL_REPORT_PATH = `${PORTAL}/report.pdf`;
+
+/**
+ * Fetch a report PDF. A refusal (the limit of 10 renders an hour, a failed
+ * render) throws an Error with the message that the server sent. A GET needs no
+ * CSRF token, so this is a plain fetch like the other PDF downloads.
+ */
+export async function fetchReportPdf(path: string): Promise<{ blob: Blob; filename: string }> {
+  let res: Response;
+  try {
+    res = await fetch(path, { credentials: 'include' });
+  } catch {
+    // A network error has a browser text ("Failed to fetch"): the caller shows its fixed line.
+    throw new Error('');
+  }
+  if (!res.ok) {
+    let message = '';
+    try {
+      const body = (await res.json()) as { message?: unknown };
+      if (typeof body.message === 'string') message = body.message;
+    } catch {
+      // The answer is not JSON: the caller shows its fixed line.
+    }
+    throw new Error(message);
+  }
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  return {
+    blob: await res.blob(),
+    filename: disposition.match(/filename="?([^";]+)"?/)?.[1] ?? 'client-report.pdf',
+  };
+}

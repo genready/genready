@@ -25,6 +25,13 @@ const spy = vi.hoisted(() => ({
   fetchPage: vi.fn(),
   fetchPageForCheck: vi.fn(),
   writeBrief: vi.fn(),
+  renderPdf: vi.fn(),
+}));
+
+// No browser starts. The route still runs its own reads before the render.
+vi.mock('../services/pdfRender', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/pdfRender')>()),
+  renderPdf: (...args: unknown[]) => spy.renderPdf(...args),
 }));
 
 vi.mock('../services/aiTracking/vendors/cloro', async (importOriginal) => ({
@@ -76,6 +83,8 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
   let clientKey: string;
   let sitePath: string;
   let doneBrief: string;
+  let ownerId: string;
+  let clientId: string;
 
   const total = () =>
     spy.createCloroVendor.mock.calls.length +
@@ -212,6 +221,8 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
     ({ db } = await import('../db'));
     const owner = await fixture.owner('agency25');
     const client = await fixture.client(owner.id, 'Client A');
+    ownerId = owner.id;
+    clientId = client;
     const site = await fixture.site(owner.id);
     const second = await fixture.site(owner.id);
     siteIds = [site, second];
@@ -261,6 +272,7 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
     spy.fetchPage.mockReset().mockResolvedValue({ status: 200, text: 'Acme' });
     spy.fetchPageForCheck.mockReset().mockResolvedValue({ status: 200, text: 'Acme' });
     spy.writeBrief.mockReset();
+    spy.renderPdf.mockReset().mockResolvedValue({ pdf: Buffer.from('%PDF-test'), cached: false });
   });
 
   const code = (body: { code?: string; error?: { code?: string } }) =>
@@ -333,6 +345,29 @@ describe.skipIf(!RUN)('the cloro condition on a real database', { timeout: TIMEO
       expect(res.status, label).toBe(403);
       expect(code(res.body), label).toBe('CLIENT_ACCOUNT');
     }
+
+    expect(total()).toBe(0);
+    expect(await counts()).toEqual(before);
+  });
+
+  it('the client report of a client user reads only: the PDF route and the print data route start nothing', async () => {
+    const before = await counts();
+    const pdf = await request(app).get('/api/ee/client/report.pdf').set('Cookie', clientCookie);
+    expect(pdf.status).toBe(200);
+    expect(spy.renderPdf).toHaveBeenCalledTimes(1);
+
+    // The print data route, with a token like the one that the render got. It reads the stored results.
+    const { signPrintToken } = await import('../ee/printToken');
+    const value = signPrintToken({ ownerId, clientId }, new Date());
+    const data = await request(app)
+      .get(`/api/ee/print/client-report/${clientId}`)
+      .set('Cookie', `client-report-token=${value}`);
+    expect(data.status).toBe(200);
+    // The deep branches ran: the numbers of the stored weeks and the done plan came back.
+    const site = data.body.sites.find((s: { domainId: string }) => s.domainId === sitePath);
+    expect(site.visibility.current.mentionedPct).not.toBeNull();
+    expect(site.gaps.plans).toHaveLength(1);
+    expect(site.gaps.plans[0].prove).not.toBeNull();
 
     expect(total()).toBe(0);
     expect(await counts()).toEqual(before);

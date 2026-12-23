@@ -1603,6 +1603,13 @@ const DomainSchema = z
     verificationStatus: z.string().openapi({ example: 'verified' }),
     createdAt: z.string().datetime(),
     fixPlanUrl: z.string().openapi({ example: '/api/v1/domains/{id}/fix-plan' }),
+    client: z
+      .object({ id: z.string().uuid(), name: z.string().openapi({ example: 'Acme Dental' }) })
+      .nullable()
+      .openapi({
+        description:
+          'The agency client the site belongs to, or null. Only an Agency account has clients.',
+      }),
   })
   .openapi('Domain');
 
@@ -1626,6 +1633,112 @@ registry.registerPath({
     403: missingScope('domain:read'),
     429: commonErrorResponses[429],
     500: commonErrorResponses[500],
+  },
+});
+
+const ClientSchema = z
+  .object({
+    id: z.string().uuid(),
+    name: z.string().openapi({ example: 'Acme Dental' }),
+    domainIds: z.array(z.string().uuid()).openapi({
+      description:
+        'The sites of the client that are not archived. A paused site is in this list, and the report leaves it out.',
+    }),
+    createdAt: z.string().datetime(),
+  })
+  .openapi('Client');
+
+const agencyOnly = {
+  description:
+    'The key lacks the `domain:read` scope (`FORBIDDEN`), or the plan of the owner is not Agency (`PLAN_REQUIRED`)',
+  content: {
+    'application/json': {
+      schema: errorEnvelope(
+        'PLAN_REQUIRED',
+        'Teams and clients are part of the Agency plan. See https://genready.ai/pricing.',
+      ),
+    },
+  },
+};
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/clients',
+  operationId: 'listClients',
+  tags: ['Clients'],
+  summary: 'List the clients of an agency',
+  description:
+    'The clients of the account and the ids of their sites. Agency plans only. For a key of the owner or of a team member. A key limited to one site gets 404. Requires the `domain:read` scope. Does not use API credits.',
+  security: [{ [bearerAuth.name]: [] }],
+  responses: {
+    200: {
+      description: 'The clients',
+      content: {
+        'application/json': { schema: envelope(z.object({ clients: z.array(ClientSchema) })) },
+      },
+    },
+    401: commonErrorResponses[401],
+    403: agencyOnly,
+    404: notFound('Not found'),
+    429: commonErrorResponses[429],
+    500: commonErrorResponses[500],
+  },
+});
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/clients/{id}/report',
+  operationId: 'getClientReport',
+  tags: ['Clients'],
+  summary: 'Download the PDF report of a client',
+  description:
+    'The report of one client: all its live sites (a paused or archived site is left out). AI visibility is for the last 4 weeks and the 4 weeks before; fixes are for the last 28 days. The PDF carries the branding of the agency. It can take up to 60 seconds: a render that takes longer answers 408. Agency plans only. A client of another account and a missing client both answer 404. A key limited to one site gets 404. The PDF export limit is 10 an hour for each user, shared with the other PDF exports. Requires the `domain:read` scope. Does not use API credits.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: 'The PDF report',
+      headers: {
+        'X-PDF-Cache': {
+          description: '`hit` when the PDF came from the cache, `miss` when it was rendered now',
+          schema: { type: 'string' as const, enum: ['hit', 'miss'] },
+        },
+      },
+      content: { 'application/pdf': { schema: { type: 'string' as const, format: 'binary' } } },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: agencyOnly,
+    404: notFound('No such client.'),
+    408: {
+      description:
+        'The report took longer than 60 seconds. The body is `{ "message": "Request timeout", "code": "REQUEST_TIMEOUT", "timeout": 60000 }`, not the usual envelope. The render may finish after this answer, so a second call often returns the cached PDF.',
+      content: {
+        'application/json': {
+          schema: z.object({
+            message: z.string(),
+            code: z.literal('REQUEST_TIMEOUT'),
+            timeout: z.number(),
+          }),
+        },
+      },
+    },
+    429: {
+      description:
+        'The PDF export limit of 10 an hour is used. The body is `{ "message": "..." }`.',
+      content: {
+        'application/json': { schema: z.object({ message: z.string() }) },
+      },
+    },
+    500: {
+      description:
+        'The PDF could not be made (`PDF_FAILED`), or another server error (`INTERNAL_ERROR`). Try again.',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('PDF_FAILED', 'Failed to generate PDF. Please try again.'),
+        },
+      },
+    },
   },
 });
 
@@ -2191,6 +2304,7 @@ for current consumption and \`PRICING.md\` in the repo for the full plan compari
       { name: 'Findings', description: 'Verify fixes and record what was done about a finding' },
       { name: 'Artifacts', description: 'Generated robots.txt, llms.txt and JSON-LD to commit' },
       { name: 'Domains', description: 'Monitored domains, whole-site analyses and fix plans' },
+      { name: 'Clients', description: 'Agency clients and their PDF reports' },
       { name: 'Health', description: 'Health check (no auth required)' },
     ],
     security: [{ BearerApiKey: [] }],

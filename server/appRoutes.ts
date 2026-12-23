@@ -20,6 +20,7 @@ export const APP_ROUTE_PATTERNS: readonly string[] = [
   '/report/:jobId',
   '/print/report/:jobId',
   '/print/site-analysis/:analysisId',
+  '/print/client-report/:clientId',
   '/settings',
   '/settings/team',
   '/clients',

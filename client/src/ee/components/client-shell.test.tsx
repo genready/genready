@@ -110,6 +110,22 @@ describe('ClientShell', () => {
     expect(document.querySelector('footer')?.textContent).toContain('Powered by GenReady');
   });
 
+  it('offers the report of the client when a site is shared, and asks the portal route', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:report');
+    URL.revokeObjectURL = vi.fn();
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const mock = await show({ '/api/ee/client/report.pdf': { body: {} } });
+    await click(buttonByName('Download report'));
+    expect(mock.mock.calls.some(([u]) => String(u) === '/api/ee/client/report.pdf')).toBe(true);
+    expect(saved).toHaveBeenCalledTimes(1);
+    saved.mockRestore();
+  });
+
+  it('offers no report when no site is shared', async () => {
+    await show({ [HOME]: home({ sites: [] }) });
+    expect(buttonByName('Download report')).toBeUndefined();
+  });
+
   it('shows the logo of the agency when it has one', async () => {
     await show({
       [HEADER]: header({
@@ -119,6 +135,40 @@ describe('ClientShell', () => {
     const img = document.querySelector('header img');
     expect(img?.getAttribute('src')).toBe('https://cdn.example/logo.png');
     expect(img?.getAttribute('alt')).toBe('Studio Nord');
+  });
+
+  it('shows a neutral title and no person name when the agency has no brand name', async () => {
+    await show({
+      [HEADER]: header({ agency: { label: '', logo: null, accent: '#0f766e' } }),
+      [HOME]: home({
+        header: { ...HEADER_BODY, agency: { label: '', logo: null, accent: '#0f766e' } },
+      }),
+    });
+    expect(document.querySelector('header')?.textContent).toContain('Client portal');
+    const text = pageText();
+    expect(text).not.toContain('Studio Nord');
+    expect(text).not.toContain('Agency Person');
+    expect(text).toContain('The sites that your agency checks for you');
+  });
+
+  it('asks the agency, not an empty name, when no site is shared and there is no brand name', async () => {
+    const agency = { label: '', logo: null, accent: '#0f766e' };
+    await show({
+      [HEADER]: header({ agency }),
+      [HOME]: home({ sites: [], header: { ...HEADER_BODY, agency } }),
+    });
+    expect(pageText()).toContain('Ask your agency to add one.');
+  });
+
+  it('shows the logo with a neutral alt text when there is no brand name', async () => {
+    await show({
+      [HEADER]: header({
+        agency: { label: '', logo: 'https://cdn.example/logo.png', accent: '#0f766e' },
+      }),
+    });
+    const img = document.querySelector('header img');
+    expect(img?.getAttribute('src')).toBe('https://cdn.example/logo.png');
+    expect(img?.getAttribute('alt')).toBe('Client portal');
   });
 
   it('puts the accent of the agency in a CSS variable and drops a bad value', async () => {

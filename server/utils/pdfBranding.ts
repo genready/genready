@@ -22,12 +22,15 @@ import {
 export { DEFAULT_ACCENT };
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const NEUTRAL_TITLE = 'Report';
 
 export interface ResolvedBranding {
   variant: 'genready' | 'whitelabel';
   wordmark:
     | { kind: 'logo'; src: string }
-    | { kind: 'text'; text: string; letterSpacing: string; color: string };
+    | { kind: 'text'; text: string; letterSpacing: string; color: string }
+    /** White-label with no logo and no brand name: the slot stays empty. */
+    | { kind: 'none' };
   accent: string;
   tagline: string | null;
   showQr: boolean;
@@ -37,12 +40,14 @@ export interface ResolvedBranding {
   titlePrefix: string;
   /**
    * Who the cover's "Prepared by" line credits - GenReady itself on the
-   * GenReady variant, the agency on white-label. Distinct from footerLabel
+   * GenReady variant, the agency brand name on white-label. null when the
+   * agency has no brand name: the line is left out. The account name of a
+   * person is never used here. Distinct from footerLabel
    * (running-footer chrome) even though white-label happens to share the
    * same value: footerLabel was never a company name, and the two slots
    * must not be allowed to drift just because they match today.
    */
-  preparedByName: string;
+  preparedByName: string | null;
   filenameSlug: string;
   clientName: string | null;
 }
@@ -122,28 +127,33 @@ export function resolveBranding(input: BrandingInput): ResolvedBranding {
     };
   }
 
-  const label = (input.user.brandName || input.user.name || 'Report').trim();
+  // The brand name only. The account name of the person is never a brand.
+  const label = (input.user.brandName ?? '').trim();
   const logo = input.user.brandLogo || '';
   const color = input.user.brandColor || '';
 
+  let wordmark: ResolvedBranding['wordmark'] = { kind: 'none' };
+  if (logo) wordmark = { kind: 'logo', src: logo };
+  else if (label) {
+    wordmark = {
+      kind: 'text',
+      text: label,
+      letterSpacing: WHITELABEL_WORDMARK_TRACKING,
+      color: WHITELABEL_WORDMARK_COLOR,
+    };
+  }
+
   return {
     variant: 'whitelabel',
-    wordmark: logo
-      ? { kind: 'logo', src: logo }
-      : {
-          kind: 'text',
-          text: label,
-          letterSpacing: WHITELABEL_WORDMARK_TRACKING,
-          color: WHITELABEL_WORDMARK_COLOR,
-        },
+    wordmark,
     accent: HEX_COLOR.test(color) ? color : DEFAULT_ACCENT,
     tagline: null,
     showQr: false,
     creditLine: null,
-    headerLabel: label.toUpperCase(),
+    headerLabel: label ? label.toUpperCase() : (clientName ?? '').toUpperCase(),
     footerLabel: label,
-    titlePrefix: label,
-    preparedByName: label,
+    titlePrefix: label || NEUTRAL_TITLE,
+    preparedByName: label || null,
     filenameSlug: brandSlug(label),
     clientName,
   };

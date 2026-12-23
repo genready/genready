@@ -51,6 +51,8 @@ tags:
     description: Generated robots.txt, llms.txt and JSON-LD to commit
   - name: Domains
     description: Monitored domains, whole-site analyses and fix plans
+  - name: Clients
+    description: Agency clients and their PDF reports
   - name: Health
     description: Health check (no auth required)
 security:
@@ -1758,6 +1760,22 @@ components:
         fixPlanUrl:
           type: string
           example: /api/v1/domains/{id}/fix-plan
+        client:
+          type:
+            - object
+            - 'null'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              example: Acme Dental
+          required:
+            - id
+            - name
+          description: The agency client the site belongs to, or null. Only an Agency
+            account has clients.
       required:
         - id
         - hostname
@@ -1765,6 +1783,31 @@ components:
         - verificationStatus
         - createdAt
         - fixPlanUrl
+        - client
+    Client:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Acme Dental
+        domainIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The sites of the client that are not archived. A paused site is in
+            this list, and the report leaves it out.
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - domainIds
+        - createdAt
     AddDomainRequest:
       type: object
       properties:
@@ -5212,6 +5255,284 @@ paths:
                 required:
                   - meta
                 example: *a9
+  /api/v1/clients:
+    get:
+      operationId: listClients
+      tags:
+        - Clients
+      summary: List the clients of an agency
+      description: The clients of the account and the ids of their sites. Agency plans
+        only. For a key of the owner or of a team member. A key limited to one
+        site gets 404. Requires the `domain:read` scope. Does not use API
+        credits.
+      security:
+        - BearerApiKey: []
+      responses:
+        '200':
+          description: The clients
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    type: object
+                    properties:
+                      clients:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Client'
+                    required:
+                      - clients
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The key lacks the `domain:read` scope (`FORBIDDEN`), or the plan of
+            the owner is not Agency (`PLAN_REQUIRED`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: &a14
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: PLAN_REQUIRED
+                    message: Teams and clients are part of the Agency plan. See
+                      https://genready.ai/pricing.
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: Not found
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a6
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a9
+  /api/v1/clients/{id}/report:
+    get:
+      operationId: getClientReport
+      tags:
+        - Clients
+      summary: Download the PDF report of a client
+      description: 'The report of one client: all its live sites (a paused or archived
+        site is left out). AI visibility is for the last 4 weeks and the 4 weeks
+        before; fixes are for the last 28 days. The PDF carries the branding of
+        the agency. It can take up to 60 seconds: a render that takes longer
+        answers 408. Agency plans only. A client of another account and a
+        missing client both answer 404. A key limited to one site gets 404. The
+        PDF export limit is 10 an hour for each user, shared with the other PDF
+        exports. Requires the `domain:read` scope. Does not use API credits.'
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        '200':
+          description: The PDF report
+          headers:
+            X-PDF-Cache:
+              description: '`hit` when the PDF came from the cache, `miss` when it was
+                rendered now'
+              schema:
+                type: string
+                enum:
+                  - hit
+                  - miss
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '403':
+          description: The key lacks the `domain:read` scope (`FORBIDDEN`), or the plan of
+            the owner is not Agency (`PLAN_REQUIRED`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a14
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: No such client.
+        '408':
+          description: 'The report took longer than 60 seconds. The body is `{ "message":
+            "Request timeout", "code": "REQUEST_TIMEOUT", "timeout": 60000 }`,
+            not the usual envelope. The render may finish after this answer, so
+            a second call often returns the cached PDF.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  code:
+                    type: string
+                    enum:
+                      - REQUEST_TIMEOUT
+                  timeout:
+                    type: number
+                required:
+                  - message
+                  - code
+                  - timeout
+        '429':
+          description: 'The PDF export limit of 10 an hour is used. The body is `{
+            "message": "..." }`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+        '500':
+          description: The PDF could not be made (`PDF_FAILED`), or another server error
+            (`INTERNAL_ERROR`). Try again.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: PDF_FAILED
+                    message: Failed to generate PDF. Please try again.
   /api/v1/domains/{id}/verify:
     post:
       operationId: verifyDomain
@@ -6080,7 +6401,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a14
+                example: &a15
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -6222,7 +6543,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a14
+                example: *a15
         '409':
           description: The month has no plan left (`BRIEF_LIMIT`), the place has a plan
             (`BRIEF_EXISTS`), a plan is being written (`BRIEF_IN_PROGRESS`), or
@@ -6415,7 +6736,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a14
+                example: *a15
         '429':
           description: Rate limit exceeded
           content:
@@ -6552,7 +6873,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a14
+                example: *a15
         '409':
           description: The plan is not open any more
           content:

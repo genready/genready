@@ -22,6 +22,12 @@ const SYNC_WAIT_MARGIN_MS = 15_000;
 export const AI_SETUP_MAX_MS = 200_000;
 // The brief write fits in the same time: 1 page fetch of 10 s and 2 LLM calls of 60 s.
 
+/**
+ * The client report PDF: the data of up to 50 sites, then a headless render of
+ * at most 40 s to load the page and 15 s to be ready, then page.pdf().
+ */
+export const CLIENT_REPORT_MAX_MS = 60_000;
+
 export const REQUEST_TIMEOUT_OVERRIDES: readonly TimeoutOverride[] = [
   {
     method: 'POST',
@@ -43,4 +49,11 @@ export const REQUEST_TIMEOUT_OVERRIDES: readonly TimeoutOverride[] = [
     path: '/api/v1/domains/:id/visibility/plans',
     timeoutMs: AI_SETUP_MAX_MS,
   },
+  ...[
+    // The data of the print page: the wait for a build slot plus the build.
+    '/api/ee/print/client-report/:clientId',
+    '/api/ee/clients/:clientId/report.pdf',
+    '/api/ee/client/report.pdf',
+    '/api/v1/clients/:id/report',
+  ].map((path) => ({ method: 'GET', path, timeoutMs: CLIENT_REPORT_MAX_MS })),
 ];

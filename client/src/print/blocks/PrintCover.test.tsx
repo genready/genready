@@ -81,3 +81,33 @@ describe('PrintCover: prepared-for line', () => {
     expect(html).toContain('Prepared by Acme Digital for Northwind Ltd');
   });
 });
+
+describe('PrintCover: white-label without a brand name', () => {
+  // The print URL the server builds for an agency with no brand name: the brand
+  // is empty. The account name of the person never reaches the page.
+  const NO_BRAND = '?wl=1&brand=&color=%231d4ed8&client=Northwind%20Ltd';
+  const html = render(NO_BRAND);
+
+  it('renders no person name, no GenReady and no wordmark text', () => {
+    expect(html).not.toMatch(/kris|petkov/i);
+    expect(html).not.toMatch(/genready/i);
+    expect(html).not.toContain('letter-spacing:2px');
+    expect(html).not.toContain('font-size:32px');
+  });
+
+  it('leaves out the prepared-by line, also with a client', () => {
+    expect(html).not.toContain('Prepared by');
+    expect(html).toContain('example.com');
+    expect(html).toContain('AI Readiness Report');
+  });
+
+  it('keeps the logo and drops the prepared-by line when a logo is set', () => {
+    const withLogo = render(`${NO_BRAND}&logo=%2Fattached_assets%2Fuploads%2Flogos%2Fa.png`);
+    expect(withLogo).toContain('/attached_assets/uploads/logos/a.png');
+    expect(withLogo).not.toContain('Prepared by');
+  });
+
+  it('keeps the layout steady with a spacer where the wordmark was', () => {
+    expect(html).toContain('data-wordmark-spacer');
+  });
+});

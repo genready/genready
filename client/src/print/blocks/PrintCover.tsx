@@ -1,5 +1,6 @@
 import QRCode from 'react-qr-code';
 import { usePrintBranding } from '../branding-context';
+import { PrintWordmark } from './PrintWordmark';
 import { getReadinessDescription } from '@shared/scoring';
 import { scoreBand, type ScoreBand } from '@shared/scoreBands';
 
@@ -95,34 +96,7 @@ export function PrintCover({
       />
 
       {/* Logo / Wordmark */}
-      {branding.wordmark.kind === 'logo' ? (
-        <img
-          src={branding.wordmark.src}
-          alt={branding.footerLabel}
-          onError={(e) => {
-            e.currentTarget.style.display = 'none';
-          }}
-          style={{
-            maxHeight: '64px',
-            maxWidth: '320px',
-            objectFit: 'contain',
-            marginBottom: '8px',
-          }}
-        />
-      ) : (
-        <div
-          style={{
-            fontSize: '32px',
-            fontWeight: 800,
-            letterSpacing: branding.wordmark.letterSpacing,
-            color: branding.wordmark.color,
-            marginBottom: '8px',
-            textAlign: 'center',
-          }}
-        >
-          {branding.wordmark.text}
-        </div>
-      )}
+      <PrintWordmark />
 
       {/* Tagline */}
       {branding.tagline && (
@@ -177,7 +151,7 @@ export function PrintCover({
       </div>
 
       {/* Prepared-for line */}
-      {branding.clientName && (
+      {branding.clientName && branding.preparedByName && (
         <div style={{ fontSize: '13px', color: '#64748b', marginBottom: '24px' }}>
           {`Prepared by ${branding.preparedByName} for ${branding.clientName}`}
         </div>

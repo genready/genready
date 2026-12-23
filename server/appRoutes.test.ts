@@ -49,6 +49,7 @@ describe('isKnownAppPath', () => {
       '/clients',
       '/client',
       '/client/sites/abc-123',
+      '/print/client-report/0b7e0a5e-1c1f-4b7e-9a11-3f0c8f1d2a44',
       '/invite/abc-123_XYZ',
       '/help/getting-started#top',
     ]) {

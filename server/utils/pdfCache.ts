@@ -63,8 +63,8 @@ function sanitizeSegment(value: string): string {
 }
 
 export interface PdfCacheKey {
-  /** Document kind, so a report and a site analysis with the same id cannot collide. */
-  kind: 'report' | 'site';
+  /** Document kind, so a report, a site analysis and a client report with the same id cannot collide. */
+  kind: 'report' | 'site' | 'client';
   id: string;
   userId: string | undefined | null;
   whiteLabel: boolean;
@@ -149,6 +149,37 @@ export async function removeCachedPdfsForUser(
   await Promise.all(
     entries
       .filter((name) => name.split('.')[2] === owner)
+      .map((name) => fs.promises.unlink(path.join(dir, name)).catch(() => {})),
+  );
+}
+
+/**
+ * Remove the cached PDFs of one client report, for every data version and
+ * brand. A deleted client leaves files that nothing serves any more, but they
+ * hold its name and its sites. The file name is
+ * client.<clientId>-<version>.<ownerId>.<variant>.<layout>.pdf (see
+ * pdfCacheFilename). The owner id is checked too, so another owner's files
+ * are never touched. Never throws.
+ */
+export async function removeCachedPdfsForClient(
+  ownerId: string,
+  clientId: string,
+  dir: string = CACHE_DIR,
+): Promise<void> {
+  const owner = sanitizeSegment(ownerId);
+  const prefix = `${sanitizeSegment(clientId)}-`;
+  let entries: string[];
+  try {
+    entries = await fs.promises.readdir(dir);
+  } catch {
+    return; // No cache yet, so nothing to remove.
+  }
+  await Promise.all(
+    entries
+      .filter((name) => {
+        const [kind, id, user] = name.split('.');
+        return kind === 'client' && id?.startsWith(prefix) && user === owner;
+      })
       .map((name) => fs.promises.unlink(path.join(dir, name)).catch(() => {})),
   );
 }

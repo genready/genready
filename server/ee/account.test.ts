@@ -6,6 +6,7 @@ vi.mock('../storage', () => ({ storage: { getUser: vi.fn() } }));
 
 import {
   accessRefusal,
+  accountView,
   ownerAccount,
   resolveAccount,
   requireOwner,
@@ -290,5 +291,38 @@ describe('role guards', () => {
       expect(res.status).toHaveBeenCalledWith(404);
       expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'NOT_FOUND' }));
     }
+  });
+});
+
+describe('accountView: the agency name for each role', () => {
+  const person = user({ id: 'o2', plan: 'agency25', name: 'Kris Petkov' });
+  const readName = async () => 'Acme';
+  const asClient = (owner: Express.User): Account => ({
+    ...ownerAccount(owner),
+    actorId: 'c1',
+    role: 'client',
+    clientId: 'k1',
+  });
+
+  it('gives a client user no agency name when the owner has no brand name', async () => {
+    const view = await accountView(asClient(person), readName);
+    expect(view.agencyName).toBeNull();
+    expect(JSON.stringify(view)).not.toMatch(/kris|petkov/i);
+  });
+
+  it('gives a client user the brand name when the owner has one', async () => {
+    const view = await accountView(asClient({ ...person, brandName: 'Studio Nord' }), readName);
+    expect(view.agencyName).toBe('Studio Nord');
+  });
+
+  it('treats a blank brand name as none for a client user', async () => {
+    const view = await accountView(asClient({ ...person, brandName: '   ' }), readName);
+    expect(view.agencyName).toBeNull();
+  });
+
+  it('keeps the owner name for the owner and a member', async () => {
+    expect((await accountView(ownerAccount(person), readName)).agencyName).toBe('Kris Petkov');
+    const member: Account = { ...ownerAccount(person), actorId: 'm1', role: 'member' };
+    expect((await accountView(member, readName)).agencyName).toBe('Kris Petkov');
   });
 });
