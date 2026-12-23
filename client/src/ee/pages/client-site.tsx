@@ -5,10 +5,9 @@ import { ArrowLeft } from 'lucide-react';
 import { tabOf, type GapKind } from '@shared/aiGaps';
 import type { GapPlace } from '@shared/aiGapTypes';
 import type { OverviewRange } from '@shared/aiVisibilityTypes';
-import { CLIENT_REPORT_DAYS } from '@shared/ee/agency';
 import { ApiError } from '@/lib/queryClient';
 import { COPY, headline } from '@/lib/ai-visibility';
-import { formatDay, plural } from '@/lib/search-console';
+import { plural } from '@/lib/search-console';
 import { GAP_PANEL_ID, GapTabs, TAB_ORDER, gapTabId } from '@/components/ai-visibility/gap-list';
 import { GapCard } from '@/components/ai-visibility/gap-card';
 import { YourBriefs } from '@/components/ai-visibility/your-briefs';
@@ -16,6 +15,7 @@ import { VisibilityChartView } from '@/components/ai-visibility/visibility-chart
 import type { BriefPlace } from '@/components/ai-visibility/brief-dialog';
 import { LoadError } from '@/components/ai-visibility/ui';
 import { ClientFrame } from '../components/client-shell';
+import { IssuesBlock, ReadinessBlock, WorkBlock } from '../components/client-audit';
 import { ClientPlanDialog } from '../components/client-plan-dialog';
 import {
   messageOf,
@@ -65,65 +65,6 @@ function Section({
       </div>
       <div className="min-w-0">{children}</div>
     </section>
-  );
-}
-
-function Stat({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="min-h-10 text-sm text-slate-600">{label}</dt>
-      <dd className="m-0 mt-1">
-        <span className="text-4xl font-semibold leading-none tabular-nums tracking-tight">
-          {value}
-        </span>
-        {children}
-      </dd>
-    </div>
-  );
-}
-
-function Overview({ view }: { view: PortalSiteView }) {
-  const { score } = view.site;
-  const { open, verifiedInPeriod, regressions } = view.findings;
-  return (
-    <>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
-        <Stat
-          label="AI readiness score"
-          value={score === null ? 'None yet' : String(Math.round(score))}
-        >
-          {score !== null && (
-            <div
-              className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
-              aria-hidden
-            >
-              <div
-                className="h-full rounded-full bg-[var(--portal-accent)]"
-                style={{ width: `${Math.min(100, Math.max(0, score))}%` }}
-              />
-            </div>
-          )}
-        </Stat>
-        <Stat label="Open findings" value={String(open)} />
-        <Stat
-          label={`Fixed in the last ${CLIENT_REPORT_DAYS} days`}
-          value={String(verifiedInPeriod)}
-        />
-        <Stat label="Open regressions" value={String(regressions.length)} />
-      </dl>
-      {regressions.length > 0 && (
-        <ul className="mt-8 list-none space-y-2 border-t border-slate-200 p-0 pt-5 text-sm">
-          {regressions.map((r) => (
-            <li key={r.findingId} className="flex flex-wrap justify-between gap-x-4 gap-y-1">
-              <span className="min-w-0 break-words font-medium text-slate-900">{r.label}</span>
-              <span className="text-slate-600">
-                Back since {formatDay(r.regressedAt.slice(0, 10))}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
   );
 }
 
@@ -288,8 +229,26 @@ export function ClientSiteContent({ domainId }: { domainId: string }) {
         <p className="mt-2 break-all text-slate-500">{site.hostname}</p>
       )}
       <div className="mt-10">
-        <Section id="portal-overview" title="Overview">
-          <Overview view={data} />
+        <Section
+          id="portal-readiness"
+          title="AI readiness"
+          note="How well AI search and AI agents can read and cite your site."
+        >
+          <ReadinessBlock audit={data.audit} />
+        </Section>
+        <Section
+          id="portal-issues"
+          title="Issues found"
+          note="What the audit found that still needs work."
+        >
+          <IssuesBlock audit={data.audit} />
+        </Section>
+        <Section
+          id="portal-work"
+          title="Agency's work"
+          note="Fixes that were checked, and problems that came back."
+        >
+          <WorkBlock audit={data.audit} />
         </Section>
         <Section
           id="portal-visibility"

@@ -173,9 +173,11 @@ describe.skipIf(!RUN)('client portal API on a real database', { timeout: TIMEOUT
   it('shows the findings summary and the gaps of a site, with no brief allowance', async () => {
     const res = await get(endpoints(a1).site);
     expect(res.body.site).toMatchObject({ domainId: a1 });
-    expect(res.body.findings.open).toBe(2);
-    expect(res.body.findings.verifiedInPeriod).toBe(1);
-    expect(res.body.findings.regressions).toHaveLength(1);
+    // Open counts the regressed finding too: open, pending and regressed.
+    expect(res.body.audit.open).toBe(3);
+    expect(res.body.audit.fixedInPeriod).toHaveLength(1);
+    expect(res.body.audit.regressions).toHaveLength(1);
+    expect(res.body).not.toHaveProperty('findings');
     expect(res.body.gaps).not.toHaveProperty('briefsLeft');
     expect(res.body.gaps).not.toHaveProperty('monthLabel');
   });

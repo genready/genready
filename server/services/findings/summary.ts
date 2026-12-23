@@ -6,7 +6,7 @@ import { db } from '../../db';
 import { ownerKeyForDomain } from './store';
 
 const DAY_MS = 86_400_000;
-const MAX_REGRESSIONS = 20;
+export const MAX_REGRESSIONS = 20;
 
 export interface FindingsSummary {
   open: number;
