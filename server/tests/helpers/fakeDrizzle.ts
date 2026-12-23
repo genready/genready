@@ -14,7 +14,8 @@
  * understands. Supported: select(fields?).from().innerJoin().where().limit().for() (no lock),
  * insert().values().onConflictDoUpdate()/onConflictDoNothing().returning(),
  * update().set().where().returning(), delete().where().returning(),
- * transaction(). Unique constraints and ON DELETE CASCADE are declared with
+ * transaction(), and sql`split_part(<column>, '<text>', <n>)` as one side of an
+ * operator. Unique constraints and ON DELETE CASCADE are declared with
  * `configure`. Anything else throws, so a query the fake does not model
  * fails loudly instead of passing by accident.
  */
@@ -47,7 +48,19 @@ function keyOf(col: Column): string {
   return key;
 }
 
+/** sql`split_part(<column>, '<text>', <n>)`, or null for another value. */
+function splitPart(ctx: Ctx, v: unknown): { value: string | undefined } | null {
+  const chunks = (v as { queryChunks?: unknown[] } | null)?.queryChunks;
+  if (!Array.isArray(chunks)) return null;
+  const call = /^split_part\(, '([^']+)', (\d+)\)$/.exec(sqlText(v));
+  const column = chunks.find(isColumn);
+  if (!call || !column) return null;
+  return { value: String(valueOf(ctx, column)).split(call[1])[Number(call[2]) - 1] };
+}
+
 function valueOf(ctx: Ctx, v: unknown): unknown {
+  const part = splitPart(ctx, v);
+  if (part) return part.value;
   if (!isColumn(v)) return v;
   const row = ctx.get(v.table);
   if (!row) throw new Error(`fakeDrizzle: column ${v.name} is not in this query`);

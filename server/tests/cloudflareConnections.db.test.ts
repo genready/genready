@@ -1,0 +1,318 @@
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+/**
+ * The parts of the Cloudflare connections that the in-memory fake cannot prove: the row
+ * locks, the upserts, the login check in SQL and the cascades. Runs only with WP_DB_TESTS=1
+ * against the e2e test database in ~/.genready-e2e-db, after migrations/0037_ai_bots.sql is
+ * applied. Never prints the URL. Cloudflare is mocked: no request leaves the machine. Every
+ * row hangs off a user of this run and goes in afterAll.
+ */
+const RUN = process.env.WP_DB_TESTS === '1';
+const TIMEOUT_MS = 60_000;
+const run = randomBytes(4).toString('hex');
+const email = (n: string) => `cf-conn-db-${run}-${n}@example.com`;
+/** A zone name of this run. A verified hostname is unique in the whole database. */
+const zoneName = (n: string) => `cf-conn-db-${run}-${n}.example`;
+
+const cf = vi.hoisted(() => ({
+  refreshTokens: vi.fn(),
+  revokeToken: vi.fn(async () => undefined),
+  readIdentity: vi.fn(),
+  listZones: vi.fn(),
+}));
+vi.mock('../services/aiBots/cloudflareClient', async () => ({
+  ...(await vi.importActual<object>('../services/aiBots/cloudflareClient')),
+  ...cf,
+}));
+
+describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TIMEOUT_MS }, () => {
+  let m: {
+    db: (typeof import('../db'))['db'];
+    pool: (typeof import('../db'))['pool'];
+    sql: (typeof import('drizzle-orm'))['sql'];
+    decryptSecret: (typeof import('../lib/crypto'))['decryptSecret'];
+    connections: typeof import('../services/aiBots/connections');
+  };
+  const savedKey = process.env.CLOUDFLARE_TOKEN_KEY;
+
+  /** The refresh tokens the fake Cloudflare accepts. Each one works once. */
+  let valid: Set<string>;
+  let refreshes: number;
+
+  beforeAll(async () => {
+    const testUrl = readFileSync(join(homedir(), '.genready-e2e-db'), 'utf8').trim();
+    if (!testUrl || process.env.DATABASE_URL !== testUrl) {
+      throw new Error('Refusing to run: DATABASE_URL is not the e2e test database.');
+    }
+    process.env.CLOUDFLARE_TOKEN_KEY = randomBytes(32).toString('hex');
+    const dbModule = await import('../db');
+    m = {
+      db: dbModule.db,
+      pool: dbModule.pool,
+      sql: (await import('drizzle-orm')).sql,
+      decryptSecret: (await import('../lib/crypto')).decryptSecret,
+      connections: await import('../services/aiBots/connections'),
+    };
+  }, TIMEOUT_MS);
+
+  beforeEach(async () => {
+    const { CloudflareGrantRevokedError } = await import('../services/aiBots/cloudflareClient');
+    valid = new Set();
+    refreshes = 0;
+    cf.refreshTokens.mockReset().mockImplementation(async (token: string) => {
+      refreshes++;
+      // Long enough for the second caller to reach the lock.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (!valid.delete(token)) throw new CloudflareGrantRevokedError();
+      const refreshToken = randomBytes(8).toString('hex');
+      valid.add(refreshToken);
+      return { accessToken: `access-${refreshes}`, refreshToken, expiresInS: 3600 };
+    });
+    cf.revokeToken.mockClear();
+    cf.listZones.mockReset().mockResolvedValue([]);
+  });
+
+  afterAll(async () => {
+    if (savedKey === undefined) delete process.env.CLOUDFLARE_TOKEN_KEY;
+    else process.env.CLOUDFLARE_TOKEN_KEY = savedKey;
+    if (!m) return;
+    // Connections, zones, links, domains and day rows cascade with the user.
+    await m.db.execute(m.sql`DELETE FROM users WHERE email LIKE ${`cf-conn-db-${run}-%`}`);
+    await m.pool.end();
+  }, TIMEOUT_MS);
+
+  const all = async (query: ReturnType<typeof m.sql>) =>
+    (await m.db.execute(query)).rows as Record<string, unknown>[];
+  const one = async (query: ReturnType<typeof m.sql>) => (await all(query))[0] ?? {};
+  const user = async (n: string) =>
+    (
+      await one(m.sql`
+      INSERT INTO users (email, name, plan) VALUES (${email(n)}, ${n}, 'free') RETURNING id`)
+    ).id as string;
+  const domain = async (
+    userId: string,
+    hostname: string,
+    over: { status?: string; archivedAt?: Date; pausedAt?: Date } = {},
+  ) =>
+    (
+      await one(m.sql`
+      INSERT INTO domains
+        (user_id, hostname, verification_token, verification_status, archived_at, paused_at)
+      VALUES (${userId}, ${hostname}, ${randomBytes(32).toString('hex')},
+              ${over.status ?? 'verified'}, ${over.archivedAt ?? null}, ${over.pausedAt ?? null})
+      RETURNING id`)
+    ).id as string;
+  /** Approves as the login `sub` for one account, through the real save. */
+  const connect = async (userId: string, sub: string, zoneNames: string[]) => {
+    cf.readIdentity.mockResolvedValue({ sub: `${run}-${sub}` });
+    cf.listZones.mockResolvedValue(listed(zoneNames));
+    const refreshToken = randomBytes(8).toString('hex');
+    valid.add(refreshToken);
+    return m.connections.saveCloudflareConnection(userId, {
+      accessToken: 'access-0',
+      refreshToken,
+      expiresInS: 3600,
+    });
+  };
+  const listed = (names: string[]) =>
+    names.map((name) => ({
+      zoneId: `z-${name}`.slice(0, 64),
+      name,
+      plan: 'Free Website',
+      accountId: 'acc-1',
+      accountName: 'Acme',
+    }));
+  const dayRows = async (domainId: string, source: string) => {
+    await m.db.execute(m.sql`
+      INSERT INTO ai_bot_daily (domain_id, source, date, bot, read)
+      VALUES (${domainId}, ${source}, '2026-12-20', 'GPTBot', 3)`);
+    await m.db.execute(m.sql`
+      INSERT INTO ai_bot_page_daily
+        (domain_id, source, date, bot, path_hash, status, path, outcome, visits)
+      VALUES (${domainId}, ${source}, '2026-12-20', 'GPTBot', 'h', 200, '/', 'read', 3)`);
+  };
+  /** The sources of the stored rows: totals first, then pages. */
+  const sources = async (domainId: string) =>
+    (
+      await all(m.sql`
+      SELECT 'total' AS kind, source FROM ai_bot_daily WHERE domain_id = ${domainId}
+      UNION ALL
+      SELECT 'page' AS kind, source FROM ai_bot_page_daily WHERE domain_id = ${domainId}
+      ORDER BY kind DESC, source`)
+    ).map((r) => `${r.kind} ${r.source}`);
+  const link = (domainId: string) =>
+    one(m.sql`
+      SELECT z.connection_id, z.name, z.listed, l.last_error
+        FROM cloudflare_domain_links l JOIN cloudflare_zones z ON z.id = l.zone_row_id
+       WHERE l.domain_id = ${domainId}`);
+  const stored = (connectionId: string) =>
+    one(m.sql`SELECT * FROM cloudflare_connections WHERE id = ${connectionId}`);
+  const count = async (table: string, connectionId: string) =>
+    (
+      await one(m.sql`
+      SELECT count(*)::int AS n FROM ${m.sql.raw(table)} WHERE connection_id = ${connectionId}`)
+    ).n;
+
+  it('refreshes once for two parallel calls and stores the newest refresh token', async () => {
+    const id = await connect(await user('parallel'), 'parallel', []);
+    const tokens = await Promise.all([
+      m.connections.withCloudflareToken(id, async (t) => t),
+      m.connections.withCloudflareToken(id, async (t) => t),
+    ]);
+    expect(tokens).toEqual(['access-1', 'access-1']);
+    expect(refreshes).toBe(1);
+    const token = m.decryptSecret(
+      (await stored(id)).refresh_token_enc as string,
+      'CLOUDFLARE_TOKEN_KEY',
+    );
+    expect([...valid]).toEqual([token]);
+  });
+
+  it('marks a refused grant revoked, and a new approval makes the same row active', async () => {
+    const u = await user('revoked');
+    const id = await connect(u, 'revoked', []);
+    valid.clear();
+    await expect(m.connections.withCloudflareToken(id, async () => 1)).rejects.toThrow(
+      'Cloudflare grant revoked',
+    );
+    expect(await stored(id)).toMatchObject({ status: 'revoked' });
+
+    expect(await connect(u, 'revoked', [])).toBe(id);
+    expect(await stored(id)).toMatchObject({ status: 'active', last_error: null });
+    expect(await m.connections.withCloudflareToken(id, async (t) => t)).toBe('access-2');
+  });
+
+  it('links only verified, live, not paused sites, and creates their site rows', async () => {
+    const u = await user('eligible');
+    const zone = zoneName('eligible');
+    const id = await connect(u, 'eligible', [zone]);
+    const site = await domain(u, zone);
+    const others = [
+      await domain(u, `a.${zone}`, { status: 'unverified' }),
+      await domain(u, `b.${zone}`, { archivedAt: new Date() }),
+      await domain(u, `c.${zone}`, { pausedAt: new Date() }),
+    ];
+    expect(await m.connections.refreshZonesAndLinks(u)).toEqual({ zones: 1, linked: 1 });
+    expect(await link(site)).toMatchObject({ connection_id: id, name: zone });
+    expect(await one(m.sql`SELECT source FROM ai_bot_sites WHERE domain_id = ${site}`)).toEqual({
+      source: 'cloudflare',
+    });
+    for (const other of others) expect(await link(other)).toEqual({});
+  });
+
+  it('keeps everything on an empty answer, and marks a zone that is gone', async () => {
+    const u = await user('gone');
+    const zone = zoneName('gone');
+    const id = await connect(u, 'gone', [zone]);
+    const site = await domain(u, zone);
+    await m.connections.refreshZonesAndLinks(u);
+    await dayRows(site, 'cloudflare');
+    const rows = ['total cloudflare', 'page cloudflare'];
+
+    cf.listZones.mockResolvedValue([]);
+    await m.connections.refreshZonesAndLinks(u);
+    expect(await link(site)).toMatchObject({ listed: true, last_error: null });
+    expect(await sources(site)).toEqual(rows);
+
+    cf.listZones.mockResolvedValue(listed([zoneName('gone-other')]));
+    await m.connections.refreshZonesAndLinks(u);
+    expect(await link(site)).toMatchObject({ listed: false, last_error: 'zone_missing' });
+    expect(await sources(site)).toEqual(rows);
+    expect(await count('cloudflare_zones', id)).toBe(2);
+
+    cf.listZones.mockResolvedValue(listed([zone]));
+    await m.connections.refreshZonesAndLinks(u);
+    expect(await link(site)).toMatchObject({ listed: true, last_error: null });
+  });
+
+  it('does not move a link when a second connection brings the same zone', async () => {
+    const u = await user('second');
+    const zone = zoneName('second');
+    const first = await connect(u, 'second-a', [zone]);
+    const site = await domain(u, zone);
+    await m.connections.refreshZonesAndLinks(u);
+    await connect(u, 'second-b', [zone]);
+    expect(await m.connections.refreshZonesAndLinks(u)).toEqual({ zones: 2, linked: 1 });
+    expect((await link(site)).connection_id).toBe(first);
+  });
+
+  it('disconnect deletes the Cloudflare rows and keeps those of WordPress', async () => {
+    const u = await user('disconnect');
+    const zone = zoneName('disconnect');
+    const id = await connect(u, 'disconnect', [zone]);
+    const site = await domain(u, zone);
+    await m.connections.refreshZonesAndLinks(u);
+    await dayRows(site, 'cloudflare');
+    await dayRows(site, 'wordpress');
+
+    await expect(
+      m.connections.disconnectCloudflare(await user('stranger'), id),
+    ).rejects.toBeInstanceOf(m.connections.CloudflareConnectionNotFoundError);
+    expect(await count('cloudflare_zones', id)).toBe(1);
+
+    await m.connections.disconnectCloudflare(u, id);
+    expect(await stored(id)).toEqual({});
+    expect(await count('cloudflare_zones', id)).toBe(0);
+    expect(await link(site)).toEqual({});
+    expect(await sources(site)).toEqual(['total wordpress', 'page wordpress']);
+    expect(cf.revokeToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('disconnect moves the link to another active connection with the zone', async () => {
+    const u = await user('move');
+    const zone = zoneName('move');
+    const first = await connect(u, 'move-a', [zone]);
+    const site = await domain(u, zone);
+    await m.connections.refreshZonesAndLinks(u);
+    await dayRows(site, 'cloudflare');
+    const second = await connect(u, 'move-b', [zone]);
+    await m.connections.refreshZonesAndLinks(u);
+
+    await m.connections.disconnectCloudflare(u, first);
+    expect((await link(site)).connection_id).toBe(second);
+    expect(await sources(site)).toEqual(['total cloudflare', 'page cloudflare']);
+  });
+
+  it('disconnect waits for a running sync write and deletes its rows', async () => {
+    const u = await user('race');
+    const zone = zoneName('race');
+    const id = await connect(u, 'race', [zone]);
+    const site = await domain(u, zone);
+    await m.connections.refreshZonesAndLinks(u);
+
+    let removed: Promise<void> | undefined;
+    let done = false;
+    // As the sync job writes a day: lock the link, then insert.
+    await m.db.transaction(async (tx) => {
+      await tx.execute(
+        m.sql`SELECT 1 FROM cloudflare_domain_links WHERE domain_id = ${site} FOR UPDATE`,
+      );
+      removed = m.connections.disconnectCloudflare(u, id).then(() => void (done = true));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(done).toBe(false);
+      await tx.execute(m.sql`
+        INSERT INTO ai_bot_daily (domain_id, source, date, bot, read)
+        VALUES (${site}, 'cloudflare', '2026-12-21', 'GPTBot', 1)`);
+    });
+    await removed;
+    expect(await sources(site)).toEqual([]);
+    expect(await link(site)).toEqual({});
+  });
+
+  it('does not revoke while another user has an active connection of the same login', async () => {
+    const id = await connect(await user('login-a'), 'login', []);
+    const other = await connect(await user('login-b'), 'login', []);
+    const [ownerA, ownerB] = [(await stored(id)).user_id, (await stored(other)).user_id];
+
+    await m.connections.disconnectCloudflare(ownerA as string, id);
+    expect(cf.revokeToken).not.toHaveBeenCalled();
+    expect(await stored(other)).toMatchObject({ status: 'active' });
+
+    await m.connections.disconnectCloudflare(ownerB as string, other);
+    expect(cf.revokeToken).toHaveBeenCalledTimes(1);
+  });
+});

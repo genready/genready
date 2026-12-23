@@ -240,6 +240,14 @@ function zone(id: string, status = 'active'): unknown {
 }
 
 describe('listZones', () => {
+  it('accepts zero pages: an account without zones', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ success: true, result: [], result_info: { total_pages: 0 } }),
+    );
+    await expect(listZones(ACCESS)).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('reads two pages of 50 and drops a zone that is not active', async () => {
     fetchMock
       .mockResolvedValueOnce(

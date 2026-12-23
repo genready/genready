@@ -214,7 +214,8 @@ const zonesResponseSchema = z.object({
       account: z.object({ id: z.string(), name: z.string() }),
     }),
   ),
-  result_info: z.object({ total_pages: z.number().int().positive() }).partial().optional(),
+  // An account without zones answers 0 pages.
+  result_info: z.object({ total_pages: z.number().int().nonnegative() }).partial().optional(),
 });
 
 /** The active zones of the user, all pages of 50. */
