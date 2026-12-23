@@ -30,10 +30,11 @@ jobs:
     # 2026-09-04 every step passed and the job was cancelled anyway at 8m28s,
     # which skipped the deploy. The suite only grows, so leave real headroom
     # rather than trimming the cap to the current runtime.
-    # 2026-12-22: the database tests alone took 14 minutes when a second
-    # client used the same test database, and the job was cancelled at 20
-    # minutes with every test passed. Normal runs take about 14 minutes.
-    timeout-minutes: 30
+    # 2026-12-22: with the database tests in this job it took about 14
+    # minutes, and 20+ when a second client used the same test database. The
+    # database tests now run in the db-test job below, at the same time, and
+    # this job takes about 7 minutes.
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -62,6 +63,27 @@ jobs:
       - name: Run tests with coverage thresholds
         run: npm run test:coverage
 
+  db-test:
+    name: Database tests
+    runs-on: ubuntu-latest
+    # Runs at the same time as the Test job. The files run one at a time and
+    # take about 8 minutes on a quiet database, up to 15 when another client
+    # uses it. The deploy waits for this job and for Test.
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
       # The *.db.test.ts files check the SQL that mocks cannot: parallel API
       # credit reservations, the WordPress onboarding races, report delete
       # ownership. They run on the e2e test database, never on production,
@@ -84,7 +106,7 @@ jobs:
 
   deploy:
     name: Deploy to Production
-    needs: test
+    needs: [test, db-test]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # The server secrets (DATABASE_URL, SERVER_*) live in the `production`

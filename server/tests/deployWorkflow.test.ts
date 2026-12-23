@@ -78,3 +78,40 @@ describe('deploy schema push', () => {
     expect(script.slice(guard, restart)).toContain('exit 1');
   });
 });
+
+// 2026-12-23: the database tests ran after the unit tests in the one Test
+// job, which made the job about 14 minutes and twice crossed its limit. They
+// now run in their own job at the same time. The deploy must still wait for
+// both, or a failing database test would no longer stop a deploy.
+describe('deploy workflow jobs', () => {
+  const jobs = (
+    parse(readFileSync(path.resolve(process.cwd(), '.github/workflows/deploy.yml'), 'utf8')) as {
+      jobs: Record<
+        string,
+        { name?: string; needs?: string | string[]; steps: { name?: string; run?: string }[] }
+      >;
+    }
+  ).jobs;
+  const needs = (job: string): string[] => {
+    const value = jobs[job]?.needs ?? [];
+    return Array.isArray(value) ? value : [value];
+  };
+  const runs = (job: string): string => (jobs[job]?.steps ?? []).map((s) => s.run ?? '').join('\n');
+
+  it('keeps the unit tests in the job named Test, the required check', () => {
+    expect(jobs.test?.name).toBe('Test');
+    expect(runs('test')).toContain('npm run test:coverage');
+    expect(runs('test')).not.toContain('WP_DB_TESTS=1');
+  });
+
+  it('runs the database tests in their own job, one file at a time', () => {
+    expect(jobs['db-test']?.name).toBe('Database tests');
+    expect(runs('db-test')).toContain('WP_DB_TESTS=1');
+    expect(runs('db-test')).toContain('--no-file-parallelism');
+    expect(needs('db-test')).toEqual([]);
+  });
+
+  it('deploys only after both test jobs pass', () => {
+    expect(needs('deploy').sort()).toEqual(['db-test', 'test']);
+  });
+});
