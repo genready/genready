@@ -20,7 +20,10 @@ describe('print token', () => {
 
   it('verifies for its client and gives the owner', () => {
     const token = signPrintToken({ ownerId: OWNER, clientId: CLIENT_A }, T0);
-    expect(verifyPrintToken(token, CLIENT_A, after(1_000))).toEqual({ ownerId: OWNER });
+    expect(verifyPrintToken(token, CLIENT_A, after(1_000))).toEqual({
+      ownerId: OWNER,
+      issuedAt: T0,
+    });
   });
 
   it('does not verify for another client', () => {
@@ -30,7 +33,10 @@ describe('print token', () => {
 
   it('does not verify after 121 seconds, and still does at 120', () => {
     const token = signPrintToken({ ownerId: OWNER, clientId: CLIENT_A }, T0);
-    expect(verifyPrintToken(token, CLIENT_A, after(120_000))).toEqual({ ownerId: OWNER });
+    expect(verifyPrintToken(token, CLIENT_A, after(120_000))).toEqual({
+      ownerId: OWNER,
+      issuedAt: T0,
+    });
     expect(verifyPrintToken(token, CLIENT_A, after(121_000))).toBeNull();
   });
 
@@ -62,7 +68,10 @@ describe('print token', () => {
     for (const c of siblings) {
       expect(verifyPrintToken(`${token.slice(0, -1)}${c}`, CLIENT_A, after(1_000))).toBeNull();
     }
-    expect(verifyPrintToken(token, CLIENT_A, after(1_000))).toEqual({ ownerId: OWNER });
+    expect(verifyPrintToken(token, CLIENT_A, after(1_000))).toEqual({
+      ownerId: OWNER,
+      issuedAt: T0,
+    });
   });
 
   it('does not verify with another key', () => {
@@ -70,6 +79,7 @@ describe('print token', () => {
     expect(verifyPrintToken(token, CLIENT_A, after(1_000))).toBeNull();
     expect(verifyPrintToken(token, CLIENT_A, after(1_000), Buffer.alloc(32, 1))).toEqual({
       ownerId: OWNER,
+      issuedAt: T0,
     });
   });
 
@@ -82,5 +92,13 @@ describe('print token', () => {
   it('holds only characters that are safe in a cookie value', () => {
     const token = signPrintToken({ ownerId: OWNER, clientId: CLIENT_A }, T0);
     expect(token).toMatch(/^[A-Za-z0-9_.-]+$/);
+  });
+
+  // The print data and the PDF cache version use the same time, also when a day ends between them.
+  it('gives the time the token was signed, so the build uses the time of the PDF request', () => {
+    const late = new Date('2026-12-23T23:59:59.500Z');
+    const token = signPrintToken({ ownerId: OWNER, clientId: CLIENT_A }, late);
+    const grant = verifyPrintToken(token, CLIENT_A, new Date(late.getTime() + 2_000));
+    expect(grant?.issuedAt.toISOString()).toBe('2026-12-23T23:59:59.500Z');
   });
 });

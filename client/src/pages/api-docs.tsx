@@ -23,6 +23,7 @@ import {
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { ApiPlayground } from '@/components/api-playground';
+import { PDF_EXPORTS_PER_HOUR } from '@shared/plans';
 
 /* ─── Code Block Component ─── */
 function CodeBlock({ code, language = '' }: { code: string; language?: string }) {
@@ -1065,6 +1066,59 @@ export default function ApiDocs() {
   },
   "meta": { "requestId": "req_...", "timestamp": "2026-09-03T09:00:00.000Z" }
 }`}
+                  />
+                </Endpoint>
+
+                <Endpoint
+                  method="GET"
+                  path="/api/v1/clients"
+                  description="Agency plans: list the clients of the account and the ids of their sites."
+                >
+                  <p className="text-sm text-slate-600 mb-3">
+                    Needs the <InlineCode>domain:read</InlineCode> scope. A key of the owner or of a
+                    colleague works. A key limited to one site gets{' '}
+                    <InlineCode>404 NOT_FOUND</InlineCode>, and a plan that is not Agency gets{' '}
+                    <InlineCode>403 PLAN_REQUIRED</InlineCode>.
+                  </p>
+                  <CodeBlock
+                    language="bash"
+                    code={`curl https://genready.ai/api/v1/clients \\
+  -H "Authorization: Bearer $GENREADY_API_KEY"`}
+                  />
+                  <CodeBlock
+                    language="json"
+                    code={`{
+  "data": {
+    "clients": [
+      {
+        "id": "33333333-...",
+        "name": "Acme",
+        "domainIds": ["11111111-..."],
+        "createdAt": "2026-12-22T10:00:00.000Z"
+      }
+    ]
+  },
+  "meta": { "requestId": "req_...", "timestamp": "2026-12-23T09:00:00.000Z" }
+}`}
+                  />
+                </Endpoint>
+
+                <Endpoint
+                  method="GET"
+                  path="/api/v1/clients/:id/report"
+                  description="Agency plans: download the white-label PDF report of one client, across all of its active sites."
+                >
+                  <p className="text-sm text-slate-600 mb-3">
+                    Answers <InlineCode>application/pdf</InlineCode>. It counts against the PDF
+                    limit of {PDF_EXPORTS_PER_HOUR} exports an hour, shared with every other PDF.
+                    The same scope and key rules as <InlineCode>GET /api/v1/clients</InlineCode>{' '}
+                    apply.
+                  </p>
+                  <CodeBlock
+                    language="bash"
+                    code={`curl https://genready.ai/api/v1/clients/33333333-.../report \\
+  -H "Authorization: Bearer $GENREADY_API_KEY" \\
+  -o client-report.pdf`}
                   />
                 </Endpoint>
 

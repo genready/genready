@@ -9,6 +9,7 @@ import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { AGENCY_TRIAL_SITE_CAP, PLANS, TRIAL_DAYS } from '@shared/plans';
+import { CLIENT_REPORT_DAYS, CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
 import { m } from 'framer-motion';
 import { JsonLd } from '@/components/json-ld';
 
@@ -17,6 +18,8 @@ const AGENCY = PLANS.agency10;
 const AGENCY50 = PLANS.agency50;
 const PRO = PLANS.pro1;
 const PRO5 = PLANS.pro5;
+const SEATS_SMALL = AGENCY.seats;
+const SEATS_LARGE = AGENCY50.seats;
 
 /* ─── Data ─── */
 
@@ -64,13 +67,34 @@ const WORKFLOW = [
   },
   {
     n: '03',
-    t: 'Hand over the PDF',
-    d: 'Export the Site Health Report white-labelled, with your name on it instead of ours. Score, breakdowns, prioritized fix checklist, and the run-over-run delta.',
+    t: 'Group the sites by client',
+    d: "Put each client's sites under one client name. Add colleagues up to the seats of your plan. They work on all sites of the account.",
   },
   {
     n: '04',
+    t: 'Hand over a report or a login',
+    d: 'Download one white-label PDF for the client, with your name on it instead of ours. Or give the client a read-only login. They see their own sites under your logo and colors, and they download the same PDF.',
+  },
+  {
+    n: '05',
     t: 'Prove the fix landed',
     d: 'Re-scan after the work ships. The delta between runs is the before-and-after you would otherwise assemble by hand.',
+  },
+] as const;
+
+/** The Agency features for a team and its clients. Numbers come from the plan table. */
+const TEAM_AND_CLIENTS = [
+  {
+    title: 'Team seats',
+    body: `${AGENCY.label} has ${SEATS_SMALL} to ${SEATS_LARGE} seats, depending on the size. You take one. Your colleagues take the rest and work on every site in the account. Only you manage billing, seats and account deletion.`,
+  },
+  {
+    title: 'Client logins',
+    body: `Give a client a login for the sites you group under their name. They see the site score, the issues the audit found, fixes we verified, AI visibility and the list of places to work on. Each client can have ${CLIENT_USERS_PER_CLIENT} logins, and they do not use a seat. A client login cannot change anything or start a scan.`,
+  },
+  {
+    title: 'Client reports',
+    body: 'One PDF for each client covers all of their sites: the score and the issues the audit found, AI visibility for each AI engine this period against the period before, where to add your site, the plans you made and whether they worked, the fixes we verified, and the regressions that are still open. Your name and logo replace ours.',
   },
 ] as const;
 
@@ -81,7 +105,11 @@ const FAQS = [
   },
   {
     q: 'What does white-label actually change?',
-    a: `Your company name replaces GenReady throughout the exported PDF, so the document goes straight to the client without an intermediate rebuild step. It is on the ${AGENCY.label} plans.`,
+    a: `Your company name and logo replace GenReady in the exported PDF, so the document goes straight to the client. The client report and the client login use the same branding. It is on the ${AGENCY.label} plans.`,
+  },
+  {
+    q: 'What can a client see in their login?',
+    a: `The sites you put under their name. For each site: the score, the issues the audit found, fixes we verified in the last ${CLIENT_REPORT_DAYS} days, regressions, AI visibility over time, and the places where AI looks for answers, with the plans you wrote. They can download their report. They cannot add sites, start scans, edit prompts, write plans or see your billing. A login that you remove stops working at once.`,
   },
   {
     q: 'Can I drive this from my own reporting stack?',
@@ -89,7 +117,11 @@ const FAQS = [
   },
   {
     q: 'What if I only manage a couple of sites?',
-    a: `Then Pro is the right plan. It covers ${PRO.monitoredDomains} to ${PRO5.monitoredDomains} sites, each checked every week, with full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites with your own branding on the output.`,
+    a: `Then Pro is the right plan. It covers ${PRO.monitoredDomains} to ${PRO5.monitoredDomains} sites for one person, each checked every week, with full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites, ${SEATS_SMALL} to ${SEATS_LARGE} seats, client logins and your own branding on the output.`,
+  },
+  {
+    q: 'Do my colleagues need their own paid plan?',
+    a: `No. Each colleague takes one seat of your ${AGENCY.label} plan. The seats are ${SEATS_SMALL}, ${PLANS.agency25.seats} or ${SEATS_LARGE}, depending on the size, and you take one. A colleague works on all the sites in the account. Billing, seats and account deletion stay with you. If you move to a smaller plan, we pause the newest colleagues above the new seat count, and you can choose who stays.`,
   },
   {
     q: 'Can I try it before I pay?',
@@ -141,7 +173,7 @@ export default function ForAgencies() {
     setPageSEO({
       title: 'AI Readiness for Agencies | Multi-Domain Site Reports & White-Label PDFs',
       description:
-        'Check every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
+        'Check every client domain for AI search readiness. Weekly site reports, white-label client PDFs, read-only client logins and team seats.',
       path: '/for-agencies',
     });
   }, []);
@@ -173,8 +205,9 @@ export default function ForAgencies() {
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
                 Clients are starting to ask why ChatGPT does not mention them. Answer it with a
-                measured report instead of an opinion, on every domain you run, as often as weekly,
-                with your name on the PDF.
+                measured report instead of an opinion, on every domain you run, as often as weekly.
+                Send a PDF with your name on it, or give the client a login to read the results
+                themselves.
               </p>
             </m.div>
 
@@ -278,6 +311,33 @@ export default function ForAgencies() {
           </div>
         </section>
 
+        {/* Team and clients */}
+        <section className="py-16 md:py-24 bg-white border-y border-slate-200">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
+              Your team and your clients
+            </h2>
+            <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
+              Run the account with your team. Show each client their own results.
+            </p>
+            <div className="grid gap-4 md:grid-cols-3">
+              {TEAM_AND_CLIENTS.map((c) => (
+                <div
+                  key={c.title}
+                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+                >
+                  <h3 className="text-lg font-bold text-slate-900 mb-2">{c.title}</h3>
+                  <p className="text-[15px] text-slate-500 leading-relaxed">{c.body}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-6 text-sm text-slate-500">
+              Client logins and reports show what GenReady already measured. Reading them starts no
+              new AI runs.
+            </p>
+          </div>
+        </section>
+
         {/* Pro and Agency */}
         <section className="py-16 md:py-24 bg-white">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -285,7 +345,8 @@ export default function ForAgencies() {
               Pro or {AGENCY.label}
             </h2>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
-              Choose by the number of sites you run and whose name goes on the report.
+              Choose by the number of sites you run, how many people work on them, and whether your
+              clients get their own view.
             </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -318,6 +379,12 @@ export default function ForAgencies() {
                   <li className="font-medium">
                     {AGENCY.monitoredDomains} to {AGENCY50.monitoredDomains} client sites, each
                     checked every week
+                  </li>
+                  <li className="font-medium">
+                    {AGENCY.seats} to {AGENCY50.seats} seats for your team
+                  </li>
+                  <li className="font-medium">
+                    Read-only client logins under your name and colors
                   </li>
                   <li className="font-medium">White-label PDF report with your brand</li>
                   <li className="font-medium">Priority support</li>

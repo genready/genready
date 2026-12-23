@@ -43,15 +43,18 @@ export function signPrintToken(
 }
 
 /**
- * The owner of the token when it is genuine, for this client and not ended.
- * Null for anything else, with no reason: the route answers one 404.
+ * The owner of the token and the time it was signed, when it is genuine, for
+ * this client and not ended. Null for anything else, with no reason: the route
+ * answers one 404. The print data uses `issuedAt` as its time, so it agrees
+ * with the PDF cache version that the PDF request read at that time, also when
+ * a day ends between the two.
  */
 export function verifyPrintToken(
   token: string,
   clientId: string,
   now: Date,
   key: Buffer = defaultKey(),
-): { ownerId: string } | null {
+): { ownerId: string; issuedAt: Date } | null {
   if (typeof token !== 'string' || token.length > MAX_TOKEN_CHARS) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -76,5 +79,5 @@ export function verifyPrintToken(
   const at = now.getTime();
   // Also refuse a token from the future: a clock that went back must not extend it.
   if (c !== clientId || at > e || at < e - PRINT_TOKEN_TTL_MS) return null;
-  return { ownerId: o };
+  return { ownerId: o, issuedAt: new Date(e - PRINT_TOKEN_TTL_MS) };
 }

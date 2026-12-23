@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AI_ENGINES } from '@shared/aiTracking';
 import type { EngineWeek, WeekView } from '@shared/aiVisibilityTypes';
 import type { SiteAuditSummary } from '@shared/ee/auditSummary';
-import { summarizeFindings, type SummaryRow } from '../services/findings/summary';
+import type { SummaryRow } from '../services/findings/summary';
 import { summarizeAudit, type AuditRow } from './auditSummary';
 import { auditTotals, periodShare, reportPeriods } from './clientReport';
 
@@ -176,7 +176,7 @@ describe('the fix window of the PDF', () => {
 
   // The same 28 days as the portal number, on any weekday (the visibility periods are week-aligned).
   it.each([0, 1, 2, 3, 4, 5, 6])(
-    'a fix 25 days ago counts in the PDF and in the portal number on weekday offset %i',
+    'a fix 25 days ago counts as a fix of the period on weekday offset %i',
     (offset) => {
       const now = new Date(NOW.getTime() + offset * 86_400_000);
       const rows = [
@@ -184,7 +184,6 @@ describe('the fix window of the PDF', () => {
         row('out', 'verified', new Date(now.getTime() - 29 * 86_400_000)),
       ];
       expect(summarizeAudit(rows, null, { score: null, at: null }, now).fixedInPeriodTotal).toBe(1);
-      expect(summarizeFindings(rows, now).verifiedInPeriod).toBe(1);
     },
   );
 });

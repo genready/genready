@@ -219,8 +219,9 @@ describe.skipIf(!RUN)(
           true,
         );
         expect(ms).toBeLessThan(10_000);
-        // The pool has 20 connections and serves every other request too.
-        expect(peak).toBeLessThanOrEqual(9);
+        // The pool has 20 connections and serves every other request too: 2 builds at once hold
+        // 12 at most (SITES_AT_A_TIME 2 x 3 in getGapList).
+        expect(peak).toBeLessThanOrEqual(6);
         // Before the audit read this was 404: 1 findings read per site. The audit adds 2 reads for
         // all sites, so it is 356 now. The rest are the gap lists of the sites with tracking.
         expect(queryCount).toBeLessThanOrEqual(360);

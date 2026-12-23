@@ -4,12 +4,14 @@ import {
   RESCANS_PER_SITE_PER_DAY,
   TRIAL_DAYS,
   AGENCY_TRIAL_SITE_CAP,
+  PDF_EXPORTS_PER_HOUR,
   SOLD_PAID_PLAN_NAMES,
   hasFeature,
   planDisplayName,
   type PlanFamily,
   type SoldPaidPlan,
 } from '@shared/plans';
+import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
 import { formatMoney, type DisplayCurrency } from '@/lib/currency';
 
 /* ─── Plan families and sizes (all numbers come from PLANS) ─── */
@@ -67,12 +69,16 @@ export function proBullets(sites: number): string[] {
   ];
 }
 
-// Agency sells client sites, the white-label PDF report and priority support.
-export function agencyBullets(sites: number): string[] {
+// Agency sells client sites, team seats, client logins, the white-label
+// client report and priority support.
+export function agencyBullets(sites: number, seats: number): string[] {
   return [
     'Everything in Pro',
     `${sites} client sites, each checked every week`,
+    `${seats} seats: you and ${seats - 1} colleagues`,
+    'Read-only client logins under your name and colors',
     'White-label PDF report with your brand',
+    'One PDF report for each client, across all of its sites',
     'Priority support',
   ];
 }
@@ -88,8 +94,10 @@ export const FREE_BULLETS: string[] = [
 ];
 
 export function bulletsFor(plan: SoldPaidPlan): string[] {
-  const { family, monitoredDomains } = PLANS[plan];
-  return family === 'agency' ? agencyBullets(monitoredDomains) : proBullets(monitoredDomains);
+  const { family, monitoredDomains, seats } = PLANS[plan];
+  return family === 'agency'
+    ? agencyBullets(monitoredDomains, seats)
+    : proBullets(monitoredDomains);
 }
 
 /* ─── Limits table ─── */
@@ -182,6 +190,18 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
       ],
     },
     {
+      category: 'Team and clients',
+      rows: [
+        { label: 'Seats (you and your colleagues)', values: perPlan((p) => String(p.seats)) },
+        {
+          label: 'Read-only client logins',
+          values: perPlan((p) =>
+            p.family === 'agency' ? `${CLIENT_USERS_PER_CLIENT} for each client` : false,
+          ),
+        },
+      ],
+    },
+    {
       category: 'Agent protocol checks',
       rows: [
         'MCP',
@@ -215,6 +235,15 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
           label: 'White-label PDF branding',
           values: PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'report.whiteLabel')),
         },
+        {
+          // The server gate is the Agency family (requireAgencyPlan), not a feature flag.
+          label: 'Client report (one PDF for each client)',
+          values: perPlan((p) => p.family === 'agency'),
+        },
+        {
+          label: 'PDF exports an hour (all PDF reports together)',
+          values: paidOnly(String(PDF_EXPORTS_PER_HOUR)),
+        },
       ],
     },
     {
@@ -240,6 +269,20 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
 }
 
 /* ─── FAQ ─── */
+
+/** "3, 5 or 10": the seats of the sold Agency sizes, smallest first. */
+function agencySeatsText(): string {
+  const seats = [
+    ...new Set(
+      SOLD_PAID_PLAN_NAMES.filter((key) => PLANS[key].family === 'agency').map(
+        (key) => PLANS[key].seats,
+      ),
+    ),
+  ].sort((a, b) => a - b);
+  return seats.length > 1
+    ? `${seats.slice(0, -1).join(', ')} or ${seats[seats.length - 1]}`
+    : String(seats[0]);
+}
 
 export const faqs = [
   {
@@ -280,7 +323,11 @@ export const faqs = [
   },
   {
     q: 'What do the PDF reports look like?',
-    a: 'Paid plans can download a PDF of any report: score, crawlability and content breakdowns, fix checklist, and score history. On the Agency plans the PDFs are white-label: your branding replaces ours, so you can hand them straight to a client.',
+    a: "Paid plans can download a PDF of any report: score, crawlability and content breakdowns, fix checklist, and score history. On the Agency plans the PDFs are white-label: your branding replaces ours, so you can hand them straight to a client. Agency also makes one report for each client that covers all of the client's sites.",
+  },
+  {
+    q: 'Who can use an Agency account?',
+    a: `The owner and the colleagues the owner invites, up to the seats of the plan: ${agencySeatsText()} including the owner. Colleagues work on all sites of the account. Only the owner manages billing and seats. Each client gets read-only logins, up to ${CLIENT_USERS_PER_CLIENT} for each client, and these never use a seat.`,
   },
   {
     q: 'Why should I pay for AI readiness analysis?',

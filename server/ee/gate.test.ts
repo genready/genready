@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGate } from './gate';
+import { createGate, createKeyedGate } from './gate';
 
 function deferred() {
   let resolve!: () => void;
@@ -59,5 +59,41 @@ describe('createGate', () => {
     first.reject(new Error('x'));
     await expect(a).rejects.toThrow('x');
     expect(await b).toBe('b');
+  });
+});
+
+describe('createKeyedGate', () => {
+  it('runs one job of a key at a time, and the jobs of another key next to it', async () => {
+    const gate = createKeyedGate(1);
+    const started: string[] = [];
+    const a1 = deferred();
+    const a2 = deferred();
+    const b1 = deferred();
+    const run = (key: string, name: string, job: { promise: Promise<void> }) =>
+      gate.run(key, async () => {
+        started.push(name);
+        await job.promise;
+        return name;
+      });
+    const results = [run('a', 'a1', a1), run('a', 'a2', a2), run('b', 'b1', b1)];
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(started).toEqual(['a1', 'b1']);
+    a1.resolve();
+    await results[0];
+    await Promise.resolve();
+    expect(started).toEqual(['a1', 'b1', 'a2']);
+    a2.resolve();
+    b1.resolve();
+    expect(await Promise.all(results)).toEqual(['a1', 'a2', 'b1']);
+  });
+
+  it('forgets a key when its last job ends, also after a failure', async () => {
+    const gate = createKeyedGate(1);
+    await expect(gate.run('a', async () => Promise.reject(new Error('boom')))).rejects.toThrow(
+      'boom',
+    );
+    await gate.run('b', async () => 1);
+    expect(gate.size()).toBe(0);
   });
 });

@@ -199,12 +199,14 @@ sitemapRouter.get('/llms.txt', (_req, res) => {
 > GenReady analyzes websites for readiness to be cited by AI search engines
 > (ChatGPT, Perplexity, Google AI Overviews) and used by AI agents. Single-page
 > scans and scores are free, up to ${PLANS.free.scansPerDayPerUser} a day on the Free plan. Paid plans add
-> recurring monitoring, trends, alerts, and fix verification.
+> recurring monitoring, trends, alerts, and fix verification. Agency plans add
+> team seats, read-only client logins and white-label client reports.
 
 ## Product
 - [Home](${BASE_URL}/): What GenReady checks and how to run a free scan
 - [Pricing](${BASE_URL}/pricing): Plan limits, what is free, and what monitoring costs
-- [For agencies](${BASE_URL}/for-agencies): Site Health Reports for every client domain, white-label PDFs and the REST API
+- [For agencies](${BASE_URL}/for-agencies): Site Health Reports for every client domain, team seats, read-only client logins, white-label client PDF reports and the REST API
+- [Agency guide](${BASE_URL}/help/agency-team-clients-and-client-reports): How to add team members, set up clients and download a client report
 - [WordPress plugin](${BASE_URL}/wordpress): Free AI readiness score inside WordPress, plus robots.txt, llms.txt and JSON-LD fixes
 - [Help center](${BASE_URL}/help): Guides for every metric in a report
 
