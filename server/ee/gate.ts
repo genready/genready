@@ -58,28 +58,3 @@ export function createKeyedGate(max: number): KeyedGate {
     size: () => gates.size,
   };
 }
-
-/**
- * One run for each key at a time: a caller that comes while the run of its key
- * is not done gets the result (or the error) of that run. The next caller
- * after the end starts a new run.
- */
-export interface SingleFlight<T> {
-  run(key: string, fn: () => Promise<T>): Promise<T>;
-  /** The keys with a run that is not done. For the tests. */
-  size(): number;
-}
-
-export function createSingleFlight<T>(): SingleFlight<T> {
-  const flights = new Map<string, Promise<T>>();
-  return {
-    run(key: string, fn: () => Promise<T>): Promise<T> {
-      const running = flights.get(key);
-      if (running) return running;
-      const flight = fn().finally(() => flights.delete(key));
-      flights.set(key, flight);
-      return flight;
-    },
-    size: () => flights.size,
-  };
-}

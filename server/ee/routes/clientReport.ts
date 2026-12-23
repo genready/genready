@@ -2,7 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { authenticateToken } from '../../auth';
 import { pdfExportLimiter } from '../../middleware/pdfRateLimit';
-import { renderPdf } from '../../services/pdfRender';
+import { readRenderCache, renderPdf, type RenderPdfOptions } from '../../services/pdfRender';
 import { resolveBranding } from '../../utils/pdfBranding';
 import { requireAgencyPlan, requireClient, requireTeamRole, type Account } from '../account';
 import {
@@ -12,7 +12,7 @@ import {
   reportPeriods,
 } from '../clientReport';
 import { buildClientReportPrintPath, clientReportFilename } from '../clientReportPath';
-import { createGate, createKeyedGate, createSingleFlight } from '../gate';
+import { createGate, createKeyedGate } from '../gate';
 import { signPrintToken, verifyPrintToken } from '../printToken';
 import { answerError, notFound } from './answer';
 
@@ -47,12 +47,6 @@ export const reportBuildGate = createGate(2);
  * and not by the 15 s ready wait of the page.
  */
 const ownerRenders = createKeyedGate(1);
-
-/**
- * 2 requests for the same report at the same time get one render: the key
- * holds the owner, the print path (client and branding) and the version.
- */
-const sameRenders = createSingleFlight<{ pdf: Buffer; cached: boolean }>();
 
 const NO_CLIENT = 'This client was not found.';
 
@@ -146,34 +140,37 @@ export async function sendClientReport(
   const branding = resolveBranding({ plan: account.plan, user: account.owner, clientName });
   const version = await clientReportVersion(account.ownerId, clientId, now, clientName);
 
-  const printPath = buildClientReportPrintPath(clientId, branding);
-  // A request that ended (408) while it waited for its turn does not render. The print token
-  // then stays inside its 120 s: at most the 60 s request budget of waiting, then the render.
-  const render = async () => {
-    if (res.headersSent) throw new RequestGone();
-    return renderPdf({
-      printPath,
-      branding,
-      cache: { kind: 'client', id: `${clientId}-${version}`, userId: account.ownerId },
-      // With no brand name the header label already is the client name: show it once.
-      documentDomain: branding.headerLabel === clientName.toUpperCase() ? '' : clientName,
-      documentDate: dateText(periodEnd),
-      extraCookies: [
-        {
-          name: PRINT_TOKEN_COOKIE,
-          value: signPrintToken({ ownerId: account.ownerId, clientId }, now),
-          path: PRINT_TOKEN_PATH,
-        },
-      ],
-      gotoTimeoutMs: GOTO_TIMEOUT_MS,
-    });
+  const options: RenderPdfOptions = {
+    printPath: buildClientReportPrintPath(clientId, branding),
+    branding,
+    cache: { kind: 'client', id: `${clientId}-${version}`, userId: account.ownerId },
+    // With no brand name the header label already is the client name: show it once.
+    documentDomain: branding.headerLabel === clientName.toUpperCase() ? '' : clientName,
+    documentDate: dateText(periodEnd),
+    extraCookies: [
+      {
+        name: PRINT_TOKEN_COOKIE,
+        value: signPrintToken({ ownerId: account.ownerId, clientId }, now),
+        path: PRINT_TOKEN_PATH,
+      },
+    ],
+    gotoTimeoutMs: GOTO_TIMEOUT_MS,
   };
 
   let result: { pdf: Buffer; cached: boolean };
   try {
-    result = await sameRenders.run(`${account.ownerId} ${version} ${printPath}`, () =>
-      ownerRenders.run(account.ownerId, render),
-    );
+    // A cached file needs no render slot. Another request for the same report that waits in the
+    // owner queue finds the file of the first one there (renderPdf reads the cache first).
+    const hit = await readRenderCache(options);
+    result = hit
+      ? { pdf: hit, cached: true }
+      : await ownerRenders.run(account.ownerId, async () => {
+          // A request that ended (408, or a closed connection) while it waited does not render.
+          // The print token then stays inside its 120 s: at most the 60 s request budget of
+          // waiting, then the render.
+          if (requestIsGone(res.req, res)) throw new RequestGone();
+          return renderPdf(options);
+        });
   } catch (err) {
     if (err instanceof RequestGone) return;
     // Class name only: the message of a render error can hold a page URL.

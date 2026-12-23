@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   clientReportVersion: vi.fn(),
   buildClientReportData: vi.fn(),
   renderPdf: vi.fn(),
+  readRenderCache: vi.fn(),
   limiter: vi.fn(),
 }));
 
@@ -37,7 +38,10 @@ vi.mock('../../middleware/pdfRateLimit', () => ({
     next();
   },
 }));
-vi.mock('../../services/pdfRender', () => ({ renderPdf: h.renderPdf }));
+vi.mock('../../services/pdfRender', () => ({
+  renderPdf: h.renderPdf,
+  readRenderCache: h.readRenderCache,
+}));
 vi.mock('../clientReport', async () => ({
   ...(await vi.importActual<object>('../clientReport')),
   clientNameOf: h.clientNameOf,
@@ -79,6 +83,7 @@ beforeEach(() => {
   h.clientNameOf.mockResolvedValue('Acme');
   h.clientReportVersion.mockResolvedValue('abc123abc123');
   h.renderPdf.mockResolvedValue({ pdf: Buffer.from('%PDF-1.7 test'), cached: false });
+  h.readRenderCache.mockResolvedValue(null);
   h.buildClientReportData.mockResolvedValue({ clientName: 'Acme', sites: [] });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -204,20 +209,19 @@ describe('report builds at the same time', () => {
     return { release, started };
   }
 
-  it('2 requests for the same report share one render', async () => {
+  it('a cached report answers at once while a render of the same owner runs', async () => {
     const renders = holdRenders();
-    const both = Promise.all([pdf(CLIENT_ID).then((r) => r), pdf(CLIENT_ID).then((r) => r)]);
-    await later(50);
+    h.readRenderCache.mockImplementation(async (options: { printPath: string }) =>
+      options.printPath.includes(OTHER_CLIENT) ? Buffer.from('%PDF-1.7 cached') : null,
+    );
+    const first = pdf(CLIENT_ID).then((r) => r);
+    await later(20);
+    const cached = await pdf(OTHER_CLIENT);
+    expect(cached.status).toBe(200);
+    expect(cached.headers['x-pdf-cache']).toBe('hit');
+    expect(renders.started).toHaveLength(1);
     renders.release();
-    const answers = await both;
-    expect(answers.map((r) => r.status)).toEqual([200, 200]);
-    expect(h.renderPdf).toHaveBeenCalledTimes(1);
-  });
-
-  it('control: a request after the render ended starts a new render', async () => {
-    await pdf(CLIENT_ID);
-    await pdf(CLIENT_ID);
-    expect(h.renderPdf).toHaveBeenCalledTimes(2);
+    expect((await first).status).toBe(200);
   });
 
   it('one owner renders one report at a time, so a burst of one agency cannot hold both build slots', async () => {

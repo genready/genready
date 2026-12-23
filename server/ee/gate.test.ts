@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGate, createKeyedGate, createSingleFlight } from './gate';
+import { createGate, createKeyedGate } from './gate';
 
 function deferred() {
   let resolve!: () => void;
@@ -95,39 +95,5 @@ describe('createKeyedGate', () => {
     );
     await gate.run('b', async () => 1);
     expect(gate.size()).toBe(0);
-  });
-});
-
-describe('createSingleFlight', () => {
-  it('gives every caller of one key the result of one run while it runs', async () => {
-    const flights = createSingleFlight<number>();
-    const job = deferred();
-    let runs = 0;
-    const fn = async () => {
-      runs += 1;
-      await job.promise;
-      return 7;
-    };
-    const both = Promise.all([flights.run('k', fn), flights.run('k', fn)]);
-    job.resolve();
-    expect(await both).toEqual([7, 7]);
-    expect(runs).toBe(1);
-    // After the run ends, the next caller starts a new run.
-    expect(await flights.run('k', fn)).toBe(7);
-    expect(runs).toBe(2);
-  });
-
-  it('gives the error to every caller and then forgets the key', async () => {
-    const flights = createSingleFlight<number>();
-    const job = deferred();
-    const fn = async () => {
-      await job.promise;
-      return 1;
-    };
-    const both = Promise.allSettled([flights.run('k', fn), flights.run('k', fn)]);
-    job.reject(new Error('render failed'));
-    const settled = await both;
-    expect(settled.map((s) => s.status)).toEqual(['rejected', 'rejected']);
-    expect(flights.size()).toBe(0);
   });
 });
