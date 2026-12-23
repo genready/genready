@@ -10,7 +10,8 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // 96 bits — recommended for GCM
 const AUTH_TAG_LENGTH = 16; // 128 bits
 
-export type EncryptionKeyEnv = 'WEBHOOK_ENCRYPTION_KEY' | 'SEARCH_CONSOLE_TOKEN_KEY';
+export type EncryptionKeyEnv =
+  'WEBHOOK_ENCRYPTION_KEY' | 'SEARCH_CONSOLE_TOKEN_KEY' | 'CLOUDFLARE_TOKEN_KEY';
 
 function getKey(keyEnv: EncryptionKeyEnv): Buffer {
   const hex = process.env[keyEnv];
