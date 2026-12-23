@@ -14,7 +14,12 @@ import {
   type SiteAuditSummary,
 } from '@shared/ee/auditSummary';
 import { plural } from '@/lib/search-console';
-import { changeLine, SEVERITY_LABELS } from '@/ee/components/client-audit';
+import {
+  changeLine,
+  fixedMoreLine,
+  pagesLabel,
+  SEVERITY_LABELS,
+} from '@/ee/components/client-audit';
 import { usePrintBranding } from '@/print/branding-context';
 import { shortDay } from '../report-text';
 import { EMPTY, MUTED, Part, ROW, SubHeading, Table, TD } from './print-parts';
@@ -134,7 +139,7 @@ function Issues({ audit }: { audit: SiteAuditSummary }) {
             <td style={{ ...TD, paddingLeft: 0, fontWeight: 600, wordBreak: 'break-word' }}>
               {issue.label}
             </td>
-            <td style={{ ...TD, whiteSpace: 'nowrap' }}>{plural(issue.pages, 'page', 'pages')}</td>
+            <td style={{ ...TD, whiteSpace: 'nowrap' }}>{pagesLabel(issue.pages)}</td>
             <td style={TD}>{CATEGORY_LABELS[issue.category]}</td>
             <td style={{ ...TD, whiteSpace: 'nowrap' }}>
               <span
@@ -160,7 +165,7 @@ function Issues({ audit }: { audit: SiteAuditSummary }) {
 function Work({ audit }: { audit: SiteAuditSummary }) {
   const { fixedInPeriod, fixedInPeriodTotal, fixedSinceStart, regressions, regressionsOpen } =
     audit;
-  const more = fixedInPeriodTotal - fixedInPeriod.reduce((sum, f) => sum + f.pages, 0);
+  const more = fixedMoreLine(audit);
   return (
     <>
       <div style={{ display: 'flex', gap: '24px' }}>
@@ -184,27 +189,26 @@ function Work({ audit }: { audit: SiteAuditSummary }) {
                   <td style={{ ...TD, paddingLeft: 0, fontWeight: 600, wordBreak: 'break-word' }}>
                     {f.label}
                   </td>
-                  <td style={{ ...TD, whiteSpace: 'nowrap' }}>
-                    {plural(f.pages, 'page', 'pages')}
-                  </td>
+                  <td style={{ ...TD, whiteSpace: 'nowrap' }}>{pagesLabel(f.pages)}</td>
                   <td style={{ ...TD, whiteSpace: 'nowrap' }}>{shortDay(f.date)}</td>
                 </tr>
               ))}
             </Table>
           </div>
-          {more > 0 && <p style={{ ...MUTED, margin: '8px 0 0 0' }}>{`and ${more} more pages`}</p>}
+          {more && <p style={{ ...MUTED, margin: '8px 0 0 0' }}>{more}</p>}
         </>
       )}
       {regressions.length > 0 && (
         <>
           <SubHeading>Regressions</SubHeading>
           <p style={{ ...MUTED, margin: '0 0 8px 0' }}>Fixed before, broken again.</p>
-          <Table head={['Issue', 'Status']}>
+          <Table head={['Issue', 'Pages', 'Status']}>
             {regressions.map((r, i) => (
               <tr key={`${r.ruleId}-${i}`} style={ROW}>
                 <td style={{ ...TD, paddingLeft: 0, fontWeight: 600, wordBreak: 'break-word' }}>
                   {r.label}
                 </td>
+                <td style={{ ...TD, whiteSpace: 'nowrap' }}>{pagesLabel(r.pages)}</td>
                 <td style={{ ...TD, whiteSpace: 'nowrap' }}>
                   {`Back since ${shortDay(r.regressedAt)}`}
                 </td>

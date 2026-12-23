@@ -7,6 +7,7 @@
 import type { BriefStatus, ProveView } from '@shared/aiGapTypes';
 import type { GapKind } from '@shared/aiGaps';
 import type { ClientReportData } from '@shared/ee/clientReport';
+import { CLIENT_REPORT_DAYS } from '@shared/ee/agency';
 import { COPY, formatPct } from '@/lib/ai-visibility';
 
 type Signal1 = ProveView['signal1']['state'];
@@ -52,6 +53,9 @@ export function trendText(current: number | null, previous: number | null): stri
   return `${points > 0 ? 'Up' : 'Down'} ${Math.abs(points)} ${unit} ${from}`;
 }
 
+/** The label of the fixes figure on the cover. It names its window. */
+export const COVER_FIXES_LABEL = `Fixes in the last ${CLIENT_REPORT_DAYS} days`;
+
 /** The line under the average score on the cover. The score is a number from 0 to 100, not a percent. */
 export function scoreTrendText(score: ClientReportData['totals']['score']): string {
   const { current, change, comparedSites, scoredSites } = score;
@@ -60,8 +64,8 @@ export function scoreTrendText(score: ClientReportData['totals']['score']): stri
   const unit = Math.abs(change) === 1 ? 'point' : 'points';
   const text =
     change === 0
-      ? 'No change in 28 days'
-      : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} ${unit} in 28 days`;
+      ? `No change in ${CLIENT_REPORT_DAYS} days`
+      : `${change > 0 ? 'Up' : 'Down'} ${Math.abs(change)} ${unit} in ${CLIENT_REPORT_DAYS} days`;
   return comparedSites < scoredSites
     ? `${text}, for ${comparedSites} of ${scoredSites} sites`
     : text;

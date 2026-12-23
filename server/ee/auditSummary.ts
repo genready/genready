@@ -16,15 +16,38 @@ import { db } from '../db';
 import { extractOverallScore } from '../services/domainService';
 import { isVerifiedInPeriod, MAX_REGRESSIONS, type SummaryRow } from '../services/findings/summary';
 import { ownerKeyForDomain } from '../services/findings/store';
+import { todayUtc } from '../services/aiTracking/schedule';
 
 const DAY_MS = 86_400_000;
 const OPEN_STATUSES = ['open', 'fixed_pending', 'regressed'] as const;
 
 /** A finding of a site, with what the audit summary reads. */
-export interface AuditRow extends Omit<SummaryRow, 'primaryUrl'> {
+export interface AuditRow extends SummaryRow {
   severity: string;
   category: string;
   firstSeenAt: Date;
+  /** 'page', 'template' or 'site'. Only a page finding has a page to count. */
+  scopeLevel: string;
+}
+
+/**
+ * The reference time of every cutoff. The start of the UTC day of now, so the
+ * result of a read depends on the UTC day and the rows, not on the minute.
+ * That is what the cache version of the client report hashes (periodEnd), so a
+ * cached PDF and the portal of the same day agree.
+ */
+export function auditRef(now: Date): Date {
+  return new Date(`${todayUtc(now)}T00:00:00Z`);
+}
+
+/**
+ * Pure. Where a group of findings of one rule fails: the count of distinct
+ * pages, or null (site-wide) when any finding is site or template level. A
+ * page finding with no URL counts as its own page.
+ */
+export function reachOf(group: readonly AuditRow[]): number | null {
+  if (group.some((r) => r.scopeLevel !== 'page')) return null;
+  return new Set(group.map((r) => r.primaryUrl ?? `finding:${r.id}`)).size;
 }
 
 export interface EarlierScore {
@@ -52,11 +75,11 @@ function zeroed<K extends string>(keys: readonly K[]): Record<K, number> {
 }
 
 /**
- * Pure. The open findings grouped by rule: one issue per rule, with the count
- * of findings (pages) and the highest severity among them. The category is
- * that of the highest-severity finding (ties: newest first seen, then id).
- * Order: severity, pages (most first), newest first seen, rule id. At most
- * TOP_OPEN_LIMIT.
+ * Pure. The open findings grouped by rule: one issue per rule, with its pages
+ * (reachOf) and the highest severity among them. The category is that of the
+ * highest-severity finding (ties: newest first seen, then id). Order:
+ * severity, count of findings (most first), newest first seen, rule id. At
+ * most TOP_OPEN_LIMIT.
  */
 function topIssues(open: readonly AuditRow[]): AuditIssue[] {
   const byRule = new Map<string, AuditRow[]>();
@@ -70,12 +93,12 @@ function topIssues(open: readonly AuditRow[]): AuditIssue[] {
           a.id.localeCompare(b.id),
       );
       const newest = Math.max(...group.map((r) => r.firstSeenAt.getTime()));
-      return { ruleId, pages: group.length, newest, worst };
+      return { ruleId, findings: group.length, pages: reachOf(group), newest, worst };
     })
     .sort(
       (a, b) =>
         severityRank(a.worst.severity) - severityRank(b.worst.severity) ||
-        b.pages - a.pages ||
+        b.findings - a.findings ||
         b.newest - a.newest ||
         a.ruleId.localeCompare(b.ruleId),
     )
@@ -89,26 +112,67 @@ function topIssues(open: readonly AuditRow[]): AuditIssue[] {
     }));
 }
 
+function groupByRule(rows: readonly AuditRow[]): Map<string, AuditRow[]> {
+  const byRule = new Map<string, AuditRow[]>();
+  for (const r of rows) byRule.set(r.ruleId, [...(byRule.get(r.ruleId) ?? []), r]);
+  return byRule;
+}
+
+const newestOf = (dates: Date[]): Date => dates.reduce((a, b) => (b > a ? b : a));
+
 /**
- * Pure. The fixes of the period grouped by rule: pages is the count of fixed
- * findings, date the newest check. Newest date first, then pages, then rule id.
+ * Pure. The fixes of the period grouped by rule: pages (reachOf) and the
+ * newest check date. Newest date first, then count of findings, then rule id.
+ * The first FIXED_LIST_LIMIT are listed. The rest are summed in more: the
+ * count of their findings, and their pages (null when one of them is
+ * site-wide).
  */
 function fixedIssues(fixed: readonly (AuditRow & { lastVerifiedAt: Date })[]) {
-  const byRule = new Map<string, { pages: number; newest: Date }>();
-  for (const r of fixed) {
-    const g = byRule.get(r.ruleId);
-    byRule.set(r.ruleId, {
-      pages: (g?.pages ?? 0) + 1,
-      newest: g && g.newest > r.lastVerifiedAt ? g.newest : r.lastVerifiedAt,
-    });
-  }
-  return [...byRule.entries()]
-    .map(([ruleId, g]) => ({ ruleId, label: label(ruleId), pages: g.pages, date: day(g.newest) }))
+  const groups = [...groupByRule(fixed).entries()]
+    .map(([ruleId, group]) => ({
+      ruleId,
+      label: label(ruleId),
+      findings: group.length,
+      pages: reachOf(group),
+      date: day(newestOf(group.map((r) => r.lastVerifiedAt!))),
+    }))
     .sort(
       (a, b) =>
-        b.date.localeCompare(a.date) || b.pages - a.pages || a.ruleId.localeCompare(b.ruleId),
+        b.date.localeCompare(a.date) || b.findings - a.findings || a.ruleId.localeCompare(b.ruleId),
+    );
+  const hidden = groups.slice(FIXED_LIST_LIMIT);
+  return {
+    list: groups
+      .slice(0, FIXED_LIST_LIMIT)
+      .map(({ ruleId, label: l, pages, date }) => ({ ruleId, label: l, pages, date })),
+    more: {
+      count: hidden.reduce((sum, g) => sum + g.findings, 0),
+      pages: hidden.some((g) => g.pages === null)
+        ? null
+        : hidden.reduce((sum, g) => sum + (g.pages ?? 0), 0),
+    },
+  };
+}
+
+/**
+ * Pure. The open regressions grouped by rule: pages (reachOf) and the newest
+ * regression time. Newest first, then rule id. At most MAX_REGRESSIONS.
+ */
+function regressionIssues(rows: readonly AuditRow[]) {
+  const regressed = rows.filter((r) => r.status === 'regressed' && r.regressedAt);
+  return [...groupByRule(regressed).entries()]
+    .map(([ruleId, group]) => ({
+      ruleId,
+      label: label(ruleId),
+      pages: reachOf(group),
+      regressedAt: newestOf(group.map((r) => r.regressedAt!)),
+    }))
+    .sort(
+      (a, b) =>
+        b.regressedAt.getTime() - a.regressedAt.getTime() || a.ruleId.localeCompare(b.ruleId),
     )
-    .slice(0, FIXED_LIST_LIMIT);
+    .slice(0, MAX_REGRESSIONS)
+    .map((g) => ({ ...g, regressedAt: g.regressedAt.toISOString() }));
 }
 
 /**
@@ -138,17 +202,7 @@ export function summarizeAudit(
   const topOpen = topIssues(open);
 
   const fixed = rows.filter((r) => isVerifiedInPeriod(r, now));
-  const fixedInPeriod = fixedIssues(fixed);
-
-  const regressions = rows
-    .filter((r) => r.status === 'regressed' && r.regressedAt)
-    .sort((a, b) => b.regressedAt!.getTime() - a.regressedAt!.getTime() || a.id.localeCompare(b.id))
-    .slice(0, MAX_REGRESSIONS)
-    .map((r) => ({
-      ruleId: r.ruleId,
-      label: label(r.ruleId),
-      regressedAt: r.regressedAt!.toISOString(),
-    }));
+  const { list: fixedInPeriod, more: fixedInPeriodMore } = fixedIssues(fixed);
 
   return {
     score,
@@ -159,9 +213,10 @@ export function summarizeAudit(
     byCategory,
     topOpen,
     fixedInPeriod,
+    fixedInPeriodMore,
     fixedInPeriodTotal: fixed.length,
     fixedSinceStart: verifiedTotal,
-    regressions,
+    regressions: regressionIssues(rows),
     regressionsOpen: rows.filter((r) => r.status === 'regressed').length,
   };
 }
@@ -197,6 +252,8 @@ async function readRows(ownerId: string, domainIds: readonly string[], now: Date
       firstSeenAt: findings.firstSeenAt,
       lastVerifiedAt: findings.lastVerifiedAt,
       regressedAt: findings.regressedAt,
+      scopeLevel: findings.scopeLevel,
+      primaryUrl: findings.primaryUrl,
       n: sql<number>`0::int`.as('n'),
     })
     .from(findings)
@@ -221,6 +278,8 @@ async function readRows(ownerId: string, domainIds: readonly string[], now: Date
       firstSeenAt: sql<Date>`null::timestamptz`.as('first_seen_at'),
       lastVerifiedAt: sql<Date | null>`null::timestamptz`.as('last_verified_at'),
       regressedAt: sql<Date | null>`null::timestamptz`.as('regressed_at'),
+      scopeLevel: sql<string>`null::varchar`.as('scope_level'),
+      primaryUrl: sql<string | null>`null::text`.as('primary_url'),
       n: sql<number>`count(*)::int`.as('n'),
     })
     .from(findings)
@@ -294,9 +353,10 @@ export async function readAuditSummaries(
 ): Promise<Map<string, SiteAuditSummary>> {
   const out = new Map<string, SiteAuditSummary>();
   if (domainIds.length === 0) return out;
+  const ref = auditRef(now);
   const [rows, scores] = await Promise.all([
-    readRows(ownerId, domainIds, now),
-    readScores(ownerId, domainIds, now),
+    readRows(ownerId, domainIds, ref),
+    readScores(ownerId, domainIds, ref),
   ]);
   for (const id of domainIds) {
     const found = rows.get(ownerKeyForDomain(id)) ?? { rows: [], verified: 0 };
@@ -306,7 +366,7 @@ export async function readAuditSummaries(
         found.rows,
         scores.latest.get(id) ?? null,
         scores.earlier.get(id) ?? { score: null, at: null },
-        now,
+        ref,
         found.verified,
       ),
     );

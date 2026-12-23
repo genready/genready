@@ -232,6 +232,7 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       }),
       ...Array.from({ length: 25 }, (_, i) =>
         finding(tracked, `f-regressed-extra-${i}`, 'regressed', {
+          ruleId: `x.extra-${i}`, // one rule each: the list groups by rule, and the cap is on rules
           regressedAt: new Date(now.getTime() - 2 * DAY - i * 1000),
           lastVerifiedAt: new Date(now.getTime() - 3 * DAY),
         }),
@@ -444,6 +445,46 @@ describe.skipIf(!RUN)('client report on a real database', { timeout: TIMEOUT_MS 
       expect(data!.sites[0].audit).toEqual(portal);
       expect(data!.totals.fixes).toBe(2);
       expect(data!.totals.openIssues).toBe(1);
+    });
+
+    it('gives the PDF of 08:00 and the portal of 20:00 of one UTC day the same audit', async () => {
+      const client = await fixture.client(owner.id, 'Same day client');
+      const site = await fixture.site(owner.id);
+      await db.insert(clientSites).values({ domainId: site, clientId: client });
+      const user = await fixture.cookie(await fixture.clientUser(owner.id, client));
+      const dayStart = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+      const at = (hours: number, daysBack = 0) =>
+        new Date(dayStart.getTime() + hours * 3_600_000 - daysBack * DAY);
+      // A fix and a scan that finished 28 days before this day, at 12:00. A window of exactly
+      // 28 days counts the fix at 08:00 and not at 20:00, and the scan the other way round.
+      await db
+        .insert(findings)
+        .values(finding(site, 'edge', 'verified', { lastVerifiedAt: at(12, 28) }));
+      await db
+        .insert(siteAnalyses)
+        .values([
+          scan(site, 40, at(12, 40)),
+          scan(site, 52, at(12, 28)),
+          scan(site, 60, at(12, 2)),
+        ]);
+      const { auditRef, readAuditSummaries } = await import('../ee/auditSummary');
+      expect(auditRef(at(8))).toEqual(auditRef(at(20)));
+
+      const pdf = await m.buildClientReportData(owner.id, client, at(8));
+      const early = (await readAuditSummaries(owner.id, [site], at(8))).get(site);
+      const late = (await readAuditSummaries(owner.id, [site], at(20))).get(site);
+      expect(late).toEqual(early);
+      expect(pdf!.sites[0].audit).toEqual(late);
+      expect(late).toMatchObject({ fixedInPeriodTotal: 1, scoreThen: 40, score: 60 });
+
+      vi.useFakeTimers({ toFake: ['Date'], now: at(20) });
+      try {
+        const res = await get(`/api/ee/client/sites/${site}`, user);
+        expect(res.status).toBe(200);
+        expect(res.body.audit).toEqual(JSON.parse(JSON.stringify(pdf!.sites[0].audit)));
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('is the audit that the portal endpoint returns for the same sites', async () => {

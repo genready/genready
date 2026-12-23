@@ -111,7 +111,7 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
     await db.insert(siteAnalyses).values([
       scan(rich, 50, daysAgo(60)),
       scan(rich, 60, daysAgo(40)),
-      scan(rich, 66, daysAgo(28.5)), // the newest at or before now - 28 days
+      scan(rich, 66, daysAgo(29.5)), // the newest before the start of the UTC day 28 days ago
       scan(rich, 70, daysAgo(27)), // too young
       scan(rich, 90, daysAgo(35), { status: 'failed' }), // not complete
       scan(rich, 80, null), // no finish time
@@ -192,6 +192,38 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
     expect(value.get(rich)!.fixedSinceStart).toBe(2);
   });
 
+  it('counts distinct pages, and says site-wide for a site or template finding', async () => {
+    const site = await fixture.site(owner.id);
+    const at = (fp: string, status: string, extra: Partial<typeof findings.$inferInsert>) =>
+      finding(site, fp, status, extra);
+    await db.insert(findings).values([
+      at('p1', 'open', { ruleId: 'r.pages', primaryUrl: 'https://x.test/a', targetKey: 'page:a' }),
+      at('p2', 'open', { ruleId: 'r.pages', primaryUrl: 'https://x.test/a', targetKey: 'page:a2' }),
+      at('p3', 'open', { ruleId: 'r.pages', primaryUrl: 'https://x.test/b', targetKey: 'page:b' }),
+      at('s1', 'open', { ruleId: 'r.site', scopeLevel: 'site' }),
+      at('t1', 'open', { ruleId: 'r.site', scopeLevel: 'template', targetKey: 'site2' }),
+      at('f1', 'verified', {
+        ruleId: 'r.fixed',
+        scopeLevel: 'site',
+        lastVerifiedAt: daysAgo(2),
+      }),
+      at('g1', 'regressed', {
+        ruleId: 'r.pages',
+        primaryUrl: 'https://x.test/c',
+        targetKey: 'page:c',
+        regressedAt: daysAgo(1),
+      }),
+    ]);
+    const s = (await m.readAuditSummaries(owner.id, [site], now)).get(site)!;
+    expect(Object.fromEntries(s.topOpen.map((i) => [i.ruleId, i.pages]))).toEqual({
+      'r.pages': 3,
+      'r.site': null,
+    });
+    expect(s.fixedInPeriod.map((f) => [f.ruleId, f.pages])).toEqual([['r.fixed', null]]);
+    expect(s.regressions.map((r) => [r.ruleId, r.pages])).toEqual([['r.pages', 1]]);
+    expect(s.regressionsOpen).toBe(1);
+  });
+
   it('reads nothing for no sites', async () => {
     const { value, queries } = await measure(() => m.readAuditSummaries(owner.id, [], now));
     expect(queries).toBe(0);
@@ -202,7 +234,7 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
     const s = (await m.readAuditSummaries(owner.id, [rich], now)).get(rich)!;
     expect(s.score).toBe(88);
     expect(s.scoreThen).toBe(66);
-    expect(s.scoreThenAt).toBe(daysAgo(28.5).toISOString().slice(0, 10));
+    expect(s.scoreThenAt).toBe(daysAgo(29.5).toISOString().slice(0, 10));
   });
 
   it('gives no earlier score when the only scan is younger than 28 days', async () => {
@@ -268,6 +300,7 @@ describe.skipIf(!RUN)('audit summary on a real database', { timeout: TIMEOUT_MS 
           'bySeverity',
           'byCategory',
           'fixedInPeriod',
+          'fixedInPeriodMore',
           'fixedInPeriodTotal',
           'fixedSinceStart',
           'open',

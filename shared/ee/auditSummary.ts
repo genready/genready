@@ -27,7 +27,7 @@ export const FIXED_LIST_LIMIT = 10;
 
 /**
  * One open issue of a site: one rule, however many pages it fails on. A title,
- * two labels and the count of pages. No fix steps. The severity is the highest
+ * two labels and where it fails. No fix steps. The severity is the highest
  * of the open findings of the rule.
  */
 export interface AuditIssue {
@@ -35,8 +35,19 @@ export interface AuditIssue {
   label: string;
   severity: Severity;
   category: FindingCategory;
-  /** The open findings of this rule. */
-  pages: number;
+  /**
+   * The distinct pages that the rule fails on, or null when it fails on the
+   * site as a whole (any of its findings is site or template level).
+   */
+  pages: number | null;
+}
+
+/** What follows the fixes that the list does not show. */
+export interface FixedMore {
+  /** The fixed findings of the rules that are not listed. 0 when all are listed. */
+  count: number;
+  /** The sum of their pages, or null when one of those rules is site-wide. */
+  pages: number | null;
 }
 
 /**
@@ -57,17 +68,22 @@ export interface SiteAuditSummary {
   /** At most TOP_OPEN_LIMIT rules: highest severity, then most pages. */
   topOpen: AuditIssue[];
   /**
-   * Fixes verified in the last 28 days, one entry per rule: pages is the count
-   * of its fixed findings, date (YYYY-MM-DD) is the newest check of them.
-   * Newest date first, then most pages, then rule id. At most FIXED_LIST_LIMIT.
+   * Fixes verified in the last 28 days, one entry per rule: pages as in
+   * AuditIssue, date (YYYY-MM-DD) is the newest check of them. Newest date
+   * first, then most findings, then rule id. At most FIXED_LIST_LIMIT.
    */
-  fixedInPeriod: { ruleId: string; label: string; pages: number; date: string }[];
+  fixedInPeriod: { ruleId: string; label: string; pages: number | null; date: string }[];
+  /** The rules that the list cuts off. */
+  fixedInPeriodMore: FixedMore;
   /** All fixes of the period, per finding (the list above groups them). */
   fixedInPeriodTotal: number;
   /** Every verified finding of the site. */
   fixedSinceStart: number;
-  /** The newest regressions, at most 20. */
-  regressions: { ruleId: string; label: string; regressedAt: string }[];
-  /** All open regressions, per finding (the list above is capped). */
+  /**
+   * The open regressions, one entry per rule, newest first, at most 20.
+   * regressedAt is the newest regression of the rule. pages as in AuditIssue.
+   */
+  regressions: { ruleId: string; label: string; pages: number | null; regressedAt: string }[];
+  /** All open regressions, per finding (the list above is grouped and capped). */
   regressionsOpen: number;
 }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 
-import { summarizeAudit, type AuditRow } from './auditSummary';
+import { auditRef, reachOf, summarizeAudit, type AuditRow } from './auditSummary';
 
 const NOW = new Date('2026-12-23T12:00:00Z');
 const DAY = 86_400_000;
@@ -18,6 +18,8 @@ const row = (over: Partial<AuditRow>): AuditRow => ({
   firstSeenAt: daysAgo(10),
   lastVerifiedAt: null,
   regressedAt: null,
+  scopeLevel: 'page',
+  primaryUrl: null,
   ...over,
 });
 
@@ -38,6 +40,7 @@ describe('summarizeAudit', () => {
       byCategory: { content: 0, crawlability: 0, discovery: 0, agent_readiness: 0 },
       topOpen: [],
       fixedInPeriod: [],
+      fixedInPeriodMore: { count: 0, pages: 0 },
       fixedInPeriodTotal: 0,
       fixedSinceStart: 0,
       regressions: [],
@@ -325,6 +328,7 @@ describe('summarizeAudit', () => {
       {
         ruleId: 'content.filler.high',
         label: 'Filler Words',
+        pages: 1,
         regressedAt: daysAgo(1).toISOString(),
       },
     ]);
@@ -354,6 +358,7 @@ describe('summarizeAudit', () => {
     const rows = Array.from({ length: 25 }, (_, i) =>
       row({
         id: `r${String(i).padStart(2, '0')}`,
+        ruleId: `r.${String(i).padStart(2, '0')}`,
         status: 'regressed',
         regressedAt: daysAgo(i + 1),
       }),
@@ -370,5 +375,159 @@ describe('summarizeAudit', () => {
     expect(s.open).toBe(1);
     expect(Object.values(s.bySeverity).reduce((a, b) => a + b, 0)).toBe(0);
     expect(Object.values(s.byCategory).reduce((a, b) => a + b, 0)).toBe(0);
+  });
+});
+
+describe('auditRef', () => {
+  it('is the start of the UTC day, the same for every time of that day', () => {
+    const start = new Date('2026-12-23T00:00:00Z');
+    expect(auditRef(new Date('2026-12-23T00:00:00.000Z'))).toEqual(start);
+    expect(auditRef(new Date('2026-12-23T08:00:00Z'))).toEqual(start);
+    expect(auditRef(new Date('2026-12-23T23:59:59.999Z'))).toEqual(start);
+    expect(auditRef(new Date('2026-12-24T00:00:00Z'))).toEqual(new Date('2026-12-24T00:00:00Z'));
+  });
+
+  it('gives the same fixes at 08:00 and at 20:00 of one day, but not on the next day', () => {
+    // Checked 28 days before now at 12:00: a rolling window counts it at 08:00 and not at 20:00.
+    const verified = new Date('2026-11-25T12:00:00Z');
+    const rows = [row({ id: 'a', status: 'verified', lastVerifiedAt: verified })];
+    const at = (iso: string) =>
+      summarizeAudit(rows, null, NO_THEN, auditRef(new Date(iso))).fixedInPeriodTotal;
+    expect(at('2026-12-23T08:00:00Z')).toBe(at('2026-12-23T20:00:00Z'));
+    expect(at('2026-12-23T08:00:00Z')).toBe(1);
+    expect(at('2026-12-24T08:00:00Z')).toBe(0);
+  });
+});
+
+describe('pages and site-wide', () => {
+  const page = (id: string, url: string | null, over: Partial<AuditRow> = {}) =>
+    row({ id, ruleId: 'r.x', primaryUrl: url, ...over });
+
+  it('counts distinct page URLs, not findings', () => {
+    expect(
+      reachOf([
+        page('a', 'https://x.test/a'),
+        page('b', 'https://x.test/a'),
+        page('c', 'https://x.test/b'),
+      ]),
+    ).toBe(2);
+  });
+
+  it('counts a page finding with no URL as its own page', () => {
+    expect(reachOf([page('a', null), page('b', null), page('c', 'https://x.test/a')])).toBe(3);
+  });
+
+  it('is site-wide (null) when any finding is site or template level', () => {
+    expect(
+      reachOf([page('a', 'https://x.test/a'), page('b', null, { scopeLevel: 'site' })]),
+    ).toBeNull();
+    expect(reachOf([page('a', null, { scopeLevel: 'template' })])).toBeNull();
+  });
+
+  it('shows distinct pages and Site-wide in the top open issues', () => {
+    const s = summarizeAudit(
+      [
+        page('a', 'https://x.test/a'),
+        page('b', 'https://x.test/a'),
+        row({ id: 'c', ruleId: 'r.site', scopeLevel: 'site', severity: 'low' }),
+        row({ id: 'd', ruleId: 'r.site', scopeLevel: 'site', severity: 'low' }),
+        row({
+          id: 'e',
+          ruleId: 'r.tpl',
+          scopeLevel: 'template',
+          severity: 'low',
+          firstSeenAt: daysAgo(40),
+        }),
+      ],
+      null,
+      NO_THEN,
+      NOW,
+    );
+    expect(s.open).toBe(5);
+    expect(Object.fromEntries(s.topOpen.map((i) => [i.ruleId, i.pages]))).toEqual({
+      'r.x': 1,
+      'r.site': null,
+      'r.tpl': null,
+    });
+  });
+
+  it('shows pages and Site-wide in the fixes and groups regressions by rule', () => {
+    const s = summarizeAudit(
+      [
+        page('a', 'https://x.test/a', { status: 'verified', lastVerifiedAt: daysAgo(2) }),
+        page('b', 'https://x.test/a', { status: 'verified', lastVerifiedAt: daysAgo(3) }),
+        row({
+          id: 'c',
+          ruleId: 'r.site',
+          scopeLevel: 'site',
+          status: 'verified',
+          lastVerifiedAt: daysAgo(4),
+        }),
+        page('r1', 'https://x.test/a', { status: 'regressed', regressedAt: daysAgo(5) }),
+        page('r2', 'https://x.test/b', { status: 'regressed', regressedAt: daysAgo(1) }),
+        row({
+          id: 'r3',
+          ruleId: 'r.site',
+          scopeLevel: 'site',
+          status: 'regressed',
+          regressedAt: daysAgo(2),
+        }),
+      ],
+      null,
+      NO_THEN,
+      NOW,
+    );
+    expect(s.fixedInPeriod.map((f) => [f.ruleId, f.pages])).toEqual([
+      ['r.x', 1],
+      ['r.site', null],
+    ]);
+    expect(s.fixedInPeriodTotal).toBe(3);
+    expect(s.regressions).toEqual([
+      { ruleId: 'r.x', label: 'r.x', pages: 2, regressedAt: daysAgo(1).toISOString() },
+      { ruleId: 'r.site', label: 'r.site', pages: null, regressedAt: daysAgo(2).toISOString() },
+    ]);
+    expect(s.regressionsOpen).toBe(3);
+  });
+
+  it('caps the regression list at 20 rules and keeps the open total per finding', () => {
+    const rows = Array.from({ length: 25 }, (_, i) =>
+      row({
+        id: `r${i}`,
+        ruleId: `r.${String(i).padStart(2, '0')}`,
+        status: 'regressed',
+        regressedAt: daysAgo(i + 1),
+      }),
+    );
+    const s = summarizeAudit(rows, null, NO_THEN, NOW);
+    expect(s.regressions).toHaveLength(20);
+    expect(s.regressionsOpen).toBe(25);
+  });
+
+  it('sums the fixes that the list cuts off: pages when all are page-level, null when one is site-wide', () => {
+    const fixed = (n: number, over: Partial<AuditRow> = {}) =>
+      Array.from({ length: n }, (_, i) =>
+        row({
+          id: `v${n}-${i}`,
+          ruleId: `r.v${String(i).padStart(2, '0')}`,
+          status: 'verified',
+          primaryUrl: `https://x.test/${i}`,
+          lastVerifiedAt: daysAgo(i + 1),
+          ...over,
+        }),
+      );
+    // 12 rules, 1 finding each: the 2 oldest are hidden.
+    const plain = summarizeAudit(fixed(12), null, NO_THEN, NOW);
+    expect(plain.fixedInPeriod).toHaveLength(10);
+    expect(plain.fixedInPeriodMore).toEqual({ count: 2, pages: 2 });
+    // The same, with the oldest rule site-wide.
+    const rows = fixed(12);
+    rows[11] = { ...rows[11], scopeLevel: 'site' };
+    const wide = summarizeAudit(rows, null, NO_THEN, NOW);
+    expect(wide.fixedInPeriodMore).toEqual({ count: 2, pages: null });
+    // Nothing hidden.
+    expect(summarizeAudit(fixed(3), null, NO_THEN, NOW).fixedInPeriodMore).toEqual({
+      count: 0,
+      pages: 0,
+    });
   });
 });

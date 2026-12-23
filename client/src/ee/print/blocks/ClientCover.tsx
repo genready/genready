@@ -9,7 +9,7 @@ import type { ClientReportData } from '@shared/ee/clientReport';
 import { formatPct } from '@/lib/ai-visibility';
 import { usePrintBranding } from '@/print/branding-context';
 import { PrintWordmark } from '@/print/blocks/PrintWordmark';
-import { longDay, scoreTrendText, trendText } from '../report-text';
+import { COVER_FIXES_LABEL, longDay, scoreTrendText, trendText } from '../report-text';
 
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
@@ -133,7 +133,7 @@ export function ClientCover({ data }: { data: ClientReportData }) {
             label="Named in AI answers"
             note={trendText(totals.visibility.current, totals.visibility.previous)}
           />
-          <Stat value={String(totals.fixes)} label="Verified fixes" />
+          <Stat value={String(totals.fixes)} label={COVER_FIXES_LABEL} />
         </div>
       </div>
 

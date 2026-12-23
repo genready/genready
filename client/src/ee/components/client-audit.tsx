@@ -54,6 +54,25 @@ export function changeLine(
   return `${delta > 0 ? '+' : '-'}${Math.abs(delta)} ${since}`;
 }
 
+/** Where a rule fails: "3 pages", "1 page", or "Site-wide" (pages is null). Portal and PDF both use it. */
+export function pagesLabel(pages: number | null): string {
+  return pages === null ? 'Site-wide' : plural(pages, 'page', 'pages');
+}
+
+/**
+ * The line after the fixes that the list cuts off. None when all are listed.
+ * Pages when none of the hidden rules is site-wide ("and 1 more page", "and 4
+ * more pages"), else the fixed findings ("and 1 more fix", "and 6 more fixes").
+ * The portal and the PDF both use it, so the rule exists once.
+ */
+export function fixedMoreLine(audit: SiteAuditSummary): string | null {
+  const { count, pages } = audit.fixedInPeriodMore;
+  if (count === 0) return null;
+  return pages === null
+    ? `and ${plural(count, 'more fix', 'more fixes')}`
+    : `and ${plural(pages, 'more page', 'more pages')}`;
+}
+
 export function ReadinessBlock({ audit }: { audit: SiteAuditSummary }) {
   const { score } = audit;
   if (score === null) return <p className="text-slate-600">No scan yet.</p>;
@@ -130,7 +149,7 @@ export function IssuesBlock({ audit }: { audit: SiteAuditSummary }) {
                 {issue.label}
                 <span className="font-normal text-slate-600">
                   {' · '}
-                  {plural(issue.pages, 'page', 'pages')}
+                  {pagesLabel(issue.pages)}
                 </span>
               </span>
               <span className="flex items-center gap-2 text-slate-600">
@@ -152,8 +171,7 @@ export function IssuesBlock({ audit }: { audit: SiteAuditSummary }) {
 export function WorkBlock({ audit }: { audit: SiteAuditSummary }) {
   const { fixedInPeriod, fixedInPeriodTotal, fixedSinceStart, regressions, regressionsOpen } =
     audit;
-  const listed = fixedInPeriod.reduce((sum, f) => sum + f.pages, 0);
-  const more = fixedInPeriodTotal - listed;
+  const more = fixedMoreLine(audit);
   return (
     <>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-3">
@@ -178,20 +196,26 @@ export function WorkBlock({ audit }: { audit: SiteAuditSummary }) {
               <span className="font-medium text-slate-900">{f.label}</span>
               <span className="text-slate-600">
                 {' · '}
-                {plural(f.pages, 'page', 'pages')}
+                {pagesLabel(f.pages)}
                 {' · '}
                 {formatDay(f.date)}
               </span>
             </li>
           ))}
-          {more > 0 && <li className="text-slate-600">and {more} more pages</li>}
+          {more && <li className="text-slate-600">{more}</li>}
         </ul>
       )}
       {regressions.length > 0 && (
         <ul className="mt-5 list-none space-y-2 border-t border-slate-200 p-0 pt-5 text-sm">
           {regressions.map((r, i) => (
             <li key={`${r.ruleId}-${i}`} className="flex flex-wrap justify-between gap-x-4 gap-y-1">
-              <span className="min-w-0 break-words font-medium text-slate-900">{r.label}</span>
+              <span className="min-w-0 break-words font-medium text-slate-900">
+                {r.label}
+                <span className="font-normal text-slate-600">
+                  {' · '}
+                  {pagesLabel(r.pages)}
+                </span>
+              </span>
               <span className="text-slate-600">
                 Back since {formatDay(r.regressedAt.slice(0, 10))}
               </span>

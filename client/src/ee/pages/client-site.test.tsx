@@ -61,11 +61,17 @@ const audit = (over: Record<string, unknown> = {}) => ({
     { ruleId: 'f.a', label: 'Missing page titles', pages: 12, date: '2026-12-20' },
     { ruleId: 'f.b', label: 'Slow server answer', pages: 1, date: '2026-12-02' },
   ],
+  fixedInPeriodMore: { count: 0, pages: 0 },
   fixedInPeriodTotal: 13,
   fixedSinceStart: 9,
   regressionsOpen: 31,
   regressions: [
-    { ruleId: 'x.y', label: 'Sitemap is missing', regressedAt: '2026-12-20T00:00:00Z' },
+    {
+      ruleId: 'x.y',
+      label: 'Sitemap is missing',
+      pages: null,
+      regressedAt: '2026-12-20T00:00:00Z',
+    },
   ],
   ...over,
 });
@@ -193,11 +199,33 @@ describe('Client portal: one site', () => {
     expect(text).toContain('Back since 20 Dec 2026');
   });
 
-  it('says how many fixes the list leaves out', async () => {
+  it('says how many pages the fix list leaves out', async () => {
     await show({
-      [SITE_URL]: { body: siteBody({ audit: audit({ fixedInPeriodTotal: 20 }) }) },
+      [SITE_URL]: {
+        body: siteBody({
+          audit: audit({ fixedInPeriodTotal: 20, fixedInPeriodMore: { count: 7, pages: 7 } }),
+        }),
+      },
     });
     expect(pageText()).toContain('and 7 more pages');
+  });
+
+  it('says fixes, not pages, when a hidden rule is site-wide, and "1 more fix" for one', async () => {
+    await show({
+      [SITE_URL]: {
+        body: siteBody({
+          audit: audit({ fixedInPeriodTotal: 20, fixedInPeriodMore: { count: 1, pages: null } }),
+        }),
+      },
+    });
+    expect(pageText()).toContain('and 1 more fix');
+    expect(pageText()).not.toContain('more pages');
+  });
+
+  it('shows Site-wide for a rule that has no page count, and the pages of a regression', async () => {
+    await show({});
+    const text = pageText();
+    expect(text).toContain('Sitemap is missing · Site-wide');
   });
 
   it('says that no fix was checked in the period', async () => {

@@ -7,11 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import type { ClientReportData, ClientReportSite, PeriodShare } from '@shared/ee/clientReport';
 import { AI_ENGINES } from '@shared/aiTracking';
+import { CLIENT_REPORT_DAYS } from '@shared/ee/agency';
 import type { GapPlace, ProveView } from '@shared/aiGapTypes';
 import type { SiteAuditSummary } from '@shared/ee/auditSummary';
 import { parsePrintBranding } from '@/print/branding-context';
 import { ClientReportView } from './ClientReportDocument';
-import { changeText, proveText, scoreTrendText, shortDay } from './report-text';
+import { COVER_FIXES_LABEL, changeText, proveText, scoreTrendText, shortDay } from './report-text';
 
 const WL = parsePrintBranding('?wl=1&brand=Acme%20Digital&color=%231d4ed8&client=Northwind');
 const STD = parsePrintBranding('?client=Northwind');
@@ -80,10 +81,16 @@ const audit = (over: Partial<SiteAuditSummary> = {}): SiteAuditSummary => ({
   fixedInPeriod: [
     { ruleId: 'llms-txt', label: 'Add an llms.txt file', pages: 3, date: '2026-12-10' },
   ],
+  fixedInPeriodMore: { count: 0, pages: 0 },
   fixedInPeriodTotal: 3,
   fixedSinceStart: 9,
   regressions: [
-    { ruleId: 'robots', label: 'Allow AI crawlers', regressedAt: '2026-12-18T09:30:00.000Z' },
+    {
+      ruleId: 'robots',
+      label: 'Allow AI crawlers',
+      pages: null,
+      regressedAt: '2026-12-18T09:30:00.000Z',
+    },
   ],
   regressionsOpen: 1,
   ...over,
@@ -218,12 +225,54 @@ describe('ClientReportView: the audit of a site', () => {
     expect(text).not.toContain('Invalid Date');
   });
 
-  it('says how many fixed pages the list leaves out', () => {
-    const t = textOf(
-      sectionOf(html(report([site(1, { audit: audit({ fixedInPeriodTotal: 20 }) })]))),
-    );
-    expect(t).toContain('and 17 more pages');
+  it('says how many fixed pages the list leaves out, or fixes when a hidden rule is site-wide', () => {
+    const more = (count: number, pages: number | null) =>
+      textOf(
+        sectionOf(
+          html(
+            report([
+              site(1, {
+                audit: audit({ fixedInPeriodMore: { count, pages }, fixedInPeriodTotal: 20 }),
+              }),
+            ]),
+          ),
+        ),
+      );
+    expect(more(4, 4)).toContain('and 4 more pages');
+    expect(more(1, 1)).toContain('and 1 more page');
+    expect(more(6, null)).toContain('and 6 more fixes');
+    expect(more(1, null)).toContain('and 1 more fix');
     expect(text).not.toMatch(/and \d+ more/);
+  });
+
+  it('shows Site-wide in place of a page count, in the issues, the fixes and the regressions', () => {
+    const t = textOf(
+      sectionOf(
+        html(
+          report([
+            site(1, {
+              audit: audit({
+                topOpen: [
+                  {
+                    ruleId: 'robots',
+                    label: 'AI Access Rules',
+                    severity: 'high',
+                    category: 'crawlability',
+                    pages: null,
+                  },
+                ],
+                fixedInPeriod: [
+                  { ruleId: 'map', label: 'Site Map', pages: null, date: '2026-12-10' },
+                ],
+              }),
+            }),
+          ]),
+        ),
+      ),
+    );
+    expect(t).toContain('AI Access Rules');
+    expect(t).toContain('Site-wide');
+    expect(t).not.toMatch(/AI Access Rules\s*1 page/);
   });
 });
 
@@ -237,6 +286,7 @@ describe('ClientReportView: the audit edge cases', () => {
     byCategory: { content: 0, crawlability: 0, discovery: 0, agent_readiness: 0 },
     topOpen: [],
     fixedInPeriod: [],
+    fixedInPeriodMore: { count: 0, pages: 0 },
     fixedInPeriodTotal: 0,
     fixedSinceStart: 0,
     regressions: [],
@@ -284,6 +334,9 @@ describe('ClientReportView: the cover totals', () => {
     expect(t).toContain('Up 6 points in 28 days');
     expect(t).toContain('12');
     expect(t).toContain('Open issues');
+    expect(t).toContain('Fixes in the last 28 days');
+    expect(COVER_FIXES_LABEL).toBe(`Fixes in the last ${CLIENT_REPORT_DAYS} days`);
+    expect(t).not.toContain('Verified fixes');
   });
 
   it('says there is no score when no site has a scan, and no comparison when there is none', () => {
@@ -377,7 +430,7 @@ describe('report text helpers', () => {
       scoredSites: number,
     ) => ({ current, change, comparedSites, scoredSites });
     // All sites compared: no "for K of M" tail.
-    expect(scoreTrendText(score(72, 6, 4, 4))).toBe('Up 6 points in 28 days');
+    expect(scoreTrendText(score(72, 6, 4, 4))).toBe(`Up 6 points in ${CLIENT_REPORT_DAYS} days`);
     expect(scoreTrendText(score(65, -1, 2, 2))).toBe('Down 1 point in 28 days');
     expect(scoreTrendText(score(66, 0, 1, 1))).toBe('No change in 28 days');
     // Only some sites have a score 28 days ago.

@@ -171,6 +171,7 @@ describe('the fix window of the PDF', () => {
     firstSeenAt: new Date('2026-11-01T00:00:00Z'),
     lastVerifiedAt: checked,
     regressedAt: null,
+    scopeLevel: 'page',
   });
 
   // The same 28 days as the portal number, on any weekday (the visibility periods are week-aligned).
