@@ -1,12 +1,15 @@
 /** The list "Fix these first": the pages that bots visit, joined with what GenReady knows. */
 import { AI_BOT_CATALOG, MAX_FIX_PAGES, MAX_UNSCANNED_PAGES } from '@shared/aiBots';
 import type { AiBotPage, AiBotProblem } from '@shared/aiBotTypes';
-import { loadPageFindings, pageKey, scannedPageKeys } from '../findings/pageFindings';
+import { loadPageFindings, pageKey, scannedHost, scannedPageKeys } from '../findings/pageFindings';
 import { sumPageRows, type PageSum, type PageSumQuery } from './pageSums';
 
 /** Google and Bing have no part in the list: their visits would hide the other bots. */
 const PAGE_BOTS = AI_BOT_CATALOG.filter((b) => b.group !== 'engines').map((b) => b.id);
-/** The pages with the most visits that are checked for a scan. */
+/**
+ * Only the 50 most visited unknown pages are checked for a scan. When all 50 were scanned, an
+ * unscanned page with fewer visits is not on the list.
+ */
 const SCAN_CHECKS = 50;
 
 interface PageError {
@@ -29,7 +32,10 @@ function errorOf({ lastErrorDay, errorStatus, errorVisits }: PageSum): PageError
   return { day: lastErrorDay, status: errorStatus, visits: errorVisits ?? 0 };
 }
 
-/** The later error. On the same day the one with more visits. */
+/**
+ * The later error of two forms of a page (/a and /a/). On the same day the one with more visits:
+ * the visits are compared, not added, also for the same status.
+ */
 function laterError(a: PageError | null, b: PageError | null): PageError | null {
   if (!a || !b) return a ?? b;
   if (a.day !== b.day) return a.day > b.day ? a : b;
@@ -42,10 +48,10 @@ function laterDay(a: string | null, b: string | null): string | null {
 }
 
 /** One entry for each page, most visits first. Its URL is the form with the most visits. */
-function mergePages(hostname: string, sums: PageSum[]): PageVisits[] {
+function mergePages(host: string, sums: PageSum[]): PageVisits[] {
   const pages = new Map<string, PageVisits>();
   for (const sum of sums) {
-    const url = `https://${hostname}${sum.path}`;
+    const url = `https://${host}${sum.path}`;
     const key = pageKey(url);
     const page = pages.get(key);
     pages.set(key, {
@@ -76,7 +82,7 @@ function problemOf(
 /**
  * Up to 20 pages: first the ones with a known problem, then at most 5 that GenReady never
  * scanned. Inside each part, most visits first. Refused visits do not count: they have their own
- * warning. Clean pages are not on the list.
+ * warning. Clean pages are not on the list. It makes at most 3 queries at once.
  */
 export async function loadFixFirst(
   ownerId: string,
@@ -84,9 +90,11 @@ export async function loadFixFirst(
   query: Omit<PageSumQuery, 'bots'>,
 ): Promise<AiBotPage[]> {
   const { domainId } = query;
-  const sums = await sumPageRows({ ...query, bots: PAGE_BOTS });
-  if (sums.length === 0) return [];
-  const { byPage } = await loadPageFindings(ownerId, domainId);
+  const [sums, { byPage }, host] = await Promise.all([
+    sumPageRows({ ...query, bots: PAGE_BOTS }),
+    loadPageFindings(ownerId, domainId),
+    scannedHost(ownerId, domainId, hostname),
+  ]);
 
   const toPage = (page: PageVisits, problem: AiBotProblem): AiBotPage => {
     const reportId = byPage.get(page.key)?.reportId;
@@ -101,7 +109,7 @@ export async function loadFixFirst(
 
   const known: AiBotPage[] = [];
   const unknown: PageVisits[] = [];
-  for (const page of mergePages(hostname, sums)) {
+  for (const page of mergePages(host, sums)) {
     const problem = problemOf(page, byPage.get(page.key)?.open ?? 0);
     if (problem) known.push(toPage(page, problem));
     else if (!byPage.has(page.key)) unknown.push(page);

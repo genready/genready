@@ -1,8 +1,8 @@
 /**
- * What GenReady knows about the pages of a domain, by page: the findings, and which pages it
- * ever scanned. The Search Console view and the AI bot view join their pages with it.
+ * What GenReady knows about the pages of a domain: the findings by page, which pages it ever
+ * scanned, and on which host. The Search Console view and the AI bot view join their pages with it.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, like, or, type AnyColumn } from 'drizzle-orm';
 import { db } from '../../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { findings } from '@shared/schemas/findings';
@@ -105,4 +105,53 @@ export async function scannedPageKeys(
       ),
   ]);
   return new Set([...reports, ...pages].map((r) => pageKey(r.url)));
+}
+
+/** A URL on one of the hosts. In LIKE a "_" matches any character, so check the result. */
+function onHosts(url: AnyColumn, hosts: string[]) {
+  const origins = hosts.flatMap((host) => [`https://${host}`, `http://${host}`]);
+  return or(inArray(url, origins), ...origins.map((origin) => like(url, `${origin}/%`)));
+}
+
+/**
+ * The host that the site loads on: `<hostname>` or `www.<hostname>`. A site can work on one of
+ * the two only, and the stored hostname has no www. The newest complete page of a site analysis
+ * tells it, else the newest complete page report of the user. Without both it is the hostname.
+ */
+export async function scannedHost(
+  userId: string,
+  domainId: string,
+  hostname: string,
+): Promise<string> {
+  const www = `www.${hostname}`;
+  const hosts = [hostname, www];
+  const [page] = await db
+    .select({ url: siteAnalysisPages.url })
+    .from(siteAnalysisPages)
+    .innerJoin(siteAnalyses, eq(siteAnalyses.id, siteAnalysisPages.siteAnalysisId))
+    .where(
+      and(
+        eq(siteAnalyses.userId, userId),
+        eq(siteAnalyses.domainId, domainId),
+        eq(siteAnalysisPages.status, 'complete'),
+        onHosts(siteAnalysisPages.url, hosts),
+      ),
+    )
+    .orderBy(desc(siteAnalyses.createdAt), siteAnalysisPages.url)
+    .limit(1);
+  const [scan] = page
+    ? [page]
+    : await db
+        .select({ url: analysisReports.url })
+        .from(analysisReports)
+        .where(
+          and(
+            eq(analysisReports.userId, userId),
+            eq(analysisReports.status, 'complete'),
+            onHosts(analysisReports.url, hosts),
+          ),
+        )
+        .orderBy(desc(analysisReports.createdAt))
+        .limit(1);
+  return scan && URL.parse(scan.url)?.hostname === www ? www : hostname;
 }

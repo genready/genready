@@ -254,12 +254,10 @@ export async function getAiBotView(
   if (domain.verificationStatus !== 'verified') {
     return emptyView({ state: 'unverified', accessLost: false, syncError: false });
   }
-  const link = await readLink(domain.id);
-  const [site] = await db
-    .select()
-    .from(aiBotSites)
-    .where(eq(aiBotSites.domainId, domain.id))
-    .limit(1);
+  const [link, [site]] = await Promise.all([
+    readLink(domain.id),
+    db.select().from(aiBotSites).where(eq(aiBotSites.domainId, domain.id)).limit(1),
+  ]);
   const end = link?.lastSyncedDay ?? lastSettledDay(now);
   const range = { start: addDays(end, 1 - SCREEN_DAYS), end };
   const rows = site ? await readDays(domain.id, site.source, range) : [];
@@ -269,10 +267,20 @@ export async function getAiBotView(
     : await unlinkedStatus(ownerId, rows.length > 0);
   if (status.state !== 'ok') return emptyView(status);
 
-  const blocks = await db
-    .select({ bot: aiBotIntentionalBlocks.bot })
-    .from(aiBotIntentionalBlocks)
-    .where(eq(aiBotIntentionalBlocks.domainId, domain.id));
+  // At most 4 queries at once: the pool is shared with the whole server.
+  const [blocks, pages] = await Promise.all([
+    db
+      .select({ bot: aiBotIntentionalBlocks.bot })
+      .from(aiBotIntentionalBlocks)
+      .where(eq(aiBotIntentionalBlocks.domainId, domain.id)),
+    site
+      ? loadFixFirst(ownerId, domain.hostname, {
+          domainId: domain.id,
+          source: site.source,
+          range,
+        })
+      : [],
+  ]);
   const ctx = {
     robots: site?.robotsCheckedAt ? site.robotsBlockedBots : null,
     intentional: blocks.map((b) => b.bot),
@@ -287,13 +295,7 @@ export async function getAiBotView(
       ctx,
     ),
     groups: groupsOf(rows, ctx),
-    pages: site
-      ? await loadFixFirst(ownerId, domain.hostname, {
-          domainId: domain.id,
-          source: site.source,
-          range,
-        })
-      : [],
+    pages,
     unconfirmed: sum(rows, (r) => r.unconfirmed),
   };
 }

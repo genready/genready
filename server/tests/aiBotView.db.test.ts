@@ -115,14 +115,20 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
       VALUES (${domainId}, ${source}, ${date}, ${bot}, ${path.slice(0, 64)}, ${over.status ?? 200},
               ${path}, ${over.outcome ?? 'read'}, ${visits})`);
   };
-  const report = (userId: string, url: string, status = 'complete') =>
+  const report = (userId: string, url: string, status = 'complete', at = NOW) =>
     insert(m.sql`
-      INSERT INTO analysis_reports (user_id, url, status) VALUES (${userId}, ${url}, ${status})
-      RETURNING id`);
-  const analysisPage = async (userId: string, domainId: string, url: string, status: string) => {
+      INSERT INTO analysis_reports (user_id, url, status, created_at)
+      VALUES (${userId}, ${url}, ${status}, ${at}) RETURNING id`);
+  const analysisPage = async (
+    userId: string,
+    domainId: string,
+    url: string,
+    status = 'complete',
+    at = NOW,
+  ) => {
     const runId = await insert(m.sql`
-      INSERT INTO site_analyses (domain_id, user_id, status)
-      VALUES (${domainId}, ${userId}, 'complete') RETURNING id`);
+      INSERT INTO site_analyses (domain_id, user_id, status, created_at)
+      VALUES (${domainId}, ${userId}, 'complete', ${at}) RETURNING id`);
     await m.db.execute(m.sql`
       INSERT INTO site_analysis_pages (site_analysis_id, url, page_type, status)
       VALUES (${runId}, ${url}, 'other', ${status})`);
@@ -298,6 +304,36 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
     const keys = await m.pages.scannedPageKeys(s.userId, s.domainId, urls);
     expect([...keys].sort()).toEqual([`${host('scanned')}/analyzed`, `${host('scanned')}/report`]);
     expect(await m.pages.scannedPageKeys(s.userId, s.domainId, [])).toEqual(new Set());
+  });
+
+  it('takes the host from the newest analyzed page, else from the newest page report', async () => {
+    const s = await site('host');
+    const stranger = await user('host-stranger');
+    const bare = host('host');
+    const www = `www.${bare}`;
+    const day = (n: number) => new Date(`2026-12-0${n}T00:00:00Z`);
+    const read = () => m.pages.scannedHost(s.userId, s.domainId, bare);
+    expect(await read()).toBe(bare);
+
+    await report(stranger, `https://${www}/`, 'complete', day(9));
+    await report(s.userId, `https://blog.${bare}/`, 'complete', day(9));
+    await report(s.userId, `https://${www}/`, 'failed', day(9));
+    await report(s.userId, `https://${bare}/`, 'complete', day(1));
+    expect(await read()).toBe(bare);
+    await report(s.userId, `https://${www}`, 'complete', day(2));
+    expect(await read()).toBe(www);
+
+    await analysisPage(s.userId, s.domainId, `https://${bare}/a`, 'complete', day(4));
+    await analysisPage(s.userId, s.domainId, `https://${www}/a`, 'complete', day(3));
+    expect(await read()).toBe(bare);
+    await analysisPage(s.userId, s.domainId, `http://${www}/a`, 'complete', day(5));
+    await analysisPage(s.userId, s.domainId, `https://blog.${bare}/a`, 'complete', day(6));
+    expect(await read()).toBe(www);
+
+    await dayRow(s.domainId, LAST_DAY, { read: 1 });
+    await pageRow(s.domainId, '/b', 1);
+    const { pages } = await m.view.getAiBotView(s.userId, s.domainId, NOW);
+    expect(pages.map((p) => p.url)).toEqual([`https://${www}/b`]);
   });
 
   it('stores a block once and takes it away', async () => {

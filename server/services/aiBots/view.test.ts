@@ -15,6 +15,8 @@ vi.mock('../../db', async () => ({
 }));
 const sums = vi.hoisted(() => ({ sumPageRows: vi.fn() }));
 vi.mock('./pageSums', () => sums);
+// The real functions, with a record of the calls.
+vi.mock('../findings/pageFindings', { spy: true });
 
 import { fakeDb } from '../../tests/helpers/fakeDrizzle';
 import {
@@ -31,6 +33,7 @@ import {
 import { domains, siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { findings } from '@shared/schemas/findings';
 import { analysisReports } from '@shared/schemas/reports';
+import { scannedPageKeys } from '../findings/pageFindings';
 import { DomainNotFoundError } from '../searchConsole/liveData';
 import type { PageSum, PageSumQuery } from './pageSums';
 import { UnknownBotError, getAiBotView, refusalOf, setIntentionalBlock, warningsOf } from './view';
@@ -657,6 +660,75 @@ describe('getAiBotView: pages to fix first', () => {
     expect(await pagesOf(d)).toMatchObject([
       { url: 'https://example.com/broken', visits: 6, problem: { kind: 'status', status: 500 } },
     ]);
+  });
+
+  it('checks only the 50 most visited unknown pages for a scan', async () => {
+    const d = seedSite();
+    for (let i = 0; i < 60; i++) {
+      seedPage(d, `/p${i}`, 100 - i);
+      if (i < 50) seedReport(`https://example.com/p${i}`);
+    }
+    vi.mocked(scannedPageKeys).mockClear();
+    expect(await pagesOf(d)).toEqual([]);
+    expect(vi.mocked(scannedPageKeys)).toHaveBeenCalledTimes(1);
+    const urls = vi.mocked(scannedPageKeys).mock.calls[0][2];
+    expect(urls).toHaveLength(50);
+    expect(urls.at(-1)).toBe('https://example.com/p49');
+  });
+
+  describe('the host of the URLs', () => {
+    const analyzed = (domainId: string, url: string, run: Row = {}, page: Row = {}) => {
+      const { id } = fakeDb.seed(siteAnalyses, { domainId, userId: USER, ...run });
+      fakeDb.seed(siteAnalysisPages, { siteAnalysisId: id, status: 'complete', url, ...page });
+    };
+    const urlOf = async (domainId: string) => {
+      seedPage(domainId, '/a', 3, { status: 404, outcome: 'not_found' });
+      return (await pagesOf(domainId)).map((p) => p.url);
+    };
+    const BARE = ['https://example.com/a'];
+    const WWW = ['https://www.example.com/a'];
+
+    it('is www for a site that was analyzed or scanned on www, always with https', async () => {
+      const a = seedSite();
+      analyzed(a, 'http://www.example.com/x');
+      expect(await urlOf(a)).toEqual(WWW);
+
+      fakeDb.reset();
+      const b = seedSite();
+      seedReport('https://www.example.com');
+      expect(await urlOf(b)).toEqual(WWW);
+    });
+
+    it('is the bare host for a site that was never scanned, or scanned on it', async () => {
+      expect(await urlOf(seedSite())).toEqual(BARE);
+      fakeDb.reset();
+      const d = seedSite();
+      analyzed(d, 'https://example.com/x');
+      // The site analysis comes before a page report.
+      seedReport('https://www.example.com/x');
+      expect(await urlOf(d)).toEqual(BARE);
+    });
+
+    it('ignores another host, another user, another site and a scan that failed', async () => {
+      const d = seedSite();
+      analyzed(d, 'https://blog.example.com/x');
+      analyzed(d, 'https://www.example.com.evil.test/x');
+      analyzed(d, 'https://www.example.com/x', { userId: OTHER });
+      analyzed(d, 'https://www.example.com/x', { domainId: randomUUID() });
+      analyzed(d, 'https://www.example.com/x', {}, { status: 'failed' });
+      seedReport('https://www.example.com/x', { userId: OTHER });
+      seedReport('https://www.example.com/x', { status: 'failed' });
+      seedReport('https://www.example.com:x@evil.test/');
+      seedReport('https://www.other.example/x');
+      expect(await urlOf(d)).toEqual(BARE);
+    });
+
+    it('goes on to the page reports when the analyzed pages are of another host', async () => {
+      const d = seedSite();
+      analyzed(d, 'https://blog.example.com/x');
+      seedReport('https://www.example.com/x');
+      expect(await urlOf(d)).toEqual(WWW);
+    });
   });
 
   it('takes www and no www, and a final slash, as one page', async () => {

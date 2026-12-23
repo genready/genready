@@ -96,6 +96,11 @@ export const fakeOperators = {
   lte: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x <= y)),
   gt: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x > y)),
   gte: (a: unknown, b: unknown) => pred((c) => compare(c, a, b, (x, y) => x >= y)),
+  /** A prefix only: `text%`. */
+  like: (a: unknown, pattern: string) => {
+    if (!/^[^%]*%$/.test(pattern)) throw new Error('fakeDrizzle: like supports a prefix only');
+    return pred((c) => String(valueOf(c, a) ?? '').startsWith(pattern.slice(0, -1)));
+  },
   and: (...ps: unknown[]) => pred((c) => ps.every((p) => p === undefined || test(p, c))),
   or: (...ps: unknown[]) => pred((c) => ps.some((p) => p !== undefined && test(p, c))),
 };
