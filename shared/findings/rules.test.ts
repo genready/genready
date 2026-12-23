@@ -163,3 +163,56 @@ describe('rule registry', () => {
     });
   });
 });
+
+/** The problem text a client reads in the portal and the PDF (approved 2026-12-23). */
+const PROBLEM_TEXTS: Record<string, string> = {
+  'content.entities.thin': 'Few concrete facts and details',
+  'content.filler.high': 'Too many filler words',
+  'content.cohesion.low': 'Page drifts from its main topic',
+  'content.repetition.high': 'Text repeats itself',
+  'content.ai_text.detected': 'Text reads as written by AI',
+  'content.citations.thin': 'Few links to sources',
+  'content.structure.tables_lists': 'Facts not in tables or lists',
+  'content.freshness.stale': 'Content not updated recently',
+  'content.author.missing': 'No author information',
+  'content.headings.structure': 'Unclear heading structure',
+  'content.schema.missing': 'No structured data (schema markup)',
+  'content.schema.incomplete': 'Structured data is incomplete',
+  'content.schema.template_gap': 'Page templates without structured data',
+  'crawl.robots.ai_blocked': 'AI crawlers blocked in robots.txt',
+  'crawl.meta.restrictive': 'Meta tags stop AI from using pages',
+  'crawl.sitemap.invalid': 'Site map missing or broken',
+  'crawl.images.alt_missing': 'Images without descriptions (alt text)',
+  'crawl.https.missing': 'Site not served over HTTPS',
+  'crawl.firewall.blocks_ai': 'Firewall blocks AI crawlers',
+  'crawl.paywall.detected': 'Content behind a paywall',
+  'crawl.js_gap.high': 'Content shows only with JavaScript',
+  'crawl.extractable_content.low': 'Little text that AI can read',
+  'crawl.speed.slow': 'Pages load slowly',
+  'crawl.page_size.large': 'Pages are too large',
+  'crawl.internal_links.few': 'Few links to other pages on the site',
+  'discovery.llms_txt.missing': 'No llms.txt file',
+  'discovery.llms_txt.malformed': 'llms.txt file has format errors',
+  'discovery.llms_txt.thin': 'llms.txt lists too few pages',
+  'agent_readiness.standard.missing': 'AI agent standards not supported',
+  'agent_readiness.markdown.partial_coverage': 'No Markdown version on some pages',
+  'agent_readiness.markdown.vary_missing': 'Markdown version can be cached wrongly',
+  'agent_readiness.content_signal.missing': 'No AI usage preferences set',
+  'agent_readiness.content_signal.invalid': 'AI usage preferences have errors',
+};
+
+describe('rule problem texts', () => {
+  it('gives every rule its approved problem text, and no rule is left out', () => {
+    const actual = Object.fromEntries(Object.values(RULES).map((r) => [r.id, r.problem]));
+    expect(actual).toEqual(PROBLEM_TEXTS);
+  });
+
+  it('keeps each text short and plain: under 50 characters, no em dash, no full stop', () => {
+    for (const r of Object.values(RULES)) {
+      expect(r.problem.length, r.id).toBeGreaterThan(0);
+      expect(r.problem.length, r.id).toBeLessThan(50);
+      expect(r.problem, r.id).not.toMatch(/\u2014/);
+      expect(r.problem, r.id).not.toMatch(/\.$/);
+    }
+  });
+});

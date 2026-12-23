@@ -56,7 +56,7 @@ export interface EarlierScore {
   at: string | null;
 }
 
-const label = (ruleId: string): string => RULES[ruleId]?.metric ?? ruleId;
+const label = (ruleId: string): string => RULES[ruleId]?.problem ?? ruleId;
 const day = (d: Date): string => d.toISOString().slice(0, 10);
 const isOpen = (r: AuditRow): boolean => (OPEN_STATUSES as readonly string[]).includes(r.status);
 

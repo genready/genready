@@ -113,7 +113,7 @@ describe('summarizeAudit', () => {
     ]);
   });
 
-  it('titles an issue with the rule label, or the rule id when the rule is unknown, and has no fix text', () => {
+  it('titles an issue with the rule problem text, or the rule id when the rule is unknown, and has no fix text', () => {
     const s = summarizeAudit(
       [row({ id: 'a', ruleId: 'content.filler.high' }), row({ id: 'b', ruleId: 'gone.rule' })],
       null,
@@ -121,7 +121,7 @@ describe('summarizeAudit', () => {
       NOW,
     );
     const known = s.topOpen.find((i) => i.ruleId === 'content.filler.high')!;
-    expect(known.label).toBe('Filler Words');
+    expect(known.label).toBe('Too many filler words');
     expect(s.topOpen.find((i) => i.ruleId === 'gone.rule')!.label).toBe('gone.rule');
     expect(Object.keys(known).sort()).toEqual(['category', 'label', 'pages', 'ruleId', 'severity']);
   });
@@ -327,7 +327,7 @@ describe('summarizeAudit', () => {
     expect(s.regressions).toEqual([
       {
         ruleId: 'content.filler.high',
-        label: 'Filler Words',
+        label: 'Too many filler words',
         pages: 1,
         regressedAt: daysAgo(1).toISOString(),
       },
