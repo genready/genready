@@ -63,8 +63,10 @@ function push(url: string): void {
     env: { ...process.env, DATABASE_URL: url },
     encoding: 'utf8',
   });
-  // It also ends with 0 after an error. The comparison finds that.
-  if (status !== 0) throw new Error(`drizzle-kit push failed:\n${stdout}\n${stderr}`);
+  // It also ends with 0 after an error. The same check as in deploy.yml.
+  const printedError = /^(?:\s|\p{Cc}\[[\d;]*[A-Z])*error/imu.test(`${stdout}\n${stderr}`);
+  if (status !== 0 || printedError)
+    throw new Error(`drizzle-kit push failed:\n${stdout}\n${stderr}`);
 }
 
 async function main(serverUrl: string): Promise<boolean> {

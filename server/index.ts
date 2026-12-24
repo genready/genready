@@ -270,9 +270,6 @@ async function updateSelfHostedDatabase(): Promise<void> {
     console.error(`GenReady cannot start. ${(err as Error).message}`);
     process.exit(1);
   }
-  // In this mode the AI service does not read its setting when it loads.
-  const { aiService } = await import('./services/ai');
-  await aiService.ensureInitialized();
 }
 
 async function initializeDatabase(): Promise<boolean> {

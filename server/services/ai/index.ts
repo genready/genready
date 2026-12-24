@@ -2,18 +2,15 @@ import { AIProviderFactory } from './factory';
 import { AIAnalysisInput, AIAnalysisResult, AIProvider, AIProviderConfig } from './types';
 import { noKeyError } from './unavailable';
 import { storage } from '../../storage';
-import { isSelfHosted } from '../../selfHost/mode';
 
 export class AIService {
   private factory: AIProviderFactory;
-  private initialized: Promise<void> | null = null;
+  private initialized: Promise<void>;
 
   constructor() {
     this.factory = AIProviderFactory.getInstance();
 
-    // In a self-hosted copy the tables may not exist yet when this module
-    // loads: server/index.ts starts it after the migration.
-    if (!isSelfHosted()) this.initialized = this.initialize();
+    this.initialized = this.initialize();
   }
 
   private async initialize(): Promise<void> {
@@ -39,7 +36,6 @@ export class AIService {
   }
 
   async ensureInitialized(): Promise<void> {
-    this.initialized ??= this.initialize();
     await this.initialized;
   }
 

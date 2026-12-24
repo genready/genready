@@ -11,7 +11,14 @@ cd "$(dirname "$0")/.."
 
 files() { find migrations/selfhost -type f -exec sha256sum {} + | sort -k2; }
 before=$(files)
-npm run --silent db:generate </dev/null >/dev/null
+# drizzle-kit can print an error and still end with 0. The same check as in deploy.yml.
+status=0
+output=$(npm run --silent db:generate </dev/null 2>&1) || status=$?
+if [ "$status" -ne 0 ] || grep -qiE '^([[:space:]]|[[:cntrl:]][[][0-9;]*[A-Z])*error' <<<"$output"; then
+  echo "$output" >&2
+  echo "npm run db:generate failed." >&2
+  exit 1
+fi
 if [ "$before" != "$(files)" ]; then
   echo "A schema change has no file in migrations/selfhost. Run 'npm run db:generate' and commit the new files." >&2
   exit 1

@@ -7,6 +7,8 @@ export const TEMP_DATABASE_PREFIX = 'genready_migrate_test_';
 export interface TempDatabase {
   name: string;
   url: string;
+  /** A setting for new connections, for example `search_path = x`. Use it before the first one. */
+  set(setting: string): Promise<void>;
   /** Closes every connection to it and deletes it. */
   drop(): Promise<void>;
 }
@@ -23,7 +25,7 @@ async function onServer(serverUrl: string, sql: string): Promise<void> {
 
 /**
  * Makes an empty database on the server of `serverUrl`. The database that the
- * address names is only used to send the two commands; nothing in it changes.
+ * address names is only used to send these commands; nothing in it changes.
  * Needs Postgres 13 or newer (DROP DATABASE ... FORCE).
  */
 export async function createTempDatabase(serverUrl: string): Promise<TempDatabase> {
@@ -34,6 +36,7 @@ export async function createTempDatabase(serverUrl: string): Promise<TempDatabas
   return {
     name,
     url: url.href,
+    set: (setting) => onServer(serverUrl, `ALTER DATABASE "${name}" SET ${setting}`),
     drop: () => onServer(serverUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`),
   };
 }

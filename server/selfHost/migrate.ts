@@ -8,39 +8,26 @@
  * the record, not when it is older than the newest one: two pull requests can
  * be merged in the other order. The record table is the one of drizzle.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readMigrationFiles, type MigrationMeta } from 'drizzle-orm/migrator';
 import type { Pool, PoolClient } from '../dbTypes';
+import {
+  codeOf,
+  connectProblem,
+  EXISTING_TABLES,
+  FILES_MISSING,
+  NEWER_VERSION,
+  OTHER_SEARCH_PATH,
+  StartError,
+  StatementError,
+  updateProblem,
+} from './startErrors';
 
 const WAIT_MS = 60_000;
 const RETRY_MS = 1_000;
 const RECORD = 'drizzle.__drizzle_migrations';
-const ISSUES = 'https://github.com/genready/genready/issues';
-
-/** Its message is written for the user and never holds the address or the password. */
-class StartError extends Error {}
-
-const EXISTING_TABLES =
-  'The database in DATABASE_URL already has tables or a migration record that GenReady did not make at its start, for example from "npm run db:push" or from another program. Nothing was changed. Create a new, empty database, put its address in DATABASE_URL and start GenReady again. Keep the old database: your data is still in it.';
-const NEWER_VERSION =
-  'The database was updated by a newer version of GenReady. Nothing was changed. Start that version or a newer one. To go back to this version, restore a backup from before the update.';
-
-/** Errors that do not go away while the server waits. */
-const REFUSED: Record<string, string> = {
-  '28P01':
-    'The database refused the user name or password in DATABASE_URL. Correct them and start GenReady again. With Docker Compose the password is the one from the first start: a later change in .env does not change it in the database.',
-  '28000':
-    'The database refused the connection. Check the user name in DATABASE_URL, add ?sslmode=require to the address if your provider asks for an encrypted connection, and start GenReady again.',
-  '3D000':
-    'The database that DATABASE_URL names does not exist. Create it or correct the name, then start GenReady again.',
-};
-
-/** The code of an error, only when it looks like one (ECONNREFUSED, 42501). */
-function codeOf(err: unknown): string {
-  const code = String((err as { code?: unknown } | null)?.code ?? '');
-  return /^[A-Z0-9_]{4,40}$/.test(code) ? code : '';
-}
 
 /** `dist/index.js` and `server/selfHost/migrate.ts` are at different depths. */
 function findFolder(): string {
@@ -50,13 +37,18 @@ function findFolder(): string {
   return folders.find((folder) => existsSync(folder)) ?? folders[0];
 }
 
-function readUpdates(folder: string): MigrationMeta[] {
+type Update = MigrationMeta & { name: string };
+
+function readUpdates(folder: string): Update[] {
   try {
-    return readMigrationFiles({ migrationsFolder: folder });
+    const journal = JSON.parse(readFileSync(path.join(folder, 'meta/_journal.json'), 'utf8'));
+    // Drizzle gives the files in the order of the journal, without their names.
+    return readMigrationFiles({ migrationsFolder: folder }).map((update, i) => ({
+      ...update,
+      name: journal.entries[i].tag,
+    }));
   } catch {
-    throw new StartError(
-      'The folder migrations/selfhost is missing or not complete. It must be next to the folder dist. Install this version of GenReady again.',
-    );
+    throw new StartError(FILES_MISSING);
   }
 }
 
@@ -72,13 +64,8 @@ async function connect(pool: Pool): Promise<PoolClient> {
       return client;
     } catch (err) {
       client?.release(true);
-      const code = codeOf(err);
-      if (REFUSED[code]) throw new StartError(`${REFUSED[code]} (${code})`);
-      if (Date.now() + RETRY_MS > deadline) {
-        throw new StartError(
-          `The database did not answer within ${WAIT_MS / 1000} seconds${code && ` (${code})`}. Check that it runs and that DATABASE_URL has the right host and port, then start GenReady again.`,
-        );
-      }
+      const { wait, error } = connectProblem(err);
+      if (!wait || Date.now() + RETRY_MS > deadline) throw error;
       if (attempt === 1) console.log('Waiting for the database, 60 seconds at most.');
       await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
     }
@@ -93,7 +80,7 @@ async function appliedUpdates(client: PoolClient): Promise<Set<number>> {
   return new Set(record.rows.map((row: { created_at: unknown }) => Number(row.created_at)));
 }
 
-async function applyMissing(client: PoolClient, updates: MigrationMeta[]): Promise<number> {
+async function applyMissing(client: PoolClient, updates: Update[]): Promise<number> {
   const applied = await appliedUpdates(client);
   const known = new Set(updates.map((update) => update.folderMillis));
   if (applied.size > 0) {
@@ -108,48 +95,24 @@ async function applyMissing(client: PoolClient, updates: MigrationMeta[]): Promi
   await client.query(
     `CREATE TABLE IF NOT EXISTS ${RECORD} (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)`,
   );
-  try {
-    for (const update of missing) {
-      for (const statement of update.sql) await client.query(statement);
-      await client.query(`INSERT INTO ${RECORD} (hash, created_at) VALUES ($1, $2)`, [
-        update.hash,
-        update.folderMillis,
-      ]);
+  for (const update of missing) {
+    for (const [i, statement] of update.sql.entries()) {
+      try {
+        await client.query(statement);
+      } catch (err) {
+        // "already exists" in a database without a record: the tables are not ours.
+        if (applied.size === 0 && ['42P07', '42710'].includes(codeOf(err))) {
+          throw new StartError(EXISTING_TABLES);
+        }
+        throw new StatementError(update.name, i + 1, err);
+      }
     }
-  } catch (err) {
-    // "already exists" in a database without a record: the tables are not ours.
-    if (applied.size === 0 && ['42P07', '42710'].includes(codeOf(err))) {
-      throw new StartError(EXISTING_TABLES);
-    }
-    throw err;
+    await client.query(`INSERT INTO ${RECORD} (hash, created_at) VALUES ($1, $2)`, [
+      update.hash,
+      update.folderMillis,
+    ]);
   }
   return missing.length;
-}
-
-/** One sentence for the user. An unknown error can hold the address, so its text stays out. */
-function explain(err: unknown): StartError {
-  if (err instanceof StartError) return err;
-  const code = codeOf(err);
-  if (code === '42501') {
-    return new StartError(
-      'The database user in DATABASE_URL may not create tables. Make this user the owner of the database, then start GenReady again. (42501)',
-    );
-  }
-  if (code === '55P03') {
-    return new StartError(
-      'Another program keeps the database locked, for example a second copy of GenReady that updates it. Nothing was changed. Wait until it is done or stop it, then start GenReady again. (55P03)',
-    );
-  }
-  // Only an error that Postgres sent has a severity. Classes 08 and 57 mean
-  // that the connection or the database stopped.
-  if (!(err as { severity?: unknown } | null)?.severity || /^(08|57P)/.test(code)) {
-    return new StartError(
-      `The connection to the database broke during the update${code && ` (${code})`}. Check that the database runs, then start GenReady again. An update that was not complete is undone.`,
-    );
-  }
-  return new StartError(
-    `The update of the database failed and was undone: ${(err as Error).message} (${code}). Your data did not change. Start the version of GenReady that you had before, and report this text at ${ISSUES}.`,
-  );
 }
 
 /**
@@ -165,17 +128,26 @@ export async function migrateSelfHost(pool: Pool, { folder = findFolder() } = {}
   try {
     // Read committed: the second of two copies must see what the first one did.
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    // A limit of the user or the database must not stop a long update.
+    // pg_settings has only the names that this version of Postgres knows.
+    await client.query(`SELECT set_config(name, '0', true) FROM pg_settings WHERE name IN
+      ('statement_timeout', 'idle_in_transaction_session_timeout', 'transaction_timeout')`);
     await client.query(`SET LOCAL lock_timeout = '60s'`);
     // The files name tables without a schema.
     await client.query('SET LOCAL search_path = public');
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('genready_selfhost_migrate'))`);
     const count = await applyMissing(client, updates);
     await client.query('COMMIT');
+    // Now with the search_path that every other query of GenReady has.
+    const { rows } = await client.query(
+      `SELECT to_regclass('users') = to_regclass('public.users') AS ours`,
+    );
+    if (!rows[0]?.ours) throw new StartError(OTHER_SEARCH_PATH);
     console.log(`The database is ready (new updates: ${count}).`);
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     client.release(true);
-    throw explain(err);
+    throw updateProblem(err);
   }
   client.release();
 }

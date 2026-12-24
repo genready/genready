@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import {
   cpSync,
   mkdirSync,
@@ -12,6 +12,7 @@ import {
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { build } from 'esbuild';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import type { Pool } from '../dbTypes';
@@ -31,14 +32,17 @@ const BASELINE = path.join(ROOT, 'migrations/selfhost');
 const TIMEOUT_MS = 180_000;
 const RECORD = 'drizzle.__drizzle_migrations';
 
-const EXISTING_TABLES = /already has tables .* Nothing was changed\. .*new, empty database/;
-const NEWER_VERSION = /newer version of GenReady\. Nothing was changed\./;
+const EXISTING_TABLES =
+  /already has tables .* Nothing was changed\. .*complete backup, with the schema "drizzle", into a new, empty database/;
+const NEWER_VERSION =
+  /newer version of GenReady\. Nothing was changed\. .*into a new, empty database/;
 
 describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIMEOUT_MS }, () => {
   const serverUrl = process.env.DATABASE_URL ?? '';
   let databases: TempDatabase[] = [];
   let pools: Pool[] = [];
   let folders: string[] = [];
+  let servers: { child: ChildProcess; exited: Promise<unknown> }[] = [];
   let database: TempDatabase;
 
   /** A pool of its own on the temporary database, made by server/db.ts. */
@@ -105,10 +109,13 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
   afterEach(async () => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+    // Also after a test that failed or took too long.
+    for (const { child } of servers) child.kill('SIGKILL');
+    await Promise.all(servers.map((server) => server.exited));
     await Promise.allSettled(pools.map((pool) => pool.end()));
     const dropped = await Promise.allSettled(databases.map((d) => d.drop()));
     for (const folder of folders) rmSync(folder, { recursive: true, force: true });
-    [databases, pools, folders] = [[], [], []];
+    [databases, pools, folders, servers] = [[], [], [], []];
     expect(dropped.filter((d) => d.status === 'rejected')).toEqual([]);
   }, TIMEOUT_MS);
 
@@ -203,6 +210,23 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
     expect(await tableNames(pool)).toEqual([]);
   });
 
+  // The time of the row is newer than every update of this version.
+  it('says the same when that record is newer than GenReady', async () => {
+    const pool = await openPool();
+    await pool.query(`CREATE SCHEMA drizzle`);
+    await pool.query(`CREATE TABLE ${RECORD} (id serial, hash text NOT NULL, created_at bigint)`);
+    await pool.query(`INSERT INTO ${RECORD} (hash, created_at) VALUES ('other', 9999999999999)`);
+    await expect(migrateSelfHost(pool)).rejects.toThrow(EXISTING_TABLES);
+  });
+
+  it('stops at a backup that was restored without the record', async () => {
+    const pool = await openPool();
+    await migrateSelfHost(pool);
+    await pool.query('DROP SCHEMA drizzle CASCADE');
+    await expect(migrateSelfHost(pool)).rejects.toThrow(EXISTING_TABLES);
+    expect(await tableNames(pool)).toEqual(baselineTables);
+  });
+
   it('accepts tables, views and schemas that GenReady does not use', async () => {
     const pool = await openPool();
     await pool.query('CREATE TABLE spatial_ref_sys (srid int)');
@@ -233,7 +257,7 @@ ALTER TABLE no_such_table ADD COLUMN x int;`;
   it('leaves nothing behind when an update fails on an empty database', async () => {
     const pool = await openPool();
     await expect(migrateSelfHost(pool, { folder: newerFolder({ sql: BROKEN }) })).rejects.toThrow(
-      /failed and was undone.*relation "no_such_table" does not exist/,
+      /update "90_later" failed at statement 2 \(42P01: relation "no_such_table" does not exist\)/,
     );
     expect(await tableNames(pool)).toEqual([]);
     expect(await hasRecordSchema(pool)).toBe(false);
@@ -242,12 +266,58 @@ ALTER TABLE no_such_table ADD COLUMN x int;`;
     expect(await tableNames(pool)).toEqual(baselineTables);
   });
 
+  // People post this sentence on a public page.
+  it('does not print the data of a row when an update fails', async () => {
+    const pool = await openPool();
+    await migrateSelfHost(pool);
+    await pool.query(
+      `INSERT INTO ai_prompts (name, description, prompt) VALUES ('jane@example.com', '', '')`,
+    );
+    const sql = 'ALTER TABLE ai_prompts ALTER COLUMN name TYPE integer USING name::integer';
+    const error = await migrateSelfHost(pool, { folder: newerFolder({ sql }) }).catch((e) => e);
+    expect(error.message).toMatch(/update "90_later" failed at statement 1 \(22P02\)/);
+    expect(inspect(error)).not.toContain('jane');
+  });
+
+  it('ignores the time limits of the database during an update', async () => {
+    await database.set(`statement_timeout = '400ms'`);
+    await database.set(`idle_in_transaction_session_timeout = '30s'`);
+    const pool = await openPool();
+    expect(await rows(pool, 'SHOW statement_timeout')).toEqual([{ statement_timeout: '400ms' }]);
+    await migrateSelfHost(pool, { folder: newerFolder({ sql: 'SELECT pg_sleep(1)' }) });
+    expect((await state(pool)).record).toHaveLength(2);
+    expect(await rows(pool, 'SHOW statement_timeout')).toEqual([{ statement_timeout: '400ms' }]);
+  });
+
+  it('names a database that is read-only', async () => {
+    await database.set('default_transaction_read_only = on');
+    await expect(migrateSelfHost(await openPool())).rejects.toThrow(/read-only.*\(25006\)/);
+  });
+
+  it('names a database without the schema public', async () => {
+    const pool = await openPool();
+    await pool.query('DROP SCHEMA public');
+    await expect(migrateSelfHost(pool)).rejects.toThrow(/no schema "public".*\(3F000\)/);
+    expect(await hasRecordSchema(pool)).toBe(false);
+  });
+
+  it.each(['elsewhere', 'elsewhere, public'])(
+    'stops when the search_path %s does not lead to our tables',
+    async (searchPath) => {
+      await database.set(`search_path = ${searchPath}`);
+      const pool = await openPool();
+      await pool.query('CREATE SCHEMA elsewhere');
+      await pool.query('CREATE TABLE elsewhere.users (id int)');
+      await expect(migrateSelfHost(pool)).rejects.toThrow(/search_path/);
+    },
+  );
+
   it('keeps the old state when an update fails or its connection breaks', async () => {
     const pool = await openPool();
     await migrateSelfHost(pool);
     const before = await state(pool);
     await expect(migrateSelfHost(pool, { folder: newerFolder({ sql: BROKEN }) })).rejects.toThrow(
-      /failed and was undone/,
+      /update "90_later" failed at statement 2/,
     );
     const killed = `CREATE TABLE half_done (id int);
 --> statement-breakpoint
@@ -297,11 +367,15 @@ SELECT pg_terminate_backend(pg_backend_pid());`;
         ...env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
+      // For a test that timed out before it came here.
+      timeout: TIMEOUT_MS,
+      killSignal: 'SIGKILL',
     });
     let output = '';
     child.stdout.on('data', (data) => (output += data));
     child.stderr.on('data', (data) => (output += data));
     const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
+    servers.push({ child, exited });
     const ready = new Promise<void>((resolve) => {
       child.stdout.on('data', () => output.includes('Server fully initialized') && resolve());
     });
@@ -310,59 +384,44 @@ SELECT pg_terminate_backend(pg_backend_pid());`;
       output: () => output,
       health: async () => (await fetch(`http://127.0.0.1:${port}/health`)).status,
       exited,
-      stop: async () => {
-        child.kill('SIGKILL');
-        await exited;
-      },
     };
   }
 
   it('gives a new self-hosted copy its tables, then the prompts, then the port', async () => {
     const server = await startServer({ SELF_HOSTED: '1' });
-    try {
-      const at = (text: string) => {
-        expect(server.output()).toContain(text);
-        return server.output().indexOf(text);
-      };
-      expect(at('The database is ready')).toBeLessThan(at('AI Service initialized'));
-      expect(at('AI Service initialized')).toBeLessThan(at('Server listening on port'));
-      expect(at('Server listening on port')).toBeLessThan(at('Created default tone_analysis'));
-      // Nothing read a table that did not exist yet.
-      expect(server.output()).not.toMatch(/does not exist|Failed to load/);
-      expect(await server.health()).toBe(200);
-      const pool = await openPool();
-      expect(await tableNames(pool)).toEqual(baselineTables);
-      expect(await rows(pool, 'SELECT count(*)::int AS n FROM ai_prompts')).toEqual([{ n: 4 }]);
-    } finally {
-      await server.stop();
-    }
+    const at = (text: string) => {
+      expect(server.output()).toContain(text);
+      return server.output().indexOf(text);
+    };
+    expect(at('The database is ready')).toBeLessThan(at('Server listening on port'));
+    expect(at('Server listening on port')).toBeLessThan(at('Created default tone_analysis'));
+    // Nothing read a table that did not exist yet.
+    expect(server.output()).not.toMatch(/does not exist|Failed to load/);
+    expect(await server.health()).toBe(200);
+    const pool = await openPool();
+    expect(await tableNames(pool)).toEqual(baselineTables);
+    expect(await rows(pool, 'SELECT count(*)::int AS n FROM ai_prompts')).toEqual([{ n: 4 }]);
   });
 
   it('never makes a table with the switch off', async () => {
     const server = await startServer({ SELF_HOSTED: '0' });
-    try {
-      expect(await server.health()).toBe(200);
-      const pool = await openPool();
-      expect(await tableNames(pool)).toEqual([]);
-      expect(await hasRecordSchema(pool)).toBe(false);
-    } finally {
-      await server.stop();
-    }
+    expect(await server.health()).toBe(200);
+    const pool = await openPool();
+    expect(await tableNames(pool)).toEqual([]);
+    expect(await hasRecordSchema(pool)).toBe(false);
   });
 
   it('ends with exit code 1 and one sentence when it cannot start', async () => {
     const url = new URL(database.url);
     url.pathname += '_missing';
     const server = await startServer({ SELF_HOSTED: '1', DATABASE_URL: url.href });
-    try {
-      expect(await server.exited).toBe(1);
-      expect(server.output()).toMatch(/^GenReady cannot start\. The database/m);
-      expect(server.output()).not.toMatch(/^\s+at |listening on port/m);
-      for (const secret of [url.password, url.hostname].filter(Boolean)) {
-        expect(server.output()).not.toContain(secret);
-      }
-    } finally {
-      await server.stop();
+    expect(await server.exited).toBe(1);
+    expect(server.output()).toMatch(
+      /^GenReady cannot start\. GenReady could not connect to the database: .*3D000/m,
+    );
+    expect(server.output()).not.toMatch(/^\s+at |listening on port/m);
+    for (const secret of [url.password, url.hostname].filter(Boolean)) {
+      expect(server.output()).not.toContain(secret);
     }
   });
 });
