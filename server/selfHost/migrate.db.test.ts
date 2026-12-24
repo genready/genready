@@ -39,9 +39,9 @@ const TIMEOUT_MS = 180_000;
 const RECORD = 'drizzle.__drizzle_migrations';
 
 const EXISTING_TABLES =
-  /already has tables .* Nothing was changed\. .*complete backup, with the schema "drizzle", into a new, empty database/;
+  /already has tables .* Nothing was changed\. .*complete backup, with the schema "drizzle", into a new, empty database.*keep that database.*Set DATABASE_URL to its address \(with Docker Compose: in docker-compose\.yml, if the file sets it there, else in \.env\)/;
 const NEWER_VERSION =
-  /newer version of GenReady\. Nothing was changed\. .*into a new, empty database/;
+  /newer version of GenReady\. Nothing was changed\. .*into a new, empty database.*Set DATABASE_URL to its address \(with Docker Compose: in docker-compose\.yml/;
 
 describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIMEOUT_MS }, () => {
   const serverUrl = process.env.DATABASE_URL ?? '';

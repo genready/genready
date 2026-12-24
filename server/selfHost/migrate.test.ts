@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
 import { inspect } from 'node:util';
 import type { Pool } from '../dbTypes';
 import { migrateSelfHost } from './migrate';
@@ -54,7 +55,7 @@ describe('migrateSelfHost without a usable database', () => {
     const message = messageOf(migrateSelfHost(pool));
     await vi.runAllTimersAsync();
     expect(await message).toBe(
-      'GenReady could not connect to the database: nothing answers at the host and port in DATABASE_URL (ECONNREFUSED). Check that the database runs and that both are right, then start GenReady again.',
+      'GenReady could not connect to the database: nothing answers at the host and port in DATABASE_URL (ECONNREFUSED). Check that the database runs and that both are right. With Docker Compose, check that the db container runs (docker compose ps). Then start GenReady again.',
     );
     expect(Date.now() - started).toBeGreaterThanOrEqual(59_000);
     expect(Date.now() - started).toBeLessThanOrEqual(61_000);
@@ -80,7 +81,11 @@ describe('migrateSelfHost without a usable database', () => {
 
   // The likely reason of each case, and a wait only where a wait can help.
   it.each([
-    ['ENOTFOUND', '', /host name in DATABASE_URL is not known/],
+    [
+      'ENOTFOUND',
+      '',
+      /host name in DATABASE_URL is not known.*db container runs \(docker compose ps\)/,
+    ],
     ['EHOSTUNREACH', '', /host in DATABASE_URL did not answer in time/],
     ['', 'timeout exceeded when trying to connect', /host in DATABASE_URL did not answer in time/],
     ['ECONNRESET', '', /closed the connection/],
@@ -99,7 +104,8 @@ describe('migrateSelfHost without a usable database', () => {
   });
 
   it.each([
-    ['28P01', '', /user name or password/],
+    ['28P01', '', /user name or password.*POSTGRES_PASSWORD.*first password again.*data stays/],
+    ['53100', '', /disk of the database is full/],
     ['28000', '', /pg_hba\.conf.*sslmode=verify-full.*sslmode=no-verify.*certificate is then not/],
     ['3D000', '', /database that DATABASE_URL names does not exist/],
     ['08P01', 'no such database: made-up-pw', /database that DATABASE_URL names does not exist/],
@@ -132,7 +138,8 @@ describe('migrateSelfHost without a usable database', () => {
     ['55P03', /Another program keeps the database locked/],
     ['25006', /read-only/],
     ['3F000', /no schema "public"/],
-    ['53100', /refused the update \(53100\)/],
+    ['53100', /^The disk of the database is full(?!.*github)/],
+    ['53200', /refused the update \(53200\).*github/],
     ['57P01', /connection to the database broke/],
   ])('explains %s from Postgres during the update and undoes it', async (code, sentence) => {
     const client = clientThat((sql) => {
@@ -142,6 +149,25 @@ describe('migrateSelfHost without a usable database', () => {
     expect(await messageOf(migrateSelfHost(fakePool(async () => client)))).toMatch(sentence);
     expect(client.sent.at(-1)).toBe('ROLLBACK');
     expect(client.release).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('says that the disk is full also for a statement of a file', async () => {
+    const client = clientThat((sql) => {
+      if (sql.includes('CREATE TABLE "')) throw failure('53100', { severity: 'ERROR' });
+      return { rows: [] };
+    });
+    const text = await messageOf(migrateSelfHost(fakePool(async () => client)));
+    expect(text).toMatch(/^The disk of the database is full/);
+    expect(text).not.toMatch(/github/);
+  });
+
+  // The socket of a server on this computer appears when the server starts.
+  it('waits for a socket file that does not exist yet', async () => {
+    const pool = fakePool(() => Promise.reject(failure('ENOENT', { syscall: 'connect' })));
+    const message = messageOf(migrateSelfHost(pool));
+    await vi.runAllTimersAsync();
+    expect(await message).toMatch(/nothing answers/);
+    expect(vi.mocked(pool.connect).mock.calls.length).toBeGreaterThan(50);
   });
 
   it('explains a connection that breaks during the update', async () => {
@@ -180,10 +206,67 @@ function message(type: string, text: string): Buffer {
   return Buffer.concat([Buffer.from(type), length, body]);
 }
 
+/** The pool of server/db.ts with the `pg` driver, for this address. */
+async function realPool(url: string): Promise<Pool> {
+  vi.stubEnv('DATABASE_URL', url);
+  vi.stubEnv('DATABASE_DRIVER', 'pg');
+  for (const name of ['PGPASSWORD', 'PGSSLMODE']) vi.stubEnv(name, undefined);
+  vi.stubEnv('PGPASSFILE', '/nowhere');
+  vi.resetModules();
+  return (await import('../db')).pool;
+}
+
 describe('migrateSelfHost with the errors of the real driver', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
     vi.resetModules();
+  });
+
+  it.each([
+    ['sslrootcert', '/nowhere/ca.crt', 'ENOENT'],
+    ['sslkey', '/nowhere/client.key', 'ENOENT'],
+    // Docker makes a folder when the file of a mount does not exist.
+    ['sslrootcert', tmpdir(), 'EISDIR'],
+  ])('stops at once when it cannot read %s=%s', async (setting, file, code) => {
+    const pool = await realPool(
+      `postgresql://u:made-up-pw@db.invalid/app?sslmode=verify-full&${setting}=${file}`,
+    );
+    const text = await messageOf(migrateSelfHost(pool));
+    expect(text).toMatch(/cannot read .*sslrootcert.*inside the container/);
+    expect(text).toContain(`(${code})`);
+    // Node does not give the path when it is a folder.
+    if (code === 'ENOENT') expect(text).toContain(`"${file}"`);
+    await pool.end();
+  });
+
+  it('prints no stack trace when the connection drops at the first query', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const uncaught = vi.fn();
+    process.on('uncaughtException', uncaught);
+    let connections = 0;
+    const server = createServer((socket) => {
+      connections += 1;
+      const first = connections === 1;
+      socket.on('error', () => {});
+      socket.once('data', () => {
+        if (!first) return socket.write(REPLIES.unknownDatabase[0]);
+        socket.write(Buffer.concat([message('R', '\0\0\0\0'), message('Z', 'I')]));
+        socket.once('data', () => socket.destroy());
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const pool = await realPool(`postgresql://u:made-up-pw@127.0.0.1:${port}/app`);
+    try {
+      expect(await messageOf(migrateSelfHost(pool))).toMatch(/does not exist/);
+      expect(connections).toBe(2);
+      expect(uncaught).not.toHaveBeenCalled();
+    } finally {
+      process.off('uncaughtException', uncaught);
+      await pool.end();
+      server.close();
+    }
   });
 
   it.each([
@@ -200,12 +283,7 @@ describe('migrateSelfHost with the errors of the real driver', () => {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port } = server.address() as AddressInfo;
-    vi.stubEnv('DATABASE_URL', `postgresql://${user}@127.0.0.1:${port}/app${query}`);
-    vi.stubEnv('DATABASE_DRIVER', 'pg');
-    for (const name of ['PGPASSWORD', 'PGSSLMODE']) vi.stubEnv(name, undefined);
-    vi.stubEnv('PGPASSFILE', '/nowhere');
-    vi.resetModules();
-    const { pool } = await import('../db');
+    const pool = await realPool(`postgresql://${user}@127.0.0.1:${port}/app${query}`);
     try {
       const text = await messageOf(migrateSelfHost(pool));
       expect(text).toMatch(/^GenReady could not connect to the database: /);
@@ -225,13 +303,15 @@ describe('migrations/selfhost', () => {
   // ALTER TYPE ... ADD VALUE cannot be used before the commit, so a later file
   // that uses it fails for people who skip a version. Use a text column, or
   // make a new type and change the column to it.
-  it('holds no statement that does not work in one transaction', () => {
+  it('holds no statement that a start cannot run or explain safely', () => {
     const { entries } = JSON.parse(readFileSync('migrations/selfhost/meta/_journal.json', 'utf8'));
     expect(entries[0].tag).toBe('0000_baseline');
     for (const { tag } of entries as { tag: string }[]) {
       const sql = readFileSync(`migrations/selfhost/${tag}.sql`, 'utf8');
       expect(sql, tag).not.toMatch(/\bCONCURRENTLY\b/i);
       expect(sql, tag).not.toMatch(/\bADD\s+VALUE\b/i);
+      // The start prints the text of some errors, and these can put values in it.
+      expect(sql, tag).not.toMatch(/\bcurrent_setting\s*\(|\bRAISE\b/i);
       expect(sql, tag).not.toMatch(/^\s*(BEGIN|COMMIT|ROLLBACK|VACUUM)\b/im);
     }
   });

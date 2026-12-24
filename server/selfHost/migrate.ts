@@ -59,6 +59,9 @@ async function connect(pool: Pool): Promise<PoolClient> {
     let client: PoolClient | undefined;
     try {
       client = await pool.connect();
+      // A connection that breaks also sends this event. Without a listener Node
+      // prints a stack trace. The query that runs gets the same error.
+      client.on('error', () => {});
       // A pooler accepts a connection also when the database behind it is down.
       await client.query('SELECT 1');
       return client;
@@ -122,9 +125,6 @@ async function applyMissing(client: PoolClient, updates: Update[]): Promise<numb
 export async function migrateSelfHost(pool: Pool, { folder = findFolder() } = {}): Promise<void> {
   const updates = readUpdates(folder);
   const client = await connect(pool);
-  // A connection that breaks also sends this event. Without a listener Node
-  // prints a stack trace. The query that runs gets the same error.
-  client.on('error', () => {});
   try {
     // Read committed: the second of two copies must see what the first one did.
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');

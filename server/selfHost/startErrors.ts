@@ -19,17 +19,25 @@ export class StatementError extends Error {
   }
 }
 
-export const EXISTING_TABLES =
-  'The database in DATABASE_URL already has tables with names that GenReady uses, or the migration record of another program. Nothing was changed. If you restored a backup, restore the complete backup, with the schema "drizzle", into a new, empty database. If the tables come from "npm run db:push" or from another program, use a new, empty database. Put its address in DATABASE_URL and start GenReady again. Keep the old database: your data is still in it.';
-export const NEWER_VERSION =
-  'The database was updated by a newer version of GenReady. Nothing was changed. Start that version or a newer one. To go back to this version, restore a complete backup from before the update into a new, empty database and put its address in DATABASE_URL.';
+/** A value for DATABASE_URL in docker-compose.yml wins over the one in .env. */
+const SET_ADDRESS =
+  'Set DATABASE_URL to its address (with Docker Compose: in docker-compose.yml, if the file sets it there, else in .env), then start GenReady again.';
+
+export const EXISTING_TABLES = `The database already has tables with names that GenReady uses, or the migration record of another program. Nothing was changed. If you restored a backup: restore the complete backup, with the schema "drizzle", into a new, empty database. If the tables come from "npm run db:push" or from another program: keep that database, your data is in it, and make a new, empty one. ${SET_ADDRESS}`;
+export const NEWER_VERSION = `The database was updated by a newer version of GenReady. Nothing was changed. Start that version or a newer one. To go back to this version, restore a complete backup from before the update into a new, empty database. ${SET_ADDRESS}`;
 export const FILES_MISSING =
   'The folder migrations/selfhost is missing or not complete. It must be next to the folder dist. Install this version of GenReady again.';
 export const OTHER_SEARCH_PATH =
   'The tables are ready in the schema "public", but the connections of GenReady do not find them, because the search_path of the database user or of the database leads to another schema. Set it to public, for example with ALTER ROLE your_user SET search_path = public, then start GenReady again.';
 
 /** The Neon driver gives the event of its WebSocket, with the error inside. */
-function innerError(err: unknown): { code?: unknown; message?: unknown; severity?: unknown } {
+function innerError(err: unknown): {
+  code?: unknown;
+  message?: unknown;
+  severity?: unknown;
+  syscall?: unknown;
+  path?: unknown;
+} {
   const inner = (err as { error?: unknown } | null)?.error;
   return (inner instanceof Error ? inner : err) ?? {};
 }
@@ -50,6 +58,8 @@ interface ConnectProblem {
   advice: string;
 }
 
+const CHECK_CONTAINER =
+  'With Docker Compose, check that the db container runs (docker compose ps). Then start GenReady again.';
 const NO_VERIFY =
   'sslmode=no-verify also works, but the certificate is then not checked, so use it only in a network that you trust.';
 const NO_DATABASE = {
@@ -63,7 +73,7 @@ const CONNECT_PROBLEMS: ConnectProblem[] = [
     code: /^28P01$/,
     reason: 'the server refused the user name or password in DATABASE_URL',
     advice:
-      'Correct them and start GenReady again. With Docker Compose the password is the one from the first start: a later change in .env does not change it in the database.',
+      'Correct them, then start GenReady again. With Docker Compose the database keeps the password of its first start, also when you change POSTGRES_PASSWORD in .env later. Set POSTGRES_PASSWORD to the first password again: your data stays.',
   },
   {
     text: /client password must be/i,
@@ -103,6 +113,11 @@ const CONNECT_PROBLEMS: ConnectProblem[] = [
       'Turn on TLS on the server. If the server is on this computer or in the same private network, you can use sslmode=disable in the address: the connection is then not encrypted. Then start GenReady again.',
   },
   {
+    code: /^53100$/,
+    reason: 'the disk of the database is full',
+    advice: 'Make free space on that disk, then start GenReady again.',
+  },
+  {
     code: /^53300$/,
     wait: true,
     reason: 'the server has too many open connections',
@@ -115,16 +130,17 @@ const CONNECT_PROBLEMS: ConnectProblem[] = [
     advice: 'Look in the log of the database, then start GenReady again.',
   },
   {
-    code: /^ECONNREFUSED$/,
+    // ENOENT: the socket file of a server on this computer is not there.
+    code: /^(ECONNREFUSED|ENOENT)$/,
     wait: true,
     reason: 'nothing answers at the host and port in DATABASE_URL',
-    advice: 'Check that the database runs and that both are right, then start GenReady again.',
+    advice: `Check that the database runs and that both are right. ${CHECK_CONTAINER}`,
   },
   {
     code: /^(ENOTFOUND|EAI_AGAIN)$/,
     wait: true,
     reason: 'the host name in DATABASE_URL is not known',
-    advice: 'Check the host name and the network, then start GenReady again.',
+    advice: `Check the host name and the network. ${CHECK_CONTAINER}`,
   },
   {
     code: /^(ETIMEDOUT|EHOSTUNREACH|ENETUNREACH)$/,
@@ -160,15 +176,34 @@ const UNKNOWN_PROBLEM: ConnectProblem = {
     'Check that the database runs, look in its log, and check DATABASE_URL, then start GenReady again.',
 };
 
+/**
+ * `pg` reads the certificate files that the address names. Docker makes a
+ * folder (EISDIR) when the file of a mount does not exist. Only the path is
+ * shown, not the rest of the address.
+ */
+function fileProblem(err: unknown): ConnectProblem | undefined {
+  const { syscall, path } = innerError(err);
+  if (syscall !== 'open' && syscall !== 'read') return undefined;
+  if (!/^(ENOENT|EACCES|EISDIR)$/.test(codeOf(err))) return undefined;
+  const file = typeof path === 'string' ? `the file "${path}"` : 'a file';
+  return {
+    reason: `GenReady cannot read ${file} that sslrootcert, sslcert or sslkey in DATABASE_URL names`,
+    advice:
+      'Correct the path, and check that it is a file that GenReady may read. With Docker the file must exist inside the container, so mount it there. Then start GenReady again.',
+  };
+}
+
 /** Why a connection failed, and if it makes sense to try again. */
 export function connectProblem(err: unknown): { wait: boolean; error: StartError } {
   const code = codeOf(err);
   const text = String(innerError(err).message ?? '');
   const { reason, advice, wait } =
+    fileProblem(err) ??
     CONNECT_PROBLEMS.find(
       (problem) =>
         (!problem.code || problem.code.test(code)) && (!problem.text || problem.text.test(text)),
-    ) ?? UNKNOWN_PROBLEM;
+    ) ??
+    UNKNOWN_PROBLEM;
   const shownCode = code && ` (${code})`;
   return {
     wait: wait === true,
@@ -181,6 +216,8 @@ export function connectProblem(err: unknown): { wait: boolean; error: StartError
 const UPDATE_PROBLEMS: Record<string, string> = {
   '42501':
     'The user in DATABASE_URL does not have the rights for this update. Nothing was changed. The user needs the right to create schemas and tables in this database, and must own the tables that GenReady made. After a restore as another user, the tables belong to that user. Make the user in DATABASE_URL the owner of the database and of these tables, or use the user that owns them, then start GenReady again. (42501)',
+  '53100':
+    'The disk of the database is full. The update is undone and your data did not change. Make free space on that disk, then start GenReady again. (53100)',
   '55P03':
     'Another program keeps the database locked, for example a second copy of GenReady that updates it. Nothing was changed. Wait until it is done or stop it, then start GenReady again. (55P03)',
   '25006':
