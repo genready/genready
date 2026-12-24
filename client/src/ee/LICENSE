@@ -1,0 +1,88 @@
+GenReady Agency Features License, version 1.0
+
+Copyright (c) 2026 Super Easy EOOD
+
+1. What this license covers
+
+This license covers the "Software", which means:
+- the files that Super Easy EOOD publishes in the folders server/ee/,
+  client/src/ee/ and shared/ee/ of GenReady together with this license;
+- changed, compiled and bundled forms of those files; and
+- code copied from those files.
+Code that you write without copying those files is not part of the Software.
+The rest of GenReady has other licenses, which this license does not limit: see
+LICENSING.md in the root folder.
+
+"Agency Features" means these functions of the Software, also when they are
+changed or renamed:
+- team seats: more than one login that works in the same account;
+- clients: sites grouped under a client on the Clients page;
+- client logins: the client portal;
+- client reports: the combined report for one client.
+Separate accounts in one copy of GenReady are not team seats.
+
+"Production use" means every use except development, testing and learning how
+GenReady works. It does not matter if you earn money with it.
+
+The Agency Features are "off" in a copy of GenReady when nobody uses them there
+for production use. Testing them does not change this. These are not use: code
+that is installed, loaded or run because other parts of GenReady need it, a
+visible menu item or page, a refused request, and data left in the database.
+
+2. What everyone may do
+
+Super Easy EOOD gives everyone a worldwide, non-exclusive permission, free of
+charge, under its copyrights and patents in the Software, to:
+
+a) copy, install, change and run the Software as part of GenReady, or of a
+   program based on it, with the Agency Features off, for any purpose. This
+   includes production use, commercial use, and a paid service for others;
+
+b) read the Software, and copy, change and use it with the Agency Features on,
+   for development, testing and learning how GenReady works;
+
+c) share the Software, changed or unchanged, as source code or in compiled
+   form, as part of GenReady or a program based on it (for example a fork or
+   a Docker image) or as a patch. You may charge for this. It includes
+   sending the web app to the browsers of its users.
+
+When you share the Software, keep this license and the copyright notice with
+it, say if you changed it, and do not offer the Agency Features for production
+use. Sharing the code is not an offer. Sending the web app to a browser needs
+no extra notice. Everyone who receives the Software gets the permissions of
+this license directly from Super Easy EOOD.
+
+3. What needs a written agreement
+
+You need a written agreement with Super Easy EOOD before you:
+
+a) use the Agency Features in production;
+b) offer the Agency Features to others for production use, for example in a
+   service that you host; or
+c) use the Software in any other way that section 2 does not allow.
+
+Contact: kris@genready.ai
+
+4. Your code, and our name
+
+You keep the copyright in your changes. This license gives no rights to the
+GenReady name or logo: see TRADEMARK.md in the root folder.
+
+5. If you break this license
+
+The first time that Super Easy EOOD tells you that you break this license, you
+keep all permissions if you stop within 30 days. If you do not, or if you break
+it again later, permission 2(b) ends until Super Easy EOOD agrees in writing to
+restore it, and you may share the Software only as part of GenReady, or of a
+program based on it, for use with the Agency Features off. Permission 2(a)
+never ends. A copy that you give to others is sharing under 2(c), and the
+limits in this section apply to it. People who received the Software from you
+keep their permissions.
+
+6. No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. AS FAR AS THE LAW ALLOWS, SUPER EASY EOOD AND THE
+AUTHORS ARE NOT LIABLE FOR ANY CLAIM OR DAMAGE THAT COMES FROM THE SOFTWARE OR
+ITS USE.

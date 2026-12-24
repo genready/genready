@@ -42,6 +42,10 @@ COPY --from=build /app/dist ./dist
 # Copy files needed at runtime (package.json for "type": "module", etc.)
 COPY package.json ./
 
+# License texts: the AGPL, the licensing note and the agency features license
+COPY LICENSE LICENSING.md ./
+COPY server/ee/LICENSE ./server/ee/LICENSE
+
 # Install Playwright Chromium browser
 RUN npx playwright install chromium
 
