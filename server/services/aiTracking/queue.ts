@@ -11,7 +11,7 @@
  * time until which the claim holds. With a task id it is the time of the next
  * poll: such a run is never claimed again, only polled or expired.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { pool } from '../../db';
 import {
   AI_ENGINES,

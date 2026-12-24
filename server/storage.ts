@@ -41,7 +41,7 @@ import { securityLogs } from '@shared/schemas/security';
 import { appEvents } from '@shared/schemas/analytics';
 import { db, pool } from './db';
 import { appSettingsStore } from './services/appSettingsStore';
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from './dbTypes';
 import { eq, ne, sql, desc, and, isNull, isNotNull, lt, gte, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'crypto';
 import { deletedScanTombstoneFor, startOfUtcDay } from './services/scanTombstones';

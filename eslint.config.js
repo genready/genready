@@ -6,6 +6,21 @@ import prettierConfig from 'eslint-config-prettier';
 import prettierPlugin from 'eslint-plugin-prettier';
 import globals from 'globals';
 
+const DRIVER_PACKAGES =
+  '^(@neondatabase/serverless|drizzle-orm/(neon-serverless|node-postgres)|pg)(/|$)';
+const DRIVER_MESSAGE =
+  'Import `db` and `pool` from server/db.ts, and the types `Pool` and `PoolClient` from server/dbTypes.ts. A test that only builds SQL uses server/tests/helpers/queryBuilder.ts.';
+const DRIVER_FILES = [
+  'server/db.ts',
+  'server/dbTypes.ts',
+  'server/dbDriver.ts',
+  'server/dbDriver.test.ts',
+  'server/tests/helpers/**',
+  // One-off scripts with their own connection.
+  'scripts/encrypt-webhook-secrets.ts',
+  'scripts/migrate-screenshots.mjs',
+];
+
 export default tseslint.config(
   // Global ignores
   {
@@ -133,6 +148,26 @@ export default tseslint.config(
       '@typescript-eslint/no-empty-object-type': 'warn',
       'no-control-regex': 'warn',
       'no-case-declarations': 'warn',
+    },
+  },
+
+  // server/db.ts picks the Postgres driver from the database address. Code that
+  // names a driver works with one kind of database only.
+  {
+    files: ['server/**/*.{ts,tsx}', 'shared/**/*.{ts,tsx}', 'scripts/**/*.{ts,js,cjs,mjs}'],
+    ignores: DRIVER_FILES,
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ regex: DRIVER_PACKAGES, message: DRIVER_MESSAGE }] },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...['ImportExpression > Literal.source', 'TSImportType Literal'].map((node) => ({
+          selector: `${node}[value=/${DRIVER_PACKAGES.replaceAll('/', '\\/')}/]`,
+          message: DRIVER_MESSAGE,
+        })),
+      ],
     },
   },
 

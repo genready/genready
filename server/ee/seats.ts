@@ -1,4 +1,4 @@
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../dbTypes';
 import { isAgencyPlan, type MemberRole } from '@shared/ee/agency';
 import { getPlanLimits, resolveEffectivePlan } from '@shared/plans';
 import { pool } from '../db';
