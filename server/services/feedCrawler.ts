@@ -42,6 +42,7 @@ export interface FeedCrawlResult {
 export async function crawlFeeds(
   hostname: string,
   homepageHtml?: string,
+  isAllowed: (url: string) => boolean = () => true,
 ): Promise<FeedCrawlResult> {
   const base = `https://${hostname}`;
   const candidates = new Set<string>();
@@ -68,7 +69,7 @@ export async function crawlFeeds(
 
   for (const p of COMMON_FEED_PATHS) candidates.add(base + p);
 
-  const toTry = Array.from(candidates).slice(0, MAX_FEEDS_TO_FETCH);
+  const toTry = Array.from(candidates).filter(isAllowed).slice(0, MAX_FEEDS_TO_FETCH);
 
   const urls = new Set<string>();
   const feedsFound: string[] = [];

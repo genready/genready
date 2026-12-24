@@ -1,0 +1,174 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** Site discovery and curation against robots.txt, from the start of a run to its stored row. */
+const h = vi.hoisted(() => ({
+  robotsTxt: '' as string | null,
+  sitemap: null as string | null,
+  sitemapRequests: [] as string[],
+  pageRequests: [] as string[],
+  row: {} as Record<string, any>,
+  insertedPages: [] as { url: string }[],
+}));
+
+vi.mock('../db', () => {
+  const domain = { id: 'd1', userId: 'u1', hostname: 'shop.test' };
+  const rows = (table: any) => (table === h.row.domainsTable ? [domain] : [h.row.run]);
+  const db = {
+    select: () => ({
+      from: (table: any) => {
+        const q: any = {
+          where: () => q,
+          // The previous complete run: none.
+          orderBy: () => ({ limit: async () => [] }),
+          then: (ok: any, no: any) => Promise.resolve(rows(table)).then(ok, no),
+        };
+        return q;
+      },
+    }),
+    insert: () => ({
+      values: (v: any) => {
+        if (Array.isArray(v)) {
+          h.insertedPages = v;
+          return Promise.resolve();
+        }
+        h.row.run = { id: 'sa1', ...v };
+        return { returning: async () => [h.row.run] };
+      },
+    }),
+    update: () => ({
+      set: (v: any) => ({
+        where: async () => {
+          h.row.run = { ...h.row.run, ...v };
+        },
+      }),
+    }),
+    delete: () => ({ where: async () => undefined }),
+  };
+  return { db };
+});
+vi.mock('../services/siteAnalysis/applyAutoCuration', () => ({ applyAutoCuration: vi.fn() }));
+vi.mock('../services/browserRenderer', () => ({
+  renderWithBrowser: vi.fn(async () => ({ html: '' })),
+}));
+vi.mock('../utils/crawlFetchers', () => ({
+  fetchRobotsTxt: vi.fn(async () => ({
+    content: h.robotsTxt,
+    status: h.robotsTxt === null ? 'error' : 'success',
+  })),
+  fetchSitemap: vi.fn(async (_host: string, url: string) => {
+    h.sitemapRequests.push(url);
+    return { content: h.sitemap, status: h.sitemap ? 'success' : 'not_found' };
+  }),
+}));
+vi.mock('../services/siteAnalysis/fetchPageText', () => ({
+  fetchPageText: vi.fn(async (url: string) => {
+    h.pageRequests.push(url);
+    if (/feed|rss|atom/.test(url)) return null;
+    return {
+      text: `<html><body><h1>Shop</h1><p>${'Real words. '.repeat(80)}</p></body></html>`,
+      contentType: 'text/html',
+    };
+  }),
+}));
+
+import { domains } from '@shared/schemas/domains';
+import { startDiscovery, submitCuration } from '../services/siteAnalysisService';
+import { ROBOTS_BLOCKED_MESSAGE } from '../utils/crawlerRobots';
+import { hostCache } from '../utils/hostCache';
+
+const sitemapOf = (...paths: string[]) =>
+  `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths
+    .map((p) => `<url><loc>https://www.shop.test${p}</loc></url>`)
+    .join('')}</urlset>`;
+
+async function discover(seedUrls: string[] = []) {
+  await startDiscovery('u1', 'd1', { seedUrls });
+  await vi.waitFor(() => expect(h.row.run.status).not.toBe('discovering'));
+  return h.row.run;
+}
+const foundUrls = () => (h.row.run.discoveredUrls ?? []).map((d: { url: string }) => d.url);
+
+beforeEach(() => {
+  h.robotsTxt = '';
+  h.sitemap = null;
+  h.sitemapRequests = [];
+  h.pageRequests = [];
+  h.insertedPages = [];
+  h.row = { domainsTable: domains };
+});
+
+describe('site discovery and robots.txt', () => {
+  it('says that the site blocks us, and requests no page', async () => {
+    h.robotsTxt = 'User-agent: GenReadyBot\nDisallow: /';
+    const run = await discover();
+    expect(run).toMatchObject({ status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE });
+    expect(h.pageRequests).toEqual([]);
+    expect(h.sitemapRequests).toEqual([]);
+  });
+
+  it('does the same when robots.txt names a sitemap', async () => {
+    h.robotsTxt =
+      'User-agent: GenReadyBot\nDisallow: /\n\nSitemap: https://www.shop.test/sitemap.xml';
+    h.sitemap = sitemapOf('/', '/a');
+    const run = await discover(['https://shop.test/a']);
+    expect(run).toMatchObject({ status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE });
+    expect(h.pageRequests).toEqual([]);
+  });
+
+  it('keeps the other message for a site that allows us but has no pages', async () => {
+    const { fetchPageText } = await import('../services/siteAnalysis/fetchPageText');
+    vi.mocked(fetchPageText).mockResolvedValueOnce(null);
+    const run = await discover();
+    expect(run.status).toBe('failed');
+    expect(run.errorMessage).toMatch(/^Could not discover any pages/);
+  });
+
+  it('leaves out blocked sitemap pages, seeds and feeds, and keeps the rest', async () => {
+    h.robotsTxt = 'User-agent: GenReadyBot\nDisallow: /private/\nDisallow: /feed';
+    h.sitemap = sitemapOf('/', '/a', '/private/b');
+    const run = await discover(['https://shop.test/private/seed', 'https://shop.test/seed']);
+    expect(run.status).toBe('awaiting_curation');
+    expect(foundUrls()).toEqual([
+      'https://www.shop.test/',
+      'https://www.shop.test/a',
+      'https://shop.test/seed',
+    ]);
+    const blocked = h.pageRequests.filter((u) => /\/private\/|test\/feed/.test(u));
+    expect(blocked).toEqual([]);
+    expect(h.pageRequests).toContain('https://shop.test/rss');
+  });
+
+  it('keeps every sitemap page when robots.txt cannot be read, as before', async () => {
+    h.robotsTxt = null;
+    h.sitemap = sitemapOf('/', '/a', '/private/b');
+    await discover();
+    expect(foundUrls()).toHaveLength(3);
+  });
+
+  it('reads robots.txt again for a new run, so a corrected file counts', async () => {
+    hostCache.set('shop.test', 'robots.txt', 'User-agent: *\nDisallow: /', 'success');
+    await discover();
+    expect(hostCache.get('shop.test', 'robots.txt')).toBeNull();
+  });
+
+  it('does not add a blocked homepage to the pages of a run', async () => {
+    h.robotsTxt =
+      'User-agent: GenReadyBot\nDisallow: /\nAllow: /blog/\nSitemap: https://shop.test/map.xml';
+    h.sitemap = sitemapOf('/', '/blog/one');
+    await discover();
+    expect(foundUrls()).toEqual(['https://www.shop.test/blog/one']);
+    expect(h.pageRequests).not.toContain('https://shop.test/');
+
+    h.row.run.sections = null;
+    await submitCuration('sa1', 'u1', ['https://www.shop.test/blog/one'], 10);
+    expect(h.insertedPages.map((p) => p.url)).toEqual(['https://www.shop.test/blog/one']);
+  });
+
+  it('still adds an allowed homepage that the sitemap does not list', async () => {
+    h.sitemap = sitemapOf('/blog/one');
+    await discover();
+    h.row.run.sections = null;
+    await submitCuration('sa1', 'u1', ['https://www.shop.test/blog/one'], 10);
+    expect(h.insertedPages.map((p) => p.url)).toContain('https://shop.test/');
+  });
+});
