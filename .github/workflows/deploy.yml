@@ -104,9 +104,88 @@ jobs:
           printf '%s' "$E2E_DATABASE_URL" > ~/.genready-e2e-db
           DATABASE_URL="$E2E_DATABASE_URL" WP_DB_TESTS=1 npx vitest run server/tests/*.db.test.ts --no-file-parallelism
 
+  # The same database tests on a plain Postgres 16, as a self-hosted copy has
+  # it, with the tables from migrations/selfhost and not from `drizzle-kit
+  # push`. The job needs no secret and no environment, so it also runs for a
+  # pull request from a fork (the step of the Neon job above passes without
+  # running there). It also checks that every schema change has its file in
+  # migrations/selfhost and that the files give the same database as
+  # `drizzle-kit push`.
+  # The deploy does NOT wait for this job yet. After one green week (counted
+  # from the merge of this job) add `db-test-plain` to `needs` of the deploy,
+  # and change server/tests/deployWorkflow.test.ts with it.
+  db-test-plain:
+    name: Database tests (plain Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: genready_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d genready_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # The service lives only as long as this job. The password is not a secret.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/genready_test
+      DATABASE_DRIVER: pg
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The files of migrations/selfhost are what a self-hosted copy runs at
+      # start. A change in shared/schemas/ needs its file.
+      - name: Schema files are complete
+        run: |
+          npm run db:generate </dev/null
+          if [ -n "$(git status --porcelain migrations/selfhost)" ]; then
+            echo "::error::A change in shared/schemas/ has no file in migrations/selfhost. Run 'npm run db:generate' on your computer, read the new file, and commit it."
+            git status --short migrations/selfhost
+            git diff migrations/selfhost
+            exit 1
+          fi
+
+      # Makes two new databases on the service, one with `drizzle-kit push` and
+      # one with the files, and compares them. It deletes both.
+      - name: Files match drizzle-kit push
+        run: scripts/check-selfhost-schema.sh
+
+      - name: Create the tables as a self-hosted copy gets them
+        run: npx tsx scripts/migrate-selfhost.ts
+
+      # `.db.test.ts` is a filter, not a path: vitest runs every test file
+      # whose path contains it, in every folder it searches. A new db test
+      # file needs no change here (server/tests/deployWorkflow.test.ts proves
+      # it). The files run one at a time, as in the job above. They check
+      # that DATABASE_URL is the address in ~/.genready-e2e-db.
+      - name: Database tests (plain Postgres)
+        run: |
+          printf '%s' "$DATABASE_URL" > ~/.genready-e2e-db
+          WP_DB_TESTS=1 npx vitest run .db.test.ts --no-file-parallelism
+
   deploy:
     name: Deploy to Production
     needs: [test, db-test]
+    # Not db-test-plain yet: see the comment on that job.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # The server secrets (DATABASE_URL, SERVER_*) live in the `production`

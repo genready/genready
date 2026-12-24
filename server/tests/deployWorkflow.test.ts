@@ -4,6 +4,7 @@ import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse } from 'yaml';
+import config from '../../vitest.config';
 
 // A push to main IS a production deploy, and its last step runs
 // `npm ci && npm run build` over SSH on the server. Cancelling that job closes
@@ -168,5 +169,135 @@ describe('deploy workflow jobs', () => {
 
   it('deploys only after both test jobs pass', () => {
     expect(needs('deploy').sort()).toEqual(['db-test', 'test']);
+  });
+});
+
+// The same database tests also run on a plain Postgres 16, as a self-hosted
+// copy has it (phase 5). The job needs no secret, so it also runs for a pull
+// request from a fork. The deploy does not wait for it yet.
+describe('plain Postgres database job', () => {
+  interface Step {
+    name?: string;
+    run?: string;
+    env?: Record<string, string>;
+    'continue-on-error'?: unknown;
+  }
+  interface Job {
+    name?: string;
+    needs?: string | string[];
+    environment?: unknown;
+    'continue-on-error'?: unknown;
+    'timeout-minutes'?: number;
+    env?: Record<string, string>;
+    services?: Record<string, { image?: string; options?: string }>;
+    steps: Step[];
+  }
+  const jobs = (
+    parse(readFileSync(path.resolve(process.cwd(), '.github/workflows/deploy.yml'), 'utf8')) as {
+      jobs: Record<string, Job>;
+    }
+  ).jobs;
+  const plain = jobs['db-test-plain'];
+  const neon = jobs['db-test'];
+  const commands = (plain?.steps ?? []).map((s) => s.run ?? '');
+  const indexOf = (text: string) => commands.findIndex((run) => run.includes(text));
+  /** The text that the vitest line of the job gives as the file filter. */
+  const filter = commands.join('\n').match(/npx vitest run (\S+) .*--no-file-parallelism/)?.[1];
+
+  /** Every *.db.test.ts file of the repository, without installed packages and build output. */
+  function dbTestFiles(dir = process.cwd()): string[] {
+    const found: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || ['node_modules', 'dist', 'coverage'].includes(entry.name)) {
+        continue;
+      }
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) found.push(...dbTestFiles(full));
+      else if (entry.name.endsWith('.db.test.ts')) found.push(path.relative(process.cwd(), full));
+    }
+    return found.sort();
+  }
+
+  it('exists, with the name that the branch protection can list', () => {
+    expect(plain?.name).toBe('Database tests (plain Postgres)');
+    expect(plain['timeout-minutes']).toBeGreaterThan(0);
+  });
+
+  it('runs at the same time as the other jobs, and the deploy does not wait for it yet', () => {
+    expect(plain.needs ?? []).toEqual([]);
+    const deployNeeds = jobs.deploy.needs;
+    expect([deployNeeds ?? []].flat()).not.toContain('db-test-plain');
+  });
+
+  it('uses a Postgres 16 service with a health check', () => {
+    const postgres = plain.services?.postgres;
+    expect(postgres?.image).toBe('postgres:16-alpine');
+    expect(postgres?.options).toContain('--health-cmd');
+    expect(postgres?.options).toContain('pg_isready');
+  });
+
+  it('needs no secret, no environment and never ignores a failure', () => {
+    // A fork's pull request gets no secret and no environment.
+    expect(JSON.stringify(plain)).not.toMatch(/secrets\./);
+    expect(plain.environment).toBeUndefined();
+    expect(JSON.stringify(plain)).not.toContain('continue-on-error');
+    expect(JSON.stringify(plain)).not.toContain('E2E_DATABASE_URL');
+  });
+
+  it('uses the plain driver on the service, on a database of its own', () => {
+    expect(plain.env?.DATABASE_DRIVER).toBe('pg');
+    expect(plain.env?.DATABASE_URL).toMatch(/^postgresql:\/\/postgres:[^@]+@localhost:5432\/\w+$/);
+  });
+
+  it('stops when a schema change has no file in migrations/selfhost, and says what to do', () => {
+    const generate = indexOf('npm run db:generate');
+    expect(generate).toBeGreaterThan(-1);
+    expect(commands[generate]).toContain('git status --porcelain');
+    expect(commands[generate]).toContain('migrations/selfhost');
+    expect(commands[generate]).toContain('exit 1');
+    expect(commands[generate]).toMatch(/commit/);
+  });
+
+  it('compares the files with drizzle-kit push, then makes the tables from the files', () => {
+    const generate = indexOf('npm run db:generate');
+    const compare = indexOf('scripts/check-selfhost-schema.sh');
+    const create = indexOf('scripts/migrate-selfhost.ts');
+    const tests = indexOf('npx vitest run');
+    expect(compare).toBeGreaterThan(generate);
+    expect(create).toBeGreaterThan(compare);
+    expect(tests).toBeGreaterThan(create);
+  });
+
+  it('runs every db test file of the repository, one file at a time', () => {
+    const tests = commands[indexOf('npx vitest run')];
+    expect(tests).toContain('WP_DB_TESTS=1');
+    expect(tests).toContain('--no-file-parallelism');
+    expect(filter).toBeDefined();
+    // The files check that DATABASE_URL is the one of this file.
+    expect(commands.join('\n')).toMatch(/> ~\/\.genready-e2e-db/);
+  });
+
+  it('lets a new db test file in any folder run without a change of the workflow', () => {
+    const files = dbTestFiles();
+    // The files of the other folders are counted too.
+    expect(files.length).toBeGreaterThan(30);
+    expect(files).toContain('server/selfHost/migrate.db.test.ts');
+    const include = (config.test?.include ?? []) as string[];
+    // Node has it since 22. The installed @types/node does not know it yet.
+    const { matchesGlob } = path as unknown as {
+      matchesGlob(file: string, glob: string): boolean;
+    };
+    const missed = files.filter(
+      (file) =>
+        !(filter && file.includes(filter)) || !include.some((g) => matchesGlob.call(path, file, g)),
+    );
+    expect(missed).toEqual([]);
+  });
+
+  it('leaves the Neon job as it was: only the files of server/tests', () => {
+    expect(neon.name).toBe('Database tests');
+    const run = (neon.steps.find((s) => s.run?.includes('vitest'))?.run ?? '') as string;
+    expect(run).toContain('server/tests/*.db.test.ts');
+    expect(run).not.toContain('selfHost');
   });
 });

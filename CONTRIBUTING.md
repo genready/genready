@@ -58,6 +58,40 @@ Rules for the checks:
 - Timing tests must pass on slow CI runners. Test a cap with a smaller
   value than the real one, not with a tight time budget.
 
+## Database tests
+
+Files named `*.db.test.ts` need a real Postgres. They run only with
+`WP_DB_TESTS=1`, so `npm run test:coverage` skips them. CI runs all of them on
+Postgres 16 in the job "Database tests (plain Postgres)", also for pull
+requests from forks. To run them on your own Postgres (13 or newer):
+
+1. Use an empty database that you can lose, and a user that may create
+   databases. Some tests make temporary databases named
+   `genready_migrate_test_*` and delete them. Never use production.
+2. Create the tables as a self-hosted copy gets them:
+   `DATABASE_URL=postgresql://user:password@localhost:5432/genready_test npx tsx scripts/migrate-selfhost.ts`
+3. Save the same address in `~/.genready-e2e-db`. The tests stop when
+   `DATABASE_URL` is not the address in that file. This replaces the file.
+   `printf '%s' "$DATABASE_URL" > ~/.genready-e2e-db`
+4. Run the files one at a time. Some of them share rows that are global:
+   `WP_DB_TESTS=1 npx vitest run .db.test.ts --no-file-parallelism`
+
+A new `*.db.test.ts` file in any folder runs without a change of the workflow.
+
+## Changing the database schema
+
+After a change in `shared/schemas/`:
+
+1. Run `npm run db:generate`.
+2. Read the new file in `migrations/selfhost/` and commit it with the change.
+3. Do not use `ADD VALUE` (`ALTER TYPE`) or `CONCURRENTLY` in these files.
+   They run in one transaction. A test fails if one is there.
+
+CI fails when a schema change has no file, or when the files give another
+database than `drizzle-kit push`. To run that check yourself, set
+`DATABASE_URL` to a server whose user may create databases, then run
+`scripts/check-selfhost-schema.sh`.
+
 ## Code conventions
 
 | What                  | Where                                                  |
