@@ -37,7 +37,7 @@ vi.mock('../auth', () => ({
   authenticateToken: (req: any, res: any, next: any) => {
     const id = req.headers['x-test-user'];
     if (!id) return res.status(401).json({ message: 'No authentication token provided' });
-    const plan = req.headers['x-test-plan'] ?? 'internal';
+    const plan = req.headers['x-test-plan'] ?? 'pro1';
     const owner = req.headers['x-test-owner'];
     // A member has a free plan of their own. The plan of the owner must count.
     if (owner) withMemberAccount(req, { id, plan: 'free' }, { id: owner, plan });
@@ -166,8 +166,8 @@ describe('access', () => {
   it('refuses connect and callback without the feature', async () => {
     grant();
     for (const res of [
-      await call('get', `${BASE}/connect`).set('x-test-plan', 'agency50'),
-      await callback().set('x-test-plan', 'agency50'),
+      await call('get', `${BASE}/connect`).set('x-test-plan', 'free'),
+      await callback().set('x-test-plan', 'free'),
     ]) {
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe('PLAN_REQUIRED');
@@ -443,6 +443,21 @@ describe('callback: the sites of this account only', () => {
     expect(h.trackEvent.mock.calls.map(([e]) => e)).toEqual([
       { userId: user, eventType: 'cloudflare_connected', eventData: { zones: 2, linked: 0 } },
     ]);
+  });
+
+  it('says how many paused sites are in the account when it links no site', async () => {
+    seedDomain('example.com', { pausedAt: new Date() });
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
+    grant();
+    expect(target(await callback())).toBe('/dashboard/domains?cf=connected&linked=0&paused=1');
+  });
+
+  it('says nothing about paused sites when it links another site', async () => {
+    seedDomain('example.com');
+    seedDomain('blog.example.com', { pausedAt: new Date() });
+    cf.listZones.mockResolvedValue([cfZone('example.com')]);
+    grant();
+    expect(target(await callback())).toBe('/dashboard/domains?cf=connected&linked=1');
   });
 
   it('answers without a count when only the count fails, and the load still starts', async () => {
