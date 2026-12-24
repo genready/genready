@@ -2009,8 +2009,8 @@ components:
               required:
                 - siteAnalysisId
                 - error
-              description: Set when the newest site analysis did not run because the site's
-                robots.txt does not allow GenReadyBot. The plan is then from an
+              description: Set when the newest site analysis did not run because of the site's
+                robots.txt. `error` gives the reason, and the plan is from an
                 older analysis. Otherwise null.
           required:
             - blockedRun
@@ -2036,8 +2036,8 @@ components:
               type:
                 - string
                 - 'null'
-              description: Why the site was not scanned, when its robots.txt does not allow
-                GenReadyBot. Otherwise null.
+              description: Why the site was not scanned, when its robots.txt is the reason.
+                Otherwise null.
           required:
             - status
             - error

@@ -43,7 +43,11 @@ import {
   getSiteAnalysisPageCap,
   trialCapText,
 } from '@shared/plans';
-import { ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE } from '../utils/crawlerRobots';
+import {
+  ROBOTS_BLOCKED_MESSAGE,
+  ROBOTS_UNCHECKED_MESSAGE,
+  SITEMAP_BLOCKED_MESSAGE,
+} from '../utils/crawlerRobots';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import {
@@ -482,7 +486,7 @@ router.post(
  */
 function robotsBlock(run?: { status: string; errorMessage: string | null }): string | null {
   if (run?.status !== 'failed') return null;
-  const known = [ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE];
+  const known = [ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE, ROBOTS_UNCHECKED_MESSAGE];
   return known.find((message) => message === run.errorMessage) ?? null;
 }
 
@@ -526,6 +530,8 @@ router.get(
         );
       }
 
+      // The plan can come from a re-scan that finished after the blocked run.
+      const planIsOlder = block && newest.createdAt > (run.completedAt ?? run.createdAt);
       const plan = await loadFixPlanForRun(run);
       return apiResponse(
         res,
@@ -533,7 +539,7 @@ router.get(
         await withFindingState(req.account!.ownerId, {
           domainId: domain.id,
           siteAnalysisId: run.id,
-          blockedRun: block ? { siteAnalysisId: newest.id, error: block } : null,
+          blockedRun: planIsOlder ? { siteAnalysisId: newest.id, error: block } : null,
           generatedAt: plan.generatedAt,
           actions: plan.actions,
           findings: projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) }),

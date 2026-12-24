@@ -286,7 +286,12 @@ describe('GET /api/v1/domains/:id/fix-plan', () => {
     const get = async () =>
       (await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`)).body.data;
 
-    newestIs({ status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE });
+    const older = new Date('2026-12-01T00:00:00Z');
+    const newer = new Date('2026-12-08T00:00:00Z');
+    const blocked = { status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE, createdAt: newer };
+    mockFindLatestCompleteRun.mockResolvedValue(run({ createdAt: older, completedAt: older }));
+
+    newestIs(blocked);
     expect(await get()).toMatchObject({
       siteAnalysisId: RUN_ID,
       blockedRun: { siteAnalysisId: OTHER_ID, error: ROBOTS_BLOCKED_MESSAGE },
@@ -294,6 +299,12 @@ describe('GET /api/v1/domains/:id/fix-plan', () => {
     newestIs({ status: 'failed', errorMessage: 'Failed query' });
     expect((await get()).blockedRun).toBeNull();
     newestIs({ status: 'complete' });
+    expect((await get()).blockedRun).toBeNull();
+
+    // A re-scan that finished after the blocked run: the plan is the newer one.
+    const later = new Date('2026-12-09T00:00:00Z');
+    mockFindLatestCompleteRun.mockResolvedValue(run({ createdAt: later, completedAt: later }));
+    newestIs(blocked);
     expect((await get()).blockedRun).toBeNull();
   });
 
