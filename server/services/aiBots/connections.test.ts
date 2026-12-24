@@ -473,16 +473,35 @@ describe('refreshZonesAndLinks', () => {
       expect(sourcesOf(aiBotPageDaily, site)).toEqual(BOTH);
     });
 
-    it('takes the newest of the other connections', async () => {
-      const old = seedConnection(createdAt(1));
-      const zone = seedZone(seedConnection(createdAt(2)), 'example.com');
-      seedZone(old, 'example.com');
-      const newest = seedZone(seedConnection(createdAt(3)), 'example.com');
+    it('takes the next older connection, then the newest, so it reaches the one that works', async () => {
+      const [first, second, third] = [1, 2, 3].map((day) =>
+        seedZone(seedConnection(createdAt(day)), 'example.com'),
+      );
       const site = seedDomain('example.com');
-      seedLink(site, zone, lost);
+      seedLink(site, second, lost);
       cf.listZones.mockResolvedValue([cfZone('example.com')]);
-      await refreshZonesAndLinks(user);
-      expect(linkOf(site)?.zoneRowId).toBe(newest);
+      const visited: unknown[] = [];
+      for (let night = 0; night < 3; night++) {
+        await refreshZonesAndLinks(user);
+        visited.push(linkOf(site)?.zoneRowId);
+        // The load of the night finds no access there either.
+        Object.assign(linkOf(site)!, lost);
+      }
+      expect(visited).toEqual([first, third, second]);
+    });
+
+    it('reaches every connection also when all have the same age', async () => {
+      const all = [1, 1, 1].map((day) => seedZone(seedConnection(createdAt(day)), 'example.com'));
+      const site = seedDomain('example.com');
+      seedLink(site, all[0], lost);
+      cf.listZones.mockResolvedValue([cfZone('example.com')]);
+      const visited = new Set<unknown>();
+      for (let night = 0; night < 3; night++) {
+        await refreshZonesAndLinks(user);
+        visited.add(linkOf(site)?.zoneRowId);
+        Object.assign(linkOf(site)!, lost);
+      }
+      expect(visited).toEqual(new Set(all));
     });
 
     it('stays when no other active connection lists a zone with this name', async () => {

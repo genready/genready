@@ -396,13 +396,20 @@ interface CurrentLink {
 }
 
 /**
- * The same zone under another connection, the newest one first: the user probably made it to end
- * the lost access.
+ * The same zone under the next older connection, and after the oldest one under the newest. So
+ * the runs try each connection in turn, and one that works is always reached. Without another
+ * connection it is `current`.
  */
-function copyElsewhere(current: UsableZone, usable: UsableZone[]): UsableZone | undefined {
-  return usable
-    .filter((z) => z.name === current.name && z.connectionId !== current.connectionId)
-    .sort((a, b) => b.connectionCreatedAt.getTime() - a.connectionCreatedAt.getTime())[0];
+function nextCopy(current: UsableZone, usable: UsableZone[]): UsableZone {
+  const copies = usable
+    .filter((z) => z.name === current.name)
+    .filter((z) => z === current || z.connectionId !== current.connectionId)
+    .sort(
+      (a, b) =>
+        b.connectionCreatedAt.getTime() - a.connectionCreatedAt.getTime() ||
+        (a.rowId < b.rowId ? -1 : 1),
+    );
+  return copies[(copies.indexOf(current) + 1) % copies.length];
 }
 
 /**
@@ -421,11 +428,10 @@ async function updateLink(
   const current = usable.find((z) => z.rowId === link.zoneRowId);
   const closestId = zoneForHost(hostname, usable);
   const closest = usable.find((z) => z.rowId === closestId);
-  const copy =
-    current && link.lastError === ACCESS_LOST ? copyElsewhere(current, usable) : undefined;
+  const copy = current && link.lastError === ACCESS_LOST ? nextCopy(current, usable) : current;
   if (closest && closest.name !== current?.name) {
     await moveLink(tx, link.domainId, closest.rowId);
-  } else if (copy) {
+  } else if (copy && copy !== current) {
     await moveLink(tx, link.domainId, copy.rowId);
   } else if (current) {
     if (link.lastError === ZONE_MISSING) await setLinkError(tx, link.domainId, null);
