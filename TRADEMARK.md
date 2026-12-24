@@ -1,17 +1,19 @@
 # Trademark policy
 
-The GenReady code is open source. The GenReady name and logo are not.
+The GenReady code is open source, except the agency features in the `ee/`
+folders. The GenReady name and logo are not.
 
 The GenReady name and logo belong to Super Easy EOOD (Супер Изи ЕООД),
 Bulgaria, the company that develops GenReady.
 
-The licenses in this repository (AGPL-3.0 for the server, MIT for the
-clients) cover the code. They do not give you rights to the "GenReady" name,
-the logo, or the genready.ai domain.
+The licenses in this repository (see [LICENSING.md](./LICENSING.md)) cover
+the code. They do not give you rights to the "GenReady" name, the logo, or
+the genready.ai domain.
 
 ## What you can do
 
-- Run the code, change it, and self-host it for yourself or your company.
+- Run the code, change it, and self-host it for yourself or your company,
+  under the licenses in [LICENSING.md](./LICENSING.md).
 - Say that your project is "based on GenReady" or "a fork of GenReady".
 - Use the name to refer to this project and the hosted service in articles,
   reviews and talks.

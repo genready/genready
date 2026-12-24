@@ -2,7 +2,7 @@
   "name": "rest-express",
   "version": "1.0.0",
   "type": "module",
-  "license": "AGPL-3.0-only",
+  "license": "SEE LICENSE IN LICENSING.md",
   "engines": {
     "node": "^26"
   },

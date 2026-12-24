@@ -16,9 +16,9 @@ Before we can merge your first pull request, you sign the
 with the exact text to reply. You sign once, and it covers all your later
 contributions.
 
-Why: the server is AGPL-3.0, and some future features will ship under a
-commercial license. The CLA lets us use your contribution in both. You keep
-the copyright in your work.
+Why: most of GenReady is AGPL-3.0, but the agency features in `server/ee/`,
+`client/src/ee/` and `shared/ee/` have a commercial license. The CLA lets us
+use your contribution in both. You keep the copyright in your work.
 
 ## Development setup
 
@@ -103,6 +103,11 @@ test: cover the robots.txt parser limits
 ## License
 
 By contributing, you agree that your contributions are licensed under the
-license of the directory you change: AGPL-3.0 for the server and web app
-([LICENSE](./LICENSE)), MIT for `mcp-server/` and `integrations/`, and
-under the terms of the [CLA](./CLA.md).
+license of the directory you change, and under the terms of the
+[CLA](./CLA.md):
+
+- `server/ee/`, `client/src/ee/` and `shared/ee/`, and code copied from
+  them: the [GenReady Agency Features License](./server/ee/LICENSE)
+- `mcp-server/` and `integrations/`: MIT
+- everything else: AGPL-3.0 ([LICENSE](./LICENSE)), with the additional
+  permission in [LICENSING.md](./LICENSING.md)
