@@ -206,6 +206,7 @@ function RealCase() {
           The other three AI search bots, OAI-SearchBot, PerplexityBot and Applebot, read the site
           in the same weeks. GenReady showed the refused one on the day we connected Cloudflare.
         </p>
+        <p>We changed the rule on 24 December. Within minutes, the bot could read our pages.</p>
       </div>
     </div>
   );

@@ -79,6 +79,7 @@ describe('AI bot visits page', () => {
     );
     expect(cause).toContain('Real numbers, 24 November to 23 December 2026');
     expect(cause).toContain('error 403 (access forbidden)');
+    expect(cause).toContain('We changed the rule on 24 December.');
     const rest = load(html);
     rest('section[aria-labelledby="cause"]').remove();
     expect(rest.html()).not.toMatch(/hdrobots/i);
