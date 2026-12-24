@@ -9,7 +9,8 @@
  */
 import robotsParser from 'robots-parser';
 import { ROBOTS_TOKENS } from './crawlerIdentity';
-import { splitRobotsLines } from '../services/siteChecks/robotsEval';
+import { MAX_MATCH_STEPS, splitRobotsLines } from '../services/siteChecks/robotsEval';
+import { giveTurnWhenDue } from './eventLoopTurns';
 
 const NAME = ROBOTS_TOKENS[0];
 
@@ -34,19 +35,11 @@ const MAX_WILDCARDS_PER_RULE = 20;
 /** Longer URLs are left out, so a longer rule has nothing to match. */
 const MAX_URL_LENGTH = 2_048;
 const MAX_RULE_LENGTH = MAX_URL_LENGTH;
-/**
- * The most steps for one URL: characters of wildcard rules times characters
- * of the path. A URL over the limit is left out: a page we cannot check is a
- * page we do not read. Normal files stay far below it.
- */
-const MAX_MATCH_STEPS = 10_000_000;
 /** Time for all checks of one discovery together. Waiting for the site does not count. */
 const CHECK_BUDGET_MS = 10_000;
-/** The longest that checks run before other work gets a turn. */
-const MAX_TURN_MS = 50;
 
 /** `unchecked`: our own limits left the page out, not a rule of the site. */
-type Verdict = 'allowed' | 'blocked' | 'unchecked';
+export type Verdict = 'allowed' | 'blocked' | 'unchecked';
 
 /**
  * The rules of one site for one discovery. Every list of that discovery uses
@@ -67,13 +60,8 @@ export interface CrawlerRobots {
 
 interface CheckUsage {
   remainingMs: number;
-  /** Pages of the lists so far that a rule of the site disallows. */
-  blocked: number;
   /** Pages of the lists so far that our own limits left out. */
   unchecked: number;
-  /** When the event loop last had a turn, and the wait for the next one. */
-  turnStartedAt: number;
-  nextTurn: Promise<void> | null;
   budgetLogged: boolean;
 }
 
@@ -182,6 +170,8 @@ export function crawlerRobots(
     // the bare https host, which is the only file we read.
     const own = `${base}${pathname}${search}`;
     if (own.length > MAX_URL_LENGTH) return overLimit('its URL is too long');
+    // Characters of wildcard rules times characters of the path. A page we
+    // cannot check is a page we do not read.
     if (wildcardChars * (pathname.length + search.length) > MAX_MATCH_STEPS) {
       return overLimit('its rules take too many steps to check');
     }
@@ -195,25 +185,16 @@ export function crawlerRobots(
     crawlDelaySeconds: Math.max(0, ...names.map((name) => robots.getCrawlDelay(name) ?? 0)),
     usage: {
       remainingMs: budgetMs,
-      blocked: 0,
       unchecked: 0,
-      turnStartedAt: Date.now(),
-      nextTurn: null,
       budgetLogged: false,
     },
   };
 }
 
-/** Waits until other work had a turn. Lists that run side by side share the wait. */
-function giveTurn(usage: CheckUsage): Promise<void> {
-  usage.nextTurn ??= new Promise((resolve) => {
-    setImmediate(() => {
-      usage.turnStartedAt = Date.now();
-      usage.nextTurn = null;
-      resolve();
-    });
-  });
-  return usage.nextTurn;
+/** Checks the homepage, also when the time budget is used up: a scan always needs it. */
+export async function checkHomepage(url: string, robots: CrawlerRobots): Promise<Verdict> {
+  await giveTurnWhenDue();
+  return robots.check(url);
 }
 
 /**
@@ -231,8 +212,7 @@ export async function filterAllowed<T extends { url: string }>(
   const allowed: T[] = [];
   for (const [index, entry] of entries.entries()) {
     if (allowed.length >= limit) break;
-    // Another list can use up the new turn first, so look again after the wait.
-    while (Date.now() - usage.turnStartedAt >= MAX_TURN_MS) await giveTurn(usage);
+    await giveTurnWhenDue();
 
     if (usage.remainingMs <= 0) {
       usage.unchecked += entries.length - index;
@@ -247,7 +227,7 @@ export async function filterAllowed<T extends { url: string }>(
     usage.remainingMs -= performance.now() - start;
 
     if (verdict === 'allowed') allowed.push(entry);
-    else usage[verdict] += 1;
+    else if (verdict === 'unchecked') usage.unchecked += 1;
   }
   return allowed;
 }

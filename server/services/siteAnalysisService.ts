@@ -6,9 +6,11 @@ import {
   ROBOTS_BLOCKED_MESSAGE,
   ROBOTS_UNCHECKED_MESSAGE,
   SITEMAP_BLOCKED_MESSAGE,
+  checkHomepage,
   crawlerRobots,
   filterAllowed,
   type CrawlerRobots,
+  type Verdict,
 } from '../utils/crawlerRobots';
 import { hostCache } from '../utils/hostCache';
 import { type SitemapEntry } from './sitemapParser';
@@ -339,6 +341,8 @@ async function runDiscovery(
   hostCache.clearHost(hostname);
   const robotsTxt = (await fetchRobotsTxt(hostname, base)).content;
   const robots = crawlerRobots(hostname, robotsTxt);
+  // First, before the lists: their checks can use up all the time.
+  let homepage = await checkHomepage(`${base}/`, robots);
   const sitemapUrls = sitemapRefs(robotsTxt ?? '', base, robots);
 
   // Track which sitemap each URL was discovered in so the classifier can
@@ -356,13 +360,13 @@ async function runDiscovery(
 
   if (sameDomainEntries.length === 0) {
     // Fallback to spider crawl
-    let homepageBlocked = !robots.isAllowed(`${base}/`);
+    const sitemapBlocked = listedEntries.length > 0 && robots.usage.unchecked === 0;
     const spiderResults = await runSpiderCrawl({
       hostname,
       seedUrls,
       robots,
-      onHomepageBlocked: () => {
-        homepageBlocked = true;
+      onHomepageChecked: (verdict) => {
+        homepage = verdict;
       },
     });
     if (spiderResults.length === 0) {
@@ -370,7 +374,7 @@ async function runDiscovery(
         .update(siteAnalyses)
         .set({
           status: 'failed',
-          errorMessage: noPagesReason(homepageBlocked, robots, listedEntries.length > 0),
+          errorMessage: noPagesReason(homepage, sitemapBlocked),
         })
         .where(eq(siteAnalyses.id, siteAnalysisId));
       return;
@@ -407,7 +411,7 @@ async function runDiscovery(
   // Fetch the homepage once — we need it for feed discovery (link rel="alternate")
   // and it doubles as the first HTML sample when the homepage is in the pool.
   let homepageHtml: string | undefined;
-  if (robots.isAllowed(base + '/')) {
+  if (homepage === 'allowed') {
     try {
       homepageHtml = (await fetchPageText(base + '/', SAMPLE_FETCH_TIMEOUT_MS))?.text;
     } catch {
@@ -511,17 +515,13 @@ async function runDiscovery(
     .where(eq(siteAnalyses.id, siteAnalysisId));
 }
 
-/** Why discovery found no page. */
-function noPagesReason(
-  homepageBlocked: boolean,
-  { usage }: CrawlerRobots,
-  sitemapHasPages: boolean,
-): string {
-  if (homepageBlocked) return ROBOTS_BLOCKED_MESSAGE;
-  // Mostly our own limits: do not say that the site blocks us.
-  if (usage.unchecked > usage.blocked) return ROBOTS_UNCHECKED_MESSAGE;
-  if (sitemapHasPages) return SITEMAP_BLOCKED_MESSAGE;
-  return 'Could not discover any pages. The site has no sitemap and no crawlable internal links from the homepage.';
+/** Why discovery found no page. The state of the homepage decides. */
+function noPagesReason(homepage: Verdict, sitemapBlocked: boolean): string {
+  if (homepage === 'blocked') return ROBOTS_BLOCKED_MESSAGE;
+  if (homepage === 'unchecked') return ROBOTS_UNCHECKED_MESSAGE;
+  // We were allowed to read the homepage, but it gave us nothing.
+  if (sitemapBlocked) return SITEMAP_BLOCKED_MESSAGE;
+  return 'Could not discover any pages. We could not read the homepage, and we found no other page to scan.';
 }
 
 /** The sitemaps robots.txt names, or the usual address when we may read it. */

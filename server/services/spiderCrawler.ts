@@ -5,7 +5,13 @@ import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeD
 import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
-import { type CrawlerRobots, crawlerRobots, filterAllowed } from '../utils/crawlerRobots';
+import {
+  type CrawlerRobots,
+  type Verdict,
+  checkHomepage,
+  crawlerRobots,
+  filterAllowed,
+} from '../utils/crawlerRobots';
 import { openTags } from '../workers/analysis/htmlStrip';
 
 const DEFAULT_MAX_DEPTH = 3;
@@ -32,8 +38,8 @@ export interface SpiderOptions {
   browserRenderBudget?: number;
   /** The rules of a discovery that already read robots.txt. The time budget comes with them. */
   robots?: CrawlerRobots;
-  /** Called when the homepage redirects to a page that robots.txt disallows. */
-  onHomepageBlocked?: () => void;
+  /** Told what the rules say about the homepage, and then about the page it redirects to. */
+  onHomepageChecked?: (verdict: Verdict) => void;
 }
 
 export function hasNofollowMetaRobots(html: string): boolean {
@@ -81,7 +87,8 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
 
   const visited = new Set<string>();
   const results: SpiderResult[] = [];
-  const queue: QueueItem[] = [{ url: `${base}/`, depth: 0 }];
+  const homepage: QueueItem = { url: `${base}/`, depth: 0 };
+  const queue: QueueItem[] = [];
 
   for (const seed of seedUrls) {
     const normalized = normalizeUrl(seed, base);
@@ -89,6 +96,12 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     if (!isSameDomain(normalized, hostname)) continue;
     if (isBinaryAsset(normalized)) continue;
     queue.push({ url: normalized, depth: 0 });
+  }
+
+  async function mayReadHomepage(url: string): Promise<boolean> {
+    const verdict = await checkHomepage(url, robots);
+    options.onHomepageChecked?.(verdict);
+    return verdict === 'allowed';
   }
 
   async function processOne(item: QueueItem): Promise<QueueItem[]> {
@@ -111,10 +124,12 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
       });
       if (!page) return [];
       // A redirect can lead to a page we may not read.
-      if (page.url !== url && (await filterAllowed([page], robots)).length === 0) {
-        if (url === `${base}/` && robots.check(page.url) === 'blocked')
-          options.onHomepageBlocked?.();
-        return [];
+      if (page.url !== url) {
+        const mayRead =
+          url === homepage.url
+            ? await mayReadHomepage(page.url)
+            : (await filterAllowed([page], robots)).length > 0;
+        if (!mayRead) return [];
       }
       contentType = page.contentType;
       html = page.text;
@@ -163,15 +178,25 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     return nextItems;
   }
 
-  while (queue.length > 0 && results.length < maxPages && Date.now() < deadline) {
+  // The homepage goes first, so that long lists never use up the time for it.
+  let ready = (await mayReadHomepage(homepage.url)) ? [homepage] : [];
+  visited.add(homepage.url);
+
+  while (
+    (ready.length > 0 || queue.length > 0) &&
+    results.length < maxPages &&
+    Date.now() < deadline
+  ) {
     const batch: QueueItem[] = [];
-    while (batch.length < concurrency && queue.length > 0) {
+    while (ready.length + batch.length < concurrency && queue.length > 0) {
       const next = queue.shift()!;
       if (visited.has(next.url)) continue;
       visited.add(next.url);
       batch.push(next);
     }
-    const settled = await Promise.all((await filterAllowed(batch, robots)).map(processOne));
+    const allowed = [...ready, ...(await filterAllowed(batch, robots))];
+    ready = [];
+    const settled = await Promise.all(allowed.map(processOne));
     for (const children of settled) {
       for (const child of children) {
         if (!visited.has(child.url) && queue.length + results.length < maxPages * 2) {

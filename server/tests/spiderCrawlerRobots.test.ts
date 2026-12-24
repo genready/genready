@@ -127,6 +127,13 @@ describe('the site crawler and robots.txt', () => {
     expect(await fetchTimes('User-agent: *\nCrawl-delay: 500')).toEqual([0, 10_000, 20_000]);
   });
 
+  it('reads the homepage also when the time for checks is used up', async () => {
+    const noTime = crawlerRobots(HOST, 'User-agent: *\nDisallow: /private/', ROBOTS_TOKENS, 0);
+    h.redirects['https://shop.test/'] = 'https://www.shop.test/';
+    const pages = await runSpiderCrawl({ hostname: HOST, robots: noTime });
+    expect(pages.map((p) => p.url)).toEqual(['https://shop.test/']);
+  });
+
   it('spends no delay on a page it may not request', async () => {
     h.pages['https://shop.test/'] = page('/private/b', '/a');
     expect(
@@ -300,6 +307,26 @@ describe('robots.txt limits', () => {
     h.pages['https://shop.test/'] = page(...longPaths(40));
     expect(await longestBlock(crawl)).toBeLessThan(LONGEST_BLOCK_MS);
     expect(h.fetched).toHaveLength(1);
+  }, 30_000);
+
+  it('gives other work regular turns while 5 sites are checked together', async () => {
+    const lists = Array.from({ length: 5 }, (_, i) => ({
+      robots: crawlerRobots(`shop${i}.test`, largeRobotsTxt()),
+      entries: longPaths(12).map((p) => ({ url: `https://shop${i}.test${p}` })),
+    }));
+    let turns = 0;
+    let done = false;
+    const count = () => {
+      turns += 1;
+      if (!done) setImmediate(count);
+    };
+    count();
+    const found = await Promise.all(lists.map((l) => filterAllowed(l.entries, l.robots)));
+    done = true;
+    expect(found.map((f) => f.length)).toEqual(Array(5).fill(12));
+    // 60 checks of about 20 ms or more, and a turn after at most 50 ms.
+    const spent = lists.reduce((sum, l) => sum + 10_000 - l.robots.usage.remainingMs, 0);
+    expect(turns).toBeGreaterThan(spent / 150);
   }, 30_000);
 
   it('gives other work a turn between two slow checks', async () => {

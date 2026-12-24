@@ -139,7 +139,7 @@ describe('site discovery and robots.txt', () => {
     vi.mocked(fetchPageText).mockResolvedValueOnce(null);
     const run = await discover();
     expect(run.status).toBe('failed');
-    expect(run.errorMessage).toMatch(/^Could not discover any pages/);
+    expect(run.errorMessage).toMatch(/^Could not discover any pages.*could not read the homepage/);
   });
 
   it('gives the true reason when the sitemap is blocked and the homepage cannot be read', async () => {
@@ -158,11 +158,43 @@ describe('site discovery and robots.txt', () => {
     expect(run).toMatchObject({ status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE });
   });
 
-  it('does not blame the site when our own limits left out every page', async () => {
+  it('says that the homepage could not be read when our own limits left out the sitemap', async () => {
     h.robotsTxt = largeRobotsTxt(3_000);
     h.sitemap = sitemapOf(...longPaths(3));
     const { fetchPageText } = await import('../services/siteAnalysis/fetchPageText');
     vi.mocked(fetchPageText).mockResolvedValueOnce(null);
+    const run = await discover();
+    expect(run.status).toBe('failed');
+    expect(run.errorMessage).toContain('could not read the homepage');
+  });
+
+  it.each([0, 3])(
+    'reads an allowed homepage whatever the sitemap holds (%i blocked pages first)',
+    async (blocked) => {
+      h.robotsTxt = `${largeRobotsTxt(3_000)}\nDisallow: /private/`;
+      const listed = Array.from({ length: blocked }, (_, i) => `/private/${i}`);
+      h.sitemap = sitemapOf(...listed, ...longPaths(2));
+      const run = await discover();
+      expect(run.status).toBe('awaiting_curation');
+      expect(foundUrls()).toEqual(['https://shop.test/']);
+    },
+  );
+
+  it('reads the homepage when a long list used up the time for checks', async () => {
+    h.robotsTxt = 'User-agent: *\nDisallow: /private/';
+    h.sitemap = sitemapOf(...Array.from({ length: 20 }, (_, i) => `/private/${i}`), '/a');
+    // A clock on which each check takes 2 s.
+    let clock = 0;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 2_000));
+    const run = await discover();
+    now.mockRestore();
+    expect(run.status).toBe('awaiting_curation');
+    expect(foundUrls()).toEqual(['https://shop.test/']);
+  });
+
+  it('says that there was no time when the homepage leads to a page we could not check', async () => {
+    h.robotsTxt = largeRobotsTxt(3_000);
+    h.homepageUrl = `https://www.shop.test${longPaths(1)[0]}`;
     const run = await discover();
     expect(run).toMatchObject({ status: 'failed', errorMessage: ROBOTS_UNCHECKED_MESSAGE });
   });
