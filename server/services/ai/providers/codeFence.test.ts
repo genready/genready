@@ -71,6 +71,38 @@ describe('stripCodeFence', () => {
     expect(stripCodeFence(input)).toBe(expected);
   });
 
+  it.each([
+    ['a string value with a fence', '```json\n{"a":"use ``` here"}\n```', '{"a":"use ``` here"}'],
+    ['no closing fence', '```json\n' + JSON_TEXT, JSON_TEXT],
+    ['no closing fence, no language', '```\n' + JSON_TEXT + '\n', JSON_TEXT],
+    ['no closing fence, upper-case json', '```JSON {"a":1}', '{"a":1}'],
+    ['a fence in a string and no closing fence', '```json\n{"a":"```"}', '{"a":"```"}'],
+  ])('keeps the JSON that Groq read before: %s', (_name, input, expected) => {
+    expect(stripCodeFence(input)).toBe(expected);
+  });
+
+  it.each([
+    ['a js fence with JSON inside', '```js\n{"a":1}\n```'],
+    ['a jsonc fence with no closing fence', '```jsonc\n{"a":1}'],
+  ])('returns the text unchanged: %s', (_name, input) => {
+    expect(stripCodeFence(input)).toBe(input);
+  });
+
+  // 100,000 characters. A regular expression over the whole answer took seconds
+  // for 2,000, and the process is shared. Each case must take well under 200 ms.
+  const N = 100_000;
+  it.each([
+    ['white space after the fence', '```' + ' '.repeat(N) + 'x'],
+    ['white space before a last character', '```json\n' + ' '.repeat(N) + '`'],
+    ['a long answer without a closing fence', '```json\n' + 'word '.repeat(N / 5)],
+    ['a long run of backticks', '`'.repeat(N)],
+    ['many fences', '```json\n' + '``` '.repeat(N / 4) + '```'],
+  ])('is fast on %s', (_name, input) => {
+    const start = performance.now();
+    stripCodeFence(input);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
   const CODE = 'const a = 1;';
   it.each([
     ['no fence', JSON_TEXT],
