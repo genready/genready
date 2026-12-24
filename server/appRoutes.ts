@@ -39,6 +39,7 @@ export const APP_ROUTE_PATTERNS: readonly string[] = [
   '/terms',
   '/pricing',
   '/js-rendering',
+  '/ai-bot-visits',
   '/for-agencies',
   '/wordpress',
   '/docs/api',

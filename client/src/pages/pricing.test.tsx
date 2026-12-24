@@ -7,6 +7,7 @@ import {
   PUBLIC_PLAN_NAMES,
   SOLD_PAID_PLAN_NAMES,
   TRIAL_DAYS,
+  hasFeature,
   planDisplayName,
 } from '@shared/plans';
 import { CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
@@ -245,5 +246,21 @@ describe('Pricing page: Search Console', () => {
     expect(row.split('Search Console history and fix before/after').length - 1).toBe(
       PUBLIC_PLAN_NAMES.length - 1,
     );
+  });
+});
+
+describe('Pricing page: AI bot visits', () => {
+  it('sells them on the Pro card, and Agency has everything in Pro', () => {
+    expect(card('pro')).toContain('AI bot visits from Cloudflare');
+    expect(card('agency')).toContain('Everything in Pro');
+    expect(card('free')).not.toContain('AI bot visits');
+  });
+
+  it('has one comparison row, read from the plan features', () => {
+    const row = comparisonData('USD')
+      .flatMap((g) => g.rows)
+      .find((r) => r.label.startsWith('AI bots that came or were refused'));
+    expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => hasFeature(k, 'analytics.aiBots')));
+    expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => k !== 'free'));
   });
 });

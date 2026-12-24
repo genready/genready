@@ -44,6 +44,14 @@ export function Footer() {
               </li>
               <li>
                 <Link
+                  href="/ai-bot-visits"
+                  className="text-slate-600 hover:text-slate-900 transition-colors"
+                >
+                  AI Bot Visits
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/for-agencies"
                   className="text-slate-600 hover:text-slate-900 transition-colors"
                 >

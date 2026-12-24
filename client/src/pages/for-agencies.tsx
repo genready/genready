@@ -8,6 +8,7 @@ import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
+import { SCREEN_DAYS } from '@shared/aiBots';
 import { AGENCY_TRIAL_SITE_CAP, PLANS, TRIAL_DAYS } from '@shared/plans';
 import { CLIENT_REPORT_DAYS, CLIENT_USERS_PER_CLIENT } from '@shared/ee/agency';
 import { m } from 'framer-motion';
@@ -67,16 +68,21 @@ const WORKFLOW = [
   },
   {
     n: '03',
+    t: 'See who the firewall refuses',
+    d: `Connect Cloudflare once, read-only. You see which AI bots came to the client's site in the last ${SCREEN_DAYS} days and which ones it refused. A robots.txt check does not find that.`,
+  },
+  {
+    n: '04',
     t: 'Group the sites by client',
     d: "Put each client's sites under one client name. Add colleagues up to the seats of your plan. They work on all sites of the account.",
   },
   {
-    n: '04',
+    n: '05',
     t: 'Hand over a report or a login',
     d: 'Download one white-label PDF for the client, with your name on it instead of ours. Or give the client a read-only login. They see their own sites under your logo and colors, and they download the same PDF.',
   },
   {
-    n: '05',
+    n: '06',
     t: 'Prove the fix landed',
     d: 'Re-scan after the work ships. The delta between runs is the before-and-after you would otherwise assemble by hand.',
   },
@@ -308,6 +314,15 @@ export default function ForAgencies() {
                 </li>
               ))}
             </ol>
+            <p className="mt-6 text-[15px] text-slate-600">
+              Step 3 needs a site that uses the Cloudflare proxy.{' '}
+              <Link
+                href="/ai-bot-visits"
+                className="font-medium text-violet-700 hover:text-violet-800"
+              >
+                How AI bot visits works
+              </Link>
+            </p>
           </div>
         </section>
 

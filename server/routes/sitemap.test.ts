@@ -78,11 +78,12 @@ describe('llms.txt', () => {
     expect(res.text).toContain('https://genready.ai/docs/mcp');
   });
 
-  it('lists the marketing pages for agencies, WordPress and JavaScript rendering', async () => {
+  it('lists the marketing pages for agencies, WordPress, JavaScript rendering and AI bot visits', async () => {
     const res = await request(app).get('/llms.txt');
     expect(res.text).toContain('(https://genready.ai/for-agencies)');
     expect(res.text).toContain('(https://genready.ai/wordpress)');
     expect(res.text).toContain('(https://genready.ai/js-rendering)');
+    expect(res.text).toContain('(https://genready.ai/ai-bot-visits)');
   });
 
   it('states the Free daily scan limit instead of unlimited scans', async () => {
@@ -96,7 +97,14 @@ describe('sitemap.xml', () => {
   it('lists the static marketing pages', async () => {
     const res = await request(app).get('/sitemap.xml');
     expect(res.status).toBe(200);
-    for (const p of ['/pricing', '/js-rendering', '/for-agencies', '/wordpress', '/bot']) {
+    for (const p of [
+      '/pricing',
+      '/js-rendering',
+      '/for-agencies',
+      '/wordpress',
+      '/ai-bot-visits',
+      '/bot',
+    ]) {
       expect(res.text).toContain(`<loc>https://genready.ai${p}</loc>`);
     }
   });

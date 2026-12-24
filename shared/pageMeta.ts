@@ -45,6 +45,11 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
     description:
       'GPTBot, ClaudeBot and PerplexityBot do not run JavaScript. Measure exactly how much of your React, Next.js, Vue or Angular site they never receive, and how to fix it.',
   },
+  '/ai-bot-visits': {
+    title: 'AI Bot Visits | See Which AI Bots Your Firewall Refuses',
+    description:
+      'A firewall can refuse the search bots of ChatGPT and Claude while robots.txt allows them. Connect Cloudflare, read-only, and see which AI bots came and which were refused.',
+  },
   '/for-agencies': {
     title: 'AI Readiness for Agencies | Multi-Domain Site Reports & White-Label PDFs',
     description:

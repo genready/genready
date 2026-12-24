@@ -74,3 +74,14 @@ describe('Agencies page plans', () => {
     expect(html).not.toMatch(/14-day/);
   });
 });
+
+describe('Agencies page workflow', () => {
+  it('has the AI bot visits and links to their page', () => {
+    const workflow = html.slice(
+      html.indexOf('How it fits a retainer'),
+      html.indexOf('Your team and your clients'),
+    );
+    expect(workflow).toContain('Connect Cloudflare');
+    expect(workflow).toContain('href="/ai-bot-visits"');
+  });
+});

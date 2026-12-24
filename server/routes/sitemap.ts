@@ -53,6 +53,11 @@ sitemapRouter.get('/sitemap.xml', async (_req, res) => {
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>${BASE_URL}/ai-bot-visits</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>${BASE_URL}/for-agencies</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
@@ -199,13 +204,15 @@ sitemapRouter.get('/llms.txt', (_req, res) => {
 > GenReady analyzes websites for readiness to be cited by AI search engines
 > (ChatGPT, Perplexity, Google AI Overviews) and used by AI agents. Single-page
 > scans and scores are free, up to ${PLANS.free.scansPerDayPerUser} a day on the Free plan. Paid plans add
-> recurring monitoring, trends, alerts, and fix verification. Agency plans add
-> team seats, read-only client logins and white-label client reports.
+> recurring monitoring, trends, alerts, fix verification and AI bot visits from
+> Cloudflare. Agency plans add team seats, read-only client logins and
+> white-label client reports.
 
 ## Product
 - [Home](${BASE_URL}/): What GenReady checks and how to run a free scan
 - [Pricing](${BASE_URL}/pricing): Plan limits, what is free, and what monitoring costs
 - [For agencies](${BASE_URL}/for-agencies): Site Health Reports for every client domain, team seats, read-only client logins, white-label client PDF reports and the REST API
+- [AI bot visits](${BASE_URL}/ai-bot-visits): Which AI bots read a site and which ones its firewall refuses, from a read-only Cloudflare connection. Part of the paid plans
 - [Agency guide](${BASE_URL}/help/agency-team-clients-and-client-reports): How to add team members, set up clients and download a client report
 - [WordPress plugin](${BASE_URL}/wordpress): Free AI readiness score inside WordPress, plus robots.txt, llms.txt and JSON-LD fixes
 - [Help center](${BASE_URL}/help): Guides for every metric in a report

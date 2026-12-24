@@ -63,6 +63,7 @@ export function proBullets(sites: number): string[] {
     'Ready-to-commit robots.txt, llms.txt and JSON-LD',
     'Each weekly check shows which fixes worked and which still hold',
     'Search Console history and fix before/after',
+    'AI bot visits from Cloudflare: who came, who was refused',
     'PDF reports with score history',
     'Works with your AI agent (MCP and API)',
     'Priority queue: your scans start sooner when we are busy',
@@ -224,6 +225,15 @@ export function comparisonData(currency: DisplayCurrency): FeatureGroup[] {
               ? 'Search Console history and fix before/after'
               : 'Google AI totals (28 days)',
           ),
+        },
+      ],
+    },
+    {
+      category: 'AI bot visits',
+      rows: [
+        {
+          label: 'AI bots that came or were refused (the site must use the Cloudflare proxy)',
+          values: PUBLIC_PLAN_NAMES.map((key) => hasFeature(key, 'analytics.aiBots')),
         },
       ],
     },

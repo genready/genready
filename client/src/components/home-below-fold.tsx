@@ -183,6 +183,34 @@ export function HomeBelowFold() {
               </div>
             </m.div>
 
+            {/* AI bot visits */}
+            <m.div
+              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-rose-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              variants={fadeInUp}
+            >
+              <div className="flex items-center gap-5">
+                <div className="w-12 h-12 bg-rose-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-rose-100 transition-colors">
+                  <svg className="w-6 h-6 text-rose-600" fill="currentColor" viewBox="0 0 20 20">
+                    <path
+                      fillRule="evenodd"
+                      d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-bold text-slate-900 mb-1">
+                    See which AI bots your firewall turns away
+                  </h3>
+                  <p className="text-slate-500 text-[15px] leading-relaxed">
+                    On paid plans, connect Cloudflare once and see which AI bots read your pages and
+                    which ones your site refused. A firewall can refuse a bot that your robots.txt
+                    allows, and a robots.txt check does not find it.
+                  </p>
+                </div>
+              </div>
+            </m.div>
+
             {/* API */}
             <m.div
               className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-emerald-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
