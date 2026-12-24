@@ -1,15 +1,13 @@
 import { loadHtml } from '../utils/htmlDepth';
-import robotsParser from 'robots-parser';
 import { fetchPageText } from './siteAnalysis/fetchPageText';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
 import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
-import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
+import { crawlerRobots } from '../utils/crawlerRobots';
 import { openTags } from '../workers/analysis/htmlStrip';
 
-const USER_AGENT = GENREADY_BOT_USER_AGENT;
 const DEFAULT_MAX_DEPTH = 3;
 const DEFAULT_MAX_PAGES = 500;
 const DEFAULT_WALL_CLOCK_MS = 90_000;
@@ -71,17 +69,10 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
   let browserBudget = options.browserRenderBudget ?? DEFAULT_BROWSER_RENDER_BUDGET;
 
   const robotsRes = await fetchRobotsTxt(hostname, base);
-  const robots = robotsParser(`${base}/robots.txt`, robotsRes.content ?? '');
-
-  let crawlDelayMs = 0;
-  try {
-    const d = robots.getCrawlDelay?.(USER_AGENT);
-    if (typeof d === 'number' && d > 0) {
-      crawlDelayMs = Math.min(d, MAX_CRAWL_DELAY_SECONDS) * 1000;
-    }
-  } catch {
-    /* parser may not support; treat as no delay */
-  }
+  const robots = crawlerRobots(hostname, robotsRes.content);
+  const crawlDelayMs = Math.min(robots.crawlDelaySeconds, MAX_CRAWL_DELAY_SECONDS) * 1000;
+  // With a delay, pages are read one at a time and `nextRequestAt` spaces them.
+  let nextRequestAt = 0;
   const concurrency = crawlDelayMs > 0 ? 1 : requestedConcurrency;
 
   const visited = new Set<string>();
@@ -104,10 +95,13 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     if (results.length >= maxPages) return [];
     if (Date.now() >= deadline) return [];
 
-    try {
-      if (robots.isAllowed(url, USER_AGENT) === false) return [];
-    } catch {
-      /* parser error — treat as allowed */
+    if (!robots.isAllowed(url)) return [];
+
+    if (crawlDelayMs > 0) {
+      if (nextRequestAt >= deadline) return [];
+      const wait = nextRequestAt - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      nextRequestAt = Date.now() + crawlDelayMs;
     }
 
     let html: string;
@@ -164,16 +158,6 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     return nextItems;
   }
 
-  async function runSerialWithDelay(items: QueueItem[]): Promise<QueueItem[][]> {
-    const out: QueueItem[][] = [];
-    for (let i = 0; i < items.length; i++) {
-      if (i > 0) await new Promise((r) => setTimeout(r, crawlDelayMs));
-      if (Date.now() >= deadline) break;
-      out.push(await processOne(items[i]));
-    }
-    return out;
-  }
-
   while (queue.length > 0 && results.length < maxPages && Date.now() < deadline) {
     const batch: QueueItem[] = [];
     while (batch.length < concurrency && queue.length > 0) {
@@ -182,8 +166,7 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     }
     if (batch.length === 0) continue;
 
-    const settled =
-      crawlDelayMs > 0 ? await runSerialWithDelay(batch) : await Promise.all(batch.map(processOne));
+    const settled = await Promise.all(batch.map(processOne));
     for (const children of settled) {
       for (const child of children) {
         if (!visited.has(child.url) && queue.length + results.length < maxPages * 2) {
