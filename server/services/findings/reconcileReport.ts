@@ -14,6 +14,7 @@ import { sendRegressionEmail } from '../regressionEmail';
 import { workerLogger } from '../../utils/logger';
 import { recordScan, resolveOwnerKey } from './store';
 import { normalizeTarget } from './fingerprint';
+import { uncheckedReportRules } from './uncheckedRules';
 import type { ReconcileResult, ScanScope } from './lifecycle';
 import type { Finding } from '@shared/findings/contract';
 
@@ -77,6 +78,7 @@ export async function reconcileReportFindings(
     target: normalizeTarget(report.url),
     observed,
     scope,
+    uncheckedRules: uncheckedReportRules(report.deterministicData),
     reportId,
   });
 

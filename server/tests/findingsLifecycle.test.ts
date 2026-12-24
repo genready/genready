@@ -70,6 +70,38 @@ describe('categoriesForScope', () => {
 });
 
 describe('reconcileFindings', () => {
+  it.each(['open', 'fixed_pending', 'regressed'] as const)(
+    'leaves a row that is %s when the scan could not check its rule',
+    (status) => {
+      const row = stored({ fingerprint: robotsFinding.fingerprint, status });
+      const other = stored({
+        fingerprint: cohesionFinding.fingerprint,
+        ruleId: cohesionFinding.ruleId,
+      });
+      const result = reconcileFindings({
+        stored: [row, other],
+        observed: [],
+        scope: 'full',
+        targetKey: PAGE_KEY,
+        now: NOW,
+        uncheckedRules: new Set(['crawl.robots.ai_blocked']),
+      });
+      expect(result.statusChanges.map((c) => c.fingerprint)).toEqual([other.fingerprint]);
+    },
+  );
+
+  it('still records a finding that it did see for such a rule', () => {
+    const result = reconcileFindings({
+      stored: [stored({ fingerprint: robotsFinding.fingerprint, status: 'verified' })],
+      observed: [robotsFinding],
+      scope: 'full',
+      targetKey: PAGE_KEY,
+      now: NOW,
+      uncheckedRules: new Set(['crawl.robots.ai_blocked']),
+    });
+    expect(result.regressed).toEqual([robotsFinding]);
+  });
+
   it('records a problem it has never seen before', () => {
     const result = reconcileFindings({
       stored: [],
