@@ -106,7 +106,12 @@ export function reconcileFindings(input: ReconcileInput): ReconcileResult {
 
   const ranCategories = new Set(categoriesForScope(scope));
   const storedByFingerprint = new Map(stored.map((row) => [row.fingerprint, row]));
-  const observedByFingerprint = new Map(observed.map((f) => [f.fingerprint, f]));
+  // One problem can arrive twice: the robots.txt block of a site comes from its
+  // site check and from its pages. The first is the most severe.
+  const observedByFingerprint = new Map<string, Finding>();
+  for (const f of observed) {
+    if (!observedByFingerprint.has(f.fingerprint)) observedByFingerprint.set(f.fingerprint, f);
+  }
 
   const result: ReconcileResult = {
     inserts: [],
@@ -135,7 +140,7 @@ export function reconcileFindings(input: ReconcileInput): ReconcileResult {
   };
 
   // Seen this time.
-  for (const finding of observed) {
+  for (const finding of Array.from(observedByFingerprint.values())) {
     const row = storedByFingerprint.get(finding.fingerprint);
 
     if (!row) {

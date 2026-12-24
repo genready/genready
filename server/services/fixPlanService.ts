@@ -258,7 +258,10 @@ function markdownCoverageActions(standard: AgentStandardEntry): RankedAction[] {
 function checkActions(checks: SiteChecks): RankedAction[] {
   const actions: RankedAction[] = [];
 
-  if (!isCheckError(checks.aiAccess) && checks.aiAccess.status === 'fail') {
+  // Only what robots.txt blocks. The status is also 'fail' for a firewall block,
+  // which has its own action from the pages (the Firewall issue): robots.txt
+  // cannot correct it.
+  if (!isCheckError(checks.aiAccess) && checks.aiAccess.totalBlockedPages > 0) {
     const bots = checks.aiAccess.bots.map((b) => b.bot).join(', ');
     actions.push({
       id: 'check-ai-access',
