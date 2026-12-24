@@ -1,0 +1,171 @@
+# Throwaway. Checks how the Docker quick start behaves on a clean machine.
+name: Spike self-host
+on:
+  push:
+    branches: [spike/docker-selfhost]
+permissions:
+  contents: read
+jobs:
+  readme:
+    name: README steps as written
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Env file as the README says
+        run: |
+          cp .env.example .env
+          sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/; s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/; s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 12)/; s/^GEMINI_API_KEY=.*/GEMINI_API_KEY=placeholder/" .env
+      - name: 1 docker compose up as written
+        continue-on-error: true
+        run: time docker compose up -d --build
+      - name: 2 same, without the prerender step
+        if: always()
+        continue-on-error: true
+        run: |
+          docker compose ps -a
+          sed -i 's#^RUN npm run build$#RUN npx vite build \&\& npx vite build --ssr src/entry-server.tsx --outDir ../dist/server \&\& node build-server.js#' Dockerfile
+          time docker compose up -d --build
+          sleep 25; docker compose ps -a; docker compose logs app --tail 40
+      - name: 3 same, with CSRF_SECRET
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "CSRF_SECRET=$(openssl rand -hex 32)" >> .env
+          docker compose up -d; sleep 25; docker compose ps -a; docker compose logs app --tail 40
+      - name: 4 schema push as the README says
+        if: always()
+        continue-on-error: true
+        run: timeout 120 docker compose exec -T app npx --yes drizzle-kit push
+      - name: 5 sign-up and scan
+        if: always()
+        continue-on-error: true
+        run: node .spike/flow.mjs
+      - name: 6 Chromium in the container
+        if: always()
+        continue-on-error: true
+        run: docker compose exec -T app node - < .spike/chromium.cjs
+  docker-pg:
+    name: Docker with the pg driver
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '26' }
+      - name: Patch
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-prod pg drizzle-kit@^0.31.10
+          node .spike/patch.mjs pg docker
+          cat > .env <<EOF
+          JWT_SECRET=$(openssl rand -hex 32)
+          SESSION_SECRET=$(openssl rand -hex 32)
+          CSRF_SECRET=$(openssl rand -hex 32)
+          POSTGRES_PASSWORD=$(openssl rand -hex 12)
+          TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+          SSR_ROUTES=*
+          EOF
+          sed -i 's/^ *//' .env
+      - name: Build
+        run: time docker compose build
+      - name: Start
+        run: |
+          time docker compose up -d
+          docker images; docker compose ps -a
+      - name: Schema push in the container
+        continue-on-error: true
+        run: time docker compose exec -T app npx drizzle-kit push --force
+      - name: Restart after the schema exists
+        run: docker compose restart app
+      - name: Sign-up and scan
+        continue-on-error: true
+        run: node .spike/flow.mjs
+      - name: Chromium in the container
+        continue-on-error: true
+        run: docker compose exec -T app node - < .spike/chromium.cjs
+      - name: Memory
+        run: docker stats --no-stream
+      - name: Browsers on plain http localhost
+        continue-on-error: true
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium firefox webkit > /dev/null
+          cp .spike/browsers.mjs ./browsers.mjs && node browsers.mjs
+          curl -sI http://localhost:5000/ | grep -iE "content-security|strict-transport"
+      - name: App log
+        if: always()
+        run: docker compose logs app --tail 150
+  neon-proxy:
+    name: Neon driver with a proxy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '26' }
+      - run: npm ci
+      - name: Database and proxy
+        run: |
+          docker network create n
+          docker run -d --name db --network n -p 5432:5432 -e POSTGRES_PASSWORD=spike postgres:16-alpine
+          docker run -d --name proxy --network n -p 5433:80 -e APPEND_PORT=db:5432 -e ALLOW_ADDR_REGEX='.*' ghcr.io/neondatabase/wsproxy:latest
+          sleep 6; docker image inspect ghcr.io/neondatabase/wsproxy:latest --format '{{.Created}}'
+      - name: App
+        env:
+          DATABASE_URL: postgresql://postgres:spike@localhost:5432/postgres
+          TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+          NODE_ENV: production
+        run: |
+          export JWT_SECRET=$(openssl rand -hex 32) SESSION_SECRET=$(openssl rand -hex 32) CSRF_SECRET=$(openssl rand -hex 32)
+          npm i --no-save --ignore-scripts pg
+          npx drizzle-kit push --force
+          node .spike/patch.mjs proxy
+          npx vite build > /dev/null && npx vite build --ssr src/entry-server.tsx --outDir ../dist/server > /dev/null && node build-server.js
+          (node dist/index.js > app.log 2>&1 &)
+          node .spike/flow.mjs || true
+          tail -60 app.log
+  schema-and-db-tests:
+    name: Schema and database tests with pg
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: spike }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      PGPASSWORD: spike
+      DATABASE_URL: postgresql://postgres:spike@localhost:5432/pushed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '26' }
+      - run: npm ci && npm i --no-save --ignore-scripts pg @types/pg
+      - name: Push on an empty database, then push again
+        run: |
+          psql -h localhost -U postgres -c 'create database pushed' -c 'create database migrated'
+          time npx drizzle-kit push
+          echo "=== second push, no --force"
+          timeout 90 npx drizzle-kit push < /dev/null || echo "second push exit $?"
+      - name: Migration files in order on an empty database
+        run: |
+          for f in migrations/0*.sql; do
+            psql -h localhost -U postgres -d migrated -q -v ON_ERROR_STOP=1 -1 -f "$f" > /tmp/o 2>&1 && echo "ok   $f" || { echo "FAIL $f"; grep -m2 ERROR /tmp/o; }
+          done
+          for d in pushed migrated; do docker exec $(docker ps -qf ancestor=postgres:16-alpine) pg_dump -U postgres -s --no-owner $d | grep -vE '^(--|$|SET|SELECT|\\)' > /tmp/$d.sql; wc -l /tmp/$d.sql; done
+          echo "tables pushed/migrated: $(grep -c 'CREATE TABLE' /tmp/pushed.sql) $(grep -c 'CREATE TABLE' /tmp/migrated.sql)"
+          diff <(sort /tmp/pushed.sql) <(sort /tmp/migrated.sql) | head -150 || true
+      - name: Types with pg
+        continue-on-error: true
+        run: |
+          node .spike/patch.mjs pg
+          npm run check 2>&1 | grep -E "error TS" | tee /tmp/ts | head -30; echo "type errors: $(wc -l < /tmp/ts)"
+      - name: Database tests on plain Postgres
+        continue-on-error: true
+        run: |
+          printf '%s' "$DATABASE_URL" > ~/.genready-e2e-db
+          WP_DB_TESTS=1 npx vitest run server/tests/*.db.test.ts --no-file-parallelism 2>&1 | tail -150
+      - name: Unit tests with pg
+        continue-on-error: true
+        run: npx vitest run 2>&1 | grep -E "FAIL|Test Files|Tests |Error:" | sort | uniq -c | tail -40
