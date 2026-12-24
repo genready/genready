@@ -2,6 +2,7 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
+import { isBotChallengePage } from '../utils/botProtection';
 
 export interface WafDetectionResult {
   /**
@@ -50,69 +51,6 @@ const AI_BOT_USER_AGENTS = [
 const PROBE_TIMEOUT_MS = 5000;
 /** Pause before the one retry of a probe that got no usable answer. */
 const RETRY_PAUSE_MS = 750;
-
-/**
- * Markers that only appear on an interstitial the WAF serves *instead of* the
- * page. These name the challenge itself, so they stand on their own.
- */
-const CHALLENGE_MARKERS = [
-  'cf-challenge',
-  'cf-browser-verification',
-  '_cf_chl_opt',
-  'cf_chl_prog',
-  'checking your browser before accessing',
-  'just a moment...',
-  'attention required! | cloudflare',
-  'verify you are human',
-  'verifying you are human',
-  'ddos protection by',
-  'incapsula incident id',
-  'request unsuccessful. incapsula',
-  'please enable cookies and reload the page',
-  'enable javascript and cookies to continue',
-  'press and hold to confirm you are',
-];
-
-/**
- * Words that appear on challenge pages but also on perfectly ordinary ones. A
- * contact form embeds a reCAPTCHA; a privacy policy names it; an article about
- * bot detection discusses it. These only count when the response is clearly
- * not the real page.
- */
-const AMBIGUOUS_MARKERS = [
-  'captcha',
-  'recaptcha',
-  'hcaptcha',
-  'are you a robot',
-  'bot detected',
-  'prove you are human',
-];
-
-/** A challenge interstitial is small. Real pages are not. */
-const CHALLENGE_MAX_BYTES = 15_000;
-
-/**
- * Is this 200 response a bot challenge, or just the real page?
- *
- * Deciding on `body.includes('captcha')` alone reported every site with a
- * reCAPTCHA on its contact form as blocking all AI crawlers, which is the
- * fatal gate: crawlability capped at 10. A challenge page *replaces* the
- * content, so the reliable tell is a response that both reads like a
- * challenge and is nothing like the page a normal fetch returned.
- */
-function isBotChallengePage(body: string, normalHtmlLength?: number): boolean {
-  const lower = body.toLowerCase();
-
-  if (CHALLENGE_MARKERS.some((m) => lower.includes(m))) return true;
-
-  if (!AMBIGUOUS_MARKERS.some((m) => lower.includes(m))) return false;
-
-  // An ambiguous word in a response the size of the real page is a widget or a
-  // mention, not a wall.
-  if (body.length > CHALLENGE_MAX_BYTES) return false;
-  if (normalHtmlLength !== undefined && body.length > normalHtmlLength * 0.5) return false;
-  return true;
-}
 
 export interface WafBaseline {
   /** Byte length of the HTML a normal (non-bot) fetch returned. */

@@ -249,3 +249,15 @@ describe('AI Access Rules row: training crawlers blocked, search bots allowed', 
     expect(html).not.toContain('Ensure robots.txt allows GPTBot');
   });
 });
+
+describe('AI Access Rules row: bot protection answered for robots.txt', () => {
+  it('says that the access was not verified, and not that all are allowed', () => {
+    const data = {
+      ...REPORT,
+      robotsAnalysis: { ...(REPORT as any).robotsAnalysis, unverified: true },
+    } as unknown as Props['data'];
+    const html = render({ data });
+    expect(html).toContain('Not verified');
+    expect(html).not.toContain('All allowed');
+  });
+});

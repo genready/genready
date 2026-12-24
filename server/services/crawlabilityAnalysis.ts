@@ -79,6 +79,11 @@ export interface CrawlabilityReport {
      * where `blockedGenerativeAgents` mixed both kinds.
      */
     blockedTrainingAgents?: string[];
+    /**
+     * Bot protection answered in place of robots.txt. The status stays Pass, so
+     * the score is the one that such a page always got, but nothing was checked.
+     */
+    unverified?: true;
   };
   llmTxtAnalysis: AnalysisResult & {
     isPresent: boolean;
@@ -651,7 +656,25 @@ async function analyzeRobotsTxt(
       content: robotsContent,
       status,
       httpStatus,
+      botProtection,
     } = await fetchRobotsTxt(hostname, `${domainUrl.protocol}//${domainUrl.host}`);
+
+    if (botProtection) {
+      return {
+        analysis: {
+          status: 'Pass',
+          message:
+            'Bot protection answered instead of your robots.txt, so AI crawler access could not be verified.',
+          recommendation:
+            'Let every visitor read /robots.txt in the bot settings of your firewall or CDN, then scan again.',
+          isAccessible: false,
+          blockedGenerativeAgents: [],
+          robotsUrl,
+          unverified: true,
+        },
+        content: null,
+      };
+    }
 
     // C5: a transient fetch failure is ambiguous — do NOT award full open-access
     // credit as if robots.txt were confirmed permissive. Signal uncertainty.

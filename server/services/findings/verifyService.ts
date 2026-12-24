@@ -18,6 +18,7 @@ import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { VERIFIER_USER_AGENT } from '../../utils/verifierUserAgent';
 import { nextTurn, turnIsOver } from '../../utils/eventLoopTurns';
 import { readBoundedBody } from '../../utils/boundedBody';
+import { isBotProtectionAnswer } from '../../utils/botProtection';
 import { computeContentHash } from '../../workers/analysis/contentHash';
 import {
   evaluateAssertion,
@@ -32,6 +33,8 @@ export interface FetchedResource {
   body: string;
   /** True when the body was cut off at the size cap. Missing means false. */
   truncated?: boolean;
+  /** True when a firewall or bot protection answered in place of the site. */
+  botProtection?: boolean;
 }
 
 export type ResourceFetcher = (url: string) => Promise<FetchedResource>;
@@ -92,11 +95,13 @@ export const defaultFetcher: ResourceFetcher = async (url) => {
     DEFAULT_TIMEOUT_MS,
   );
   const { body, truncated } = await readBoundedBody(response, MAX_BODY_BYTES, deadline);
+  const { status, headers } = response;
   return {
-    status: response.status,
+    status,
     finalUrl: response.url || url,
     body,
     truncated,
+    ...(isBotProtectionAnswer({ status, headers, body }) ? { botProtection: true } : {}),
   };
 };
 
@@ -249,7 +254,8 @@ export async function verifyFindings(
       try {
         const fetched = await fetchResource(request.url);
         const text = { status: fetched.status, text: fetched.body };
-        if (request.kind === 'robots') resources.robotsTxt = text;
+        if (request.kind === 'robots')
+          resources.robotsTxt = { ...text, botProtection: fetched.botProtection };
         else if (request.kind === 'llms') resources.llmsTxt = text;
         else if (request.kind === 'sitemap') resources.sitemaps![request.url] = text;
         else {

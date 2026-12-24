@@ -4,7 +4,7 @@
  */
 import type { HelpReportData } from '@/components/ui/help-panel';
 import { describeDiversity } from '@shared/contentRepetition';
-import { aiAgentsChecked } from '@shared/siteChecks';
+import { aiAgentsChecked, robotsAccessUnverified } from '@shared/siteChecks';
 import { firewallCheckView } from '@shared/firewallCheck';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
@@ -208,12 +208,20 @@ export function buildHelpReportData(report: any): HelpReportData {
     };
 
     const blocked = crawl.robotsAnalysis?.blockedGenerativeAgents ?? [];
+    const unverified = robotsAccessUnverified(crawl.robotsAnalysis);
     data['crawl-bot-access-rules'] = {
       value:
         blocked.length > 0
           ? `${blocked.length} of ${aiAgentsChecked(crawl.robotsAnalysis)} AI agents blocked`
-          : 'All AI agents allowed',
-      summary: blocked.length > 0 ? `Blocked: ${blocked.join(', ')}` : 'No blocks detected.',
+          : unverified
+            ? 'Not verified'
+            : 'All AI agents allowed',
+      summary:
+        blocked.length > 0
+          ? `Blocked: ${blocked.join(', ')}`
+          : unverified
+            ? crawl.robotsAnalysis?.message || 'AI crawler access could not be verified.'
+            : 'No blocks detected.',
     };
 
     data['crawl-https-security'] = {

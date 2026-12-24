@@ -136,6 +136,21 @@ export function aiAgentsChecked(
     : LEGACY_AI_BOT_COUNT;
 }
 
+/**
+ * True when a page report has no answer on what robots.txt allows: the file
+ * could not be read or its rules could not be checked. An empty list of
+ * blocked bots then means "not known", and not "all allowed".
+ */
+export function robotsAccessUnverified(
+  robots:
+    | { status?: string; blockedGenerativeAgents?: unknown[]; unverified?: boolean }
+    | null
+    | undefined,
+): boolean {
+  if ((robots?.blockedGenerativeAgents ?? []).length > 0) return false;
+  return robots?.status !== 'Pass' || robots.unverified === true;
+}
+
 export interface BotAccess {
   bot: string;
   fullyBlocked: boolean;

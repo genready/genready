@@ -43,8 +43,11 @@ export interface LlmsTxtCoverageInput {
 }
 
 async function defaultFetchText(url: string): Promise<string | null> {
-  const { content, status, contentType } = await fetchTextResource(url, LLMS_TXT_MAX_BYTES);
-  if (status === 'error') throw new Error(`Could not read ${url}`);
+  const { content, status, contentType, botProtection } = await fetchTextResource(
+    url,
+    LLMS_TXT_MAX_BYTES,
+  );
+  if (status === 'error' || botProtection) throw new Error(`Could not read ${url}`);
   // SPA catch-all defense: an HTML 200 for llms.txt is not an llms.txt.
   return contentType?.includes('text/html') ? null : content;
 }

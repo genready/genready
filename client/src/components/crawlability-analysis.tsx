@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
-import { aiAgentsChecked } from '@shared/siteChecks';
+import { aiAgentsChecked, robotsAccessUnverified } from '@shared/siteChecks';
 import { firewallCheckView } from '@shared/firewallCheck';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
@@ -38,6 +38,8 @@ interface RobotsAnalysisResult extends AnalysisResult {
   /** Training crawlers that are blocked. Present on reports scored on search and assistant bots only. */
   blockedTrainingAgents?: string[];
   robotsUrl: string;
+  /** Bot protection answered in place of the file. */
+  unverified?: boolean;
 }
 
 interface SitemapAnalysisResult extends AnalysisResult {
@@ -346,10 +348,15 @@ export function CrawlabilityAnalysis({
   const trainingBlocked = Array.isArray(report.robotsAnalysis.blockedTrainingAgents)
     ? report.robotsAnalysis.blockedTrainingAgents
     : [];
+  const robotsUnverified = robotsAccessUnverified(report.robotsAnalysis);
+  const robotsStatus =
+    robotsUnverified && report.robotsAnalysis.status === 'Pass'
+      ? 'Warn'
+      : report.robotsAnalysis.status;
   const botAccessStatus = toBadge(
-    report.robotsAnalysis.status === 'Fail' || report.llmTxtAnalysis.status === 'Fail'
+    robotsStatus === 'Fail' || report.llmTxtAnalysis.status === 'Fail'
       ? 'Fail'
-      : report.robotsAnalysis.status === 'Warn' || report.llmTxtAnalysis.status === 'Warn'
+      : robotsStatus === 'Warn' || report.llmTxtAnalysis.status === 'Warn'
         ? 'Warn'
         : 'Pass',
   );
@@ -676,11 +683,13 @@ export function CrawlabilityAnalysis({
                   ? `${report.robotsAnalysis.blockedGenerativeAgents.length} of ${aiAgentsChecked(report.robotsAnalysis)} blocked`
                   : trainingBlocked.length > 0
                     ? `Search bots allowed, ${trainingBlocked.length} training crawler${trainingBlocked.length === 1 ? '' : 's'} blocked`
-                    : 'All allowed'
+                    : robotsUnverified
+                      ? 'Not verified'
+                      : 'All allowed'
               }
               rawValueNote={llmsTxtNote(report.llmTxtAnalysis)}
             >
-              <SubCheckLabel status={report.robotsAnalysis.status}>robots.txt</SubCheckLabel>
+              <SubCheckLabel status={robotsStatus}>robots.txt</SubCheckLabel>
               <p className="text-xs text-slate-600">{report.robotsAnalysis.message}</p>
               {report.robotsAnalysis.recommendation && (
                 <Recommendation>{report.robotsAnalysis.recommendation}</Recommendation>

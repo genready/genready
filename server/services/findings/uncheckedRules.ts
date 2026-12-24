@@ -3,7 +3,7 @@
  * not finish. A finding of such a rule is not fixed when the scan does not
  * show it, so its stored row stays as it is.
  */
-import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+import { isCheckError, robotsAccessUnverified, type SiteChecks } from '@shared/siteChecks';
 import { AI_USAGE_KEY } from '../siteChecks/agentStandards';
 
 type SiteCheckKey = Exclude<keyof SiteChecks, 'version' | 'computedAt'>;
@@ -51,13 +51,10 @@ function contentSignalUnread({ aiAccess, agentStandards }: SiteChecks): boolean 
 
 /** The same for the scan of one page, from the stored data of its report. */
 export function uncheckedReportRules(deterministicData: unknown): Set<string> {
-  const robots = (
+  const crawl = (
     deterministicData as {
-      crawlability_analysis?: {
-        robotsAnalysis?: { status?: string; blockedGenerativeAgents?: unknown[] };
-      };
+      crawlability_analysis?: { robotsAnalysis?: Parameters<typeof robotsAccessUnverified>[0] };
     } | null
-  )?.crawlability_analysis?.robotsAnalysis;
-  const hasAnswer = robots?.status === 'Pass' || (robots?.blockedGenerativeAgents ?? []).length > 0;
-  return new Set(hasAnswer ? [] : [AI_ACCESS_RULE]);
+  )?.crawlability_analysis;
+  return new Set(robotsAccessUnverified(crawl?.robotsAnalysis) ? [AI_ACCESS_RULE] : []);
 }

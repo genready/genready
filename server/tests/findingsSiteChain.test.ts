@@ -13,6 +13,8 @@ vi.mock('../db', async () => {
 vi.mock('../utils/fetchWithTimeout', () => ({ fetchWithTimeout: vi.fn() }));
 
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { fetchRobotsTxt } from '../utils/crawlFetchers';
+import { hostCache } from '../utils/hostCache';
 import { findings } from '@shared/schemas/findings';
 import { computeDomainIssues } from '../services/domainIssuesAggregator';
 import { buildFixPlan } from '../services/fixPlanService';
@@ -32,12 +34,30 @@ interface Page {
   blockedGenerativeAgents?: string[];
 }
 
+type Answer = () => Response;
+
 interface Run {
   pages: Page[];
-  robotsTxt?: string | null;
+  /** The rules in robots.txt, or another answer. Without it the site has no file. */
+  robotsTxt?: string | Answer;
+  llmsTxt?: Answer;
 }
 
-async function siteRun({ pages, robotsTxt = null }: Run) {
+const missing: Answer = () => new Response('', { status: 404 });
+const challenge: Answer = () =>
+  new Response('<!doctype html><title>Just a moment...</title>', { status: 403 });
+
+async function siteRun({ pages, robotsTxt = missing, llmsTxt = missing }: Run) {
+  hostCache.clear();
+  const answers: Record<string, Answer> = {
+    '/': () => new Response('<h1>Home</h1>'),
+    '/robots.txt': typeof robotsTxt === 'string' ? () => new Response(robotsTxt) : robotsTxt,
+    '/llms.txt': llmsTxt,
+  };
+  vi.mocked(fetchWithTimeout).mockImplementation(async (url) =>
+    (answers[new URL(String(url)).pathname] ?? missing)(),
+  );
+  const robots = await fetchRobotsTxt('example.com', ORIGIN);
   const reports = pages.map((page) => ({
     url: `${ORIGIN}${page.path}`,
     crawl: {
@@ -52,7 +72,8 @@ async function siteRun({ pages, robotsTxt = null }: Run) {
   }));
   const checks = await computeSiteChecks({
     hostname: 'example.com',
-    robotsTxt,
+    robotsTxt: robots.content,
+    robotsUnread: robots.status === 'error',
     discovered: [],
     pages: reports.map(({ url, crawl }) => ({
       url,
@@ -91,10 +112,7 @@ const statusOf = (ruleId: string) =>
 const ROBOTS = 'crawl.robots.ai_blocked';
 const FIREWALL = 'crawl.firewall.blocks_ai';
 
-beforeEach(() => {
-  fakeDb.reset();
-  vi.mocked(fetchWithTimeout).mockImplementation(async () => new Response('', { status: 404 }));
-});
+beforeEach(() => fakeDb.reset());
 
 describe('a firewall that blocks AI bots', () => {
   const refused: Page = { path: '/a', botRefusal: { status: 403 } };
@@ -146,5 +164,31 @@ describe('a firewall that blocks AI bots', () => {
     await siteRun({ pages: [refused, { path: '/b' }] });
     const { result } = await siteRun({ pages: [refused, blocked], robotsTxt: BLOCK_ALL });
     expect(result.regressed.map((f) => f.ruleId)).toEqual([ROBOTS]);
+  });
+});
+
+describe('bot protection that answers for a site file', () => {
+  const pages: Page[] = [{ path: '/a' }];
+  const LLMS = 'discovery.llms_txt.malformed';
+
+  it('keeps the robots.txt finding, and a real fix closes it', async () => {
+    const blocked = { pages, robotsTxt: 'User-agent: GPTBot\nDisallow: /' };
+    await siteRun(blocked);
+
+    const unread = await siteRun({ pages, robotsTxt: challenge });
+    expect(statusOf(ROBOTS)).toEqual(['open']);
+    expect(unread.actions.map((a) => a.metric)).not.toContain('AI Access Rules');
+
+    expect((await siteRun(blocked)).result.regressed).toEqual([]);
+    await siteRun({ pages, robotsTxt: 'User-agent: *\nAllow: /' });
+    expect(statusOf(ROBOTS)).toEqual(['verified']);
+  });
+
+  it('does not call llms.txt missing', async () => {
+    const malformed = () => new Response('No heading here.');
+    await siteRun({ pages, llmsTxt: malformed });
+    await siteRun({ pages, llmsTxt: challenge });
+    expect(statusOf(LLMS)).toEqual(['open']);
+    expect(statusOf('discovery.llms_txt.missing')).toEqual([]);
   });
 });

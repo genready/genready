@@ -31,6 +31,8 @@ export interface PageResource {
 export interface TextResource {
   status: number;
   text: string;
+  /** A firewall or bot protection answered in place of the site. */
+  botProtection?: boolean;
 }
 
 export interface VerifyResources {
@@ -179,11 +181,17 @@ export function evaluateAssertion(
   if (assertion.check === 'robots_allows') {
     const robots = resources.robotsTxt;
     if (robots === null || robots === undefined) return unavailable(assertion.check, 'robots.txt');
-    // No robots.txt means nothing is disallowed.
-    if (robots.status === 404) {
+    // The same rule as fetchRobotsTxt, which the scan uses: a server error, a
+    // rate limit or bot protection is no answer, and any other 4xx is "no file".
+    if (robots.botProtection) {
+      return unavailable(assertion.check, 'robots.txt: bot protection answered instead');
+    }
+    if (robots.status >= 500 || robots.status === 429) {
+      return unavailable(assertion.check, 'robots.txt');
+    }
+    if (robots.status >= 400) {
       return outcome(assertion.check, true, 'No robots.txt, so nothing is blocked.');
     }
-    if (robots.status >= 400) return unavailable(assertion.check, 'robots.txt');
 
     const allowed = robotsAllows(robots, assertion.bot, assertion.path);
     if (allowed === null) {
