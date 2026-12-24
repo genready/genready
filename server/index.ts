@@ -26,6 +26,7 @@ try {
 // Structured logger — imported after env check so NODE_ENV is set
 import { appLogger } from './utils/logger';
 import { enforceLoopbackFlagSafety } from './services/oauth/wordpressClient';
+import { isSelfHosted } from './selfHost/mode';
 
 import express, { type Request, Response, NextFunction } from 'express';
 import path from 'path';
@@ -258,6 +259,22 @@ app.use(csrfMiddleware);
 // invite link is masked in the path.
 app.use(createRequestLogger((line) => log(line)));
 
+/** Self-hosted copies only: brings the tables to this version, or ends the process. */
+async function updateSelfHostedDatabase(): Promise<void> {
+  const { pool } = await import('./db');
+  const { migrateSelfHost } = await import('./selfHost/migrate');
+  try {
+    await migrateSelfHost(pool);
+  } catch (err) {
+    // The message tells the user what to do. A stack trace would hide it.
+    console.error(`GenReady cannot start. ${(err as Error).message}`);
+    process.exit(1);
+  }
+  // In this mode the AI service does not read its setting when it loads.
+  const { aiService } = await import('./services/ai');
+  await aiService.ensureInitialized();
+}
+
 async function initializeDatabase(): Promise<boolean> {
   try {
     // Test database connection first
@@ -347,6 +364,9 @@ process.on('SIGINT', () => {
 
 (async () => {
   enforceLoopbackFlagSafety();
+  // Before the port opens and before any job: nothing may read a table that
+  // does not exist yet.
+  if (isSelfHosted()) await updateSelfHostedDatabase();
   const port = parseInt(process.env.PORT || '5000', 10);
   const server = createServer(app);
   httpServer = server;

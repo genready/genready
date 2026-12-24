@@ -16,7 +16,8 @@ const DRIVER_FILES = [
   'server/dbDriver.ts',
   'server/dbDriver.test.ts',
   'server/tests/helpers/**',
-  // One-off scripts with their own connection.
+  // Scripts with their own connection.
+  'scripts/check-selfhost-schema.ts',
   'scripts/encrypt-webhook-secrets.ts',
   'scripts/migrate-screenshots.mjs',
 ];

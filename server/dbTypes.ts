@@ -6,7 +6,9 @@
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { Pool as PgPool, PoolClient as PgPoolClient } from 'pg';
 
-export type PoolClient = Pick<PgPoolClient, 'query' | 'release'>;
+export interface PoolClient extends Pick<PgPoolClient, 'query' | 'release'> {
+  on(event: 'error', listener: (err: Error) => void): unknown;
+}
 
 export interface Pool extends Pick<
   PgPool,

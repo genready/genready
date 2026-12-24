@@ -1,0 +1,39 @@
+import { randomBytes } from 'node:crypto';
+import { Client } from 'pg';
+
+/** Every temporary database has this prefix, so a forgotten one is easy to find. */
+export const TEMP_DATABASE_PREFIX = 'genready_migrate_test_';
+
+export interface TempDatabase {
+  name: string;
+  url: string;
+  /** Closes every connection to it and deletes it. */
+  drop(): Promise<void>;
+}
+
+async function onServer(serverUrl: string, sql: string): Promise<void> {
+  const client = new Client({ connectionString: serverUrl });
+  await client.connect();
+  try {
+    await client.query(sql);
+  } finally {
+    await client.end();
+  }
+}
+
+/**
+ * Makes an empty database on the server of `serverUrl`. The database that the
+ * address names is only used to send the two commands; nothing in it changes.
+ * Needs Postgres 13 or newer (DROP DATABASE ... FORCE).
+ */
+export async function createTempDatabase(serverUrl: string): Promise<TempDatabase> {
+  const name = TEMP_DATABASE_PREFIX + randomBytes(6).toString('hex');
+  const url = new URL(serverUrl);
+  url.pathname = `/${name}`;
+  await onServer(serverUrl, `CREATE DATABASE "${name}" TEMPLATE template0`);
+  return {
+    name,
+    url: url.href,
+    drop: () => onServer(serverUrl, `DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`),
+  };
+}

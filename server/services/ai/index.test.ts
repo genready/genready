@@ -52,6 +52,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('the start of the AI service', () => {
+  it.each([undefined, '0'])('reads its setting at once with SELF_HOSTED=%s', async (value) => {
+    vi.resetModules();
+    vi.stubEnv('SELF_HOSTED', value);
+    const { storage } = await import('../../storage');
+    vi.mocked(storage.getAppSetting).mockClear();
+    await import('./index');
+    expect(storage.getAppSetting).toHaveBeenCalledTimes(1);
+  });
+
+  // The tables of a self-hosted copy may not exist yet when this module loads.
+  it('waits for the first use in a self-hosted copy, and reads it once', async () => {
+    vi.resetModules();
+    vi.stubEnv('SELF_HOSTED', '1');
+    const { storage } = await import('../../storage');
+    vi.mocked(storage.getAppSetting).mockClear();
+    const { aiService } = await import('./index');
+    expect(storage.getAppSetting).not.toHaveBeenCalled();
+    await Promise.all([aiService.ensureInitialized(), aiService.ensureInitialized()]);
+    expect(storage.getAppSetting).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('aiUnavailableReason', () => {
   it.each([
     [401, 'key_refused'],
