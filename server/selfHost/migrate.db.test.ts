@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type TestContext } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   cpSync,
   mkdirSync,
@@ -17,7 +18,12 @@ import { build } from 'esbuild';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import type { Pool } from '../dbTypes';
 import { DB_TESTS } from '../tests/helpers/aiTrackingDb';
-import { createTempDatabase, type TempDatabase } from '../tests/helpers/tempDatabase';
+import {
+  createTempDatabase,
+  onServer as runOnServer,
+  TEMP_DATABASE_PREFIX,
+  type TempDatabase,
+} from '../tests/helpers/tempDatabase';
 import { migrateSelfHost } from './migrate';
 
 /**
@@ -43,17 +49,43 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
   let pools: Pool[] = [];
   let folders: string[] = [];
   let servers: { child: ChildProcess; exited: Promise<unknown> }[] = [];
+  let roles: string[] = [];
   let database: TempDatabase;
 
   /** A pool of its own on the temporary database, made by server/db.ts. */
-  async function openDb() {
-    vi.stubEnv('DATABASE_URL', database.url);
+  async function openDb(url = database.url) {
+    vi.stubEnv('DATABASE_URL', url);
     vi.resetModules();
     const m = await import('../db');
     pools.push(m.pool);
     return m;
   }
-  const openPool = async () => (await openDb()).pool;
+  const openPool = async (url?: string) => (await openDb(url)).pool;
+
+  const onServer = (sql: string) => runOnServer(serverUrl, sql);
+
+  /**
+   * A second user on the server, with the address of the temporary database.
+   * Users belong to the whole server, so afterEach deletes it. Some servers
+   * do not let the user of DATABASE_URL make users: the test says so and skips.
+   */
+  async function makeRole(ctx: TestContext): Promise<{ name: string; url: string }> {
+    const name = `${TEMP_DATABASE_PREFIX}role_${randomBytes(6).toString('hex')}`;
+    const password = randomBytes(12).toString('hex');
+    try {
+      await onServer(`CREATE ROLE "${name}" LOGIN PASSWORD '${password}'`);
+    } catch (err) {
+      if ((err as { code?: string }).code !== '42501') throw err;
+      const note = 'skipped: the user of DATABASE_URL may not create a second user on this server';
+      console.warn(note);
+      ctx.skip(note);
+    }
+    roles.push(name);
+    const url = new URL(database.url);
+    url.username = name;
+    url.password = password;
+    return { name, url: url.href };
+  }
 
   function tempFolder(): string {
     const folder = mkdtempSync(path.join(tmpdir(), 'genready-migrate-'));
@@ -114,9 +146,13 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
     await Promise.all(servers.map((server) => server.exited));
     await Promise.allSettled(pools.map((pool) => pool.end()));
     const dropped = await Promise.allSettled(databases.map((d) => d.drop()));
+    // After the databases: a user that has rights in a database cannot be dropped.
+    const droppedRoles = await Promise.allSettled(
+      roles.map((role) => onServer(`DROP ROLE IF EXISTS "${role}"`)),
+    );
     for (const folder of folders) rmSync(folder, { recursive: true, force: true });
-    [databases, pools, folders, servers] = [[], [], [], []];
-    expect(dropped.filter((d) => d.status === 'rejected')).toEqual([]);
+    [databases, pools, folders, servers, roles] = [[], [], [], [], []];
+    expect([...dropped, ...droppedRoles].filter((d) => d.status === 'rejected')).toEqual([]);
   }, TIMEOUT_MS);
 
   it('gives an empty database every table and the record of drizzle', async () => {
@@ -311,6 +347,40 @@ ALTER TABLE no_such_table ADD COLUMN x int;`;
       await expect(migrateSelfHost(pool)).rejects.toThrow(/search_path/);
     },
   );
+
+  const NO_RIGHTS =
+    /does not have the rights for this update\. Nothing was changed\..*right to create schemas and tables.*own the tables that GenReady made.*\(42501\)/;
+
+  it('names the missing rights of a user that may not create tables', async (ctx) => {
+    const role = await makeRole(ctx);
+    await expect(migrateSelfHost(await openPool(role.url))).rejects.toThrow(NO_RIGHTS);
+    const pool = await openPool();
+    expect(await tableNames(pool)).toEqual([]);
+    expect(await hasRecordSchema(pool)).toBe(false);
+  });
+
+  it('names the missing rights of a user that does not own the tables', async (ctx) => {
+    const role = await makeRole(ctx);
+    const owner = await openPool();
+    await migrateSelfHost(owner);
+    // Every right except the ownership: after a restore as another user the tables look like this.
+    await owner.query(`GRANT CREATE ON DATABASE "${database.name}" TO "${role.name}"`);
+    for (const schema of ['public', 'drizzle']) {
+      await owner.query(`GRANT ALL ON SCHEMA ${schema} TO "${role.name}"`);
+      await owner.query(`GRANT ALL ON ALL TABLES IN SCHEMA ${schema} TO "${role.name}"`);
+      await owner.query(`GRANT ALL ON ALL SEQUENCES IN SCHEMA ${schema} TO "${role.name}"`);
+    }
+    const before = await state(owner);
+    const folder = newerFolder({ sql: 'ALTER TABLE users ADD COLUMN later_column int' });
+    await expect(migrateSelfHost(await openPool(role.url), { folder })).rejects.toThrow(NO_RIGHTS);
+    expect(await state(owner)).toEqual(before);
+    expect(
+      await rows(
+        owner,
+        `SELECT 1 FROM information_schema.columns WHERE column_name = 'later_column'`,
+      ),
+    ).toEqual([]);
+  });
 
   it('keeps the old state when an update fails or its connection breaks', async () => {
     const pool = await openPool();
