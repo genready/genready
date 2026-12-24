@@ -319,7 +319,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
   {
     name: 'get_ai_bot_visits',
     description:
-      'Read which AI bots came to a site, which ones it refuses and which pages to fix first. Works only if the plan of the account includes this data. Requires domain:read. Free.',
+      'Read which AI bots came to a site, which ones it refuses and which pages to fix first. Free. Paid plans only. Requires domain:read.',
     params: [
       {
         name: 'domain_id',
