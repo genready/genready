@@ -10,7 +10,7 @@
 import robotsParser from 'robots-parser';
 import { ROBOTS_TOKENS } from './crawlerIdentity';
 import { MAX_MATCH_STEPS, splitRobotsLines } from '../services/siteChecks/robotsEval';
-import { giveTurnWhenDue } from './eventLoopTurns';
+import { nextTurn, turnIsOver } from './eventLoopTurns';
 
 const NAME = ROBOTS_TOKENS[0];
 
@@ -193,7 +193,7 @@ export function crawlerRobots(
 
 /** Checks the homepage, also when the time budget is used up: a scan always needs it. */
 export async function checkHomepage(url: string, robots: CrawlerRobots): Promise<Verdict> {
-  await giveTurnWhenDue();
+  while (turnIsOver()) await nextTurn();
   return robots.check(url);
 }
 
@@ -212,7 +212,7 @@ export async function filterAllowed<T extends { url: string }>(
   const allowed: T[] = [];
   for (const [index, entry] of entries.entries()) {
     if (allowed.length >= limit) break;
-    await giveTurnWhenDue();
+    while (turnIsOver()) await nextTurn();
 
     if (usage.remainingMs <= 0) {
       usage.unchecked += entries.length - index;

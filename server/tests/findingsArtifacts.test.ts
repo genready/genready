@@ -207,8 +207,16 @@ describe('generateRobotsTxt: crawlers in shared groups and path-scoped blocks', 
     expect(isAllowed(parseRobots(artifact.content), 'GPTBot', '/account/settings')).toBe(false);
   });
 
+  it('writes the page rule for a file with 700 wildcard rules', () => {
+    const rules = 'Disallow: /*a*b\n'.repeat(700);
+    const current = `User-agent: OAI-SearchBot\n${rules}Disallow: /a\n`;
+    const [pagePath] = longPaths(1);
+    const artifact = generateRobotsTxt({ current, pagePath });
+    expect(artifact.content).toContain(`Allow: ${pagePath}$`);
+  });
+
   it('writes no page rule when the rules take too long to check', () => {
-    const rules = 'Disallow: /*a*b\n'.repeat(5_000);
+    const rules = 'Disallow: /*a*b\n'.repeat(12_000);
     const current = `User-agent: OAI-SearchBot\n${rules}Disallow: /a\n\nUser-agent: ChatGPT-User\nDisallow: /`;
     const artifact = generateRobotsTxt({ current, pagePath: longPaths(1)[0] });
     expect(artifact.content).not.toContain('Allow: /a');

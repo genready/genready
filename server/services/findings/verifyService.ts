@@ -16,7 +16,7 @@
 import type { Assertion, Finding } from '@shared/findings/contract';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { VERIFIER_USER_AGENT } from '../../utils/verifierUserAgent';
-import { giveTurnWhenDue } from '../../utils/eventLoopTurns';
+import { nextTurn, turnIsOver } from '../../utils/eventLoopTurns';
 import { readBoundedBody } from '../../utils/boundedBody';
 import { computeContentHash } from '../../workers/analysis/contentHash';
 import {
@@ -296,7 +296,7 @@ export async function verifyFindings(
         };
       }
 
-      await giveTurnWhenDue();
+      while (turnIsOver()) await nextTurn();
       const checks = assertions.map((assertion) => evaluateAssertion(assertion, resources));
       const status = statusOf(checks);
       return {

@@ -12,6 +12,7 @@ import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { boundedSitemapXml } from './sitemapParser';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
 import { RobotsLimitError, blockedBots, parseRobots } from './siteChecks/robotsEval';
+import { nextTurn, turnIsOver } from '../utils/eventLoopTurns';
 import { AI_BOTS } from './siteChecks/aiAccessMap';
 import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import {
@@ -429,6 +430,7 @@ export async function evaluateBlockedAiBots(
   blockedAgents: string[];
   genericBlocked: boolean;
 }> {
+  while (turnIsOver()) await nextTurn();
   const rules = parseRobots(robotsContent);
   const target = path && path.startsWith('/') ? path : '/';
   const [blocked] = await blockedBots(rules, [...AI_BOTS, GENERIC_CRAWLER_UA], [target]);

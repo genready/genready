@@ -13,7 +13,7 @@ import { ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
  */
 export function AiAccessMap({ check }: { check: AiAccessMapResult | CheckError | undefined }) {
   const resolved = check && !isCheckError(check) ? check : null;
-  const firewallBlocked = resolved?.firewallBlockedPages ?? 0;
+  const firewallBlocked = check?.firewallBlockedPages ?? 0;
   const robotsBlocked = resolved?.totalBlockedPages ?? 0;
 
   return (
@@ -27,27 +27,26 @@ export function AiAccessMap({ check }: { check: AiAccessMapResult | CheckError |
       {!check && (
         <p className="text-sm text-slate-500 mt-3">Run a new analysis to get this check.</p>
       )}
+      {/* A firewall stops the crawler before robots.txt is ever read, so
+          it leads regardless of what the rules say. */}
+      {firewallBlocked > 0 && (
+        <div className="mt-3 flex items-start gap-2 text-sm text-red-700">
+          <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
+          <span>
+            A firewall blocked AI crawlers on{' '}
+            <span className="font-medium">
+              {firewallBlocked} {firewallBlocked === 1 ? 'page' : 'pages'}
+            </span>
+            . This caps those pages at 10 for crawlability, whatever robots.txt permits.
+          </span>
+        </div>
+      )}
       {check && isCheckError(check) && (
         <p className="text-sm text-slate-500 mt-3">Check could not be completed on this run.</p>
       )}
 
       {resolved && (
         <div className="mt-3 space-y-3">
-          {/* A firewall stops the crawler before robots.txt is ever read, so
-              it leads regardless of what the rules say. */}
-          {firewallBlocked > 0 && (
-            <div className="flex items-start gap-2 text-sm text-red-700">
-              <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0" />
-              <span>
-                A firewall blocked AI crawlers on{' '}
-                <span className="font-medium">
-                  {firewallBlocked} {firewallBlocked === 1 ? 'page' : 'pages'}
-                </span>
-                . This caps those pages at 10 for crawlability, whatever robots.txt permits.
-              </span>
-            </div>
-          )}
-
           {robotsBlocked > 0 && (
             <div>
               <div className="flex items-center gap-2 text-sm text-red-700 mb-2">

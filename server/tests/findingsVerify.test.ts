@@ -9,6 +9,7 @@ import {
   type ResourceFetcher,
 } from '../services/findings/verifyService';
 import { projectChecklist } from '../services/findings/project';
+import { evaluateBlockedAiBots } from '../services/crawlabilityAnalysis';
 import { computeContentHash } from '../workers/analysis/contentHash';
 import type { ChecklistItem } from '@shared/fixChecklist';
 import type { Finding } from '@shared/findings/contract';
@@ -69,8 +70,25 @@ describe('verifyFindings', () => {
     expect(result.checks.every((c) => c.passed)).toBe(true);
   });
 
+  it('gives the answer of the report for a file with 1,250 wildcard rules', async () => {
+    const robots = `${largeRobotsTxt(1_250)}\nDisallow: /a`;
+    const [path] = longPaths(1);
+    const { blockedAgents } = await evaluateBlockedAiBots(robots, path);
+    expect(blockedAgents).toContain('GPTBot');
+    const fetchResource = fetcher({ 'https://example.com/robots.txt': { body: robots } });
+    const findings = projectChecklist([robotsItem], {
+      url: `https://example.com${path}`,
+      scope: 'full',
+    });
+
+    const [result] = await verifyFindings(findings, { fetchResource });
+
+    expect(result.status).toBe('still_failing');
+    expect(result.checks.every((c) => c.detail.includes('still blocks'))).toBe(true);
+  });
+
   it('says that it cannot tell when the robots.txt rules take too long to check', async () => {
-    const body = `${largeRobotsTxt(5_000)}\n\nUser-agent: GPTBot\nAllow: /`;
+    const body = `${largeRobotsTxt(12_000)}\n\nUser-agent: GPTBot\nAllow: /`;
     const fetchResource = fetcher({ 'https://example.com/robots.txt': { body } });
     const url = `https://example.com${longPaths(1)[0]}`;
     const findings = projectChecklist([robotsItem], { url, scope: 'full' });

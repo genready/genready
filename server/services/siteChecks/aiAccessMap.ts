@@ -1,10 +1,18 @@
-import { blockedBots, parseRobots } from './robotsEval';
-import { AI_BOTS, type AiAccessMapResult, type BotAccess } from '@shared/siteChecks';
+import { nextTurn, turnIsOver } from '../../utils/eventLoopTurns';
+import { RobotsLimitError, blockedBots, parseRobots } from './robotsEval';
+import {
+  AI_BOTS,
+  type AiAccessMapResult,
+  type BotAccess,
+  type CheckError,
+} from '@shared/siteChecks';
 
 export { AI_BOTS };
 
 export interface AiAccessMapInput {
   robotsTxt: string | null;
+  /** The file could not be read, so we do not know who is blocked. */
+  robotsUnread?: boolean;
   /**
    * `wafBlocked` comes from each page's crawlability analysis
    * (`wafAnalysis.status === 'Fail'`, the signal that caps that page's
@@ -29,13 +37,20 @@ function sectionOf(path: string): string {
   return seg ? `/${seg}` : '/';
 }
 
-/** Throws RobotsLimitError when the rules take too long: then we do not know who is blocked. */
-export async function computeAiAccessMap(input: AiAccessMapInput): Promise<AiAccessMapResult> {
+/** No answer about robots.txt. What the firewall did is known all the same. */
+function noAnswer(firewallBlockedPages: number): CheckError {
+  return { status: 'error', ...(firewallBlockedPages > 0 ? { firewallBlockedPages } : {}) };
+}
+
+export async function computeAiAccessMap(
+  input: AiAccessMapInput,
+): Promise<AiAccessMapResult | CheckError> {
   // A firewall block outranks anything robots.txt says: it stops the crawler
   // at the edge, before robots.txt is read. Counting it here keeps this check
   // aligned with the crawlability score, which caps such a page at 10.
   const firewallBlockedPages = input.pages.filter((p) => p.wafBlocked).length;
 
+  if (input.robotsUnread) return noAnswer(firewallBlockedPages);
   if (!input.robotsTxt) {
     return {
       status: firewallBlockedPages > 0 ? 'fail' : 'pass',
@@ -46,9 +61,16 @@ export async function computeAiAccessMap(input: AiAccessMapInput): Promise<AiAcc
     };
   }
 
-  const rules = parseRobots(input.robotsTxt);
   const paths = input.pages.map((p) => pathOf(p.url));
-  const blockedByPage = await blockedBots(rules, AI_BOTS, paths);
+  let blockedByPage: string[][];
+  try {
+    while (turnIsOver()) await nextTurn();
+    blockedByPage = await blockedBots(parseRobots(input.robotsTxt), AI_BOTS, paths);
+  } catch (error) {
+    if (!(error instanceof RobotsLimitError)) throw error;
+    console.warn(`[site-checks] AI access: ${error.message}`);
+    return noAnswer(firewallBlockedPages);
+  }
   const blockedAnywhere = new Set<number>();
   const bots: BotAccess[] = [];
 

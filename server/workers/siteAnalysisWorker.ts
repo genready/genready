@@ -273,6 +273,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
       siteChecksResult = await computeSiteChecks({
         hostname: domainRow.hostname,
         robotsTxt: robots.content,
+        robotsUnread: robots.status === 'error',
         discovered,
         pages: checkPages,
       });

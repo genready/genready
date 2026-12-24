@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { parseRobots, isAllowed } from '../services/siteChecks/robotsEval';
-import { computeAiAccessMap } from '../services/siteChecks/aiAccessMap';
+import { computeAiAccessMap, type AiAccessMapInput } from '../services/siteChecks/aiAccessMap';
+import { isCheckError, type AiAccessMapResult } from '@shared/siteChecks';
+import { evaluateBlockedAiBots } from '../services/crawlabilityAnalysis';
 import { computeSiteChecks } from '../services/siteChecks';
 import { largeRobotsTxt, longestBlock, longPaths } from './helpers/eventLoopBlock';
 
@@ -58,6 +60,12 @@ Disallow: /admin/*
   });
 });
 
+async function accessMap(input: AiAccessMapInput): Promise<AiAccessMapResult> {
+  const result = await computeAiAccessMap(input);
+  if (isCheckError(result)) throw new Error('no answer');
+  return result;
+}
+
 describe('computeAiAccessMap', () => {
   const pages = [
     { url: 'https://x.com/docs/a' },
@@ -65,7 +73,7 @@ describe('computeAiAccessMap', () => {
     { url: 'https://x.com/blog/a' },
   ];
   it('reports blocked sections per bot with page counts', async () => {
-    const result = await computeAiAccessMap({ robotsTxt: ROBOTS, pages });
+    const result = await accessMap({ robotsTxt: ROBOTS, pages });
     expect(result.status).toBe('fail');
     expect(result.robotsFound).toBe(true);
     const gpt = result.bots.find((b) => b.bot === 'GPTBot')!;
@@ -76,7 +84,7 @@ describe('computeAiAccessMap', () => {
     expect(result.totalBlockedPages).toBe(3); // every page blocked for at least one bot
   });
   it('passes with no robots.txt (default allow)', async () => {
-    const result = await computeAiAccessMap({ robotsTxt: null, pages });
+    const result = await accessMap({ robotsTxt: null, pages });
     expect(result.status).toBe('pass');
     expect(result.robotsFound).toBe(false);
     expect(result.totalBlockedPages).toBe(0);
@@ -88,7 +96,7 @@ describe('computeAiAccessMap', () => {
   // score says 10 is the contradiction this counting exists to prevent.
   it('fails when a firewall blocks bots even though robots.txt permits everything', async () => {
     const permissive = 'User-agent: *\nAllow: /';
-    const result = await computeAiAccessMap({
+    const result = await accessMap({
       robotsTxt: permissive,
       pages: [
         { url: 'https://x.com/', wafBlocked: true },
@@ -102,7 +110,7 @@ describe('computeAiAccessMap', () => {
   });
 
   it('fails on a firewall block even with no robots.txt at all', async () => {
-    const result = await computeAiAccessMap({
+    const result = await accessMap({
       robotsTxt: null,
       pages: [{ url: 'https://x.com/', wafBlocked: true }],
     });
@@ -112,7 +120,7 @@ describe('computeAiAccessMap', () => {
   });
 
   it('treats a page with no waf signal as not firewall-blocked', async () => {
-    const result = await computeAiAccessMap({ robotsTxt: null, pages });
+    const result = await accessMap({ robotsTxt: null, pages });
     expect(result.status).toBe('pass');
     expect(result.firewallBlockedPages).toBe(0);
   });
@@ -120,7 +128,7 @@ describe('computeAiAccessMap', () => {
 
 describe('query strings', () => {
   it('applies a rule on the query string, as crawlers do', async () => {
-    const result = await computeAiAccessMap({
+    const result = await accessMap({
       robotsTxt: 'User-agent: *\nDisallow: /*?',
       pages: [{ url: 'https://x.com/search?q=1' }, { url: 'https://x.com/about' }],
     });
@@ -135,9 +143,9 @@ describe('a robots.txt with many rules', () => {
 
   it('gives other work regular turns and still answers', async () => {
     const robotsTxt = `${largeRobotsTxt()}\nDisallow: /a\n\nUser-agent: GPTBot\nAllow: /`;
-    let result: Awaited<ReturnType<typeof computeAiAccessMap>> | undefined;
+    let result: Awaited<ReturnType<typeof accessMap>> | undefined;
     const block = await longestBlock(async () => {
-      result = await computeAiAccessMap({ robotsTxt, pages });
+      result = await accessMap({ robotsTxt, pages });
     });
     expect(block).toBeLessThan(LONGEST_BLOCK_MS);
     expect(result?.totalBlockedPages).toBe(5);
@@ -156,4 +164,62 @@ describe('a robots.txt with many rules', () => {
     warn.mockRestore();
     expect(checks.aiAccess).toEqual({ status: 'error' });
   }, 30_000);
+
+  it('keeps the pages that a firewall blocks when it reaches its limit', async () => {
+    const result = await computeAiAccessMap({
+      robotsTxt: largeRobotsTxt(32_000),
+      pages: pages.map((p, i) => ({ ...p, wafBlocked: i < 2 })),
+    });
+    expect(result).toEqual({ status: 'error', firewallBlockedPages: 2 });
+  }, 30_000);
+
+  it.each([
+    ['5,000 plain rules', (i: number) => `/shop/category-${i}/private/`, 5_000],
+    ['250 filter rules', (i: number) => `/*?*filter${i}=`, 250],
+  ])(
+    'answers for a site of 5,000 pages with %s',
+    async (_name, rule, count) => {
+      const rules = Array.from({ length: count }, (_, i) => `Disallow: ${rule(i)}`).join('\n');
+      const site = Array.from({ length: 5_000 }, (_, i) => ({
+        url: `https://x.com/shop/category-${i % 50}/red-linen-dress-with-long-sleeves-${i}?color=red`,
+      }));
+      const result = await computeAiAccessMap({
+        robotsTxt: `User-agent: *\n${rules}\nDisallow: /shop/category-7/`,
+        pages: site,
+      });
+      expect(result).toMatchObject({ status: 'fail', robotsFound: true, totalBlockedPages: 100 });
+    },
+    60_000,
+  );
+
+  it('reads one file per turn when 5 reports start together', async () => {
+    // A clock that only the reads move, 60 ms each, and a count of the turns.
+    let clock = 0;
+    let turn = 0;
+    const readsPerTurn = new Map<number, number>();
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    const slowFile = {
+      split(separator: RegExp) {
+        clock += 60;
+        readsPerTurn.set(turn, (readsPerTurn.get(turn) ?? 0) + 1);
+        return 'User-agent: *\nDisallow: /private/'.split(separator);
+      },
+    } as unknown as string;
+    let done = false;
+    const count = () => {
+      turn += 1;
+      if (!done) setImmediate(count);
+    };
+    count();
+    await Promise.all(
+      pages.map((page, i) =>
+        i % 2
+          ? evaluateBlockedAiBots(slowFile, '/a')
+          : computeAiAccessMap({ robotsTxt: slowFile, pages: [page] }),
+      ),
+    );
+    done = true;
+    now.mockRestore();
+    expect([...readsPerTurn.values()]).toEqual([1, 1, 1, 1, 1]);
+  });
 });

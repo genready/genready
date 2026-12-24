@@ -15,10 +15,8 @@ import { loadHtml } from '../../utils/htmlDepth';
 import type { Assertion } from '@shared/findings/contract';
 import {
   RobotsLimitError,
-  checkBudget,
-  isAllowed,
   parseRobots,
-  type CheckBudget,
+  pathCheck,
   type RobotsRules,
 } from '../siteChecks/robotsEval';
 import { evaluateConformance, parseLlmsTxt } from '../siteChecks/llmsTxtParser';
@@ -100,8 +98,9 @@ function unavailable(check: Assertion['check'], what: string): AssertionOutcome 
 
 interface RobotsCheck {
   rules: RobotsRules;
-  /** One budget for all bots of a page. */
-  budgets: Map<string, CheckBudget>;
+  /** The page of the last check. The bots of a page share its work and its budget. */
+  path: string | null;
+  mayRead: (bot: string) => boolean;
 }
 
 /** A file is parsed once for all checks against it. */
@@ -110,18 +109,20 @@ const robotsChecks = new WeakMap<object, RobotsCheck>();
 function robotsCheckFor(robots: { text: string }): RobotsCheck {
   const known = robotsChecks.get(robots);
   if (known) return known;
-  const check = { rules: parseRobots(robots.text), budgets: new Map() };
+  const check = { rules: parseRobots(robots.text), path: null, mayRead: () => true };
   robotsChecks.set(robots, check);
   return check;
 }
 
 /** Null when the rules take too long to check. */
 function robotsAllows(robots: { text: string }, bot: string, path: string): boolean | null {
-  const { rules, budgets } = robotsCheckFor(robots);
-  const budget = budgets.get(path) ?? checkBudget();
-  budgets.set(path, budget);
+  let check = robotsCheckFor(robots);
+  if (check.path !== path) {
+    check = { rules: check.rules, path, mayRead: pathCheck(check.rules, path) };
+    robotsChecks.set(robots, check);
+  }
   try {
-    return isAllowed(rules, bot, path, budget);
+    return check.mayRead(bot);
   } catch (error) {
     if (error instanceof RobotsLimitError) return null;
     throw error;

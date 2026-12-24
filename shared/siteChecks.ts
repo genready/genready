@@ -211,6 +211,8 @@ export interface AgentStandardsResult {
 
 export interface CheckError {
   status: 'error';
+  /** AI access only: the firewall count is known also when the robots.txt check did not finish. */
+  firewallBlockedPages?: number;
 }
 
 export interface SiteChecks {
