@@ -7,6 +7,19 @@
  * copy limits into this text; nothing would keep them in sync.
  */
 import {
+  ESTIMATE_SHARE,
+  FIRST_LOAD_DAYS,
+  LOST_PLAN_DAYS,
+  MAX_FIX_PAGES,
+  MAX_UNSCANNED_PAGES,
+  PAGE_ROWS_KEPT_DAYS,
+  SCREEN_DAYS,
+  TOTALS_KEPT_MONTHS,
+  WARNING_DAYS,
+  WARNING_MIN_REFUSED,
+  WARNING_MIN_SHARE,
+} from '../../shared/aiBots';
+import {
   BRIEFS_PER_MONTH,
   GAP_LIST_SIZE,
   PLATFORM_EXAMPLES,
@@ -437,6 +450,177 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <tr><td>Tracking starts when capacity is available</td><td>Your prompts are saved. GenReady cannot start new sites at the moment.</td><td>Nothing. The tracking starts by itself.</td></tr>
 <tr><td>Next check delayed</td><td>GenReady has paused the checks of all sites for now.</td><td>Nothing. Your numbers stay, and the checks start again by themselves.</td></tr>
 <tr><td>Answer text kept for ${ANSWER_TEXT_RETENTION_DAYS} days</td><td>The text of this answer is deleted.</td><td>The next check brings a new answer with its text. If you see "Verify this domain to track it" instead of the next check, verify the domain.</td></tr>
+</tbody>
+</table>`,
+  },
+  {
+    title: 'AI bot visits: which bots read your site',
+    slug: 'ai-bot-visits',
+    helpCategory: 'using-genready',
+    helpOrder: 65,
+    metricKey: 'ai-bot-visits',
+    excerpt:
+      'Connect Cloudflare to see which AI bots visit your site and which ones it refuses. Then fix the rule or the server that refuses them.',
+    content: `
+<h2>What the section shows</h2>
+<p>The section <strong>AI bot visits</strong> is on the page of your site, below Google Search. It shows which AI bots your site refuses, how often each bot read a page, and which pages to fix first.</p>
+<p>GenReady reads the visits from Cloudflare. The numbers are for the last ${SCREEN_DAYS} days. The warning about a refused bot is for the last ${WARNING_DAYS} days. All days are in UTC.</p>
+
+<h2>What you need</h2>
+<ul>
+<li>Your site uses the Cloudflare proxy. In Cloudflare, its DNS record is set to "Proxied".</li>
+<li>The site is verified in GenReady. See <a href="/help/adding-and-verifying-your-domain">Adding and Verifying Your Domain</a>.</li>
+<li>Your plan includes AI bot visits. See the <a href="/pricing">pricing page</a>.</li>
+<li>You are the owner of the GenReady account. Team members see the numbers, but they cannot connect Cloudflare.</li>
+</ul>
+
+<h2>Connect Cloudflare</h2>
+<ol>
+<li>Open the site from the <a href="/domains">Domains</a> page.</li>
+<li>Find the section <strong>AI bot visits</strong>.</li>
+<li>Click <strong>Connect Cloudflare</strong>.</li>
+<li>Approve the access on the Cloudflare screen.</li>
+<li>Wait until Cloudflare sends you back to GenReady.</li>
+</ol>
+<p>The approval covers your whole Cloudflare account. GenReady reads visits only for the sites that you have in GenReady. It cannot change anything in Cloudflare. The <a href="/privacy#cloudflare">privacy policy</a> says what GenReady reads and stores.</p>
+<p>GenReady loads up to ${FIRST_LOAD_DAYS} days of visits right after you connect. After that, it loads the day before each night.</p>
+<p>You connect a Cloudflare account once for all its sites. If a site is in a different Cloudflare account, click <strong>Connect another account</strong>.</p>
+
+<h2>What the warning means</h2>
+<p>A warning such as "Your firewall refuses Claude-SearchBot" means that this bot often cannot read your pages. GenReady looks at the last ${WARNING_DAYS} days. You see the warning when your site refused ${WARNING_MIN_REFUSED} or more visits of the bot, and these are ${WARNING_MIN_SHARE * 100}% or more of its visits.</p>
+<p>The warning names the side that refused the bot:</p>
+<ul>
+<li><strong>Your firewall refuses</strong>: a rule or a setting in Cloudflare stopped the bot. Read "Fix a Cloudflare rule" below.</li>
+<li><strong>Your server refuses</strong>: Cloudflare names no rule that stopped the bot, so the refusal most likely came from your own server. Read "Fix your own server" below.</li>
+</ul>
+<p><strong>How to fix</strong> on the warning opens the correct part of this article.</p>
+<p>A block in your robots.txt gives no warning. The line of the bot says "blocked by your robots.txt". If the bot still read pages, the line also shows how often. A training bot never gives a warning either: GenReady takes that block as your choice. The line of the bot says who refused it. It gives the number of refused visits only if the bot also read pages.</p>
+
+<h2>What each group means</h2>
+<table>
+<thead><tr><th>Group</th><th>What the bots do</th><th>Names in the list</th></tr></thead>
+<tbody>
+<tr><td>Answers a user now</td><td>A person asks an AI tool a question. The bot opens a page to answer it.</td><td>ChatGPT, Claude, Perplexity, DuckAssist, Mistral</td></tr>
+<tr><td>AI search</td><td>The bot reads pages so that an AI tool can find them in its search.</td><td>OpenAI, Claude, Perplexity, Apple</td></tr>
+<tr><td>Training</td><td>The bot collects pages that can train AI models.</td><td>GPTBot, ClaudeBot, Common Crawl, Meta, Amazon, ByteDance</td></tr>
+<tr><td>Google and Bing</td><td>The bot reads pages for the search engine.</td><td>Googlebot, Bingbot</td></tr>
+</tbody>
+</table>
+<p>The number after a name is how often the bot read a page. Files, scripts and redirects do not count. If more than ${ESTIMATE_SHARE * 100}% of the visits on one of the days come from a sample, the section says "These numbers are estimates."</p>
+
+<h3>Visits that are not confirmed</h3>
+<p>Any program can use the name of a bot. GenReady counts a visit in 2 cases. The IP address is on the list that the operator of the bot publishes, or Cloudflare marks the bot as verified.</p>
+<p>All other visits are in the last line of the section, for example "120 visits used a bot name but could not be confirmed". "Not confirmed" does not mean false. Claude Code, for example, runs on the computer of its user, so its IP address is on no list.</p>
+
+<h2>Fix these first</h2>
+<p>This list has up to ${MAX_FIX_PAGES} pages that AI bots visited. Pages with a known problem come first: an error, or open issues from your scans. After them come up to ${MAX_UNSCANNED_PAGES} pages that GenReady never scanned. In each part, the page with the most visits is at the top.</p>
+<p>Click <strong>Open</strong> to see the issues of a page. Click <strong>Scan</strong> to scan a page for the first time.</p>
+<p>An error goes away when a bot reads the page without an error on a later day. If the page has open issues, it stays in the list. GenReady stores only totals for Google and Bing, so their visits are not in this list.</p>
+
+<h2 id="cloudflare">Fix a Cloudflare rule</h2>
+<p>Cloudflare can block a bot or give it a challenge. A challenge is a refusal too. A bot cannot solve it, so the bot gets error 403.</p>
+<p>A typical cause is a rule that blocks or challenges whole hosting networks, for example by AS number. Many bots run in these networks. The largest range of the published Claude addresses is in the network of Amazon (AS16509). The others are in the network of Google (AS396982).</p>
+
+<h3>Find the rule</h3>
+<ol>
+<li>Open your site in Cloudflare.</li>
+<li>Open the security <strong>Analytics</strong> page.</li>
+<li>Open the tab <strong>Events</strong>.</li>
+<li>Click <strong>Add filter</strong> and filter by user agent. Use the name of the bot from the warning.</li>
+<li>Open an event in the list. Find the rule or the Cloudflare feature that acted.</li>
+</ol>
+<p>The Free plan of Cloudflare shows a sample of the events, up to 30 days back. If you find no event, read your rules on the <strong>Security rules</strong> page. Look for a rule that blocks or challenges networks. If the warning says error 429, look for a rate limit.</p>
+
+<h3>Let verified bots pass</h3>
+<ol>
+<li>Open the <strong>Security rules</strong> page of your site in Cloudflare.</li>
+<li>Open the rule that refused the bot.</li>
+<li>Add a condition with <strong>And</strong>.</li>
+<li>Set the field to <strong>Known Bots</strong>, the operator to <strong>equals</strong> and the value to <strong>false</strong>.</li>
+<li>Save the rule.</li>
+</ol>
+<p>In the expression editor, the same condition is <code>and not cf.client.bot</code>. For example, this is a rule before the change:</p>
+<p><code>(ip.geoip.asnum in {16509 14061})</code></p>
+<p>This is the rule after the change:</p>
+<p><code>(ip.geoip.asnum in {16509 14061} and not cf.client.bot)</code></p>
+<p>If the rule has parts with <strong>Or</strong>, add the condition to each part.</p>
+<p>The rule still stops all other visitors from these networks. "Known Bots" is Cloudflare's list of verified bots. Cloudflare checks more than the user agent, so a scanner with a false name does not pass. You can use this condition on the Free plan.</p>
+
+<h3>PerplexityBot and CCBot</h3>
+<p>In our test on 23 December 2026, Cloudflare did not mark PerplexityBot and CCBot as verified. "Known Bots" does not let them pass. Their published IP addresses are here:</p>
+<ul>
+<li>PerplexityBot: <a href="https://www.perplexity.ai/perplexitybot.json">perplexity.ai/perplexitybot.json</a></li>
+<li>CCBot (Common Crawl): <a href="https://index.commoncrawl.org/ccbot.json">index.commoncrawl.org/ccbot.json</a></li>
+</ul>
+<p>Add these addresses to the exception of the rule, with a space between them. For example:</p>
+<p><code>(ip.geoip.asnum in {16509 14061} and not cf.client.bot and not ip.src in {&lt;addresses&gt;})</code></p>
+
+<h3>When no rule of yours is the cause</h3>
+<p>Cloudflare also has settings that block AI bots. If one of them is on, that setting refuses the bot, and a change in your rules does not help. Change the setting, or keep it and click <strong>I block this on purpose</strong> in GenReady.</p>
+<p>Bot Fight Mode is a different case. A custom rule cannot skip it, but an IP Access rule can. Create an IP Access rule with the action <strong>Allow</strong> for each published address of the bot. For IPv4, such a rule takes one address, a /24 range or a /16 range, so split a range of a different size.</p>
+<p>Cloudflare then makes no security checks for these addresses. Do not allow a whole network. Turn Bot Fight Mode off only if an IP Access rule does not help.</p>
+
+<h2 id="server">Fix your own server</h2>
+<p>Here Cloudflare names no rule that stopped the bot. The error most likely came from your own server. The number in the warning tells you what to look for:</p>
+<table>
+<thead><tr><th>Error</th><th>What it means</th></tr></thead>
+<tbody>
+<tr><td>403</td><td>Your server blocks the bot.</td></tr>
+<tr><td>429</td><td>Your server has a rate limit, and the bot reached it.</td></tr>
+<tr><td>401</td><td>The page needs a login.</td></tr>
+</tbody>
+</table>
+<ol>
+<li>Look for the block in your web server, in your security plugin and in the firewall of your hosting.</li>
+<li>Find the published IP addresses of the bot in the table below.</li>
+<li>Let these addresses pass, or give them a higher rate limit.</li>
+</ol>
+<p>Never let a bot pass by its user agent alone. Scanners copy the names of bots.</p>
+<p>Your server gets the visits through Cloudflare. Check the IP address of the visitor and not the address of Cloudflare. Cloudflare sends it in the header <code>CF-Connecting-IP</code>.</p>
+<p>Use this header only if your server accepts visits from your Cloudflare account alone, for example with Cloudflare Tunnel or Authenticated Origin Pulls. Without that, anyone can send a false address in the header. Ask your hosting company if you are not sure.</p>
+<table>
+<thead><tr><th>Operator</th><th>Published IP addresses</th></tr></thead>
+<tbody>
+<tr><td>OpenAI</td><td><a href="https://openai.com/searchbot.json">OAI-SearchBot</a>, <a href="https://openai.com/chatgpt-user.json">ChatGPT-User</a>, <a href="https://openai.com/gptbot.json">GPTBot</a></td></tr>
+<tr><td>Anthropic</td><td><a href="https://claude.com/crawling/bots.json">All Claude bots</a></td></tr>
+<tr><td>Perplexity</td><td><a href="https://www.perplexity.ai/perplexitybot.json">PerplexityBot</a>, <a href="https://www.perplexity.ai/perplexity-user.json">Perplexity-User</a></td></tr>
+<tr><td>Common Crawl</td><td><a href="https://index.commoncrawl.org/ccbot.json">CCBot</a></td></tr>
+<tr><td>Google</td><td><a href="https://developers.google.com/static/search/apis/ipranges/googlebot.json">Googlebot</a></td></tr>
+<tr><td>Bing</td><td><a href="https://www.bing.com/toolbox/bingbot.json">Bingbot</a></td></tr>
+</tbody>
+</table>
+<p>The operators can change these lists. Read them again if a warning comes back.</p>
+
+<h2>When the warning goes away</h2>
+<p>GenReady loads new visits each night. The warning always looks at the last ${WARNING_DAYS} days. It goes away when your site refused fewer than ${WARNING_MIN_SHARE * 100}% of the visits of the bot, or fewer than ${WARNING_MIN_REFUSED} visits. After a fix, this can take about 8 days.</p>
+
+<h2>Block a bot on purpose</h2>
+<p>If you want to refuse a bot, click <strong>I block this on purpose</strong> on the warning. The warning goes away, and the line of the bot says "blocked on purpose". Click <strong>Undo</strong> on that line to get the warning back.</p>
+<p>The button changes only what GenReady shows. It does not block the bot, and <strong>Undo</strong> does not let the bot pass.</p>
+
+<h2>Disconnect Cloudflare</h2>
+<ol>
+<li>Open the <a href="/domains">Domains</a> page.</li>
+<li>Find the account in the section <strong>Cloudflare</strong>.</li>
+<li>Click <strong>Disconnect</strong>.</li>
+<li>Confirm in the dialog.</li>
+</ol>
+<p>GenReady deletes the stored token, the zone names and the bot visits that it stored from this Cloudflare account. It also asks Cloudflare to end the approval. You can check this in your Cloudflare account. If a different connected account covers the same site, the visits of that site stay. Your sites and their reports stay too.</p>
+
+<h2>How long GenReady keeps the numbers</h2>
+<p>GenReady keeps the visits of each page for ${PAGE_ROWS_KEPT_DAYS} days and the totals of each bot for ${TOTALS_KEPT_MONTHS} months.</p>
+<p>If your plan does not include AI bot visits any more, GenReady loads no new visits. It deletes all stored visits after ${LOST_PLAN_DAYS} days. The Cloudflare connection, the zone names and your "blocked on purpose" marks stay. Disconnect Cloudflare to delete the connection and the zone names.</p>
+
+<h2>Messages you can see</h2>
+<table>
+<thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
+<tbody>
+<tr><td>GenReady is looking for this site in your Cloudflare account.</td><td>GenReady is about to link the site.</td><td>Wait. The page updates by itself. This can take until the next day.</td></tr>
+<tr><td>GenReady found no zone for your site in your connected Cloudflare accounts.</td><td>The site is in a different Cloudflare account, or it does not use Cloudflare.</td><td>Click <strong>Connect another account</strong> and approve the account that has the site.</td></tr>
+<tr><td>This site does not send its traffic through Cloudflare, so there are no visits to show.</td><td>The DNS record of the site does not use the Cloudflare proxy.</td><td>Set the DNS record to "Proxied" in Cloudflare.</td></tr>
+<tr><td>Cloudflare access ended, so GenReady cannot load new visits.</td><td>The approval ended at Cloudflare. The stored numbers stay.</td><td>Click <strong>Reconnect</strong> and approve the access again.</td></tr>
+<tr><td>The last update from Cloudflare did not work.</td><td>GenReady could not load the new visits.</td><td>Wait. GenReady tries again the next night. If the message stays, check that the site is still in the connected Cloudflare account.</td></tr>
+<tr><td>This site is paused, so GenReady does not load new visits.</td><td>You have more sites than your plan allows.</td><td>Click <strong>Pick the sites to keep</strong>, or change your plan.</td></tr>
 </tbody>
 </table>`,
   },

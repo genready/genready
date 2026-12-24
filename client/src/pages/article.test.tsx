@@ -99,4 +99,27 @@ describe('ArticlePage heading ids', () => {
     const $ = load(render('attr', [a]));
     expect($('h2#setup').text()).toBe('Setup');
   });
+
+  // /help/ai-bot-visits#cloudflare: the table of contents must scroll to the id that is in the HTML.
+  it('keeps the id that a heading has, and gives the heading no second one', () => {
+    const own = {
+      ...article('own', 40),
+      content: '<h2 id="cloudflare">Fix a rule</h2><p>Body</p><h2>Two</h2><p>More</p>',
+    };
+    const html = render('own', [...section, own]);
+    expect(html).toContain('<h2 id="cloudflare">Fix a rule</h2>');
+    expect(html).not.toContain('id="fix-a-rule"');
+    expect(html).toContain('<h2 id="two">Two</h2>');
+  });
+
+  it('never generates an id that another heading has, also one that comes later', () => {
+    const own = {
+      ...article('own', 40),
+      content: '<h2>Server</h2><h2 id="server">Fix it</h2><h2>Two</h2><h3>Two</h3>',
+    };
+    const html = render('own', [...section, own]);
+    expect(html).toContain(
+      '<h2 id="server-1">Server</h2><h2 id="server">Fix it</h2><h2 id="two">Two</h2><h3 id="two-1">Two</h3>',
+    );
+  });
 });

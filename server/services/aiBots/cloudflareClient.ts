@@ -26,7 +26,7 @@ const API_URL = 'https://api.cloudflare.com/client/v4';
 const SCOPES = ['analytics.read', 'zone.read', 'offline_access'] as const;
 const TIMEOUT_MS = 10_000;
 /** Longer than a read: when the answer of a refresh is lost, the customer must reconnect. */
-const TOKEN_TIMEOUT_MS = 30_000;
+const REFRESH_TIMEOUT_MS = 30_000;
 /** A query of up to 10,000 rows takes longer than a token call. */
 const GRAPHQL_TIMEOUT_MS = 30_000;
 const ZONES_PER_PAGE = 50;
@@ -35,6 +35,12 @@ const ZONES_PER_PAGE = 50;
  * for in Retry-After, up to the maximum. Tests set all three to 0.
  */
 export const RETRY_PAUSES = { errorMs: 2_000, rateLimitMs: 30_000, maxRetryAfterMs: 60_000 };
+export interface ReadOptions {
+  /** The longest pause before the repeat of a read. A longer one means no repeat. */
+  maxPauseMs?: number;
+}
+/** For a read during a request of a browser: nobody waits a minute for a page. */
+export const BROWSER_READ: ReadOptions = { maxPauseMs: 2_000 };
 /** Stops a loop when Cloudflare reports an absurd number of pages. */
 const MAX_ZONE_PAGES = 100;
 const TRAFFIC_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -74,18 +80,28 @@ export class CloudflareGrantRevokedError extends Error {
 }
 
 /**
- * - `not_configured`: the OAuth client or the token key is missing (self-host).
+ * - `not_configured`: the OAuth client is missing (self-host), or the token key is missing or wrong.
  * - `disabled`: configured, but the kill switch CLOUDFLARE_ANALYTICS_ENABLED is not "1".
  * - `enabled`: configured and switched on.
  */
 export type CloudflareState = 'enabled' | 'disabled' | 'not_configured';
 
+let badKeyLogged = false;
+
+/** A wrong key would fail only after the user approved, so it counts as no key. */
+function hasTokenKey(): boolean {
+  const key = process.env.CLOUDFLARE_TOKEN_KEY;
+  if (!key) return false;
+  if (/^[0-9a-f]{64}$/i.test(key)) return true;
+  if (!badKeyLogged) log.warn('CLOUDFLARE_TOKEN_KEY is not 64 hex characters, Cloudflare is off');
+  badKeyLogged = true;
+  return false;
+}
+
 export function cloudflareState(): CloudflareState {
-  const configured = Boolean(
-    process.env.CLOUDFLARE_OAUTH_CLIENT_ID &&
-    process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET &&
-    process.env.CLOUDFLARE_TOKEN_KEY,
-  );
+  const configured =
+    Boolean(process.env.CLOUDFLARE_OAUTH_CLIENT_ID && process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET) &&
+    hasTokenKey();
   if (!configured) return 'not_configured';
   return process.env.CLOUDFLARE_ANALYTICS_ENABLED === '1' ? 'enabled' : 'disabled';
 }
@@ -135,12 +151,17 @@ function rateLimitPause(res: Response): number {
  * server error. Never use it for the token endpoint: when the answer to a refresh was lost,
  * the old refresh token is used up, and a second use ends the whole approval.
  */
-async function sendRead(url: string, init: RequestInit, timeoutMs?: number): Promise<Response> {
+async function sendRead(
+  url: string,
+  init: RequestInit,
+  { timeoutMs, maxPauseMs = Infinity }: ReadOptions & { timeoutMs?: number } = {},
+): Promise<Response> {
   let pauseMs = RETRY_PAUSES.errorMs;
   try {
     const res = await send(url, init, timeoutMs);
     if (res.status !== 429 && res.status < 500) return res;
     if (res.status === 429) pauseMs = rateLimitPause(res);
+    if (pauseMs > maxPauseMs) return res;
   } catch {
     // No answer: `send` throws for nothing else.
   }
@@ -218,9 +239,9 @@ const tokenResponseSchema = z.object({
 });
 
 /** One request, never repeated: see `sendRead`. */
-async function tokenRequest(form: Record<string, string>): Promise<TokenSet> {
+async function tokenRequest(form: Record<string, string>, timeoutMs: number): Promise<TokenSet> {
   try {
-    const res = await postForm(TOKEN_URL, form, TOKEN_TIMEOUT_MS);
+    const res = await postForm(TOKEN_URL, form, timeoutMs);
     if (!res.ok) {
       if (await isInvalidGrant(res)) throw new CloudflareGrantRevokedError();
       throw failure(res);
@@ -238,12 +259,17 @@ async function tokenRequest(form: Record<string, string>): Promise<TokenSet> {
   }
 }
 
+/** A browser waits for it, and a lost answer costs only a new click. So it gets less time. */
 export async function exchangeCode(code: string, redirectUri: string): Promise<TokenSet> {
-  return tokenRequest({ grant_type: 'authorization_code', code, redirect_uri: redirectUri });
+  const form = { grant_type: 'authorization_code', code, redirect_uri: redirectUri };
+  return tokenRequest(form, TIMEOUT_MS);
 }
 
 export async function refreshTokens(refreshToken: string): Promise<TokenSet> {
-  return tokenRequest({ grant_type: 'refresh_token', refresh_token: refreshToken });
+  return tokenRequest(
+    { grant_type: 'refresh_token', refresh_token: refreshToken },
+    REFRESH_TIMEOUT_MS,
+  );
 }
 
 /** Best effort. Never throws: a failure is logged with its status, 0 for no answer. */
@@ -261,8 +287,11 @@ function bearer(accessToken: string): Record<string, string> {
   return { Authorization: `Bearer ${accessToken}` };
 }
 
-export async function readIdentity(accessToken: string): Promise<{ sub: string }> {
-  const res = await sendRead(USERINFO_URL, { headers: bearer(accessToken) });
+export async function readIdentity(
+  accessToken: string,
+  options?: ReadOptions,
+): Promise<{ sub: string }> {
+  const res = await sendRead(USERINFO_URL, { headers: bearer(accessToken) }, options);
   if (!res.ok) throw failure(res);
   const { sub } = await parseBody(res, z.object({ sub: z.string().min(1) }));
   return { sub };
@@ -292,7 +321,7 @@ const zonesResponseSchema = z.object({
 });
 
 /** The active zones of the user, all pages of 50. */
-export async function listZones(accessToken: string): Promise<CfZone[]> {
+export async function listZones(accessToken: string, options?: ReadOptions): Promise<CfZone[]> {
   const zones: CfZone[] = [];
   let totalPages = 1;
   for (let page = 1; page <= Math.min(totalPages, MAX_ZONE_PAGES); page++) {
@@ -301,9 +330,11 @@ export async function listZones(accessToken: string): Promise<CfZone[]> {
       per_page: String(ZONES_PER_PAGE),
       page: String(page),
     });
-    const res = await sendRead(`${API_URL}/zones?${query.toString()}`, {
-      headers: bearer(accessToken),
-    });
+    const res = await sendRead(
+      `${API_URL}/zones?${query.toString()}`,
+      { headers: bearer(accessToken) },
+      options,
+    );
     if (!res.ok) throw failure(res);
     const body = await parseBody(res, zonesResponseSchema);
     if (body.success === false) throw new CloudflareApiError(res.status, 'Cloudflare API error');
@@ -336,7 +367,7 @@ async function graphql<S extends z.ZodTypeAny>(
       headers: { ...bearer(accessToken), 'Content-Type': 'application/json' },
       body: JSON.stringify({ query, variables }),
     },
-    GRAPHQL_TIMEOUT_MS,
+    { timeoutMs: GRAPHQL_TIMEOUT_MS },
   );
   if (!res.ok) throw failure(res);
   const envelope = await parseBody(

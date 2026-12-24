@@ -8,6 +8,7 @@ vi.mock('../../utils/logger', () => {
 });
 
 import {
+  BROWSER_READ,
   CloudflareApiError,
   CloudflareGrantRevokedError,
   CloudflareTokenEndpointError,
@@ -110,6 +111,19 @@ describe('cloudflareState', () => {
       expect(cloudflareState()).toBe('not_configured');
       process.env[k] = saved;
     }
+    expect(logged).toEqual([]);
+  });
+
+  it('is not_configured with a key that is not 64 hex characters, with one warning', () => {
+    for (const key of ['a'.repeat(63), 'a'.repeat(65), 'z'.repeat(64), ` ${'a'.repeat(63)}`]) {
+      process.env.CLOUDFLARE_TOKEN_KEY = key;
+      expect(cloudflareState()).toBe('not_configured');
+      expect(JSON.stringify(logged)).not.toContain(key);
+    }
+    expect(logged).toHaveLength(1);
+    expect(JSON.stringify(logged)).toContain('CLOUDFLARE_TOKEN_KEY');
+    process.env.CLOUDFLARE_TOKEN_KEY = 'Ab'.repeat(32);
+    expect(cloudflareState()).toBe('enabled');
   });
 });
 
@@ -241,11 +255,13 @@ describe('token calls', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('waits 30 seconds for a token, because a lost answer ends the connection', async () => {
+  it('waits 30 seconds for a refresh, whose lost answer ends the connection, and 10 for a code', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     fetchMock.mockImplementation(async () => json({ access_token: ACCESS, expires_in: 600 }));
     await refreshTokens(REFRESH);
     expect(timeout).toHaveBeenLastCalledWith(30_000);
+    await exchangeCode(CODE, 'https://genready.ai/cb');
+    expect(timeout).toHaveBeenLastCalledWith(10_000);
     timeout.mockRestore();
   });
 });
@@ -453,6 +469,31 @@ describe('retry of a read', () => {
     Object.assign(RETRY_PAUSES, savedPauses);
     fetchMock.mockResolvedValueOnce(failed).mockResolvedValueOnce(noZones());
     expect(await pausesOf(() => listZones(ACCESS))).toEqual([pause]);
+  });
+
+  describe('while a browser waits', () => {
+    beforeEach(() => void Object.assign(RETRY_PAUSES, savedPauses));
+
+    it.each([
+      ['listZones', () => listZones(ACCESS, BROWSER_READ)],
+      ['readIdentity', () => readIdentity(ACCESS, BROWSER_READ)],
+    ])('%s gives up at once on a pause of more than 2 seconds', async (_name, read) => {
+      fetchMock.mockResolvedValue(json({}, 429, { 'retry-after': '3' }));
+      let err: unknown;
+      const pauses = await pausesOf(async () => {
+        err = await catchError(read);
+      });
+      expect(pauses).toEqual([]);
+      expect((err as CloudflareApiError).status).toBe(429);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('repeats a read after a pause of 2 seconds', async () => {
+      fetchMock
+        .mockResolvedValueOnce(json({}, 429, { 'retry-after': '1' }))
+        .mockResolvedValueOnce(noZones());
+      expect(await pausesOf(() => listZones(ACCESS, BROWSER_READ))).toEqual([2_000]);
+    });
   });
 });
 

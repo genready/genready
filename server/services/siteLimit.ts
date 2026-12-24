@@ -1,6 +1,7 @@
 import { effectiveSiteLimit } from '../../shared/plans';
 import { chooseKeptSites, type SiteRow } from './chooseKeptSites';
 import { pool } from '../db';
+import { linkCloudflareSoon } from './aiBots/linkSoon';
 import { inTransaction } from './aiTracking/transaction';
 import { resolveEffectivePlan } from './usageService';
 
@@ -77,6 +78,8 @@ export async function applySiteLimit(
       `[site-limit] user ${userId}: paused ${result.paused.length}, resumed ${result.resumed.length}`,
     );
   }
+  // After the commit: the nightly sync skipped these sites while they were paused.
+  if (result.resumed.length > 0) linkCloudflareSoon(userId);
   return result;
 }
 

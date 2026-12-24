@@ -109,6 +109,7 @@ fakeDb.configure({
     { child: zones, childKey: 'connectionId', parent: connections, parentKey: 'id' },
     { child: links, childKey: 'zoneRowId', parent: zones, parentKey: 'id' },
   ],
+  defaults: [[connections, () => ({ createdAt: new Date() })]],
 });
 
 export function useFakeCloudflare(): void {

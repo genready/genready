@@ -5,9 +5,10 @@ import path from 'path';
 /**
  * Keeps customer-facing copy from selling features that do not exist.
  *
- * AI bot analytics, citation tracking and competitive benchmarking are on
- * the roadmap but not built, and shared/plans.ts grants none of those feature
- * keys. Client logins arrive in phase 3e PR 3: team seats are built, so only
+ * Citation tracking and competitive benchmarking are on the roadmap but not
+ * built. AI bot analytics is built but not for sale: its own section shows only
+ * for a plan that has the feature key (lib/ai-bots.ts), and no other copy may
+ * promise it yet. Client logins arrive in phase 3e PR 3: team seats are built, so only
  * the client part of the old invite pattern stays until then. A pricing
  * row or landing-page bullet promising them would be a false claim to a
  * paying customer, so this walks every client source file plus the
@@ -21,7 +22,8 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const CLIENT_SRC = path.join(REPO_ROOT, 'client', 'src');
 const EXTRA_FILES = [path.join(REPO_ROOT, 'server', 'routes', 'sitemap.ts')];
 
-const UNBUILT_CLAIMS: { feature: string; pattern: RegExp }[] = [
+/** `gatedFile` holds the copy of the feature itself, which no customer sees before the sale. */
+const UNBUILT_CLAIMS: { feature: string; pattern: RegExp; gatedFile?: string }[] = [
   {
     feature: 'citation tracking',
     pattern: /\bcitation\s+tracking\b|\btrack(s|ing)?\s+(your\s+|ai\s+)?citations\b/i,
@@ -34,6 +36,7 @@ const UNBUILT_CLAIMS: { feature: string; pattern: RegExp }[] = [
   {
     feature: 'AI bot analytics',
     pattern: /\b(ai\s+)?bot\s+analytics\b|\bcrawler\s+analytics\b|\bai\s+bot\s+(traffic|visits)\b/i,
+    gatedFile: path.join(CLIENT_SRC, 'lib', 'ai-bots.ts'),
   },
 ];
 
@@ -55,7 +58,8 @@ describe('customer-facing copy', () => {
     for (const file of [...walk(CLIENT_SRC), ...EXTRA_FILES]) {
       // Collapse whitespace so a phrase split across JSX lines still matches.
       const text = fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
-      for (const { feature, pattern } of UNBUILT_CLAIMS) {
+      for (const { feature, pattern, gatedFile } of UNBUILT_CLAIMS) {
+        if (file === gatedFile) continue;
         const match = text.match(pattern);
         if (match) hits.push(`${path.relative(REPO_ROOT, file)}: "${match[0]}" (${feature})`);
       }

@@ -13,9 +13,8 @@ import { randomBytes } from 'node:crypto';
  *
  * The cleanup functions act on the WHOLE test database, not only on the rows of this run.
  *
- * No plan has the feature `analytics.aiBots` yet, so every owner counts as
- * having lost it. The mark test relies on that. When a plan gets the feature,
- * change that test to an owner on that plan.
+ * The users are on the free plan, which lacks the feature `analytics.aiBots`,
+ * so they count as having lost it. The internal plan has it.
  */
 const RUN = process.env.WP_DB_TESTS === '1';
 const TIMEOUT_MS = 60_000;
@@ -82,10 +81,10 @@ describe.skipIf(!RUN)('AI bot tables on a real database', { timeout: TIMEOUT_MS 
 
   const one = async (query: ReturnType<typeof m.sql>) =>
     ((await m.db.execute(query)).rows[0] ?? {}) as Record<string, unknown>;
-  const user = async (n: string) =>
+  const user = async (n: string, plan = 'free') =>
     (
       await one(m.sql`
-      INSERT INTO users (email, name, plan) VALUES (${email(n)}, ${n}, 'free')
+      INSERT INTO users (email, name, plan) VALUES (${email(n)}, ${n}, ${plan})
       RETURNING id`)
     ).id as string;
   const domain = async (userId: string, n: string) =>
@@ -226,6 +225,16 @@ describe.skipIf(!RUN)('AI bot tables on a real database', { timeout: TIMEOUT_MS 
     const s = await one(m.sql`SELECT history_lost_at FROM ai_bot_sites WHERE domain_id = ${d}`);
     // A raw query gives a timestamp as text.
     expect(new Date(s.history_lost_at as string)).toEqual(first);
+  });
+
+  it('clears the mark of a site whose owner has the feature', async () => {
+    const d = await domain(await user('unmark', 'internal'), 'unmark');
+    await site(d, new Date('2026-12-01T10:00:00Z'));
+
+    await m.cleanup.markLostAiBots(new Date());
+
+    const s = await one(m.sql`SELECT history_lost_at FROM ai_bot_sites WHERE domain_id = ${d}`);
+    expect(s.history_lost_at).toBeNull();
   });
 
   it('rejects a second row for one site, source, day and bot (the primary key)', async () => {

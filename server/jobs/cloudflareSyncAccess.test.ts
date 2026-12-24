@@ -195,6 +195,24 @@ describe('a long run', () => {
   });
 });
 
+describe('a load between 00:00 and 02:00 UTC', () => {
+  it('leaves the day that has only just ended to the run at 02:00', async () => {
+    const s = seedSite('a.example', null);
+
+    await loadNewCloudflareHistory(user, new Date('2026-12-23T01:59:00Z'));
+    expect(linkOf(s.domainId)?.lastSyncedDay).toBe('2026-12-21');
+
+    await runCloudflareSync(new Date('2026-12-23T02:00:00Z'));
+    expect(linkOf(s.domainId)?.lastSyncedDay).toBe('2026-12-22');
+  });
+
+  it('does not load a link again that has every settled day', async () => {
+    seedSite('a.example', '2026-12-21');
+    expect(await loadNewCloudflareHistory(user, new Date('2026-12-23T01:59:00Z'))).toBe(0);
+    expect(h.readZoneLimits).not.toHaveBeenCalled();
+  });
+});
+
 describe('after a reconnect', () => {
   const daysOf = (zone: string) =>
     h.queryBotRows.mock.calls

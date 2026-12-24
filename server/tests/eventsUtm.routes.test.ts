@@ -106,18 +106,21 @@ describe('POST /api/events data size', () => {
   });
 });
 
-// The upgrade cards fire these events. Without them in the allow list the
+// The upgrade cards and the AI bot section fire these events. Without them in the allow list the
 // beacon got a 400 and nothing was counted.
-describe('POST /api/events upgrade prompt events', () => {
-  it.each(['search_console_upgrade_prompt_seen', 'ai_visibility_upgrade_prompt_seen'])(
-    'accepts %s',
-    async (event) => {
-      const res = await request(makeApp()).post('/api/events').send({ event });
+describe('POST /api/events upgrade prompt and AI bot events', () => {
+  it.each([
+    'search_console_upgrade_prompt_seen',
+    'ai_visibility_upgrade_prompt_seen',
+    'ai_bots_upgrade_prompt_seen',
+    'ai_bots_refused_shown',
+    'ai_bots_block_marked_intentional',
+  ])('accepts %s', async (event) => {
+    const res = await request(makeApp()).post('/api/events').send({ event });
 
-      expect(res.status).toBe(202);
-      expect(mockTrackEvent).toHaveBeenCalledWith(expect.objectContaining({ eventType: event }));
-    },
-  );
+    expect(res.status).toBe(202);
+    expect(mockTrackEvent).toHaveBeenCalledWith(expect.objectContaining({ eventType: event }));
+  });
 });
 
 describe('POST /api/events urgency panel events', () => {

@@ -18,7 +18,7 @@ export default function Privacy() {
             <span className="text-slate-800 font-medium">Privacy Policy</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-          <p className="text-slate-600 text-sm">Last updated: December 23, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: December 24, 2026</p>
         </div>
       </div>
 
@@ -290,7 +290,7 @@ export default function Privacy() {
             </p>
             <p>
               <strong>Search queries for prompt suggestions.</strong> When you set up AI visibility
-              tracking (section <a href="#ai-visibility">2.10</a>), you can tick &quot;Use my Search
+              tracking (section <a href="#ai-visibility">2.11</a>), you can tick &quot;Use my Search
               Console queries to suggest prompts&quot;. The box starts unticked, and without it we
               do not read your queries. If you tick it, we read your top 100 search queries and send
               them through OpenRouter to an AI model, which suggests prompts to track. We suggest
@@ -317,7 +317,7 @@ export default function Privacy() {
               We show this data only to you in GenReady. We do not sell it or use it for
               advertising. We share only two things, and only if you tick the box. The search
               queries go to OpenRouter, and the saved prompts and the country go to cloro, which
-              asks the AI services (section <a href="#ai-visibility">2.10</a>). GenReady&apos;s use
+              asks the AI services (section <a href="#ai-visibility">2.11</a>). GenReady&apos;s use
               and transfer to any other app of information received from Google APIs will adhere to
               the{' '}
               <a
@@ -330,7 +330,93 @@ export default function Privacy() {
               , including the Limited Use requirements.
             </p>
 
-            <h3 id="ai-visibility">2.10 AI visibility tracking</h3>
+            <h3 id="cloudflare">2.10 Cloudflare data</h3>
+            <p>
+              If your plan includes it, you can connect a Cloudflare account. GenReady then shows
+              which AI bots visit your sites and which ones your sites refuse. This is optional. We
+              read nothing until you click Connect Cloudflare and approve the access on
+              Cloudflare&apos;s screen.
+            </p>
+            <p>
+              We ask for read-only access. The approval covers all zones (domains) of the Cloudflare
+              accounts that you approve. We cannot change anything in Cloudflare.
+            </p>
+            <p>What we read:</p>
+            <ul>
+              <li>
+                The ID of your Cloudflare login, the names of the accounts that you approve, and the
+                names and plans of their zones
+              </li>
+              <li>
+                Only for the sites that you have in GenReady: the requests whose user agent names a
+                bot on our list, such as GPTBot or Googlebot. For these requests we read the day,
+                the page path, the user agent, the IP address, the status code and the content type.
+                We also read how Cloudflare labels the bot and whether a Cloudflare rule acted on
+                the request.
+              </li>
+              <li>
+                If no such bot came, whether the site had any requests through Cloudflare in the
+                last 7 days. We read only a count.
+              </li>
+            </ul>
+            <p>
+              <strong>IP addresses.</strong> The name in a user agent can be false. To check that a
+              request comes from the real bot, we compare its IP address with the lists that the
+              operators of the bots publish. We do this in server memory. We do not store the IP
+              address and never write it to logs. A tool on a person&apos;s computer can use the
+              name of a bot too. So the IP address of a person can be in this check. The legal basis
+              for this check is our legitimate interest (Art. 6(1)(f)): the owner of a site needs to
+              know which visits come from real bots. We check the address only in memory and never
+              store it.
+            </p>
+            <p>What we store:</p>
+            <ul>
+              <li>
+                A refresh token that lets us read your data later. We store the token encrypted at
+                rest. We never show it and never write it to logs.
+              </li>
+              <li>
+                The ID of your Cloudflare login, the account names, and the names and plans of the
+                zones
+              </li>
+              <li>
+                The number of visits per day for each bot, and for each page path with its status
+                code. The path has no query string (the part after a &quot;?&quot;).
+              </li>
+              <li>
+                Which bots the robots.txt file of your site blocks, as our last check found it
+              </li>
+              <li>
+                Which bots you or your team members marked as blocked on purpose, who set each mark
+                and when
+              </li>
+            </ul>
+            <p>
+              <strong>How long we keep it.</strong> We keep the counts for each page for 90 days and
+              the totals for each bot for 16 months. If you lose the plan feature, we stop reading,
+              and we delete all these counts 90 days later. The connection, the account names and
+              the zone names stay until you disconnect or delete your account. The &quot;blocked on
+              purpose&quot; marks stay until you remove them or delete your account. The result of
+              the robots.txt check stays until you delete your account, also after you disconnect.
+              If you delete a site from GenReady, we stop reading its visits. Its stored counts stay
+              for the times above, or until you disconnect.
+            </p>
+            <p>
+              <strong>How to delete it.</strong> Click Disconnect next to the Cloudflare account on
+              the Domains page. We then delete the token, the login ID, the account names, the zone
+              names and the stored counts of the connected sites. We also ask Cloudflare to end the
+              approval. You can check this in your Cloudflare account. If another Cloudflare
+              connection of yours covers the same site, the counts of that site stay. When you
+              delete your GenReady account, we delete all of this data and ask Cloudflare to end the
+              approval. You can also end the approval yourself in your Cloudflare account, or email
+              us (see section 8).
+            </p>
+            <p>
+              We show this data only to you and your team members in GenReady. We do not sell it or
+              use it for advertising, and we do not use it to train AI models.
+            </p>
+
+            <h3 id="ai-visibility">2.11 AI visibility tracking</h3>
             <p>
               On a paid plan, GenReady can ask AI services questions about your field and count how
               often the answers name your brand or link to your site. We call these questions
@@ -415,7 +501,7 @@ export default function Privacy() {
               or prompt an entry came from. Both can include pages of your site.
             </p>
 
-            <h3 id="client-users">2.11 Client users</h3>
+            <h3 id="client-users">2.12 Client users</h3>
             <p>
               An agency can invite its clients to a read-only portal. When an agency invites a
               client user, we store their email address. When they join, we also store their name
@@ -467,8 +553,10 @@ export default function Privacy() {
               </li>
               <li>
                 <strong>Legitimate interest</strong> (Art. 6(1)(f)) - security, fraud prevention,
-                improving the service through the analytics described in sections 2.4 and 2.5, and
-                publishing aggregated, anonymous research about scanned pages (section 3)
+                improving the service through the analytics described in sections 2.4 and 2.5,
+                publishing aggregated, anonymous research about scanned pages (section 3), and
+                checking that a visit comes from the real bot (section{' '}
+                <a href="#cloudflare">2.10</a>)
               </li>
               <li>
                 <strong>Consent</strong> (Art. 6(1)(a)) - where you voluntarily provide data, such
@@ -504,7 +592,8 @@ export default function Privacy() {
                   </td>
                   <td>Managed PostgreSQL database</td>
                   <td>
-                    Account data, scan results, AI visibility data (prompts, answers and results)
+                    Account data, scan results, AI visibility data (prompts, answers and results),
+                    Cloudflare data (section 2.10)
                   </td>
                 </tr>
                 <tr>
@@ -535,6 +624,19 @@ export default function Privacy() {
                   <td>
                     Browser signals for Turnstile verification; your IP address and browser details
                     when the analytics script loads
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>Cloudflare (API)</strong>
+                  </td>
+                  <td>
+                    The list of your zones and the requests of bots to your sites, only after you
+                    connect an account
+                  </td>
+                  <td>
+                    Your Cloudflare access token and the address of each site we request. We send no
+                    scan data.
                   </td>
                 </tr>
                 <tr>
@@ -634,7 +736,7 @@ export default function Privacy() {
               your account, we delete all associated personal data, including scan reports and
               analysis history. Two shared lists of public web data stay: the web addresses and
               titles that AI answers cited, and the pages that GenReady checked for the gap list,
-              with their kind. They have no link to your account (section 2.10).
+              with their kind. They have no link to your account (section 2.11).
             </p>
             <p>
               If nobody sets the password of an account that the WordPress plugin created within 30
@@ -649,7 +751,15 @@ export default function Privacy() {
               stored daily numbers 90 days later.
             </p>
             <p>
-              For AI visibility tracking (section 2.10), we keep the text of AI answers for 90 days.
+              For Cloudflare data (section 2.10), we keep the counts for each page for 90 days and
+              the totals for each bot for 16 months. The connection stays until you disconnect the
+              Cloudflare account or delete your account. If you lose the plan feature, we delete all
+              stored counts 90 days later. The result of the robots.txt check stays until you delete
+              your account. The &quot;blocked on purpose&quot; marks stay until you remove them or
+              delete your account.
+            </p>
+            <p>
+              For AI visibility tracking (section 2.11), we keep the text of AI answers for 90 days.
               We also keep the title, the text and the top comments of Reddit and X posts for 90
               days. Your settings, your prompts and the results stay until you delete your account,
               also after you disconnect Google Search Console or your paid plan ends.

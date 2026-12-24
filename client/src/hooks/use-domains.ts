@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { RescanIssue } from '@shared/rescan';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { domainsApi, siteAnalysesApi } from '../lib/api-domains';
+import { aiBotKeys } from './use-ai-bots';
 
 export function useDomainsList(enabled = true) {
   return useQuery({
@@ -57,6 +58,8 @@ export function useVerifyDomain(id: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['domain', id] });
       qc.invalidateQueries({ queryKey: ['domains'] });
+      // The bot visits of a site need a verified site.
+      qc.invalidateQueries({ queryKey: aiBotKeys.view(id) });
     },
   });
 }

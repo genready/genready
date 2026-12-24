@@ -661,6 +661,7 @@ describe.skipIf(!RUN)('invites and membership on a real database', { timeout: TI
           removeCachedPdfs: async () => {},
           listMemberships: mem.listMemberships,
           afterOwnerDeleted: mem.afterOwnerDeleted,
+          revokeCloudflareApprovals: async () => {},
         },
       );
     };

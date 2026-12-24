@@ -359,10 +359,16 @@ describe('feature entitlements', () => {
   // something the product cannot do.
   it('no plan grants a feature that is not built yet', () => {
     for (const plan of PLAN_NAMES) {
-      for (const key of ['analytics.aiBots', 'benchmark.competitive'] as const) {
-        expect(hasFeature(plan, key)).toBe(false);
-      }
+      expect(hasFeature(plan, 'benchmark.competitive')).toBe(false);
     }
+  });
+
+  // Built, but not for sale yet: no customer plan and no pricing text may have it.
+  it('only the internal plan has the AI bot visits', () => {
+    for (const plan of PLAN_NAMES) {
+      expect(hasFeature(plan, 'analytics.aiBots'), plan).toBe(plan === 'internal');
+    }
+    expect(plansWithFeature('analytics.aiBots')).toEqual([]);
   });
 
   it('every paid plan grants AI visibility tracking, free does not', () => {

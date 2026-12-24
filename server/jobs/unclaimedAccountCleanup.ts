@@ -147,9 +147,10 @@ async function cleanOne(
       deleteUserRows: (id) => deps.deleteRows(id, cutoff),
       removeFile: deps.removeFile,
       removeCachedPdfs: deps.removeCachedPdfs,
-      // An account that a plugin made and nobody claimed has no team.
+      // An account that a plugin made and nobody claimed has no team and no Cloudflare.
       listMemberships: async () => [],
       afterOwnerDeleted: async () => {},
+      revokeCloudflareApprovals: async () => {},
     });
     report.deleted.push(user.id);
   } catch (error) {

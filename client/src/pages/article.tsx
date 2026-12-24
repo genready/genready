@@ -75,35 +75,35 @@ const slugify = (text: string) =>
 // rest of the value into live markup).
 const HEADING_SOURCE = `<h([23])((?:[^>"']|"[^"]*"|'[^']*')*)>([\\s\\S]*?)<\\/h[23]>`;
 
-/** Parse H2/H3 from HTML, return list of headings with generated IDs */
+/** The id that a heading has already, for example <h2 id="cloudflare">. Skips quoted values too. */
+const OWN_ID = /^(?:[^"']|"[^"]*"|'[^']*')*?\sid="([^"]+)"/i;
+
+/** Parse H2/H3 from HTML, return the headings with their own or a generated id, each id once */
 function extractHeadings(html: string): Heading[] {
-  const regex = new RegExp(HEADING_SOURCE, 'gi');
-  const matches: RegExpExecArray[] = [];
-  let m: RegExpExecArray | null;
-  while ((m = regex.exec(html)) !== null) matches.push(m);
-  const seen = new Map<string, number>();
-  return matches.map((m) => {
-    const rawText = m[3].replace(/<[^>]+>/g, '').trim();
-    const base = slugify(rawText);
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-    return { level: parseInt(m[1]), text: rawText, id: count === 0 ? base : `${base}-${count}` };
+  const headings = [...html.matchAll(new RegExp(HEADING_SOURCE, 'gi'))].map((m) => ({
+    level: parseInt(m[1]),
+    text: m[3].replace(/<[^>]+>/g, '').trim(),
+    own: OWN_ID.exec(m[2])?.[1],
+  }));
+  // The own ids come first: a generated id must not repeat one that stands later on the page.
+  const used = new Set(headings.map((h) => h.own));
+  return headings.map(({ level, text, own }) => {
+    if (own) return { level, text, id: own };
+    const base = slugify(text);
+    let id = base;
+    for (let n = 1; used.has(id); n++) id = `${base}-${n}`;
+    used.add(id);
+    return { level, text, id };
   });
 }
 
-/** Inject id attributes into headings in-place */
+/** Write the ids of `extractHeadings` into the same HTML. A heading with its own id stays. */
 function injectIds(html: string, headings: Heading[]): string {
-  let result = html;
-  const seen = new Map<string, number>();
-  result = result.replace(new RegExp(HEADING_SOURCE, 'gi'), (match, level, attrs, inner) => {
-    const rawText = inner.replace(/<[^>]+>/g, '').trim();
-    const base = slugify(rawText);
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-    const id = count === 0 ? base : `${base}-${count}`;
-    return `<h${level}${attrs} id="${id}">${inner}</h${level}>`;
+  let index = 0;
+  return html.replace(new RegExp(HEADING_SOURCE, 'gi'), (match, level, attrs, inner) => {
+    const { id } = headings[index++];
+    return OWN_ID.test(attrs) ? match : `<h${level}${attrs} id="${id}">${inner}</h${level}>`;
   });
-  return result;
 }
 
 // ── Read time ─────────────────────────────────────────────────────────────────

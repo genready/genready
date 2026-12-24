@@ -74,9 +74,12 @@ export function callbackToast(params: URLSearchParams): CallbackToast | null {
 }
 
 /** The query string without the callback parameters, '' when nothing is left. */
-export function stripCallbackParams(search: string): string {
+export function stripCallbackParams(
+  search: string,
+  keys: readonly string[] = CALLBACK_PARAMS,
+): string {
   const params = new URLSearchParams(search);
-  for (const key of CALLBACK_PARAMS) params.delete(key);
+  for (const key of keys) params.delete(key);
   const rest = params.toString();
   return rest ? `?${rest}` : '';
 }

@@ -161,6 +161,8 @@ export interface AccountDeletionDeps {
   listMemberships(ownerId: string): Promise<MembershipRow[]>;
   /** Ends the access of the team and emails it, after the rows went. */
   afterOwnerDeleted(agencyName: string, rows: readonly MembershipRow[]): Promise<void>;
+  /** Ends the access to the person's Cloudflare accounts. Needs the rows: they hold the tokens. */
+  revokeCloudflareApprovals(userId: string): Promise<void>;
 }
 
 const defaultDeps: AccountDeletionDeps = {
@@ -171,13 +173,37 @@ const defaultDeps: AccountDeletionDeps = {
   listMemberships: async (ownerId) => (await import('../ee/membership')).listMemberships(ownerId),
   afterOwnerDeleted: async (name, rows) =>
     (await import('../ee/membership')).afterOwnerDeleted(name, rows),
+  revokeCloudflareApprovals: async (userId) =>
+    (await import('./aiBots/connections')).revokeAllApprovals(userId),
 };
 
+/** How long a deletion waits for Cloudflare. The revokes go on in the background after it. */
+const CLOUDFLARE_LIMIT_MS = 10_000;
+
+/** Best effort: a failure or a slow Cloudflare must not stop the deletion. */
+async function revokeCloudflare(userId: string, deps: AccountDeletionDeps): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    const tooSlow = Object.assign(new Error('Cloudflare is too slow'), { name: 'TimeoutError' });
+    timer = setTimeout(() => reject(tooSlow), CLOUDFLARE_LIMIT_MS);
+  });
+  try {
+    await Promise.race([deps.revokeCloudflareApprovals(userId), limit]);
+  } catch (err) {
+    const name = err instanceof Error ? err.name : 'unknown';
+    console.error(`[account-deletion] Cloudflare revoke failed for user ${userId}: ${name}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Delete the account. Rows go first: if that fails nothing else is touched and
- * the person still has a working account. Leftover files are cleaned up
- * best-effort, since a stray avatar must not turn a completed deletion into
- * an error the person cannot act on.
+ * Delete the account. Before the rows go, only the Cloudflare approvals end,
+ * because the rows hold their tokens. If the row delete then fails, nothing
+ * else is touched and the person still has a working account, but must connect
+ * Cloudflare again. Leftover files are cleaned up best-effort, since a stray
+ * avatar must not turn a completed deletion into an error the person cannot
+ * act on.
  */
 export async function deleteAccount(
   user: {
@@ -201,6 +227,7 @@ export async function deleteAccount(
   }
   const agency = agencyName(user);
 
+  await revokeCloudflare(user.id, deps);
   const deleted = await deps.deleteUserRows(user.id);
   if (!deleted) throw new Error(`Account ${user.id} was not deleted`);
 

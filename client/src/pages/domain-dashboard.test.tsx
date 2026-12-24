@@ -53,6 +53,11 @@ vi.mock('../components/domain-pdf-download-dialog', () => ({
 vi.mock('../components/search-console/google-search-section', () => ({
   GoogleSearchSection: part('google'),
 }));
+vi.mock('../components/ai-bots/ai-bots-section', () => ({
+  AiBotsSection: ({ paused, hasIssues }: { paused: boolean; hasIssues: boolean }) => (
+    <div data-part="ai-bots" data-paused={paused} data-has-issues={hasIssues} />
+  ),
+}));
 vi.mock('../components/site-analysis-runner-panel', () => ({
   SiteAnalysisRunnerPanel: part('runner'),
 }));
@@ -219,11 +224,21 @@ describe('DomainDashboardPage: the search sections keep their place', () => {
   it.each([
     [
       'complete',
-      ['report', 'ai-visibility', 'google', 'issues', 'fix-files', 'delta', 'history', 'trend'],
+      [
+        'report',
+        'ai-visibility',
+        'google',
+        'ai-bots',
+        'issues',
+        'fix-files',
+        'delta',
+        'history',
+        'trend',
+      ],
     ],
-    ['analyzing', ['runner', 'ai-visibility', 'google']],
-    ['failed', ['ai-visibility', 'google']],
-    [null, ['ai-visibility', 'google']],
+    ['analyzing', ['runner', 'ai-visibility', 'google', 'ai-bots']],
+    ['failed', ['ai-visibility', 'google', 'ai-bots']],
+    [null, ['ai-visibility', 'google', 'ai-bots']],
   ] as const)('the visual order with the status %s', async (status, expected) => {
     await show(status);
     expect(order()).toEqual(expected);
@@ -238,6 +253,20 @@ describe('DomainDashboardPage: the search sections keep their place', () => {
     }
   });
 
+  it('tells the bot section if the page has a list of issues to jump to', async () => {
+    const issue = { metric: 'Page Title', affectedPageCount: 1, confidence: 'exact' };
+    const hasIssues = () =>
+      document.querySelector('[data-part="ai-bots"]')?.getAttribute('data-has-issues');
+    await show('complete', { [`/api/site-analyses/${RUN}/issues`]: { body: { issues: [issue] } } });
+    expect(hasIssues()).toBe('true');
+    cleanup();
+    await show('complete', { [`/api/site-analyses/${RUN}/issues`]: { body: { issues: [] } } });
+    expect(hasIssues()).toBe('false');
+    cleanup();
+    await show('analyzing');
+    expect(hasIssues()).toBe('false');
+  });
+
   it('a link viewer sees the report without the sections', async () => {
     await show('complete', {}, false);
     expect(order()).toEqual(['report', 'issues', 'delta', 'history', 'trend']);
@@ -250,6 +279,9 @@ describe('DomainDashboardPage: the search sections keep their place', () => {
       '[data-testid="button-rerun-site-analysis"]',
     );
     expect(rerun?.disabled).toBe(true);
+    expect(document.querySelector('[data-part="ai-bots"]')?.getAttribute('data-paused')).toBe(
+      'true',
+    );
   });
 
   it('a paused site with no analysis has no run button', async () => {
