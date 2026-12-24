@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { BaseAIProvider } from './base';
+import { BaseAIProvider, stripCodeFence } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
 import { noKeyError, toRequestError } from '../unavailable';
 
@@ -88,7 +88,7 @@ export class GeminiProvider extends BaseAIProvider {
         throw new Error('No response received from Gemini');
       }
 
-      const result = JSON.parse(content);
+      const result = JSON.parse(stripCodeFence(content));
       return this.validateResult(result);
     } catch (error) {
       throw toRequestError(this.name, this.apiKey, error);
@@ -134,7 +134,7 @@ export class GeminiProvider extends BaseAIProvider {
         throw new Error('No response received from Gemini');
       }
 
-      return text;
+      return stripCodeFence(text);
     } catch (error) {
       throw toRequestError(this.name, this.apiKey, error);
     }

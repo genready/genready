@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { BaseAIProvider } from './base';
+import { BaseAIProvider, stripCodeFence } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
 import { noKeyError, toRequestError } from '../unavailable';
 
@@ -63,7 +63,7 @@ export class OpenAIProvider extends BaseAIProvider {
         throw new Error('No response received from OpenAI');
       }
 
-      const result = JSON.parse(content);
+      const result = JSON.parse(stripCodeFence(content));
       return this.validateResult(result);
     } catch (error) {
       throw toRequestError(this.name, this.apiKey, error);
@@ -112,7 +112,7 @@ export class OpenAIProvider extends BaseAIProvider {
         throw new Error('No response received from OpenAI');
       }
 
-      return content;
+      return stripCodeFence(content);
     } catch (error) {
       throw toRequestError(this.name, this.apiKey, error);
     }

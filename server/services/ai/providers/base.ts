@@ -1,8 +1,20 @@
 import { AIProvider, AIAnalysisInput, AIAnalysisResult } from '../types';
 
+/**
+ * Removes a markdown code fence (```json ... ```) that some models put around
+ * an answer, also when the request asked for JSON only. Text without a fence
+ * stays as it is, except for white space at both ends.
+ */
+export function stripCodeFence(text: string): string {
+  return text
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```\s*$/i, '')
+    .trim();
+}
+
 export abstract class BaseAIProvider implements AIProvider {
   abstract name: string;
-  
+
   abstract isConfigured(): boolean;
   abstract analyzeContent(input: AIAnalysisInput): Promise<AIAnalysisResult>;
 
@@ -12,18 +24,19 @@ export abstract class BaseAIProvider implements AIProvider {
   protected validateResult(result: any): AIAnalysisResult {
     // Ensure all required fields are present with proper defaults
     return {
-      llm_inferred_site_type: result.llm_inferred_site_type || "Unknown",
+      llm_inferred_site_type: result.llm_inferred_site_type || 'Unknown',
       llm_clarity_assessment: {
         score: Math.max(0, Math.min(10, result.llm_clarity_assessment?.score || 0)),
-        explanation: result.llm_clarity_assessment?.explanation || "No assessment available"
+        explanation: result.llm_clarity_assessment?.explanation || 'No assessment available',
       },
       llm_helpful_content_assessment: {
         score: Math.max(0, Math.min(10, result.llm_helpful_content_assessment?.score || 0)),
-        explanation: result.llm_helpful_content_assessment?.explanation || "No assessment available"
+        explanation:
+          result.llm_helpful_content_assessment?.explanation || 'No assessment available',
       },
-      content_optimization_suggestions: Array.isArray(result.content_optimization_suggestions) 
-        ? result.content_optimization_suggestions 
-        : []
+      content_optimization_suggestions: Array.isArray(result.content_optimization_suggestions)
+        ? result.content_optimization_suggestions
+        : [],
     };
   }
 
@@ -63,5 +76,9 @@ Focus on:
    * Generate a custom analysis using a user-provided prompt
    * Subclasses must implement this to handle custom prompts
    */
-  abstract generateCustomAnalysis(textContent: string, prompt: string, options?: { temperature?: number }): Promise<string>;
+  abstract generateCustomAnalysis(
+    textContent: string,
+    prompt: string,
+    options?: { temperature?: number },
+  ): Promise<string>;
 }

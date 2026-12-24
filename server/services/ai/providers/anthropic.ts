@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { BaseAIProvider } from './base';
+import { BaseAIProvider, stripCodeFence } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
 import { noKeyError, toRequestError } from '../unavailable';
 
@@ -67,7 +67,7 @@ export class AnthropicProvider extends BaseAIProvider {
         ],
       });
 
-      const result = JSON.parse(readText(response));
+      const result = JSON.parse(stripCodeFence(readText(response)));
       return this.validateResult(result);
     } catch (error) {
       throw toRequestError(this.name, this.apiKey, error);
@@ -103,7 +103,7 @@ export class AnthropicProvider extends BaseAIProvider {
         ],
       });
 
-      return readText(response);
+      return stripCodeFence(readText(response));
     } catch (error) {
       throw toRequestError(this.name, this.apiKey, error);
     }
