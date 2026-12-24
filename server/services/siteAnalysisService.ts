@@ -393,7 +393,7 @@ async function runDiscovery(
         sections: isSectionAnalysisEnabled() ? buildSectionSnapshots(spiderResults) : null,
         pageTypeDistribution: distribution,
         totalPages: spiderResults.length,
-        errorMessage: `Sitemap missing; discovered ${spiderResults.length} pages via link crawl.`,
+        errorMessage: `${sitemapNote(sitemapUrls, listedEntries, sitemapBlocked)}; discovered ${spiderResults.length} pages via link crawl.`,
       })
       .where(eq(siteAnalyses.id, siteAnalysisId));
     return;
@@ -513,6 +513,18 @@ async function runDiscovery(
       totalPages: classified.length,
     })
     .where(eq(siteAnalyses.id, siteAnalysisId));
+}
+
+/** Why discovery followed links and did not use the sitemap. */
+function sitemapNote(
+  sitemapUrls: readonly string[],
+  listed: readonly SitemapEntry[],
+  sitemapBlocked: boolean,
+): string {
+  if (sitemapUrls.length === 0) return 'robots.txt does not allow us to read the sitemap';
+  if (listed.length === 0) return 'Sitemap missing';
+  if (sitemapBlocked) return 'robots.txt does not allow us to read the pages of the sitemap';
+  return 'We could not check the pages of the sitemap against robots.txt in time';
 }
 
 /** Why discovery found no page. The state of the homepage decides. */

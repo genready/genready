@@ -177,8 +177,27 @@ describe('site discovery and robots.txt', () => {
       const run = await discover();
       expect(run.status).toBe('awaiting_curation');
       expect(foundUrls()).toEqual(['https://shop.test/']);
+      expect(run.errorMessage).toMatch(/^We could not check .* sitemap .* in time/);
     },
   );
+
+  it.each([
+    ['is missing', '', null, /^Sitemap missing;/],
+    ['is blocked', 'User-agent: *\nDisallow: /sitemap.xml', '/a', /^robots\.txt .* the sitemap/],
+    [
+      'has only blocked pages',
+      'User-agent: *\nDisallow: /p/',
+      '/p/a',
+      /^robots\.txt .* pages of the sitemap/,
+    ],
+  ])('says why it followed links when the sitemap %s', async (_name, robotsTxt, path, text) => {
+    h.robotsTxt = robotsTxt;
+    h.sitemap = path && sitemapOf(path);
+    const run = await discover();
+    expect(run.status).toBe('awaiting_curation');
+    expect(run.errorMessage).toMatch(text);
+    expect(run.errorMessage).toContain('discovered 1 pages via link crawl');
+  });
 
   it('reads the homepage when a long list used up the time for checks', async () => {
     h.robotsTxt = 'User-agent: *\nDisallow: /private/';
