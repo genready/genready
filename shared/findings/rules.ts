@@ -228,9 +228,12 @@ export const RULES: Record<string, Rule> = {
   }),
 
   // ── Crawlability ────────────────────────────────────────────────────────
+  // Version 2: a site finding no longer counts a firewall block, and verify
+  // checks every bot of the finding. A finding verified under version 1 can
+  // come back without a change on the site.
   'crawl.robots.ai_blocked': rule({
     id: 'crawl.robots.ai_blocked',
-    version: 1,
+    version: 2,
     metric: 'AI Access Rules',
     problem: 'AI crawlers blocked in robots.txt',
     category: 'crawlability',

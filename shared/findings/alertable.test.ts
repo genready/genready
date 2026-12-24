@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { isAlertableRegression, ruleVersion } from './alertable';
 import { RULES, type Rule } from './rules';
 
-const BLOCKED = 'crawl.robots.ai_blocked';
+const BLOCKED = 'crawl.https.missing';
 
 describe('isAlertableRegression', () => {
   it('alerts on a high regression of a rule at the verified version', () => {

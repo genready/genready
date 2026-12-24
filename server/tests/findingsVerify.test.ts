@@ -8,7 +8,8 @@ import {
   verifyFindings,
   type ResourceFetcher,
 } from '../services/findings/verifyService';
-import { projectChecklist } from '../services/findings/project';
+import { projectChecklist, projectFixPlan } from '../services/findings/project';
+import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
 import { evaluateBlockedAiBots } from '../services/crawlabilityAnalysis';
 import { computeContentHash } from '../workers/analysis/contentHash';
 import type { ChecklistItem } from '@shared/fixChecklist';
@@ -85,6 +86,54 @@ describe('verifyFindings', () => {
 
     expect(result.status).toBe('still_failing');
     expect(result.checks.every((c) => c.detail.includes('still blocks'))).toBe(true);
+  });
+
+  describe('checks the bots that the finding is about', () => {
+    const verifyWith = async (findings: Finding[], robots: string) => {
+      const fetchResource = fetcher({ 'https://example.com/robots.txt': { body: robots } });
+      return (await verifyFindings(findings, { fetchResource }))[0].status;
+    };
+    const pageItem = (names: string) => ({
+      ...robotsItem,
+      problem: `1 of 6 AI agents we check is blocked in robots.txt: ${names}.`,
+    });
+    const siteAction = {
+      id: 'issue-ai-access-rules',
+      source: 'issue' as const,
+      title: 'Fix AI Access Rules (4 pages)',
+      metric: 'AI Access Rules',
+      severity: 'high' as const,
+      impactTier: 'medium' as const,
+      category: 'crawlability' as const,
+      affectedPageCount: 4,
+      confidence: 'exact' as const,
+      problem: '1 of 6 AI agents we check is blocked in robots.txt: ChatGPT-User.',
+      fix: 'Allow AI crawlers.',
+      verifyUrls: [PAGE, 'https://example.com/docs/a'],
+    };
+    const site = () => projectFixPlan([siteAction], { origin: 'https://example.com' });
+    const block = (bot: string, path = '/') => `User-agent: ${bot}\nDisallow: ${path}`;
+
+    it.each([...AI_SEARCH_BOTS])(
+      'a page that still blocks only %s is not verified',
+      async (bot) => {
+        expect(await verifyWith(findingsFrom([pageItem(bot)]), block(bot))).toBe('still_failing');
+      },
+    );
+
+    it('a page that blocks a training crawler only is verified, as the report passes it', async () => {
+      const findings = findingsFrom([pageItem('ChatGPT-User')]);
+      expect(await verifyWith(findings, block('GPTBot'))).toBe('verified');
+    });
+
+    it.each([...AI_BOTS])('a site that still blocks only %s is not verified', async (bot) => {
+      expect(await verifyWith(site(), block(bot))).toBe('still_failing');
+    });
+
+    it('a site that still blocks its second page is not verified', async () => {
+      expect(await verifyWith(site(), block('ChatGPT-User', '/docs/'))).toBe('still_failing');
+      expect(await verifyWith(site(), 'User-agent: *\nAllow: /')).toBe('verified');
+    });
   });
 
   it('says that it cannot tell when the robots.txt rules take too long to check', async () => {

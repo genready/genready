@@ -9,9 +9,9 @@
  * than from the raw analysis:
  *   - `evidence.measured` is left empty. The numbers exist in the report, but
  *     parsing them back out of prose would be guessing.
- *   - assertions use the default bots and paths for a rule. Per-finding detail
- *     (which bot, which schema type) arrives when findings are projected from
- *     the checks themselves.
+ *   - assertions use the default bots and paths for a rule. More detail per
+ *     finding (which schema type) arrives when findings are projected from the
+ *     checks themselves.
  *
  * The item's own `problem` string can quote the scanned page, so it is carried
  * as an untrusted excerpt and never as our prose. `fix` is our instruction
@@ -27,11 +27,9 @@ import {
   type VerifySpec,
 } from '@shared/findings/contract';
 import { ruleForChecklistItem, ruleForFixPlanAction, type Rule } from '@shared/findings/rules';
+import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
 import type { FixPlanAction } from '../fixPlanService';
 import { fingerprint, findingId, normalizeTarget, siteTarget } from './fingerprint';
-
-/** Crawlers the analyzer checks for in robots.txt. */
-const AI_BOTS = ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'OAI-SearchBot', 'Google-Extended'];
 
 const MAX_EXCERPT_LENGTH = 160;
 const MAX_ASSERTION_URLS = 3;
@@ -59,22 +57,41 @@ function originOf(url: string): string {
   }
 }
 
-/** Assertions that can be built from the rule and the URL alone. */
-function defaultAssertions(rule: Rule, urls: string[]): Assertion[] {
+/** Path and query: crawlers match robots.txt rules against both. */
+function robotsPath(url: string): string {
+  try {
+    const { pathname, search } = new URL(url);
+    return pathname + search;
+  } catch {
+    return '/';
+  }
+}
+
+/**
+ * The bots a robots.txt finding is about, so that "verified" means the next
+ * scan does not show it again. A site finding covers every bot we check. A page
+ * finding covers the search and assistant bots, and any bot that it names: a
+ * report from before the two kinds were apart can name a training crawler.
+ */
+function robotsBots(level: Finding['scope']['level'], problem: string): string[] {
+  if (level !== 'page') return [...AI_BOTS];
+  return AI_BOTS.filter(
+    (bot) => (AI_SEARCH_BOTS as readonly string[]).includes(bot) || problem.includes(bot),
+  );
+}
+
+/** Assertions that can be built from the rule, the URLs and the bots alone. */
+function defaultAssertions(rule: Rule, urls: string[], bots: string[]): Assertion[] {
   const [primary] = urls;
   if (!primary) return [];
   const origin = originOf(primary);
-  const path = (() => {
-    try {
-      return new URL(primary).pathname;
-    } catch {
-      return '/';
-    }
-  })();
 
   switch (rule.id) {
     case 'crawl.robots.ai_blocked':
-      return AI_BOTS.map((bot) => ({ check: 'robots_allows' as const, bot, path }));
+      return urls
+        .slice(0, MAX_ASSERTION_URLS)
+        .map(robotsPath)
+        .flatMap((path) => bots.map((bot) => ({ check: 'robots_allows' as const, bot, path })));
     case 'crawl.meta.restrictive':
       return (['noai', 'noimageai', 'noindex'] as const).map((token) => ({
         check: 'meta_robots_lacks' as const,
@@ -105,9 +122,9 @@ function defaultAssertions(rule: Rule, urls: string[]): Assertion[] {
   }
 }
 
-function verifyFor(rule: Rule, urls: string[]): VerifySpec {
+function verifyFor(rule: Rule, urls: string[], bots: string[]): VerifySpec {
   if (rule.verifyMode === 'assert') {
-    const assertions = defaultAssertions(rule, urls);
+    const assertions = defaultAssertions(rule, urls, bots);
     if (assertions.length > 0) return { mode: 'assert', assertions };
     // A rule that claims assert but cannot build one here must not pretend.
     return { mode: 'manual', guidance: `Re-check ${rule.metric} on the affected pages.` };
@@ -183,7 +200,7 @@ function build(params: {
     },
     problem: params.problem,
     fix: { summary: params.fixSummary, steps: [], codebaseHints: [] },
-    verify: verifyFor(params.rule, urls),
+    verify: verifyFor(params.rule, urls, robotsBots(params.scope.level, params.excerpt ?? '')),
   };
 }
 
