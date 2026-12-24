@@ -5,8 +5,8 @@
  * A 404 with the code CLOUDFLARE_DISABLED means that the server has the feature off:
  * `isCloudflareDisabled` tells the UI to render nothing. All routes share one limit of 120
  * requests in 15 minutes for a user, so only these poll: a site that the server links or loads
- * for the first time, a site whose missed days it loads after a connect, and the connections
- * after a slow connect.
+ * for the first time, a site whose missed days it can be loading, and the connections after a
+ * slow connect.
  */
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -41,6 +41,14 @@ export function isMoving(view: AiBotView): boolean {
   return view.state === 'linking' || view.historyLoading;
 }
 
+/**
+ * Old numbers, and nothing stops the server from loading the missed days. It does so when the
+ * account gets its plan back, but the page cannot know if that load runs.
+ */
+function canCatchUp({ outdated, accessLost, paused, syncError }: AiBotView): boolean {
+  return outdated && !accessLost && !paused && !syncError;
+}
+
 /** `catchingUp`: a connect was a moment ago, so the server loads the days that it missed. */
 export function useAiBots(domainId: string, enabled: boolean, catchingUp: boolean) {
   return useQuery({
@@ -52,8 +60,9 @@ export function useAiBots(domainId: string, enabled: boolean, catchingUp: boolea
     refetchInterval: ({ state: { status, data, dataUpdateCount } }) => {
       if (status !== 'success' || !data) return false;
       if (catchingUp && data.outdated && !data.paused) return POLL_MS;
-      if (!isMoving(data)) return false;
-      return dataUpdateCount <= QUICK_POLLS ? POLL_MS : SLOW_POLL_MS;
+      const quick = dataUpdateCount <= QUICK_POLLS;
+      if (isMoving(data)) return quick ? POLL_MS : SLOW_POLL_MS;
+      return quick && canCatchUp(data) ? POLL_MS : false;
     },
   });
 }

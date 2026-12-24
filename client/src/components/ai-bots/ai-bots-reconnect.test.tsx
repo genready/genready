@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The section after the callback of a reconnect, while the server loads the missed days. */
+/** The section while the server loads the missed days: after a reconnect, or a plan that came back. */
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiBotView } from '@shared/aiBotTypes';
@@ -86,14 +86,39 @@ describe('AiBotsSection after a reconnect', () => {
     expect(server.loads()).toBe(loads);
   });
 
+  // A plan that came back: the server loads the missed days, but the page cannot know it.
   it.each(['', '?cf=error&reason=denied', '?gsc=connected'])(
-    'does not ask again for old numbers with the address "%s"',
+    'follows old numbers for 3 minutes without the line, with the address "%s"',
     async (query) => {
       const server = await open(query, old());
       expect(pageText()).not.toContain(LINE);
+      await seconds(20);
+      expect(server.loads()).toBe(3);
+      await seconds(180);
       const loads = server.loads();
-      await seconds(60);
+      expect(loads).toBeGreaterThanOrEqual(17);
+      expect(loads).toBeLessThanOrEqual(19);
+      expect(pageText()).not.toContain(LINE);
+      await seconds(120);
       expect(server.loads()).toBe(loads);
+    },
+  );
+
+  it('stops to follow old numbers when they are up to date', async () => {
+    const server = await open('', old());
+    server.answer(botView());
+    await seconds(10);
+    expect(pageText()).toContain('Last 28 days');
+    await seconds(60);
+    expect(server.loads()).toBe(2);
+  });
+
+  it.each([{ accessLost: true }, { paused: true }, { syncError: true }])(
+    'does not follow old numbers with %o: no load runs',
+    async (over) => {
+      const server = await open('', old(over));
+      await seconds(60);
+      expect(server.loads()).toBe(1);
     },
   );
 
