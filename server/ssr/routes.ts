@@ -107,6 +107,7 @@ export const SSR_ROUTES: SsrRoute[] = [
   staticRoute('/', 'src/pages/home.tsx'),
   staticRoute('/pricing', 'src/pages/pricing.tsx'),
   staticRoute('/js-rendering', 'src/pages/js-rendering.tsx'),
+  staticRoute('/ai-bot-visits', 'src/pages/ai-bot-visits.tsx'),
   staticRoute('/for-agencies', 'src/pages/for-agencies.tsx'),
   staticRoute('/wordpress', 'src/pages/wordpress.tsx'),
   staticRoute('/support', 'src/pages/support.tsx'),

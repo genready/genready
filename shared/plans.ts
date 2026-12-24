@@ -24,7 +24,7 @@ export type FeatureKey =
   | 'monitoring.fixVerification' // Phase 3
   | 'api.fullResponse'
   | 'tracking.citations' // Phase 3a: AI visibility tracking
-  | 'analytics.aiBots' // Phase 4: AI bot visits. Built but not sold yet: only `internal` has it
+  | 'analytics.aiBots' // Phase 4: AI bot visits from Cloudflare
   // Reserved for features that are not built. No plan may grant these until
   // they ship (server/tests/plans.test.ts enforces it), or entitlement checks
   // and anything derived from them would promise what the product cannot do.
@@ -43,12 +43,10 @@ const PRO_FEATURES: readonly FeatureKey[] = [
   'queue.priority',
   'searchConsole.history',
   'tracking.citations',
+  'analytics.aiBots',
 ];
 
 const AGENCY_FEATURES: readonly FeatureKey[] = [...PRO_FEATURES, 'report.whiteLabel'];
-
-/** Everything a customer can buy, and what is built but not for sale yet. */
-const INTERNAL_FEATURES: readonly FeatureKey[] = [...AGENCY_FEATURES, 'analytics.aiBots'];
 
 export interface PlanLimits {
   /** Number of monitored (verified) domains allowed. 0 = none, null = unlimited */
@@ -251,7 +249,7 @@ export const PLANS = {
     monthlyPrice: null,
     annualPrice: null,
     sold: false,
-    features: INTERNAL_FEATURES,
+    features: AGENCY_FEATURES,
     display: {
       reports: 'Unlimited',
       apiCredits: 'Unlimited',

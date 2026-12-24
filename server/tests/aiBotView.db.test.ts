@@ -241,6 +241,7 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
       accessLost: false,
       syncError: false,
       historyLoading: false,
+      paused: false,
       outdated: true,
       estimated: false,
       range: RANGE,
@@ -323,7 +324,10 @@ describe.skipIf(!RUN)('AI bot view on a real database', { timeout: TIMEOUT_MS },
     await verifiedMinutesAgo(1);
     expect(await state()).toBe('linking');
     await run(m.sql`UPDATE domains SET paused_at = NOW() WHERE id = ${s.domainId}`);
-    expect(await state()).toBe('no_zone');
+    expect(await m.view.getAiBotView(s.userId, s.domainId, NOW)).toMatchObject({
+      state: 'no_zone',
+      paused: true,
+    });
   });
 
   it('ends the range of a stopped first load on its newest stored day', async () => {

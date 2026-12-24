@@ -241,6 +241,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
       zones: 1,
       linked: 1,
       already: 0,
+      paused: 1,
     });
     expect(await link(site)).toMatchObject({ connection_id: id, name: zone });
     expect(await one(m.sql`SELECT source FROM ai_bot_sites WHERE domain_id = ${site}`)).toEqual({
@@ -287,12 +288,33 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
       zones: 1,
       linked: 1,
       already: 0,
+      paused: 0,
     });
     expect(await m.connections.connectionSites(u, second)).toEqual({
       zones: 1,
       linked: 0,
       already: 1,
+      paused: 0,
     });
+  });
+
+  it('moves a link that lost its access to a second connection with the same zone', async () => {
+    const u = await user('heal');
+    const zone = zoneName('heal');
+    const first = await connect(u, 'heal-a', [zone]);
+    const site = await domain(u, zone);
+    await m.connections.refreshZonesAndLinks(u);
+    await dayRows(site, 'cloudflare');
+    await m.db.execute(m.sql`
+      UPDATE cloudflare_domain_links SET last_error = 'access_lost' WHERE domain_id = ${site}`);
+    await m.connections.refreshZonesAndLinks(u);
+    expect(await link(site)).toMatchObject({ connection_id: first, last_error: 'access_lost' });
+
+    const second = await connect(u, 'heal-b', [zone]);
+    await m.connections.refreshZonesAndLinks(u);
+    expect(await link(site)).toMatchObject({ connection_id: second, last_error: null });
+    expect(await sources(site)).toEqual(['total cloudflare', 'page cloudflare']);
+    expect(await m.connections.connectionSites(u, second)).toMatchObject({ linked: 1, already: 0 });
   });
 
   it('a new approval clears the lost access of its links, the wrong account does not', async () => {
@@ -313,6 +335,7 @@ describe.skipIf(!RUN)('Cloudflare connections on a real database', { timeout: TI
       zones: 1,
       linked: 0,
       already: 0,
+      paused: 0,
     });
 
     expect(await connect(u, 'lost', [zone])).toBe(id);

@@ -8,6 +8,7 @@ import { formatCount, plural } from '@shared/numberText';
 import type { FixImpact, SearchConsoleSummary } from '@shared/searchConsoleTypes';
 
 export { formatCount, plural };
+export { pagePath } from './page-path';
 
 export const CONNECT_URL = '/api/search-console/connect';
 export const HELP_URL = '/help/connect-google-search-console';
@@ -143,10 +144,10 @@ export function formatRuleName(ruleId: string): string {
 /** `2026-11-05` as `5 Nov 2026`, read as a UTC day. */
 export function formatDay(isoDay: string, withYear = true): string {
   return new Date(`${isoDay}T00:00:00Z`).toLocaleDateString('en-GB', {
+    timeZone: 'UTC',
     day: 'numeric',
     month: 'short',
     ...(withYear ? { year: 'numeric' } : {}),
-    timeZone: 'UTC',
   });
 }
 
@@ -157,14 +158,4 @@ export function formatMonth(isoDay: string): string {
     year: '2-digit',
     timeZone: 'UTC',
   });
-}
-
-/** The path of a page URL for a compact table cell, the URL itself if it does not parse. */
-export function pagePath(url: string): string {
-  try {
-    const u = new URL(url);
-    return `${u.pathname}${u.search}` || '/';
-  } catch {
-    return url;
-  }
 }

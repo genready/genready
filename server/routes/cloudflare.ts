@@ -74,10 +74,12 @@ type FailReason = 'state' | 'denied' | 'scope' | 'exchange' | 'sync';
 /**
  * What the page after the callback shows. The numbers are of the account that was approved now.
  * No `linked`: the sites are not linked yet. `already`: no site is linked through this account,
- * but it covers so many sites that another connected account links.
+ * but it covers so many sites that another connected account links. `paused`: the same, and the
+ * only sites that it covers are paused.
  */
 type Result =
-  { cf: 'connected'; linked?: string; already?: string } | { cf: 'error'; reason: FailReason };
+  | { cf: 'connected'; linked?: string; already?: string; paused?: string }
+  | { cf: 'error'; reason: FailReason };
 
 // --- State ---
 // A copy of the state cookie code in searchConsole.ts: make a security fix in both files.
@@ -167,15 +169,13 @@ async function linkSites(userId: string, connectionId: string): Promise<Result> 
   // After the refresh: it loads only sites with a link. It never throws.
   void loadNewCloudflareHistory(userId);
   try {
-    const { zones, linked, already } = await connectionSites(userId, connectionId);
+    const { zones, linked, already, paused } = await connectionSites(userId, connectionId);
     track(userId, 'cloudflare_connected', { zones, linked });
     if (linked > 0) track(userId, 'cloudflare_zone_matched', { linked });
-    const noneIsNew = linked === 0 && already > 0;
-    return {
-      cf: 'connected',
-      linked: String(linked),
-      ...(noneIsNew ? { already: String(already) } : {}),
-    };
+    const result = { cf: 'connected', linked: String(linked) } as const;
+    if (linked > 0) return result;
+    if (already > 0) return { ...result, already: String(already) };
+    return paused > 0 ? { ...result, paused: String(paused) } : result;
   } catch (err) {
     log.error({ userId, err: errorLabel(err) }, 'counting the linked sites failed');
     return { cf: 'connected' };

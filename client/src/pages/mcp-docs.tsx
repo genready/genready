@@ -618,7 +618,7 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                       <>
                         Make sure you've restarted Claude Desktop after editing the config. Check
                         that the JSON is valid (no trailing commas, correct brackets). The tools
-                        menu (hammer icon) should show GenReady's seven tools.
+                        menu (hammer icon) should then list the GenReady tools.
                       </>
                     ),
                   },

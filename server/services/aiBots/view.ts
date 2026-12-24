@@ -180,7 +180,8 @@ async function readLink(domainId: string): Promise<Link | null> {
   return link ?? null;
 }
 
-type Status = Pick<AiBotView, 'state' | 'accessLost' | 'syncError' | 'historyLoading'>;
+type LinkStatus = Pick<AiBotView, 'state' | 'accessLost' | 'syncError' | 'historyLoading'>;
+type Status = LinkStatus & Pick<AiBotView, 'paused'>;
 /** The server links a site some seconds after its verification. */
 const LINK_GRACE_MS = 5 * 60 * 1000;
 const NO_LOAD = { accessLost: false, syncError: false, historyLoading: false };
@@ -192,7 +193,7 @@ function isHistoryLoading(link: Link, domain: OwnedDomain): boolean {
 }
 
 /** The state of a site with a link. Stored numbers stay on the screen after any error. */
-function linkStatus(link: Link, domain: OwnedDomain, hasRows: boolean): Status {
+function linkStatus(link: Link, domain: OwnedDomain, hasRows: boolean): LinkStatus {
   const revoked = link.connectionStatus !== 'active';
   const historyLoading = isHistoryLoading(link, domain);
   let state: AiBotState = 'ok';
@@ -248,7 +249,7 @@ async function unlinkedStatus(
   domain: OwnedDomain,
   hasRows: boolean,
   now: Date,
-): Promise<Status> {
+): Promise<LinkStatus> {
   if (hasRows) return { state: 'ok', ...NO_LOAD };
   const connections = await db
     .select({
@@ -335,8 +336,9 @@ export async function getAiBotView(
   now: Date = new Date(),
 ): Promise<AiBotView> {
   const domain = await ownedDomain(ownerId, domainId);
+  const paused = domain.pausedAt !== null;
   if (domain.verificationStatus !== 'verified') {
-    return emptyView({ state: 'unverified', ...NO_LOAD });
+    return emptyView({ state: 'unverified', ...NO_LOAD, paused });
   }
   const [link, [site]] = await Promise.all([
     readLink(domain.id),
@@ -346,9 +348,10 @@ export async function getAiBotView(
   const range = { start: addDays(end, 1 - SCREEN_DAYS), end };
   const rows = site ? await readDays(domain.id, site.source, range) : [];
 
-  const status = link
+  const linkState = link
     ? linkStatus(link, domain, rows.length > 0)
     : await unlinkedStatus(ownerId, domain, rows.length > 0, now);
+  const status: Status = { ...linkState, paused };
   if (status.state !== 'ok') return emptyView(status);
 
   // At most 3 queries at once: the pool is shared with the whole server.

@@ -26,6 +26,7 @@ const view = (over: Partial<AiBotView> = {}): AiBotView => ({
   accessLost: false,
   syncError: false,
   historyLoading: false,
+  paused: false,
   outdated: false,
   estimated: false,
   range: { start: '2026-11-26', end: '2026-12-23' },
@@ -117,7 +118,7 @@ describe('get_ai_bot_visits', () => {
       openWorldHint: false,
     });
     expect(tools[0].description).toContain('domain:read');
-    expect(tools[0].description).not.toMatch(/paid plan/i);
+    expect(tools[0].description).toContain('Needs a paid plan');
   });
 
   it('reads API v1', async () => {
@@ -281,8 +282,35 @@ describe('get_ai_bot_visits', () => {
     expect(text).toContain(`(state: ${state})`);
     expect(text).toContain(SITE);
     expect(text).not.toMatch(/No AI bot visited|null|undefined/);
-    // The tool cannot know if a site is paused.
     expect(text).not.toContain('paused');
+  });
+
+  const PAUSED = 'This site is paused, so GenReady does not load new visits.';
+
+  it.each<AiBotState>(['linking', 'no_zone', 'loading', 'load_failed'])(
+    'says that the site is paused in place of the state %s, which only a load can end',
+    async (state) => {
+      const text = await textFor(noNumbers(state, { paused: true }));
+      expect(text.split('\n')[2]).toBe(`${PAUSED} (state: ${state})`);
+      expect(text).not.toMatch(/every night|a few minutes|next day/);
+    },
+  );
+
+  it('keeps the text of a state that the owner can end while the site is paused', async () => {
+    const text = await textFor(noNumbers('not_connected', { paused: true }));
+    expect(text).toContain('Cloudflare is not connected.');
+    expect(text).not.toContain(PAUSED);
+  });
+
+  it('says a pause after a lost access, which only the owner can end', async () => {
+    const text = await textFor(noNumbers('load_failed', { paused: true, accessLost: true }));
+    expect(text.split('\n')[2]).toMatch(/^Cloudflare access ended.+ This site is paused/);
+  });
+
+  it('says a pause under stored numbers, in place of a load that does not run', async () => {
+    const text = await textFor(view({ paused: true, syncError: true }));
+    expect(text).toContain(PAUSED);
+    expect(text).not.toContain('The last update from Cloudflare did not work.');
   });
 
   it.each(['moving', 'toString'])('has words for the unknown state %s', async (state) => {

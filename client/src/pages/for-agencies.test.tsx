@@ -74,3 +74,16 @@ describe('Agencies page plans', () => {
     expect(html).not.toMatch(/14-day/);
   });
 });
+
+describe('Agencies page workflow', () => {
+  it('has the AI bot visits and links to their page', () => {
+    const workflow = html.slice(
+      html.indexOf('How it fits a retainer'),
+      html.indexOf('Your team and your clients'),
+    );
+    // Clients can have their own Cloudflare accounts.
+    expect(workflow).toContain('Connect the client&#x27;s Cloudflare account, read-only.');
+    expect(workflow).not.toContain('Connect Cloudflare once');
+    expect(workflow).toContain('href="/ai-bot-visits"');
+  });
+});

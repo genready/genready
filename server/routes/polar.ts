@@ -35,6 +35,7 @@ import {
   saveSitePick,
 } from '../services/siteLimit';
 import { applySeatLimit } from '../ee/seats';
+import { linkCloudflareSoon } from '../services/aiBots/linkSoon';
 import { chooseKeptSites } from '../services/chooseKeptSites';
 import { resolveEffectivePlan } from '../services/usageService';
 import {
@@ -42,6 +43,7 @@ import {
   PLAN_RANK,
   PLANS,
   effectiveSiteLimit,
+  hasFeature,
   isUpgrade,
   type BillingInterval,
   type PlanName,
@@ -141,6 +143,11 @@ async function storeAndApplyLimit(
     ...(trialChanged && polar.trialEnd ? { trialEndsAt: polar.trialEnd } : {}),
   };
   if (planChanged || trialChanged) await storage.updateUser(userId, patch);
+  // Before the limits: when one fails, the retry of Polar finds the plan unchanged. In the
+  // background, and it never throws. A site that the limit resumes gets its own load.
+  if (hasFeature(polar.plan, 'analytics.aiBots') && !hasFeature(stored.plan, 'analytics.aiBots')) {
+    linkCloudflareSoon(userId);
+  }
   await applySiteLimit(userId);
   await applySeatLimit(userId);
   return { planChanged };

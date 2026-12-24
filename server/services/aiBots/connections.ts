@@ -20,7 +20,7 @@
  * Unlike Search Console, a revoked approval keeps its zones, links and visit rows.
  */
 import { createHash } from 'node:crypto';
-import { and, asc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { decryptSecret, encryptSecret } from '../../lib/crypto';
 import { createLogger } from '../../utils/logger';
@@ -246,11 +246,15 @@ async function lockConnections(tx: Tx, userId: string): Promise<LockedConnection
     .for('update');
 }
 
+interface UsableZone extends MatchZone {
+  connectionId: string;
+}
+
 /** The listed zones of the active connections among `connections`: the ones a link can use. */
 async function usableZones(
   executor: typeof db | Tx,
   connections: Pick<LockedConnection, 'id' | 'status' | 'createdAt'>[],
-): Promise<MatchZone[]> {
+): Promise<UsableZone[]> {
   const createdAt = new Map(
     connections.filter((c) => c.status === 'active').map((c) => [c.id, c.createdAt]),
   );
@@ -271,6 +275,7 @@ async function usableZones(
   return rows.map(({ rowId, name, connectionId }) => ({
     rowId,
     name,
+    connectionId,
     connectionCreatedAt: createdAt.get(connectionId) as Date,
   }));
 }
@@ -391,21 +396,43 @@ interface CurrentLink {
 }
 
 /**
- * Keeps an existing link right: the closest usable zone wins. A usable link never moves to
- * another copy of its zone (the same name under a second connection).
+ * The same zone under the next older connection, and after the oldest one under the newest. So
+ * the runs try each connection in turn, and one that works is always reached. Without another
+ * connection it is `current`.
+ */
+function nextCopy(current: UsableZone, usable: UsableZone[]): UsableZone {
+  const copies = usable
+    .filter((z) => z.name === current.name)
+    .filter((z) => z === current || z.connectionId !== current.connectionId)
+    .sort(
+      (a, b) =>
+        b.connectionCreatedAt.getTime() - a.connectionCreatedAt.getTime() ||
+        (a.rowId < b.rowId ? -1 : 1),
+    );
+  return copies[(copies.indexOf(current) + 1) % copies.length];
+}
+
+/**
+ * Keeps an existing link right: the closest usable zone wins. A link moves to another copy of
+ * its zone (the same name under a second connection) only when it lost the access: a login can
+ * lose its role on a zone while Cloudflare still lists it or lists nothing. If the copy has no
+ * access either, the next run tries again.
  */
 async function updateLink(
   tx: Tx,
   link: CurrentLink,
   hostname: string,
-  usable: MatchZone[],
+  usable: UsableZone[],
   activeIds: Set<string>,
 ): Promise<void> {
   const current = usable.find((z) => z.rowId === link.zoneRowId);
   const closestId = zoneForHost(hostname, usable);
   const closest = usable.find((z) => z.rowId === closestId);
+  const copy = current && link.lastError === ACCESS_LOST ? nextCopy(current, usable) : current;
   if (closest && closest.name !== current?.name) {
     await moveLink(tx, link.domainId, closest.rowId);
+  } else if (copy && copy !== current) {
+    await moveLink(tx, link.domainId, copy.rowId);
   } else if (current) {
     if (link.lastError === ZONE_MISSING) await setLinkError(tx, link.domainId, null);
   } else if (activeIds.has(link.connectionId) && link.lastError !== ZONE_MISSING) {
@@ -490,8 +517,10 @@ export interface ConnectionSites {
   zones: number;
   /** The verified and live sites that are linked through it. */
   linked: number;
-  /** The sites that one of its zones covers too, but another active connection links. */
+  /** The sites that one of its zones covers too, but another connection links and can read. */
   already: number;
+  /** The verified and live sites that one of its zones covers and that are paused. */
+  paused: number;
 }
 
 /** Call it after `refreshZonesAndLinks`, which stores the zones and makes the links. */
@@ -510,9 +539,19 @@ export async function connectionSites(
       and(eq(cloudflareConnections.id, connectionId), eq(cloudflareConnections.userId, userId)),
     );
   const zones = await usableZones(db, own);
+  const live = and(
+    eq(domains.userId, userId),
+    eq(domains.verificationStatus, 'verified'),
+    isNull(domains.archivedAt),
+  );
+  const pausedSites = await db
+    .select({ hostname: domains.hostname })
+    .from(domains)
+    .where(and(live, isNotNull(domains.pausedAt)));
   const sites = await db
     .select({
       hostname: domains.hostname,
+      lastError: cloudflareDomainLinks.lastError,
       zoneRowId: cloudflareZones.id,
       connectionId: cloudflareConnections.id,
       connectionStatus: cloudflareConnections.status,
@@ -521,21 +560,20 @@ export async function connectionSites(
     .innerJoin(cloudflareDomainLinks, eq(cloudflareDomainLinks.domainId, domains.id))
     .innerJoin(cloudflareZones, eq(cloudflareZones.id, cloudflareDomainLinks.zoneRowId))
     .innerJoin(cloudflareConnections, eq(cloudflareConnections.id, cloudflareZones.connectionId))
-    .where(
-      and(
-        eq(domains.userId, userId),
-        eq(domains.verificationStatus, 'verified'),
-        isNull(domains.archivedAt),
-      ),
-    );
+    .where(live);
   const ownZones = new Set(zones.map((z) => z.rowId));
   const elsewhere = sites.filter(
-    (s) => s.connectionId !== connectionId && s.connectionStatus === 'active',
+    (s) =>
+      s.connectionId !== connectionId &&
+      s.connectionStatus === 'active' &&
+      s.lastError !== ACCESS_LOST,
   );
+  const isCovered = (s: { hostname: string }) => zoneForHost(s.hostname, zones) !== null;
   return {
     zones: zones.length,
     linked: sites.filter((s) => ownZones.has(s.zoneRowId)).length,
-    already: elsewhere.filter((s) => zoneForHost(s.hostname, zones) !== null).length,
+    already: elsewhere.filter(isCovered).length,
+    paused: pausedSites.filter(isCovered).length,
   };
 }
 

@@ -6,7 +6,8 @@
 import { botById } from '@shared/aiBots';
 import { AI_BOT_TEXT } from '@shared/aiBotText';
 import { getPlanLabel, hasFeature, plansWithFeature } from '@shared/plans';
-import { formatCount, plural, type CallbackToast } from './search-console';
+import { formatCount, plural } from '@shared/numberText';
+import type { CallbackToast } from './search-console';
 
 export {
   GROUP_TITLES,
@@ -19,6 +20,7 @@ export {
   problemText,
   showsPages,
   unconfirmedText,
+  waitsInPause,
   warningText,
   windowText,
 } from '@shared/aiBotText';
@@ -44,6 +46,7 @@ export const COPY = {
   reconnect: 'Reconnect',
   connectScope:
     'The approval covers your whole Cloudflare account. GenReady reads visits only for the sites that you have in GenReady. It cannot change anything in Cloudflare.',
+  readGuide: 'Read the guide to AI bot visits',
   ownerOnly: 'Only the account owner can connect Cloudflare.',
 
   // States without numbers
@@ -51,7 +54,6 @@ export const COPY = {
   firstLoad:
     'GenReady is loading the visits from Cloudflare. The numbers show here as soon as they arrive.',
   loadingMissed: 'GenReady is loading the days it missed.',
-  paused: 'This site is paused, so GenReady does not load new visits.',
   loadFailed: 'The first load did not work. GenReady tries again tonight.',
 
   // Numbers
@@ -78,11 +80,11 @@ export const COPY = {
 } as const;
 
 export function noZoneText(hostname: string): string {
-  return `GenReady found no zone for ${hostname} in your connected Cloudflare accounts. It checks again every night.`;
+  return `GenReady found no zone for ${hostname} in your connected Cloudflare accounts. The site may be in another account, or it may not use Cloudflare. GenReady checks again every night.`;
 }
 
 export function connectText(hostname: string): string {
-  return `Connect Cloudflare to see which AI bots visit ${hostname}, which ones it refuses and which pages to fix first.`;
+  return `Connect Cloudflare to see which AI bots visit ${hostname}, which ones it refuses and which pages to fix first. The site must use the Cloudflare proxy.`;
 }
 
 /** The names of the bots, each once: 2 bots of one company can have the same name. */
@@ -99,20 +101,15 @@ interface Viewer {
 }
 
 /**
- * 'full': the plan of the account has the feature. 'upgrade': it does not, and a customer can buy
- * a plan that has it. 'none': no plan on sale has it, so nothing shows and no request goes out.
+ * 'full': the plan of the account has the feature. 'upgrade': it does not, and every paid plan
+ * has it. 'none': nobody is signed in, so nothing shows and no request goes out.
  * For a team member only the plan of the owner counts, as on the server.
  */
 export function aiBotAccess({ user, isAdmin, account }: Viewer): 'full' | 'upgrade' | 'none' {
   if (!user) return 'none';
   const plan = account?.plan ?? user.plan;
   const adminOwner = isAdmin && account?.role !== 'member';
-  if (adminOwner || hasFeature(plan, 'analytics.aiBots')) return 'full';
-  return upgradeOrNone();
-}
-
-export function upgradeOrNone(): 'upgrade' | 'none' {
-  return plansWithFeature('analytics.aiBots').length > 0 ? 'upgrade' : 'none';
+  return adminOwner || hasFeature(plan, 'analytics.aiBots') ? 'full' : 'upgrade';
 }
 
 /** "Pro and Agency": the sizes of a plan have the same label, so the list drops repeats. */
@@ -129,7 +126,7 @@ export function startCloudflareConnect(domainId?: string): void {
   window.location.assign(`/api/cloudflare/connect${query}`);
 }
 
-export const CALLBACK_PARAMS = ['cf', 'linked', 'already', 'reason'] as const;
+export const CALLBACK_PARAMS = ['cf', 'linked', 'already', 'paused', 'reason'] as const;
 
 const FAILED: Record<string, Pick<CallbackToast, 'title' | 'description'>> = {
   state: {
@@ -152,8 +149,12 @@ const FAILED: Record<string, Pick<CallbackToast, 'title' | 'description'>> = {
   },
 };
 
-/** `already`: the sites of this account that another connected account links. */
-function connectedToast(linked: string | null, already: string | null): CallbackToast {
+/**
+ * `already`: the sites of this account that another connected account links. `paused`: its paused
+ * sites. The server sends one of the two at most, and only when it linked no site.
+ */
+function connectedToast(params: URLSearchParams): CallbackToast {
+  const linked = params.get('linked');
   if (linked === null) {
     return {
       title: 'Cloudflare is connected.',
@@ -164,12 +165,20 @@ function connectedToast(linked: string | null, already: string | null): Callback
   if (count > 0) {
     return { title: `Cloudflare connected. ${plural(count, 'site', 'sites')} linked.` };
   }
-  const elsewhere = Number(already) || 0;
+  const elsewhere = Number(params.get('already')) || 0;
   if (elsewhere > 0) {
     const they = elsewhere === 1 ? 'It is' : 'They are';
     return {
       title: 'Cloudflare connected.',
       description: `This account covers ${formatCount(elsewhere)} of your sites. ${they} connected through another account already.`,
+    };
+  }
+  const paused = Number(params.get('paused')) || 0;
+  if (paused > 0) {
+    const [are, they, their] = paused === 1 ? ['is', 'It is', 'its'] : ['are', 'They are', 'their'];
+    return {
+      title: 'Cloudflare connected.',
+      description: `${formatCount(paused)} of your sites ${are} in this Cloudflare account. ${they} paused, so GenReady does not load ${their} visits.`,
     };
   }
   return {
@@ -181,7 +190,7 @@ function connectedToast(linked: string | null, already: string | null): Callback
 /** The toast for the `?cf=` that the OAuth callback adds to the address. */
 export function cloudflareToast(params: URLSearchParams): CallbackToast | null {
   const cf = params.get('cf');
-  if (cf === 'connected') return connectedToast(params.get('linked'), params.get('already'));
+  if (cf === 'connected') return connectedToast(params);
   if (cf !== 'error') return null;
   const reason = params.get('reason') ?? '';
   if (reason === 'sync') {

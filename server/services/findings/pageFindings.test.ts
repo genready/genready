@@ -17,6 +17,7 @@ vi.mock('../../db', async () => ({
 }));
 
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
+import { analysisReports } from '@shared/schemas/reports';
 import { fakeDb } from '../../tests/helpers/fakeDrizzle';
 import { scannedHost } from './pageFindings';
 
@@ -39,6 +40,16 @@ describe('scannedHost', () => {
     analyzed('https://www.my-shop.example.com/a');
     analyzed('https://www.my_shop.example.com/a');
     expect(await scannedHost(USER, DOMAIN, 'my_shop.example.com')).toBe('www.my_shop.example.com');
+  });
+
+  it('looks at the newest 200 page reports only, when the site has no analysis', async () => {
+    const report = (url: string) =>
+      fakeDb.seed(analysisReports, { userId: USER, status: 'complete', url });
+    for (let i = 0; i < 199; i++) report(`https://other.example.com/${i}`);
+    report('https://www.near.example.com/a');
+    report('https://www.far.example.com/a');
+    expect(await scannedHost(USER, DOMAIN, 'near.example.com')).toBe('www.near.example.com');
+    expect(await scannedHost(USER, DOMAIN, 'far.example.com')).toBe('far.example.com');
   });
 
   it('puts a backslash before each special character of LIKE', async () => {

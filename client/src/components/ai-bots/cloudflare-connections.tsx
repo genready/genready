@@ -26,7 +26,8 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { aiBotAccess, COPY, startCloudflareConnect } from '@/lib/ai-bots';
 import { secondaryButton } from '../ai-visibility/ui';
-import { amberButton, ConnectButton } from './connect-card';
+import { amberButton } from '../ai-visibility/styles';
+import { ConnectButton } from './connect-card';
 
 interface Site {
   id: string;
@@ -108,9 +109,9 @@ function ConnectionRow({
 }
 
 function Panel({ sites, hasFeature, isMember }: PanelProps) {
-  useCloudflareCallback();
+  const { linking } = useCloudflareCallback();
   const { toast } = useToast();
-  const { data, error, isLoading } = useCloudflareConnections();
+  const { data, error, isLoading } = useCloudflareConnections(linking);
   const disconnect = useDisconnectCloudflare();
   const [confirm, setConfirm] = useState<CloudflareConnectionView | null>(null);
   const opener = useRef<Element | null>(null);

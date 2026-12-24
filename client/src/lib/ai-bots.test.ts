@@ -1,13 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AI_BOT_CATALOG } from '@shared/aiBots';
 import type { AiBotLine } from '@shared/aiBotTypes';
-import type { PublicPlanName } from '@shared/plans';
-
-const sold = vi.hoisted(() => ({ plans: [] as string[] }));
-vi.mock('@shared/plans', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@shared/plans')>()),
-  plansWithFeature: () => sold.plans as PublicPlanName[],
-}));
 
 const {
   aiBotAccess,
@@ -24,10 +17,6 @@ const {
   unconfirmedText,
   warningText,
 } = await import('./ai-bots');
-
-afterEach(() => {
-  sold.plans = [];
-});
 
 describe('warningText', () => {
   it('names the firewall when Cloudflare refuses the bot', () => {
@@ -203,35 +192,35 @@ describe('unconfirmedText', () => {
 describe('aiBotAccess', () => {
   const user = (plan: string) => ({ plan });
 
-  it('is none without a user, and for a plan without the feature while no plan sells it', () => {
+  it('is none without a user', () => {
     expect(aiBotAccess({ user: null, isAdmin: false, account: null })).toBe('none');
-    expect(aiBotAccess({ user: user('agency50'), isAdmin: false, account: null })).toBe('none');
   });
 
-  it('is upgrade for the same plan once a plan sells it', () => {
-    sold.plans = ['agency10'];
+  it('is upgrade for the free plan', () => {
     expect(aiBotAccess({ user: user('free'), isAdmin: false, account: null })).toBe('upgrade');
   });
 
-  it('is full for the internal plan and for an admin', () => {
-    expect(aiBotAccess({ user: user('internal'), isAdmin: false, account: null })).toBe('full');
+  it.each(['pro1', 'agency50', 'pro', 'agency', 'internal'])('is full for %s', (plan) => {
+    expect(aiBotAccess({ user: user(plan), isAdmin: false, account: null })).toBe('full');
+  });
+
+  it('is full for an admin', () => {
     expect(aiBotAccess({ user: user('free'), isAdmin: true, account: null })).toBe('full');
   });
 
   it('uses the plan of the account, not the role of the person, for a team member', () => {
     const member = (plan: string) => ({ role: 'member' as const, plan });
-    expect(aiBotAccess({ user: user('free'), isAdmin: false, account: member('internal') })).toBe(
+    expect(aiBotAccess({ user: user('free'), isAdmin: false, account: member('agency10') })).toBe(
       'full',
     );
-    expect(aiBotAccess({ user: user('free'), isAdmin: true, account: member('agency10') })).toBe(
-      'none',
+    expect(aiBotAccess({ user: user('free'), isAdmin: true, account: member('free') })).toBe(
+      'upgrade',
     );
   });
 });
 
 describe('soldPlanNames', () => {
   it('names each plan family once', () => {
-    sold.plans = ['pro1', 'pro3', 'agency10', 'agency25'];
     expect(soldPlanNames()).toBe('Pro and Agency');
   });
 });
@@ -269,6 +258,20 @@ describe('cloudflareToast', () => {
       'This account covers 1 of your sites. It is connected through another account already.',
     );
     expect(toastFor('cf=connected&linked=0&already=x')?.description).toContain(
+      'None of your verified sites',
+    );
+  });
+
+  it('says that the sites are paused when the account has only paused ones', () => {
+    expect(toastFor('cf=connected&linked=0&paused=1')).toEqual({
+      title: 'Cloudflare connected.',
+      description:
+        '1 of your sites is in this Cloudflare account. It is paused, so GenReady does not load its visits.',
+    });
+    expect(toastFor('cf=connected&linked=0&paused=3')?.description).toBe(
+      '3 of your sites are in this Cloudflare account. They are paused, so GenReady does not load their visits.',
+    );
+    expect(toastFor('cf=connected&linked=0&paused=x')?.description).toContain(
       'None of your verified sites',
     );
   });

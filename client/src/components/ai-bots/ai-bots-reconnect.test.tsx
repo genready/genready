@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The section after the callback of a reconnect, while the server loads the missed days. */
+/** The section while the server loads the missed days: after a reconnect, or a plan that came back. */
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiBotView } from '@shared/aiBotTypes';
@@ -16,7 +16,7 @@ import {
 import { botView, DOMAIN, VIEW } from './test-fixtures';
 
 vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ user: { plan: 'internal' }, isAdmin: false, account: null }),
+  useAuth: () => ({ user: { plan: 'pro1' }, isAdmin: false, account: null }),
 }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
@@ -27,18 +27,12 @@ const LINE = 'GenReady is loading the days it missed.';
 const old = (over: Partial<AiBotView> = {}) =>
   botView({ outdated: true, range: { start: '2020-09-17', end: '2020-10-14' }, ...over });
 
-async function open(query: string, view: AiBotView, paused = false) {
+async function open(query: string, view: AiBotView) {
   window.history.replaceState(null, '', `/dashboard/domains/${DOMAIN}${query}`);
   const routes: Routes = { [VIEW]: ok(view) };
   const mock = stubFetch(routes);
   await render(
-    <AiBotsSection
-      domainId={DOMAIN}
-      hostname="example.com"
-      paused={paused}
-      hasIssues
-      onVerify={() => undefined}
-    />,
+    <AiBotsSection domainId={DOMAIN} hostname="example.com" hasIssues onVerify={() => undefined} />,
   );
   return {
     answer: (next: AiBotView) => void (routes[VIEW] = ok(next)),
@@ -92,14 +86,39 @@ describe('AiBotsSection after a reconnect', () => {
     expect(server.loads()).toBe(loads);
   });
 
+  // A plan that came back: the server loads the missed days, but the page cannot know it.
   it.each(['', '?cf=error&reason=denied', '?gsc=connected'])(
-    'does not ask again for old numbers with the address "%s"',
+    'asks for old numbers every 30 seconds, 6 times, without the line, with the address "%s"',
     async (query) => {
       const server = await open(query, old());
       expect(pageText()).not.toContain(LINE);
-      const loads = server.loads();
+      await seconds(20);
+      expect(server.loads()).toBe(1);
+      await seconds(20);
+      expect(server.loads()).toBe(2);
+      await seconds(200);
+      expect(server.loads()).toBe(7);
+      expect(pageText()).not.toContain(LINE);
+      await seconds(120);
+      expect(server.loads()).toBe(7);
+    },
+  );
+
+  it('stops to follow old numbers when they are up to date', async () => {
+    const server = await open('', old());
+    server.answer(botView());
+    await seconds(40);
+    expect(pageText()).toContain('Last 28 days');
+    await seconds(120);
+    expect(server.loads()).toBe(2);
+  });
+
+  it.each([{ accessLost: true }, { paused: true }, { syncError: true }])(
+    'does not follow old numbers with %o: no load runs',
+    async (over) => {
+      const server = await open('', old(over));
       await seconds(60);
-      expect(server.loads()).toBe(loads);
+      expect(server.loads()).toBe(1);
     },
   );
 
@@ -116,7 +135,7 @@ describe('AiBotsSection after a reconnect', () => {
   });
 
   it('does not wait for a paused site: the server loads nothing for it', async () => {
-    const server = await open('?cf=connected&linked=1', old(), true);
+    const server = await open('?cf=connected&linked=1', old({ paused: true }));
     expect(pageText()).toContain('This site is paused');
     expect(pageText()).not.toContain(LINE);
     const loads = server.loads();

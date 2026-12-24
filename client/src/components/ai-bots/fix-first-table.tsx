@@ -7,8 +7,9 @@ import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { AiBotPage } from '@shared/aiBotTypes';
 import { botNames, COPY, pagesCaption, problemText } from '@/lib/ai-bots';
-import { formatCount, pagePath } from '@/lib/search-console';
-import { bodyText, divider, quietText, secondaryButton, strongText } from '../ai-visibility/ui';
+import { formatCount } from '@shared/numberText';
+import { pagePath } from '@/lib/page-path';
+import { bodyText, divider, quietText, secondaryButton, strongText } from '../ai-visibility/styles';
 import { ScanButton } from './scan-button';
 
 const linkButton = `${secondaryButton} hover:text-slate-700 dark:hover:text-slate-200`;
@@ -17,6 +18,8 @@ interface RowProps {
   page: AiBotPage;
   /** The page has the list of open issues, so a link can jump to it. */
   hasIssues: boolean;
+  /** False for the example on the public page: a button there would do nothing. */
+  hasActions?: boolean;
 }
 
 function RowAction({ page, path, hasIssues }: RowProps & { path: string }) {
@@ -38,7 +41,7 @@ function RowAction({ page, path, hasIssues }: RowProps & { path: string }) {
   );
 }
 
-function PageRow({ page, hasIssues }: RowProps) {
+function PageRow({ page, hasIssues, hasActions = true }: RowProps) {
   const path = pagePath(page.url);
   return (
     <tr
@@ -66,9 +69,11 @@ function PageRow({ page, hasIssues }: RowProps) {
       >
         {problemText(page.problem)}
       </td>
-      <td role="cell" className="text-right lg:py-1.5">
-        <RowAction page={page} path={path} hasIssues={hasIssues} />
-      </td>
+      {hasActions && (
+        <td role="cell" className="text-right lg:py-1.5">
+          <RowAction page={page} path={path} hasIssues={hasIssues} />
+        </td>
+      )}
     </tr>
   );
 }
@@ -81,13 +86,14 @@ function Head({ children, className = '' }: { children: ReactNode; className?: s
   );
 }
 
-interface FixFirstTableProps {
-  pages: AiBotPage[];
-  estimated: boolean;
-  hasIssues: boolean;
-}
+type FixFirstTableProps = Omit<RowProps, 'page'> & { pages: AiBotPage[]; estimated: boolean };
 
-export function FixFirstTable({ pages, estimated, hasIssues }: FixFirstTableProps) {
+export function FixFirstTable({
+  pages,
+  estimated,
+  hasIssues,
+  hasActions = true,
+}: FixFirstTableProps) {
   const caption = pagesCaption(estimated);
   return (
     <>
@@ -109,14 +115,16 @@ export function FixFirstTable({ pages, estimated, hasIssues }: FixFirstTableProp
               <Head className="whitespace-nowrap pr-6 text-right">Visits</Head>
               <Head className="pr-4">Bots</Head>
               <Head className="pr-4">Problem</Head>
-              <Head>
-                <span className="sr-only">Action</span>
-              </Head>
+              {hasActions && (
+                <Head>
+                  <span className="sr-only">Action</span>
+                </Head>
+              )}
             </tr>
           </thead>
           <tbody role="rowgroup" className="block lg:table-row-group">
             {pages.map((page) => (
-              <PageRow key={page.url} page={page} hasIssues={hasIssues} />
+              <PageRow key={page.url} page={page} hasIssues={hasIssues} hasActions={hasActions} />
             ))}
           </tbody>
         </table>

@@ -1,4 +1,4 @@
-/** Shown when a plan on sale has the feature and the account does not. */
+/** What a paid plan adds, for an account without the feature. */
 import { useEffect, useRef } from 'react';
 import { Link } from 'wouter';
 import { trackEvent } from '@/lib/analytics';

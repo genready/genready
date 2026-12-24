@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PublicPlanName } from '@shared/plans';
 import {
   buttonByName,
   cleanup,
@@ -18,17 +17,12 @@ import { csrf } from '../ai-visibility/test-fixtures';
 import { cloudflareDisabled, connection, CONNECTIONS, DOMAIN } from './test-fixtures';
 
 const auth = {
-  user: { plan: 'internal' },
+  user: { plan: 'pro1' },
   isAdmin: false,
   account: null as { role: string; plan: string } | null,
 };
-const sold = vi.hoisted(() => ({ plans: [] as string[] }));
 const toast = vi.fn();
 const startCloudflareConnect = vi.fn();
-vi.mock('@shared/plans', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@shared/plans')>()),
-  plansWithFeature: () => sold.plans as PublicPlanName[],
-}));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 vi.mock('@/lib/ai-bots', async (importOriginal) => ({
@@ -63,9 +57,8 @@ async function show(reply: Reply) {
 beforeEach(() => window.history.replaceState(null, '', '/dashboard/domains'));
 afterEach(() => {
   cleanup();
-  auth.user = { plan: 'internal' };
+  auth.user = { plan: 'pro1' };
   auth.account = null;
-  sold.plans = [];
 });
 
 describe('CloudflareConnections', () => {
@@ -134,7 +127,7 @@ describe('CloudflareConnections', () => {
   });
 
   it('a member sees the list without buttons', async () => {
-    auth.account = { role: 'member', plan: 'internal' };
+    auth.account = { role: 'member', plan: 'pro1' };
     await show(ok([active, revoked]));
     expect(pageText()).toContain('Acme Agency');
     expect(pageText()).toContain('Only the account owner can connect Cloudflare.');
@@ -151,16 +144,8 @@ describe('CloudflareConnections', () => {
     expect(pageText()).toContain('Could not load the Cloudflare connections. Try again later.');
   });
 
-  it('renders nothing and asks for nothing while no sold plan has the feature', async () => {
-    auth.user = { plan: 'agency50' };
-    const { host, mock } = await show(ok([active]));
-    expect(host.innerHTML).toBe('');
-    expect(mock).not.toHaveBeenCalled();
-  });
-
   it('without the feature it shows only a connection that exists, with Disconnect', async () => {
     auth.user = { plan: 'free' };
-    sold.plans = ['pro1'];
     const { host } = await show(ok([]));
     expect(host.innerHTML).toBe('');
     cleanup();
@@ -169,36 +154,74 @@ describe('CloudflareConnections', () => {
     expect(buttonByName(/^(Rec|C)onnect/)).toBeUndefined();
   });
 
-  describe('the reload after a connect', () => {
+  describe('the reload after a slow connect', () => {
     beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
     afterEach(() => void vi.useRealTimers());
-    async function loadsAfter(address: string, ms: number) {
-      window.history.replaceState(null, '', address);
-      const { mock } = await show(ok([connection({ zones: [] })]));
-      expect(pageText()).toContain('No linked site');
-      const before = requestedPaths(mock).length;
-      mock.mockImplementation(async () => Response.json({ success: true, data: [active] }));
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(ms);
-      });
-      await settle();
-      return requestedPaths(mock).length - before;
+
+    async function seconds(n: number) {
+      for (let i = 0; i < n; i += 10) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10_000);
+        });
+        await settle();
+      }
+    }
+    const notLinked = connection({ id: 'new', zones: [{ name: 'other.com', domainIds: [] }] });
+
+    async function open(query: string, list = [notLinked]) {
+      window.history.replaceState(null, '', `/dashboard/domains${query}`);
+      const { mock } = await show(ok(list));
+      return {
+        loads: () => requestedPaths(mock).length,
+        answer: (reply: Reply) =>
+          mock.mockImplementation(async () =>
+            Response.json(reply.body, { status: reply.status ?? 200 }),
+          ),
+      };
     }
 
-    it('loads the list once more after 20 seconds, for a slow connect', async () => {
-      expect(await loadsAfter('/dashboard/domains?cf=connected', 21_000)).toBe(1);
+    it('asks every 10 seconds until the new connection has a site', async () => {
+      // The other connection has a site already, so it does not end the reload.
+      const server = await open('?cf=connected', [active, notLinked]);
+      await seconds(20);
+      expect(server.loads()).toBe(3);
+      const linked = { ...notLinked, zones: [{ name: 'other.com', domainIds: ['d2'] }] };
+      server.answer(ok([active, linked]));
+      await seconds(10);
       expect(pageText()).not.toContain('No linked site');
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(300_000);
-      });
-      expect(vi.mocked(fetch).mock.calls).toHaveLength(2);
+      await seconds(60);
+      expect(server.loads()).toBe(4);
     });
 
-    it('does not load it again after an error or without a callback', async () => {
-      expect(await loadsAfter('/dashboard/domains?cf=error&reason=denied', 60_000)).toBe(0);
-      cleanup();
-      expect(await loadsAfter('/dashboard/domains', 60_000)).toBe(0);
+    it('stops after 3 minutes', async () => {
+      const server = await open('?cf=connected');
+      await seconds(200);
+      const loads = server.loads();
+      expect(loads).toBeGreaterThanOrEqual(17);
+      expect(loads).toBeLessThanOrEqual(19);
+      await seconds(120);
+      expect(server.loads()).toBe(loads);
     });
+
+    it('goes on after a load that failed', async () => {
+      const server = await open('?cf=connected');
+      server.answer({ status: 503, body: {} });
+      await seconds(10);
+      server.answer(ok([active]));
+      await seconds(10);
+      expect(pageText()).toContain('example.com');
+      expect(pageText()).not.toContain('Could not load');
+    });
+
+    it.each(['', '?cf=connected&linked=0', '?cf=error&reason=denied'])(
+      'does not ask again with the address "%s"',
+      async (query) => {
+        const server = await open(query);
+        const loads = server.loads();
+        await seconds(60);
+        expect(server.loads()).toBe(loads);
+      },
+    );
   });
 
   it('shows the callback result once and loads the list again', async () => {

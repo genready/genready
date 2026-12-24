@@ -107,6 +107,9 @@ export async function scannedPageKeys(
   return new Set([...reports, ...pages].map((r) => pageKey(r.url)));
 }
 
+/** How many page reports `scannedHost` reads. Accounts with many scans have thousands. */
+const HOST_REPORTS = 200;
+
 /** A URL on one of the hosts. A hostname can have a "_", which is any character in LIKE. */
 function onHosts(url: AnyColumn, hosts: string[]) {
   const origins = hosts.flatMap((host) => [`https://${host}`, `http://${host}`]);
@@ -117,7 +120,8 @@ function onHosts(url: AnyColumn, hosts: string[]) {
 /**
  * The host that the site loads on: `<hostname>` or `www.<hostname>`. A site can work on one of
  * the two only, and the stored hostname has no www. The newest complete page of a site analysis
- * tells it, else the newest complete page report of the user. Without both it is the hostname.
+ * tells it, else the newest 200 complete page reports of the user: the index on user and date
+ * gives them without a walk over all reports. Without both it is the hostname.
  */
 export async function scannedHost(
   userId: string,
@@ -140,19 +144,13 @@ export async function scannedHost(
     )
     .orderBy(desc(siteAnalyses.createdAt), siteAnalysisPages.url)
     .limit(1);
-  const [scan] = page
-    ? [page]
-    : await db
-        .select({ url: analysisReports.url })
-        .from(analysisReports)
-        .where(
-          and(
-            eq(analysisReports.userId, userId),
-            eq(analysisReports.status, 'complete'),
-            onHosts(analysisReports.url, hosts),
-          ),
-        )
-        .orderBy(desc(analysisReports.createdAt))
-        .limit(1);
-  return scan && URL.parse(scan.url)?.hostname === www ? www : hostname;
+  const hostOf = (row: { url: string }) => URL.parse(row.url)?.hostname ?? '';
+  if (page) return hostOf(page) === www ? www : hostname;
+  const reports = await db
+    .select({ url: analysisReports.url })
+    .from(analysisReports)
+    .where(and(eq(analysisReports.userId, userId), eq(analysisReports.status, 'complete')))
+    .orderBy(desc(analysisReports.createdAt))
+    .limit(HOST_REPORTS);
+  return reports.map(hostOf).find((host) => hosts.includes(host)) ?? hostname;
 }

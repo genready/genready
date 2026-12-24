@@ -54,8 +54,8 @@ vi.mock('../components/search-console/google-search-section', () => ({
   GoogleSearchSection: part('google'),
 }));
 vi.mock('../components/ai-bots/ai-bots-section', () => ({
-  AiBotsSection: ({ paused, hasIssues }: { paused: boolean; hasIssues: boolean }) => (
-    <div data-part="ai-bots" data-paused={paused} data-has-issues={hasIssues} />
+  AiBotsSection: ({ hasIssues }: { hasIssues: boolean }) => (
+    <div data-part="ai-bots" data-has-issues={hasIssues} />
   ),
 }));
 vi.mock('../components/site-analysis-runner-panel', () => ({
@@ -279,9 +279,6 @@ describe('DomainDashboardPage: the search sections keep their place', () => {
       '[data-testid="button-rerun-site-analysis"]',
     );
     expect(rerun?.disabled).toBe(true);
-    expect(document.querySelector('[data-part="ai-bots"]')?.getAttribute('data-paused')).toBe(
-      'true',
-    );
   });
 
   it('a paused site with no analysis has no run button', async () => {

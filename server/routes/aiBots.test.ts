@@ -24,7 +24,7 @@ vi.mock('../auth', () => ({
   authenticateToken: (req: any, res: any, next: any) => {
     const id = req.headers['x-test-user'];
     if (!id) return res.status(401).json({ message: 'No authentication token provided' });
-    const plan = req.headers['x-test-plan'] ?? 'internal';
+    const plan = req.headers['x-test-plan'] ?? 'pro1';
     const owner = req.headers['x-test-owner'];
     // A member has a free plan of their own. The plan of the owner must count.
     if (owner) withMemberAccount(req, { id, plan: 'free' }, { id: owner, plan });
@@ -110,10 +110,8 @@ describe('access', () => {
     const site = seedDomain('example.com');
     for (const [method, path] of routes(site)) {
       for (const res of [
-        await call(method, path).set('x-test-plan', 'agency50'),
-        await call(method, path, randomUUID())
-          .set('x-test-owner', user)
-          .set('x-test-plan', 'agency50'),
+        await call(method, path).set('x-test-plan', 'free'),
+        await call(method, path, randomUUID()).set('x-test-owner', user).set('x-test-plan', 'free'),
       ]) {
         expect(res.status).toBe(403);
         expect(res.body.error.code).toBe('PLAN_REQUIRED');

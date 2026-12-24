@@ -14,7 +14,7 @@ import { randomBytes } from 'node:crypto';
  * The cleanup functions act on the WHOLE test database, not only on the rows of this run.
  *
  * The users are on the free plan, which lacks the feature `analytics.aiBots`,
- * so they count as having lost it. The internal plan has it.
+ * so they count as having lost it. The paid plans and the internal plan have it.
  */
 const RUN = process.env.WP_DB_TESTS === '1';
 const TIMEOUT_MS = 60_000;

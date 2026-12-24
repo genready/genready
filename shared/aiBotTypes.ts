@@ -69,6 +69,8 @@ export interface AiBotView {
   syncError: boolean;
   /** The first load still runs, so the numbers grow. Also true when some days are stored. */
   historyLoading: boolean;
+  /** Over the site limit of the plan: the server loads no new visits. */
+  paused: boolean;
   /** The range ends before the newest days that a normal night has, so the client shows its end. */
   outdated: boolean;
   /** One of the 28 days is an estimate. */

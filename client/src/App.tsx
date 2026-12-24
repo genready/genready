@@ -32,6 +32,7 @@ const Pricing = splitRoute(() => import('@/pages/pricing'));
 const ForAgencies = splitRoute(() => import('@/pages/for-agencies'));
 const WordPressPlugin = splitRoute(() => import('@/pages/wordpress'));
 const JsRendering = splitRoute(() => import('@/pages/js-rendering'));
+const AiBotVisits = splitRoute(() => import('@/pages/ai-bot-visits'));
 const ApiDocs = splitRoute(() => import('@/pages/api-docs'));
 const McpDocs = splitRoute(() => import('@/pages/mcp-docs'));
 const Support = splitRoute(() => import('@/pages/support'));
@@ -50,6 +51,7 @@ export const SPLIT_ROUTES: readonly SplitRouteEntry[] = [
   { path: '/for-agencies', route: ForAgencies },
   { path: '/wordpress', route: WordPressPlugin },
   { path: '/js-rendering', route: JsRendering },
+  { path: '/ai-bot-visits', route: AiBotVisits },
   { path: '/docs/api', route: ApiDocs },
   { path: '/docs/mcp', route: McpDocs },
   { path: '/support', route: Support },
@@ -193,6 +195,7 @@ function Routes() {
       <Route path="/terms" component={Terms} />
       <Route path="/pricing" component={Pricing} />
       <Route path="/js-rendering" component={JsRendering} />
+      <Route path="/ai-bot-visits" component={AiBotVisits} />
       <Route path="/for-agencies" component={ForAgencies} />
       <Route path="/wordpress" component={WordPressPlugin} />
       <Route path="/docs/api" component={ApiDocs} />

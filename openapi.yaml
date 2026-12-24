@@ -2200,6 +2200,10 @@ components:
         historyLoading:
           type: boolean
           description: True while older days are still loading, so the numbers grow.
+        paused:
+          type: boolean
+          description: True when the site is paused, because the account has more sites
+            than its plan allows. GenReady then loads no new visits for it.
         outdated:
           type: boolean
           description: True when the range ends before the newest days that GenReady
@@ -2397,6 +2401,7 @@ components:
         - accessLost
         - syncError
         - historyLoading
+        - paused
         - outdated
         - estimated
         - range

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -465,5 +466,20 @@ describe('/docs/mcp tool reference', () => {
   it('documents exactly the registered tools', async () => {
     const { MCP_TOOL_DOCS } = await import('../../client/src/components/mcp-tool-reference');
     expect(MCP_TOOL_DOCS.map((t) => t.name).sort()).toEqual([...GENREADY_TOOL_NAMES].sort());
+  });
+
+  // A number in the text goes wrong with every new tool.
+  it('names no number of tools on the page', () => {
+    const page = readFileSync('client/src/pages/mcp-docs.tsx', 'utf8').replace(/\s+/g, ' ');
+    expect(page).not.toMatch(/\b(\d+|two|three|four|five|six|seven|eight|nine|ten) tools\b/i);
+  });
+});
+
+describe('mcp-server/README.md', () => {
+  it('lists exactly the registered tools', () => {
+    const readme = readFileSync('mcp-server/README.md', 'utf8');
+    const table = readme.slice(readme.indexOf('## Tools'), readme.indexOf('## Environment'));
+    const names = [...table.matchAll(/^\| `(\w+)`/gm)].map((m) => m[1]);
+    expect(names.sort()).toEqual([...GENREADY_TOOL_NAMES].sort());
   });
 });

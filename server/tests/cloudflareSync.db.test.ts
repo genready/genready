@@ -38,11 +38,6 @@ vi.mock('../services/aiBots/ipLists', () => ({ getIpLists: async () => ({ has: (
 vi.mock('../services/findings/reportArtifacts', () => ({
   fetchRobots: async () => ({ kind: 'ok', body: 'User-agent: ClaudeBot\nDisallow: /\n' }),
 }));
-// No sold plan has the feature yet.
-vi.mock('@shared/plans', async () => ({
-  ...(await vi.importActual<object>('@shared/plans')),
-  hasFeature: () => true,
-}));
 
 const totals = (over: Partial<DayTotals> = {}): DayTotals => ({
   bot: 'GPTBot',
@@ -133,7 +128,7 @@ describe.skipIf(!RUN)('Cloudflare sync on a real database', { timeout: TIMEOUT_M
   /** A user with one connection, zone, verified site and link without history. */
   const site = async (n: string) => {
     const userId = await insert(m.sql`
-      INSERT INTO users (email, name, plan) VALUES (${email(n)}, ${n}, 'free') RETURNING id`);
+      INSERT INTO users (email, name, plan) VALUES (${email(n)}, ${n}, 'pro1') RETURNING id`);
     const domainId = await insert(m.sql`
       INSERT INTO domains (user_id, hostname, verification_token, verification_status)
       VALUES (${userId}, ${host(n)}, ${randomBytes(32).toString('hex')}, 'verified')
