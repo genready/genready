@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 
 /**
  * The Cloudflare sync, part 2 (part 1 is cloudflareSync.test.ts): which error means a lost
- * access, users without the feature, the clock of a long run and the load after a reconnect.
+ * access, users without the feature, the clock and the order of a run, the load after a reconnect
+ * and how many users load at once.
  * The same fakes: an in-memory database, a mocked Cloudflare client and no network.
  */
 const h = vi.hoisted(() => ({
@@ -38,6 +39,7 @@ import {
   cf,
   cfZone,
   connection,
+  db,
   linkOf,
   refreshes,
   seedConnection,
@@ -48,6 +50,7 @@ import {
   user,
   valid,
 } from '../tests/helpers/fakeCloudflare';
+import { cloudflareDomainLinks as links } from '@shared/schemas/aiBots';
 import { users } from '@shared/schemas/auth';
 import {
   CloudflareApiError,
@@ -166,6 +169,118 @@ describe('a user without the feature', () => {
     expect(cf.refreshTokens).not.toHaveBeenCalled();
     expect(cf.listZones).not.toHaveBeenCalled();
     expect(linkOf(site)).toBeUndefined();
+  });
+});
+
+describe('the order of the nightly run', () => {
+  it('syncs the sites with history before the first loads', async () => {
+    seedSite('new-1.example', null);
+    seedSite('known-1.example', '2026-12-21');
+    seedSite('new-2.example', null);
+    seedSite('known-2.example', '2026-12-21');
+    await runCloudflareSync(now);
+    expect(h.readZoneLimits.mock.calls.map(([, zoneId]) => zoneId)).toEqual([
+      'cf-known-1.example',
+      'cf-known-2.example',
+      'cf-new-1.example',
+      'cf-new-2.example',
+    ]);
+  });
+});
+
+describe('many users at once', () => {
+  /** `count` users, each with one site that misses one day. */
+  const seedUsers = (count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const userId = randomUUID();
+      fakeDb.seed(users, { id: userId, plan: 'pro1', role: 'user' });
+      const zoneRowId = seedZone(seedConnection({ userId }), `s${i}.example`, { userId });
+      const domainId = seedDomain(`s${i}.example`, { userId });
+      const historyLoadedAt = new Date('2026-12-01T02:00:00Z');
+      seedLink(domainId, zoneRowId, { historyLoadedAt, lastSyncedDay: '2026-12-21' });
+      return { userId, domainId };
+    });
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  /** Each load waits in its first request until `release`. */
+  function holdLoads() {
+    const started: string[] = [];
+    const waiting: (() => void)[] = [];
+    h.readZoneLimits.mockImplementation(async (_token: string, zoneId: string) => {
+      started.push(zoneId);
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return { notOlderThanS: 2_678_400, maxPageSize: 10_000 };
+    });
+    return { started, waiting, release: () => waiting.shift()?.() };
+  }
+
+  it('loads 3 of 10 users at the same time, in the order of the calls, and all finish', async () => {
+    const all = seedUsers(10);
+    const loads = holdLoads();
+    const results = all.map(({ userId }) => loadNewCloudflareHistory(userId, now));
+    for (let done = 0; done < 10; done++) {
+      await vi.waitFor(() => expect(loads.started).toHaveLength(Math.min(done + 3, 10)));
+      await tick();
+      expect(loads.waiting).toHaveLength(Math.min(3, 10 - done));
+      loads.release();
+    }
+    expect(await Promise.all(results)).toEqual(Array(10).fill(1));
+    expect(loads.started).toEqual(all.map((_, i) => `cf-s${i}.example`));
+  });
+
+  it('gives its place to the next user when a load fails', async () => {
+    const all = seedUsers(5);
+    const loads = holdLoads();
+    const select = vi.spyOn(db, 'select');
+    // The first 3 runs end with an error outside the sync of a site.
+    for (let i = 0; i < 3; i++) {
+      select.mockImplementationOnce(() => {
+        throw new Error('down');
+      });
+    }
+    const results = all.map(({ userId }) => loadNewCloudflareHistory(userId, now));
+    expect(await Promise.all(results.slice(0, 3))).toEqual([0, 0, 0]);
+    await vi.waitFor(() => expect(loads.waiting).toHaveLength(2));
+    loads.release();
+    loads.release();
+    expect(await Promise.all(results.slice(3))).toEqual([1, 1]);
+    select.mockRestore();
+  });
+
+  it('a waiting user makes no query, does not delay the caller, and joins its calls', async () => {
+    const all = seedUsers(4);
+    const last = all[3];
+    const loads = holdLoads();
+    all.slice(0, 3).forEach(({ userId }) => void loadNewCloudflareHistory(userId, now));
+    await vi.waitFor(() => expect(loads.waiting).toHaveLength(3));
+
+    const select = vi.spyOn(db, 'select');
+    const result = loadNewCloudflareHistory(last.userId, now);
+    expect(cloudflareAfterDomainVerified(last.userId)).toBeUndefined();
+    expect(await loadNewCloudflareHistory(last.userId, now)).toBe(0);
+    await tick();
+    expect(select).not.toHaveBeenCalled();
+    select.mockRestore();
+
+    loads.release();
+    await vi.waitFor(() => expect(loads.started).toHaveLength(4));
+    while (loads.waiting.length > 0) loads.release();
+    expect(await result).toBe(1);
+    // One pass for the 3 calls, with the refresh that one of them asked for.
+    expect(cf.listZones).toHaveBeenCalledTimes(1);
+  });
+
+  it('the nightly run does not wait for a place', async () => {
+    const all = seedUsers(4);
+    // The nightly run takes the site with history first.
+    for (const link of fakeDb.rows(links).slice(0, 3)) link.historyLoadedAt = null;
+    const loads = holdLoads();
+    all.slice(0, 3).forEach(({ userId }) => void loadNewCloudflareHistory(userId, now));
+    await vi.waitFor(() => expect(loads.waiting).toHaveLength(3));
+    const night = runCloudflareSync(now);
+    await vi.waitFor(() => expect(loads.started).toHaveLength(4));
+    while (loads.waiting.length > 0) loads.release();
+    expect(await night).toEqual({ synced: 1, failed: 0 });
   });
 });
 
