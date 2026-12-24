@@ -36,18 +36,19 @@ interface AIProvider {
 
 interface AIProviderStatus {
   available: AIProvider[];
+  /** Null when no provider has a key and none was chosen. */
   current: {
     provider: string;
     model?: string;
     temperature?: number;
     maxTokens?: number;
-  };
-  currentProviderName: string;
+  } | null;
+  currentProviderName: string | null;
   hasRealProvider: boolean;
 }
 
 interface AIProviderConfig {
-  provider: 'openai' | 'anthropic' | 'gemini' | 'groq' | 'mock';
+  provider: 'openai' | 'anthropic' | 'gemini' | 'groq' | '';
   model?: string;
   temperature?: number;
   maxTokens?: number;
@@ -68,7 +69,7 @@ function SettingsContent() {
   const queryClient = useQueryClient();
 
   const [config, setConfig] = useState<AIProviderConfig>({
-    provider: 'mock',
+    provider: '',
     model: '',
     temperature: 0.3,
     maxTokens: 2000,
@@ -206,7 +207,7 @@ function SettingsContent() {
           'claude-3-5-sonnet-20241022',
         ];
       case 'gemini':
-        return ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-1.5-pro'];
+        return ['gemini-3.8-flash', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-1.5-pro'];
       case 'groq':
         return [
           'openai/gpt-oss-20b',
@@ -284,9 +285,7 @@ function SettingsContent() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="font-medium">Active Provider:</span>
-                  <Badge variant="secondary">
-                    {providerStatus?.currentProviderName || 'Unknown'}
-                  </Badge>
+                  <Badge variant="secondary">{providerStatus?.currentProviderName || 'None'}</Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="font-medium">Real AI Available:</span>
@@ -341,7 +340,6 @@ function SettingsContent() {
                       <SelectValue placeholder="Select AI provider" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="mock">Mock Provider (For Testing)</SelectItem>
                       <SelectItem value="openai">OpenAI GPT</SelectItem>
                       <SelectItem value="anthropic">Anthropic Claude</SelectItem>
                       <SelectItem value="gemini">Google Gemini</SelectItem>
@@ -350,7 +348,7 @@ function SettingsContent() {
                   </Select>
                 </div>
 
-                {config.provider !== 'mock' && (
+                {config.provider !== '' && (
                   <>
                     <div>
                       <Label htmlFor="model">Model</Label>
@@ -405,7 +403,7 @@ function SettingsContent() {
 
                 <Button
                   onClick={handleUpdateConfig}
-                  disabled={updateConfigMutation.isPending}
+                  disabled={updateConfigMutation.isPending || !config.provider}
                   className="w-full"
                 >
                   {updateConfigMutation.isPending ? 'Updating...' : 'Update Configuration'}

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { storage } from '../storage';
 import type { InsertAppSetting } from '@shared/schemas/settings';
-import { aiService, AIProviderConfig } from '../services/ai';
+import { aiService } from '../services/ai';
+import { aiUnavailableReason } from '../services/ai/unavailable';
 import { authenticateToken, requireAdmin } from '../auth';
 import { z } from 'zod';
 import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
@@ -61,7 +62,13 @@ router.get('/api/ai/models/:provider', async (req, res) => {
         ];
         break;
       case 'gemini':
-        models = ['gemini-2.0-flash-exp', 'gemini-1.5-pro', 'gemini-1.5-flash', 'gemini-1.0-pro'];
+        models = [
+          'gemini-3.8-flash',
+          'gemini-2.0-flash-exp',
+          'gemini-1.5-pro',
+          'gemini-1.5-flash',
+          'gemini-1.0-pro',
+        ];
         break;
       default:
         return res.status(400).json({ message: 'Unknown provider' });
@@ -76,7 +83,7 @@ router.get('/api/ai/models/:provider', async (req, res) => {
 
 // Set AI provider configuration (admin only)
 const providerConfigSchema = z.object({
-  provider: z.enum(['openai', 'anthropic', 'gemini', 'groq', 'mock']),
+  provider: z.enum(['openai', 'anthropic', 'gemini', 'groq']),
   model: z.string().optional(),
   temperature: z.number().min(0).max(2).optional(),
   maxTokens: z.number().min(1).max(4000).optional(),
@@ -137,6 +144,7 @@ router.post('/api/ai/test', authenticateToken as any, requireAdmin as any, async
     console.error('Error testing AI provider:', error);
     res.status(500).json({
       message: 'AI provider test failed',
+      reason: aiUnavailableReason(error),
       provider: aiService.getCurrentProviderName(),
     });
   }

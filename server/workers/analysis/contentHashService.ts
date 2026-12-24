@@ -48,6 +48,9 @@ export async function findCachedAnalysis(url: string, contentHash: string): Prom
           eq(analysisReports.contentHash, contentHash),
           eq(analysisReports.status, 'complete'),
           gt(analysisReports.createdAt, cacheAfter),
+          // A failed AI call is worth another try. A missing key is not: a new
+          // key needs a restart, and that already ends the cache.
+          sql`coalesce(${analysisReports.aiPromptResults}->'ai_status'->>'reason', 'no_key') = 'no_key'`,
         ),
       )
       .orderBy(desc(analysisReports.createdAt))

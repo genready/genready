@@ -3,9 +3,18 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 
 const execute = vi.fn();
-vi.mock('../../db', () => ({ db: { execute: (q: SQL) => execute(q) } }));
+const where = vi.fn();
+vi.mock('../../db', () => {
+  const query = {
+    from: () => query,
+    where: (q: SQL) => (where(q), query),
+    orderBy: () => query,
+    limit: async () => [],
+  };
+  return { db: { execute: (q: SQL) => execute(q), select: () => query } };
+});
 
-import { cloneCachedResult } from './contentHashService';
+import { cloneCachedResult, findCachedAnalysis } from './contentHashService';
 
 const dialect = new PgDialect();
 
@@ -36,5 +45,17 @@ describe('cloneCachedResult', () => {
   it('reports a clone that happened', async () => {
     execute.mockResolvedValue({ rowCount: 1 });
     expect(await cloneCachedResult('source-id', 'target-id')).toBe(true);
+  });
+});
+
+describe('findCachedAnalysis', () => {
+  // The report tells the reader to scan again later. A clone of the failed
+  // report would show the same failure for a day.
+  it('does not reuse a report whose AI call failed', async () => {
+    await findCachedAnalysis('https://example.com/', 'hash');
+    const { sql: text } = dialect.sqlToQuery(where.mock.calls[0][0]);
+    expect(text).toContain("'ai_status'->>'reason'");
+    // A missing key stays missing until a restart, which already ends the cache.
+    expect(text).toContain("'no_key') = 'no_key'");
   });
 });

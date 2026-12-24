@@ -1,11 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
 import { BaseAIProvider } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
+import { noKeyError, toRequestError } from '../unavailable';
 
-// DON'T DELETE THIS COMMENT
-// Follow these instructions when using this blueprint:
-// - Note that the newest Gemini model series is "gemini-2.5-flash" or gemini-2.5-pro"
-//   - do not change this unless explicitly requested by the user
+/** `GEMINI_MODEL` overrides it. */
+const DEFAULT_MODEL = 'gemini-3.8-flash';
 
 export class GeminiProvider extends BaseAIProvider {
   name = 'Google Gemini';
@@ -16,16 +15,16 @@ export class GeminiProvider extends BaseAIProvider {
 
   constructor(
     apiKey?: string,
-    model = 'gemini-2.5-pro',
-    temperature = 0.3
+    model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL,
+    temperature = 0.3,
   ) {
     super();
     this.model = model;
     this.temperature = temperature;
-    this.apiKey = apiKey || process.env.GEMINI_API_KEY || "";
-    
+    this.apiKey = (apiKey || process.env.GEMINI_API_KEY || '').trim();
+
     this.client = new GoogleGenAI({
-      apiKey: this.apiKey
+      apiKey: this.apiKey,
     });
   }
 
@@ -35,7 +34,7 @@ export class GeminiProvider extends BaseAIProvider {
 
   async analyzeContent(input: AIAnalysisInput): Promise<AIAnalysisResult> {
     if (!this.isConfigured()) {
-      throw new Error('Gemini API key not configured');
+      throw noKeyError();
     }
 
     try {
@@ -44,38 +43,44 @@ export class GeminiProvider extends BaseAIProvider {
       const response = await this.client.models.generateContent({
         model: this.model,
         config: {
-          systemInstruction: "You are an expert SEO and content quality analyst. Analyze website content and provide structured assessments focusing on content clarity, helpfulness, and optimization opportunities. Always respond with valid JSON in the exact format requested.",
-          responseMimeType: "application/json",
+          systemInstruction:
+            'You are an expert SEO and content quality analyst. Analyze website content and provide structured assessments focusing on content clarity, helpfulness, and optimization opportunities. Always respond with valid JSON in the exact format requested.',
+          responseMimeType: 'application/json',
           responseSchema: {
-            type: "object",
+            type: 'object',
             properties: {
-              llm_inferred_site_type: { type: "string" },
+              llm_inferred_site_type: { type: 'string' },
               llm_clarity_assessment: {
-                type: "object",
+                type: 'object',
                 properties: {
-                  score: { type: "number" },
-                  explanation: { type: "string" }
+                  score: { type: 'number' },
+                  explanation: { type: 'string' },
                 },
-                required: ["score", "explanation"]
+                required: ['score', 'explanation'],
               },
               llm_helpful_content_assessment: {
-                type: "object",
+                type: 'object',
                 properties: {
-                  score: { type: "number" },
-                  explanation: { type: "string" }
+                  score: { type: 'number' },
+                  explanation: { type: 'string' },
                 },
-                required: ["score", "explanation"]
+                required: ['score', 'explanation'],
               },
               content_optimization_suggestions: {
-                type: "array",
-                items: { type: "string" }
-              }
+                type: 'array',
+                items: { type: 'string' },
+              },
             },
-            required: ["llm_inferred_site_type", "llm_clarity_assessment", "llm_helpful_content_assessment", "content_optimization_suggestions"]
+            required: [
+              'llm_inferred_site_type',
+              'llm_clarity_assessment',
+              'llm_helpful_content_assessment',
+              'content_optimization_suggestions',
+            ],
           },
-          temperature: this.temperature
+          temperature: this.temperature,
         },
-        contents: prompt
+        contents: prompt,
       });
 
       const content = response.text;
@@ -86,10 +91,7 @@ export class GeminiProvider extends BaseAIProvider {
       const result = JSON.parse(content);
       return this.validateResult(result);
     } catch (error) {
-      if (error instanceof Error) {
-        throw new Error(`Gemini analysis failed: ${error.message}`);
-      }
-      throw new Error('Gemini analysis failed with unknown error');
+      throw toRequestError(this.name, this.apiKey, error);
     }
   }
 
@@ -99,9 +101,13 @@ export class GeminiProvider extends BaseAIProvider {
     if (temperature !== undefined) this.temperature = temperature;
   }
 
-  async generateCustomAnalysis(textContent: string, prompt: string, options?: { temperature?: number }): Promise<string> {
+  async generateCustomAnalysis(
+    textContent: string,
+    prompt: string,
+    options?: { temperature?: number },
+  ): Promise<string> {
     if (!this.isConfigured()) {
-      throw new Error('Gemini API key not configured');
+      throw noKeyError();
     }
 
     try {
@@ -111,15 +117,16 @@ export class GeminiProvider extends BaseAIProvider {
       const response = await this.client.models.generateContent({
         model: this.model,
         config: {
-          systemInstruction: "You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested.",
+          systemInstruction:
+            'You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested.',
           temperature: options?.temperature ?? this.temperature,
         },
         contents: [
           {
-            role: "user",
-            parts: [{ text: finalPrompt }]
-          }
-        ]
+            role: 'user',
+            parts: [{ text: finalPrompt }],
+          },
+        ],
       });
 
       const text = response.text;
@@ -129,10 +136,7 @@ export class GeminiProvider extends BaseAIProvider {
 
       return text;
     } catch (error) {
-      if (error instanceof Error) {
-        throw new Error(`Gemini custom analysis failed: ${error.message}`);
-      }
-      throw new Error('Gemini custom analysis failed with unknown error');
+      throw toRequestError(this.name, this.apiKey, error);
     }
   }
 }

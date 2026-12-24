@@ -15,6 +15,7 @@ import {
 } from './analysis/queuePlace';
 import { performDeterministicAnalysis } from '../services/analysisService';
 import { aiService } from '../services/ai';
+import { aiUnavailableReason, type AiUnavailable } from '../services/ai/unavailable';
 import { fetchWithTimeout, fetchWithTiming, UnsafeRedirectError } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from '../services/siteAnalysis/fetchPageText';
@@ -86,8 +87,6 @@ import {
 import {
   MAX_CONCURRENT_JOBS,
   AI_STAGE1_CHAR_LIMIT,
-  AI_STAGE2_CHAR_LIMIT,
-  AI_STAGE2_TIMEOUT_MS,
   JS_SHELL_CONFIRMED_GAP_PERCENT,
 } from './analysis/config';
 import { createSlotPool } from './analysisSlots';
@@ -338,22 +337,44 @@ async function captureScreenshotUncached(url: string, reportId: string): Promise
 /** One capture per report at a time, none for a day after a failure. */
 export const captureScreenshot = createScreenshotGate(captureScreenshotUncached);
 
+/** Groq when it has a key, else the provider from the settings or the first one with a key. */
+const JOB_AI_CONFIG = { provider: 'groq' as const };
+
 /**
- * Run all active AI prompts on the markdown content
+ * Why the report has no AI text, or null when it has some. The page description
+ * is the text a reader sees, so its own failure counts first.
+ */
+function missingTextReason(
+  outcomes: { name: string; failure: AiUnavailable | null }[],
+): AiUnavailable | null {
+  const description = outcomes.find((o) => o.name === 'page_description');
+  if (description) return description.failure;
+  if (outcomes.some((o) => !o.failure)) return null;
+  return outcomes[0]?.failure ?? null;
+}
+
+/**
+ * Run all active AI prompts on the markdown content. When there is no AI text,
+ * the result carries `ai_status` with the reason.
  */
 async function runAIPrompts(
   markdownContent: string,
   url: string,
   skipPrompts: string[] = [],
 ): Promise<Record<string, any>> {
-  const results: Record<string, any> = {};
-
   try {
+    await aiService.ensureInitialized();
+    const provider = aiService.getCurrentProviderName(JOB_AI_CONFIG);
+    if (!provider) {
+      workerLogger.info('No AI provider has a key, the report gets no AI text');
+      return { ai_status: { reason: 'no_key' } };
+    }
+
     const prompts = await storage.getAIPrompts();
     const activePrompts = prompts.filter((p) => p.isActive);
     if (activePrompts.length === 0) {
       workerLogger.info('No active AI prompts found');
-      return results;
+      return {};
     }
 
     workerLogger.info(`Running ${activePrompts.length} AI prompts for URL: ${url}`);
@@ -374,86 +395,49 @@ async function runAIPrompts(
     });
 
     workerLogger.info(`Running ${promptsToRun.length} AI prompts in parallel`);
-    await aiService.ensureInitialized();
-    // Pass config per-call instead of mutating the shared singleton (Issue #10)
-    const jobAiConfig = { provider: 'groq' as const, model: 'llama-3.3-70b-versatile' };
-
-    const promptResults = await Promise.allSettled(
+    const outcomes = await Promise.all(
       promptsToRun.map(async (prompt) => {
         const startTime = Date.now();
         workerLogger.info(`Starting prompt: ${prompt.name}`);
+        const entry = { id: prompt.id, name: prompt.name, description: prompt.description };
 
         try {
           const result = await aiService.performSemanticAnalysis(
             markdownContent.substring(0, AI_STAGE1_CHAR_LIMIT),
             prompt.name,
             undefined,
-            jobAiConfig,
+            JOB_AI_CONFIG,
           );
-
           workerLogger.info(`Completed prompt: ${prompt.name} in ${Date.now() - startTime}ms`);
-
           return {
-            promptName: prompt.name,
-            success: true,
-            data: {
-              id: prompt.id,
-              name: prompt.name,
-              description: prompt.description,
-              result: result || 'Analysis complete',
-              timestamp: new Date().toISOString(),
-              provider: aiService.getCurrentProviderName(),
-            },
+            name: prompt.name,
+            failure: null,
+            data: { ...entry, result, timestamp: new Date().toISOString(), provider },
           };
-        } catch (error: any) {
+        } catch (error) {
           workerLogger.error(
             { err: error, prompt: prompt.name, durationMs: Date.now() - startTime },
             `Error running prompt ${prompt.name}`,
           );
-
-          if (prompt.name === 'semantic_summary') {
-            return {
-              promptName: prompt.name,
-              success: true,
-              data: {
-                id: prompt.id,
-                name: prompt.name,
-                description: prompt.description,
-                result:
-                  'This webpage contains information that has been processed for AI analysis.',
-                timestamp: new Date().toISOString(),
-              },
-            };
-          } else {
-            return {
-              promptName: prompt.name,
-              success: false,
-              data: {
-                id: prompt.id,
-                name: prompt.name,
-                description: prompt.description,
-                error: error?.message || 'Failed to generate result',
-                timestamp: new Date().toISOString(),
-              },
-            };
-          }
+          // Only the reason is stored: anyone with the link can read the report.
+          const failure = aiUnavailableReason(error);
+          return {
+            name: prompt.name,
+            failure,
+            data: { ...entry, error: failure, timestamp: new Date().toISOString() },
+          };
         }
       }),
     );
 
-    for (const result of promptResults) {
-      if (result.status === 'fulfilled' && result.value) {
-        const { promptName, data } = result.value;
-        results[promptName] = data;
-      } else if (result.status === 'rejected') {
-        workerLogger.error({ err: result.reason }, 'Unexpected promise rejection in AI prompts');
-      }
-    }
-
-    return results;
+    const reason = missingTextReason(outcomes);
+    return {
+      ...Object.fromEntries(outcomes.map(({ name, data }) => [name, data])),
+      ...(reason && { ai_status: { reason } }),
+    };
   } catch (error) {
     workerLogger.error({ err: error }, 'Error running AI prompts');
-    return results;
+    return { ai_status: { reason: aiUnavailableReason(error) } };
   }
 }
 
@@ -1430,37 +1414,10 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       _analysisStartTime: startTime,
     };
 
-    // Update UI progress for AI stage 2
     await checkCancelled(jobId);
     await storage.updateAnalysisReport(jobId, {
       currentStage: 'Finalizing analysis...',
     });
-
-    // Stage 2: AI Analysis
-    let llmData = null;
-    try {
-      await aiService.ensureInitialized();
-      // Pass config per-call instead of mutating singleton (Issue #10)
-      const stage2AiConfig = { provider: 'groq' as const, model: 'llama-3.3-70b-versatile' };
-
-      const stage2Content = (scoringMarkdown || scoringText || '').substring(
-        0,
-        AI_STAGE2_CHAR_LIMIT,
-      );
-      if (stage2Content.trim().length > 100) {
-        const stage2Start = Date.now();
-        const stage2Result = await Promise.race([
-          aiService.analyzeContent(stage2Content, report.url, undefined, stage2AiConfig),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), AI_STAGE2_TIMEOUT_MS)),
-        ]);
-        llmData = stage2Result;
-        stages['AI Stage 2'] = Date.now() - stage2Start;
-        workerLogger.info(`Stage 2 AI analysis completed in ${stages['AI Stage 2']}ms`);
-      }
-    } catch (err: any) {
-      workerLogger.warn(`Stage 2 AI analysis failed (non-fatal): ${err?.message}`);
-      llmData = null;
-    }
 
     const totalTime = Date.now() - startTime;
     const finalStageTiming = {
@@ -1482,7 +1439,6 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       contentAuthor,
       contentPublishedDate,
       contentLastUpdatedDate,
-      llmData,
     };
     const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
     const clientContentScore =
@@ -1507,7 +1463,6 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       contentLastUpdatedDate,
       readabilityStaticMarkdown,
       visibleTextLines,
-      llmData,
       finalScores: {
         // Preserve fields set by the route layer before the worker started
         // (e.g. limitedView, apiScope, source, apiKeyId) — otherwise the
