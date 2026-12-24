@@ -180,14 +180,16 @@ jobs:
             npm ci --production=false
             npm run build
             # drizzle-kit push exits 0 even when it fails to load the schema
+            # ("Error: ...") or Postgres refuses a statement ("error: ...")
             # (2026-12-05 to 12-06: a test file in shared/schemas/ broke every
             # push, and a restart into code that needed a new column took
             # sign-in down). Stop before the restart when it prints an error
             # or exits with another code; the old process keeps running on
-            # the old schema. pipefail is on for this one pipe only.
+            # the old schema. pipefail is on for this one pipe only. The
+            # pattern allows white space and terminal codes before the word.
             push_status=0
             (set -o pipefail; npx drizzle-kit push 2>&1 | tee /tmp/drizzle-push.log) || push_status=$?
-            if [ "$push_status" -ne 0 ] || grep -q "^Error" /tmp/drizzle-push.log; then
+            if [ "$push_status" -ne 0 ] || grep -qiE '^([[:space:]]|[[:cntrl:]][[][0-9;]*[A-Z])*error' /tmp/drizzle-push.log; then
               echo "Refusing to restart: drizzle-kit push failed. See the log above."
               exit 1
             fi

@@ -72,7 +72,7 @@ describe('deploy schema push', () => {
     expect(deployScript).toBeDefined();
     const script = deployScript as string;
     const push = script.indexOf('npx drizzle-kit push');
-    const guard = script.indexOf('grep -q "^Error" /tmp/drizzle-push.log');
+    const guard = script.search(/grep .*\/tmp\/drizzle-push\.log/);
     const restart = script.indexOf('pm2 startOrRestart');
     expect(push).toBeGreaterThan(-1);
     expect(guard).toBeGreaterThan(push);
@@ -83,13 +83,29 @@ describe('deploy schema push', () => {
   // Runs the lines of the file, not a copy of them. `npx` is a fake, and the
   // log goes to a temporary folder: on the server the real path belongs to
   // the deploy.
+  // SPINNER, the two good outputs and the SQL error are what drizzle-kit
+  // printed on a real database (2026-12-24).
+  const SPINNER =
+    "Using '@neondatabase/serverless' driver for database querying\n" +
+    '[⣷] Pulling schema from database...\n\u001b[2K\u001b[1G[✓] Pulling schema from database...\n';
+  const SQL_ERROR = `error: column "a" cannot be cast automatically to type integer
+    at async pgPush (/app/node_modules/drizzle-kit/bin.cjs:82768:13) {
+  severity: 'ERROR',
+  code: '42804',
+}`;
   it.each([
-    ['goes on after a push that worked', 0, 'Changes applied', true],
-    ['stops at an exit code without "Error"', 1, 'DATABASE_URL must look like this', false],
+    ['goes on after a change', 0, `${SPINNER}[✓] Changes applied`, true],
+    ['goes on without a change', 0, `${SPINNER}[i] No changes detected`, true],
+    ['goes on when a line only contains the word', 0, `${SPINNER}table app_errors`, true],
+    ['stops at an exit code without an error text', 1, 'DATABASE_URL must look like this', false],
     ['stops at "Error" with exit code 0', 0, 'Error: cannot load the schema', false],
+    ['stops at an SQL error with exit code 0', 0, SPINNER + SQL_ERROR, false],
+    ['stops at an error with white space before it', 0, ' \t Error  no schema', false],
+    ['stops at an error in colour', 0, '\u001b[1m \u001b[31mERROR\u001b[39m no schema', false],
+    ['stops at an error after the spinner', 0, '\u001b[2K\u001b[1Gerror: no schema', false],
   ])('%s', (_name, exitCode, output, restarts) => {
     const script = deployScript as string;
-    const guard = script.indexOf('grep -q "^Error"');
+    const guard = script.search(/grep .*\/tmp\/drizzle-push\.log/);
     const end = script.indexOf('\nfi\n', guard) + '\nfi\n'.length;
     const start =
       script.indexOf('npm run build\n', script.indexOf('npm ci')) + 'npm run build\n'.length;
@@ -99,7 +115,8 @@ describe('deploy schema push', () => {
     const folder = mkdtempSync(path.join(tmpdir(), 'genready-deploy-'));
     try {
       const npx = path.join(folder, 'npx');
-      writeFileSync(npx, `#!/bin/sh\necho '${output}' >&2\nexit ${exitCode}\n`);
+      writeFileSync(path.join(folder, 'output'), `${output}\n`);
+      writeFileSync(npx, `#!/bin/sh\ncat output >&2\nexit ${exitCode}\n`);
       chmodSync(npx, 0o755);
       const log = path.join(folder, 'push.log');
       const result = spawnSync(

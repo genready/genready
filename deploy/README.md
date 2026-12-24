@@ -47,7 +47,7 @@ It installs, builds, updates the database schema and starts the app under PM2.
 
 ## GitHub Actions CI/CD
 
-Pushes to `main` automatically deploy. Set these GitHub repo secrets:
+Pushes to `main` automatically deploy. The deploy job reads these secrets from the `production` environment on GitHub (Settings, Environments):
 
 | Secret           | Value                             |
 | ---------------- | --------------------------------- |
@@ -55,6 +55,9 @@ Pushes to `main` automatically deploy. Set these GitHub repo secrets:
 | `SERVER_USER`    | `petko`                           |
 | `SERVER_SSH_KEY` | SSH private key with write access |
 | `SERVER_PORT`    | `22` (optional)                   |
+| `DATABASE_URL`   | Address of the database           |
+
+The database tests read one more secret, `E2E_DATABASE_URL`: the address of a test database, never the production one. That job does not use the `production` environment, so set it as a repository secret. Without it the job skips the tests and passes.
 
 ## Commands
 

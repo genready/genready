@@ -70,6 +70,17 @@ describe('pickDriver', () => {
     }
   });
 
+  // A raw \\ in the password is fine for `new URL` with this scheme, but the
+  // Neon driver reads the address as an http one, where it ends the host.
+  it('refuses a raw backslash in a Neon password, as the driver does', async () => {
+    const url = NEON_URL.replace('made-up-pw', 'made\\up');
+    expect(URL.canParse(url)).toBe(true);
+    const { Client } = await import('@neondatabase/serverless');
+    expect(() => new Client({ connectionString: url })).toThrow('Invalid URL');
+    expect(() => pickDriver(url)).toThrow(/^DATABASE_URL /);
+    expect(pickDriver(url.replace('\\', '%5C'))).toBe('neon');
+  });
+
   // The Neon driver throws an error with the whole address in its `input` field.
   it('refuses an address that the Neon driver cannot read', () => {
     const url = 'postgres://owner:made-up-pw@a%20b/app';
