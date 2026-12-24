@@ -6,6 +6,8 @@ const h = vi.hoisted(() => ({
   homepage: null as string | null,
   homepageUrl: null as string | null,
   sitemap: null as string | null,
+  /** The server gave no answer about the sitemap. */
+  sitemapUnread: false,
   sitemapRequests: [] as string[],
   pageRequests: [] as string[],
   row: {} as Record<string, any>,
@@ -59,6 +61,7 @@ vi.mock('../utils/crawlFetchers', () => ({
   })),
   fetchSitemap: vi.fn(async (_host: string, url: string) => {
     h.sitemapRequests.push(url);
+    if (h.sitemapUnread) return { content: null, status: 'error' };
     return { content: h.sitemap, status: h.sitemap ? 'success' : 'not_found' };
   }),
 }));
@@ -110,6 +113,7 @@ beforeEach(() => {
   h.homepage = null;
   h.homepageUrl = null;
   h.sitemap = null;
+  h.sitemapUnread = false;
   h.sitemapRequests = [];
   h.pageRequests = [];
   h.insertedPages = [];
@@ -180,6 +184,12 @@ describe('site discovery and robots.txt', () => {
       expect(run.errorMessage).toMatch(/^We could not check .* sitemap .* in time/);
     },
   );
+
+  it('says that the sitemap could not be read when the request for it failed', async () => {
+    h.sitemapUnread = true;
+    const run = await discover();
+    expect(run.errorMessage).toBe('Sitemap could not be read; discovered 1 pages via link crawl.');
+  });
 
   it.each([
     ['is missing', '', null, /^Sitemap missing;/],

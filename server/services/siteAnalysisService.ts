@@ -347,7 +347,11 @@ async function runDiscovery(
 
   // Track which sitemap each URL was discovered in so the classifier can
   // use sitemap names (post-sitemap.xml, product-sitemap.xml, …) as signals.
-  const { entries: entriesByUrl, sourceByUrl } = await collectSitemapEntries(
+  const {
+    entries: entriesByUrl,
+    sourceByUrl,
+    unread: sitemapUnread,
+  } = await collectSitemapEntries(
     sitemapUrls,
     (url) => fetchSitemap(hostname, url),
     MAX_DISCOVERED_URLS,
@@ -393,7 +397,7 @@ async function runDiscovery(
         sections: isSectionAnalysisEnabled() ? buildSectionSnapshots(spiderResults) : null,
         pageTypeDistribution: distribution,
         totalPages: spiderResults.length,
-        errorMessage: `${sitemapNote(sitemapUrls, listedEntries, sitemapBlocked)}; discovered ${spiderResults.length} pages via link crawl.`,
+        errorMessage: `${sitemapNote(sitemapUrls, sitemapUnread, listedEntries, sitemapBlocked)}; discovered ${spiderResults.length} pages via link crawl.`,
       })
       .where(eq(siteAnalyses.id, siteAnalysisId));
     return;
@@ -518,11 +522,12 @@ async function runDiscovery(
 /** Why discovery followed links and did not use the sitemap. */
 function sitemapNote(
   sitemapUrls: readonly string[],
+  sitemapUnread: boolean,
   listed: readonly SitemapEntry[],
   sitemapBlocked: boolean,
 ): string {
   if (sitemapUrls.length === 0) return 'robots.txt does not allow us to read the sitemap';
-  if (listed.length === 0) return 'Sitemap missing';
+  if (listed.length === 0) return sitemapUnread ? 'Sitemap could not be read' : 'Sitemap missing';
   if (sitemapBlocked) return 'robots.txt does not allow us to read the pages of the sitemap';
   return 'We could not check the pages of the sitemap against robots.txt in time';
 }

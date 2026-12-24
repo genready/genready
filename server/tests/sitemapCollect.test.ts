@@ -55,4 +55,19 @@ describe('collectSitemapEntries', () => {
     );
     expect([...entries.keys()]).toEqual(['https://s.test/x', 'https://s.test/y']);
   });
+
+  it.each([
+    ['error', true],
+    ['not_found', false],
+  ] as const)(
+    'says if a sitemap of an index could not be read (%s: %s)',
+    async (status, unread) => {
+      const fetcher = async (url: string) =>
+        url.endsWith('index.xml')
+          ? { content: index(['https://s.test/a.xml']), status: 'success' as const }
+          : { content: null, status };
+      const result = await collectSitemapEntries(['https://s.test/index.xml'], fetcher, 10);
+      expect(result.unread).toBe(unread);
+    },
+  );
 });

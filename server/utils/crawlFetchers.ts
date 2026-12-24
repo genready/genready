@@ -33,6 +33,8 @@ export interface FetchResult {
   httpStatus?: number;
   /** The body went past our size limit. For a sitemap that means it breaks the protocol's 50 MB cap. */
   truncated?: boolean;
+  /** Only from fetchTextResource. */
+  contentType?: string;
 }
 
 /**
@@ -69,7 +71,7 @@ const MAX_ATTEMPTS = 2;
  * A non-OK HTTP status is an answer and is never retried. The body is read
  * up to `maxBytes`; anything past that is dropped.
  */
-async function fetchTextResource(url: string, maxBytes: number): Promise<FetchResult> {
+export async function fetchTextResource(url: string, maxBytes: number): Promise<FetchResult> {
   let lastError: unknown = null;
   let unavailableStatus: number | undefined;
 
@@ -87,7 +89,8 @@ async function fetchTextResource(url: string, maxBytes: number): Promise<FetchRe
       if (!response.ok) return { content: null, status: 'not_found' };
       const { body, truncated } = await readBoundedBody(response, maxBytes, deadline);
       if (truncated) console.warn(`Read only the first ${maxBytes} bytes of ${url}`);
-      return { content: body, status: 'success', truncated };
+      const contentType = response.headers.get('content-type') ?? '';
+      return { content: body, status: 'success', truncated, contentType };
     } catch (error) {
       lastError = error;
     }

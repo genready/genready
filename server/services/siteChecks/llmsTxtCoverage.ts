@@ -1,4 +1,5 @@
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
+import { fetchTextResource } from '../../utils/crawlFetchers';
 import { readBoundedBody } from '../../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from '../siteAnalysis/fetchPageText';
 import type { LlmsTxtCoverageResult } from '@shared/siteChecks';
@@ -30,6 +31,7 @@ export interface FetchedResource {
 export interface LlmsTxtCoverageInput {
   hostname: string;
   discovered: Array<{ url: string; pageType: string }>;
+  /** Null means there is no such file. Throwing means "could not tell", and the check gives no answer. */
   fetchText?: (url: string) => Promise<string | null>;
   /** Fetches the homepage so v2 link relations can be read. */
   fetchPage?: (url: string) => Promise<FetchedResource | null>;
@@ -41,24 +43,10 @@ export interface LlmsTxtCoverageInput {
 }
 
 async function defaultFetchText(url: string): Promise<string | null> {
-  try {
-    const deadline = Date.now() + FETCH_TIMEOUT_MS;
-    const resp = await fetchWithTimeout(url, {}, FETCH_TIMEOUT_MS);
-    if (!resp.ok) {
-      void resp.body?.cancel().catch(() => undefined);
-      return null;
-    }
-    const contentType = resp.headers.get('content-type') ?? '';
-    // SPA catch-all defense: an HTML 200 for llms.txt is not an llms.txt.
-    if (contentType.includes('text/html')) {
-      void resp.body?.cancel().catch(() => undefined);
-      return null;
-    }
-    // Bounded: the fetch timer stops at the headers (security audit run-2).
-    return (await readBoundedBody(resp, LLMS_TXT_MAX_BYTES, deadline)).body;
-  } catch {
-    return null;
-  }
+  const { content, status, contentType } = await fetchTextResource(url, LLMS_TXT_MAX_BYTES);
+  if (status === 'error') throw new Error(`Could not read ${url}`);
+  // SPA catch-all defense: an HTML 200 for llms.txt is not an llms.txt.
+  return contentType?.includes('text/html') ? null : content;
 }
 
 /**
@@ -187,7 +175,8 @@ export async function computeLlmsTxtCoverage(
   const rootUrl = `${base}/llms.txt`;
   const [rootContent, fullContent] = await Promise.all([
     fetchText(rootUrl),
-    fetchText(`${base}/llms-full.txt`),
+    // Optional, and no finding depends on it, so a failed read must not stop the check.
+    fetchText(`${base}/llms-full.txt`).catch(() => null),
   ]);
 
   let content = rootContent;
