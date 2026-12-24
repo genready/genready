@@ -42,9 +42,8 @@ Caddy will auto-provision HTTPS certificates once DNS propagates.
 
 ### 4. Deploy
 
-```bash
-bash deploy/deploy.sh
-```
+Set the secrets below, then push to `main` or run the **Deploy GenReady** workflow by hand (Actions tab, "Run workflow").
+It installs, builds, updates the database schema and starts the app under PM2.
 
 ## GitHub Actions CI/CD
 
@@ -72,8 +71,8 @@ pm2 reload genready
 # Monitor
 pm2 monit
 
-# Manual deploy
-bash deploy/deploy.sh
+# Manual deploy (from any machine with the GitHub CLI)
+gh workflow run deploy.yml --ref main
 ```
 
 ## Rollback
