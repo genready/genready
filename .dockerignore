@@ -10,6 +10,7 @@ uploads
 .env.*.local
 *.md
 !README.md
+!LICENSING.md
 Dockerfile*
 docker-compose*.yml
 .dockerignore

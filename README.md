@@ -205,8 +205,11 @@ Read [CONTRIBUTING.md](./CONTRIBUTING.md). Report security problems as described
 
 ## License
 
-- Server and web app: [GNU AGPL-3.0](./LICENSE). If you run a changed version as a network service, you must offer its source code to the users of that service.
+- Server and web app, except the agency features: [GNU AGPL-3.0](./LICENSE). If you run a changed version as a network service, you must offer its source code to the users of that service.
+- Agency features (team seats, clients, client logins and client reports), which we publish in `server/ee/`, `client/src/ee/` and `shared/ee/`: [GenReady Agency Features License](./server/ee/LICENSE). You can read, change and test this code. To use the features in production you need a written agreement with us: kris@genready.ai.
 - MCP server (`mcp-server/`) and integrations (`integrations/`): MIT. See the `LICENSE` file in each directory.
 - Contributions: under the [CLA](./CLA.md).
+
+With the agency features off, you can run GenReady in production and for paid work without an agreement with us. The AGPL still applies, and a service or fork that you offer to others needs its own name (see [TRADEMARK.md](./TRADEMARK.md)). The details are in [LICENSING.md](./LICENSING.md).
 
 Copyright (c) 2026 Super Easy EOOD (Супер Изи ЕООД), Bulgaria. The GenReady name and logo are trademarks. See [TRADEMARK.md](./TRADEMARK.md).
