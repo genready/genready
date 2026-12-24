@@ -18,6 +18,7 @@ export const AI_BOT_TEXT = {
   verifyFirst: 'Verify this site first. GenReady shows bot visits only for sites that you own.',
   linking: 'GenReady is looking for this site in your Cloudflare account.',
   stillLoading: 'GenReady is still loading older days. The numbers grow until it is done.',
+  paused: 'This site is paused, so GenReady does not load new visits.',
   noTraffic:
     'This site does not send its traffic through Cloudflare, so there are no visits to show. To change that, set its DNS record to "Proxied" in Cloudflare.',
   syncError: 'The last update from Cloudflare did not work.',
@@ -31,6 +32,13 @@ export const GROUP_TITLES: readonly { group: AiBotGroup; title: string }[] = [
   { group: 'training', title: 'Training' },
   { group: 'engines', title: 'Google and Bing' },
 ];
+
+// --- States ---
+
+/** Only a run of the server ends these states, and it skips a paused site. */
+export function waitsInPause({ state, paused }: Pick<AiBotView, 'state' | 'paused'>): boolean {
+  return paused && ['linking', 'no_zone', 'loading', 'load_failed'].includes(state);
+}
 
 // --- Dates ---
 

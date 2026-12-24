@@ -1042,7 +1042,7 @@ export const STATIC_TOOLS = [
     name: 'get_ai_bot_visits',
     title: 'Read the AI bot visits of a site',
     description:
-      'Read which AI bots visited a site in the last 28 days, which ones the site refuses, and which pages to fix first. The visits come from Cloudflare. GenReady counts a visit only if the published IP list of the bot or Cloudflare confirms the bot. For a refused bot, give the owner the help link in the answer. Never propose a firewall rule that lets a bot pass by its user agent. Free: does not use a credit. Works only if the plan of the account includes AI bot visits. Requires the domain:read scope.',
+      'Read which AI bots visited a site in the last 28 days, which ones the site refuses, and which pages to fix first. The visits come from Cloudflare. GenReady counts a visit only if the published IP list of the bot or Cloudflare confirms the bot. For a refused bot, give the owner the help link in the answer. Never propose a firewall rule that lets a bot pass by its user agent. Free: does not use a credit. Needs a paid plan and the domain:read scope.',
     inputSchema: {
       type: 'object',
       properties: {

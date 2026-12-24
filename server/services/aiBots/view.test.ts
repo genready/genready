@@ -286,6 +286,7 @@ describe('getAiBotView: owner and state', () => {
     accessLost: false,
     syncError: false,
     historyLoading: false,
+    paused: false,
     outdated: false,
     estimated: false,
     range: null,
@@ -440,6 +441,19 @@ describe('getAiBotView: owner and state', () => {
     expect(await view(revoked)).toMatchObject({ state: 'load_failed', accessLost: true });
     const paused = seedSite({ link: notLoaded, domain: { pausedAt: NOW } });
     expect(await view(paused)).toMatchObject({ state: 'load_failed', accessLost: false });
+  });
+
+  it('says in every state that the site is paused', async () => {
+    const domain = { pausedAt: NOW };
+    expect(await view(seedDomain(domain))).toEqual({
+      ...EMPTY,
+      state: 'not_connected',
+      paused: true,
+    });
+    const site = seedSite({ domain });
+    seedDay(site, { read: 5 });
+    expect(await view(site)).toMatchObject({ state: 'ok', paused: true });
+    expect(await view(seedSite())).toMatchObject({ state: 'ok', paused: false });
   });
 
   it('no_traffic when the site does not use the Cloudflare proxy', async () => {

@@ -84,6 +84,9 @@ export const AiBotViewSchema = z
     ),
     syncError: flag('True when the last update from Cloudflare did not work for another reason.'),
     historyLoading: flag('True while older days are still loading, so the numbers grow.'),
+    paused: flag(
+      'True when the site is paused, because the account has more sites than its plan allows. GenReady then loads no new visits for it.',
+    ),
     outdated: flag('True when the range ends before the newest days that GenReady normally has.'),
     estimated: flag(
       'True when at least one day of the range is an estimate, because Cloudflare gave only a sample.',

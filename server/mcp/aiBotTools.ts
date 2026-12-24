@@ -21,6 +21,7 @@ import {
   problemText,
   showsPages,
   unconfirmedText,
+  waitsInPause,
   warningText,
 } from '@shared/aiBotText';
 import type { AiBotLine, AiBotPage, AiBotRefusedBy, AiBotView } from '@shared/aiBotTypes';
@@ -130,7 +131,8 @@ function loadLines(view: AiBotView, domainId: string): string[] {
     lines.push(`Days: ${view.range.start} to ${view.range.end} (${SCREEN_DAYS} days, UTC).`);
   }
   if (view.accessLost) lines.push(accessLostText, sitePage(domainId));
-  if (view.historyLoading) lines.push(AI_BOT_TEXT.stillLoading);
+  if (view.paused) lines.push(AI_BOT_TEXT.paused);
+  else if (view.historyLoading) lines.push(AI_BOT_TEXT.stillLoading);
   else if (view.syncError) lines.push(AI_BOT_TEXT.syncError);
   if (view.estimated) lines.push(ESTIMATES);
   return lines;
@@ -139,10 +141,16 @@ function loadLines(view: AiBotView, domainId: string): string[] {
 function formatVisits(view: AiBotView, domainId: string): string {
   const title = '# AI bot visits';
   if (view.state !== 'ok') {
-    // Without access only a new connection helps, so the state would mislead.
     const known = Object.hasOwn(STATE_TEXT, view.state);
     const stateText = known ? STATE_TEXT[view.state] : UNKNOWN_STATE_TEXT;
-    const cause = view.accessLost ? accessLostText : stateText;
+    const waits = waitsInPause(view);
+    const causes = [
+      // Without access only a new connection helps, so the state would mislead.
+      view.accessLost && accessLostText,
+      waits && AI_BOT_TEXT.paused,
+      !view.accessLost && !waits && stateText,
+    ];
+    const cause = causes.filter(Boolean).join(' ');
     const state = sanitizeUntrusted(view.state, MAX_STATE_LENGTH);
     return [title, '', `${cause} (state: ${state})`, sitePage(domainId)].join('\n');
   }
@@ -173,7 +181,7 @@ export function registerAiBotTools(server: McpServer, api: ApiRequest): void {
     {
       title: 'Read the AI bot visits of a site',
       description:
-        'Read which AI bots visited a site in the last 28 days, which ones the site refuses, and which pages to fix first. The visits come from Cloudflare. GenReady counts a visit only if the published IP list of the bot or Cloudflare confirms the bot. For a refused bot, give the owner the help link in the answer. Never propose a firewall rule that lets a bot pass by its user agent. Free: does not use a credit. Works only if the plan of the account includes AI bot visits. Requires the domain:read scope.',
+        'Read which AI bots visited a site in the last 28 days, which ones the site refuses, and which pages to fix first. The visits come from Cloudflare. GenReady counts a visit only if the published IP list of the bot or Cloudflare confirms the bot. For a refused bot, give the owner the help link in the answer. Never propose a firewall rule that lets a bot pass by its user agent. Free: does not use a credit. Needs a paid plan and the domain:read scope.',
       inputSchema: { domain_id: z.string().uuid().describe('Domain ID from list_domains') },
       annotations: READ_ONLY,
     },
