@@ -1,4 +1,4 @@
-/** The words of the public page /ai-bot-visits. Every number comes from the code. */
+/** The words of the public page /ai-bot-visits. Every number comes from the code, except REAL_CASE. */
 import {
   FIRST_LOAD_DAYS,
   PAGE_ROWS_KEPT_DAYS,

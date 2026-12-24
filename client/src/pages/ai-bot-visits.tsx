@@ -194,17 +194,17 @@ function RealCase() {
             <span className="whitespace-nowrap">{bot}</span> got through to {site}
           </span>
         </p>
-        <p className="mt-2 text-sm text-slate-600">{period}</p>
+        <p className="mt-2 text-sm text-slate-600">Real numbers, {period}</p>
       </div>
       <div className={`space-y-4 ${BODY}`}>
         <p>
           The robots.txt of {site} allows this bot. Cloudflare still refused every visit with error
-          403 (access forbidden). We blocked a few hosting networks there to keep scrapers out, and{' '}
-          <span className="whitespace-nowrap">{bot}</span> runs in one of them.
+          403 (access forbidden). A firewall rule there blocked whole hosting networks, and one of
+          them has the largest address range that Anthropic publishes for its Claude bots.
         </p>
         <p>
-          OAI-SearchBot and PerplexityBot read the site in the same weeks. Only one AI search bot
-          was locked out, and GenReady showed it on the day we connected Cloudflare.
+          The other three AI search bots, OAI-SearchBot, PerplexityBot and Applebot, read the site
+          in the same weeks. GenReady showed the refused one on the day we connected Cloudflare.
         </p>
       </div>
     </div>

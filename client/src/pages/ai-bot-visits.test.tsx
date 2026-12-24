@@ -77,9 +77,10 @@ describe('AI bot visits page', () => {
     expect(cause).toContain(
       '0 of about 2,530 visits by Claude-SearchBot got through to hdrobots.com',
     );
-    expect(cause).toContain('24 November to 23 December 2026');
-    const rest = $('main').clone();
-    rest.find('section[aria-labelledby="cause"]').remove();
+    expect(cause).toContain('Real numbers, 24 November to 23 December 2026');
+    expect(cause).toContain('error 403 (access forbidden)');
+    const rest = load(html);
+    rest('section[aria-labelledby="cause"]').remove();
     expect(rest.html()).not.toMatch(/hdrobots/i);
   });
 
