@@ -5,7 +5,7 @@ import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeD
 import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
-import { crawlerRobots } from '../utils/crawlerRobots';
+import { type CrawlerRobots, crawlerRobots, filterAllowed } from '../utils/crawlerRobots';
 import { openTags } from '../workers/analysis/htmlStrip';
 
 const DEFAULT_MAX_DEPTH = 3;
@@ -30,6 +30,10 @@ export interface SpiderOptions {
   fetchTimeoutMs?: number;
   concurrency?: number;
   browserRenderBudget?: number;
+  /** The rules of a discovery that already read robots.txt. The time budget comes with them. */
+  robots?: CrawlerRobots;
+  /** Called when the homepage redirects to a page that robots.txt disallows. */
+  onHomepageBlocked?: () => void;
 }
 
 export function hasNofollowMetaRobots(html: string): boolean {
@@ -68,8 +72,8 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
   const base = `https://${hostname}`;
   let browserBudget = options.browserRenderBudget ?? DEFAULT_BROWSER_RENDER_BUDGET;
 
-  const robotsRes = await fetchRobotsTxt(hostname, base);
-  const robots = crawlerRobots(hostname, robotsRes.content);
+  const robots =
+    options.robots ?? crawlerRobots(hostname, (await fetchRobotsTxt(hostname, base)).content);
   const crawlDelayMs = Math.min(robots.crawlDelaySeconds, MAX_CRAWL_DELAY_SECONDS) * 1000;
   // With a delay, pages are read one at a time and `nextRequestAt` spaces them.
   let nextRequestAt = 0;
@@ -89,13 +93,8 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
 
   async function processOne(item: QueueItem): Promise<QueueItem[]> {
     const { url, depth } = item;
-    if (visited.has(url)) return [];
-    visited.add(url);
-
     if (results.length >= maxPages) return [];
     if (Date.now() >= deadline) return [];
-
-    if (!robots.isAllowed(url)) return [];
 
     if (crawlDelayMs > 0) {
       if (nextRequestAt >= deadline) return [];
@@ -110,8 +109,13 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
       const page = await fetchPageText(url, fetchTimeoutMs, {
         accept: (type) => type.toLowerCase().includes('text/html'),
       });
+      if (!page) return [];
       // A redirect can lead to a page we may not read.
-      if (!page || !robots.isAllowed(page.url)) return [];
+      if (page.url !== url && (await filterAllowed([page], robots)).length === 0) {
+        if (url === `${base}/` && robots.check(page.url) === 'blocked')
+          options.onHomepageBlocked?.();
+        return [];
+      }
       contentType = page.contentType;
       html = page.text;
     } catch {
@@ -163,13 +167,11 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     const batch: QueueItem[] = [];
     while (batch.length < concurrency && queue.length > 0) {
       const next = queue.shift()!;
-      if (!visited.has(next.url)) batch.push(next);
+      if (visited.has(next.url)) continue;
+      visited.add(next.url);
+      batch.push(next);
     }
-    if (batch.length === 0) continue;
-    // Pages that robots.txt disallows cost no request, so give other work a turn here.
-    await new Promise((resolve) => setImmediate(resolve));
-
-    const settled = await Promise.all(batch.map(processOne));
+    const settled = await Promise.all((await filterAllowed(batch, robots)).map(processOne));
     for (const children of settled) {
       for (const child of children) {
         if (!visited.has(child.url) && queue.length + results.length < maxPages * 2) {

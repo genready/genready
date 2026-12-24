@@ -1,5 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { loadHtml } from '../utils/htmlDepth';
+import { filterAllowed, type CrawlerRobots } from '../utils/crawlerRobots';
 import { fetchPageText } from './siteAnalysis/fetchPageText';
 
 // Ordered list of common locations sites publish feeds at. We try the
@@ -24,6 +25,8 @@ const COMMON_FEED_PATHS: readonly string[] = [
 
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_FEEDS_TO_FETCH = 12;
+/** Feed links read from the homepage. Real pages have a few. */
+const MAX_FEED_LINKS = 50;
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -41,8 +44,8 @@ export interface FeedCrawlResult {
 
 export async function crawlFeeds(
   hostname: string,
-  homepageHtml?: string,
-  isAllowed: (url: string) => boolean = () => true,
+  homepageHtml: string | undefined,
+  robots: CrawlerRobots,
 ): Promise<FeedCrawlResult> {
   const base = `https://${hostname}`;
   const candidates = new Set<string>();
@@ -52,6 +55,7 @@ export async function crawlFeeds(
     try {
       const $ = loadHtml(homepageHtml);
       $('link[rel="alternate"]').each((_, el) => {
+        if (candidates.size >= MAX_FEED_LINKS) return false;
         const type = ($(el).attr('type') ?? '').toLowerCase();
         const href = $(el).attr('href');
         if (!href) return;
@@ -69,13 +73,17 @@ export async function crawlFeeds(
 
   for (const p of COMMON_FEED_PATHS) candidates.add(base + p);
 
-  const toTry = Array.from(candidates).filter(isAllowed).slice(0, MAX_FEEDS_TO_FETCH);
+  const toTry = await filterAllowed(
+    Array.from(candidates, (url) => ({ url })),
+    robots,
+    { limit: MAX_FEEDS_TO_FETCH },
+  );
 
   const urls = new Set<string>();
   const feedsFound: string[] = [];
 
   await Promise.all(
-    toTry.map(async (u) => {
+    toTry.map(async ({ url: u }) => {
       try {
         const page = await fetchPageText(u, FETCH_TIMEOUT_MS);
         if (!page) return;

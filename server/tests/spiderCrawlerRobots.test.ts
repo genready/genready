@@ -24,7 +24,8 @@ vi.mock('../services/siteAnalysis/fetchPageText', () => ({
 import robotsParser from 'robots-parser';
 import { runSpiderCrawl } from '../services/spiderCrawler';
 import { GENREADY_BOT_USER_AGENT, ROBOTS_TOKENS } from '../utils/crawlerIdentity';
-import { crawlerRobots, filterAllowed } from '../utils/crawlerRobots';
+import { type CrawlerRobots, crawlerRobots, filterAllowed } from '../utils/crawlerRobots';
+import { largeRobotsTxt, longestBlock, longPaths } from './helpers/eventLoopBlock';
 
 const HOST = 'shop.test';
 const page = (...links: string[]) =>
@@ -162,7 +163,8 @@ describe('crawlerRobots', () => {
     const rules = crawlerRobots(HOST, 'User-agent: *\nDisallow: /private/');
     const entries = ALL.map((url) => ({ url }));
     expect((await filterAllowed(entries, rules)).map((e) => e.url)).toEqual(PUBLIC);
-    expect(await filterAllowed(entries, rules, -1)).toEqual([]);
+    const noTime = crawlerRobots(HOST, 'User-agent: *\nDisallow: /private/', ROBOTS_TOKENS, 0);
+    expect(await filterAllowed(entries, noTime)).toEqual([]);
   });
 });
 
@@ -263,10 +265,69 @@ describe('robots.txt limits', () => {
     expect(crawlerRobots(HOST, rule(21)).isAllowed(url)).toBe(true);
   });
 
-  it('names the site when it runs out of time', async () => {
+  it('stops at the limit of a list', async () => {
+    const rules = crawlerRobots(HOST, 'User-agent: *\nDisallow: /private/');
+    const entries = ['/private/a', '/b', '/c', '/d'].map((p) => ({ url: `https://${HOST}${p}` }));
+    const allowed = await filterAllowed(entries, rules, { limit: 2 });
+    expect(allowed.map((e) => new URL(e.url).pathname)).toEqual(['/b', '/c']);
+  });
+
+  it('shares one time budget over all lists and names the site once', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    await filterAllowed([{ url: 'https://shop.test/a' }], crawlerRobots(HOST, ''), -1);
-    expect(warn.mock.calls[0][0]).toContain('shop.test');
+    const rules = crawlerRobots(HOST, largeRobotsTxt(), ROBOTS_TOKENS, 100);
+    const entries = longPaths(12).map((p) => ({ url: `https://${HOST}${p}` }));
+    const first = await filterAllowed(entries, rules);
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.length).toBeLessThan(entries.length);
+    expect(await filterAllowed([{ url: `https://${HOST}/` }], rules)).toEqual([]);
+    expect(warn.mock.calls.map((c) => c[0])).toEqual([expect.stringContaining(HOST)]);
     warn.mockRestore();
+  });
+
+  it('logs once when pages go over the step limit', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const rules = crawlerRobots(HOST, largeRobotsTxt(3_000));
+    for (const path of longPaths(3)) expect(rules.isAllowed(`https://${HOST}${path}`)).toBe(false);
+    expect(warn.mock.calls.map((c) => c[0])).toEqual([expect.stringContaining(HOST)]);
+    warn.mockRestore();
+  });
+
+  // Above the measured time of about 100 ms, for a slow CI runner.
+  const LONGEST_BLOCK_MS = 1_000;
+
+  it('gives other work regular turns while it crawls', async () => {
+    site(`${largeRobotsTxt()}\nDisallow: /a`);
+    h.pages['https://shop.test/'] = page(...longPaths(40));
+    expect(await longestBlock(crawl)).toBeLessThan(LONGEST_BLOCK_MS);
+    expect(h.fetched).toHaveLength(1);
+  }, 30_000);
+
+  it('gives other work a turn between two slow checks', async () => {
+    // A clock that only the checks move, 60 ms each, and a count of the turns.
+    let clock = 0;
+    let turn = 0;
+    const checksPerTurn = new Map<number, number>();
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    const real = crawlerRobots(HOST, '');
+    const slow: CrawlerRobots = {
+      ...real,
+      check(url) {
+        clock += 60;
+        checksPerTurn.set(turn, (checksPerTurn.get(turn) ?? 0) + 1);
+        return real.check(url);
+      },
+    };
+    let done = false;
+    const count = () => {
+      turn += 1;
+      if (!done) setImmediate(count);
+    };
+    count();
+    h.pages['https://shop.test/'] = page(...Array.from({ length: 20 }, (_, i) => `/p${i}`));
+    await runSpiderCrawl({ hostname: HOST, robots: slow });
+    done = true;
+    now.mockRestore();
+    expect([...checksPerTurn.values()].reduce((a, b) => a + b, 0)).toBeGreaterThan(20);
+    expect(Math.max(...checksPerTurn.values())).toBe(1);
   });
 });

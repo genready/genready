@@ -4,9 +4,11 @@ import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domain
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import {
   ROBOTS_BLOCKED_MESSAGE,
+  ROBOTS_UNCHECKED_MESSAGE,
   SITEMAP_BLOCKED_MESSAGE,
   crawlerRobots,
   filterAllowed,
+  type CrawlerRobots,
 } from '../utils/crawlerRobots';
 import { hostCache } from '../utils/hostCache';
 import { type SitemapEntry } from './sitemapParser';
@@ -337,7 +339,7 @@ async function runDiscovery(
   hostCache.clearHost(hostname);
   const robotsTxt = (await fetchRobotsTxt(hostname, base)).content;
   const robots = crawlerRobots(hostname, robotsTxt);
-  const sitemapUrls = sitemapRefs(robotsTxt ?? '', base, robots.isAllowed);
+  const sitemapUrls = sitemapRefs(robotsTxt ?? '', base, robots);
 
   // Track which sitemap each URL was discovered in so the classifier can
   // use sitemap names (post-sitemap.xml, product-sitemap.xml, …) as signals.
@@ -354,13 +356,21 @@ async function runDiscovery(
 
   if (sameDomainEntries.length === 0) {
     // Fallback to spider crawl
-    const spiderResults = await runSpiderCrawl({ hostname, seedUrls });
+    let homepageBlocked = !robots.isAllowed(`${base}/`);
+    const spiderResults = await runSpiderCrawl({
+      hostname,
+      seedUrls,
+      robots,
+      onHomepageBlocked: () => {
+        homepageBlocked = true;
+      },
+    });
     if (spiderResults.length === 0) {
       await db
         .update(siteAnalyses)
         .set({
           status: 'failed',
-          errorMessage: noPagesReason(robots.isAllowed(`${base}/`), listedEntries.length > 0),
+          errorMessage: noPagesReason(homepageBlocked, robots, listedEntries.length > 0),
         })
         .where(eq(siteAnalyses.id, siteAnalysisId));
       return;
@@ -386,13 +396,12 @@ async function runDiscovery(
   }
 
   // Append any user-supplied seed URLs to the sitemap results
-  for (const seed of seedUrls) {
-    if (!belongsToHost(seed, hostname) || !robots.isAllowed(seed)) continue;
-    if (!entriesByUrl.has(seed)) {
-      const e: SitemapEntry = { url: seed };
-      sameDomainEntries.push(e);
-      entriesByUrl.set(seed, e);
-    }
+  const newSeeds = Array.from(new Set(seedUrls))
+    .filter((seed) => belongsToHost(seed, hostname) && !entriesByUrl.has(seed))
+    .map((url): SitemapEntry => ({ url }));
+  for (const e of await filterAllowed(newSeeds, robots)) {
+    sameDomainEntries.push(e);
+    entriesByUrl.set(e.url, e);
   }
 
   // Fetch the homepage once — we need it for feed discovery (link rel="alternate")
@@ -407,7 +416,7 @@ async function runDiscovery(
   }
 
   // Feed crawl runs in parallel with the HTML sampling below.
-  const feedPromise = crawlFeeds(hostname, homepageHtml, robots.isAllowed).catch(() => ({
+  const feedPromise = crawlFeeds(hostname, homepageHtml, robots).catch(() => ({
     urls: new Set<string>(),
     feedsFound: [],
   }));
@@ -503,21 +512,24 @@ async function runDiscovery(
 }
 
 /** Why discovery found no page. */
-function noPagesReason(homepageAllowed: boolean, sitemapHasPages: boolean): string {
-  if (!homepageAllowed) return ROBOTS_BLOCKED_MESSAGE;
+function noPagesReason(
+  homepageBlocked: boolean,
+  { usage }: CrawlerRobots,
+  sitemapHasPages: boolean,
+): string {
+  if (homepageBlocked) return ROBOTS_BLOCKED_MESSAGE;
+  // Mostly our own limits: do not say that the site blocks us.
+  if (usage.unchecked > usage.blocked) return ROBOTS_UNCHECKED_MESSAGE;
   if (sitemapHasPages) return SITEMAP_BLOCKED_MESSAGE;
   return 'Could not discover any pages. The site has no sitemap and no crawlable internal links from the homepage.';
 }
 
 /** The sitemaps robots.txt names, or the usual address when we may read it. */
-function sitemapRefs(
-  robotsTxt: string,
-  base: string,
-  isAllowed: (url: string) => boolean,
-): string[] {
+function sitemapRefs(robotsTxt: string, base: string, robots: CrawlerRobots): string[] {
   const refs = Array.from(robotsTxt.matchAll(/^\s*sitemap:\s*(\S+)/gim)).map((m) => m[1]);
   if (refs.length > 0) return refs;
-  return [new URL('/sitemap.xml', base).toString()].filter(isAllowed);
+  const usual = new URL('/sitemap.xml', base).toString();
+  return robots.isAllowed(usual) ? [usual] : [];
 }
 
 export function belongsToHost(url: string, hostname: string): boolean {

@@ -19,6 +19,10 @@ export const ROBOTS_BLOCKED_MESSAGE = `This site does not allow ${NAME} in its r
 /** The same, when only the pages of the sitemap are blocked and the homepage gave us nothing. */
 export const SITEMAP_BLOCKED_MESSAGE = `This site does not allow ${NAME} to read the pages of its sitemap, and we could not read the homepage, so we did not scan it. If this is your site, allow ${NAME} in robots.txt and scan again.`;
 
+/** When our own limits, and not the site's rules, left the pages out. */
+export const ROBOTS_UNCHECKED_MESSAGE =
+  "We could not check this site's robots.txt rules in time, so we did not scan it.";
+
 /**
  * Limits that keep one robots.txt check short, whatever the file holds. They
  * are far above what real files use. The first rules count, the rest are
@@ -36,13 +40,41 @@ const MAX_RULE_LENGTH = MAX_URL_LENGTH;
  * page we do not read. Normal files stay far below it.
  */
 const MAX_MATCH_STEPS = 10_000_000;
+/** Time for all checks of one discovery together. Waiting for the site does not count. */
+const CHECK_BUDGET_MS = 10_000;
+/** The longest that checks run before other work gets a turn. */
+const MAX_TURN_MS = 50;
 
+/** `unchecked`: our own limits left the page out, not a rule of the site. */
+type Verdict = 'allowed' | 'blocked' | 'unchecked';
+
+/**
+ * The rules of one site for one discovery. Every list of that discovery uses
+ * the same object, because it also holds their shared time budget.
+ */
 export interface CrawlerRobots {
   hostname: string;
-  /** True when every one of our names may read the page. */
+  check(url: string): Verdict;
+  /**
+   * True when every one of our names may read the page. For one page only: a
+   * list goes through filterAllowed, which gives other work its turns.
+   */
   isAllowed(url: string): boolean;
   /** The largest delay any of our names gets, in seconds. 0 for none. */
   crawlDelaySeconds: number;
+  usage: CheckUsage;
+}
+
+interface CheckUsage {
+  remainingMs: number;
+  /** Pages of the lists so far that a rule of the site disallows. */
+  blocked: number;
+  /** Pages of the lists so far that our own limits left out. */
+  unchecked: number;
+  /** When the event loop last had a turn, and the wait for the next one. */
+  turnStartedAt: number;
+  nextTurn: Promise<void> | null;
+  budgetLogged: boolean;
 }
 
 interface OwnGroup {
@@ -125,6 +157,7 @@ export function crawlerRobots(
   hostname: string,
   robotsTxt: string | null,
   tokens: readonly string[] = ROBOTS_TOKENS,
+  budgetMs: number = CHECK_BUDGET_MS,
 ): CrawlerRobots {
   const base = `https://${hostname}`;
   const names = tokens.map((token) => token.toLowerCase());
@@ -135,52 +168,86 @@ export function crawlerRobots(
     0,
   );
 
+  let limitLogged = false;
+  function overLimit(reason: string): Verdict {
+    if (!limitLogged) console.warn(`[robots] ${hostname}: a page is left out, ${reason}`);
+    limitLogged = true;
+    return 'unchecked';
+  }
+
+  function check(url: string): Verdict {
+    const { hostname: host, pathname, search } = new URL(url);
+    if (host !== hostname && host !== `www.${hostname}`) return 'allowed';
+    // robots-parser has no answer for www or http when the file came from
+    // the bare https host, which is the only file we read.
+    const own = `${base}${pathname}${search}`;
+    if (own.length > MAX_URL_LENGTH) return overLimit('its URL is too long');
+    if (wildcardChars * (pathname.length + search.length) > MAX_MATCH_STEPS) {
+      return overLimit('its rules take too many steps to check');
+    }
+    return names.every((name) => robots.isAllowed(own, name) !== false) ? 'allowed' : 'blocked';
+  }
+
   return {
     hostname,
-    isAllowed(url) {
-      const { hostname: host, pathname, search } = new URL(url);
-      if (host !== hostname && host !== `www.${hostname}`) return true;
-      // robots-parser has no answer for www or http when the file came from
-      // the bare https host, which is the only file we read.
-      const own = `${base}${pathname}${search}`;
-      if (own.length > MAX_URL_LENGTH) return false;
-      if (wildcardChars * (pathname.length + search.length) > MAX_MATCH_STEPS) return false;
-      return names.every((name) => robots.isAllowed(own, name) !== false);
-    },
+    check,
+    isAllowed: (url) => check(url) === 'allowed',
     crawlDelaySeconds: Math.max(0, ...names.map((name) => robots.getCrawlDelay(name) ?? 0)),
+    usage: {
+      remainingMs: budgetMs,
+      blocked: 0,
+      unchecked: 0,
+      turnStartedAt: Date.now(),
+      nextTurn: null,
+      budgetLogged: false,
+    },
   };
 }
 
-const FILTER_BUDGET_MS = 10_000;
-const YIELD_EVERY_MS = 50;
+/** Waits until other work had a turn. Lists that run side by side share the wait. */
+function giveTurn(usage: CheckUsage): Promise<void> {
+  usage.nextTurn ??= new Promise((resolve) => {
+    setImmediate(() => {
+      usage.turnStartedAt = Date.now();
+      usage.nextTurn = null;
+      resolve();
+    });
+  });
+  return usage.nextTurn;
+}
 
 /**
- * The entries our crawler may read. A sitemap can list 20,000 pages and a
- * robots.txt thousands of rules, so this gives the event loop regular turns
- * and stops at a time limit. Pages it did not get to are left out: we read
- * only pages we have checked.
+ * The entries our crawler may read, at most `limit` of them. A list can be
+ * long and a check slow, so this gives the event loop regular turns and stops
+ * when the time budget of the discovery is used up. Pages it did not get to
+ * are left out: we read only pages we have checked.
  */
 export async function filterAllowed<T extends { url: string }>(
   entries: readonly T[],
   robots: CrawlerRobots,
-  budgetMs: number = FILTER_BUDGET_MS,
+  { limit = Number.POSITIVE_INFINITY }: { limit?: number } = {},
 ): Promise<T[]> {
-  const deadline = Date.now() + budgetMs;
+  const { usage } = robots;
   const allowed: T[] = [];
-  let turnStart = Date.now();
-  for (const entry of entries) {
-    const now = Date.now();
-    if (now >= deadline) {
-      console.warn(
-        `[robots] ${robots.hostname}: stopped after ${budgetMs} ms, some of ${entries.length} pages left out`,
-      );
+  for (const [index, entry] of entries.entries()) {
+    if (allowed.length >= limit) break;
+    // Another list can use up the new turn first, so look again after the wait.
+    while (Date.now() - usage.turnStartedAt >= MAX_TURN_MS) await giveTurn(usage);
+
+    if (usage.remainingMs <= 0) {
+      usage.unchecked += entries.length - index;
+      if (!usage.budgetLogged) {
+        console.warn(`[robots] ${robots.hostname}: no time left for checks, other pages left out`);
+      }
+      usage.budgetLogged = true;
       break;
     }
-    if (now - turnStart >= YIELD_EVERY_MS) {
-      await new Promise((resolve) => setImmediate(resolve));
-      turnStart = Date.now();
-    }
-    if (robots.isAllowed(entry.url)) allowed.push(entry);
+    const start = performance.now();
+    const verdict = robots.check(entry.url);
+    usage.remainingMs -= performance.now() - start;
+
+    if (verdict === 'allowed') allowed.push(entry);
+    else usage[verdict] += 1;
   }
   return allowed;
 }

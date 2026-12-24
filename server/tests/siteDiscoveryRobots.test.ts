@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /** Site discovery and curation against robots.txt, from the start of a run to its stored row. */
 const h = vi.hoisted(() => ({
   robotsTxt: '' as string | null,
+  homepage: null as string | null,
+  homepageUrl: null as string | null,
   sitemap: null as string | null,
   sitemapRequests: [] as string[],
   pageRequests: [] as string[],
@@ -64,10 +66,12 @@ vi.mock('../services/siteAnalysis/fetchPageText', () => ({
   fetchPageText: vi.fn(async (url: string) => {
     h.pageRequests.push(url);
     if (/feed|rss|atom/.test(url)) return null;
+    const isHome = url === 'https://shop.test/';
+    if (isHome && h.homepage) return { text: h.homepage, contentType: 'text/html', url };
     return {
       text: `<html><body><h1>Shop</h1><p>${'Real words. '.repeat(80)}</p></body></html>`,
       contentType: 'text/html',
-      url,
+      url: (isHome && h.homepageUrl) || url,
     };
   }),
 }));
@@ -79,7 +83,12 @@ import {
   submitCuration,
   submitSectionCuration,
 } from '../services/siteAnalysisService';
-import { ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE } from '../utils/crawlerRobots';
+import {
+  ROBOTS_BLOCKED_MESSAGE,
+  ROBOTS_UNCHECKED_MESSAGE,
+  SITEMAP_BLOCKED_MESSAGE,
+} from '../utils/crawlerRobots';
+import { largeRobotsTxt, longestBlock, longPaths } from './helpers/eventLoopBlock';
 import { hostCache } from '../utils/hostCache';
 
 const sitemapOf = (...paths: string[]) =>
@@ -89,13 +98,17 @@ const sitemapOf = (...paths: string[]) =>
 
 async function discover(seedUrls: string[] = []) {
   await startDiscovery('u1', 'd1', { seedUrls });
-  await vi.waitFor(() => expect(h.row.run.status).not.toBe('discovering'));
+  await vi.waitFor(() => expect(h.row.run.status).not.toBe('discovering'), {
+    timeout: 20_000,
+  });
   return h.row.run;
 }
 const foundUrls = () => (h.row.run.discoveredUrls ?? []).map((d: { url: string }) => d.url);
 
 beforeEach(() => {
   h.robotsTxt = '';
+  h.homepage = null;
+  h.homepageUrl = null;
   h.sitemap = null;
   h.sitemapRequests = [];
   h.pageRequests = [];
@@ -137,6 +150,43 @@ describe('site discovery and robots.txt', () => {
     const run = await discover();
     expect(run).toMatchObject({ status: 'failed', errorMessage: SITEMAP_BLOCKED_MESSAGE });
   });
+
+  it('says that the site blocks us when the homepage redirects to a blocked page', async () => {
+    h.robotsTxt = 'User-agent: GenReadyBot\nDisallow: /home';
+    h.homepageUrl = 'https://www.shop.test/home';
+    const run = await discover();
+    expect(run).toMatchObject({ status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE });
+  });
+
+  it('does not blame the site when our own limits left out every page', async () => {
+    h.robotsTxt = largeRobotsTxt(3_000);
+    h.sitemap = sitemapOf(...longPaths(3));
+    const { fetchPageText } = await import('../services/siteAnalysis/fetchPageText');
+    vi.mocked(fetchPageText).mockResolvedValueOnce(null);
+    const run = await discover();
+    expect(run).toMatchObject({ status: 'failed', errorMessage: ROBOTS_UNCHECKED_MESSAGE });
+  });
+
+  // Above the measured time of about 100 ms, for a slow CI runner.
+  const LONGEST_BLOCK_MS = 1_000;
+
+  it('gives other work regular turns while it checks feeds', async () => {
+    h.robotsTxt = largeRobotsTxt();
+    h.sitemap = sitemapOf('/', '/c');
+    h.homepage = `<html><head>${longPaths(100)
+      .map((p) => `<link rel="alternate" type="application/rss+xml" href="${p}">`)
+      .join('')}</head></html>`;
+    expect(await longestBlock(() => discover())).toBeLessThan(LONGEST_BLOCK_MS);
+    expect(h.row.run.status).toBe('awaiting_curation');
+  }, 30_000);
+
+  it('gives other work regular turns while it checks the added pages', async () => {
+    h.robotsTxt = largeRobotsTxt();
+    h.sitemap = sitemapOf('/', '/c');
+    const seeds = longPaths(60).map((p) => `https://shop.test${p}`);
+    expect(await longestBlock(() => discover(seeds))).toBeLessThan(LONGEST_BLOCK_MS);
+    expect(foundUrls()).toHaveLength(62);
+  }, 30_000);
 
   it('leaves out blocked sitemap pages, seeds and feeds, and keeps the rest', async () => {
     h.robotsTxt = 'User-agent: GenReadyBot\nDisallow: /private/\nDisallow: /feed';
