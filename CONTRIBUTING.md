@@ -63,18 +63,35 @@ Rules for the checks:
 Files named `*.db.test.ts` need a real Postgres. They run only with
 `WP_DB_TESTS=1`, so `npm run test:coverage` skips them. CI runs all of them on
 Postgres 16 in the job "Database tests (plain Postgres)", also for pull
-requests from forks. To run them on your own Postgres (13 or newer):
+requests from forks.
 
-1. Use an empty database that you can lose, and a user that may create
-   databases. Some tests make temporary databases named
-   `genready_migrate_test_*` and delete them. Never use production.
-2. Create the tables as a self-hosted copy gets them:
-   `DATABASE_URL=postgresql://user:password@localhost:5432/genready_test npx tsx scripts/migrate-selfhost.ts`
-3. Save the same address in `~/.genready-e2e-db`. The tests stop when
-   `DATABASE_URL` is not the address in that file. This replaces the file.
-   `printf '%s' "$DATABASE_URL" > ~/.genready-e2e-db`
-4. Run the files one at a time. Some of them share rows that are global:
-   `WP_DB_TESTS=1 npx vitest run .db.test.ts --no-file-parallelism`
+The tests write and delete rows. Use a database that only the tests use, on a
+Postgres 13 or newer, never production and never a database with your own
+data. The user in the address needs the rights CREATEDB (some tests make
+temporary databases named `genready_migrate_test_*` and delete them) and
+CREATEROLE (two tests make a second user and delete it, and skip with a note
+without this right). A superuser has both. To run the tests, copy these lines
+into one terminal, in the folder of the repository, and change the address if
+your server is not this one:
+
+```bash
+export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/genready_test
+psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE genready_test'
+npx tsx scripts/migrate-selfhost.ts
+printf '%s' 'postgresql://postgres:postgres@localhost:5432/genready_test' > ~/.genready-e2e-db
+WP_DB_TESTS=1 npx vitest run .db.test.ts --no-file-parallelism
+```
+
+Stop at the first line that prints an error. The lines do the following:
+
+1. The first line sets the address of the test database. The second line
+   makes the empty database. If you have no `psql`, make it in another way.
+2. The third line makes the tables as a self-hosted copy gets them.
+3. The fourth line writes the same address, as text, in `~/.genready-e2e-db`.
+   This replaces the file. The tests stop when `DATABASE_URL` is not the
+   address in that file, so they cannot run on another database by mistake.
+4. The last line runs all files one at a time. Some of them share rows that
+   are global, so they must not run together.
 
 A new `*.db.test.ts` file in any folder runs without a change of the workflow.
 
@@ -82,7 +99,9 @@ A new `*.db.test.ts` file in any folder runs without a change of the workflow.
 
 After a change in `shared/schemas/`:
 
-1. Run `npm run db:generate`.
+1. Run `npm run db:generate` in a terminal. If you renamed a column,
+   drizzle-kit asks if the column is new or renamed. Answer the question.
+   CI has no terminal and fails at that question.
 2. Read the new file in `migrations/selfhost/` and commit it with the change.
 3. Do not use `ADD VALUE` (`ALTER TYPE`) or `CONCURRENTLY` in these files.
    They run in one transaction. A test fails if one is there.
