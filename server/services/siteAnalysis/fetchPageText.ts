@@ -25,14 +25,15 @@ interface FetchPageTextOptions {
 }
 
 /**
- * Returns the body and content type, or null for a non-OK status or a
+ * Returns the body, the content type and the address that answered after any
+ * redirects, or null for a non-OK status or a
  * content type `accept` rejects. Throws when `timeoutMs` passes first.
  */
 export async function fetchPageText(
   url: string,
   timeoutMs: number,
   options: FetchPageTextOptions = {},
-): Promise<{ text: string; contentType: string } | null> {
+): Promise<{ text: string; contentType: string; url: string } | null> {
   const { accept, maxBytes = PAGE_TEXT_MAX_BYTES, fetchImpl = fetchWithTimeout } = options;
   const deadline = Date.now() + timeoutMs;
   const response = await fetchImpl(url, {}, timeoutMs);
@@ -42,5 +43,5 @@ export async function fetchPageText(
     return null;
   }
   const { body } = await readBoundedBody(response, maxBytes, deadline);
-  return { text: body, contentType };
+  return { text: body, contentType, url: response.url || url };
 }

@@ -110,7 +110,8 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
       const page = await fetchPageText(url, fetchTimeoutMs, {
         accept: (type) => type.toLowerCase().includes('text/html'),
       });
-      if (!page) return [];
+      // A redirect can lead to a page we may not read.
+      if (!page || !robots.isAllowed(page.url)) return [];
       contentType = page.contentType;
       html = page.text;
     } catch {
@@ -165,6 +166,8 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
       if (!visited.has(next.url)) batch.push(next);
     }
     if (batch.length === 0) continue;
+    // Pages that robots.txt disallows cost no request, so give other work a turn here.
+    await new Promise((resolve) => setImmediate(resolve));
 
     const settled = await Promise.all(batch.map(processOne));
     for (const children of settled) {

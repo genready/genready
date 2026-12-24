@@ -67,13 +67,19 @@ vi.mock('../services/siteAnalysis/fetchPageText', () => ({
     return {
       text: `<html><body><h1>Shop</h1><p>${'Real words. '.repeat(80)}</p></body></html>`,
       contentType: 'text/html',
+      url,
     };
   }),
 }));
 
 import { domains } from '@shared/schemas/domains';
-import { startDiscovery, submitCuration } from '../services/siteAnalysisService';
-import { ROBOTS_BLOCKED_MESSAGE } from '../utils/crawlerRobots';
+import { clusterSections } from '../services/sectionClusterer';
+import {
+  startDiscovery,
+  submitCuration,
+  submitSectionCuration,
+} from '../services/siteAnalysisService';
+import { ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE } from '../utils/crawlerRobots';
 import { hostCache } from '../utils/hostCache';
 
 const sitemapOf = (...paths: string[]) =>
@@ -123,6 +129,15 @@ describe('site discovery and robots.txt', () => {
     expect(run.errorMessage).toMatch(/^Could not discover any pages/);
   });
 
+  it('gives the true reason when the sitemap is blocked and the homepage cannot be read', async () => {
+    h.robotsTxt = 'User-agent: GenReadyBot\nDisallow: /shop/';
+    h.sitemap = sitemapOf('/shop/a', '/shop/b');
+    const { fetchPageText } = await import('../services/siteAnalysis/fetchPageText');
+    vi.mocked(fetchPageText).mockResolvedValueOnce(null);
+    const run = await discover();
+    expect(run).toMatchObject({ status: 'failed', errorMessage: SITEMAP_BLOCKED_MESSAGE });
+  });
+
   it('leaves out blocked sitemap pages, seeds and feeds, and keeps the rest', async () => {
     h.robotsTxt = 'User-agent: GenReadyBot\nDisallow: /private/\nDisallow: /feed';
     h.sitemap = sitemapOf('/', '/a', '/private/b');
@@ -162,6 +177,24 @@ describe('site discovery and robots.txt', () => {
     h.row.run.sections = null;
     await submitCuration('sa1', 'u1', ['https://www.shop.test/blog/one'], 10);
     expect(h.insertedPages.map((p) => p.url)).toEqual(['https://www.shop.test/blog/one']);
+  });
+
+  it('refuses a run with no page to scan', async () => {
+    h.robotsTxt =
+      'User-agent: GenReadyBot\nDisallow: /\nAllow: /blog/\nSitemap: https://shop.test/map.xml';
+    h.sitemap = sitemapOf('/blog/one');
+    await discover();
+    h.row.run.sections = null;
+    await expect(submitCuration('sa1', 'u1', ['https://other.test/'], 10)).rejects.toThrow(
+      'No page to scan',
+    );
+    expect(h.row.run.status).toBe('awaiting_curation');
+
+    const [section] = clusterSections(h.row.run.discoveredUrls);
+    h.row.run.sections = [{ signature: section.signature }];
+    await expect(
+      submitSectionCuration('sa1', 'u1', [{ signature: section.signature, sampleSize: 0 }], [], 10),
+    ).rejects.toThrow('No page to scan');
   });
 
   it('still adds an allowed homepage that the sitemap does not list', async () => {

@@ -2,7 +2,12 @@ import { db } from '../db';
 import { and, desc, eq } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
-import { ROBOTS_BLOCKED_MESSAGE, crawlerRobots, filterAllowed } from '../utils/crawlerRobots';
+import {
+  ROBOTS_BLOCKED_MESSAGE,
+  SITEMAP_BLOCKED_MESSAGE,
+  crawlerRobots,
+  filterAllowed,
+} from '../utils/crawlerRobots';
 import { hostCache } from '../utils/hostCache';
 import { type SitemapEntry } from './sitemapParser';
 import {
@@ -342,10 +347,10 @@ async function runDiscovery(
     MAX_DISCOVERED_URLS,
   );
 
-  const sameDomainEntries = await filterAllowed(
-    Array.from(entriesByUrl.values()).filter((e) => belongsToHost(e.url, hostname)),
-    robots,
+  const listedEntries = Array.from(entriesByUrl.values()).filter((e) =>
+    belongsToHost(e.url, hostname),
   );
+  const sameDomainEntries = await filterAllowed(listedEntries, robots);
 
   if (sameDomainEntries.length === 0) {
     // Fallback to spider crawl
@@ -355,9 +360,7 @@ async function runDiscovery(
         .update(siteAnalyses)
         .set({
           status: 'failed',
-          errorMessage: robots.isAllowed(`${base}/`)
-            ? 'Could not discover any pages. The site has no sitemap and no crawlable internal links from the homepage.'
-            : ROBOTS_BLOCKED_MESSAGE,
+          errorMessage: noPagesReason(robots.isAllowed(`${base}/`), listedEntries.length > 0),
         })
         .where(eq(siteAnalyses.id, siteAnalysisId));
       return;
@@ -499,6 +502,13 @@ async function runDiscovery(
     .where(eq(siteAnalyses.id, siteAnalysisId));
 }
 
+/** Why discovery found no page. */
+function noPagesReason(homepageAllowed: boolean, sitemapHasPages: boolean): string {
+  if (!homepageAllowed) return ROBOTS_BLOCKED_MESSAGE;
+  if (sitemapHasPages) return SITEMAP_BLOCKED_MESSAGE;
+  return 'Could not discover any pages. The site has no sitemap and no crawlable internal links from the homepage.';
+}
+
 /** The sitemaps robots.txt names, or the usual address when we may read it. */
 function sitemapRefs(
   robotsTxt: string,
@@ -601,6 +611,12 @@ async function addHomepage(
   return ensureHomepageSampled(sampled, hostname, discovered, planCap);
 }
 
+/** A run with no page would end as a complete report with a score of 0. */
+function requirePages(sampled: ClassifiedUrl[]): void {
+  if (sampled.length === 0)
+    throw new Error('No page to scan. Choose at least one page of this site.');
+}
+
 export async function submitCuration(
   siteAnalysisId: string,
   userId: string,
@@ -645,6 +661,7 @@ export async function submitCuration(
   if (forcedHome && !chosen.some((c) => c.url === forcedHome.url)) {
     chosen.push(forcedHome);
   }
+  requirePages(sampled);
 
   // Clear any stale page rows from a previous attempt. Paranoia: the status
   // gate above should already prevent double-curation in normal flows, but
@@ -763,6 +780,7 @@ export async function submitSectionCuration(
   // one exists so section aggregation still has a member to average, and its
   // sampleSize is bumped to match the extra page.
   const forcedHome = await addHomepage(sampled, hostname, discovered, planCap);
+  requirePages(sampled);
   let homeSignature: string | null = null;
   if (forcedHome) {
     const homeSection =

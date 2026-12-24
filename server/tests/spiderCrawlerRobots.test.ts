@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   robots: { content: null as string | null, status: 'success' },
   pages: {} as Record<string, string>,
+  redirects: {} as Record<string, string>,
   fetched: [] as { url: string; at: number }[],
 }));
 
@@ -14,10 +15,13 @@ vi.mock('../services/siteAnalysis/fetchPageText', () => ({
   fetchPageText: vi.fn(async (url: string) => {
     h.fetched.push({ url, at: Date.now() });
     const text = h.pages[url];
-    return text === undefined ? null : { text, contentType: 'text/html' };
+    return text === undefined
+      ? null
+      : { text, contentType: 'text/html', url: h.redirects[url] ?? url };
   }),
 }));
 
+import robotsParser from 'robots-parser';
 import { runSpiderCrawl } from '../services/spiderCrawler';
 import { GENREADY_BOT_USER_AGENT, ROBOTS_TOKENS } from '../utils/crawlerIdentity';
 import { crawlerRobots, filterAllowed } from '../utils/crawlerRobots';
@@ -35,6 +39,7 @@ const crawl = async () => (await runSpiderCrawl({ hostname: HOST })).map((r) => 
 
 beforeEach(() => {
   h.fetched = [];
+  h.redirects = {};
   h.pages = {
     'https://shop.test/': page('/a', '/private/b'),
     'https://shop.test/a': page(),
@@ -89,6 +94,12 @@ describe('the site crawler and robots.txt', () => {
     );
     expect(await crawl()).toEqual(['https://shop.test/']);
     expect(h.fetched).toHaveLength(1);
+  });
+
+  it('does not use a page that redirects to a disallowed address', async () => {
+    site('User-agent: GenReadyBot\nDisallow: /private/');
+    h.redirects['https://shop.test/a'] = 'https://www.shop.test/private/b';
+    expect(await crawl()).toEqual(['https://shop.test/']);
   });
 
   it('crawls when robots.txt cannot be read, as before', async () => {
@@ -152,5 +163,110 @@ describe('crawlerRobots', () => {
     const entries = ALL.map((url) => ({ url }));
     expect((await filterAllowed(entries, rules)).map((e) => e.url)).toEqual(PUBLIC);
     expect(await filterAllowed(entries, rules, -1)).toEqual([]);
+  });
+});
+
+describe('robots.txt limits', () => {
+  const groups: Record<string, string> = {
+    'two groups for one name':
+      'User-agent: GenReadyBot\nDisallow: /a\n\nUser-agent: X\nDisallow: /\n\nUser-agent: GenReadyBot\nDisallow: /b',
+    'a shared group': 'User-agent: X\nUser-agent: GenReadyBot\nUser-agent: *\nDisallow: /a',
+    'a group for * and our own':
+      'User-agent: *\nDisallow: /\n\nUser-agent: GenReadyBot\nDisallow: /b',
+    'only a group for *': 'User-agent: *\nDisallow: /a\nAllow: /a/ok',
+    'only a group for another name': 'User-agent: X\nDisallow: /',
+    'our name with no rule': 'User-agent: *\nDisallow: /\n\nUser-agent: GenReadyBot',
+    'our name with an empty Disallow':
+      'User-agent: *\nDisallow: /\nUser-agent: GenReadyBot\nDisallow:',
+    'our name with only a delay':
+      'User-agent: *\nDisallow: /\n\nUser-agent: GenReadyBot\nCrawl-delay: 2',
+    'equal length': 'User-agent: *\nDisallow: /a\nAllow: /a\nAllow: /b\nDisallow: /b',
+    comments: '# top\nUser-agent: GenReadyBot # us\nDisallow: /a # not this\n#Disallow: /b',
+    'a byte order mark': '\uFEFFUser-agent: GenReadyBot\nDisallow: /a',
+    'CR LF and CR': 'User-agent: GenReadyBot\r\nDisallow: /a\rDisallow: /b\r\n',
+    'no space and other case': 'USER-AGENT:genreadybot/2.0\nDISALLOW:/a\ndisallow : /b',
+    'a sitemap line between names':
+      'User-agent: GenReadyBot\nSitemap: https://shop.test/s.xml\nUser-agent: X\nDisallow: /a',
+    'an unknown field between names':
+      'User-agent: GenReadyBot\nFoo: 1\nUser-agent: *\nDisallow: /a',
+    'lines with no field': 'User-agent: GenReadyBot\nfoo\n: x\n\nUser-agent: *\nDisallow: /a',
+    'rules before a name': 'Disallow: /\nUser-agent: GenReadyBot\nDisallow: /b',
+    'an empty name':
+      'User-agent:\nUser-agent: GenReadyBot\nDisallow: /a\nUser-agent:\nDisallow: /b',
+    'wildcards and an end mark': 'User-agent: *\nDisallow: /*?sort=\nDisallow: /*.pdf$\nAllow: /a$',
+    'a colon and a space in a path': 'User-agent: *\nDisallow: /a:b\nDisallow: /my page',
+    'escapes and other alphabets':
+      'User-agent: *\nDisallow: /caf\u00e9\nDisallow: /%e2%82%ac\nDisallow: /100%',
+    'delays, the last number counts':
+      'User-agent: *\nCrawl-delay: 9\nCrawl-delay: 4\nCrawl-delay: soon\nUser-agent: X\nCrawl-delay: 7',
+    'an empty delay': 'User-agent: *\nCrawl-delay: 9\nCrawl-delay:',
+  };
+  const paths = [
+    ...['/', '/a', '/a/ok', '/b', '/b/c', '/a:b', '/my%20page', '/my page', '/c?sort=1'],
+    ...['/x.pdf', '/x.pdf?y', '/caf\u00e9', '/%E2%82%AC', '/%e2%82%ac', '/100%'],
+  ];
+
+  it.each(Object.entries(groups))('answers as robots-parser does: %s', (_, file) => {
+    for (const name of ['GenReadyBot', 'Other']) {
+      const plain = robotsParser(`https://${HOST}/robots.txt`, file);
+      const ours = crawlerRobots(HOST, file, [name]);
+      expect(ours.crawlDelaySeconds).toBe(plain.getCrawlDelay(name) ?? 0);
+      for (const path of paths) {
+        const url = `https://${HOST}${path}`;
+        expect([path, ours.isAllowed(url)]).toEqual([path, plain.isAllowed(url, name) !== false]);
+      }
+    }
+  });
+
+  const repeat = (n: number, line: (i: number) => string) =>
+    Array.from({ length: n }, (_, i) => line(i)).join('\n');
+  const time = <T>(run: () => T): [T, number] => {
+    const start = performance.now();
+    return [run(), performance.now() - start];
+  };
+  // Far above the times measured on one host (under 100 ms and 50 ms), for a slow CI runner.
+  const SLOW_PARSE_MS = 1_000;
+  const SLOW_MATCH_MS = 400;
+
+  it.each([2_000, 5_000])('reads a large file fast (%i)', (n) => {
+    const file = `${repeat(n, (i) => `User-agent: b${i}`)}\nUser-agent: *\n${repeat(n, (i) => `Disallow: /p${i}/`)}`;
+    const [rules, ms] = time(() => crawlerRobots(HOST, file));
+    expect(ms).toBeLessThan(SLOW_PARSE_MS);
+    expect(rules.isAllowed(`https://${HOST}/p${n - 1}/x`)).toBe(false);
+    expect(rules.isAllowed(`https://${HOST}/q`)).toBe(true);
+  });
+
+  it.each([12_000, 2_000])('checks a long URL fast (%i)', (length) => {
+    const rules = crawlerRobots(HOST, `User-agent: *\n${repeat(24_000, () => 'Disallow: /*a*b')}`);
+    const [, ms] = time(() => rules.isAllowed(`https://${HOST}/${'a'.repeat(length)}`));
+    expect(ms).toBeLessThan(SLOW_MATCH_MS);
+  });
+
+  it('leaves out a URL over 2,048 characters', () => {
+    const rules = crawlerRobots(HOST, '');
+    const base = `https://${HOST}/`;
+    expect(rules.isAllowed(base + 'a'.repeat(2_048 - base.length))).toBe(true);
+    expect(rules.isAllowed(base + 'a'.repeat(2_049 - base.length))).toBe(false);
+  });
+
+  it('counts the first 20,000 rules of a name', () => {
+    const file = `User-agent: *\n${repeat(20_000, (i) => `Disallow: /p${i}/`)}\nDisallow: /late`;
+    const rules = crawlerRobots(HOST, file);
+    expect(rules.isAllowed(`https://${HOST}/p19999/`)).toBe(false);
+    expect(rules.isAllowed(`https://${HOST}/late`)).toBe(true);
+  });
+
+  it('leaves out a rule with more than 20 wildcards', () => {
+    const rule = (n: number) => `User-agent: *\nDisallow: /${'*a'.repeat(n)}`;
+    const url = `https://${HOST}/${'a'.repeat(30)}`;
+    expect(crawlerRobots(HOST, rule(20)).isAllowed(url)).toBe(false);
+    expect(crawlerRobots(HOST, rule(21)).isAllowed(url)).toBe(true);
+  });
+
+  it('names the site when it runs out of time', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await filterAllowed([{ url: 'https://shop.test/a' }], crawlerRobots(HOST, ''), -1);
+    expect(warn.mock.calls[0][0]).toContain('shop.test');
+    warn.mockRestore();
   });
 });
