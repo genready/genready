@@ -45,6 +45,19 @@ export const GROUP_TEXT: Record<AiBotGroup, { job: string; refusal: string }> = 
   },
 };
 
+/**
+ * A real case on our own site, with the owner's consent. The numbers are fixed on purpose: they are
+ * the stored totals of these 30 days. Cloudflare sampled a part of the days, so the page says
+ * "about".
+ */
+export const REAL_CASE = {
+  site: 'hdrobots.com',
+  bot: 'Claude-SearchBot',
+  read: 0,
+  visits: 2530,
+  period: '24 November to 23 December 2026',
+} as const;
+
 /** Three requests with a bot name. Which ones count? */
 export const PROOF_ROWS = [
   { name: 'GPTBot', check: 'The IP address is on the list that OpenAI publishes', counts: true },

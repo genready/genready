@@ -11,7 +11,7 @@ import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { BotGroups } from '@/components/ai-bots/bot-groups';
 import { FixFirstTable } from '@/components/ai-bots/fix-first-table';
 import { WarningText } from '@/components/ai-bots/refused-warning';
-import { FAQS, GROUP_TEXT, PROOF_ROWS, STEPS } from '@/components/ai-bot-visits/content';
+import { FAQS, GROUP_TEXT, PROOF_ROWS, REAL_CASE, STEPS } from '@/components/ai-bot-visits/content';
 import { EXAMPLE } from '@/components/ai-bot-visits/example-data';
 import { VisitPath } from '@/components/ai-bot-visits/visit-path';
 import { TRIAL_BUTTON, TRIAL_TERMS } from '@/components/pricing/pricing-content';
@@ -172,7 +172,42 @@ function Cause() {
           </p>
         </div>
       </div>
+      <div className={`${WRAP} mt-12 md:mt-16`}>
+        <RealCase />
+      </div>
     </section>
+  );
+}
+
+function RealCase() {
+  const { site, bot, read, visits, period } = REAL_CASE;
+  return (
+    <div className="grid gap-6 border-t-2 border-slate-900 pt-6 md:grid-cols-[2fr_3fr] md:gap-12">
+      <div>
+        <h3 className="font-bold text-slate-900">It happened on our own site</h3>
+        <p className="mt-4 text-slate-700">
+          <span className="block text-6xl font-bold leading-none tracking-tight text-amber-900 md:text-7xl">
+            {read}
+          </span>{' '}
+          <span className="mt-3 block max-w-[28ch] leading-relaxed">
+            of about {visits.toLocaleString('en-US')} visits by{' '}
+            <span className="whitespace-nowrap">{bot}</span> got through to {site}
+          </span>
+        </p>
+        <p className="mt-2 text-sm text-slate-600">{period}</p>
+      </div>
+      <div className={`space-y-4 ${BODY}`}>
+        <p>
+          The robots.txt of {site} allows this bot. Cloudflare still refused every visit with error
+          403 (access forbidden). We blocked a few hosting networks there to keep scrapers out, and{' '}
+          <span className="whitespace-nowrap">{bot}</span> runs in one of them.
+        </p>
+        <p>
+          OAI-SearchBot and PerplexityBot read the site in the same weeks. Only one AI search bot
+          was locked out, and GenReady showed it on the day we connected Cloudflare.
+        </p>
+      </div>
+    </div>
   );
 }
 

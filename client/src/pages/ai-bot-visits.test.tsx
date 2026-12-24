@@ -72,8 +72,15 @@ describe('AI bot visits page', () => {
     expect($('main table a')).toHaveLength(0);
   });
 
-  it('never shows a real site as the example', () => {
-    expect(html).not.toMatch(/hdrobots/i);
+  it('names our own site only in the real case, never in an example', () => {
+    const cause = squash($('section[aria-labelledby="cause"]').text());
+    expect(cause).toContain(
+      '0 of about 2,530 visits by Claude-SearchBot got through to hdrobots.com',
+    );
+    expect(cause).toContain('24 November to 23 December 2026');
+    const rest = $('main').clone();
+    rest.find('section[aria-labelledby="cause"]').remove();
+    expect(rest.html()).not.toMatch(/hdrobots/i);
   });
 
   it('takes the plan and the history facts from the code', () => {

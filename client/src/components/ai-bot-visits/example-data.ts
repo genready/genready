@@ -1,6 +1,6 @@
 /**
  * The example site of the public page /ai-bot-visits. All numbers are made up, and the page says
- * so next to them. A real site can replace them here, in one place, when its owner agrees.
+ * so next to them. The real case of our own site is REAL_CASE in content.ts.
  */
 import type { AiBotLine, AiBotView, AiBotWarning } from '@shared/aiBotTypes';
 
