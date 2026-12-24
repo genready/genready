@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  fixPlanStructuredContent,
   formatReport,
   formatFixPlan,
   formatDomains,
@@ -193,6 +194,32 @@ describe('formatFixPlan', () => {
     expect(text).toContain('[critical | high impact]');
     expect(text).toContain('https://example.com/p0');
     expect(text).toContain('(+3 more)');
+  });
+
+  it('puts a newer blocked run above the older plan', () => {
+    const error = 'This site does not allow GenReadyBot in its robots.txt.';
+    const data = { ...plan.data, blockedRun: { siteAnalysisId: 'x', error } };
+    const text = formatFixPlan({ data });
+    expect(text.indexOf(error)).toBeGreaterThan(-1);
+    expect(text.indexOf(error)).toBeLessThan(text.indexOf('id: check-ai-access'));
+    expect(text).toContain('older analysis');
+    expect(fixPlanStructuredContent({ data }).blockedRun).toEqual({ siteAnalysisId: 'x', error });
+  });
+
+  it.each([
+    ['failed', /failed/],
+    ['analyzing', /not finished/],
+  ])('does not say "nothing to fix" for a run that is %s', (status, reason) => {
+    const text = formatFixPlan({ data: { ...plan.data, actions: [], status, error: null } });
+    expect(text).toMatch(reason);
+    expect(text).not.toContain('nothing to fix');
+    // The actions found so far still show, under the same note.
+    expect(formatFixPlan({ data: { ...plan.data, status } })).toMatch(reason);
+  });
+
+  it('says "nothing to fix" for a complete run', () => {
+    const text = formatFixPlan({ data: { ...plan.data, actions: [], status: 'complete' } });
+    expect(text).toContain('nothing to fix');
   });
 
   it('says so when the plan has no actions', () => {

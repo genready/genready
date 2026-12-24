@@ -126,6 +126,9 @@ const fixPlanOutputShape = {
   domainId: z.string().optional(),
   siteAnalysisId: z.string().optional(),
   generatedAt: z.string().optional(),
+  status: z.string().optional(),
+  error: z.string().optional(),
+  blockedRun: z.object({ siteAnalysisId: z.string(), error: z.string() }).optional(),
   actions: z.array(
     z
       .object({

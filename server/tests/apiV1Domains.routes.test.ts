@@ -279,6 +279,24 @@ describe('GET /api/v1/domains/:id/fix-plan', () => {
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
 
+  it('says when a newer run was blocked, next to the older plan', async () => {
+    const { db } = await import('../db');
+    const newestIs = (over: Record<string, unknown>) =>
+      (db.select as any).mockReturnValueOnce(chain([run({ id: OTHER_ID, ...over })]));
+    const get = async () =>
+      (await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`)).body.data;
+
+    newestIs({ status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE });
+    expect(await get()).toMatchObject({
+      siteAnalysisId: RUN_ID,
+      blockedRun: { siteAnalysisId: OTHER_ID, error: ROBOTS_BLOCKED_MESSAGE },
+    });
+    newestIs({ status: 'failed', errorMessage: 'Failed query' });
+    expect((await get()).blockedRun).toBeNull();
+    newestIs({ status: 'complete' });
+    expect((await get()).blockedRun).toBeNull();
+  });
+
   it('says so when the last run did not start because robots.txt blocks us', async () => {
     mockFindLatestCompleteRun.mockResolvedValue(null);
     const { db } = await import('../db');

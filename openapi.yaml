@@ -1991,6 +1991,31 @@ components:
         - findings
       description: Ranked site-wide fixes from a site analysis, highest impact first,
         plus the same fixes as Finding objects an agent can verify.
+    DomainFixPlan:
+      allOf:
+        - $ref: '#/components/schemas/FixPlan'
+        - type: object
+          properties:
+            blockedRun:
+              type:
+                - object
+                - 'null'
+              properties:
+                siteAnalysisId:
+                  type: string
+                  format: uuid
+                error:
+                  type: string
+              required:
+                - siteAnalysisId
+                - error
+              description: Set when the newest site analysis did not run because the site's
+                robots.txt does not allow GenReadyBot. The plan is then from an
+                older analysis. Otherwise null.
+          required:
+            - blockedRun
+      description: Ranked site-wide fixes from a site analysis, highest impact first,
+        plus the same fixes as Finding objects an agent can verify.
     SiteAnalysisFixPlan:
       allOf:
         - $ref: '#/components/schemas/FixPlan'
@@ -6332,7 +6357,7 @@ paths:
                   meta:
                     $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: '#/components/schemas/FixPlan'
+                    $ref: '#/components/schemas/DomainFixPlan'
                   error:
                     $ref: '#/components/schemas/ApiError'
                 required:

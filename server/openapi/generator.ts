@@ -2012,6 +2012,16 @@ const FixPlanSchema = z
       'Ranked site-wide fixes from a site analysis, highest impact first, plus the same fixes as Finding objects an agent can verify.',
   });
 
+const DomainFixPlanSchema = FixPlanSchema.extend({
+  blockedRun: z
+    .object({ siteAnalysisId: z.string().uuid(), error: z.string() })
+    .nullable()
+    .openapi({
+      description:
+        "Set when the newest site analysis did not run because the site's robots.txt does not allow GenReadyBot. The plan is then from an older analysis. Otherwise null.",
+    }),
+}).openapi('DomainFixPlan');
+
 const RunFixPlanSchema = FixPlanSchema.extend({
   status: z
     .enum([
@@ -2043,7 +2053,7 @@ registry.registerPath({
   responses: {
     200: {
       description: 'The fix plan',
-      content: { 'application/json': { schema: envelope(FixPlanSchema) } },
+      content: { 'application/json': { schema: envelope(DomainFixPlanSchema) } },
     },
     400: commonErrorResponses[400],
     401: commonErrorResponses[401],
