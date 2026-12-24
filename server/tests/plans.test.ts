@@ -363,12 +363,13 @@ describe('feature entitlements', () => {
     }
   });
 
-  // Built, but not for sale yet: no customer plan and no pricing text may have it.
-  it('only the internal plan has the AI bot visits', () => {
+  it('every paid plan has the AI bot visits, also the legacy keys, and free does not', () => {
     for (const plan of PLAN_NAMES) {
-      expect(hasFeature(plan, 'analytics.aiBots'), plan).toBe(plan === 'internal');
+      expect(hasFeature(plan, 'analytics.aiBots'), plan).toBe(plan !== 'free');
     }
-    expect(plansWithFeature('analytics.aiBots')).toEqual([]);
+    expect([...plansWithFeature('analytics.aiBots')].sort()).toEqual(
+      [...SOLD_PAID_PLAN_NAMES].sort(),
+    );
   });
 
   it('every paid plan grants AI visibility tracking, free does not', () => {

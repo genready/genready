@@ -12,6 +12,7 @@ import {
   isMoving,
   useAiBots,
   useCloudflareCallback,
+  useCloudflareConnections,
   useSetIntentionalBlock,
 } from '@/hooks/use-ai-bots';
 import { useToast } from '@/hooks/use-toast';
@@ -24,7 +25,7 @@ import {
   oldEndOf,
   showsPages,
   unconfirmedText,
-  upgradeOrNone,
+  waitsInPause,
   windowText,
 } from '@/lib/ai-bots';
 import { Message, Part, primaryButton, quietText } from '../ai-visibility/ui';
@@ -38,8 +39,6 @@ import { UpgradeCard } from './upgrade-card';
 interface AiBotsSectionProps {
   domainId: string;
   hostname: string;
-  /** Over the site limit of the plan: the server loads no new visits. */
-  paused: boolean;
   /** The page shows a list of open issues (#issues-heading). */
   hasIssues: boolean;
   /** Opens the verify dialog of the page. */
@@ -59,7 +58,6 @@ function useRefusedShownEvent(domainId: string, bot: string | undefined): void {
 interface NumbersProps {
   domainId: string;
   view: AiBotView;
-  paused: boolean;
   hasIssues: boolean;
   /** The server loads the missed days after a connect. */
   catchingUp: boolean;
@@ -68,12 +66,7 @@ interface NumbersProps {
 }
 
 /** Why the numbers are not complete or not new. One line, never a warning. */
-function LoadLine({
-  view,
-  paused,
-  catchingUp,
-  onRetry,
-}: Omit<NumbersProps, 'domainId' | 'hasIssues'>) {
+function LoadLine({ view, catchingUp, onRetry }: Omit<NumbersProps, 'domainId' | 'hasIssues'>) {
   if (onRetry) {
     return (
       <div className="mb-3">
@@ -82,7 +75,7 @@ function LoadLine({
     );
   }
   let text: string | null = null;
-  if (paused) text = COPY.paused;
+  if (view.paused) text = COPY.paused;
   else if (view.historyLoading) text = COPY.stillLoading;
   else if (view.syncError) text = COPY.syncError;
   // With a lost access it was the wrong account, so nothing loads.
@@ -90,7 +83,7 @@ function LoadLine({
   return text && <p className={`mb-3 text-sm last:mb-0 ${quietText}`}>{text}</p>;
 }
 
-function Numbers({ domainId, view, paused, hasIssues, catchingUp, onRetry }: NumbersProps) {
+function Numbers({ domainId, view, hasIssues, catchingUp, onRetry }: NumbersProps) {
   const { toast } = useToast();
   const block = useSetIntentionalBlock(domainId);
   useRefusedShownEvent(domainId, view.warnings[0]?.bot);
@@ -137,7 +130,7 @@ function Numbers({ domainId, view, paused, hasIssues, catchingUp, onRetry }: Num
         </ul>
       )}
       <Part>
-        <LoadLine view={view} paused={paused} catchingUp={catchingUp} onRetry={onRetry} />
+        <LoadLine view={view} catchingUp={catchingUp} onRetry={onRetry} />
         {/* While the first load runs, nobody knows yet that no bot came. */}
         {noVisits && !view.historyLoading && <p className="text-sm">{noVisitsText(oldEnd)}</p>}
         {!noVisits && (
@@ -170,14 +163,9 @@ interface StateProps extends AiBotsSectionProps {
   isMember: boolean;
 }
 
-/** Only a run of the server helps in these states, and it skips a paused site. */
-function waitsForServer({ state }: AiBotView): boolean {
-  return ['linking', 'no_zone', 'loading', 'load_failed'].includes(state);
-}
-
 /** What the section says in a state without numbers. */
-function StateMessage({ view, domainId, hostname, paused, isMember, onVerify }: StateProps) {
-  if (paused && waitsForServer(view)) return <Message>{COPY.paused}</Message>;
+function StateMessage({ view, domainId, hostname, isMember, onVerify }: StateProps) {
+  if (waitsInPause(view)) return <Message>{COPY.paused}</Message>;
   switch (view.state) {
     case 'unverified':
       return (
@@ -219,8 +207,8 @@ function StateMessage({ view, domainId, hostname, paused, isMember, onVerify }: 
 }
 
 function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
-  const { domainId, isMember, paused, hasIssues } = props;
-  const catchingUp = useCloudflareCallback() && !paused;
+  const { domainId, isMember, hasIssues } = props;
+  const { connected: catchingUp } = useCloudflareCallback();
   const { data: view, error, refetch } = useAiBots(domainId, true, catchingUp);
   const [retried, setRetried] = useState(false);
   function retry() {
@@ -229,7 +217,7 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
   }
 
   if (isCloudflareDisabled(error)) return null;
-  if (isPlanRequired(error)) return <NoAccess access={upgradeOrNone()} domainId={domainId} />;
+  if (isPlanRequired(error)) return <UpgradeOffer domainId={domainId} />;
   // A failed poll ends the polling, so the text of a moving state would wait forever.
   if (error && (!view || (view.state !== 'ok' && isMoving(view)))) {
     return (
@@ -254,9 +242,7 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
     return (
       <Shell>
         {view.accessLost && <AccessLost domainId={domainId} isMember={isMember} />}
-        {(!view.accessLost || (paused && waitsForServer(view))) && (
-          <StateMessage {...props} view={view} />
-        )}
+        {(!view.accessLost || waitsInPause(view)) && <StateMessage {...props} view={view} />}
       </Shell>
     );
   }
@@ -266,7 +252,6 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
       <Numbers
         domainId={domainId}
         view={view}
-        paused={paused}
         hasIssues={hasIssues}
         catchingUp={catchingUp}
         onRetry={error ? retry : undefined}
@@ -275,8 +260,13 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
   );
 }
 
-function NoAccess({ access, domainId }: { access: 'upgrade' | 'none'; domainId: string }) {
-  if (access === 'none') return null;
+/**
+ * The server can have Cloudflare off, and then a paid plan gives nothing. The list of connections
+ * needs no plan, so its answer tells. Nothing shows before it.
+ */
+function UpgradeOffer({ domainId }: { domainId: string }) {
+  const { data, error } = useCloudflareConnections();
+  if (!data || isCloudflareDisabled(error)) return null;
   return (
     <Shell>
       <UpgradeCard domainId={domainId} />
@@ -287,7 +277,8 @@ function NoAccess({ access, domainId }: { access: 'upgrade' | 'none'; domainId: 
 export function AiBotsSection(props: AiBotsSectionProps) {
   const { user, isAdmin, account } = useAuth();
   const access = aiBotAccess({ user, isAdmin, account });
-  if (access !== 'full') return <NoAccess access={access} domainId={props.domainId} />;
+  if (access === 'none') return null;
+  if (access === 'upgrade') return <UpgradeOffer domainId={props.domainId} />;
   // The key gives another site its own events and its own save state.
   return <VisitsSection key={props.domainId} {...props} isMember={account?.role === 'member'} />;
 }

@@ -16,7 +16,7 @@ import {
 import { botView, DOMAIN, VIEW } from './test-fixtures';
 
 vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ user: { plan: 'internal' }, isAdmin: false, account: null }),
+  useAuth: () => ({ user: { plan: 'pro1' }, isAdmin: false, account: null }),
 }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
@@ -27,18 +27,12 @@ const LINE = 'GenReady is loading the days it missed.';
 const old = (over: Partial<AiBotView> = {}) =>
   botView({ outdated: true, range: { start: '2020-09-17', end: '2020-10-14' }, ...over });
 
-async function open(query: string, view: AiBotView, paused = false) {
+async function open(query: string, view: AiBotView) {
   window.history.replaceState(null, '', `/dashboard/domains/${DOMAIN}${query}`);
   const routes: Routes = { [VIEW]: ok(view) };
   const mock = stubFetch(routes);
   await render(
-    <AiBotsSection
-      domainId={DOMAIN}
-      hostname="example.com"
-      paused={paused}
-      hasIssues
-      onVerify={() => undefined}
-    />,
+    <AiBotsSection domainId={DOMAIN} hostname="example.com" hasIssues onVerify={() => undefined} />,
   );
   return {
     answer: (next: AiBotView) => void (routes[VIEW] = ok(next)),
@@ -116,7 +110,7 @@ describe('AiBotsSection after a reconnect', () => {
   });
 
   it('does not wait for a paused site: the server loads nothing for it', async () => {
-    const server = await open('?cf=connected&linked=1', old(), true);
+    const server = await open('?cf=connected&linked=1', old({ paused: true }));
     expect(pageText()).toContain('This site is paused');
     expect(pageText()).not.toContain(LINE);
     const loads = server.loads();

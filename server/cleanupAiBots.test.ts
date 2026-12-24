@@ -15,17 +15,6 @@ vi.mock('./db', async () => ({
   pool: { query: h.query },
   db: (await import('./tests/helpers/fakeDrizzle')).fakeDb.db,
 }));
-// No plan has the feature yet: Pro and the internal plan stand in for the later grant.
-vi.mock('@shared/plans', async () => {
-  const actual = await vi.importActual<typeof import('@shared/plans')>('@shared/plans');
-  return {
-    ...actual,
-    hasFeature: (plan: string | null | undefined, key: string) =>
-      key === 'analytics.aiBots'
-        ? plan === 'pro' || plan === 'internal'
-        : actual.hasFeature(plan, key as never),
-  };
-});
 
 import { fakeDb } from './tests/helpers/fakeDrizzle';
 import { users } from '@shared/schemas/auth';

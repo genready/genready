@@ -31,15 +31,6 @@ vi.mock('../services/aiBots/ipLists', () => ({ getIpLists: async () => ({ has: (
 vi.mock('../services/findings/reportArtifacts', () => ({
   fetchRobots: async () => ({ kind: 'missing' }),
 }));
-// No sold plan has the feature yet.
-vi.mock('@shared/plans', async () => {
-  const actual = await vi.importActual<typeof import('@shared/plans')>('@shared/plans');
-  return {
-    ...actual,
-    hasFeature: (plan: string, key: Parameters<typeof actual.hasFeature>[1]) =>
-      key === 'analytics.aiBots' ? plan === 'pro' : actual.hasFeature(plan, key),
-  };
-});
 
 import { fakeDb } from '../tests/helpers/fakeDrizzle';
 import {

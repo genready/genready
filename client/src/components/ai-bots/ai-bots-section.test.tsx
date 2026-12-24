@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { focusManager, useQuery } from '@tanstack/react-query';
 import { botById } from '@shared/aiBots';
 import type { AiBotView } from '@shared/aiBotTypes';
-import type { PublicPlanName } from '@shared/plans';
 import {
   buttonByName,
   cleanup,
@@ -30,19 +29,14 @@ import {
 } from './test-fixtures';
 
 const auth = {
-  user: { plan: 'internal' } as { plan: string } | null,
+  user: { plan: 'pro1' } as { plan: string } | null,
   isAdmin: false,
   account: null as { role: string; plan: string } | null,
 };
-const sold = vi.hoisted(() => ({ plans: [] as string[] }));
 const trackEvent = vi.fn();
 const toast = vi.fn();
 const analyzeUrl = vi.fn();
 const startCloudflareConnect = vi.fn();
-vi.mock('@shared/plans', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@shared/plans')>()),
-  plansWithFeature: () => sold.plans as PublicPlanName[],
-}));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: (...a: unknown[]) => trackEvent(...a) }));
@@ -64,7 +58,6 @@ const onVerify = vi.fn();
 const site = {
   domainId: DOMAIN,
   hostname: 'example.com',
-  paused: false,
   hasIssues: true,
   onVerify,
 };
@@ -91,39 +84,51 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  auth.user = { plan: 'internal' };
+  auth.user = { plan: 'pro1' };
   auth.isAdmin = false;
   auth.account = null;
-  sold.plans = [];
 });
 
 describe('AiBotsSection: who sees it', () => {
-  it('renders nothing and asks for nothing while no sold plan has the feature', async () => {
-    auth.user = { plan: 'agency50' };
+  const seen = () => events('ai_bots_upgrade_prompt_seen');
+
+  it('shows a free account the upgrade card, and asks only if Cloudflare is on', async () => {
+    auth.user = { plan: 'free' };
+    const { mock } = await show(botView(), { [CONNECTIONS]: ok([]) });
+    expect(heading()?.textContent).toBe('AI bot visits');
+    expect(pageText()).toContain('Included in the Pro and Agency plans.');
+    expect(document.querySelector('a[href="/pricing"]')?.textContent).toBe('See plans');
+    expect(requestedPaths(mock)).toEqual([CONNECTIONS]);
+    expect(seen()).toEqual([['ai_bots_upgrade_prompt_seen', { domainId: DOMAIN }]]);
+  });
+
+  it.each([
+    ['Cloudflare is off on the server', cloudflareDisabled],
+    ['the server does not tell', { status: 503, body: {} }],
+  ])('shows no upgrade card and sends no event when %s', async (_name, reply) => {
+    auth.user = { plan: 'free' };
+    await show(botView(), { [CONNECTIONS]: reply });
+    expect(document.body.textContent).toBe('');
+    expect(seen()).toEqual([]);
+  });
+
+  it('shows no upgrade card before the server answers', async () => {
+    auth.user = { plan: 'free' };
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    await render(<AiBotsSection {...site} />);
+    expect(document.body.textContent).toBe('');
+    expect(seen()).toEqual([]);
+  });
+
+  it('shows nothing to a person who is signed out', async () => {
+    auth.user = null;
     const { mock } = await show(botView());
     expect(document.body.textContent).toBe('');
     expect(mock).not.toHaveBeenCalled();
   });
 
-  it('shows the upgrade card and asks for nothing once a sold plan has the feature', async () => {
-    auth.user = { plan: 'free' };
-    sold.plans = ['pro1', 'agency10'];
-    const { mock } = await show(botView());
-    expect(heading()?.textContent).toBe('AI bot visits');
-    expect(pageText()).toContain('Included in the Pro and Agency plans.');
-    expect(document.querySelector('a[href="/pricing"]')?.textContent).toBe('See plans');
-    expect(mock).not.toHaveBeenCalled();
-    expect(events('ai_bots_upgrade_prompt_seen')).toEqual([
-      ['ai_bots_upgrade_prompt_seen', { domainId: DOMAIN }],
-    ]);
-  });
-
   it('follows the server when it answers PLAN_REQUIRED', async () => {
-    await show(botView(), { [VIEW]: planRequired });
-    expect(heading()).toBeNull();
-    cleanup();
-    sold.plans = ['pro1'];
-    await show(botView(), { [VIEW]: planRequired });
+    await show(botView(), { [VIEW]: planRequired, [CONNECTIONS]: ok([]) });
     expect(pageText()).toContain('See plans');
   });
 
@@ -134,7 +139,7 @@ describe('AiBotsSection: who sees it', () => {
 
   it('gives a team member the numbers by the plan of the account', async () => {
     auth.user = { plan: 'free' };
-    auth.account = { role: 'member', plan: 'internal' };
+    auth.account = { role: 'member', plan: 'pro1' };
     await show(botView());
     expect(pageText()).toContain('Your firewall refuses Claude-SearchBot');
   });
@@ -252,7 +257,7 @@ describe('AiBotsSection: states', () => {
   });
 
   it('a member sees no connect, reconnect or disconnect button', async () => {
-    auth.account = { role: 'member', plan: 'internal' };
+    auth.account = { role: 'member', plan: 'pro1' };
     for (const view of [
       emptyBotView({ state: 'not_connected' }),
       emptyBotView({ state: 'no_zone' }),
@@ -291,14 +296,14 @@ describe('AiBotsSection: a paused site', () => {
   it.each(['loading', 'load_failed', 'no_zone'] as const)(
     'replaces the text of %s',
     async (state) => {
-      await show(emptyBotView({ state }), {}, { paused: true });
+      await show(emptyBotView({ state, paused: true }));
       expect(pageText()).toContain(PAUSED);
       expect(pageText()).not.toMatch(/tonight|as soon as they arrive|every night/);
     },
   );
 
   it('says it above the stored numbers, in place of the line about a failed update', async () => {
-    await show(botView({ syncError: true }), {}, { paused: true });
+    await show(botView({ syncError: true, paused: true }));
     const text = pageText();
     expect(text.indexOf(PAUSED)).toBeGreaterThan(-1);
     expect(text.indexOf(PAUSED)).toBeLessThan(text.indexOf('ChatGPT 90'));
@@ -306,13 +311,13 @@ describe('AiBotsSection: a paused site', () => {
   });
 
   it('keeps Reconnect when the access ended too', async () => {
-    await show(emptyBotView({ state: 'load_failed', accessLost: true }), {}, { paused: true });
+    await show(emptyBotView({ state: 'load_failed', accessLost: true, paused: true }));
     expect(pageText()).toContain(PAUSED);
     expect(buttonByName('Reconnect Cloudflare')).toBeDefined();
   });
 
   it('leaves the other states alone', async () => {
-    await show(emptyBotView({ state: 'not_connected' }), {}, { paused: true });
+    await show(emptyBotView({ state: 'not_connected', paused: true }));
     expect(pageText()).not.toContain(PAUSED);
     expect(buttonByName('Connect Cloudflare')).toBeDefined();
   });

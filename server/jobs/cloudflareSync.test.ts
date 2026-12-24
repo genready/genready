@@ -33,16 +33,6 @@ vi.mock('../services/aiBots/cloudflareClient', async () => ({
 }));
 vi.mock('../services/aiBots/ipLists', () => ({ getIpLists: async () => ({ has: () => true }) }));
 vi.mock('../services/findings/reportArtifacts', () => ({ fetchRobots: h.fetchRobots }));
-// No sold plan has the feature yet.
-vi.mock('@shared/plans', async () => {
-  const actual = await vi.importActual<typeof import('@shared/plans')>('@shared/plans');
-  return {
-    ...actual,
-    hasFeature: (plan: string, key: Parameters<typeof actual.hasFeature>[1]) =>
-      key === 'analytics.aiBots' ? plan === 'pro' : actual.hasFeature(plan, key),
-  };
-});
-
 import { fakeDb } from '../tests/helpers/fakeDrizzle';
 import {
   cf,
@@ -715,6 +705,15 @@ describe('cloudflareAfterDomainVerified', () => {
     expect(cloudflareAfterDomainVerified(user)).toBeUndefined();
     expect(linkOf(domainId)).toBeUndefined();
     await vi.waitFor(() => expect(linkOf(domainId)?.historyLoadedAt).toBeInstanceOf(Date));
+  });
+
+  // What purgeLostAiBots leaves after 90 days without the plan.
+  it('loads the first 30 days again for a link that the purge reset', async () => {
+    const s = seedSite('a.example', { link: { historyLoadedAt: null, lastSyncedDay: null } });
+    cf.listZones.mockResolvedValue([cfZone('a.example')]);
+    cloudflareAfterDomainVerified(user);
+    await vi.waitFor(() => expect(linkOf(s.domainId)?.historyLoadedAt).toBeInstanceOf(Date));
+    expect(queriedDays()).toHaveLength(30);
   });
 
   it('lists the zones at most twice for 20 calls at once', async () => {

@@ -1,6 +1,7 @@
 /**
  * Starts the Cloudflare link step for the callers outside the AI bot code: a site became
- * verified through Search Console, or resumed after a pause.
+ * verified through Search Console or resumed after a pause, or an account got a plan with the
+ * feature.
  */
 import { createLogger } from '../../utils/logger';
 import { cloudflareState } from './cloudflareClient';

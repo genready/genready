@@ -122,6 +122,9 @@ const { mockApplySeatLimit } = vi.hoisted(() => ({
 }));
 vi.mock('../ee/seats', () => ({ applySeatLimit: mockApplySeatLimit }));
 
+const { mockLinkCloudflareSoon } = vi.hoisted(() => ({ mockLinkCloudflareSoon: vi.fn() }));
+vi.mock('../services/aiBots/linkSoon', () => ({ linkCloudflareSoon: mockLinkCloudflareSoon }));
+
 vi.mock('../services/usageService', () => ({
   resolveEffectivePlan: (plan?: string | null, role?: string) =>
     role === 'admin' ? 'internal' : plan || 'free',
@@ -861,6 +864,50 @@ describe('polar routes', () => {
         expect(mockApplySeatLimit).not.toHaveBeenCalled();
       });
 
+      it.each([
+        ['an upgrade', 'free', 'prod_pro3_month', 'active'],
+        ['a trial start', 'free', 'prod_pro1_month', 'trialing'],
+        ['a legacy plan', 'free', 'prod_pro_123', 'active'],
+      ])('loads the AI bot visits after %s, once the plan is stored', async (_n, plan, id, st) => {
+        storedPlan(plan);
+        holds({ productId: id, status: st });
+        const order: string[] = [];
+        mockUpdateUser.mockImplementation(async () => void order.push('update'));
+        mockLinkCloudflareSoon.mockImplementation(() => void order.push('load'));
+
+        const res = await send('subscription.active', customer);
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ received: true });
+        expect(mockLinkCloudflareSoon.mock.calls).toEqual([['user-1']]);
+        expect(order).toEqual(['update', 'load']);
+      });
+
+      it.each([
+        ['the plan is unchanged', 'pro3', 'prod_pro3_month', 'active'],
+        ['the old plan had the feature too', 'pro3', 'prod_agency10_month', 'active'],
+        ['the plan is lost', 'pro3', 'prod_pro3_month', 'unpaid'],
+      ])('loads no AI bot visits when %s', async (_n, plan, id, st) => {
+        storedPlan(plan);
+        holds({ productId: id, status: st });
+
+        const res = await send('subscription.updated', customer);
+
+        expect(res.status).toBe(200);
+        expect(mockLinkCloudflareSoon).not.toHaveBeenCalled();
+      });
+
+      it('starts the load also when the site limit fails: the retry finds the same plan', async () => {
+        storedPlan('free');
+        holds({ productId: 'prod_pro3_month', status: 'active' });
+        mockApplySiteLimit.mockRejectedValue(new Error('lock timeout'));
+
+        const res = await send('subscription.active', customer);
+
+        expect(res.status).toBe(500);
+        expect(mockLinkCloudflareSoon).toHaveBeenCalledTimes(1);
+      });
+
       it('applies the site limit when the plan is unchanged', async () => {
         storedPlan('pro');
         holds({ productId: 'prod_pro_123', status: 'active' });
@@ -1149,6 +1196,7 @@ describe('polar routes', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ plan: 'pro', changed: true });
       expect(mockUpdateUser).toHaveBeenCalledWith('user-1', { plan: 'pro' });
+      expect(mockLinkCloudflareSoon.mock.calls).toEqual([['user-1']]);
     });
 
     it('writes nothing when the plan already matches', async () => {

@@ -94,7 +94,7 @@ const switchOff = () => vi.stubEnv('CLOUDFLARE_ANALYTICS_ENABLED', '');
 
 beforeEach(() => {
   for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value);
-  Object.assign(key, { scopes: ['domain:read'], boundTo: null, plan: 'internal', member: null });
+  Object.assign(key, { scopes: ['domain:read'], boundTo: null, plan: 'pro1', member: null });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -141,7 +141,7 @@ describe('the order of the checks', () => {
 
   it('6: a plan without the feature gets 403 PLAN_REQUIRED, also for a member', async () => {
     const site = seedDomain('example.com');
-    key.plan = 'agency50';
+    key.plan = 'free';
     for (const member of [null, randomUUID()]) {
       key.member = member;
       const res = await get(site);

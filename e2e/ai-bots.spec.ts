@@ -10,9 +10,9 @@ import { FIXTURE_DOMAIN, openFixtureDomain } from './fixtures';
  *
  * Cloudflare is called by the server, where page.route cannot see it, so the spec mocks
  * GenReady's own routes. No request of the spec reaches an AI bot or Cloudflare route, so the
- * server needs no Cloudflare client. No plan on sale has the feature yet, so the plan in the
- * answer of GET /api/auth/user is changed on its way to the page. Run the spec against a local
- * server on the e2e test database, never against production.
+ * server needs no Cloudflare client. The account of the session can have any plan: each test sets
+ * the plan in the answer of GET /api/auth/user on its way to the page. Run the spec against a
+ * local server on the e2e test database, never against production.
  *
  * Setup:
  *   E2E_ENABLED=1
@@ -39,15 +39,15 @@ function json(data?: unknown) {
   return { contentType: 'application/json', body: JSON.stringify({ success: true, data }) };
 }
 
-/** The real user with a plan that has the feature. Everything else stays. */
-async function mockPlan(page: Page) {
+/** The real user with another plan. Everything else stays. */
+async function mockPlan(page: Page, plan: 'pro1' | 'free') {
   await page.route(AUTH_USER, async (route) => {
     const response = await route.fetch();
     const user = await response.json();
-    const plan = 'internal';
-    // The client reads the plan of the account first (aiBotAccess).
+    // The client reads the plan of the account first (aiBotAccess). An admin has every feature.
     const changed = user && {
       ...user,
+      role: 'user',
       plan,
       ...(user.account ? { account: { ...user.account, plan } } : {}),
     };
@@ -101,7 +101,7 @@ test.describe('AI bot visits', () => {
   test.beforeEach(async ({ page }) => {
     // The section sends analytics events. The test must not write them.
     await page.route(EVENTS, (route) => route.fulfill(json()));
-    await mockPlan(page);
+    await mockPlan(page, 'pro1');
   });
 
   test('shows the warning, the groups and the pages to fix', async ({ page }) => {
@@ -212,6 +212,20 @@ test.describe('AI bot visits', () => {
     const connect = page.waitForRequest(/\/api\/cloudflare\/connect\?domain=[0-9a-f-]{36}$/);
     await section.getByRole('button', { name: 'Connect Cloudflare' }).click();
     await connect;
+  });
+
+  test('a free account sees the upgrade card', async ({ page }) => {
+    // The route that is added last wins.
+    await mockPlan(page, 'free');
+    await mockAiBots(page, () => botView());
+    const section = await openSection(page);
+    await expect(section).toContainText('See which AI bots visit your site');
+    await expect(section).toContainText('Included in the Pro and Agency plans.');
+    await expect(section.getByRole('link', { name: 'See plans' })).toHaveAttribute(
+      'href',
+      '/pricing',
+    );
+    await shoot(page, 'ai-bots-upgrade');
   });
 
   test('the state "linking" turns into numbers after one poll', async ({ page }) => {

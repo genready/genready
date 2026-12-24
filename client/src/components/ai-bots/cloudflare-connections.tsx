@@ -108,9 +108,9 @@ function ConnectionRow({
 }
 
 function Panel({ sites, hasFeature, isMember }: PanelProps) {
-  useCloudflareCallback();
+  const { linking } = useCloudflareCallback();
   const { toast } = useToast();
-  const { data, error, isLoading } = useCloudflareConnections();
+  const { data, error, isLoading } = useCloudflareConnections(linking);
   const disconnect = useDisconnectCloudflare();
   const [confirm, setConfirm] = useState<CloudflareConnectionView | null>(null);
   const opener = useRef<Element | null>(null);
