@@ -133,7 +133,6 @@ export class GroqProvider extends BaseAIProvider {
     return [
       // Production Models (Recommended)
       'openai/gpt-oss-20b', // Fast and reliable (128K context) - DEFAULT
-      'llama-3.3-70b-versatile', // Latest flagship Llama model (128K context)
       'gemma2-9b-it', // Google's Gemma 2 (8K context)
       'llama-guard-3-8b', // Content moderation
 
@@ -144,7 +143,7 @@ export class GroqProvider extends BaseAIProvider {
       'qwen/qwen3-32b', // Latest Qwen model
 
       // Legacy Models (deprecated by Groq)
-      'llama3-70b-8192', // Legacy (8K context) - use llama-3.3-70b-versatile instead
+      'llama3-70b-8192', // Legacy (8K context)
     ];
   }
 }

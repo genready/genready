@@ -49,6 +49,7 @@ import {
   findCachedAnalysis,
   shouldReuseCachedAnalysis,
   cloneCachedResult,
+  findScreenshotForContent,
 } from './analysis/contentHashService';
 import { extractQuotesFromHTML } from './analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
@@ -408,6 +409,7 @@ async function runAIPrompts(
             undefined,
             JOB_AI_CONFIG,
           );
+          if (!result.trim()) throw new Error('The AI answer is empty');
           workerLogger.info(`Completed prompt: ${prompt.name} in ${Date.now() - startTime}ms`);
           return {
             name: prompt.name,
@@ -986,8 +988,13 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     if (!opts.skipScreenshot) {
       workerLogger.info('Starting parallel screenshot capture...');
       const screenshotStartTime = Date.now();
-      // Keyed by page content, so a clone's screenshot request joins this capture.
-      screenshotPromise = captureScreenshot(report.url, jobId, `${report.url}|${contentHash}`)
+      const pageUrl = report.url;
+      // A full scan of a page that has a report already (its AI call failed)
+      // uses the stored screenshot. A new capture is paid.
+      screenshotPromise = findScreenshotForContent(pageUrl, contentHash)
+        .catch(() => null)
+        // Keyed by page content, so a clone's screenshot request joins this capture.
+        .then((stored) => stored ?? captureScreenshot(pageUrl, jobId, `${pageUrl}|${contentHash}`))
         .then(async (screenshotUrl) => {
           if (screenshotUrl) {
             await storage.updateAnalysisReport(jobId, { screenshotUrl });

@@ -36,7 +36,7 @@ export function aiUnavailableReason(err: unknown): AiUnavailable {
 }
 
 /** Things that look like a key, also half hidden as in "sk-abc****1234". */
-const KEY_SHAPE = /\b(?:sk|gsk)[-_][\w*.-]{6,}|\bAIza[\w*.-]{6,}/g;
+const KEY_SHAPE = /\b(?:(?:sk|gsk)[-_]|AIza|AQ\.)[\w*.-]{6,}/g;
 
 /**
  * The error a provider throws in place of the SDK's own. The SDK error is not

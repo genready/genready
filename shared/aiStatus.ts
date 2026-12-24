@@ -15,5 +15,6 @@ export const AI_UNAVAILABLE_TEXT: Record<AiUnavailable, string> = {
     'No AI text: the AI provider refused the key of this server. The owner of the server must check the key.',
   limit_reached:
     'No AI text: the AI key of this server reached its limit. Scan this page again later.',
-  error: 'No AI text: the request to the AI provider failed. Scan this page again later.',
+  // No advice: some of these errors do not go away, for example a retired model.
+  error: 'No AI text: the request to the AI provider failed.',
 };

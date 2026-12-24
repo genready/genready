@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 
@@ -49,13 +49,18 @@ describe('cloneCachedResult', () => {
 });
 
 describe('findCachedAnalysis', () => {
-  // The report tells the reader to scan again later. A clone of the failed
-  // report would show the same failure for a day.
-  it('does not reuse a report whose AI call failed', async () => {
+  afterEach(() => vi.useRealTimers());
+
+  // Each full scan pays for a screenshot, so a page whose AI call failed is
+  // scanned in full again at most once an hour. The rows themselves are
+  // checked in server/tests/analysisCache.db.test.ts.
+  it('reuses a report whose AI call failed for one hour, and not through its clones', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5 * 3600 * 1000 });
+    const hourAgo = new Date(Date.now() - 3600 * 1000).toISOString();
     await findCachedAnalysis('https://example.com/', 'hash');
-    const { sql: text } = dialect.sqlToQuery(where.mock.calls[0][0]);
-    expect(text).toContain("'ai_status'->>'reason'");
-    // A missing key stays missing until a restart, which already ends the cache.
-    expect(text).toContain("'no_key') = 'no_key'");
+    const { sql: text, params } = dialect.sqlToQuery(where.mock.calls[0][0]);
+    expect(text).toContain("'ai_status'->>'reason', 'no_key') in ('no_key', 'key_refused')");
+    expect(text).toContain('"from_cache" = ');
+    expect(params).toContain(hourAgo);
   });
 });

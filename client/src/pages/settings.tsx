@@ -201,20 +201,11 @@ function SettingsContent() {
       case 'openai':
         return ['gpt-4o', 'gpt-4', 'gpt-3.5-turbo'];
       case 'anthropic':
-        return [
-          'claude-sonnet-4-20250514',
-          'claude-3-7-sonnet-20250219',
-          'claude-3-5-sonnet-20241022',
-        ];
+        return ['claude-haiku-5-5', 'claude-sonnet-5', 'claude-opus-4-8'];
       case 'gemini':
         return ['gemini-3.8-flash', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-1.5-pro'];
       case 'groq':
-        return [
-          'openai/gpt-oss-20b',
-          'openai/gpt-oss-120b',
-          'llama-3.3-70b-versatile',
-          'gemma2-9b-it',
-        ];
+        return ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'gemma2-9b-it'];
       default:
         return [];
     }
@@ -506,10 +497,6 @@ function SettingsContent() {
                 </p>
                 <p>
                   <strong>Groq:</strong> Requires GROQ_API_KEY environment variable
-                </p>
-                <p>
-                  <strong>Mock Provider:</strong> No setup required, provides simulated results for
-                  testing
                 </p>
               </div>
             </CardContent>

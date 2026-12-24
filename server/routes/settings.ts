@@ -53,13 +53,8 @@ router.get('/api/ai/models/:provider', async (req, res) => {
         models = ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-turbo'];
         break;
       case 'anthropic':
-        models = [
-          'claude-3-5-sonnet-20241022',
-          'claude-3-5-haiku-20241022',
-          'claude-3-opus-20240229',
-          'claude-3-sonnet-20240229',
-          'claude-3-haiku-20240307',
-        ];
+        // Only models that accept `thinking: disabled` (see the provider).
+        models = ['claude-haiku-5-5', 'claude-sonnet-5', 'claude-opus-4-8'];
         break;
       case 'gemini':
         models = [

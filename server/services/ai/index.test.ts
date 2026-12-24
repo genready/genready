@@ -133,6 +133,17 @@ describe('AIService without a working key', () => {
   });
 });
 
+describe('a key in the new Google format', () => {
+  it('is removed from the message, also when only a part of it is there', async () => {
+    const { toRequestError } = await load();
+    const message = 'Request with key AQ.fake-fake-fake**** failed';
+    const error = toRequestError('Google Gemini', 'other', new ApiError({ status: 500, message }));
+    expect(error.message).toBe(
+      'Google Gemini request failed (HTTP 500): Request with key [key] failed',
+    );
+  });
+});
+
 describe('which provider answers', () => {
   const jobConfig = { provider: 'groq' as const };
 

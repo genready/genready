@@ -40,6 +40,11 @@ describe('AiPageDescription', () => {
     expect(html(results)).toBe('');
   });
 
+  // Some errors do not go away: a page that is too large, a retired model.
+  it('does not tell the reader to scan again after an error', () => {
+    expect(AI_UNAVAILABLE_TEXT.error).toBe('No AI text: the request to the AI provider failed.');
+  });
+
   it('has no em dash in any sentence', () => {
     expect(Object.values(AI_UNAVAILABLE_TEXT).join('')).not.toContain('\u2014');
   });

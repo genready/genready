@@ -132,6 +132,7 @@ vi.mock('../workers/analysis/contentHashService', () => ({
   findCachedAnalysis: vi.fn().mockResolvedValue(null),
   shouldReuseCachedAnalysis: (status: number) => status >= 200 && status < 300,
   cloneCachedResult: vi.fn().mockResolvedValue(false),
+  findScreenshotForContent: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../workers/analysis/quoteExtractor', () => ({
@@ -291,6 +292,7 @@ import {
   computeContentHash,
   findCachedAnalysis,
   cloneCachedResult,
+  findScreenshotForContent,
 } from '../workers/analysis/contentHashService';
 import { detectFramework, calculateJsVisibilityGap } from '../workers/analysis/jsVisibilityGap';
 import { measureHiddenRawText, measureVisibleText } from '../workers/analysis/visibleTextGap';
@@ -315,6 +317,7 @@ const mDetectPageErrors = detectPageErrors as ReturnType<typeof vi.fn>;
 const mComputeContentHash = computeContentHash as ReturnType<typeof vi.fn>;
 const mFindCachedAnalysis = findCachedAnalysis as ReturnType<typeof vi.fn>;
 const mCloneCachedResult = cloneCachedResult as ReturnType<typeof vi.fn>;
+const mFindScreenshot = findScreenshotForContent as ReturnType<typeof vi.fn>;
 const mDetectFramework = detectFramework as ReturnType<typeof vi.fn>;
 const mCalculateJsVisibilityGap = calculateJsVisibilityGap as ReturnType<typeof vi.fn>;
 const mMeasureVisibleText = measureVisibleText as ReturnType<typeof vi.fn>;
@@ -444,6 +447,7 @@ beforeEach(() => {
   mFindCachedAnalysis.mockResolvedValue(null);
   mComputeContentHash.mockReturnValue('abc123hash');
   mCloneCachedResult.mockResolvedValue(false);
+  mFindScreenshot.mockResolvedValue(null);
 
   // Default: no SPA markers
   mDetectFramework.mockReturnValue({ hasSPAMarkers: false, detectedFramework: null });
@@ -1533,6 +1537,38 @@ describe('analysisWorker', () => {
     });
   });
 
+  describe('screenshot of a full scan', () => {
+    const paidCalls = () => mFetch.mock.calls.filter(([u]) => String(u).includes('site-shot.com'));
+    beforeEach(() => vi.stubEnv('SITESHOT_API_KEY', 'placeholder'));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('reuses the stored one of the same page content and pays for none', async () => {
+      mFindScreenshot.mockResolvedValue('/uploads/screenshots/first.png');
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mFindScreenshot).toHaveBeenCalledWith(
+        'https://example.com/article/test',
+        'abc123hash',
+      );
+      expect(mStorage.updateAnalysisReport).toHaveBeenCalledWith('test-job-123', {
+        screenshotUrl: '/uploads/screenshots/first.png',
+      });
+      expect(paidCalls()).toHaveLength(0);
+    });
+
+    it.each([
+      ['there is none', () => mFindScreenshot.mockResolvedValue(null)],
+      ['the lookup fails', () => mFindScreenshot.mockRejectedValue(new Error('db down'))],
+    ])('takes a new one when %s', async (_name, setup) => {
+      setup();
+      // A new page for each case: a failed capture is not repeated for a day.
+      mComputeContentHash.mockReturnValue(`hash-${_name}`);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(paidCalls()).toHaveLength(1);
+    });
+  });
+
   describe('AI text', () => {
     const PROMPTS = ['page_description', 'tone_analysis'].map((name) => ({
       id: name,
@@ -1591,6 +1627,12 @@ describe('analysisWorker', () => {
       await waitForJob();
       expect(completed().aiPromptResults.semantic_summary?.result).toBeUndefined();
       expect(completed().aiPromptResults.ai_status).toEqual({ reason: 'limit_reached' });
+    });
+
+    it.each(['', '  \n '])('reads a blank answer (%j) as an error', async (blank) => {
+      const report = await scan({ page_description: blank, tone_analysis: '{}' });
+      expect(report.aiPromptResults.ai_status).toEqual({ reason: 'error' });
+      expect(report.aiPromptResults.page_description).not.toHaveProperty('result');
     });
 
     it('stores no provider message, because anyone with the link reads the report', async () => {

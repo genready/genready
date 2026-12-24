@@ -40,6 +40,17 @@ describe('AI provider settings without a key', () => {
     });
   });
 
+  it('offers only Claude models that are active and accept the request', async () => {
+    const res = await request(app).get('/api/ai/models/anthropic');
+    expect(res.body.models).toEqual(['claude-haiku-5-5', 'claude-sonnet-5', 'claude-opus-4-8']);
+  });
+
+  it('does not offer the retired Groq model', async () => {
+    const res = await request(app).get('/api/ai/models/groq');
+    expect(res.body.models).toContain('openai/gpt-oss-20b');
+    expect(res.body.models).not.toContain('llama-3.3-70b-versatile');
+  });
+
   it('refuses the mock and stores nothing', async () => {
     const res = await request(app).post('/api/ai/providers/config').send({ provider: 'mock' });
     expect(res.status).toBe(400);
