@@ -17,7 +17,7 @@
  */
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { clientOfDomains } from '../ee/clients';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import { storedApiKeyId } from '../services/apiKeyService';
@@ -43,6 +43,7 @@ import {
   getSiteAnalysisPageCap,
   trialCapText,
 } from '@shared/plans';
+import { ROBOTS_BLOCKED_MESSAGE } from '../utils/crawlerRobots';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import {
@@ -475,6 +476,16 @@ router.post(
   },
 );
 
+/**
+ * Why a run did not scan the site, when that is for the caller to know. Other
+ * stored failure texts can hold internal error detail, so they stay inside.
+ */
+function robotsBlock(run?: { status: string; errorMessage: string | null }): string | null {
+  return run?.status === 'failed' && run.errorMessage === ROBOTS_BLOCKED_MESSAGE
+    ? ROBOTS_BLOCKED_MESSAGE
+    : null;
+}
+
 // ── GET /domains/:id/fix-plan ─────────────────────────────────────────────
 
 router.get(
@@ -499,11 +510,18 @@ router.get(
 
       const run = await findLatestCompleteRun(domain.id);
       if (!run) {
+        const [latest] = await db
+          .select()
+          .from(siteAnalyses)
+          .where(eq(siteAnalyses.domainId, domain.id))
+          .orderBy(desc(siteAnalyses.createdAt))
+          .limit(1);
         return apiError(
           res,
           404,
           'NOT_FOUND',
-          'No completed site analysis for this domain. Run one from the dashboard first.',
+          robotsBlock(latest) ??
+            'No completed site analysis for this domain. Run one from the dashboard first.',
         );
       }
 
@@ -555,6 +573,8 @@ router.get(
         await withFindingState(req.account!.ownerId, {
           domainId: run.domainId,
           siteAnalysisId: run.id,
+          status: run.status,
+          error: robotsBlock(run),
           generatedAt: plan.generatedAt,
           actions: plan.actions,
           findings: domain

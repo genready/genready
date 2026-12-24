@@ -178,6 +178,13 @@ describe('formatFixPlan', () => {
     },
   };
 
+  it('gives the reason of a run that did not scan the site, not "nothing to fix"', () => {
+    const error = 'This site does not allow GenReadyBot in its robots.txt.';
+    const text = formatFixPlan({ data: { ...plan.data, actions: [], status: 'failed', error } });
+    expect(text).toContain(error);
+    expect(text).not.toContain('nothing to fix');
+  });
+
   it('renders each action with its id, impact and verify URLs', () => {
     const text = formatFixPlan(plan);
 

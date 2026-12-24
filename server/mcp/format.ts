@@ -395,6 +395,12 @@ export function formatFixPlan(apiResponse: unknown): string {
     '',
   ];
 
+  const { error } = unwrap(apiResponse);
+  if (error) {
+    lines.push(`The site was not scanned. ${sanitizeUntrusted(error)}`);
+    return lines.join('\n');
+  }
+
   if (plan.actions.length === 0) {
     lines.push('No actions: the latest site analysis found nothing to fix.');
     return lines.join('\n');

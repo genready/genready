@@ -2012,6 +2012,24 @@ const FixPlanSchema = z
       'Ranked site-wide fixes from a site analysis, highest impact first, plus the same fixes as Finding objects an agent can verify.',
   });
 
+const RunFixPlanSchema = FixPlanSchema.extend({
+  status: z
+    .enum([
+      'discovering',
+      'awaiting_curation',
+      'queued',
+      'analyzing',
+      'paused',
+      'complete',
+      'failed',
+    ])
+    .openapi({ description: 'The status of the run. The plan is final when it is `complete`.' }),
+  error: z.string().nullable().openapi({
+    description:
+      'Why the site was not scanned, when its robots.txt does not allow GenReadyBot. Otherwise null.',
+  }),
+}).openapi('SiteAnalysisFixPlan');
+
 registry.registerPath({
   method: 'get',
   path: '/api/v1/domains/{id}/fix-plan',
@@ -2049,7 +2067,7 @@ registry.registerPath({
   responses: {
     200: {
       description: 'The fix plan',
-      content: { 'application/json': { schema: envelope(FixPlanSchema) } },
+      content: { 'application/json': { schema: envelope(RunFixPlanSchema) } },
     },
     400: commonErrorResponses[400],
     401: commonErrorResponses[401],

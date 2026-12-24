@@ -3,6 +3,7 @@ import express from 'express';
 import request from 'supertest';
 import { readFileSync } from 'fs';
 import { withMemberAccount, withOwnerAccount } from './helpers/fakeAccount';
+import { ROBOTS_BLOCKED_MESSAGE } from '../utils/crawlerRobots';
 
 /**
  * The site-scoped fix plan on the versioned API.
@@ -278,6 +279,19 @@ describe('GET /api/v1/domains/:id/fix-plan', () => {
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
 
+  it('says so when the last run did not start because robots.txt blocks us', async () => {
+    mockFindLatestCompleteRun.mockResolvedValue(null);
+    const { db } = await import('../db');
+    (db.select as any).mockReturnValueOnce(
+      chain([run({ status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE })]),
+    );
+
+    const res = await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe(ROBOTS_BLOCKED_MESSAGE);
+  });
+
   it('rejects an id that is not a UUID before touching the database', async () => {
     const res = await request(await app()).get('/api/v1/domains/not-a-uuid/fix-plan');
 
@@ -297,6 +311,26 @@ describe('GET /api/v1/site-analyses/:id/fix-plan', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.siteAnalysisId).toBe(RUN_ID);
     expect(res.body.data.domainId).toBe(DOMAIN_ID);
+  });
+
+  it('gives the status, and the reason when robots.txt blocks us', async () => {
+    const { db } = await import('../db');
+    mockLoadFixPlanForRun.mockResolvedValue({ actions: [], generatedAt: '2026-09-03T09:00:00Z' });
+    const get = async (over: Record<string, unknown>) => {
+      (db.select as any).mockReturnValueOnce(chain([run(over)]));
+      const res = await request(await app()).get(`/api/v1/site-analyses/${RUN_ID}/fix-plan`);
+      return res.body.data;
+    };
+
+    expect(await get({ status: 'complete' })).toMatchObject({ status: 'complete', error: null });
+    expect(await get({ status: 'failed', errorMessage: ROBOTS_BLOCKED_MESSAGE })).toMatchObject({
+      status: 'failed',
+      error: ROBOTS_BLOCKED_MESSAGE,
+    });
+    // Any other failure text can hold internal detail, so it stays inside.
+    expect(
+      await get({ status: 'failed', errorMessage: 'Failed query: insert into "x"' }),
+    ).toMatchObject({ status: 'failed', error: null });
   });
 
   it("404s on another user's run", async () => {

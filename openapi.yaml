@@ -1991,6 +1991,33 @@ components:
         - findings
       description: Ranked site-wide fixes from a site analysis, highest impact first,
         plus the same fixes as Finding objects an agent can verify.
+    SiteAnalysisFixPlan:
+      allOf:
+        - $ref: '#/components/schemas/FixPlan'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum:
+                - discovering
+                - awaiting_curation
+                - queued
+                - analyzing
+                - paused
+                - complete
+                - failed
+              description: The status of the run. The plan is final when it is `complete`.
+            error:
+              type:
+                - string
+                - 'null'
+              description: Why the site was not scanned, when its robots.txt does not allow
+                GenReadyBot. Otherwise null.
+          required:
+            - status
+            - error
+      description: Ranked site-wide fixes from a site analysis, highest impact first,
+        plus the same fixes as Finding objects an agent can verify.
     VisibilityList:
       type: object
       properties:
@@ -6436,7 +6463,7 @@ paths:
                   meta:
                     $ref: '#/components/schemas/Meta'
                   data:
-                    $ref: '#/components/schemas/FixPlan'
+                    $ref: '#/components/schemas/SiteAnalysisFixPlan'
                   error:
                     $ref: '#/components/schemas/ApiError'
                 required:
