@@ -27,6 +27,7 @@ import {
   sanitizeUntrusted,
   verificationStructuredContent,
 } from './format';
+import { AI_BOT_TOOL_NAMES, registerAiBotTools } from './aiBotTools';
 import { registerVisibilityTools, VISIBILITY_TOOL_NAMES } from './visibilityTools';
 
 export const GENREADY_TOOL_NAMES = [
@@ -43,6 +44,7 @@ export const GENREADY_TOOL_NAMES = [
   'list_domains',
   'get_fix_plan',
   ...VISIBILITY_TOOL_NAMES,
+  ...AI_BOT_TOOL_NAMES,
 ] as const;
 
 /** verify_findings: the server stops fetching at 15s and cuts requests at 30s. */
@@ -747,4 +749,5 @@ export function registerGenReadyTools(
   );
 
   registerVisibilityTools(server, api);
+  registerAiBotTools(server, api);
 }

@@ -54,6 +54,8 @@ const {
     kind: 'api_key' as 'api_key' | 'oauth',
     /** Set: the key belongs to a member (free plan) of this owner (`plan`). */
     teamOwnerId: null as string | null,
+    /** False: the credential check answers 401. */
+    valid: true,
   },
 }));
 
@@ -131,7 +133,8 @@ vi.mock('../routes/apiV1Wp', async () => {
 });
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (_req: any, _res: any, next: any) => next(),
-  apiKeyAuth: (req: any, _res: any, next: any) => {
+  apiKeyAuth: (req: any, res: any, next: any) => {
+    if (!credential.valid) return res.status(401).json({ error: { code: 'UNAUTHORIZED' } });
     if (credential.teamOwnerId) {
       withMemberAccount(
         req,
@@ -180,6 +183,7 @@ beforeEach(() => {
   credential.role = 'user';
   credential.kind = 'api_key';
   credential.teamOwnerId = null;
+  credential.valid = true;
   mockGetDomain.mockResolvedValue({
     id: DOMAIN_ID,
     userId: 'user-1',
@@ -811,6 +815,27 @@ describe('usage log endpoint', () => {
     expect(vi.mocked(logApiUsage).mock.calls[0][0]).toMatchObject({
       endpoint: `/reports/${REPORT_ID}`,
     });
+  });
+});
+
+// Its own test file covers the checks. Here the switch is off, which proves the mount.
+describe('the AI bot visits', () => {
+  const path = `/domains/${DOMAIN_ID}/ai-bots`;
+
+  it('are in the usage log and take no credit', async () => {
+    const res = await request(await app()).get(`/api/v1${path}`);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('CLOUDFLARE_DISABLED');
+    await vi.waitFor(() => expect(logApiUsage).toHaveBeenCalled());
+    expect(vi.mocked(logApiUsage).mock.calls[0][0]).toMatchObject({ endpoint: path });
+    expect(mockReserveApiCredit).not.toHaveBeenCalled();
+  });
+
+  it('are behind the credential check', async () => {
+    credential.valid = false;
+    const res = await request(await app()).get(`/api/v1${path}`);
+    expect(res.status).toBe(401);
+    expect(logApiUsage).not.toHaveBeenCalled();
   });
 });
 

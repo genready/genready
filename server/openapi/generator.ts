@@ -22,6 +22,7 @@ const ALLOWANCES = [
   ),
 ].join(', ');
 import { findingSchema } from '@shared/findings/contract';
+import { AiBotViewSchema } from './aiBotSchemas';
 
 extendZodWithOpenApi(z);
 
@@ -2261,6 +2262,56 @@ registry.registerPath({
       content: {
         'application/json': {
           schema: errorEnvelope('BRIEF_NOT_OPEN', 'This plan is not open any more.'),
+        },
+      },
+    },
+  },
+});
+
+// ── AI bot visits ─────────────────────────────────────────────────────────
+
+registry.registerPath({
+  method: 'get',
+  path: '/api/v1/domains/{id}/ai-bots',
+  operationId: 'getAiBotVisits',
+  tags: ['Domains'],
+  summary: 'Read which AI bots visited a site',
+  description:
+    'Which AI bots read the pages of a site in the last 28 days, which ones the site refuses, and which pages to fix first. The numbers come from the Cloudflare account that the owner connected. A visit counts only if the IP address is on the list that the operator of the bot publishes, or if Cloudflare marks the bot as verified. The answer holds no IP address. Read `state` first: only `ok` has numbers. The plan of the account must include AI bot visits, otherwise the answer is 403 `PLAN_REQUIRED`. A 403 `FORBIDDEN` means that the credential lacks the `domain:read` scope. A site that does not exist, a site of another account and a site outside the limit of the key all answer the same 404. Requires the `domain:read` scope. Does not use API credits.',
+  security: [{ [bearerAuth.name]: [] }],
+  request: { params: z.object({ id: z.string().uuid() }) },
+  responses: {
+    200: {
+      description: 'The visits of the site, or the reason why there are no numbers',
+      content: { 'application/json': { schema: envelope(AiBotViewSchema) } },
+    },
+    400: commonErrorResponses[400],
+    401: commonErrorResponses[401],
+    403: {
+      description:
+        'The plan of the account does not include AI bot visits (`PLAN_REQUIRED`), or the API key lacks the `domain:read` scope (`FORBIDDEN`)',
+      content: {
+        'application/json': {
+          schema: errorEnvelope('PLAN_REQUIRED', 'AI bot visits are not part of your plan.'),
+        },
+      },
+    },
+    404: {
+      description:
+        'No such site (`NOT_FOUND`), or the server has the Cloudflare connection turned off (`CLOUDFLARE_DISABLED`)',
+      content: {
+        'application/json': { schema: errorEnvelope('NOT_FOUND', 'No such domain.') },
+      },
+    },
+    429: commonErrorResponses[429],
+    503: {
+      description: 'The visits could not be read. Try again later',
+      content: {
+        'application/json': {
+          schema: errorEnvelope(
+            'SERVICE_UNAVAILABLE',
+            'AI bot visits are not available. Try again later.',
+          ),
         },
       },
     },

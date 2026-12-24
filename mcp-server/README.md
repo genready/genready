@@ -73,6 +73,7 @@ This package forwards to the hosted endpoint, so both options expose the same to
 | `get_usage`           | Plan, credits used and remaining.                                                             | Free       |
 | `list_domains`        | Your monitored domains (needs `domain:read`).                                                 | Free       |
 | `get_fix_plan`        | Ranked site-wide fixes from a domain's latest site analysis (needs `domain:read`).            | Free       |
+| `get_ai_bot_visits`   | AI bots that visited or were refused. Not in every plan (needs `domain:read`).                | Free       |
 
 The fix checklist is included on Pro and Agency plans. On other plans, reports say it is locked.
 

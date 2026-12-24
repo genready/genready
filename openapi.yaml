@@ -2174,6 +2174,236 @@ components:
                 - dismiss
           required:
             - action
+    AiBotVisits:
+      type: object
+      properties:
+        state:
+          type: string
+          description: 'Tells if there are numbers. This list can grow, so accept a value
+            that you do not know and treat it as "no numbers". `ok`: the numbers
+            are in this answer. `unverified`: the owner must verify the site
+            first. `not_connected`: no Cloudflare account is connected.
+            `linking` (temporary): GenReady is looking for the site in the
+            connected accounts. `no_zone`: no connected account has the site.
+            `loading` (temporary): the first load runs. `load_failed`: the first
+            load did not work. `no_traffic`: the site does not send its traffic
+            through Cloudflare.'
+          example: ok
+        accessLost:
+          type: boolean
+          description: True when Cloudflare gives no access any more. The account owner
+            must connect it again.
+        syncError:
+          type: boolean
+          description: True when the last update from Cloudflare did not work for another
+            reason.
+        historyLoading:
+          type: boolean
+          description: True while older days are still loading, so the numbers grow.
+        outdated:
+          type: boolean
+          description: True when the range ends before the newest days that GenReady
+            normally has.
+        estimated:
+          type: boolean
+          description: True when at least one day of the range is an estimate, because
+            Cloudflare gave only a sample.
+        range:
+          type:
+            - object
+            - 'null'
+          properties:
+            start:
+              type: string
+              format: date
+            end:
+              type: string
+              format: date
+          required:
+            - start
+            - end
+          description: The 28 days of the numbers. Both days are included, in UTC. Null in
+            every state except `ok`.
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              bot:
+                type: string
+                description: 'The id of the bot: the name in its user agent. The list of bots
+                  can grow, so accept an id that you do not know.'
+                example: Claude-SearchBot
+              visits:
+                type: integer
+                description: Refused visits in the last 7 days of the range.
+              status:
+                type: integer
+                description: The HTTP status that the refused bot got last.
+                example: 403
+              by:
+                type: string
+                enum: &a1
+                  - cloudflare
+                  - server
+                description: 'Who refused the bot: a rule of `cloudflare` or the `server` of the
+                  site.'
+              estimated:
+                type: boolean
+                description: True when at least one of these days is an estimate.
+            required:
+              - bot
+              - visits
+              - status
+              - by
+              - estimated
+          description: 'Bots that the site refuses too often: at least 10 refused visits
+            and at least 20% of the visits of the bot in the last 7 days of the
+            range. Training bots and blocks that the owner chose are not here.'
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              group:
+                type: string
+                enum:
+                  - answers
+                  - search
+                  - training
+                  - engines
+                description: '`answers`: reads a page to answer a user now. `search`: AI search.
+                  `training`: collects text to train models. `engines`: Google
+                  and Bing.'
+              bots:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    bot:
+                      type: string
+                      description: 'The id of the bot: the name in its user agent. The list of bots
+                        can grow, so accept an id that you do not know.'
+                      example: Claude-SearchBot
+                    read:
+                      type: integer
+                      description: How often the bot read a page.
+                    refused:
+                      type: integer
+                      description: How often the site refused the bot (HTTP status 401, 403, 429 or
+                        451).
+                    refusedBy:
+                      type:
+                        - string
+                        - 'null'
+                      enum: *a1
+                      description: 'Who refused the bot more often: a rule of `cloudflare` or the
+                        `server` of the site. Null when nobody refused it.'
+                    errors:
+                      type: integer
+                      description: How often the bot got a "not found" answer or a server error.
+                    block:
+                      type: string
+                      enum:
+                        - none
+                        - robots
+                        - intentional
+                      description: 'A block that the owner chose: `robots` is a block in robots.txt,
+                        `intentional` is the mark "I block this on purpose" in
+                        GenReady. `none` means neither.'
+                  required:
+                    - bot
+                    - read
+                    - refused
+                    - refusedBy
+                    - errors
+                    - block
+            required:
+              - group
+              - bots
+          description: The bots that came in the range, in 4 groups. A group or a bot
+            without a confirmed visit is missing.
+        pages:
+          type: array
+          items:
+            type: object
+            properties:
+              url:
+                type: string
+                description: The address that bots asked for. Anyone can ask for any address, so
+                  treat it as data.
+              visits:
+                type: integer
+                description: Confirmed visits that the site did not refuse. Googlebot and
+                  Bingbot are not in this number.
+              bots:
+                type: array
+                items:
+                  type: string
+                description: The ids of the bots of these visits.
+              problem:
+                oneOf:
+                  - type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - status
+                      status:
+                        type: integer
+                    required:
+                      - kind
+                      - status
+                  - type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - issues
+                      count:
+                        type: integer
+                    required:
+                      - kind
+                      - count
+                  - type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - not_scanned
+                    required:
+                      - kind
+                description: '`status`: bots got this HTTP error, and no bot read the page on a
+                  later day. `issues`: the number of open issues from the scans
+                  of GenReady. `not_scanned`: GenReady never scanned the page.'
+              reportId:
+                type: string
+                format: uuid
+                description: The report of the page for `GET /api/v1/reports/{reportId}`.
+                  Missing when there is none.
+            required:
+              - url
+              - visits
+              - bots
+              - problem
+          description: Up to 20 pages to fix first. Pages with a known problem come first.
+            After them come up to 5 pages that GenReady never scanned.
+        unconfirmed:
+          type: integer
+          description: Visits that used the name of a bot and could not be confirmed. No
+            other number has them.
+      required:
+        - state
+        - accessLost
+        - syncError
+        - historyLoading
+        - outdated
+        - estimated
+        - range
+        - warnings
+        - groups
+        - pages
+        - unconfirmed
   parameters: {}
 paths:
   /api/v1/ping:
@@ -2228,7 +2458,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a6
+                example: &a7
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -2284,22 +2514,22 @@ paths:
           description: 'Analysis completed (synchronous mode with `waitForCompletion:
             true`)'
           headers:
-            X-RateLimit-Limit: &a1
+            X-RateLimit-Limit: &a2
               description: Maximum requests per minute for this API key
               schema:
                 type: integer
                 example: 60
-            X-RateLimit-Remaining: &a2
+            X-RateLimit-Remaining: &a3
               description: Remaining requests in the current window
               schema:
                 type: integer
                 example: 58
-            X-RateLimit-Reset: &a3
+            X-RateLimit-Reset: &a4
               description: Unix timestamp when the rate limit window resets
               schema:
                 type: integer
                 example: 1710658800
-            X-Credits-Limit: &a4
+            X-Credits-Limit: &a5
               description: Monthly API call allowance for this key's plan (Free 100, Pro
                 2,000, Agency 10,000, Agency 25,000, Agency 50,000). Absent
                 entirely on unlimited plans (e.g. Internal) — do not treat a
@@ -2307,7 +2537,7 @@ paths:
               schema:
                 type: string
                 example: '500'
-            X-Credits-Remaining: &a5
+            X-Credits-Remaining: &a6
               description: Calls remaining in the current billing period, accounting for the
                 request currently being served. Absent entirely on unlimited
                 plans.
@@ -2332,11 +2562,11 @@ paths:
           description: Analysis queued (async mode, default — or a degraded fallback when
             synchronous capacity was full; see `message` in the response body)
           headers:
-            X-RateLimit-Limit: *a1
-            X-RateLimit-Remaining: *a2
-            X-RateLimit-Reset: *a3
-            X-Credits-Limit: *a4
-            X-Credits-Remaining: *a5
+            X-RateLimit-Limit: *a2
+            X-RateLimit-Remaining: *a3
+            X-RateLimit-Reset: *a4
+            X-Credits-Limit: *a5
+            X-Credits-Remaining: *a6
           content:
             application/json:
               schema:
@@ -2364,7 +2594,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a7
+                example: &a8
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -2384,7 +2614,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a8
+                example: &a9
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -2426,7 +2656,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -2440,7 +2670,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a9
+                example: &a10
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -2467,10 +2697,10 @@ paths:
       responses:
         '200':
           description: Report status
-          headers: &a10
-            X-RateLimit-Limit: *a1
-            X-RateLimit-Remaining: *a2
-            X-RateLimit-Reset: *a3
+          headers: &a11
+            X-RateLimit-Limit: *a2
+            X-RateLimit-Remaining: *a3
+            X-RateLimit-Reset: *a4
           content:
             application/json:
               schema:
@@ -2498,7 +2728,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -2512,7 +2742,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '404':
           description: Resource not found
           content:
@@ -2546,7 +2776,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -2560,7 +2790,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/reports/{id}:
     get:
       operationId: getReport
@@ -2588,7 +2818,7 @@ paths:
       responses:
         '200':
           description: Completed report
-          headers: *a10
+          headers: *a11
           content:
             application/json:
               schema:
@@ -2647,7 +2877,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -2661,7 +2891,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '404':
           description: Resource not found
           content:
@@ -2717,7 +2947,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -2731,7 +2961,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
     delete:
       operationId: deleteReport
       tags:
@@ -2780,7 +3010,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -2794,7 +3024,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '404':
           description: Resource not found
           content:
@@ -2808,7 +3038,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a11
+                example: &a12
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -2829,7 +3059,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a12
+                example: &a13
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -2849,7 +3079,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -2863,7 +3093,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/reports/{id}/cancel:
     post:
       operationId: cancelReport
@@ -2914,7 +3144,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -2928,7 +3158,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '404':
           description: Resource not found
           content:
@@ -2942,7 +3172,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a11
+                example: *a12
         '409':
           description: Report is not in a cancellable state (already completed, failed, or
             cancelled)
@@ -2957,7 +3187,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a12
+                example: *a13
         '429':
           description: Rate limit exceeded
           content:
@@ -2971,7 +3201,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -2985,7 +3215,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/reports:
     get:
       operationId: listReports
@@ -3037,7 +3267,7 @@ paths:
       responses:
         '200':
           description: Paginated list of reports
-          headers: *a10
+          headers: *a11
           content:
             application/json:
               schema:
@@ -3075,7 +3305,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '429':
           description: Rate limit exceeded
           content:
@@ -3089,7 +3319,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3103,7 +3333,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/usage:
     get:
       operationId: getUsage
@@ -3119,7 +3349,7 @@ paths:
       responses:
         '200':
           description: Usage statistics
-          headers: *a10
+          headers: *a11
           content:
             application/json:
               schema:
@@ -3147,7 +3377,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '429':
           description: Rate limit exceeded
           content:
@@ -3161,7 +3391,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3175,7 +3405,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/usage/daily:
     get:
       operationId: getDailyUsage
@@ -3188,7 +3418,7 @@ paths:
       responses:
         '200':
           description: Daily usage breakdown
-          headers: *a10
+          headers: *a11
           content:
             application/json:
               schema:
@@ -3216,7 +3446,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '429':
           description: Rate limit exceeded
           content:
@@ -3230,7 +3460,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3244,7 +3474,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/webhooks:
     post:
       operationId: createWebhook
@@ -3308,7 +3538,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -3322,7 +3552,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '429':
           description: Rate limit exceeded
           content:
@@ -3336,7 +3566,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3350,7 +3580,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
     get:
       operationId: listWebhooks
       tags:
@@ -3397,7 +3627,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '429':
           description: Rate limit exceeded
           content:
@@ -3411,7 +3641,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3425,7 +3655,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/webhooks/{id}:
     patch:
       operationId: updateWebhook
@@ -3478,7 +3708,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -3492,7 +3722,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '404':
           description: Resource not found
           content:
@@ -3526,7 +3756,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3540,7 +3770,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
     delete:
       operationId: deleteWebhook
       tags:
@@ -3591,7 +3821,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '404':
           description: Resource not found
           content:
@@ -3625,7 +3855,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3639,7 +3869,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/webhooks/{id}/deliveries:
     get:
       operationId: getWebhookDeliveries
@@ -3712,7 +3942,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '404':
           description: Resource not found
           content:
@@ -3746,7 +3976,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3760,7 +3990,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/webhooks/{id}/test:
     post:
       operationId: testWebhook
@@ -3821,7 +4051,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '404':
           description: Resource not found
           content:
@@ -3855,7 +4085,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -3869,7 +4099,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/findings/verify:
     post:
       operationId: verifyFindings
@@ -3896,7 +4126,7 @@ paths:
       responses:
         '200':
           description: Verification results
-          headers: *a10
+          headers: *a11
           content:
             application/json:
               schema:
@@ -3949,7 +4179,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -3963,7 +4193,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '402':
           description: Not included with this plan
           content:
@@ -4058,7 +4288,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/findings/{id}:
     patch:
       operationId: updateFinding
@@ -4146,7 +4376,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -4160,7 +4390,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `report:read` scope
           content:
@@ -4214,7 +4444,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -4228,7 +4458,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/artifacts/{kind}:
     get:
       operationId: getArtifact
@@ -4319,7 +4549,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '402':
           description: Not included with this plan
           content:
@@ -4393,7 +4623,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -4407,7 +4637,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/artifacts/robots_txt/merge:
     post:
       operationId: mergeRobotsTxt
@@ -4463,7 +4693,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -4477,7 +4707,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '402':
           description: Not included with this plan
           content:
@@ -4602,7 +4832,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/artifacts/llms_txt/merge:
     post:
       operationId: mergeLlmsTxt
@@ -4657,7 +4887,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -4671,7 +4901,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '402':
           description: Not included with this plan
           content:
@@ -4685,7 +4915,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a13
+                example: &a14
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -4774,7 +5004,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/artifacts/jsonld/merge:
     post:
       operationId: mergeJsonLd
@@ -4836,7 +5066,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -4850,7 +5080,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '402':
           description: Not included with this plan
           content:
@@ -4864,7 +5094,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a13
+                example: *a14
         '403':
           description: The API key lacks the `report:read` scope
           content:
@@ -4946,7 +5176,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/domains:
     get:
       operationId: listDomains
@@ -4995,7 +5225,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `domain:read` scope
           content:
@@ -5029,7 +5259,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -5043,7 +5273,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
     post:
       operationId: addDomain
       tags:
@@ -5132,7 +5362,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -5146,7 +5376,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '402':
           description: Your plan has no free site slot
           content:
@@ -5240,7 +5470,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -5254,7 +5484,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/clients:
     get:
       operationId: listClients
@@ -5304,7 +5534,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The key lacks the `domain:read` scope (`FORBIDDEN`), or the plan of
             the owner is not Agency (`PLAN_REQUIRED`)
@@ -5319,7 +5549,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a14
+                example: &a15
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -5360,7 +5590,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -5374,7 +5604,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/clients/{id}/report:
     get:
       operationId: getClientReport
@@ -5428,7 +5658,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -5442,7 +5672,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The key lacks the `domain:read` scope (`FORBIDDEN`), or the plan of
             the owner is not Agency (`PLAN_REQUIRED`)
@@ -5457,7 +5687,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a14
+                example: *a15
         '404':
           description: Resource not found
           content:
@@ -5596,7 +5826,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -5610,7 +5840,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `domain:write` scope
           content:
@@ -5691,7 +5921,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/domains/{id}/live-check:
     post:
       operationId: liveCheckDomain
@@ -5753,7 +5983,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -5767,7 +5997,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `domain:read` scope
           content:
@@ -5868,7 +6098,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/domains/{id}/site-analyses:
     post:
       operationId: startSiteAnalysis
@@ -5952,7 +6182,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -5966,7 +6196,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `site:analyze` scope
           content:
@@ -6041,7 +6271,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/domains/{id}/fix-plan:
     get:
       operationId: getDomainFixPlan
@@ -6089,7 +6319,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -6103,7 +6333,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `domain:read` scope
           content:
@@ -6157,7 +6387,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -6171,7 +6401,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/site-analyses/{id}/fix-plan:
     get:
       operationId: getSiteAnalysisFixPlan
@@ -6220,7 +6450,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -6234,7 +6464,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `domain:read` scope
           content:
@@ -6288,7 +6518,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -6302,7 +6532,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/domains/{id}/visibility/list:
     get:
       operationId: getVisibilityList
@@ -6353,7 +6583,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -6367,7 +6597,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `domain:read` scope
           content:
@@ -6401,7 +6631,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: &a15
+                example: &a16
                   meta:
                     requestId: req_example
                     timestamp: 2026-01-01T00:00:00.000Z
@@ -6421,7 +6651,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -6435,7 +6665,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
   /api/v1/domains/{id}/visibility/plans:
     post:
       operationId: createVisibilityPlan
@@ -6495,7 +6725,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -6509,7 +6739,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `content:write` scope
           content:
@@ -6543,7 +6773,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a15
+                example: *a16
         '409':
           description: The month has no plan left (`BRIEF_LIMIT`), the place has a plan
             (`BRIEF_EXISTS`), a plan is being written (`BRIEF_IN_PROGRESS`), or
@@ -6579,7 +6809,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -6593,7 +6823,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
         '502':
           description: The plan could not be written. It does not count
           content:
@@ -6688,7 +6918,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -6702,7 +6932,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `domain:read` scope
           content:
@@ -6736,7 +6966,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a15
+                example: *a16
         '429':
           description: Rate limit exceeded
           content:
@@ -6750,7 +6980,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -6764,7 +6994,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a9
+                example: *a10
     patch:
       operationId: updateVisibilityPlan
       tags:
@@ -6825,7 +7055,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a7
+                example: *a8
         '401':
           description: Missing or invalid API key
           content:
@@ -6839,7 +7069,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a8
+                example: *a9
         '403':
           description: The API key lacks the `content:write` scope
           content:
@@ -6873,7 +7103,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a15
+                example: *a16
         '409':
           description: The plan is not open any more
           content:
@@ -6907,7 +7137,7 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
-                example: *a6
+                example: *a7
         '500':
           description: Internal server error
           content:
@@ -6921,7 +7151,155 @@ paths:
                     $ref: '#/components/schemas/ApiError'
                 required:
                   - meta
+                example: *a10
+  /api/v1/domains/{id}/ai-bots:
+    get:
+      operationId: getAiBotVisits
+      tags:
+        - Domains
+      summary: Read which AI bots visited a site
+      description: 'Which AI bots read the pages of a site in the last 28 days, which
+        ones the site refuses, and which pages to fix first. The numbers come
+        from the Cloudflare account that the owner connected. A visit counts
+        only if the IP address is on the list that the operator of the bot
+        publishes, or if Cloudflare marks the bot as verified. The answer holds
+        no IP address. Read `state` first: only `ok` has numbers. The plan of
+        the account must include AI bot visits, otherwise the answer is 403
+        `PLAN_REQUIRED`. A 403 `FORBIDDEN` means that the credential lacks the
+        `domain:read` scope. A site that does not exist, a site of another
+        account and a site outside the limit of the key all answer the same 404.
+        Requires the `domain:read` scope. Does not use API credits.'
+      security:
+        - BearerApiKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        '200':
+          description: The visits of the site, or the reason why there are no numbers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  data:
+                    $ref: '#/components/schemas/AiBotVisits'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                  - data
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a8
+        '401':
+          description: Missing or invalid API key
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
                 example: *a9
+        '403':
+          description: The plan of the account does not include AI bot visits
+            (`PLAN_REQUIRED`), or the API key lacks the `domain:read` scope
+            (`FORBIDDEN`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: PLAN_REQUIRED
+                    message: AI bot visits are not part of your plan.
+        '404':
+          description: No such site (`NOT_FOUND`), or the server has the Cloudflare
+            connection turned off (`CLOUDFLARE_DISABLED`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: NOT_FOUND
+                    message: No such domain.
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example: *a7
+        '503':
+          description: The visits could not be read. Try again later
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                  error:
+                    $ref: '#/components/schemas/ApiError'
+                required:
+                  - meta
+                example:
+                  meta:
+                    requestId: req_example
+                    timestamp: 2026-01-01T00:00:00.000Z
+                  error:
+                    code: SERVICE_UNAVAILABLE
+                    message: AI bot visits are not available. Try again later.
 webhooks:
   report.completed:
     post:
