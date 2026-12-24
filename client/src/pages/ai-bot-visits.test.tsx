@@ -6,6 +6,7 @@ import {
   AI_BOT_CATALOG,
   FIRST_LOAD_DAYS,
   PAGE_ROWS_KEPT_DAYS,
+  SCREEN_DAYS,
   TOTALS_KEPT_MONTHS,
 } from '@shared/aiBots';
 import { warningText } from '@shared/aiBotText';
@@ -84,6 +85,31 @@ describe('AI bot visits page', () => {
     expect(text).toContain(`${TOTALS_KEPT_MONTHS} months`);
   });
 
+  it('says on the first screen that the site must use the Cloudflare proxy', () => {
+    const hero = squash($('section[aria-labelledby="hero-title"]').text());
+    expect(hero).toContain('Your site must use the Cloudflare proxy.');
+    expect(hero).toContain("Works on Cloudflare's Free plan");
+  });
+
+  it('says what the screen shows, and does not promise a growing history', () => {
+    const answer = squash($('#faq-list dt:contains("How far back")').next().text());
+    expect(answer).toContain(`The screen shows the last ${SCREEN_DAYS} days`);
+    expect(text).not.toContain('history grows');
+  });
+
+  it('separates what GenReady reads from what it keeps', () => {
+    const access = $('section[aria-labelledby="access"]');
+    const list = (title: string) => squash(access.find(`h3:contains("${title}")`).next().text());
+    expect(list('What it reads')).toContain('any request in the last 7 days');
+    expect(list('What it keeps')).toContain('page address');
+    expect(list('What it keeps')).not.toMatch(/requests/i);
+  });
+
+  it('says where the warning is: nobody gets an email about it', () => {
+    expect(text).toContain('you see a warning on the page of your site');
+    expect(text).not.toMatch(/get (a )?warnings?/);
+  });
+
   it('leads to the trial and to a scan', () => {
     expect($('main a[href="/pricing"]').length).toBeGreaterThanOrEqual(2);
     expect($('main a[href="#scan"]')).toHaveLength(1);
@@ -109,7 +135,7 @@ describe('AI bot visits page', () => {
   });
 
   it('keeps the copy rules: no em dash, no exclamation mark, no "brief"', () => {
-    expect(text).not.toMatch(/[-!]|\bbriefs?\b/i);
+    expect(text).not.toMatch(/[\u2014!]|\bbriefs?\b/i);
   });
 
   it('gives every viewer the same HTML', () => {

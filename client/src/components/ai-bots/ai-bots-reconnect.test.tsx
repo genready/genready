@@ -88,28 +88,28 @@ describe('AiBotsSection after a reconnect', () => {
 
   // A plan that came back: the server loads the missed days, but the page cannot know it.
   it.each(['', '?cf=error&reason=denied', '?gsc=connected'])(
-    'follows old numbers for 3 minutes without the line, with the address "%s"',
+    'asks for old numbers every 30 seconds, 6 times, without the line, with the address "%s"',
     async (query) => {
       const server = await open(query, old());
       expect(pageText()).not.toContain(LINE);
       await seconds(20);
-      expect(server.loads()).toBe(3);
-      await seconds(180);
-      const loads = server.loads();
-      expect(loads).toBeGreaterThanOrEqual(17);
-      expect(loads).toBeLessThanOrEqual(19);
+      expect(server.loads()).toBe(1);
+      await seconds(20);
+      expect(server.loads()).toBe(2);
+      await seconds(200);
+      expect(server.loads()).toBe(7);
       expect(pageText()).not.toContain(LINE);
       await seconds(120);
-      expect(server.loads()).toBe(loads);
+      expect(server.loads()).toBe(7);
     },
   );
 
   it('stops to follow old numbers when they are up to date', async () => {
     const server = await open('', old());
     server.answer(botView());
-    await seconds(10);
+    await seconds(40);
     expect(pageText()).toContain('Last 28 days');
-    await seconds(60);
+    await seconds(120);
     expect(server.loads()).toBe(2);
   });
 

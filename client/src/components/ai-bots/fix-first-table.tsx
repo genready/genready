@@ -7,8 +7,9 @@ import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import type { AiBotPage } from '@shared/aiBotTypes';
 import { botNames, COPY, pagesCaption, problemText } from '@/lib/ai-bots';
-import { formatCount, pagePath } from '@/lib/search-console';
-import { bodyText, divider, quietText, secondaryButton, strongText } from '../ai-visibility/ui';
+import { formatCount } from '@shared/numberText';
+import { pagePath } from '@/lib/page-path';
+import { bodyText, divider, quietText, secondaryButton, strongText } from '../ai-visibility/styles';
 import { ScanButton } from './scan-button';
 
 const linkButton = `${secondaryButton} hover:text-slate-700 dark:hover:text-slate-200`;

@@ -69,7 +69,7 @@ const WORKFLOW = [
   {
     n: '03',
     t: 'See who the firewall refuses',
-    d: `Connect Cloudflare once, read-only. You see which AI bots came to the client's site in the last ${SCREEN_DAYS} days and which ones it refused. A robots.txt check does not find that.`,
+    d: `Connect the client's Cloudflare account, read-only. You see which AI bots came to the site in the last ${SCREEN_DAYS} days and which ones it refused. A robots.txt check does not find that.`,
   },
   {
     n: '04',

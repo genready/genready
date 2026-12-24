@@ -2,6 +2,7 @@
 import {
   FIRST_LOAD_DAYS,
   PAGE_ROWS_KEPT_DAYS,
+  SCREEN_DAYS,
   TOTALS_KEPT_MONTHS,
   type AiBotGroup,
 } from '@shared/aiBots';
@@ -31,7 +32,8 @@ export const GROUP_TEXT: Record<AiBotGroup, { job: string; refusal: string }> = 
   },
   search: {
     job: 'The bot reads your pages so that an AI tool can find them in its search.',
-    refusal: 'If your site often refuses it, you get a warning.',
+    refusal:
+      'If your site often refuses it, you see a warning on the page of your site in GenReady.',
   },
   training: {
     job: 'The bot collects pages that can train AI models.',
@@ -64,7 +66,7 @@ export const FAQS = [
     a: 'A scan asks for your page with the names of AI bots, but it does so from our own server. Some firewalls refuse such a request and still let the real bot in. AI bot visits shows what happened to the real bots.',
   },
   {
-    q: 'I block some AI bots on purpose. Do I get warnings?',
+    q: 'I block some AI bots on purpose. Do I see warnings?',
     a: `Not for training bots, and not for bots that your robots.txt blocks. If your firewall refuses another bot and you want that, click "${COPY.blockOnPurpose}". The warning goes away, and you can undo it.`,
   },
   {
@@ -73,7 +75,7 @@ export const FAQS = [
   },
   {
     q: 'How far back do the numbers go?',
-    a: `The first load brings up to ${FIRST_LOAD_DAYS} days. From then on the history grows. GenReady keeps the numbers of each page for ${PAGE_ROWS_KEPT_DAYS} days and the totals of each bot for ${TOTALS_KEPT_MONTHS} months.`,
+    a: `The screen shows the last ${SCREEN_DAYS} days. The first load brings up to ${FIRST_LOAD_DAYS} days. GenReady stores the numbers of each page for ${PAGE_ROWS_KEPT_DAYS} days and the totals of each bot for ${TOTALS_KEPT_MONTHS} months.`,
   },
   {
     q: 'Will ChatGPT or Claude cite me once their bots get through?',

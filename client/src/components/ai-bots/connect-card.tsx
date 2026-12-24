@@ -1,11 +1,8 @@
 /** Connect Cloudflare: the button, the card of a site without a connection, and "Reconnect". */
 import { RefreshCw } from 'lucide-react';
 import { SiCloudflare } from 'react-icons/si';
-import { COPY, connectText, startCloudflareConnect } from '@/lib/ai-bots';
-import { Message, primaryButton } from '../ai-visibility/ui';
-
-export const amberButton =
-  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 hover:text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100 dark:hover:bg-amber-900 dark:hover:text-amber-100 dark:focus-visible:ring-offset-slate-900';
+import { COPY, connectText, HELP_URL, startCloudflareConnect } from '@/lib/ai-bots';
+import { amberButton, linkClass, Message, primaryButton } from '../ai-visibility/ui';
 
 export function ConnectButton({
   domainId,
@@ -36,7 +33,12 @@ interface ConnectProps {
 export function ConnectCard({ domainId, hostname, isMember }: ConnectProps & { hostname: string }) {
   return (
     <Message action={isMember ? undefined : <ConnectButton domainId={domainId} />}>
-      <p>{connectText(hostname)}</p>
+      <p>
+        {connectText(hostname)}{' '}
+        <a href={HELP_URL} className={`${linkClass} underline`}>
+          {COPY.readGuide}
+        </a>
+      </p>
       <p className="mt-2">{isMember ? COPY.ownerOnly : COPY.connectScope}</p>
     </Message>
   );

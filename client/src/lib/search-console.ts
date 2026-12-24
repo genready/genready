@@ -8,6 +8,7 @@ import { formatCount, plural } from '@shared/numberText';
 import type { FixImpact, SearchConsoleSummary } from '@shared/searchConsoleTypes';
 
 export { formatCount, plural };
+export { pagePath } from './page-path';
 
 export const CONNECT_URL = '/api/search-console/connect';
 export const HELP_URL = '/help/connect-google-search-console';
@@ -157,14 +158,4 @@ export function formatMonth(isoDay: string): string {
     year: '2-digit',
     timeZone: 'UTC',
   });
-}
-
-/** The path of a page URL for a compact table cell, the URL itself if it does not parse. */
-export function pagePath(url: string): string {
-  try {
-    const u = new URL(url);
-    return `${u.pathname}${u.search}` || '/';
-  } catch {
-    return url;
-  }
 }

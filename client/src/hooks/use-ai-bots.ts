@@ -20,9 +20,12 @@ import { useToast } from './use-toast';
 const STALE_MS = 5 * 60 * 1000;
 const POLL_MS = 10 * 1000;
 const SLOW_POLL_MS = 60 * 1000;
+/** For old numbers without a known cause: nobody knows if a load runs. */
+const CATCH_UP_POLL_MS = 30 * 1000;
 /** The quick polls end then. A load that a restart of the server stopped goes on in the night. */
 const QUICK_MS = 3 * 60 * 1000;
 const QUICK_POLLS = QUICK_MS / POLL_MS;
+const CATCH_UP_POLLS = QUICK_MS / CATCH_UP_POLL_MS;
 
 export const aiBotKeys = {
   all: ['ai-bots'] as const,
@@ -60,9 +63,8 @@ export function useAiBots(domainId: string, enabled: boolean, catchingUp: boolea
     refetchInterval: ({ state: { status, data, dataUpdateCount } }) => {
       if (status !== 'success' || !data) return false;
       if (catchingUp && data.outdated && !data.paused) return POLL_MS;
-      const quick = dataUpdateCount <= QUICK_POLLS;
-      if (isMoving(data)) return quick ? POLL_MS : SLOW_POLL_MS;
-      return quick && canCatchUp(data) ? POLL_MS : false;
+      if (isMoving(data)) return dataUpdateCount <= QUICK_POLLS ? POLL_MS : SLOW_POLL_MS;
+      return canCatchUp(data) && dataUpdateCount <= CATCH_UP_POLLS ? CATCH_UP_POLL_MS : false;
     },
   });
 }

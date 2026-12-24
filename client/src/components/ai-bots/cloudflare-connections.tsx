@@ -26,7 +26,8 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { aiBotAccess, COPY, startCloudflareConnect } from '@/lib/ai-bots';
 import { secondaryButton } from '../ai-visibility/ui';
-import { amberButton, ConnectButton } from './connect-card';
+import { amberButton } from '../ai-visibility/styles';
+import { ConnectButton } from './connect-card';
 
 interface Site {
   id: string;

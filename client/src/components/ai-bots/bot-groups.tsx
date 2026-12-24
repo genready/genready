@@ -1,8 +1,8 @@
 /** How often each bot read a page, in 4 groups that are always in the same place. */
 import type { AiBotLine, AiBotView } from '@shared/aiBotTypes';
 import { COPY, GROUP_TITLES, groupsCaption, lineParts } from '@/lib/ai-bots';
-import { formatCount } from '@/lib/search-console';
-import { bodyText, divider, linkClass, quietText, strongText } from '../ai-visibility/ui';
+import { formatCount } from '@shared/numberText';
+import { bodyText, divider, linkClass, quietText, strongText } from '../ai-visibility/styles';
 
 interface BotGroupsProps {
   groups: AiBotView['groups'];

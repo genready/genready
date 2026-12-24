@@ -6,7 +6,8 @@
 import { botById } from '@shared/aiBots';
 import { AI_BOT_TEXT } from '@shared/aiBotText';
 import { getPlanLabel, hasFeature, plansWithFeature } from '@shared/plans';
-import { formatCount, plural, type CallbackToast } from './search-console';
+import { formatCount, plural } from '@shared/numberText';
+import type { CallbackToast } from './search-console';
 
 export {
   GROUP_TITLES,
@@ -45,6 +46,7 @@ export const COPY = {
   reconnect: 'Reconnect',
   connectScope:
     'The approval covers your whole Cloudflare account. GenReady reads visits only for the sites that you have in GenReady. It cannot change anything in Cloudflare.',
+  readGuide: 'Read the guide to AI bot visits',
   ownerOnly: 'Only the account owner can connect Cloudflare.',
 
   // States without numbers
@@ -78,11 +80,11 @@ export const COPY = {
 } as const;
 
 export function noZoneText(hostname: string): string {
-  return `GenReady found no zone for ${hostname} in your connected Cloudflare accounts. It checks again every night.`;
+  return `GenReady found no zone for ${hostname} in your connected Cloudflare accounts. The site may be in another account, or it may not use Cloudflare. GenReady checks again every night.`;
 }
 
 export function connectText(hostname: string): string {
-  return `Connect Cloudflare to see which AI bots visit ${hostname}, which ones it refuses and which pages to fix first.`;
+  return `Connect Cloudflare to see which AI bots visit ${hostname}, which ones it refuses and which pages to fix first. The site must use the Cloudflare proxy.`;
 }
 
 /** The names of the bots, each once: 2 bots of one company can have the same name. */

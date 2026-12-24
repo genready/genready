@@ -4,7 +4,7 @@ import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
 import { COPY } from '@/lib/ai-bots';
-import { errorText, secondaryButton } from '../ai-visibility/ui';
+import { errorText, secondaryButton } from '../ai-visibility/styles';
 
 export function ScanButton({ url, path }: { url: string; path: string }) {
   const scan = useScanLauncher('ai-bots-section');

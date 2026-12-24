@@ -51,7 +51,7 @@ import { addDays, dayToMs, todayUtc } from '../services/aiTracking/schedule';
 import { fetchRobots } from '../services/findings/reportArtifacts';
 import { isAllowed, parseRobots } from '../services/siteChecks/robotsEval';
 import { resolveEffectivePlan } from '../services/usageService';
-import { limitConcurrency } from '../utils/limitConcurrency';
+import { limitConcurrency, type Limited } from '../utils/limitConcurrency';
 import { createLogger } from '../utils/logger';
 
 const log = createLogger('cloudflareSync');
@@ -300,11 +300,12 @@ async function syncSite(domainId: string, now: Date): Promise<SyncResult> {
 async function syncSites(
   domainIds: string[],
   clock: () => Date,
+  limit: Limited = (task) => task(),
 ): Promise<{ synced: number; failed: string[] }> {
   let synced = 0;
   const failed: string[] = [];
   for (const domainId of domainIds) {
-    const result = await syncSite(domainId, clock());
+    const result = await limit(() => syncSite(domainId, clock()));
     if (result === 'skipped') continue;
     if (result === 'synced') synced++;
     if (result === 'failed') failed.push(domainId);
@@ -394,15 +395,16 @@ interface UserPass {
   refresh: boolean;
 }
 
-/** The users whose run goes or waits, with the pass that calls asked for since, or null. */
+/** The users whose run goes, with the pass that calls asked for since, or null. */
 const userRuns = new Map<string, UserPass | null>();
 
 /**
- * How many users load at the same time. The others wait in order, without a database connection.
- * The nightly run is one flow and needs no place.
+ * How many sites load at the same time after a connect, over all users. A user asks for a place
+ * for one site at a time, so the users take turns: an account with 50 new sites does not hold up
+ * an account with one. The nightly run is one flow and needs no place.
  */
-const USERS_AT_ONCE = 3;
-let limitUsers = limitConcurrency(USERS_AT_ONCE);
+const SITES_AT_ONCE = 3;
+let limitSites = limitConcurrency(SITES_AT_ONCE);
 
 /** The user's sites with a link. The new links first: their screen is empty. */
 async function linkedSites(userId: string): Promise<string[]> {
@@ -416,17 +418,15 @@ async function linkedSites(userId: string): Promise<string[]> {
 }
 
 /**
- * The refresh and the loads of a user, one run at a time. All calls before the run starts share
- * its first pass. All calls during a pass together ask for one more pass, so a site that was
- * linked or verified meanwhile is not missed. A site that failed is not tried again in the same
- * run. Returns the number of links loaded. Never throws.
+ * The refresh and the loads of a user, one run at a time. All calls during a pass together ask
+ * for one more pass, so a site that was linked or verified meanwhile is not missed. A site that
+ * failed is not tried again in the same run. Returns the number of links loaded. Never throws.
  */
 async function runForUser(userId: string, asked: UserPass, now: Date): Promise<number> {
   const running = userRuns.has(userId);
   userRuns.set(userId, { refresh: asked.refresh || Boolean(userRuns.get(userId)?.refresh) });
   if (running) return 0;
-  const clock = clockFrom(now);
-  return limitUsers(() => loadPasses(userId, clock));
+  return loadPasses(userId, clockFrom(now));
 }
 
 /** Runs the passes of a user until no call asks for one more. Never throws. */
@@ -438,7 +438,7 @@ async function loadPasses(userId: string, clock: () => Date): Promise<number> {
       userRuns.set(userId, null);
       if (pass.refresh && (await connectedUsers(userId)).length > 0) await refreshUser(userId);
       const sites = (await linkedSites(userId)).filter((id) => !failed.has(id));
-      const result = await syncSites(sites, clock);
+      const result = await syncSites(sites, clock, limitSites);
       loaded += result.synced;
       result.failed.forEach((id) => failed.add(id));
     }
@@ -484,7 +484,7 @@ export function resetCloudflareSyncState(): void {
   running = false;
   runningSites.clear();
   userRuns.clear();
-  limitUsers = limitConcurrency(USERS_AT_ONCE);
+  limitSites = limitConcurrency(SITES_AT_ONCE);
 }
 
 /**

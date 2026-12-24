@@ -2,7 +2,7 @@
 import { AlertTriangle } from 'lucide-react';
 import type { AiBotWarning } from '@shared/aiBotTypes';
 import { COPY, HELP_URL, warningText } from '@/lib/ai-bots';
-import { amberButton } from './connect-card';
+import { amberButton } from '../ai-visibility/styles';
 
 interface RefusedWarningProps {
   warning: AiBotWarning;

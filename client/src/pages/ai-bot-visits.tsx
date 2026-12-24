@@ -104,8 +104,11 @@ function Hero() {
             Scan one page for free
           </a>
         </div>
-        <p className="mt-4 max-w-2xl text-sm text-slate-600">
-          Part of the {soldPlanNames()} plans. Works on Cloudflare&apos;s Free plan. {TRIAL_TERMS}
+        <p className="mt-6 max-w-2xl text-slate-700">
+          Works on Cloudflare&apos;s Free plan. Your site must use the Cloudflare proxy.
+        </p>
+        <p className="mt-2 max-w-2xl text-sm text-slate-600">
+          Part of the {soldPlanNames()} plans. {TRIAL_TERMS}
         </p>
       </div>
 
@@ -331,11 +334,19 @@ function FixFirst() {
 function Access() {
   const columns = [
     {
-      title: 'What it reads and keeps',
+      title: 'What it reads',
       items: [
         'The names of the Cloudflare accounts that you approve, and the names and plans of their sites.',
         `Requests that use the name of one of the ${BOT_COUNT} bots, only for sites that you have in GenReady.`,
-        `The number of visits, for ${PAGE_ROWS_KEPT_DAYS} days for each page and ${TOTALS_KEPT_MONTHS} months for each bot.`,
+        'If no bot came, only whether the site had any request in the last 7 days.',
+      ],
+    },
+    {
+      title: 'What it keeps',
+      items: [
+        'The names of the accounts and the sites, and the plans of the sites.',
+        `The number of visits of each bot, for ${TOTALS_KEPT_MONTHS} months.`,
+        `The number of visits to each page address, for ${PAGE_ROWS_KEPT_DAYS} days. The address has no query string (the part after a "?").`,
       ],
     },
     {
@@ -343,7 +354,7 @@ function Access() {
       items: [
         'It cannot change anything in Cloudflare. The access is read-only.',
         'It does not store IP addresses. It checks them in memory.',
-        'It does not read the requests of your other visitors. If no bot came, it asks Cloudflare only for the total number of requests.',
+        'It does not store the requests, only the counts.',
       ],
     },
   ];
@@ -353,7 +364,7 @@ function Access() {
         <h2 id="access" className={H2}>
           What GenReady does with your Cloudflare data
         </h2>
-        <div className="mt-8 grid gap-10 md:grid-cols-2 md:gap-14">
+        <div className="mt-8 grid gap-10 lg:grid-cols-3">
           {columns.map(({ title, items }) => (
             <div key={title}>
               <h3 className="font-bold text-slate-900">{title}</h3>

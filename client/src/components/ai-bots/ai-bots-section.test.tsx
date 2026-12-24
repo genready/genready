@@ -205,6 +205,10 @@ describe('AiBotsSection: states', () => {
     expect(text).toContain('The approval covers your whole Cloudflare account.');
     expect(text).toContain('GenReady reads visits only for the sites that you have in GenReady.');
     expect(text).toContain('It cannot change anything in Cloudflare.');
+    expect(text).toContain('The site must use the Cloudflare proxy.');
+    expect(document.querySelector('a[href="/help/ai-bot-visits"]')?.textContent).toBe(
+      'Read the guide to AI bot visits',
+    );
     await click(buttonByName('Connect Cloudflare'));
     expect(startCloudflareConnect).toHaveBeenCalledWith(DOMAIN);
   });
@@ -212,7 +216,7 @@ describe('AiBotsSection: states', () => {
   it('no zone: names the site and offers another account', async () => {
     await show(emptyBotView({ state: 'no_zone' }));
     expect(pageText()).toContain(
-      'GenReady found no zone for example.com in your connected Cloudflare accounts. It checks again every night.',
+      'GenReady found no zone for example.com in your connected Cloudflare accounts. The site may be in another account, or it may not use Cloudflare. GenReady checks again every night.',
     );
     await click(buttonByName('Connect another account'));
     expect(startCloudflareConnect).toHaveBeenCalledWith(DOMAIN);
