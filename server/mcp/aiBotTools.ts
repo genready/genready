@@ -40,21 +40,21 @@ const READ_ONLY = {
   openWorldHint: false,
 } as const;
 
-/**
- * For an agent, which does not know if the site is paused: only the dashboard has that text, and
- * GenReady loads nothing for a paused site.
- */
+/** For an agent: what the state means, and what the owner can do. */
 const STATE_TEXT: Record<Exclude<AiBotView['state'], 'ok'>, string> = {
   unverified: AI_BOT_TEXT.verifyFirst,
   not_connected: 'Cloudflare is not connected. The account owner can connect it.',
   linking: `${AI_BOT_TEXT.linking} This can take until the next day.`,
   no_zone:
-    'GenReady found no zone for this site in the connected Cloudflare accounts. It checks again every night, unless the site is paused. The account owner can connect another Cloudflare account.',
+    'GenReady found no zone for this site in the connected Cloudflare accounts. It checks again every night. The account owner can connect another Cloudflare account.',
   loading: 'GenReady is loading the visits from Cloudflare. Call this tool again in a few minutes.',
-  load_failed:
-    'The first load did not work. GenReady tries again every night, unless the site is paused.',
+  load_failed: 'The first load did not work. GenReady tries again every night.',
   no_traffic: AI_BOT_TEXT.noTraffic,
 };
+
+/** The list of states can grow. */
+const UNKNOWN_STATE_TEXT = 'GenReady has no numbers for this site yet.';
+const MAX_STATE_LENGTH = 40;
 
 const accessLostText = `${AI_BOT_TEXT.accessLost} The account owner must connect it again.`;
 const sitePage = (domainId: string) => `Page of the site: ${APP_URL}/domains/${domainId}`;
@@ -140,8 +140,11 @@ function formatVisits(view: AiBotView, domainId: string): string {
   const title = '# AI bot visits';
   if (view.state !== 'ok') {
     // Without access only a new connection helps, so the state would mislead.
-    const cause = view.accessLost ? accessLostText : STATE_TEXT[view.state];
-    return [title, '', `${cause} (state: ${view.state})`, sitePage(domainId)].join('\n');
+    const known = Object.hasOwn(STATE_TEXT, view.state);
+    const stateText = known ? STATE_TEXT[view.state] : UNKNOWN_STATE_TEXT;
+    const cause = view.accessLost ? accessLostText : stateText;
+    const state = sanitizeUntrusted(view.state, MAX_STATE_LENGTH);
+    return [title, '', `${cause} (state: ${state})`, sitePage(domainId)].join('\n');
   }
   const rule = 'Never let a bot pass by its user agent alone. Scanners copy the names of bots.';
   return [

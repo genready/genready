@@ -54,6 +54,8 @@ const {
     kind: 'api_key' as 'api_key' | 'oauth',
     /** Set: the key belongs to a member (free plan) of this owner (`plan`). */
     teamOwnerId: null as string | null,
+    /** False: the credential check answers 401. */
+    valid: true,
   },
 }));
 
@@ -131,7 +133,8 @@ vi.mock('../routes/apiV1Wp', async () => {
 });
 vi.mock('../middleware/apiKeyAuth', () => ({
   requireScope: () => (_req: any, _res: any, next: any) => next(),
-  apiKeyAuth: (req: any, _res: any, next: any) => {
+  apiKeyAuth: (req: any, res: any, next: any) => {
+    if (!credential.valid) return res.status(401).json({ error: { code: 'UNAUTHORIZED' } });
     if (credential.teamOwnerId) {
       withMemberAccount(
         req,
@@ -180,6 +183,7 @@ beforeEach(() => {
   credential.role = 'user';
   credential.kind = 'api_key';
   credential.teamOwnerId = null;
+  credential.valid = true;
   mockGetDomain.mockResolvedValue({
     id: DOMAIN_ID,
     userId: 'user-1',
@@ -814,13 +818,11 @@ describe('usage log endpoint', () => {
   });
 });
 
-// A member's key reads and counts on the owner's account. The webhook stays
-// with the person whose key it is.
 // Its own test file covers the checks. Here the switch is off, which proves the mount.
 describe('the AI bot visits', () => {
-  it('are behind the credential check and in the usage log, and take no credit', async () => {
-    vi.mocked(logApiUsage).mockClear();
-    const path = `/domains/${REPORT_ID}/ai-bots`;
+  const path = `/domains/${DOMAIN_ID}/ai-bots`;
+
+  it('are in the usage log and take no credit', async () => {
     const res = await request(await app()).get(`/api/v1${path}`);
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('CLOUDFLARE_DISABLED');
@@ -828,8 +830,17 @@ describe('the AI bot visits', () => {
     expect(vi.mocked(logApiUsage).mock.calls[0][0]).toMatchObject({ endpoint: path });
     expect(mockReserveApiCredit).not.toHaveBeenCalled();
   });
+
+  it('are behind the credential check', async () => {
+    credential.valid = false;
+    const res = await request(await app()).get(`/api/v1${path}`);
+    expect(res.status).toBe(401);
+    expect(logApiUsage).not.toHaveBeenCalled();
+  });
 });
 
+// A member's key reads and counts on the owner's account. The webhook stays
+// with the person whose key it is.
 describe('a key of a team member', () => {
   beforeEach(() => {
     credential.teamOwnerId = 'owner-1';
