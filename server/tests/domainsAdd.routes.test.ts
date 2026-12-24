@@ -80,6 +80,16 @@ describe('POST /api/domains', () => {
     expect(mockAfterVerified).not.toHaveBeenCalled();
   });
 
+  it('adds the site on the selfhost plan in a self-hosted copy', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    mockEnsure.mockResolvedValue({ ok: true, domain: { id: 'd1' }, created: true });
+    await post();
+    vi.unstubAllEnvs();
+    expect(mockEnsure).toHaveBeenCalledWith(
+      expect.objectContaining({ plan: 'selfhost', trialEndsAt: null }),
+    );
+  });
+
   it('starts no Cloudflare refresh for a repeated add of a verified site', async () => {
     const domain = { id: 'd1', verificationStatus: 'verified' };
     mockEnsure.mockResolvedValue({ ok: true, domain, created: false });

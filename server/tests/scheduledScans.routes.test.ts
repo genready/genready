@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ── Hoisted mock functions (available in vi.mock factories) ────────────────────
 
@@ -295,6 +295,28 @@ describe('POST /api/scheduled-scans', () => {
     // select (count check) must NOT have been called
     expect(mockSelectImpl).not.toHaveBeenCalled();
     expect(res.body.scheduledScan.id).toBe(fakeScan.id);
+  });
+
+  describe('in a self-hosted copy', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('has no slot limit, also for a user with the stored plan free', async () => {
+      vi.stubEnv('SELF_HOSTED', '1');
+      mockAuthFn.mockImplementationOnce((req: any, _res: any, next: any) => {
+        withOwnerAccount(req, { id: 'user-1', plan: 'free' });
+        next();
+      });
+      mockInsert.mockReturnValue({
+        values: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([fakeScan]) }),
+      });
+
+      const res = await request(app)
+        .post('/api/scheduled-scans')
+        .send({ url: 'https://example.com/page', cadence: 'weekly' });
+
+      expect(res.status).toBe(201);
+      expect(mockSelectImpl).not.toHaveBeenCalled();
+    });
   });
 });
 

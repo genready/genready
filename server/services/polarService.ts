@@ -13,9 +13,11 @@ import {
   PLAN_RANK,
   TRIAL_DAYS,
   type BillingInterval,
+  type CustomerPlanName,
   type PlanName,
   type SoldPaidPlan,
 } from '@shared/plans';
+import { isSelfHosted } from '../selfHost/mode';
 
 // ── Polar client ──────────────────────────────────────────────
 
@@ -37,7 +39,7 @@ export const PRODUCT_ENV_VARS: Record<SoldPaidPlan, Record<BillingInterval, stri
 };
 
 interface ProductEntry {
-  plan: Exclude<PlanName, 'internal'>;
+  plan: CustomerPlanName;
   interval: BillingInterval;
   envVar: string;
 }
@@ -127,8 +129,8 @@ export function missingPaidProductEnvVars(env: Record<string, string | undefined
 
 // Startup warning: paid product IDs must be configured in production so
 // checkout + webhook plan resolution work. Creating the products themselves is
-// a Polar dashboard task.
-if (process.env.NODE_ENV === 'production') {
+// a Polar dashboard task. A self-hosted copy sells nothing.
+if (process.env.NODE_ENV === 'production' && !isSelfHosted()) {
   for (const envVar of missingPaidProductEnvVars(process.env)) {
     console.warn(
       `[Polar] ${envVar} is not set: checkout and webhook plan mapping for that plan fail until it is configured.`,

@@ -91,7 +91,7 @@ export const ANON_SCANS_PER_DAY_PER_IP = 3;
 export type BillingInterval = 'month' | 'year';
 
 /** A plan family groups the sizes of one product. The size is `monitoredDomains`. */
-export type PlanFamily = 'free' | 'pro' | 'agency' | 'internal';
+export type PlanFamily = 'free' | 'pro' | 'agency' | 'internal' | 'selfhost';
 
 /** Days of the free trial on a paid plan. */
 export const TRIAL_DAYS = 7;
@@ -109,7 +109,7 @@ export interface PlanConfig extends PlanLimits {
   monthlyPrice: number | null;
   /** Annual price in USD (ten months). null = no annual price */
   annualPrice: number | null;
-  /** true = a customer can pick the plan on the pricing page. Legacy keys and internal are false. */
+  /** true = a customer can pick the plan on the pricing page. Legacy keys, internal and selfhost are false. */
   sold: boolean;
   /** Feature entitlements for this plan */
   features: readonly FeatureKey[];
@@ -259,17 +259,41 @@ export const PLANS = {
       history: 'Unlimited',
     },
   },
+  /**
+   * Every user of a self-hosted copy (server/selfHost/plan.ts). Nobody in the
+   * cloud has it, and no cloud page, list or API answer may name it.
+   */
+  selfhost: {
+    label: 'Self-hosted',
+    family: 'selfhost',
+    description: 'All features of this copy, without plan limits.',
+    monitoredDomains: null,
+    seats: 1,
+    apiCallsPerMonth: null,
+    scheduledScans: null,
+    siteAnalysesPerMonth: null,
+    siteAnalysisPageCap: 5000,
+    historyDays: null,
+    scansPerDayPerUser: null,
+    monthlyPrice: null,
+    annualPrice: null,
+    sold: false,
+    features: PRO_FEATURES,
+    display: {
+      reports: 'Unlimited',
+      apiCredits: 'Unlimited',
+      overageReport: 'N/A',
+      overageApi: 'N/A',
+      support: 'Community',
+      history: 'Unlimited',
+    },
+  },
 } as const satisfies Record<string, PlanConfig>;
 
 export type PlanName = keyof typeof PLANS;
 
-/**
- * Resolve effective plan for a user. Admin role → internal plan.
- */
-export function resolveEffectivePlan(userPlan?: string | null, userRole?: string): PlanName {
-  if (userRole === 'admin') return 'internal';
-  return (userPlan || 'free') as PlanName;
-}
+/** The plans that a customer of the cloud can have, legacy keys included. */
+export type CustomerPlanName = Exclude<PlanName, 'internal' | 'selfhost'>;
 
 /** All valid plan names */
 export const PLAN_NAMES = Object.keys(PLANS) as PlanName[];
@@ -282,7 +306,7 @@ export const MAX_SITE_ANALYSIS_PAGES = Math.max(
 /** The six paid sizes on sale, smallest first. */
 export type SoldPaidPlan = 'pro1' | 'pro3' | 'pro5' | 'agency10' | 'agency25' | 'agency50';
 
-/** Public plans (shown on pricing page): free and the sold sizes. Legacy keys and internal are left out. */
+/** Public plans (shown on pricing page): free and the sold sizes. Legacy keys, internal and selfhost are left out. */
 export type PublicPlanName = 'free' | SoldPaidPlan;
 export const PUBLIC_PLAN_NAMES = PLAN_NAMES.filter((n) => PLANS[n].sold) as PublicPlanName[];
 
@@ -388,18 +412,15 @@ export function isPaidPlan(plan: string | null | undefined): boolean {
 /**
  * Users per plan key, for the admin chart. Every public plan and every legacy
  * paid key gets a count, also 0, so a team account on a legacy key stays
- * visible. internal and unknown keys are left out.
+ * visible. internal, selfhost and unknown keys are left out.
  */
 export function countUsersByPlan(
   rows: readonly { plan: string; count: number }[],
-): Record<Exclude<PlanName, 'internal'>, number> {
-  const keys = PLAN_NAMES.filter((n) => n !== 'internal');
-  const counts = Object.fromEntries(keys.map((n) => [n, 0])) as Record<
-    Exclude<PlanName, 'internal'>,
-    number
-  >;
+): Record<CustomerPlanName, number> {
+  const keys = PLAN_NAMES.filter((n) => n !== 'internal' && n !== 'selfhost');
+  const counts = Object.fromEntries(keys.map((n) => [n, 0])) as Record<CustomerPlanName, number>;
   for (const row of rows) {
-    if (row.plan in counts) counts[row.plan as Exclude<PlanName, 'internal'>] = row.count;
+    if (row.plan in counts) counts[row.plan as CustomerPlanName] = row.count;
   }
   return counts;
 }
@@ -416,6 +437,8 @@ export const PLAN_RANK: Record<PlanName, number> = {
   agency25: 6,
   agency50: 7,
   internal: 8,
+  // The features of Pro. Never compared: nobody buys it and Polar does not know it.
+  selfhost: 3,
 };
 
 /**

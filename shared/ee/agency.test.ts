@@ -6,9 +6,12 @@ describe('isAgencyPlan', () => {
     expect(isAgencyPlan(plan)).toBe(true);
   });
 
-  it.each(['free', 'pro', 'pro1', 'pro5', null, undefined, 'nope'])('is false for %s', (plan) => {
-    expect(isAgencyPlan(plan)).toBe(false);
-  });
+  it.each(['free', 'pro', 'pro1', 'pro5', 'selfhost', null, undefined, 'nope'])(
+    'is false for %s',
+    (plan) => {
+      expect(isAgencyPlan(plan)).toBe(false);
+    },
+  );
 });
 
 describe('AGENCY_CODES', () => {

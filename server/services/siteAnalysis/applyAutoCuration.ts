@@ -13,6 +13,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { getSiteAnalysisPageCap } from '@shared/plans';
+import { storedPlan } from '../../selfHost/plan';
 import { storage } from '../../storage';
 import { submitCuration, submitSectionCuration, type ClassifiedUrl } from '../siteAnalysisService';
 import { planFlatCuration, planSectionCuration, type AutoCurationConfig } from './autoCurate';
@@ -56,7 +57,7 @@ export async function applyAutoCuration(siteAnalysisId: string): Promise<void> {
   if (row.status !== 'awaiting_curation') return;
 
   const user = await storage.getUser(row.userId);
-  const plan = user?.plan ?? 'free';
+  const plan = storedPlan(user?.plan);
   const planCap = getSiteAnalysisPageCap(plan);
   const budget = resolveBudget({ requested: config.maxPages, planCap });
 

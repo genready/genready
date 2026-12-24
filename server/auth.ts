@@ -271,7 +271,10 @@ function shownUser<T extends { plan?: unknown; trialEndsAt?: unknown }>(
   account: Account,
   userRecord: T,
 ): Omit<T, 'plan' | 'trialEndsAt'> & { plan?: unknown; trialEndsAt?: unknown } {
-  if (account.actorId === account.ownerId) return userRecord;
+  // An owner: the raw plan column in the cloud, selfhost in a self-hosted copy.
+  if (account.actorId === account.ownerId) {
+    return { ...userRecord, plan: account.owner.plan, trialEndsAt: account.owner.trialEndsAt };
+  }
   if (account.role === 'client') {
     const { plan: _plan, trialEndsAt: _trialEndsAt, ...rest } = userRecord;
     return { ...rest, ...brandFields(account.owner) };

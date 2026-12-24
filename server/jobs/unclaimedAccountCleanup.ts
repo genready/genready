@@ -24,6 +24,7 @@ import {
   purgeExpiredScanTokens,
   scanTokenCutoff,
 } from '../services/wpOnboarding/anonymousScanStore';
+import { isSelfHosted } from '../selfHost/mode';
 import { errorText } from '../utils/logSafeError';
 
 export const UNCLAIMED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -169,7 +170,8 @@ export async function runUnclaimedAccountCleanup(
 ): Promise<CleanupReport> {
   const cutoff = new Date(now.getTime() - UNCLAIMED_TTL_MS);
   const report: CleanupReport = { deleted: [], kept: [], skipped: [], scanTokensRemoved: 0 };
-  const candidates = await deps.findCandidates(cutoff, MAX_DELETIONS_PER_RUN);
+  // A self-hosted copy never deletes an account on its own.
+  const candidates = isSelfHosted() ? [] : await deps.findCandidates(cutoff, MAX_DELETIONS_PER_RUN);
   for (const user of candidates.slice(0, MAX_DELETIONS_PER_RUN)) {
     await cleanOne(user, cutoff, deps, report);
   }

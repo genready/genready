@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // The retention of the AI bot visits: page rows 90 days, totals 16 months, and
 // everything 90 days after the owner lost the plan. The select, update and mark
@@ -266,5 +266,20 @@ describe('purgeOldAiBotRows', () => {
   it('counts a missing rowCount as 0', async () => {
     h.query.mockReset().mockResolvedValue({});
     expect(await purgeOldAiBotRows(NOW)).toBe(0);
+  });
+});
+
+describe('a self-hosted copy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps the visits of every user, also with an old mark on the row', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    const free = seedSite({ plan: 'free' });
+    const old = seedSite({ plan: 'free', historyLostAt: daysAgo(200) });
+    await markLostAiBots(NOW);
+    expect(free.historyLostAt).toBeNull();
+    expect(old.historyLostAt).toBeNull();
+    expect(await purgeLostAiBots(NOW)).toBe(0);
+    expect(calls()).toEqual([]);
   });
 });

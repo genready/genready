@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { useTurnstileSiteKey } from '@/hooks/use-turnstile-site-key';
 import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
@@ -89,7 +90,7 @@ export default function AuthPage() {
   const showLogin = isLoginPage || (!isLoginPage && !isRegisterPage);
 
   // Check if Turnstile is properly configured (key exists and is not empty/placeholder)
-  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAB8wzCT2axbaBqkA';
+  const siteKey = useTurnstileSiteKey();
   const isTurnstileConfigured =
     siteKey &&
     siteKey.length > 10 &&
@@ -230,8 +231,10 @@ export default function AuthPage() {
     const isDevelopment =
       window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
-    // Only require Turnstile token if it's properly configured AND we're not in development
-    if (isTurnstileConfigured && !registerTurnstileToken && !isDevelopment) {
+    // Only require Turnstile token if it's properly configured (or the key is not known yet)
+    // AND we're not in development
+    const needsToken = siteKey === undefined || isTurnstileConfigured;
+    if (needsToken && !registerTurnstileToken && !isDevelopment) {
       setRegisterErrors({ general: 'Please complete the security verification' });
       return;
     }
