@@ -385,6 +385,12 @@ async function runAIPrompts(
         workerLogger.info(`Skipping prompt: ${prompt.name} (using deterministic extraction)`);
         return false;
       }
+      if (prompt.name === 'page_type_detection') {
+        // pageTypeDetection.ts calls this prompt itself, with its own text. Run here
+        // with only the page text, it is a wasted call that nothing reads.
+        workerLogger.info(`Skipping prompt: ${prompt.name} (page type detection runs it)`);
+        return false;
+      }
       if (skipPrompts.includes(prompt.name)) {
         workerLogger.info(`Skipping prompt: ${prompt.name}`);
         return false;

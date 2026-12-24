@@ -62,6 +62,12 @@ export interface PromptStore {
 
 const UNIQUE_VIOLATION = '23505';
 
+/** Postgres unique_violation, whether Drizzle wraps the driver error or not. */
+function isUniqueViolation(error: unknown): boolean {
+  const e = error as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === UNIQUE_VIOLATION || e?.cause?.code === UNIQUE_VIOLATION;
+}
+
 /**
  * Creates the default prompts that are missing and returns their names. A
  * prompt that exists is never changed, also not an edited or inactive one.
@@ -76,7 +82,7 @@ export async function ensureDefaultPrompts(store: PromptStore): Promise<string[]
       await store.createAIPrompt({ name, description, prompt, isActive: true });
       created.push(name);
     } catch (error) {
-      if ((error as { code?: string }).code !== UNIQUE_VIOLATION) throw error;
+      if (!isUniqueViolation(error)) throw error;
     }
   }
   return created;

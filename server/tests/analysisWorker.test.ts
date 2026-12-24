@@ -1612,6 +1612,38 @@ describe('analysisWorker', () => {
       expect(report.aiPromptResults.ai_status).toEqual({ reason: 'key_refused' });
     });
 
+    describe('with all 4 default prompts', () => {
+      const ALL = [
+        'semantic_summary',
+        'page_description',
+        'page_type_detection',
+        'tone_analysis',
+      ].map((name) => ({ ...PROMPTS[0], id: name, name, description: name }));
+      const calledNames = () =>
+        mAiService.performSemanticAnalysis.mock.calls.map((c: any[]) => c[1]).sort();
+
+      it('sends only page_description and tone_analysis', async () => {
+        mStorage.getAIPrompts.mockResolvedValue(ALL);
+        mAiService.performSemanticAnalysis.mockResolvedValue('ok');
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(calledNames()).toEqual(['page_description', 'tone_analysis']);
+        expect(completed().aiPromptResults).not.toHaveProperty('page_type_detection');
+      });
+
+      it('says limit_reached when the two prompts fail, and page_type_detection does not hide it', async () => {
+        mStorage.getAIPrompts.mockResolvedValue(ALL);
+        mAiService.performSemanticAnalysis.mockImplementation(async (_t: string, name: string) => {
+          if (name === 'page_type_detection') return '{"pageType":"Article"}';
+          throw limit;
+        });
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(calledNames()).not.toContain('page_type_detection');
+        expect(completed().aiPromptResults.ai_status).toEqual({ reason: 'limit_reached' });
+      });
+    });
+
     it('says no_key and calls nothing when no provider has a key', async () => {
       mAiService.getCurrentProviderName.mockReturnValue(null);
       const report = await scan({});

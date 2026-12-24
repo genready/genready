@@ -73,16 +73,26 @@ describe('ensureDefaultPrompts', () => {
     expect(created).toEqual([]);
   });
 
-  it('does not fail when another process creates the same prompt at the same time', async () => {
-    const duplicate = Object.assign(new Error('duplicate key value'), { code: '23505' });
-    const { store } = memoryStore([], (name) => (name === 'semantic_summary' ? duplicate : null));
+  const duplicate = Object.assign(new Error('duplicate key value'), { code: '23505' });
+  // The installed drizzle-orm can wrap the driver error: the real error is in `cause`.
+  const wrapped = Object.assign(new Error('Failed query: insert into "ai_prompts"'), {
+    cause: duplicate,
+  });
+
+  it.each([
+    ['the driver error', duplicate],
+    ['a wrapped Drizzle error', wrapped],
+  ])('does not fail when another process creates the same prompt (%s)', async (_name, error) => {
+    const { store } = memoryStore([], (name) => (name === 'semantic_summary' ? error : null));
     const created = await ensureDefaultPrompts(store);
     expect(created).not.toContain('semantic_summary');
     expect(created).toHaveLength(3);
   });
 
-  it('throws an error that is not a lost race', async () => {
-    const down = new Error('connection lost');
+  it.each([
+    ['plain', new Error('connection lost')],
+    ['wrapped', Object.assign(new Error('Failed query'), { cause: new Error('connection lost') })],
+  ])('throws an error that is not a lost race (%s)', async (_name, down) => {
     const { store } = memoryStore([], () => down);
     await expect(ensureDefaultPrompts(store)).rejects.toBe(down);
   });
