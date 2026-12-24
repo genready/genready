@@ -3,7 +3,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { build } from 'esbuild';
+import { ESLint } from 'eslint';
 import { pickDriver } from './dbDriver';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -20,6 +22,7 @@ describe('pickDriver', () => {
     ['a dot at the end of the host', 'postgres://u:p@ep-x.eu-central-1.aws.neon.tech./app'],
     ['a port', 'postgres://u:p@ep-x.eu-central-1.aws.neon.tech:5432/app'],
     ['special characters in the password', 'postgres://u:p%40 w!$@ep-x.aws.neon.tech/app'],
+    ['a host parameter', 'postgresql:///app?host=ep-x.aws.neon.tech'],
   ])('takes neon for %s', (_name, url) => {
     expect(pickDriver(url)).toBe('neon');
   });
@@ -34,10 +37,43 @@ describe('pickDriver', () => {
     ['the name in the password', 'postgres://u:x.neon.tech@db/app'],
     ['the name in the database', 'postgres://u:p@db/x.neon.tech'],
     ['the name in a parameter', 'postgres://u:p@db/app?application_name=x.neon.tech'],
-    ['a socket folder', '/var/run/postgresql genready'],
-    ['an address that is no URL', 'postgres://u:p@a:b:c/app'],
+    ['a socket folder', 'postgresql:///app?host=/var/run/postgresql'],
+    ['a socket folder with a password', 'postgres://u:p@/app?host=/var/run/postgresql'],
+    ['a host parameter', 'postgresql:///app?host=db.internal'],
+    ['a host parameter next to a host', 'postgres://u:p@db/app?host=x.neon.tech'],
   ])('takes pg for %s', (_name, url) => {
     expect(pickDriver(url)).toBe('pg');
+  });
+
+  // Without the check `pg` takes "base" or "localhost" as the host of the first ones.
+  it.each([
+    ['no scheme', 'owner:made-up-pw@db.invalid/app'],
+    ['double quotes', `"${PG_URL}"`],
+    ['single quotes', `'${NEON_URL}'`],
+    ['another scheme', 'mysql://owner:made-up-pw@db.invalid/app'],
+    ['a folder', '/var/run/made-up-pw app'],
+    ['only the scheme name', 'postgres:owner:made-up-pw@db.invalid/app'],
+    ['a # in the password', 'postgres://owner:made-up-pw#1@db.invalid/app'],
+    ['two ports', 'postgres://owner:made-up-pw@db.invalid:1:2/app'],
+  ])('refuses an address with %s in one sentence that does not show it', (_name, url) => {
+    for (const override of [undefined, 'neon', 'pg']) {
+      let error: unknown;
+      try {
+        pickDriver(url, override);
+      } catch (err) {
+        error = err;
+      }
+      expect((error as Error).message).toMatch(
+        /^DATABASE_URL [^.]*postgresql:\/\/user:password@host:5432\/database[^.]*\.$/,
+      );
+      expect(inspect(error)).not.toMatch(/made-up-pw|db\.invalid/);
+    }
+  });
+
+  // The Neon driver throws an error with the whole address in its `input` field.
+  it('refuses an address that the Neon driver cannot read', () => {
+    const url = 'postgres://owner:made-up-pw@a%20b/app';
+    expect(() => pickDriver(url, 'neon')).toThrow(/^DATABASE_URL /);
   });
 
   it('lets DATABASE_DRIVER win', () => {
@@ -99,7 +135,7 @@ console.log('PROBE' + JSON.stringify({
   adapter: db.constructor[kind],
   sameClient: db.$client === pool,
   options: [pool.options.max, pool.options.min, pool.options.connectionTimeoutMillis,
-    pool.options.idleTimeoutMillis, pool.options.allowExitOnIdle],
+    pool.options.idleTimeoutMillis, pool.options.allowExitOnIdle, pool.options.keepAlive ?? false],
   counts: [pool.totalCount, pool.idleCount, pool.waitingCount],
   listeners: [pool.listenerCount('error'), pool.listenerCount('connect')],
   sql: db.query.users.findFirst().toSQL().sql.slice(0, 6),
@@ -145,7 +181,8 @@ function expectOnly(driver: 'neon' | 'pg', result: Probe): void {
   expect(result).toMatchObject({
     adapter: EXPECTED[driver].adapter,
     sameClient: true,
-    options: [20, 2, 10_000, 30_000, true],
+    // The last one is keepAlive: only a TCP connection needs it.
+    options: [20, 2, 10_000, 30_000, true, driver === 'pg'],
     counts: [0, 0, 0],
     listeners: [1, 1],
     sql: 'select',
@@ -256,26 +293,31 @@ net.Socket.prototype.connect = function () {
   return this;
 };`;
 
+  const push = (url: string) =>
+    spawnSync(process.execPath, [path.join(ROOT, 'node_modules/drizzle-kit/bin.cjs'), 'push'], {
+      cwd: ROOT,
+      env: {
+        PATH: process.env.PATH,
+        DATABASE_URL: url,
+        NODE_OPTIONS: `--import data:text/javascript,${encodeURIComponent(NO_NETWORK)}`,
+      },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 30_000,
+    });
+
   it.each([
     ['neon', "Using '@neondatabase/serverless' driver"],
     ['pg', "Using 'pg' driver"],
   ] as const)('%s', { timeout: 60_000 }, (driver, line) => {
-    const { stdout } = spawnSync(
-      process.execPath,
-      [path.join(ROOT, 'node_modules/drizzle-kit/bin.cjs'), 'push'],
-      {
-        cwd: ROOT,
-        env: {
-          PATH: process.env.PATH,
-          DATABASE_URL: EXPECTED[driver].url,
-          NODE_OPTIONS: `--import data:text/javascript,${encodeURIComponent(NO_NETWORK)}`,
-        },
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 30_000,
-      },
-    );
-    expect(stdout.match(/Using '[^']+' driver/g)).toEqual([line]);
+    expect(push(EXPECTED[driver].url).stdout.match(/Using '[^']+' driver/g)).toEqual([line]);
+  });
+
+  it('stops at a wrong address without showing it', { timeout: 60_000 }, () => {
+    const { status, stdout, stderr } = push(`"${PG_URL}"`);
+    expect(status).toBeGreaterThan(0);
+    expect(stdout + stderr).toContain('DATABASE_URL must look like postgresql://');
+    expect(stdout + stderr).not.toMatch(/made-up-pw|db\.invalid/);
   });
 });
 
@@ -340,5 +382,38 @@ describe('pg follows the sslmode of the address', () => {
     expect(
       (client as unknown as { connectionParameters: { ssl: unknown } }).connectionParameters.ssl,
     ).toEqual(ssl);
+  });
+});
+
+describe('the lint rule keeps driver packages out of other files', () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const errors = async (code: string) => {
+    const [result] = await eslint.lintText(code, {
+      filePath: path.join(ROOT, 'server/example.ts'),
+    });
+    return result.messages.filter((m) => m.ruleId?.startsWith('no-restricted-'));
+  };
+
+  it.each([
+    "import { Pool } from '@neondatabase/serverless';",
+    "import type { Pool } from 'pg';",
+    "import { drizzle } from 'drizzle-orm/neon-serverless';",
+    "import { drizzle } from 'drizzle-orm/neon-http';",
+    "import { drizzle } from 'drizzle-orm/postgres-js';",
+    "import { migrate } from 'drizzle-orm/node-postgres/migrator';",
+    "export const load = () => import('pg');",
+    "export type P = import('pg').Pool;",
+    "export const pg = require('pg');",
+    "export const { drizzle } = require('drizzle-orm/neon-http');",
+  ])('stops %s', { timeout: 60_000 }, async (code) => {
+    expect(await errors(code)).toMatchObject([{ severity: 2 }]);
+  });
+
+  it.each([
+    "import { sql } from 'drizzle-orm';",
+    "import { pgTable } from 'drizzle-orm/pg-core';",
+    "export const fs = require('fs');",
+  ])('allows %s', { timeout: 60_000 }, async (code) => {
+    expect(await errors(code)).toEqual([]);
   });
 });

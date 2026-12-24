@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse } from 'yaml';
 
@@ -76,6 +78,42 @@ describe('deploy schema push', () => {
     expect(guard).toBeGreaterThan(push);
     expect(restart).toBeGreaterThan(guard);
     expect(script.slice(guard, restart)).toContain('exit 1');
+  });
+
+  // Runs the lines of the file, not a copy of them. `npx` is a fake, and the
+  // log goes to a temporary folder: on the server the real path belongs to
+  // the deploy.
+  it.each([
+    ['goes on after a push that worked', 0, 'Changes applied', true],
+    ['stops at an exit code without "Error"', 1, 'DATABASE_URL must look like this', false],
+    ['stops at "Error" with exit code 0', 0, 'Error: cannot load the schema', false],
+  ])('%s', (_name, exitCode, output, restarts) => {
+    const script = deployScript as string;
+    const guard = script.indexOf('grep -q "^Error"');
+    const end = script.indexOf('\nfi\n', guard) + '\nfi\n'.length;
+    const start =
+      script.indexOf('npm run build\n', script.indexOf('npm ci')) + 'npm run build\n'.length;
+    const lines = script.slice(start, end);
+    expect(lines).toContain('npx drizzle-kit push');
+
+    const folder = mkdtempSync(path.join(tmpdir(), 'genready-deploy-'));
+    try {
+      const npx = path.join(folder, 'npx');
+      writeFileSync(npx, `#!/bin/sh\necho '${output}' >&2\nexit ${exitCode}\n`);
+      chmodSync(npx, 0o755);
+      const log = path.join(folder, 'push.log');
+      const result = spawnSync(
+        'bash',
+        ['-c', `set -e\n${lines.replaceAll('/tmp/drizzle-push.log', log)}\necho RESTART`],
+        { cwd: folder, env: { PATH: `${folder}:${process.env.PATH}` }, encoding: 'utf8' },
+      );
+      expect(result.stdout).toContain(output);
+      expect(result.stdout.includes('RESTART')).toBe(restarts);
+      expect(result.status).toBe(restarts ? 0 : 1);
+      expect(result.stdout.includes('Refusing to restart')).toBe(!restarts);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 

@@ -7,7 +7,7 @@ import prettierPlugin from 'eslint-plugin-prettier';
 import globals from 'globals';
 
 const DRIVER_PACKAGES =
-  '^(@neondatabase/serverless|drizzle-orm/(neon-serverless|node-postgres)|pg)(/|$)';
+  '^(@neondatabase/serverless|drizzle-orm/(neon-serverless|neon-http|node-postgres|postgres-js)|pg)(/|$)';
 const DRIVER_MESSAGE =
   'Import `db` and `pool` from server/db.ts, and the types `Pool` and `PoolClient` from server/dbTypes.ts. A test that only builds SQL uses server/tests/helpers/queryBuilder.ts.';
 const DRIVER_FILES = [
@@ -163,7 +163,11 @@ export default tseslint.config(
       ],
       'no-restricted-syntax': [
         'error',
-        ...['ImportExpression > Literal.source', 'TSImportType Literal'].map((node) => ({
+        ...[
+          'ImportExpression > Literal.source',
+          'TSImportType Literal',
+          'CallExpression[callee.name="require"] > Literal',
+        ].map((node) => ({
           selector: `${node}[value=/${DRIVER_PACKAGES.replaceAll('/', '\\/')}/]`,
           message: DRIVER_MESSAGE,
         })),

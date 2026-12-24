@@ -76,7 +76,8 @@ function openPg(): { pool: Pool; db: Database<typeof schema> } {
   const { drizzle } = load(
     'drizzle-orm/node-postgres',
   ) as typeof import('drizzle-orm/node-postgres');
-  const pgDb = drizzle({ connection: poolOptions, schema });
+  // Keeps an idle TCP connection open through a firewall or a Docker network.
+  const pgDb = drizzle({ connection: { ...poolOptions, keepAlive: true }, schema });
   return { pool: pgDb.$client, db: pgDb };
 }
 
