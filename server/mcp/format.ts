@@ -374,7 +374,9 @@ export function fixPlanStructuredContent(apiResponse: unknown): FixPlanStructure
     domainId: data.domainId,
     siteAnalysisId: data.siteAnalysisId,
     generatedAt: data.generatedAt,
-    ...(data.status ? { status: String(data.status) } : {}),
+    // Clients can hold an older output schema that refuses an unknown field, so a
+    // complete run, the usual case, gives only the fields that schema has.
+    ...(data.status && data.status !== 'complete' ? { status: String(data.status) } : {}),
     ...(data.error ? { error: sanitizeUntrusted(data.error) } : {}),
     ...(data.blockedRun
       ? {

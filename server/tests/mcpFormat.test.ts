@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { z } from 'zod';
 import {
   fixPlanStructuredContent,
   formatReport,
@@ -220,6 +221,21 @@ describe('formatFixPlan', () => {
   it('says "nothing to fix" for a complete run', () => {
     const text = formatFixPlan({ data: { ...plan.data, actions: [], status: 'complete' } });
     expect(text).toContain('nothing to fix');
+  });
+
+  it('leaves out the status of a complete run, for clients that know only the first fields', () => {
+    const firstShape = z
+      .object({
+        domainId: z.string().optional(),
+        siteAnalysisId: z.string().optional(),
+        generatedAt: z.string().optional(),
+        actions: z.array(z.object({ id: z.string() }).passthrough()),
+      })
+      .strict();
+    const complete = { ...plan.data, status: 'complete', error: null, blockedRun: null };
+    expect(firstShape.safeParse(fixPlanStructuredContent({ data: complete })).success).toBe(true);
+    const failed = fixPlanStructuredContent({ data: { ...plan.data, status: 'failed' } });
+    expect(failed.status).toBe('failed');
   });
 
   it('says so when the plan has no actions', () => {

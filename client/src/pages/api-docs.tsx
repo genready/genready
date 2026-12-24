@@ -1179,10 +1179,17 @@ export default function ApiDocs() {
                   description="The plan for one specific run, by run id."
                 >
                   <p className="text-sm text-slate-500">
-                    Same response shape. Use it when you recorded a{' '}
-                    <InlineCode>siteAnalysisId</InlineCode> and want that run back. Plans are
-                    recomputed on every request and none are stored, so this is the only way to ask
-                    about a particular run.
+                    Use it when you recorded a <InlineCode>siteAnalysisId</InlineCode> and want that
+                    run back. Plans are recomputed on every request and none are stored, so this is
+                    the only way to ask about a particular run.
+                  </p>
+                  <p className="text-sm text-slate-500 mt-3">
+                    Both answers hold the same plan fields. This one adds{' '}
+                    <InlineCode>status</InlineCode>, the state of the run, and{' '}
+                    <InlineCode>error</InlineCode>, which says why the site was not scanned when its
+                    robots.txt is the reason and is <InlineCode>null</InlineCode> otherwise. The
+                    domain answer adds <InlineCode>blockedRun</InlineCode> instead: the ID and the
+                    reason of a newer run that robots.txt stopped, or <InlineCode>null</InlineCode>.
                   </p>
                   <CodeBlock
                     language="bash"
