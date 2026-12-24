@@ -22,6 +22,7 @@ import {
   noVisitsText,
   noZoneText,
   oldEndOf,
+  showsPages,
   unconfirmedText,
   upgradeOrNone,
   windowText,
@@ -89,11 +90,6 @@ function LoadLine({
   return text && <p className={`mb-3 text-sm last:mb-0 ${quietText}`}>{text}</p>;
 }
 
-/** Google and Bing have no part in the list of pages. */
-function hasAiReads({ groups }: AiBotView): boolean {
-  return groups.some((g) => g.group !== 'engines' && g.bots.some((b) => b.read > 0));
-}
-
 function Numbers({ domainId, view, paused, hasIssues, catchingUp, onRetry }: NumbersProps) {
   const { toast } = useToast();
   const block = useSetIntentionalBlock(domainId);
@@ -125,8 +121,6 @@ function Numbers({ domainId, view, paused, hasIssues, catchingUp, onRetry }: Num
 
   const oldEnd = oldEndOf(view);
   const noVisits = view.groups.length === 0;
-  // An empty list is good news only when an AI bot read pages and all days are loaded.
-  const showPages = view.pages.length > 0 || (!view.historyLoading && hasAiReads(view));
   return (
     <>
       {view.warnings.length > 0 && (
@@ -155,7 +149,7 @@ function Numbers({ domainId, view, paused, hasIssues, catchingUp, onRetry }: Num
           />
         )}
       </Part>
-      {showPages && (
+      {showsPages(view) && (
         <Part>
           <FixFirstTable pages={view.pages} estimated={view.estimated} hasIssues={hasIssues} />
         </Part>

@@ -317,6 +317,20 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     example: 'Mark the plan done. My reply is at the link I give you',
   },
   {
+    name: 'get_ai_bot_visits',
+    description:
+      'Read which AI bots came to a site, which ones it refuses and which pages to fix first. Works only if the plan of the account includes this data. Requires domain:read. Free.',
+    params: [
+      {
+        name: 'domain_id',
+        type: 'string',
+        required: true,
+        description: 'Domain ID from list_domains',
+      },
+    ],
+    example: 'Which AI bots does example.com refuse?',
+  },
+  {
     name: 'list_reports',
     description:
       'List reports this account has generated, newest first, with IDs, URLs, scores and status.',

@@ -4,7 +4,10 @@
  * tested on its own.
  */
 import { RULES } from '@shared/findings/rules';
+import { formatCount, plural } from '@shared/numberText';
 import type { FixImpact, SearchConsoleSummary } from '@shared/searchConsoleTypes';
+
+export { formatCount, plural };
 
 export const CONNECT_URL = '/api/search-console/connect';
 export const HELP_URL = '/help/connect-google-search-console';
@@ -29,16 +32,6 @@ export const COPY = {
 /** The connect route is a browser redirect to Google, not a JSON call. */
 export function startGoogleConnect(): void {
   window.location.assign(CONNECT_URL);
-}
-
-const numberFormat = new Intl.NumberFormat('en-US');
-
-export function formatCount(n: number): string {
-  return numberFormat.format(n);
-}
-
-export function plural(n: number, one: string, many: string): string {
-  return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
 
 const CALLBACK_PARAMS = ['gsc', 'linked', 'verified', 'reason'] as const;

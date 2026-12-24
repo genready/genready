@@ -816,6 +816,20 @@ describe('usage log endpoint', () => {
 
 // A member's key reads and counts on the owner's account. The webhook stays
 // with the person whose key it is.
+// Its own test file covers the checks. Here the switch is off, which proves the mount.
+describe('the AI bot visits', () => {
+  it('are behind the credential check and in the usage log, and take no credit', async () => {
+    vi.mocked(logApiUsage).mockClear();
+    const path = `/domains/${REPORT_ID}/ai-bots`;
+    const res = await request(await app()).get(`/api/v1${path}`);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('CLOUDFLARE_DISABLED');
+    await vi.waitFor(() => expect(logApiUsage).toHaveBeenCalled());
+    expect(vi.mocked(logApiUsage).mock.calls[0][0]).toMatchObject({ endpoint: path });
+    expect(mockReserveApiCredit).not.toHaveBeenCalled();
+  });
+});
+
 describe('a key of a team member', () => {
   beforeEach(() => {
     credential.teamOwnerId = 'owner-1';

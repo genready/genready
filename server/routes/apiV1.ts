@@ -53,6 +53,7 @@ import {
 
 import apiV1DomainsRouter from './apiV1Domains';
 import apiV1VisibilityRouter from './apiV1Visibility';
+import apiV1AiBotsRouter from './apiV1AiBots';
 import apiV1ClientsRouter from '../ee/routes/apiV1Clients';
 import { withFindingState } from '../services/findings/store';
 import apiV1FindingsRouter from './apiV1Findings';
@@ -189,6 +190,8 @@ router.use(apiRateLimiter);
 router.use(apiV1DomainsRouter);
 // The AI visibility list and its plans (scope content:write for the writes).
 router.use(apiV1VisibilityRouter);
+// The AI bot visits of a site.
+router.use(apiV1AiBotsRouter);
 // The clients of an agency and the client report (owner and member keys, Agency plan).
 router.use(apiV1ClientsRouter);
 // Fix verification and generated artifacts, mounted for the same reason.
