@@ -1,15 +1,20 @@
 import { AIProvider, AIAnalysisInput, AIAnalysisResult } from '../types';
 
 /**
- * Removes a markdown code fence (```json ... ```) that some models put around
- * an answer, also when the request asked for JSON only. Text without a fence
- * stays as it is, except for white space at both ends.
+ * The whole answer is one fenced block. The language is `json` or none, the
+ * block may be on one line, and the inner text holds no other fence.
+ */
+const FENCED_BLOCK = /^```(?:json(?![\w-])|(?![A-Za-z]))\s*((?:(?!```)[\s\S])*?)\s*```$/i;
+
+/**
+ * Removes the markdown code fence (```json ... ```) that some models put around
+ * an answer, also when the request asked for JSON only. It acts only when the
+ * whole answer is one such block. Any other text comes back unchanged: text
+ * before or after a fence, two blocks, and a block of code in another language.
  */
 export function stripCodeFence(text: string): string {
-  return text
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```\s*$/i, '')
-    .trim();
+  const match = FENCED_BLOCK.exec(text.trim());
+  return match ? match[1] : text;
 }
 
 export abstract class BaseAIProvider implements AIProvider {

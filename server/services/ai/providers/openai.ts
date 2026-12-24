@@ -88,7 +88,7 @@ export class OpenAIProvider extends BaseAIProvider {
 
     try {
       // Replace placeholders in the prompt with actual content
-      const finalPrompt = prompt.replace('{{content}}', textContent);
+      const finalPrompt = prompt.replace('{{content}}', () => textContent);
 
       const response = await this.client.chat.completions.create({
         model: this.model,

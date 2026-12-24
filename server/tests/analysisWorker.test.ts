@@ -1631,6 +1631,21 @@ describe('analysisWorker', () => {
         expect(completed().aiPromptResults).not.toHaveProperty('page_type_detection');
       });
 
+      it('runs semantic_summary when the other active prompts never run here', async () => {
+        const only = ALL.filter((p) =>
+          ['semantic_summary', 'page_type_detection'].includes(p.name),
+        );
+        mStorage.getAIPrompts.mockResolvedValue([
+          ...only,
+          { ...PROMPTS[0], id: 'quotes', name: 'quotes', description: 'quotes' },
+          { ...PROMPTS[0], id: 'stats', name: 'stats', description: 'stats' },
+        ]);
+        mAiService.performSemanticAnalysis.mockResolvedValue('A shop.');
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(calledNames()).toEqual(['semantic_summary']);
+      });
+
       it('says limit_reached when the two prompts fail, and page_type_detection does not hide it', async () => {
         mStorage.getAIPrompts.mockResolvedValue(ALL);
         mAiService.performSemanticAnalysis.mockImplementation(async (_t: string, name: string) => {

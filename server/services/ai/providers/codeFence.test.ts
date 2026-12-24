@@ -63,16 +63,32 @@ describe('stripCodeFence', () => {
     ['a json fence', FENCED, JSON_TEXT],
     ['a fence with no language', FENCED_NO_LANG, JSON_TEXT],
     ['an upper-case fence with padding after it', FENCED_PADDED, JSON_TEXT],
-    ['no fence', JSON_TEXT, JSON_TEXT],
-    ['plain text', 'A shop that sells tea.', 'A shop that sells tea.'],
-    ['an empty text', '', ''],
-  ])('%s', (_name, input, expected) => {
+    ['white space around the block', '\n  ' + FENCED + '  \n\n', JSON_TEXT],
+    ['the one-line form with json', '```json ' + JSON_TEXT + '```', JSON_TEXT],
+    ['the one-line form with no language', '```' + JSON_TEXT + '```', JSON_TEXT],
+    ['an empty block', '```json\n```', ''],
+  ])('removes the fence: %s', (_name, input, expected) => {
     expect(stripCodeFence(input)).toBe(expected);
   });
 
-  it('keeps a fence in the middle of the text', () => {
-    const text = 'Use this:\n```js\nconst a = 1;\n```\nThen stop.';
-    expect(stripCodeFence(text)).toBe(text);
+  const CODE = 'const a = 1;';
+  it.each([
+    ['no fence', JSON_TEXT],
+    ['plain text', 'A shop that sells tea.'],
+    ['plain text with white space at the ends', '  A shop.\n'],
+    ['an empty text', ''],
+    ['a js fence', '```js\n' + CODE + '\n```'],
+    ['a jsonc fence', '```jsonc\n' + JSON_TEXT + '\n```'],
+    ['a json5 fence', '```json5\n' + JSON_TEXT + '\n```'],
+    ['a fence with another language', '```python\nprint(1)\n```'],
+    ['text before a last fence', 'Here is the answer:\n```json\n' + JSON_TEXT + '\n```'],
+    ['text after a first fence', '```json\n' + JSON_TEXT + '\n```\nHope this helps.'],
+    ['text only before the closing fence', 'Done.\n```'],
+    ['text only after the opening fence', '```\nOne line of text.'],
+    ['two blocks', '```json\n{"a":1}\n```\n```json\n{"b":2}\n```'],
+    ['a fence in the middle', 'Use this:\n```js\n' + CODE + '\n```\nThen stop.'],
+  ])('returns the text unchanged: %s', (_name, input) => {
+    expect(stripCodeFence(input)).toBe(input);
   });
 });
 

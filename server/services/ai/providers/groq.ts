@@ -88,7 +88,7 @@ export class GroqProvider extends BaseAIProvider {
 
     try {
       // Replace placeholders in the prompt with actual content
-      const finalPrompt = prompt.replace('{{content}}', textContent);
+      const finalPrompt = prompt.replace('{{content}}', () => textContent);
 
       // Use JSON mode when the prompt asks for JSON output — prevents markdown fences
       const wantsJson = /return.*json|respond.*json|json.*format|output.*json/i.test(finalPrompt);

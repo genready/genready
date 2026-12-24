@@ -380,25 +380,25 @@ async function runAIPrompts(
 
     workerLogger.info(`Running ${activePrompts.length} AI prompts for URL: ${url}`);
 
+    // Quotes and stats come from deterministic extraction, and page type detection
+    // runs its own prompt with its own text.
+    const skipReason = (name: string): string | null => {
+      if (name === 'quotes' || name === 'stats') return ' (using deterministic extraction)';
+      if (name === 'page_type_detection') return ' (page type detection runs it)';
+      if (skipPrompts.includes(name)) return '';
+      return null;
+    };
+    const canRun = activePrompts.filter((p) => skipReason(p.name) === null);
+    // The summary only fills the gap when no other prompt can run.
+    const summaryYields = canRun.some((p) => p.name !== 'semantic_summary');
+
     const promptsToRun = activePrompts.filter((prompt) => {
-      if (prompt.name === 'quotes' || prompt.name === 'stats') {
-        workerLogger.info(`Skipping prompt: ${prompt.name} (using deterministic extraction)`);
+      const reason = skipReason(prompt.name);
+      if (reason !== null) {
+        workerLogger.info(`Skipping prompt: ${prompt.name}${reason}`);
         return false;
       }
-      if (prompt.name === 'page_type_detection') {
-        // pageTypeDetection.ts calls this prompt itself, with its own text. Run here
-        // with only the page text, it is a wasted call that nothing reads.
-        workerLogger.info(`Skipping prompt: ${prompt.name} (page type detection runs it)`);
-        return false;
-      }
-      if (skipPrompts.includes(prompt.name)) {
-        workerLogger.info(`Skipping prompt: ${prompt.name}`);
-        return false;
-      }
-      if (prompt.name === 'semantic_summary' && activePrompts.length > 1) {
-        return false;
-      }
-      return true;
+      return !(prompt.name === 'semantic_summary' && summaryYields);
     });
 
     workerLogger.info(`Running ${promptsToRun.length} AI prompts in parallel`);

@@ -87,7 +87,7 @@ export class AnthropicProvider extends BaseAIProvider {
 
     try {
       // Replace placeholders in the prompt with actual content
-      const finalPrompt = prompt.replace('{{content}}', textContent);
+      const finalPrompt = prompt.replace('{{content}}', () => textContent);
 
       const response = await this.client.messages.create({
         model: this.model,
