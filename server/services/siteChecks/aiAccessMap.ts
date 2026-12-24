@@ -1,4 +1,4 @@
-import { parseRobots, isAllowed } from './robotsEval';
+import { blockedBots, parseRobots } from './robotsEval';
 import { AI_BOTS, type AiAccessMapResult, type BotAccess } from '@shared/siteChecks';
 
 export { AI_BOTS };
@@ -29,7 +29,8 @@ function sectionOf(path: string): string {
   return seg ? `/${seg}` : '/';
 }
 
-export function computeAiAccessMap(input: AiAccessMapInput): AiAccessMapResult {
+/** Throws RobotsLimitError when the rules take too long: then we do not know who is blocked. */
+export async function computeAiAccessMap(input: AiAccessMapInput): Promise<AiAccessMapResult> {
   // A firewall block outranks anything robots.txt says: it stops the crawler
   // at the edge, before robots.txt is read. Counting it here keeps this check
   // aligned with the crawlability score, which caps such a page at 10.
@@ -47,6 +48,7 @@ export function computeAiAccessMap(input: AiAccessMapInput): AiAccessMapResult {
 
   const rules = parseRobots(input.robotsTxt);
   const paths = input.pages.map((p) => pathOf(p.url));
+  const blockedByPage = await blockedBots(rules, AI_BOTS, paths);
   const blockedAnywhere = new Set<number>();
   const bots: BotAccess[] = [];
 
@@ -54,7 +56,7 @@ export function computeAiAccessMap(input: AiAccessMapInput): AiAccessMapResult {
     const blockedBySection = new Map<string, number>();
     let blockedCount = 0;
     paths.forEach((path, i) => {
-      if (isAllowed(rules, bot, path)) return;
+      if (!blockedByPage[i].includes(bot)) return;
       blockedCount++;
       blockedAnywhere.add(i);
       const section = sectionOf(path);

@@ -12,6 +12,7 @@ import { projectChecklist } from '../services/findings/project';
 import { computeContentHash } from '../workers/analysis/contentHash';
 import type { ChecklistItem } from '@shared/fixChecklist';
 import type { Finding } from '@shared/findings/contract';
+import { largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
 
 const PAGE = 'https://example.com/pricing';
 
@@ -66,6 +67,18 @@ describe('verifyFindings', () => {
     expect(result.status).toBe('verified');
     expect(result.ruleId).toBe('crawl.robots.ai_blocked');
     expect(result.checks.every((c) => c.passed)).toBe(true);
+  });
+
+  it('says that it cannot tell when the robots.txt rules take too long to check', async () => {
+    const body = `${largeRobotsTxt(5_000)}\n\nUser-agent: GPTBot\nAllow: /`;
+    const fetchResource = fetcher({ 'https://example.com/robots.txt': { body } });
+    const url = `https://example.com${longPaths(1)[0]}`;
+    const findings = projectChecklist([robotsItem], { url, scope: 'full' });
+
+    const [result] = await verifyFindings(findings, { fetchResource });
+
+    expect(result.status).toBe('unverifiable');
+    expect(result.reason).toContain('takes too long to check');
   });
 
   it('marks a finding still failing and says which check failed', async () => {

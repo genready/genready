@@ -13,7 +13,14 @@
 import * as cheerio from 'cheerio';
 import { loadHtml } from '../../utils/htmlDepth';
 import type { Assertion } from '@shared/findings/contract';
-import { isAllowed, parseRobots } from '../siteChecks/robotsEval';
+import {
+  RobotsLimitError,
+  checkBudget,
+  isAllowed,
+  parseRobots,
+  type CheckBudget,
+  type RobotsRules,
+} from '../siteChecks/robotsEval';
 import { evaluateConformance, parseLlmsTxt } from '../siteChecks/llmsTxtParser';
 
 export interface PageResource {
@@ -91,6 +98,36 @@ function unavailable(check: Assertion['check'], what: string): AssertionOutcome 
   return outcome(check, false, `Could not fetch ${what}, so this check is unproven.`);
 }
 
+interface RobotsCheck {
+  rules: RobotsRules;
+  /** One budget for all bots of a page. */
+  budgets: Map<string, CheckBudget>;
+}
+
+/** A file is parsed once for all checks against it. */
+const robotsChecks = new WeakMap<object, RobotsCheck>();
+
+function robotsCheckFor(robots: { text: string }): RobotsCheck {
+  const known = robotsChecks.get(robots);
+  if (known) return known;
+  const check = { rules: parseRobots(robots.text), budgets: new Map() };
+  robotsChecks.set(robots, check);
+  return check;
+}
+
+/** Null when the rules take too long to check. */
+function robotsAllows(robots: { text: string }, bot: string, path: string): boolean | null {
+  const { rules, budgets } = robotsCheckFor(robots);
+  const budget = budgets.get(path) ?? checkBudget();
+  budgets.set(path, budget);
+  try {
+    return isAllowed(rules, bot, path, budget);
+  } catch (error) {
+    if (error instanceof RobotsLimitError) return null;
+    throw error;
+  }
+}
+
 function metaRobotsTokens($: cheerio.CheerioAPI): string[] {
   const tokens: string[] = [];
   $('meta[name]').each((_, el) => {
@@ -147,7 +184,14 @@ export function evaluateAssertion(
     }
     if (robots.status >= 400) return unavailable(assertion.check, 'robots.txt');
 
-    const allowed = isAllowed(parseRobots(robots.text), assertion.bot, assertion.path);
+    const allowed = robotsAllows(robots, assertion.bot, assertion.path);
+    if (allowed === null) {
+      return outcome(
+        assertion.check,
+        false,
+        'Could not check robots.txt: its rules take too long to check, so this check is unproven.',
+      );
+    }
     return outcome(
       assertion.check,
       allowed,

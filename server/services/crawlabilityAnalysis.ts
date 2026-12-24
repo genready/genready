@@ -11,7 +11,7 @@ import { hostCache } from '../utils/hostCache';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { boundedSitemapXml } from './sitemapParser';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
-import { parseRobots, isAllowed } from './siteChecks/robotsEval';
+import { RobotsLimitError, blockedBots, parseRobots } from './siteChecks/robotsEval';
 import { AI_BOTS } from './siteChecks/aiAccessMap';
 import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import {
@@ -421,18 +421,21 @@ const LLMS_TXT_MAX_BYTES = 1024 * 1024;
 
 const GENERIC_CRAWLER_UA = 'genready-generic-crawler'; // no own group → resolves to the `*` group
 
-export function evaluateBlockedAiBots(
+/** Throws RobotsLimitError when the rules take too long to check. */
+export async function evaluateBlockedAiBots(
   robotsContent: string,
   path: string,
-): {
+): Promise<{
   blockedAgents: string[];
   genericBlocked: boolean;
-} {
+}> {
   const rules = parseRobots(robotsContent);
   const target = path && path.startsWith('/') ? path : '/';
-  const blockedAgents = AI_BOTS.filter((bot) => !isAllowed(rules, bot, target));
-  const genericBlocked = !isAllowed(rules, GENERIC_CRAWLER_UA, target);
-  return { blockedAgents, genericBlocked };
+  const [blocked] = await blockedBots(rules, [...AI_BOTS, GENERIC_CRAWLER_UA], [target]);
+  return {
+    blockedAgents: blocked.filter((bot) => bot !== GENERIC_CRAWLER_UA),
+    genericBlocked: blocked.includes(GENERIC_CRAWLER_UA),
+  };
 }
 
 // Helper function to create llm.txt analysis result
@@ -639,6 +642,7 @@ async function analyzeRobotsTxt(
 ): Promise<{ analysis: CrawlabilityReport['robotsAnalysis']; content: string | null }> {
   const robotsUrl = `${domainUrl.protocol}//${domainUrl.host}/robots.txt`;
   const hostname = domainUrl.hostname;
+  let checkedContent: string | null = null;
 
   try {
     const {
@@ -686,7 +690,11 @@ async function analyzeRobotsTxt(
     // page in front of us, and a section-scoped Disallow does the reverse.
     // Crawlers match rules against the path and the query, so `Disallow: /*?` counts.
     const analysedPath = (domainUrl.pathname || '/') + domainUrl.search;
-    const { blockedAgents, genericBlocked } = evaluateBlockedAiBots(robotsContent, analysedPath);
+    checkedContent = robotsContent;
+    const { blockedAgents, genericBlocked } = await evaluateBlockedAiBots(
+      robotsContent,
+      analysedPath,
+    );
     const atRoot = analysedPath === '/';
     // Only search and assistant bots decide the result: a page they cannot
     // read cannot be cited. Blocked training crawlers are reported, not scored.
@@ -784,6 +792,23 @@ async function analyzeRobotsTxt(
       content: robotsContent,
     };
   } catch (error) {
+    // Our own limit, so say nothing about who is blocked. Same state as a file we could not fetch.
+    if (error instanceof RobotsLimitError) {
+      console.warn(`[robots] ${hostname}: the rules take too long to check`);
+      return {
+        analysis: {
+          status: 'Warn',
+          message:
+            'The rules in robots.txt take too long to check, so AI crawler access could not be verified.',
+          recommendation:
+            'Make robots.txt shorter, with fewer wildcard rules, so that crawlers can read your access rules.',
+          isAccessible: true,
+          blockedGenerativeAgents: [],
+          robotsUrl,
+        },
+        content: checkedContent,
+      };
+    }
     console.error('Error analyzing robots.txt:', error);
     return {
       analysis: {

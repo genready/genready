@@ -5,6 +5,7 @@ import {
   type VerifyResources,
 } from '../services/findings/assertions';
 import type { Assertion } from '@shared/findings/contract';
+import { largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
 
 const PAGE = 'https://example.com/pricing';
 
@@ -71,6 +72,13 @@ describe('robots_allows', () => {
     const result = run(assertion, resources({ robotsTxt: null }));
     expect(result.passed).toBe(false);
     expect(result.detail).toMatch(/could not/i);
+  });
+
+  it('is unproven when the rules take too long to check', () => {
+    const result = run({ ...assertion, path: longPaths(1)[0] }, robots(largeRobotsTxt(5_000)));
+    expect(result.passed).toBe(false);
+    expect(result.detail).toMatch(/could not check/i);
+    expect(result.detail).not.toContain('blocks');
   });
 });
 

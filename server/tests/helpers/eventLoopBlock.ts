@@ -16,7 +16,7 @@ export async function longestBlock(work: () => Promise<unknown>): Promise<number
   return longest;
 }
 
-/** A robots.txt with many rules, near the limit of what one check may cost. */
+/** A robots.txt with many rules. */
 export const largeRobotsTxt = (rules = 2_300) =>
   `User-agent: *\n${Array(rules).fill('Disallow: /*a*b').join('\n')}`;
 

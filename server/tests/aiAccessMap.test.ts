@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { parseRobots, isAllowed } from '../services/siteChecks/robotsEval';
 import { computeAiAccessMap } from '../services/siteChecks/aiAccessMap';
+import { computeSiteChecks } from '../services/siteChecks';
+import { largeRobotsTxt, longestBlock, longPaths } from './helpers/eventLoopBlock';
 
 const ROBOTS = `
 User-agent: *
@@ -62,8 +64,8 @@ describe('computeAiAccessMap', () => {
     { url: 'https://x.com/docs/b' },
     { url: 'https://x.com/blog/a' },
   ];
-  it('reports blocked sections per bot with page counts', () => {
-    const result = computeAiAccessMap({ robotsTxt: ROBOTS, pages });
+  it('reports blocked sections per bot with page counts', async () => {
+    const result = await computeAiAccessMap({ robotsTxt: ROBOTS, pages });
     expect(result.status).toBe('fail');
     expect(result.robotsFound).toBe(true);
     const gpt = result.bots.find((b) => b.bot === 'GPTBot')!;
@@ -73,8 +75,8 @@ describe('computeAiAccessMap', () => {
     expect(pplx.fullyBlocked).toBe(true);
     expect(result.totalBlockedPages).toBe(3); // every page blocked for at least one bot
   });
-  it('passes with no robots.txt (default allow)', () => {
-    const result = computeAiAccessMap({ robotsTxt: null, pages });
+  it('passes with no robots.txt (default allow)', async () => {
+    const result = await computeAiAccessMap({ robotsTxt: null, pages });
     expect(result.status).toBe('pass');
     expect(result.robotsFound).toBe(false);
     expect(result.totalBlockedPages).toBe(0);
@@ -84,9 +86,9 @@ describe('computeAiAccessMap', () => {
   // A firewall stops the crawler before robots.txt is consulted, and it caps
   // the page's crawlability score at 10. Reporting a clean pass here while the
   // score says 10 is the contradiction this counting exists to prevent.
-  it('fails when a firewall blocks bots even though robots.txt permits everything', () => {
+  it('fails when a firewall blocks bots even though robots.txt permits everything', async () => {
     const permissive = 'User-agent: *\nAllow: /';
-    const result = computeAiAccessMap({
+    const result = await computeAiAccessMap({
       robotsTxt: permissive,
       pages: [
         { url: 'https://x.com/', wafBlocked: true },
@@ -99,8 +101,8 @@ describe('computeAiAccessMap', () => {
     expect(result.firewallBlockedPages).toBe(2);
   });
 
-  it('fails on a firewall block even with no robots.txt at all', () => {
-    const result = computeAiAccessMap({
+  it('fails on a firewall block even with no robots.txt at all', async () => {
+    const result = await computeAiAccessMap({
       robotsTxt: null,
       pages: [{ url: 'https://x.com/', wafBlocked: true }],
     });
@@ -109,19 +111,49 @@ describe('computeAiAccessMap', () => {
     expect(result.firewallBlockedPages).toBe(1);
   });
 
-  it('treats a page with no waf signal as not firewall-blocked', () => {
-    const result = computeAiAccessMap({ robotsTxt: null, pages });
+  it('treats a page with no waf signal as not firewall-blocked', async () => {
+    const result = await computeAiAccessMap({ robotsTxt: null, pages });
     expect(result.status).toBe('pass');
     expect(result.firewallBlockedPages).toBe(0);
   });
 });
 
 describe('query strings', () => {
-  it('applies a rule on the query string, as crawlers do', () => {
-    const result = computeAiAccessMap({
+  it('applies a rule on the query string, as crawlers do', async () => {
+    const result = await computeAiAccessMap({
       robotsTxt: 'User-agent: *\nDisallow: /*?',
       pages: [{ url: 'https://x.com/search?q=1' }, { url: 'https://x.com/about' }],
     });
     expect(result.totalBlockedPages).toBe(1);
   });
+});
+
+describe('a robots.txt with many rules', () => {
+  const pages = longPaths(5).map((p) => ({ url: `https://x.com${p}` }));
+  // Far above the measured time (under 100 ms), for a slow CI runner.
+  const LONGEST_BLOCK_MS = 1_000;
+
+  it('gives other work regular turns and still answers', async () => {
+    const robotsTxt = `${largeRobotsTxt()}\nDisallow: /a\n\nUser-agent: GPTBot\nAllow: /`;
+    let result: Awaited<ReturnType<typeof computeAiAccessMap>> | undefined;
+    const block = await longestBlock(async () => {
+      result = await computeAiAccessMap({ robotsTxt, pages });
+    });
+    expect(block).toBeLessThan(LONGEST_BLOCK_MS);
+    expect(result?.totalBlockedPages).toBe(5);
+    expect(result?.bots.map((b) => b.bot)).not.toContain('GPTBot');
+  }, 30_000);
+
+  it('reports the check as not completed when it reaches its limit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const checks = await computeSiteChecks({
+      hostname: 'x.com',
+      robotsTxt: largeRobotsTxt(32_000),
+      discovered: [],
+      pages: pages.map((p) => ({ ...p, pageType: 'other', schemaTypesFound: [] })),
+      fetchText: async () => null,
+    });
+    warn.mockRestore();
+    expect(checks.aiAccess).toEqual({ status: 'error' });
+  }, 30_000);
 });
