@@ -113,6 +113,24 @@ describe('reconcileReportFindings', () => {
     expect(mockRecordScan).toHaveBeenCalledWith(expect.objectContaining({ scope: 'crawlability' }));
   });
 
+  it('names the rule it could not check, so its finding stays open', async () => {
+    mockGetAnalysisReport.mockResolvedValue({
+      id: REPORT_ID,
+      userId: 'user-1',
+      url: PAGE,
+      finalScores: { apiScope: 'full' },
+      deterministicData: {
+        crawlability_analysis: { robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: [] } },
+      },
+    });
+
+    await reconcileReportFindings(REPORT_ID);
+
+    expect(mockRecordScan).toHaveBeenCalledWith(
+      expect.objectContaining({ uncheckedRules: new Set(['crawl.robots.ai_blocked']) }),
+    );
+  });
+
   it('has nobody to remember for on an anonymous scan', async () => {
     mockGetAnalysisReport.mockResolvedValue({ id: REPORT_ID, url: PAGE, userId: null });
 

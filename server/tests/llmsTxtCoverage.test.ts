@@ -1,4 +1,4 @@
-import { vi, describe, it, expect } from 'vitest';
+import { afterEach, vi, describe, it, expect } from 'vitest';
 
 // The checks fetch the homepage and the listed links when a test does not
 // pass its own fetcher. Without this mock those requests went to the real
@@ -8,6 +8,8 @@ vi.mock('../utils/fetchWithTimeout', () => ({
     throw new Error('no network in tests');
   }),
 }));
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { computeSiteChecks } from '../services/siteChecks';
 import { computeLlmsTxtCoverage } from '../services/siteChecks/llmsTxtCoverage';
 
 const discovered = [
@@ -298,6 +300,72 @@ const withEntries = (...urls: string[]) =>
     '',
     ...urls.map((u) => `- [E](${u}): e`),
   ].join('\n');
+
+describe('an llms.txt that could not be read', () => {
+  type Answer = number | string | Error;
+  /** Answers by path. Any other path gives 404. */
+  const answer = (byPath: Record<string, Answer>) =>
+    vi.mocked(fetchWithTimeout).mockImplementation(async (url) => {
+      const a = byPath[new URL(String(url)).pathname] ?? 404;
+      if (a instanceof Error) throw a;
+      return typeof a === 'number'
+        ? new Response('', { status: a })
+        : new Response(a, { headers: { 'content-type': 'text/plain' } });
+    });
+  const check = async () =>
+    (await computeSiteChecks({ hostname: 'x.com', robotsTxt: null, discovered: [], pages: [] }))
+      .llmsTxt;
+
+  afterEach(() => {
+    vi.mocked(fetchWithTimeout).mockImplementation(async () => {
+      throw new Error('no network in tests');
+    });
+  });
+
+  it.each([429, 500, 503, new Error('Request timeout'), new Error('socket hang up')])(
+    'gives no answer for %s',
+    async (failure) => {
+      answer({ '/llms.txt': failure });
+      expect(await check()).toEqual({ status: 'error' });
+    },
+  );
+
+  it.each([401, 403, 404, 410])('is missing for HTTP %s', async (status) => {
+    answer({ '/llms.txt': status });
+    expect(await check()).toMatchObject({ status: 'fail', present: false });
+  });
+
+  it('is missing when the site answers with a web page', async () => {
+    vi.mocked(fetchWithTimeout).mockImplementation(
+      async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }),
+    );
+    expect(await check()).toMatchObject({ status: 'fail', present: false });
+  });
+
+  it('gives no answer when the file that the homepage names could not be read', async () => {
+    answer({ '/': '<link rel="describedby" href="/docs/llms.txt">', '/docs/llms.txt': 503 });
+    expect(await check()).toEqual({ status: 'error' });
+  });
+
+  it('reads the file on the second attempt', async () => {
+    answer({ '/llms.txt': CONFORMANT });
+    const file = vi.mocked(fetchWithTimeout).getMockImplementation()!;
+    let failed = false;
+    vi.mocked(fetchWithTimeout).mockImplementation(async (url, ...rest) => {
+      if (!failed && String(url).endsWith('/llms.txt')) {
+        failed = true;
+        return new Response('', { status: 503 });
+      }
+      return file(url, ...rest);
+    });
+    expect(await check()).toMatchObject({ present: true });
+  });
+
+  it('keeps the answer about llms.txt when only llms-full.txt could not be read', async () => {
+    answer({ '/llms.txt': CONFORMANT, '/llms-full.txt': 503 });
+    expect(await check()).toMatchObject({ present: true, fullVariantPresent: false });
+  });
+});
 
 describe('stale entries are verified, not inferred', () => {
   it('does not call a live page stale just because discovery never reached it', async () => {

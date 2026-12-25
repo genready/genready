@@ -94,7 +94,7 @@ vi.mock('../services/ai', () => ({
   aiService: {
     ensureInitialized: vi.fn().mockResolvedValue(undefined),
     performSemanticAnalysis: vi.fn().mockResolvedValue('AI analysis result'),
-    analyzeContent: vi.fn().mockResolvedValue({ summary: 'test' }),
+    analyzeContent: vi.fn(),
     getCurrentProviderName: vi.fn().mockReturnValue('groq'),
   },
 }));
@@ -132,6 +132,7 @@ vi.mock('../workers/analysis/contentHashService', () => ({
   findCachedAnalysis: vi.fn().mockResolvedValue(null),
   shouldReuseCachedAnalysis: (status: number) => status >= 200 && status < 300,
   cloneCachedResult: vi.fn().mockResolvedValue(false),
+  findScreenshotForContent: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../workers/analysis/quoteExtractor', () => ({
@@ -254,8 +255,6 @@ vi.mock('../workers/analysis/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../workers/analysis/config')>()),
   MAX_CONCURRENT_JOBS: 3,
   AI_STAGE1_CHAR_LIMIT: 50000,
-  AI_STAGE2_CHAR_LIMIT: 40000,
-  AI_STAGE2_TIMEOUT_MS: 20000,
 }));
 
 vi.mock('../services/webhookService', () => ({
@@ -293,6 +292,7 @@ import {
   computeContentHash,
   findCachedAnalysis,
   cloneCachedResult,
+  findScreenshotForContent,
 } from '../workers/analysis/contentHashService';
 import { detectFramework, calculateJsVisibilityGap } from '../workers/analysis/jsVisibilityGap';
 import { measureHiddenRawText, measureVisibleText } from '../workers/analysis/visibleTextGap';
@@ -317,6 +317,7 @@ const mDetectPageErrors = detectPageErrors as ReturnType<typeof vi.fn>;
 const mComputeContentHash = computeContentHash as ReturnType<typeof vi.fn>;
 const mFindCachedAnalysis = findCachedAnalysis as ReturnType<typeof vi.fn>;
 const mCloneCachedResult = cloneCachedResult as ReturnType<typeof vi.fn>;
+const mFindScreenshot = findScreenshotForContent as ReturnType<typeof vi.fn>;
 const mDetectFramework = detectFramework as ReturnType<typeof vi.fn>;
 const mCalculateJsVisibilityGap = calculateJsVisibilityGap as ReturnType<typeof vi.fn>;
 const mMeasureVisibleText = measureVisibleText as ReturnType<typeof vi.fn>;
@@ -416,7 +417,8 @@ beforeEach(() => {
   mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
   mFetchRobotsTxt.mockResolvedValue({ status: 'success', content: 'User-agent: *\nAllow: /' });
   mFetchSitemap.mockResolvedValue({ status: 'not_found', content: null });
-  mAiService.analyzeContent.mockResolvedValue({ summary: 'test' });
+  mAiService.performSemanticAnalysis.mockResolvedValue('AI analysis result');
+  mAiService.getCurrentProviderName.mockReturnValue('Groq');
 
   // Default happy-path mocks
   mStorage.getAnalysisReport.mockResolvedValue(makeReport());
@@ -445,6 +447,7 @@ beforeEach(() => {
   mFindCachedAnalysis.mockResolvedValue(null);
   mComputeContentHash.mockReturnValue('abc123hash');
   mCloneCachedResult.mockResolvedValue(false);
+  mFindScreenshot.mockResolvedValue(null);
 
   // Default: no SPA markers
   mDetectFramework.mockReturnValue({ hasSPAMarkers: false, detectedFramework: null });
@@ -1534,15 +1537,170 @@ describe('analysisWorker', () => {
     });
   });
 
-  describe('AI stage 2 — failure is non-fatal', () => {
-    it('should complete report even when AI stage 2 throws', async () => {
-      mAiService.analyzeContent.mockRejectedValue(new Error('LLM unavailable'));
+  describe('screenshot of a full scan', () => {
+    const paidCalls = () => mFetch.mock.calls.filter(([u]) => String(u).includes('site-shot.com'));
+    beforeEach(() => vi.stubEnv('SITESHOT_API_KEY', 'placeholder'));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('reuses the stored one of the same page content and pays for none', async () => {
+      mFindScreenshot.mockResolvedValue('/uploads/screenshots/first.png');
       await startAnalysisWorker('test-job-123');
       await waitForJob();
-      const calls = mStorage.updateAnalysisReport.mock.calls;
-      const completeCall = calls.find((c: any) => c[1]?.status === 'complete');
-      expect(completeCall).toBeTruthy();
-      expect(completeCall[1].llmData).toBeNull();
+      expect(mFindScreenshot).toHaveBeenCalledWith(
+        'https://example.com/article/test',
+        'abc123hash',
+      );
+      expect(mStorage.updateAnalysisReport).toHaveBeenCalledWith('test-job-123', {
+        screenshotUrl: '/uploads/screenshots/first.png',
+      });
+      expect(paidCalls()).toHaveLength(0);
+    });
+
+    it.each([
+      ['there is none', () => mFindScreenshot.mockResolvedValue(null)],
+      ['the lookup fails', () => mFindScreenshot.mockRejectedValue(new Error('db down'))],
+    ])('takes a new one when %s', async (_name, setup) => {
+      setup();
+      // A new page for each case: a failed capture is not repeated for a day.
+      mComputeContentHash.mockReturnValue(`hash-${_name}`);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(paidCalls()).toHaveLength(1);
+    });
+  });
+
+  describe('AI text', () => {
+    const PROMPTS = ['page_description', 'tone_analysis'].map((name) => ({
+      id: name,
+      name,
+      description: name,
+      prompt: '{{content}}',
+      isActive: true,
+    }));
+    const completed = () =>
+      mStorage.updateAnalysisReport.mock.calls.find((c: any) => c[1]?.status === 'complete')?.[1];
+    /** Runs one scan in which each prompt answers with its text or fails with its error. */
+    async function scan(answers: Record<string, string | object>) {
+      mStorage.getAIPrompts.mockResolvedValue(PROMPTS);
+      mAiService.performSemanticAnalysis.mockImplementation(async (_text: string, name: string) => {
+        const answer = answers[name];
+        if (typeof answer === 'string') return answer;
+        throw answer;
+      });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      return completed();
+    }
+    const limit = Object.assign(new Error('429'), { status: 429 });
+    const refused = Object.assign(new Error('401'), { status: 401 });
+
+    it('completes and says limit_reached when both calls answer 429', async () => {
+      const report = await scan({ page_description: limit, tone_analysis: limit });
+      expect(report.status).toBe('complete');
+      expect(report.aiPromptResults.ai_status).toEqual({ reason: 'limit_reached' });
+      expect(report.aiPromptResults.page_description?.result).toBeUndefined();
+    });
+
+    it('has no ai_status when the AI text exists', async () => {
+      const report = await scan({ page_description: 'A shop.', tone_analysis: limit });
+      expect(report.aiPromptResults.page_description.result).toBe('A shop.');
+      expect(report.aiPromptResults).not.toHaveProperty('ai_status');
+    });
+
+    it('gives the reason of the page description when only the tone worked', async () => {
+      const report = await scan({ page_description: refused, tone_analysis: '{}' });
+      expect(report.aiPromptResults.ai_status).toEqual({ reason: 'key_refused' });
+    });
+
+    describe('with all 4 default prompts', () => {
+      const ALL = [
+        'semantic_summary',
+        'page_description',
+        'page_type_detection',
+        'tone_analysis',
+      ].map((name) => ({ ...PROMPTS[0], id: name, name, description: name }));
+      const calledNames = () =>
+        mAiService.performSemanticAnalysis.mock.calls.map((c: any[]) => c[1]).sort();
+
+      it('sends only page_description and tone_analysis', async () => {
+        mStorage.getAIPrompts.mockResolvedValue(ALL);
+        mAiService.performSemanticAnalysis.mockResolvedValue('ok');
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(calledNames()).toEqual(['page_description', 'tone_analysis']);
+        expect(completed().aiPromptResults).not.toHaveProperty('page_type_detection');
+      });
+
+      it('runs semantic_summary when the other active prompts never run here', async () => {
+        const only = ALL.filter((p) =>
+          ['semantic_summary', 'page_type_detection'].includes(p.name),
+        );
+        mStorage.getAIPrompts.mockResolvedValue([
+          ...only,
+          { ...PROMPTS[0], id: 'quotes', name: 'quotes', description: 'quotes' },
+          { ...PROMPTS[0], id: 'stats', name: 'stats', description: 'stats' },
+        ]);
+        mAiService.performSemanticAnalysis.mockResolvedValue('A shop.');
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(calledNames()).toEqual(['semantic_summary']);
+      });
+
+      it('says limit_reached when the two prompts fail, and page_type_detection does not hide it', async () => {
+        mStorage.getAIPrompts.mockResolvedValue(ALL);
+        mAiService.performSemanticAnalysis.mockImplementation(async (_t: string, name: string) => {
+          if (name === 'page_type_detection') return '{"pageType":"Article"}';
+          throw limit;
+        });
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+        expect(calledNames()).not.toContain('page_type_detection');
+        expect(completed().aiPromptResults.ai_status).toEqual({ reason: 'limit_reached' });
+      });
+    });
+
+    it('says no_key and calls nothing when no provider has a key', async () => {
+      mAiService.getCurrentProviderName.mockReturnValue(null);
+      const report = await scan({});
+      expect(report.status).toBe('complete');
+      expect(report.aiPromptResults.ai_status).toEqual({ reason: 'no_key' });
+      expect(mAiService.performSemanticAnalysis).not.toHaveBeenCalled();
+    });
+
+    it('invents no summary when the summary prompt fails', async () => {
+      mStorage.getAIPrompts.mockResolvedValue([{ ...PROMPTS[0], name: 'semantic_summary' }]);
+      mAiService.performSemanticAnalysis.mockRejectedValue(limit);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(completed().aiPromptResults.semantic_summary?.result).toBeUndefined();
+      expect(completed().aiPromptResults.ai_status).toEqual({ reason: 'limit_reached' });
+    });
+
+    it.each(['', '  \n '])('reads a blank answer (%j) as an error', async (blank) => {
+      const report = await scan({ page_description: blank, tone_analysis: '{}' });
+      expect(report.aiPromptResults.ai_status).toEqual({ reason: 'error' });
+      expect(report.aiPromptResults.page_description).not.toHaveProperty('result');
+    });
+
+    it('stores no provider message, because anyone with the link reads the report', async () => {
+      const report = await scan({
+        page_description: Object.assign(new Error('org_123 is over its limit'), { status: 429 }),
+        tone_analysis: limit,
+      });
+      expect(JSON.stringify(report.aiPromptResults)).not.toContain('org_123');
+    });
+
+    it('asks for Groq without naming a model', async () => {
+      await scan({ page_description: 'A shop.', tone_analysis: '{}' });
+      for (const call of mAiService.performSemanticAnalysis.mock.calls) {
+        expect(call[3]).toEqual({ provider: 'groq' });
+      }
+    });
+
+    it('does not run the old second analysis', async () => {
+      const report = await scan({ page_description: 'A shop.', tone_analysis: '{}' });
+      expect(mAiService.analyzeContent).not.toHaveBeenCalled();
+      expect(report).not.toHaveProperty('llmData');
     });
 
     it('should complete when no AI prompts are configured', async () => {

@@ -62,6 +62,8 @@ export interface ReconcileInput {
   /** What this scan looked at. Rows about anything else are left alone. */
   targetKey: string;
   now: Date;
+  /** Rules this scan has no answer for. Their rows stay open when it does not show them. */
+  uncheckedRules?: ReadonlySet<string>;
 }
 
 export interface ReconcileResult {
@@ -100,7 +102,7 @@ function ignoreHasExpired(row: StoredFindingRow, now: Date): boolean {
 }
 
 export function reconcileFindings(input: ReconcileInput): ReconcileResult {
-  const { stored, observed, scope, targetKey, now } = input;
+  const { stored, observed, scope, targetKey, now, uncheckedRules } = input;
 
   const ranCategories = new Set(categoriesForScope(scope));
   const storedByFingerprint = new Map(stored.map((row) => [row.fingerprint, row]));
@@ -203,6 +205,8 @@ export function reconcileFindings(input: ReconcileInput): ReconcileResult {
     // An unknown rule id (retired, or written by a newer deploy) is not
     // evidence of anything, so leave the row alone.
     if (!rule || !ranCategories.has(rule.category)) continue;
+
+    if (uncheckedRules?.has(row.ruleId)) continue;
 
     change(row, 'verified', 'resolved_by_scan');
   }

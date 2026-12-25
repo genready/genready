@@ -16,6 +16,7 @@
 import type { Assertion, Finding } from '@shared/findings/contract';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { VERIFIER_USER_AGENT } from '../../utils/verifierUserAgent';
+import { nextTurn, turnIsOver } from '../../utils/eventLoopTurns';
 import { readBoundedBody } from '../../utils/boundedBody';
 import { computeContentHash } from '../../workers/analysis/contentHash';
 import {
@@ -176,13 +177,18 @@ function unverifiableReason(finding: Finding): string {
   return 'Nothing could be checked for this finding.';
 }
 
+const ROBOTS_OVER_LIMIT = /^could not check robots\.txt/i;
+
 function statusOf(checks: AssertionOutcome[]): FindingVerification['status'] {
   if (checks.length === 0) return 'unverifiable';
   if (checks.every((c) => c.passed)) return 'verified';
   // "Could not fetch" is not evidence of failure, so a finding whose checks all
   // went unproven stays unverifiable rather than looking broken.
   const allUnproven = checks.every((c) => !c.passed && /could not fetch/i.test(c.detail));
-  return allUnproven ? 'unverifiable' : 'still_failing';
+  // Our own limit stopped a check. The checks that passed do not make it a failure.
+  const failed = checks.filter((c) => !c.passed);
+  const onlyOverLimit = failed.every((c) => ROBOTS_OVER_LIMIT.test(c.detail));
+  return allUnproven || onlyOverLimit ? 'unverifiable' : 'still_failing';
 }
 
 function originOf(url: string | undefined): string | null {
@@ -290,6 +296,7 @@ export async function verifyFindings(
         };
       }
 
+      while (turnIsOver()) await nextTurn();
       const checks = assertions.map((assertion) => evaluateAssertion(assertion, resources));
       const status = statusOf(checks);
       return {
@@ -299,7 +306,11 @@ export async function verifyFindings(
         checks,
         verifiedAt,
         ...(status === 'unverifiable'
-          ? { reason: 'Could not fetch what this check needs. Try again once the site responds.' }
+          ? {
+              reason: checks.some((c) => ROBOTS_OVER_LIMIT.test(c.detail))
+                ? 'robots.txt takes too long to check. Make it shorter, with fewer wildcard rules.'
+                : 'Could not fetch what this check needs. Try again once the site responds.',
+            }
           : {}),
       };
     }),

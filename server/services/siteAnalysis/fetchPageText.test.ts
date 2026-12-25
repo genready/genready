@@ -17,7 +17,20 @@ describe('fetchPageText', () => {
     const fetchImpl = async () =>
       new Response('<html>hi</html>', { headers: { 'content-type': 'text/html' } });
     const result = await fetchPageText('https://a.test/', 1000, { fetchImpl });
-    expect(result).toEqual({ text: '<html>hi</html>', contentType: 'text/html' });
+    expect(result).toEqual({
+      text: '<html>hi</html>',
+      contentType: 'text/html',
+      url: 'https://a.test/',
+    });
+  });
+
+  it('gives the address that answered after a redirect', async () => {
+    const response = new Response('hi', { headers: { 'content-type': 'text/html' } });
+    Object.defineProperty(response, 'url', { value: 'https://a.test/new' });
+    const result = await fetchPageText('https://a.test/', 1000, {
+      fetchImpl: async () => response,
+    });
+    expect(result?.url).toBe('https://a.test/new');
   });
 
   it('gives up on a body that never finishes once the timeout passes', async () => {

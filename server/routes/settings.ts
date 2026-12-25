@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { storage } from '../storage';
 import type { InsertAppSetting } from '@shared/schemas/settings';
-import { aiService, AIProviderConfig } from '../services/ai';
+import { aiService } from '../services/ai';
+import { aiUnavailableReason } from '../services/ai/unavailable';
 import { authenticateToken, requireAdmin } from '../auth';
 import { z } from 'zod';
 import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
@@ -52,16 +53,17 @@ router.get('/api/ai/models/:provider', async (req, res) => {
         models = ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-4', 'gpt-3.5-turbo'];
         break;
       case 'anthropic':
-        models = [
-          'claude-3-5-sonnet-20241022',
-          'claude-3-5-haiku-20241022',
-          'claude-3-opus-20240229',
-          'claude-3-sonnet-20240229',
-          'claude-3-haiku-20240307',
-        ];
+        // Only models that accept `thinking: disabled` (see the provider).
+        models = ['claude-haiku-5-5', 'claude-sonnet-5', 'claude-opus-4-8'];
         break;
       case 'gemini':
-        models = ['gemini-2.0-flash-exp', 'gemini-1.5-pro', 'gemini-1.5-flash', 'gemini-1.0-pro'];
+        models = [
+          'gemini-3.8-flash',
+          'gemini-2.0-flash-exp',
+          'gemini-1.5-pro',
+          'gemini-1.5-flash',
+          'gemini-1.0-pro',
+        ];
         break;
       default:
         return res.status(400).json({ message: 'Unknown provider' });
@@ -76,7 +78,7 @@ router.get('/api/ai/models/:provider', async (req, res) => {
 
 // Set AI provider configuration (admin only)
 const providerConfigSchema = z.object({
-  provider: z.enum(['openai', 'anthropic', 'gemini', 'groq', 'mock']),
+  provider: z.enum(['openai', 'anthropic', 'gemini', 'groq']),
   model: z.string().optional(),
   temperature: z.number().min(0).max(2).optional(),
   maxTokens: z.number().min(1).max(4000).optional(),
@@ -137,6 +139,7 @@ router.post('/api/ai/test', authenticateToken as any, requireAdmin as any, async
     console.error('Error testing AI provider:', error);
     res.status(500).json({
       message: 'AI provider test failed',
+      reason: aiUnavailableReason(error),
       provider: aiService.getCurrentProviderName(),
     });
   }

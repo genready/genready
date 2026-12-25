@@ -17,10 +17,13 @@
  */
 
 import {
+  RobotsLimitError,
+  checkBudget,
   isAllowed,
   parseRobots,
   parseRobotsLine,
   splitRobotsLines,
+  type CheckBudget,
 } from '../siteChecks/robotsEval';
 import { isSignalField } from '../siteChecks/aiUsagePreferences';
 import { applyContentSignal } from './robotsContentSignal';
@@ -200,6 +203,7 @@ function splitSharedGroups(
   bots: readonly string[],
   botSet: ReadonlySet<string>,
   pagePath: string | null,
+  budget: CheckBudget,
 ): { text: string; moved: string[] } {
   const lines = parseLines(text);
   const merged = parseRobots(text);
@@ -223,7 +227,8 @@ function splitSharedGroups(
       pagePath !== null &&
       ai.some(
         (i) =>
-          !isAllowed(own, lines[i].value, pagePath) && !isAllowed(merged, lines[i].value, pagePath),
+          !isAllowed(own, lines[i].value, pagePath, budget) &&
+          !isAllowed(merged, lines[i].value, pagePath, budget),
       );
     if (!blocksSite && !blocksPage) continue;
 
@@ -281,6 +286,7 @@ function allowPage(
   bots: readonly string[],
   botSet: ReadonlySet<string>,
   pagePath: string,
+  budget: CheckBudget,
 ): { text: string; allowed: string[] } {
   const lines = parseLines(text);
   const rules = parseRobots(text);
@@ -290,7 +296,7 @@ function allowPage(
 
   for (const bot of bots) {
     const key = bot.toLowerCase();
-    if (!rules.groups.has(key) || isAllowed(rules, bot, pagePath)) continue;
+    if (!rules.groups.has(key) || isAllowed(rules, bot, pagePath, budget)) continue;
     const own = groups.filter(
       (g) =>
         g.agentLines.some((i) => lines[i].value.toLowerCase() === key) &&
@@ -298,7 +304,9 @@ function allowPage(
     );
     if (own.length === 0) continue;
     // Prefer the groups whose own rules keep the crawler off the page.
-    const blocking = own.filter((g) => !isAllowed(parseRobots(groupText(lines, g)), bot, pagePath));
+    const blocking = own.filter(
+      (g) => !isAllowed(parseRobots(groupText(lines, g)), bot, pagePath, budget),
+    );
     const chosen = blocking.length > 0 ? blocking : own.slice(0, 1);
     targets.set(
       bot,
@@ -319,7 +327,7 @@ function allowPage(
   const candidates = [...targets.keys()];
   if (candidates.length === 0) return { text, allowed: [] };
   const trial = parseRobots(withRulesFor(candidates));
-  const allowed = candidates.filter((bot) => isAllowed(trial, bot, pagePath));
+  const allowed = candidates.filter((bot) => isAllowed(trial, bot, pagePath, budget));
   if (allowed.length === 0) return { text, allowed: [] };
   // Write rules only for the crawlers they actually let in.
   return { text: withRulesFor(allowed), allowed };
@@ -341,6 +349,16 @@ function plural(count: number, one: string, many: string): string {
 }
 
 export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
+  try {
+    return buildRobotsTxt(input);
+  } catch (error) {
+    // We cannot tell who is kept off this page, so change only the whole-site blocks.
+    if (error instanceof RobotsLimitError) return buildRobotsTxt({ ...input, pagePath: undefined });
+    throw error;
+  }
+}
+
+function buildRobotsTxt(input: RobotsInput): GeneratedArtifact {
   const bots = input.bots ?? FIX_CRAWLERS;
   const notes: string[] = [];
 
@@ -382,7 +400,8 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   const botSet = new Set(bots.map((b) => b.toLowerCase()));
   const pagePath =
     input.pagePath !== undefined && LITERAL_PATH.test(input.pagePath) ? input.pagePath : null;
-  const split = splitSharedGroups(current, bots, botSet, pagePath);
+  const budget = checkBudget();
+  const split = splitSharedGroups(current, bots, botSet, pagePath, budget);
   const lines = parseLines(split.text);
   const unblocked: string[] = [];
   let sitemapAdded = false;
@@ -426,7 +445,7 @@ export function generateRobotsTxt(input: RobotsInput): GeneratedArtifact {
   }
 
   const page = pagePath
-    ? allowPage(content, bots, botSet, pagePath)
+    ? allowPage(content, bots, botSet, pagePath, budget)
     : { text: content, allowed: [] as string[] };
   content = page.text;
   const pageLine =

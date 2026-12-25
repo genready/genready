@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { isAllowed, parseRobots, splitRobotsLines } from '../services/siteChecks/robotsEval';
+import {
+  RobotsLimitError,
+  blockedBots,
+  checkBudget,
+  isAllowed,
+  parseRobots,
+  splitRobotsLines,
+} from '../services/siteChecks/robotsEval';
+import { largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
 
 /**
  * Group boundaries per RFC 9309 §2.2.4 and Google's parser: a run of
@@ -167,5 +175,54 @@ describe('hostile robots.txt (security audit run-3)', () => {
   it('stores one entry per rule when the same agent line repeats', () => {
     const parsed = parseRobots(`${'User-agent: gptbot\n'.repeat(5_000)}${rules(3)}`);
     expect(parsed.groups.get('gptbot')).toHaveLength(3);
+  });
+});
+
+describe('limits of a check', () => {
+  const FILE = [
+    'User-agent: *\nDisallow: /private/\nAllow: /private/ok$\nDisallow: /*?sort=',
+    'User-agent: A\nUser-agent: B\nDisallow: /b\nAllow: /b/c',
+    'User-agent: B\nDisallow: /',
+    'User-agent: C',
+  ].join('\n\n');
+  const bots = ['A', 'B', 'C', 'Other', 'Another'];
+  const paths = ['/', '/private/', '/private/ok', '/private/ok/x', '/b', '/b/c', '/x?sort=1'];
+
+  it('gives the same answers for a list as for each page', async () => {
+    const rules = parseRobots(FILE);
+    expect(await blockedBots(rules, bots, paths)).toEqual(
+      paths.map((path) => bots.filter((bot) => !isAllowed(rules, bot, path))),
+    );
+  });
+
+  it('gives no answer for a page over the budget', () => {
+    const rules = parseRobots(largeRobotsTxt());
+    const [path] = longPaths(1);
+    expect(isAllowed(rules, 'A', path)).toBe(true);
+    expect(() => isAllowed(rules, 'A', path, checkBudget(1_000))).toThrow(RobotsLimitError);
+  });
+
+  it('shares one budget over several checks', () => {
+    const rules = parseRobots('User-agent: *\nDisallow: /*b');
+    const budget = checkBudget(250);
+    const path = `/${'a'.repeat(100)}`;
+    expect(isAllowed(rules, 'A', path, budget)).toBe(true);
+    expect(() => isAllowed(rules, 'A', path, budget)).toThrow(RobotsLimitError);
+  });
+
+  it('gives no answer for a list over the budget', async () => {
+    const rules = parseRobots(largeRobotsTxt());
+    await expect(blockedBots(rules, bots, longPaths(5), 1_000_000)).rejects.toThrow(
+      RobotsLimitError,
+    );
+  });
+
+  it('reads several wildcards in a row as one', () => {
+    const rules = parseRobots('User-agent: *\nDisallow: /a****b\nDisallow: /***$\nAllow: /c**$');
+    const budget = checkBudget(200);
+    expect(isAllowed(rules, 'A', '/a1b', budget)).toBe(false);
+    expect(isAllowed(rules, 'A', '/c1', budget)).toBe(true);
+    const long = parseRobots(`User-agent: *\nDisallow: /${'*'.repeat(100_000)}b`);
+    expect(isAllowed(long, 'A', '/aab', checkBudget(1_000))).toBe(false);
   });
 });

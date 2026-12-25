@@ -48,4 +48,18 @@ describe('computeSiteChecks', () => {
     expect(result.aiAccess.status).toBe('pass');
     expect(result.agentStandards.status).toBe('warn');
   });
+
+  it('gives no answer on AI access when robots.txt could not be read', async () => {
+    const result = await computeSiteChecks({
+      hostname: 'x.com',
+      robotsTxt: null,
+      robotsUnread: true,
+      discovered: [],
+      pages: [
+        { url: 'https://x.com/', pageType: 'homepage', schemaTypesFound: [], wafBlocked: true },
+      ],
+      fetchText: async () => null,
+    });
+    expect(result.aiAccess).toEqual({ status: 'error', firewallBlockedPages: 1 });
+  });
 });

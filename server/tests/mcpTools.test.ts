@@ -411,6 +411,7 @@ describe('GenReady MCP tools', () => {
     // An agent about to use the weekly analysis should be told so.
     expect(textOf(result)).toMatch(/uses no credits/i);
     expect(textOf(result)).toMatch(/next analysis of this site is available in 7 days/i);
+    expect(textOf(result)).toMatch(/robots\.txt.*does not use the weekly analysis/i);
   });
 
   it('marks starting a site analysis as spending, not a read', async () => {

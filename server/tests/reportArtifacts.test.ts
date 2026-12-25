@@ -16,6 +16,7 @@ import {
   flaggedBotsForReport,
   jsonLdInputFor,
 } from '../services/findings/reportArtifacts';
+import { COSTLY_RULE } from './helpers/eventLoopBlock';
 
 const ORIGIN = 'https://example.com';
 
@@ -133,6 +134,15 @@ describe('buildRobotsArtifact', () => {
     const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web');
     expect(artifact.content).not.toContain('<html');
     expect(artifact.content).toContain('User-agent: *');
+  });
+
+  it('says nothing about the page when the rules take too long to check', async () => {
+    const { robotsTxt: body, path: page } = COSTLY_RULE;
+    mockFetcher.mockResolvedValue({ status: 200, finalUrl: '', body });
+    const artifact = await buildRobotsArtifact(ORIGIN, ['GPTBot'], 'web', ['GPTBot'], page);
+    expect(artifact.needsHumanInput).toBe(true);
+    expect(artifact.summary.join(' ')).toContain('Some rules still limit GPTBot');
+    expect(artifact.summary.join(' ')).not.toContain('this page');
   });
 
   it('does not claim every AI crawler is allowed when a path-scoped block remains', async () => {

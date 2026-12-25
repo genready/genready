@@ -269,62 +269,11 @@ async function initializeDatabase(): Promise<boolean> {
       return false;
     }
 
-    // Initialize default AI prompts
+    // Create the default AI prompts that this database does not have yet
     const { storage } = await import('./storage');
-    const semanticPrompt = await storage.getAIPrompt('semantic_summary');
-    if (!semanticPrompt) {
-      await storage.createAIPrompt({
-        name: 'semantic_summary',
-        description: 'Summarizes webpage content in one short, simple sentence',
-        prompt:
-          'Analyze the following webpage content and provide a single, short, simple sentence that summarizes what this content is about. Be concise and clear.\n\nContent:\n{{content}}\n\nSummary:',
-        isActive: true,
-      });
-      console.log('Created default semantic_summary prompt');
-    }
-
-    // Initialize page_description prompt for generating a 1-2 sentence page description
-    const pageDescPrompt = await storage.getAIPrompt('page_description');
-    if (!pageDescPrompt) {
-      await storage.createAIPrompt({
-        name: 'page_description',
-        description: 'Generates a 1-2 sentence description of what the page is about',
-        prompt:
-          'Read the following webpage content and generate a concise 1-2 sentence description of what this page is about. Focus on the main topic and purpose of the page. Be clear and informative.\n\nContent:\n{{content}}\n\nPage Description:',
-        isActive: true,
-      });
-      console.log('Created default page_description prompt');
-    }
-
-    // Initialize tone_analysis prompt — drives the tone alignment multiplier in readability scoring
-    const tonePrompt = await storage.getAIPrompt('tone_analysis');
-    if (!tonePrompt) {
-      await storage.createAIPrompt({
-        name: 'tone_analysis',
-        description: 'Assesses whether the page tone and complexity matches its intended audience',
-        prompt: `Analyze the tone and audience alignment of the following webpage content. Return a JSON object with this exact structure:
-{
-  "audience_tone_analysis": {
-    "detected_tone": "<formal|conversational|technical|promotional|educational>",
-    "target_audience": "<general public|professionals|developers|beginners|experts>",
-    "complexity_level": "<simple|moderate|complex>",
-    "suitability_assessment": "<excellent|good|fair|poor> — one word only",
-    "reasoning": "<one sentence explaining the assessment>"
-  }
-}
-
-Rules:
-- suitability_assessment must be exactly one of: excellent, good, fair, poor
-- "excellent" = tone perfectly matches a clear target audience and serves their needs
-- "good" = tone is appropriate with minor issues
-- "fair" = tone is inconsistent or slightly mismatched
-- "poor" = tone is clearly mismatched or confusing for the intended audience
-
-Content:
-{{content}}`,
-        isActive: true,
-      });
-      console.log('Created tone_analysis prompt');
+    const { ensureDefaultPrompts } = await import('./services/ai/defaultPrompts');
+    for (const name of await ensureDefaultPrompts(storage)) {
+      console.log(`Created default ${name} prompt`);
     }
     return true;
   } catch (error) {

@@ -56,6 +56,26 @@ describe('reconcileSiteAnalysisFindings', () => {
     );
   });
 
+  it('names the rules of the checks that gave no answer', async () => {
+    mockFindRunById.mockResolvedValue({
+      id: RUN_ID,
+      userId: 'user-1',
+      domainId: DOMAIN_ID,
+      siteChecks: {
+        aiAccess: { status: 'error' },
+        llmsTxt: { status: 'pass' },
+        schemaConsistency: { status: 'pass' },
+        agentStandards: { status: 'pass', standards: [] },
+      },
+    });
+
+    await reconcileSiteAnalysisFindings(RUN_ID);
+
+    const { uncheckedRules } = mockRecordScan.mock.calls[0][0];
+    expect(uncheckedRules).toContain('crawl.robots.ai_blocked');
+    expect(uncheckedRules).not.toContain('content.schema.template_gap');
+  });
+
   it('uses a target no page scan can collide with', async () => {
     await reconcileSiteAnalysisFindings(RUN_ID);
 

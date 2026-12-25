@@ -8,7 +8,7 @@ import { MD_CHECK_NAME, mdSiteFix } from '@shared/content/markdownForAgents';
 import { DEFAULT_CONTENT_SIGNAL_LINE } from '@shared/aiUsagePreferences';
 import { analyzeAiUsagePreferences } from './aiUsagePreferences';
 
-const AI_USAGE_KEY = 'aiUsagePreferences';
+export const AI_USAGE_KEY = 'aiUsagePreferences';
 const MAX_AI_USAGE_ISSUES = 20;
 
 const MD_KEY = 'markdownNegotiation';

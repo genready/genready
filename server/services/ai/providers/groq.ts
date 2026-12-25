@@ -1,6 +1,7 @@
 import Groq from 'groq-sdk';
-import { BaseAIProvider } from './base';
+import { BaseAIProvider, stripCodeFence } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
+import { noKeyError, toRequestError } from '../unavailable';
 
 export class GroqProvider extends BaseAIProvider {
   name = 'Groq';
@@ -14,16 +15,16 @@ export class GroqProvider extends BaseAIProvider {
     apiKey?: string,
     model = 'openai/gpt-oss-20b', // Fast and reliable
     temperature = 0.3,
-    maxTokens = 2000
+    maxTokens = 2000,
   ) {
     super();
     this.model = model;
     this.temperature = temperature;
     this.maxTokens = maxTokens;
-    this.apiKey = apiKey || process.env.GROQ_API_KEY || '';
-    
+    this.apiKey = (apiKey || process.env.GROQ_API_KEY || '').trim();
+
     this.client = new Groq({
-      apiKey: this.apiKey || 'placeholder-key' // Use placeholder to avoid initialization error
+      apiKey: this.apiKey || 'placeholder-key', // Use placeholder to avoid initialization error
     });
   }
 
@@ -33,7 +34,7 @@ export class GroqProvider extends BaseAIProvider {
 
   async analyzeContent(input: AIAnalysisInput): Promise<AIAnalysisResult> {
     if (!this.isConfigured()) {
-      throw new Error('Groq API key not configured');
+      throw noKeyError();
     }
 
     try {
@@ -43,17 +44,18 @@ export class GroqProvider extends BaseAIProvider {
         model: this.model,
         messages: [
           {
-            role: "system",
-            content: "You are an expert SEO and content quality analyst. Analyze website content and provide structured assessments focusing on E-A-T signals, content clarity, and optimization opportunities. Always respond with valid JSON in the exact format requested."
+            role: 'system',
+            content:
+              'You are an expert SEO and content quality analyst. Analyze website content and provide structured assessments focusing on E-A-T signals, content clarity, and optimization opportunities. Always respond with valid JSON in the exact format requested.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
         temperature: this.temperature,
         max_tokens: this.maxTokens,
-        response_format: { type: "json_object" }
+        response_format: { type: 'json_object' },
       });
 
       const content = response.choices[0]?.message?.content;
@@ -61,13 +63,10 @@ export class GroqProvider extends BaseAIProvider {
         throw new Error('No response received from Groq');
       }
 
-      const result = JSON.parse(content);
+      const result = JSON.parse(stripCodeFence(content));
       return this.validateResult(result);
     } catch (error) {
-      if (error instanceof Error) {
-        throw new Error(`Groq analysis failed: ${error.message}`);
-      }
-      throw new Error('Groq analysis failed with unknown error');
+      throw toRequestError(this.name, this.apiKey, error);
     }
   }
 
@@ -78,14 +77,18 @@ export class GroqProvider extends BaseAIProvider {
     if (maxTokens !== undefined) this.maxTokens = maxTokens;
   }
 
-  async generateCustomAnalysis(textContent: string, prompt: string, options?: { temperature?: number }): Promise<string> {
+  async generateCustomAnalysis(
+    textContent: string,
+    prompt: string,
+    options?: { temperature?: number },
+  ): Promise<string> {
     if (!this.isConfigured()) {
-      throw new Error('Groq API key not configured');
+      throw noKeyError();
     }
 
     try {
       // Replace placeholders in the prompt with actual content
-      const finalPrompt = prompt.replace('{{content}}', textContent);
+      const finalPrompt = prompt.replace('{{content}}', () => textContent);
 
       // Use JSON mode when the prompt asks for JSON output — prevents markdown fences
       const wantsJson = /return.*json|respond.*json|json.*format|output.*json/i.test(finalPrompt);
@@ -94,19 +97,19 @@ export class GroqProvider extends BaseAIProvider {
         model: this.model,
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: wantsJson
-              ? "You are a helpful AI assistant that analyzes content. Respond with valid JSON only — no markdown, no code fences, no extra text."
-              : "You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested."
+              ? 'You are a helpful AI assistant that analyzes content. Respond with valid JSON only — no markdown, no code fences, no extra text.'
+              : 'You are a helpful AI assistant that analyzes content. Provide a clear, concise response as requested.',
           },
           {
-            role: "user",
-            content: finalPrompt
-          }
+            role: 'user',
+            content: finalPrompt,
+          },
         ],
         temperature: options?.temperature ?? this.temperature,
         max_tokens: 1000,
-        ...(wantsJson ? { response_format: { type: "json_object" as const } } : {}),
+        ...(wantsJson ? { response_format: { type: 'json_object' as const } } : {}),
       });
 
       const content = response.choices[0]?.message?.content;
@@ -114,14 +117,10 @@ export class GroqProvider extends BaseAIProvider {
         throw new Error('No response received from Groq');
       }
 
-      // Strip markdown code fences as a safety net (some models ignore response_format)
-      const cleaned = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-      return cleaned;
+      // Some models ignore response_format and fence the JSON
+      return stripCodeFence(content);
     } catch (error) {
-      if (error instanceof Error) {
-        throw new Error(`Groq custom analysis failed: ${error.message}`);
-      }
-      throw new Error('Groq custom analysis failed with unknown error');
+      throw toRequestError(this.name, this.apiKey, error);
     }
   }
 
@@ -129,19 +128,18 @@ export class GroqProvider extends BaseAIProvider {
   static getAvailableModels() {
     return [
       // Production Models (Recommended)
-      'openai/gpt-oss-20b',        // Fast and reliable (128K context) - DEFAULT
-      'llama-3.3-70b-versatile',   // Latest flagship Llama model (128K context)
-      'gemma2-9b-it',              // Google's Gemma 2 (8K context)
-      'llama-guard-3-8b',          // Content moderation
+      'openai/gpt-oss-20b', // Fast and reliable (128K context) - DEFAULT
+      'gemma2-9b-it', // Google's Gemma 2 (8K context)
+      'llama-guard-3-8b', // Content moderation
 
       // Preview/Experimental Models
-      'openai/gpt-oss-120b',       // Larger OpenAI OSS model
-      'meta-llama/llama-4-scout-17b-16e-instruct',    // Vision, tool use, JSON mode
+      'openai/gpt-oss-120b', // Larger OpenAI OSS model
+      'meta-llama/llama-4-scout-17b-16e-instruct', // Vision, tool use, JSON mode
       'meta-llama/llama-4-maverick-17b-128e-instruct', // Vision, tool use, JSON mode
-      'qwen/qwen3-32b',            // Latest Qwen model
+      'qwen/qwen3-32b', // Latest Qwen model
 
       // Legacy Models (deprecated by Groq)
-      'llama3-70b-8192',           // Legacy (8K context) - use llama-3.3-70b-versatile instead
+      'llama3-70b-8192', // Legacy (8K context)
     ];
   }
 }

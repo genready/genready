@@ -23,7 +23,7 @@ import {
   type LlmsTxtSectionInput,
 } from './artifacts';
 import { defaultFetcher } from './verifyService';
-import { isAllowed, parseRobots } from '../siteChecks/robotsEval';
+import { RobotsLimitError, blockedBots, parseRobots } from '../siteChecks/robotsEval';
 
 export type ArtifactMode = 'api' | 'web';
 
@@ -182,16 +182,32 @@ function reviewLine(blocked: readonly string[], content: string, pagePath?: stri
  * The flagged crawlers the generated file still blocks. With the scanned page
  * we can check exactly; without it, an unchanged file may still hold rules.
  */
-function stillBlocked(
+async function stillBlocked(
   artifact: GeneratedArtifact,
   flagged: readonly string[],
   pagePath?: string,
-): string[] {
+): Promise<string[]> {
   if (pagePath === undefined) {
     return (artifact.accessChanged ?? artifact.changed) ? [] : [...flagged];
   }
-  const rules = parseRobots(artifact.content);
-  return flagged.filter((bot) => !isAllowed(rules, bot, pagePath));
+  const [blocked] = await blockedBots(parseRobots(artifact.content), flagged, [pagePath]);
+  return blocked;
+}
+
+/** The line that tells the owner to review what the fix left, or null when nothing is left. */
+async function reviewNote(
+  artifact: GeneratedArtifact,
+  flagged: readonly string[],
+  pagePath?: string,
+): Promise<string | null> {
+  try {
+    const blocked = await stillBlocked(artifact, flagged, pagePath);
+    return blocked.length > 0 ? reviewLine(blocked, artifact.content, pagePath) : null;
+  } catch (error) {
+    // The rules take too long to check for this page, so say what we say without a page.
+    if (error instanceof RobotsLimitError) return reviewNote(artifact, flagged);
+    throw error;
+  }
 }
 
 export async function buildRobotsArtifact(
@@ -213,9 +229,8 @@ export async function buildRobotsArtifact(
     pagePath,
     contentSignal: DEFAULT_CONTENT_SIGNAL,
   });
-  const blocked = stillBlocked(artifact, flagged, pagePath);
-  if (blocked.length === 0) return artifact;
-  const line = reviewLine(blocked, artifact.content, pagePath);
+  const line = await reviewNote(artifact, flagged, pagePath);
+  if (line === null) return artifact;
   return {
     ...artifact,
     needsHumanInput: true,

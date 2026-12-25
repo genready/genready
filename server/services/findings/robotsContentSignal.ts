@@ -8,6 +8,8 @@ import robotsParser from 'robots-parser';
 import { SIGNAL_KEYS, type AiUsagePreferences } from '@shared/aiUsagePreferences';
 import { AI_BOTS } from '@shared/siteChecks';
 import {
+  RobotsLimitError,
+  checkBudget,
   isAllowed,
   parseRobots,
   parseRobotsLine,
@@ -47,6 +49,13 @@ const MAX_CHECK_AGENTS = 60;
 /** Past these sizes the access check would cost seconds of CPU on one request. */
 const MAX_PASS_LINES = 5000;
 const MAX_PASS_RULES = 1000;
+/**
+ * Limits for the access check of one file, which cannot give other work a
+ * turn. robots-parser counts no steps, so it has a limit for one question
+ * (characters of wildcard rules times characters of the path) and a time.
+ */
+const MAX_ACCESS_STEPS = 50_000_000;
+const MAX_ACCESS_MS = 1_500;
 const TOO_LARGE_SUMMARY =
   'robots.txt is too large to change safely. Add AI usage preferences yourself';
 const CHECK_ORIGIN = 'https://robots.check';
@@ -267,9 +276,27 @@ function namedAgents(text: string): string[] {
   return [...names];
 }
 
+/** The form robots-parser reads, which can be longer. */
+function encodedLength(text: string): number {
+  try {
+    return encodeURI(text).length;
+  } catch {
+    return text.length;
+  }
+}
+
+/** Characters of all rules from their first wildcard on. */
+function wildcardChars(text: string): number {
+  return splitRobotsLines(text)
+    .map(parseRobotsLine)
+    .filter(({ field, value }) => (field === 'allow' || field === 'disallow') && /\*/.test(value))
+    .reduce((sum, { value }) => sum + encodedLength(value.slice(value.indexOf('*'))), 0);
+}
+
 /**
  * Google's reading (robotsEval) must not change for any crawler. robots-parser
  * may only change toward Google's reading: moving a misplaced line does that.
+ * Throws RobotsLimitError when the rules take too long to check.
  */
 export function sameAccess(
   before: string,
@@ -281,11 +308,16 @@ export function sameAccess(
   const evalAfter = parseRobots(after);
   const rpBefore = robotsParser(`${CHECK_ORIGIN}/robots.txt`, before);
   const rpAfter = robotsParser(`${CHECK_ORIGIN}/robots.txt`, after);
+  const budget = checkBudget(MAX_ACCESS_STEPS);
+  const wildcards = wildcardChars(before);
+  const endsAt = performance.now() + MAX_ACCESS_MS;
   for (const path of checkPaths(before, pagePath)) {
     const url = `${CHECK_ORIGIN}${path}`;
+    if (wildcards * encodedLength(path) > MAX_ACCESS_STEPS) throw new RobotsLimitError();
     for (const agent of agents) {
-      const google = isAllowed(evalBefore, agent, path);
-      if (isAllowed(evalAfter, agent, path) !== google) return false;
+      if (performance.now() > endsAt) throw new RobotsLimitError();
+      const google = isAllowed(evalBefore, agent, path, budget);
+      if (isAllowed(evalAfter, agent, path, budget) !== google) return false;
       const was = rpBefore.isAllowed(url, agent) !== false;
       const now = rpAfter.isAllowed(url, agent) !== false;
       if (now !== was && now !== google) return false;
@@ -298,7 +330,32 @@ function conflictNotes(prefs: AiUsagePreferences): string[] {
   return prefs.issues.some((i) => i.code === 'conflict') ? [CONFLICT_NOTE] : [];
 }
 
+function tooLarge(text: string, signal: string): ContentSignalPass {
+  return {
+    text,
+    added: 0,
+    repaired: 0,
+    notes: [`${TOO_LARGE_SUMMARY}: Content-Signal: ${signal}.`],
+    summary: [TOO_LARGE_SUMMARY],
+    needsHumanInput: true,
+  };
+}
+
 export function applyContentSignal(
+  text: string,
+  bots: readonly string[],
+  signal: string,
+  pagePath?: string | null,
+): ContentSignalPass {
+  try {
+    return addContentSignal(text, bots, signal, pagePath);
+  } catch (error) {
+    if (error instanceof RobotsLimitError) return tooLarge(text, signal);
+    throw error;
+  }
+}
+
+function addContentSignal(
   text: string,
   bots: readonly string[],
   signal: string,
@@ -310,14 +367,7 @@ export function applyContentSignal(
     return field === 'allow' || field === 'disallow';
   }).length;
   if (lines.length > MAX_PASS_LINES || rules > MAX_PASS_RULES) {
-    return {
-      text,
-      added: 0,
-      repaired: 0,
-      notes: [`${TOO_LARGE_SUMMARY}: Content-Signal: ${signal}.`],
-      summary: [TOO_LARGE_SUMMARY],
-      needsHumanInput: true,
-    };
+    return tooLarge(text, signal);
   }
 
   const before = analyzeAiUsagePreferences(text);
