@@ -48,9 +48,9 @@ import {
   siteHostOf,
 } from '../services/oauth/wordpressClient';
 import { looksLikeWordPressClientId, wordpressAdminUrl } from '../services/oauth/refusalLinks';
-import { isSelfHosted } from '../selfHost/mode';
 import { helpAddress, ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
+import { isSelfHosted } from '../selfHost/mode';
 import { nextPlanUp } from '@shared/plans';
 import {
   SUPPORTED_CODE_CHALLENGE_METHODS,

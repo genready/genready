@@ -171,7 +171,8 @@ afterAll(async () => {
 describe('a self-hosted copy on http://localhost:3030', () => {
   let app: App;
   beforeAll(async () => {
-    app = await startApp({ SELF_HOSTED: '1' });
+    // SIGNUP_OPEN: sign-up is closed when the database does not answer.
+    app = await startApp({ SELF_HOSTED: '1', SIGNUP_OPEN: '1' });
   }, 60_000);
 
   it('sends no Secure cookie', async () => {
@@ -224,8 +225,8 @@ describe('a self-hosted copy on http://localhost:3030', () => {
 
   it('asks for no CAPTCHA without keys', async () => {
     for (const [target, status, body] of await sendForms(app, {})) {
-      // It comes to the database, which is not there. Sign-up is then closed.
-      expect([target, status]).toEqual([target, target.endsWith('/register') ? 403 : 500]);
+      // It comes to the database, which is not there.
+      expect([target, status]).toEqual([target, 500]);
       expect(body).not.toMatch(/captcha/i);
       expect(app.output()).not.toMatch(/ZodError/);
     }
@@ -340,23 +341,24 @@ describe.each([
 });
 
 const REQUIRED = '{"message":"CAPTCHA verification required"}';
-const CLOSED =
-  '{"code":"SIGNUP_CLOSED","message":"Sign-up is closed on this server. Ask its owner for access."}';
 const FAILED = '{"message":"CAPTCHA verification failed. Please try again."}';
 
 describe.each([
-  ['the cloud without a secret', CLOUD_ENV, null],
+  ['the cloud without a secret', CLOUD_ENV],
   [
     'a self-hosted copy with both keys',
-    { SELF_HOSTED: '1', VITE_TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' },
-    // Without a database nobody can sign up, with or without a CAPTCHA.
-    CLOSED,
+    {
+      SELF_HOSTED: '1',
+      SIGNUP_OPEN: '1',
+      VITE_TURNSTILE_SITE_KEY: 'site',
+      TURNSTILE_SECRET_KEY: 'secret',
+    },
   ],
-])('the CAPTCHA in %s', (_name, env, closed) => {
+])('the CAPTCHA in %s', (_name, env) => {
   it('refuses the 4 forms without a token', async () => {
     const app = await startApp(env);
     const refused = [
-      closed ? ['/api/auth/register', 403, closed] : ['/api/auth/register', 400, REQUIRED],
+      ['/api/auth/register', 400, REQUIRED],
       ['/api/auth/login', 400, REQUIRED],
       ['/api/auth/request-reset', 500, '{"message":"Failed to process password reset request"}'],
       ['/api/auth/reset-password', 500, '{"message":"Failed to reset password"}'],
@@ -365,7 +367,7 @@ describe.each([
     expect(await sendForms(app, { turnstileToken: '' })).toEqual(refused);
     // `test` is a token that server/turnstile.ts refuses without a request to Cloudflare.
     expect(await sendForms(app, { turnstileToken: 'test' })).toEqual(
-      refused.map((answer) => (answer[1] === 403 ? answer : [answer[0], 400, FAILED])),
+      refused.map(([target]) => [target, 400, FAILED]),
     );
   }, 60_000);
 });

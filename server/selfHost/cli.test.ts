@@ -90,6 +90,18 @@ describe('the command line of a self-hosted copy', () => {
     expect(h.end).toHaveBeenCalled();
   });
 
+  it.each([undefined, '', ' '])(
+    'uses the address of the Compose file when APP_BASE_URL is %j',
+    async (address) => {
+      vi.stubEnv('APP_BASE_URL', address);
+      h.getUserByEmail.mockResolvedValue({ id: 'u1' });
+      expect(await run('reset-password', 'a@example.com')).toBe(0);
+      expect(out.mock.calls.flat().join('\n')).toMatch(
+        /^http:\/\/localhost:3030\/reset-password\?token=[0-9a-f]{64}$/m,
+      );
+    },
+  );
+
   it('gives exit code 1 and a sentence for an unknown email', async () => {
     h.getUserByEmail.mockResolvedValue(undefined);
     h.anyCase.mockResolvedValue(undefined);

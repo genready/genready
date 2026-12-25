@@ -9,12 +9,19 @@ import { sql } from 'drizzle-orm';
 import { users, type User } from '@shared/schemas/auth';
 import type { db } from '../db';
 import type { DbExecutor } from '../dbExecutor';
-import { isSignupSwitchOn } from './mode';
+import { isSignupSwitchOn, readSignupOpen } from './mode';
 
 export const SIGNUP_CLOSED = {
   code: 'SIGNUP_CLOSED',
   message: 'Sign-up is closed on this server. Ask its owner for access.',
 } as const;
+
+/**
+ * Why nobody can delete the admin account: then nobody manages the copy, and
+ * without any account the next visitor is the first person.
+ */
+export const ADMIN_STAYS_MESSAGE =
+  'This account manages this server, so it cannot be deleted. Without it, a stranger could sign up and become the admin. To remove everything, delete the database.';
 
 export class SignupClosedError extends Error {
   constructor() {
@@ -27,18 +34,44 @@ export function refuseSignup(res: Response): void {
   res.status(403).json(SIGNUP_CLOSED);
 }
 
-/** The same answer for a browser that comes back from Google: it shows no JSON. */
-export function refuseSignupPage(res: Response): void {
+/** Answers a request to sign up that cannot go on. False when it can. */
+export async function refusedSignup(res: Response): Promise<boolean> {
+  try {
+    if (await readSignupOpen()) return false;
+    refuseSignup(res);
+  } catch (err) {
+    console.error('Could not check if sign-up is open:', (err as Error)?.name);
+    res.status(503).json({
+      code: 'DATABASE_UNAVAILABLE',
+      message: 'This server cannot read its database. Try again in a minute.',
+    });
+  }
+  return true;
+}
+
+const GOOGLE_REFUSALS: Record<string, { title: string; text: string }> = {
+  signup_closed: { title: 'Sign-up is closed', text: SIGNUP_CLOSED.message },
+  use_password: { title: 'Use your password', text: 'Sign in with your password.' },
+};
+
+/**
+ * Answers a browser that comes back from Google, which shows no JSON. False
+ * for a reason that has no page here. `reason` is a kind of GoogleSignIn.
+ */
+export function refusedGoogle(res: Response, reason: string | undefined): boolean {
+  const refusal = GOOGLE_REFUSALS[reason ?? ''];
+  if (!refusal) return false;
   res
     .status(403)
     .type('html')
     .send(
       '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
         '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-        '<title>Sign-up is closed</title></head><body>' +
-        `<p>${SIGNUP_CLOSED.message}</p><p><a href="/auth/login">Back to sign-in</a></p>` +
+        `<title>${refusal.title}</title></head><body>` +
+        `<p>${refusal.text}</p><p><a href="/auth/login">Back to sign-in</a></p>` +
         '</body></html>',
     );
+  return true;
 }
 
 type Queryable = Pick<DbExecutor, 'execute'>;
