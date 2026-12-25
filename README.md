@@ -167,7 +167,7 @@ Internet → Caddy (HTTPS) → PM2 (one process) → Node.js :5000 → Neon Post
 See [`deploy/README.md`](./deploy/README.md) for the full deployment guide, including:
 
 - First-time server setup (`deploy/setup-server.sh`)
-- Deploy script (`deploy/deploy.sh`)
+- Deploys through GitHub Actions (`.github/workflows/deploy.yml`)
 - Database backup (`deploy/backup-db.sh`)
 
 ## Docker

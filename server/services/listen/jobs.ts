@@ -5,7 +5,7 @@
  * later, finishJob ends it and expireJobs ends the ones that run too long.
  * Every function is safe with 2 callers at the same time.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { pool } from '../../db';
 import {
   CITED_THREADS_MAX,

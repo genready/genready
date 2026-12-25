@@ -21,11 +21,17 @@ vi.mock('../services/siteAnalysis/fetchPageText', () => ({
   }),
 }));
 
+/** The real parser. The tests look at the text it gets. */
+vi.mock('robots-parser', async (original) => {
+  const { default: parse } = await original<{ default: typeof robotsParser }>();
+  return { default: vi.fn(parse) };
+});
+
 import robotsParser from 'robots-parser';
 import { runSpiderCrawl } from '../services/spiderCrawler';
 import { GENREADY_BOT_USER_AGENT, ROBOTS_TOKENS } from '../utils/crawlerIdentity';
 import { type CrawlerRobots, crawlerRobots, filterAllowed } from '../utils/crawlerRobots';
-import { largeRobotsTxt, longestBlock, longPaths } from './helpers/eventLoopBlock';
+import { countChecksPerTurn, largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
 
 const HOST = 'shop.test';
 const page = (...links: string[]) =>
@@ -229,26 +235,32 @@ describe('robots.txt limits', () => {
 
   const repeat = (n: number, line: (i: number) => string) =>
     Array.from({ length: n }, (_, i) => line(i)).join('\n');
-  const time = <T>(run: () => T): [T, number] => {
-    const start = performance.now();
-    return [run(), performance.now() - start];
-  };
-  // Far above the times measured on one host (under 100 ms and 50 ms), for a slow CI runner.
-  const SLOW_PARSE_MS = 1_000;
-  const SLOW_MATCH_MS = 400;
+  /** These rules, with a note of each check. */
+  const slow = (rules: CrawlerRobots, spend: (url: string) => void): CrawlerRobots => ({
+    ...rules,
+    check(url) {
+      spend(url);
+      return rules.check(url);
+    },
+  });
 
-  it.each([2_000, 5_000])('reads a large file fast (%i)', (n) => {
+  it('gives the parser only the groups of our names, so names times rules stays small', () => {
+    const n = 5_000;
     const file = `${repeat(n, (i) => `User-agent: b${i}`)}\nUser-agent: *\n${repeat(n, (i) => `Disallow: /p${i}/`)}`;
-    const [rules, ms] = time(() => crawlerRobots(HOST, file));
-    expect(ms).toBeLessThan(SLOW_PARSE_MS);
+    const rules = crawlerRobots(HOST, file);
+    const parsed = vi.mocked(robotsParser).mock.lastCall![1];
+    expect(parsed.match(/^User-agent:.*$/gm)).toEqual(['User-agent: *']);
     expect(rules.isAllowed(`https://${HOST}/p${n - 1}/x`)).toBe(false);
     expect(rules.isAllowed(`https://${HOST}/q`)).toBe(true);
   });
 
-  it.each([12_000, 2_000])('checks a long URL fast (%i)', (length) => {
-    const rules = crawlerRobots(HOST, `User-agent: *\n${repeat(24_000, () => 'Disallow: /*a*b')}`);
-    const [, ms] = time(() => rules.isAllowed(`https://${HOST}/${'a'.repeat(length)}`));
-    expect(ms).toBeLessThan(SLOW_MATCH_MS);
+  it('does not start a check that needs too many steps', () => {
+    const rules = crawlerRobots(HOST, `User-agent: *\n${repeat(12_000, () => 'Disallow: /*a*b')}`);
+    const match = vi.spyOn(vi.mocked(robotsParser).mock.results.at(-1)!.value, 'isAllowed');
+    expect(rules.check(`https://${HOST}/${'a'.repeat(2_000)}`)).toBe('unchecked');
+    expect(match).not.toHaveBeenCalled();
+    expect(rules.check(`https://${HOST}/a`)).toBe('allowed');
+    expect(match).toHaveBeenCalledOnce();
   });
 
   it('leaves out a URL over 2,048 characters', () => {
@@ -281,12 +293,16 @@ describe('robots.txt limits', () => {
 
   it('shares one time budget over all lists and names the site once', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const rules = crawlerRobots(HOST, largeRobotsTxt(), ROBOTS_TOKENS, 100);
-    const entries = longPaths(12).map((p) => ({ url: `https://${HOST}${p}` }));
-    const first = await filterAllowed(entries, rules);
-    expect(first.length).toBeGreaterThan(0);
-    expect(first.length).toBeLessThan(entries.length);
-    expect(await filterAllowed([{ url: `https://${HOST}/` }], rules)).toEqual([]);
+    // Checks of 60 ms each: the third one uses up the 150 ms.
+    const rules = crawlerRobots(HOST, '', ROBOTS_TOKENS, 150);
+    const list = (n: number) => Array.from({ length: n }, (_, i) => ({ url: `${ALL[0]}p${i}` }));
+    await countChecksPerTurn(async (spend) => {
+      const robots = slow(rules, spend);
+      expect(await filterAllowed(list(2), robots)).toHaveLength(2);
+      expect(await filterAllowed(list(12), robots)).toHaveLength(1);
+      expect(await filterAllowed(list(1), robots)).toEqual([]);
+    });
+    expect(rules.usage.unchecked).toBe(12);
     expect(warn.mock.calls.map((c) => c[0])).toEqual([expect.stringContaining(HOST)]);
     warn.mockRestore();
   });
@@ -299,62 +315,26 @@ describe('robots.txt limits', () => {
     warn.mockRestore();
   });
 
-  // Above the measured time of about 100 ms, for a slow CI runner.
-  const LONGEST_BLOCK_MS = 1_000;
-
-  it('gives other work regular turns while it crawls', async () => {
-    site(`${largeRobotsTxt()}\nDisallow: /a`);
-    h.pages['https://shop.test/'] = page(...longPaths(40));
-    expect(await longestBlock(crawl)).toBeLessThan(LONGEST_BLOCK_MS);
-    expect(h.fetched).toHaveLength(1);
-  }, 30_000);
-
-  it('gives other work regular turns while 5 sites are checked together', async () => {
-    const lists = Array.from({ length: 5 }, (_, i) => ({
-      robots: crawlerRobots(`shop${i}.test`, largeRobotsTxt()),
-      entries: longPaths(12).map((p) => ({ url: `https://shop${i}.test${p}` })),
-    }));
-    let turns = 0;
-    let done = false;
-    const count = () => {
-      turns += 1;
-      if (!done) setImmediate(count);
-    };
-    count();
-    const found = await Promise.all(lists.map((l) => filterAllowed(l.entries, l.robots)));
-    done = true;
-    expect(found.map((f) => f.length)).toEqual(Array(5).fill(12));
-    // 60 checks of about 20 ms or more, and a turn after at most 50 ms.
-    const spent = lists.reduce((sum, l) => sum + 10_000 - l.robots.usage.remainingMs, 0);
-    expect(turns).toBeGreaterThan(spent / 150);
-  }, 30_000);
-
-  it('gives other work a turn between two slow checks', async () => {
-    // A clock that only the checks move, 60 ms each, and a count of the turns.
-    let clock = 0;
-    let turn = 0;
-    const checksPerTurn = new Map<number, number>();
-    const now = vi.spyOn(Date, 'now').mockImplementation(() => clock);
-    const real = crawlerRobots(HOST, '');
-    const slow: CrawlerRobots = {
-      ...real,
-      check(url) {
-        clock += 60;
-        checksPerTurn.set(turn, (checksPerTurn.get(turn) ?? 0) + 1);
-        return real.check(url);
-      },
-    };
-    let done = false;
-    const count = () => {
-      turn += 1;
-      if (!done) setImmediate(count);
-    };
-    count();
+  it('gives other work a turn between two slow checks of a crawl', async () => {
     h.pages['https://shop.test/'] = page(...Array.from({ length: 20 }, (_, i) => `/p${i}`));
-    await runSpiderCrawl({ hostname: HOST, robots: slow });
-    done = true;
-    now.mockRestore();
-    expect([...checksPerTurn.values()].reduce((a, b) => a + b, 0)).toBeGreaterThan(20);
-    expect(Math.max(...checksPerTurn.values())).toBe(1);
+    const { checks, mostPerTurn } = await countChecksPerTurn((spend) =>
+      runSpiderCrawl({ hostname: HOST, robots: slow(crawlerRobots(HOST, ''), spend) }),
+    );
+    expect(checks).toBeGreaterThan(20);
+    expect(mostPerTurn).toBe(1);
+  });
+
+  it('gives other work the same turns while 5 sites are checked together', async () => {
+    const { checks, mostPerTurn } = await countChecksPerTurn(async (spend) => {
+      const found = await Promise.all(
+        Array.from({ length: 5 }, (_, i) => {
+          const entries = longPaths(12).map((p) => ({ url: `https://shop${i}.test${p}` }));
+          return filterAllowed(entries, slow(crawlerRobots(`shop${i}.test`, ''), spend));
+        }),
+      );
+      expect(found.map((f) => f.length)).toEqual(Array(5).fill(12));
+    });
+    expect(checks).toBe(60);
+    expect(mostPerTurn).toBe(1);
   });
 });

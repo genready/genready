@@ -1,0 +1,95 @@
+name: Database tests (plain Postgres)
+
+# The same database tests on a plain Postgres 16, as a self-hosted copy has
+# it, with the tables from migrations/selfhost and not from `drizzle-kit
+# push`. The job needs no secret and no environment, so it also runs for a
+# pull request from a fork (the step of the Neon job in deploy.yml passes
+# without running there). It also checks that every schema change has its file
+# in migrations/selfhost and that the files give the same database as
+# `drizzle-kit push`.
+#
+# This is its own workflow file on purpose. A red job inside deploy.yml makes
+# the whole run of the deploy fail, although the deploy itself worked, and the
+# workflows that wait for a successful deploy run (post-deploy-smoke.yml,
+# ai-readiness.yml) would skip without a message.
+#
+# The deploy does NOT wait for this job yet. After one green week (counted from
+# the merge of this file) a job in deploy.yml waits for it and the deploy
+# waits for that job. Change server/tests/plainPostgresWorkflow.test.ts with it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only an older run of the same pull request is cancelled. A push to main has
+  # a group of its own and never waits for another run.
+  group: ${{ github.event_name == 'pull_request' && format('plain-postgres-{0}', github.ref) || format('plain-postgres-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  db-test-plain:
+    name: Database tests (plain Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: genready_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d genready_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # The service lives only as long as this job. The password is not a secret.
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/genready_test
+      DATABASE_DRIVER: pg
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The files of migrations/selfhost are what a self-hosted copy runs at
+      # start. A change in shared/schemas/ needs its file. The script runs
+      # `npm run db:generate` itself and stops when it makes a file or prints
+      # an error (a renamed column: drizzle-kit asks a question, finds no
+      # terminal and ends with exit code 0). Then it makes two new databases on
+      # the service, one with `drizzle-kit push` and one with the files, and
+      # compares them. It deletes both. Do not add a second `db:generate` step:
+      # one that only looks at the files passes at a renamed column.
+      - name: Schema files are complete and match drizzle-kit push
+        run: scripts/check-selfhost-schema.sh
+
+      - name: Create the tables as a self-hosted copy gets them
+        run: npx tsx scripts/migrate-selfhost.ts
+
+      # `.db.test.ts` is a filter, not a path: vitest runs every test file
+      # whose path contains it, in every folder it searches. A new db test
+      # file needs no change here (server/tests/plainPostgresWorkflow.test.ts
+      # proves it). The files run one at a time, as in the Neon job. They check
+      # that DATABASE_URL is the address in ~/.genready-e2e-db.
+      - name: Database tests (plain Postgres)
+        run: |
+          printf '%s' "$DATABASE_URL" > ~/.genready-e2e-db
+          WP_DB_TESTS=1 npx vitest run .db.test.ts --no-file-parallelism

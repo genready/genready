@@ -1,5 +1,5 @@
 /** One database transaction on one pool client. Used by the run queue and the answer store. */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { pool } from '../../db';
 
 /**

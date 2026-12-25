@@ -7,7 +7,7 @@
  * is draft with reviewed_at waits: activateWaitingProfiles starts it when the
  * spend allows a new site.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import {
   MAX_BRANDED_PROMPTS,
   type ProfileStatus,

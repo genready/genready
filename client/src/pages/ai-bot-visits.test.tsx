@@ -111,6 +111,8 @@ describe('AI bot visits page', () => {
     const list = (title: string) => squash(access.find(`h3:contains("${title}")`).next().text());
     expect(list('What it reads')).toContain('any request in the last 7 days');
     expect(list('What it keeps')).toContain('page address');
+    expect(list('What it keeps')).toContain('The ID of your Cloudflare login');
+    expect(list('What it keeps')).toContain('stored encrypted');
     expect(list('What it keeps')).not.toMatch(/requests/i);
   });
 

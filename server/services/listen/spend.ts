@@ -3,7 +3,7 @@
  * (ai_spend_daily) with 2 kinds of its own, so the cloro cap never counts it.
  * The ledger holds counts: records, and SERP calls. Dollars come from the prices.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { pool } from '../../db';
 import { sendOpsAlert } from '../opsAlert';
 import { billingMonthStart, todayUtc } from '../aiTracking/schedule';

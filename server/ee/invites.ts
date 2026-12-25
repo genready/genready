@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import { and, eq, gt, isNull } from 'drizzle-orm';
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../dbTypes';
 import { users, normalizeUsername, type User } from '@shared/schemas/auth';
 import { accountInvites, clients } from '@shared/schemas/agency';
 import {

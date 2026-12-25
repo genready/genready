@@ -169,7 +169,9 @@ describe('get_ai_bot_visits', () => {
     expect(rowOf('Your firewall refuses Claude-SearchBot')).toContain(`${HELP}#cloudflare`);
     expect(rowOf('Your server refuses Googlebot')).toContain(`${HELP}#server`);
     // No warning exists for a training bot, so its own line has the link.
-    expect(rowOf('GPTBot refused by your server. If the owner')).toContain(`${HELP}#server`);
+    expect(rowOf('GPTBot refused 40 times by your server. If the owner')).toContain(
+      `${HELP}#server`,
+    );
     expect(rowOf('[Claude-SearchBot]')).not.toContain(HELP);
     expect(text).toContain('Never let a bot pass by its user agent alone.');
   });
@@ -273,6 +275,7 @@ describe('get_ai_bot_visits', () => {
     ['not_connected', 'Cloudflare is not connected.'],
     ['linking', 'GenReady is looking for this site'],
     ['no_zone', 'GenReady found no zone for this site'],
+    ['no_zone', 'may be in another Cloudflare account, or it may not use Cloudflare'],
     ['loading', 'GenReady is loading the visits from Cloudflare.'],
     ['load_failed', 'The first load did not work.'],
     ['no_traffic', 'does not send its traffic through Cloudflare'],
