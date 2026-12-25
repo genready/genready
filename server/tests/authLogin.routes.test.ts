@@ -733,6 +733,37 @@ describe('a self-hosted copy', () => {
       expect(storageMock.createUserWithPassword).not.toHaveBeenCalled();
     });
 
+    /** The email that Resend gets after a registration. */
+    async function welcomeEmail(): Promise<{ html: string; text: string }> {
+      vi.stubEnv('RESEND_API_KEY', 'test-only-not-a-real-key');
+      vi.stubEnv('MAIL_FROM', 'GenReady <noreply@example.com>');
+      vi.stubEnv('APP_BASE_URL', 'http://192.0.2.7:3030');
+      const send = vi.fn(async () => ({ ok: true }));
+      vi.stubGlobal('fetch', send);
+      execute.mockResolvedValue({ rows: [{ found: false }] });
+      storageMock.createUserWithPassword.mockResolvedValue(
+        storedUser({ email: 'mia@example.com' }),
+      );
+      expect((await register()).status).toBe(200);
+      const [, { body }] = send.mock.calls[0] as unknown as [string, { body: string }];
+      return JSON.parse(body);
+    }
+
+    it('welcomes a new account of a copy without our support address', async () => {
+      const { html, text } = await welcomeEmail();
+      expect(`${html}${text}`).not.toMatch(/genready\.ai|Need help/);
+      expect(text).toMatch(/Start your first analysis: http:\/\/192\.0\.2\.7:3030$/);
+    });
+
+    it('gives the support address in the welcome email of the cloud', async () => {
+      vi.stubEnv('SELF_HOSTED', '0');
+      const { html, text } = await welcomeEmail();
+      expect(html).toContain(
+        '<p style="font-size: 14px; color: #4b5563;">Need help? Reach us at support@genready.ai</p>\n      </div>',
+      );
+      expect(text).toMatch(/\n\nNeed help\? support@genready\.ai$/);
+    });
+
     it('in the cloud asks the database nothing', async () => {
       vi.stubEnv('SELF_HOSTED', '0');
       execute.mockRejectedValue(new Error('down'));

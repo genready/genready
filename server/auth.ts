@@ -111,6 +111,13 @@ async function sendPasswordResetEmail(to: string, resetUrl: string): Promise<voi
 
 async function sendWelcomeEmail(to: string, name?: string): Promise<void> {
   const safeName = name?.trim() || 'there';
+  // We cannot help with a copy that somebody else runs.
+  const help = isSelfHosted()
+    ? { html: '', text: '' }
+    : {
+        html: '<p style="font-size: 14px; color: #4b5563;">Need help? Reach us at support@genready.ai</p>',
+        text: '\n\nNeed help? support@genready.ai',
+      };
   await sendTransactionalEmail({
     to,
     subject: 'Welcome to GenReady 🚀',
@@ -125,10 +132,10 @@ async function sendWelcomeEmail(to: string, name?: string): Promise<void> {
             Analyze your first website
           </a>
         </p>
-        <p style="font-size: 14px; color: #4b5563;">Need help? Reach us at support@genready.ai</p>
+        ${help.html}
       </div>
     `,
-    text: `Welcome to GenReady\n\nHi ${safeName},\n\nThanks for signing up. Your account is ready.\nStart your first analysis: ${ownAddress()}\n\nNeed help? support@genready.ai`,
+    text: `Welcome to GenReady\n\nHi ${safeName},\n\nThanks for signing up. Your account is ready.\nStart your first analysis: ${ownAddress()}${help.text}`,
   });
 }
 
