@@ -60,7 +60,8 @@ const {
 }));
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
-vi.mock('express-rate-limit', () => ({
+vi.mock('express-rate-limit', async (original) => ({
+  ...(await original<typeof import('express-rate-limit')>()),
   default: () => (_req: any, _res: any, next: any) => next(),
 }));
 vi.mock('../middleware/pgRateLimitStore', () => ({ PgRateLimitStore: vi.fn() }));

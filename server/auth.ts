@@ -13,6 +13,7 @@ import {
   resetPasswordSchema,
 } from '@shared/schemas/auth';
 import { authLimiter } from './middleware/authLimiter';
+import { mayEmailReset, registerLimiter, resetLimiter } from './middleware/selfHostLimiters';
 import { isTurnstileOn, verifyTurnstileToken } from './turnstile';
 import {
   LoginLockout,
@@ -38,6 +39,9 @@ import { isSignupOpen } from './selfHost/mode';
 import { refuseSignup, refuseSignupPage, SignupClosedError } from './selfHost/signup';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
+
+const registerLimits = [authLimiter, registerLimiter];
+const resetLimits = [authLimiter, resetLimiter];
 
 const PASSWORD_RESET_SUCCESS_MESSAGE =
   'If an account with that email exists, a password reset link has been sent.';
@@ -431,7 +435,7 @@ export function setupAuth(app: Express) {
   });
 
   // Username/password registration
-  app.post('/api/auth/register', authLimiter, async (req: Request, res: Response) => {
+  app.post('/api/auth/register', registerLimits, async (req: Request, res: Response) => {
     try {
       // Before the checks below: they would say if an account exists.
       if (!(await isSignupOpen())) return refuseSignup(res);
@@ -692,7 +696,7 @@ export function setupAuth(app: Express) {
   });
 
   // Request password reset
-  app.post('/api/auth/request-reset', authLimiter, async (req: Request, res: Response) => {
+  app.post('/api/auth/request-reset', resetLimits, async (req: Request, res: Response) => {
     try {
       const resetData = requestPasswordResetSchema.parse(withCaptchaField(req.body));
 
@@ -716,6 +720,11 @@ export function setupAuth(app: Express) {
       // and unclaimed plugin accounts, so a lost set-password link is not a
       // dead end.
       if (!user.password && !isUnclaimed(user)) {
+        return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
+      }
+
+      // The last link stays valid.
+      if (!(await mayEmailReset(user.id))) {
         return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
       }
 

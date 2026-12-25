@@ -31,17 +31,6 @@ export function secureCookies(): boolean {
   return process.env.NODE_ENV === 'production' && isHttpsApp();
 }
 
-/**
- * The origins of a self-hosted copy, for CORS. People open both `localhost` and
- * `127.0.0.1`. Empty in the cloud, where ALLOWED_ORIGINS is the only list.
- */
-export function ownOrigins(): string[] {
-  if (!isSelfHosted()) return [];
-  const address = ownAddress();
-  const local = /^http:\/\/localhost(:\d+)?$/.exec(address);
-  return local ? [address, `http://127.0.0.1${local[1] ?? ''}`] : [address];
-}
-
 const EXAMPLES = 'for example http://localhost:3030 or https://genready.example.com';
 
 /** APP_BASE_URL as an origin, or an error whose message tells the user what to do. */

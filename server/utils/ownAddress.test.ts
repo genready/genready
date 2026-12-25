@@ -4,7 +4,6 @@ import {
   checkAddress,
   isHttpsApp,
   ownAddress,
-  ownOrigins,
   secureCookies,
   selfHostTag,
   shellWithOwnAddress,
@@ -60,7 +59,6 @@ describe('ownAddress', () => {
     vi.stubEnv('APP_BASE_URL', 'http://localhost:5000');
     expect(ownAddress()).toBe('https://genready.ai');
     expect(isHttpsApp()).toBe(true);
-    expect(ownOrigins()).toEqual([]);
   });
 
   it('is APP_BASE_URL in a self-hosted copy, without a slash at the end', () => {
@@ -87,20 +85,6 @@ describe('secureCookies', () => {
     vi.stubEnv('NODE_ENV', nodeEnv);
     vi.stubEnv('APP_BASE_URL', address);
     expect(secureCookies()).toBe(secure);
-  });
-});
-
-describe('ownOrigins', () => {
-  it.each([
-    ['http://localhost:3030', ['http://localhost:3030', 'http://127.0.0.1:3030']],
-    ['http://localhost', ['http://localhost', 'http://127.0.0.1']],
-    ['https://localhost:3030', ['https://localhost:3030']],
-    ['http://localhost.example.com', ['http://localhost.example.com']],
-    ['http://127.0.0.1:3030', ['http://127.0.0.1:3030']],
-    ['https://genready.example.com', ['https://genready.example.com']],
-  ])('of %s are %j', (address, origins) => {
-    selfHost(address);
-    expect(ownOrigins()).toEqual(origins);
   });
 });
 
