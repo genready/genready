@@ -18,6 +18,12 @@ const STATE = 's'.repeat(43);
 vi.mock('../middleware/authLimiter', () => ({
   authLimiter: (_req: Request, _res: Response, next: NextFunction) => next(),
 }));
+// These tests sign up more often than one address may in an hour.
+// authSelfHostLimits.routes.test.ts covers the limits.
+vi.mock('../middleware/selfHostLimiters', async (importOriginal) => {
+  const pass = (_req: Request, _res: Response, next: NextFunction) => next();
+  return { ...(await importOriginal<object>()), registerLimiter: pass, resetLimiter: pass };
+});
 vi.mock('../turnstile', () => ({
   verifyTurnstileToken: async () => true,
   isTurnstileOn: () => false,
@@ -160,10 +166,11 @@ describe.skipIf(!DB_TESTS)(
     it('makes the admin from Google, who can sign in again, and refuses a second person', async () => {
       const first = await google('owner');
       expect(first.status).toBe(302);
-      expect(first.headers.location).toBe('/admin');
+      // The admin of a copy is the person who scans.
+      expect(first.headers.location).toBe('/dashboard');
       await signOutAll();
       const again = await google('owner');
-      expect(again.headers.location).toBe('/admin');
+      expect(again.headers.location).toBe('/dashboard');
       const other = await google('other');
       expect(other.status).toBe(403);
       expect(other.text).toContain(CLOSED.message);
