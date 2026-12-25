@@ -8,9 +8,8 @@ import { GroqProvider } from './providers/groq';
 export class AIProviderFactory {
   private static instance: AIProviderFactory;
   private providers: Map<AIProviderType, AIProvider> = new Map();
-  private currentConfig: AIProviderConfig = {
-    provider: 'mock' // Default to mock provider
-  };
+  /** Null until a provider is chosen, and when no provider has a key. */
+  private currentConfig: AIProviderConfig | null = null;
 
   private constructor() {
     this.initializeProviders();
@@ -24,8 +23,10 @@ export class AIProviderFactory {
   }
 
   private initializeProviders(): void {
-    // Initialize all providers
-    this.providers.set('mock', new MockAIProvider());
+    // The mock invents text, so it exists only in tests, and only by name.
+    if (process.env.NODE_ENV === 'test') {
+      this.providers.set('mock', new MockAIProvider());
+    }
     this.providers.set('openai', new OpenAIProvider());
     this.providers.set('anthropic', new AnthropicProvider());
     this.providers.set('gemini', new GeminiProvider());
@@ -33,15 +34,10 @@ export class AIProviderFactory {
   }
 
   /**
-   * Get the currently configured AI provider
+   * Get the provider that is set, or null. It can be one without a key.
    */
-  getCurrentProvider(): AIProvider {
-    const provider = this.providers.get(this.currentConfig.provider);
-    if (!provider) {
-      console.warn(`Provider ${this.currentConfig.provider} not found, falling back to mock`);
-      return this.providers.get('mock')!;
-    }
-    return provider;
+  getCurrentProvider(): AIProvider | null {
+    return (this.currentConfig && this.providers.get(this.currentConfig.provider)) ?? null;
   }
 
   /**
@@ -58,7 +54,7 @@ export class AIProviderFactory {
     return Array.from(this.providers.entries()).map(([type, provider]) => ({
       type,
       name: provider.name,
-      configured: provider.isConfigured()
+      configured: provider.isConfigured(),
     }));
   }
 
@@ -88,17 +84,16 @@ export class AIProviderFactory {
   /**
    * Get current configuration
    */
-  getConfig(): AIProviderConfig {
-    return { ...this.currentConfig };
+  getConfig(): AIProviderConfig | null {
+    return this.currentConfig && { ...this.currentConfig };
   }
 
   /**
-   * Get the best available provider (first configured provider, fallback to mock)
+   * Get the first provider that has a key, or null when none has one
    */
-  getBestAvailableProvider(): AIProvider {
-    // Priority order: Groq, OpenAI, Anthropic, Gemini, Mock
-    const priorityOrder: AIProviderType[] = ['groq', 'openai', 'anthropic', 'gemini', 'mock'];
-    
+  getBestAvailableProvider(): AIProvider | null {
+    const priorityOrder: AIProviderType[] = ['groq', 'openai', 'anthropic', 'gemini'];
+
     for (const providerType of priorityOrder) {
       const provider = this.providers.get(providerType);
       if (provider && provider.isConfigured()) {
@@ -106,19 +101,19 @@ export class AIProviderFactory {
       }
     }
 
-    // Fallback to mock (always configured)
-    return this.providers.get('mock')!;
+    return null;
   }
 
   /**
-   * Auto-configure to use the best available provider
+   * Auto-configure to use the best available provider. Returns null when no provider has a key.
    */
-  autoConfigureBestProvider(): AIProviderType {
+  autoConfigureBestProvider(): AIProviderType | null {
     const bestProvider = this.getBestAvailableProvider();
-    const providerType = Array.from(this.providers.entries())
-      .find(([, provider]) => provider === bestProvider)?.[0] || 'mock';
-    
-    this.setConfig({ provider: providerType });
+    const providerType =
+      Array.from(this.providers.entries()).find(([, provider]) => provider === bestProvider)?.[0] ??
+      null;
+
+    if (providerType) this.setConfig({ provider: providerType });
     return providerType;
   }
 }

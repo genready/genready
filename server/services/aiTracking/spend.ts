@@ -6,7 +6,7 @@
  * no money is ever invisible. All limits are compared in whole credits, never
  * in accumulated dollars.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { pool } from '../../db';
 import {
   AI_RUN_KINDS,

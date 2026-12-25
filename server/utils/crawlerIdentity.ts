@@ -11,6 +11,13 @@ export const GENREADY_BOT_USER_AGENT =
   'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
 
 /**
+ * The names our site crawler obeys in robots.txt. A page is read only when
+ * every name may read it. These are the short names, not the header above:
+ * see crawlerRobots.ts.
+ */
+export const ROBOTS_TOKENS: readonly string[] = ['GenReadyBot'];
+
+/**
  * Headers for fetching a page the way a crawler does. The Accept header is
  * not decoration: without one, bot management answers a challenge page (403)
  * where the same request with it gets the page.

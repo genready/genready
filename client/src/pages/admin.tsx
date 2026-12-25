@@ -148,13 +148,14 @@ interface AIProvider {
 
 interface AIProvidersResponse {
   available: AIProvider[];
+  /** Null when no provider has a key and none was chosen. */
   current: {
     provider: string;
     model?: string;
     temperature?: number;
     maxTokens?: number;
-  };
-  currentProviderName: string;
+  } | null;
+  currentProviderName: string | null;
   hasRealProvider: boolean;
 }
 
@@ -208,7 +209,7 @@ function AdminContent() {
   });
 
   const [currentConfig, setCurrentConfig] = useState({
-    provider: 'mock' as string,
+    provider: '',
     model: '',
     temperature: 0.3,
     maxTokens: 2000,
@@ -380,19 +381,18 @@ function AdminContent() {
   const { data: modelsData, isLoading: modelsLoading } = useQuery<AIProviderModels>({
     queryKey: ['/api/ai/models', currentConfig.provider],
     queryFn: async () => {
-      if (currentConfig.provider === 'mock') return { provider: 'mock', models: [] };
       const response = await fetch(`/api/ai/models/${currentConfig.provider}`);
       if (!response.ok) throw new Error('Failed to fetch models');
       return response.json();
     },
-    enabled: currentConfig.provider !== 'mock',
+    enabled: currentConfig.provider !== '',
   });
 
   // Initialize config from fetched data
   React.useEffect(() => {
     if (aiData?.current) {
       setCurrentConfig({
-        provider: aiData.current.provider || 'mock',
+        provider: aiData.current.provider,
         model: aiData.current.model || '',
         temperature: aiData.current.temperature ?? 0.3,
         maxTokens: aiData.current.maxTokens ?? 2000,
@@ -945,7 +945,7 @@ function AdminContent() {
                     </div>
 
                     {/* Provider Configuration */}
-                    {currentConfig.provider !== 'mock' && (
+                    {currentConfig.provider !== '' && (
                       <div className="space-y-4 p-4 bg-slate-50 rounded-lg">
                         <div className="flex items-center justify-between">
                           <h3 className="font-medium text-slate-900">
@@ -1032,7 +1032,7 @@ function AdminContent() {
                     <div className="flex items-center space-x-4">
                       <Button
                         onClick={handleUpdateConfig}
-                        disabled={updateAIConfigMutation.isPending}
+                        disabled={updateAIConfigMutation.isPending || !currentConfig.provider}
                         className="flex-1"
                       >
                         {updateAIConfigMutation.isPending ? 'Updating...' : 'Update Configuration'}
@@ -1065,7 +1065,7 @@ function AdminContent() {
                         <Bot className="w-5 h-5 text-blue-600" />
                         <span className="font-medium text-blue-900">
                           Status:{' '}
-                          {aiData?.hasRealProvider ? 'Real AI Available' : 'Mock Provider Only'}
+                          {aiData?.hasRealProvider ? 'Real AI Available' : 'No AI key is set'}
                         </span>
                       </div>
                       <p className="text-sm text-blue-700 mt-1">

@@ -292,35 +292,39 @@ describe('robots meta tag scoping', () => {
 describe('robots.txt is evaluated against the page being analysed', () => {
   const ALLOWLIST = ['User-agent: *', 'Disallow: /', 'Allow: /blog/', 'Allow: /docs/'].join('\n');
 
-  it('reports no blocks for a path the allowlist explicitly permits', () => {
-    const r = evaluateBlockedAiBots(ALLOWLIST, '/blog/my-post');
+  it('reports no blocks for a path the allowlist explicitly permits', async () => {
+    const r = await evaluateBlockedAiBots(ALLOWLIST, '/blog/my-post');
     expect(r.blockedAgents).toEqual([]);
     expect(r.genericBlocked).toBe(false);
   });
 
-  it('still reports the site root as blocked under the same rules', () => {
-    const r = evaluateBlockedAiBots(ALLOWLIST, '/');
+  it('still reports the site root as blocked under the same rules', async () => {
+    const r = await evaluateBlockedAiBots(ALLOWLIST, '/');
     expect(r.blockedAgents.length).toBeGreaterThan(0);
     expect(r.genericBlocked).toBe(true);
   });
 
-  it('reports a blocked path as blocked', () => {
-    expect(evaluateBlockedAiBots(ALLOWLIST, '/internal/secret').genericBlocked).toBe(true);
+  it('reports a blocked path as blocked', async () => {
+    expect((await evaluateBlockedAiBots(ALLOWLIST, '/internal/secret')).genericBlocked).toBe(true);
   });
 
-  it('catches a bot blocked from this section, which a root-only check missed', () => {
+  it('catches a bot blocked from this section, which a root-only check missed', async () => {
     const robots = 'User-agent: GPTBot\nDisallow: /blog/\n';
-    expect(evaluateBlockedAiBots(robots, '/blog/my-post').blockedAgents).toContain('GPTBot');
-    expect(evaluateBlockedAiBots(robots, '/').blockedAgents).toEqual([]);
+    expect((await evaluateBlockedAiBots(robots, '/blog/my-post')).blockedAgents).toContain(
+      'GPTBot',
+    );
+    expect((await evaluateBlockedAiBots(robots, '/')).blockedAgents).toEqual([]);
   });
 
-  it('treats an open robots.txt as open everywhere', () => {
+  it('treats an open robots.txt as open everywhere', async () => {
     const robots = 'User-agent: *\nAllow: /\n';
-    expect(evaluateBlockedAiBots(robots, '/anything/at/all').blockedAgents).toEqual([]);
+    expect((await evaluateBlockedAiBots(robots, '/anything/at/all')).blockedAgents).toEqual([]);
   });
 
-  it('defaults to the root when given an empty path', () => {
-    expect(evaluateBlockedAiBots('User-agent: *\nDisallow: /\n', '').genericBlocked).toBe(true);
+  it('defaults to the root when given an empty path', async () => {
+    expect((await evaluateBlockedAiBots('User-agent: *\nDisallow: /\n', '')).genericBlocked).toBe(
+      true,
+    );
   });
 });
 

@@ -39,11 +39,9 @@ import {
   insertAnonymousScan,
   scanTokenCutoff,
 } from '../services/wpOnboarding/anonymousScanStore';
-import type { DbExecutor } from '../dbExecutor';
+import { queryBuilder } from './helpers/queryBuilder';
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-const mockDb = async () =>
-  (await import('drizzle-orm/neon-serverless')).drizzle.mock() as unknown as DbExecutor;
 
 beforeEach(() => {
   h.inserts.length = 0;
@@ -120,7 +118,7 @@ describe('queries', () => {
   const cutoff = new Date('2026-09-16T00:00:00Z');
 
   it('reads a scan only within 30 days and only while nobody owns its report', async () => {
-    const executor = await mockDb();
+    const executor = queryBuilder();
     const id = '33333333-3333-4333-8333-333333333333';
     for (const query of [
       anonymousScanTokenQuery(executor, id, cutoff),
@@ -136,7 +134,7 @@ describe('queries', () => {
 
   it('reads only the token hash before the token check', async () => {
     const q = anonymousScanTokenQuery(
-      await mockDb(),
+      queryBuilder(),
       '33333333-3333-4333-8333-333333333333',
       cutoff,
     ).toSQL();
@@ -144,7 +142,7 @@ describe('queries', () => {
   });
 
   it('locks the adoption candidates of one host', async () => {
-    const q = adoptionCandidatesQuery(await mockDb(), {
+    const q = adoptionCandidatesQuery(queryBuilder(), {
       host: 'example.com',
       tokenHashes: ['a'.repeat(64), 'b'.repeat(64)],
       cutoff,
@@ -159,7 +157,7 @@ describe('queries', () => {
   });
 
   it('deletes only token rows older than 30 days', async () => {
-    const q = expiredScanTokensQuery(await mockDb(), cutoff).toSQL();
+    const q = expiredScanTokensQuery(queryBuilder(), cutoff).toSQL();
     expect(q.sql).toMatch(
       /^delete from "wp_anonymous_scans" where "wp_anonymous_scans"."created_at" < \$1/,
     );

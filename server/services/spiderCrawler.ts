@@ -1,15 +1,19 @@
 import { loadHtml } from '../utils/htmlDepth';
-import robotsParser from 'robots-parser';
 import { fetchPageText } from './siteAnalysis/fetchPageText';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { classifyByHtml, classifyByUrlPattern, type PageType } from './pageTypeDetector';
 import { normalizeUrl, isBinaryAsset, isSameDomain } from './spiderUrlUtils';
 import { detectSpaShell } from './spaDetection';
 import { renderWithBrowser } from './browserRenderer';
-import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
+import {
+  type CrawlerRobots,
+  type Verdict,
+  checkHomepage,
+  crawlerRobots,
+  filterAllowed,
+} from '../utils/crawlerRobots';
 import { openTags } from '../workers/analysis/htmlStrip';
 
-const USER_AGENT = GENREADY_BOT_USER_AGENT;
 const DEFAULT_MAX_DEPTH = 3;
 const DEFAULT_MAX_PAGES = 500;
 const DEFAULT_WALL_CLOCK_MS = 90_000;
@@ -32,6 +36,10 @@ export interface SpiderOptions {
   fetchTimeoutMs?: number;
   concurrency?: number;
   browserRenderBudget?: number;
+  /** The rules of a discovery that already read robots.txt. The time budget comes with them. */
+  robots?: CrawlerRobots;
+  /** Told what the rules say about the homepage, and then about the page it redirects to. */
+  onHomepageChecked?: (verdict: Verdict) => void;
 }
 
 export function hasNofollowMetaRobots(html: string): boolean {
@@ -70,23 +78,17 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
   const base = `https://${hostname}`;
   let browserBudget = options.browserRenderBudget ?? DEFAULT_BROWSER_RENDER_BUDGET;
 
-  const robotsRes = await fetchRobotsTxt(hostname, base);
-  const robots = robotsParser(`${base}/robots.txt`, robotsRes.content ?? '');
-
-  let crawlDelayMs = 0;
-  try {
-    const d = robots.getCrawlDelay?.(USER_AGENT);
-    if (typeof d === 'number' && d > 0) {
-      crawlDelayMs = Math.min(d, MAX_CRAWL_DELAY_SECONDS) * 1000;
-    }
-  } catch {
-    /* parser may not support; treat as no delay */
-  }
+  const robots =
+    options.robots ?? crawlerRobots(hostname, (await fetchRobotsTxt(hostname, base)).content);
+  const crawlDelayMs = Math.min(robots.crawlDelaySeconds, MAX_CRAWL_DELAY_SECONDS) * 1000;
+  // With a delay, pages are read one at a time and `nextRequestAt` spaces them.
+  let nextRequestAt = 0;
   const concurrency = crawlDelayMs > 0 ? 1 : requestedConcurrency;
 
   const visited = new Set<string>();
   const results: SpiderResult[] = [];
-  const queue: QueueItem[] = [{ url: `${base}/`, depth: 0 }];
+  const homepage: QueueItem = { url: `${base}/`, depth: 0 };
+  const queue: QueueItem[] = [];
 
   for (const seed of seedUrls) {
     const normalized = normalizeUrl(seed, base);
@@ -96,18 +98,22 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     queue.push({ url: normalized, depth: 0 });
   }
 
+  async function mayReadHomepage(url: string): Promise<boolean> {
+    const verdict = await checkHomepage(url, robots);
+    options.onHomepageChecked?.(verdict);
+    return verdict === 'allowed';
+  }
+
   async function processOne(item: QueueItem): Promise<QueueItem[]> {
     const { url, depth } = item;
-    if (visited.has(url)) return [];
-    visited.add(url);
-
     if (results.length >= maxPages) return [];
     if (Date.now() >= deadline) return [];
 
-    try {
-      if (robots.isAllowed(url, USER_AGENT) === false) return [];
-    } catch {
-      /* parser error — treat as allowed */
+    if (crawlDelayMs > 0) {
+      if (nextRequestAt >= deadline) return [];
+      const wait = nextRequestAt - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      nextRequestAt = Date.now() + crawlDelayMs;
     }
 
     let html: string;
@@ -117,6 +123,14 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
         accept: (type) => type.toLowerCase().includes('text/html'),
       });
       if (!page) return [];
+      // A redirect can lead to a page we may not read.
+      if (page.url !== url) {
+        const mayRead =
+          url === homepage.url
+            ? await mayReadHomepage(page.url)
+            : (await filterAllowed([page], robots)).length > 0;
+        if (!mayRead) return [];
+      }
       contentType = page.contentType;
       html = page.text;
     } catch {
@@ -164,26 +178,25 @@ export async function runSpiderCrawl(options: SpiderOptions): Promise<SpiderResu
     return nextItems;
   }
 
-  async function runSerialWithDelay(items: QueueItem[]): Promise<QueueItem[][]> {
-    const out: QueueItem[][] = [];
-    for (let i = 0; i < items.length; i++) {
-      if (i > 0) await new Promise((r) => setTimeout(r, crawlDelayMs));
-      if (Date.now() >= deadline) break;
-      out.push(await processOne(items[i]));
-    }
-    return out;
-  }
+  // The homepage goes first, so that long lists never use up the time for it.
+  let ready = (await mayReadHomepage(homepage.url)) ? [homepage] : [];
+  visited.add(homepage.url);
 
-  while (queue.length > 0 && results.length < maxPages && Date.now() < deadline) {
+  while (
+    (ready.length > 0 || queue.length > 0) &&
+    results.length < maxPages &&
+    Date.now() < deadline
+  ) {
     const batch: QueueItem[] = [];
-    while (batch.length < concurrency && queue.length > 0) {
+    while (ready.length + batch.length < concurrency && queue.length > 0) {
       const next = queue.shift()!;
-      if (!visited.has(next.url)) batch.push(next);
+      if (visited.has(next.url)) continue;
+      visited.add(next.url);
+      batch.push(next);
     }
-    if (batch.length === 0) continue;
-
-    const settled =
-      crawlDelayMs > 0 ? await runSerialWithDelay(batch) : await Promise.all(batch.map(processOne));
+    const allowed = [...ready, ...(await filterAllowed(batch, robots))];
+    ready = [];
+    const settled = await Promise.all(allowed.map(processOne));
     for (const children of settled) {
       for (const child of children) {
         if (!visited.has(child.url) && queue.length + results.length < maxPages * 2) {

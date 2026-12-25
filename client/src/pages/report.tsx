@@ -7,6 +7,7 @@ import { withScheme } from '@/components/url-input-form';
 import { Header } from '@/components/header';
 import { ProgressTracker } from '@/components/progress-tracker';
 import { AnalysisResults } from '@/components/analysis-results';
+import { AiPageDescription } from '@/components/ai-page-description';
 import { AIPromptResults } from '@/components/ai-prompt-results';
 import { ContentSection } from '@/components/content-section';
 import { ContentViewTabs } from '@/components/content-view-tabs';
@@ -766,16 +767,7 @@ export default function Report() {
                             </div>
                           )}
 
-                          {(report.aiPromptResults as any)?.page_description?.result && (
-                            <div className="bg-slate-50 rounded-lg border border-slate-100 p-3 mt-4">
-                              <p className="text-xs font-medium text-slate-500 mb-1">
-                                How AI understands your page
-                              </p>
-                              <p className="text-sm text-slate-700 leading-relaxed">
-                                {(report.aiPromptResults as any).page_description.result}
-                              </p>
-                            </div>
-                          )}
+                          <AiPageDescription aiPromptResults={report.aiPromptResults} />
                         </CardContent>
                       </Card>
                     )}

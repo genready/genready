@@ -9,6 +9,7 @@ import { analyzeAiUsagePreferences } from '../services/siteChecks/aiUsagePrefere
 import { isAllowed, parseRobots } from '../services/siteChecks/robotsEval';
 import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import { CLOUDFLARE_ROBOTS } from './fixtures/cloudflareRobots';
+import { longPaths } from './helpers/eventLoopBlock';
 
 const LINE = `Content-Signal: ${DEFAULT_CONTENT_SIGNAL}`;
 const BOTS = [
@@ -283,5 +284,17 @@ describe('applyContentSignal and crawlers outside the core AI list', () => {
       ).toBe(true);
     }
     expect(result.added).toBe(NAMES.length + 1);
+  });
+});
+
+describe('a robots.txt that takes too long to check', () => {
+  it('is returned as it is, with a note for the owner', () => {
+    const text = `User-agent: *\n${'Disallow: /*a*b\n'.repeat(500)}${longPaths(40)
+      .map((p) => `Disallow: ${p}\n`)
+      .join('')}`;
+    const out = run(text);
+    expect(out.text).toBe(text);
+    expect(out.summary).toEqual([expect.stringContaining('too large to change safely')]);
+    expect(out.needsHumanInput).toBe(true);
   });
 });

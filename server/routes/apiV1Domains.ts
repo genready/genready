@@ -17,7 +17,7 @@
  */
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
 import { clientOfDomains } from '../ee/clients';
 import { requireScope, type ApiKeyAuthenticatedRequest } from '../middleware/apiKeyAuth';
 import { storedApiKeyId } from '../services/apiKeyService';
@@ -43,6 +43,11 @@ import {
   getSiteAnalysisPageCap,
   trialCapText,
 } from '@shared/plans';
+import {
+  ROBOTS_BLOCKED_MESSAGE,
+  ROBOTS_UNCHECKED_MESSAGE,
+  SITEMAP_BLOCKED_MESSAGE,
+} from '../utils/crawlerRobots';
 import { getClientIp } from '../middleware/securityMiddleware';
 import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import {
@@ -475,6 +480,16 @@ router.post(
   },
 );
 
+/**
+ * Why a run did not scan the site, when that is for the caller to know. Other
+ * stored failure texts can hold internal error detail, so they stay inside.
+ */
+function robotsBlock(run?: { status: string; errorMessage: string | null }): string | null {
+  if (run?.status !== 'failed') return null;
+  const known = [ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE, ROBOTS_UNCHECKED_MESSAGE];
+  return known.find((message) => message === run.errorMessage) ?? null;
+}
+
 // ── GET /domains/:id/fix-plan ─────────────────────────────────────────────
 
 router.get(
@@ -498,15 +513,25 @@ router.get(
       }
 
       const run = await findLatestCompleteRun(domain.id);
+      // A re-scan reads only chosen pages, so it does not end a block.
+      const [newest] = await db
+        .select()
+        .from(siteAnalyses)
+        .where(and(eq(siteAnalyses.domainId, domain.id), ne(siteAnalyses.kind, 'rescan')))
+        .orderBy(desc(siteAnalyses.createdAt))
+        .limit(1);
+      const block = robotsBlock(newest);
       if (!run) {
         return apiError(
           res,
           404,
           'NOT_FOUND',
-          'No completed site analysis for this domain. Run one from the dashboard first.',
+          block ?? 'No completed site analysis for this domain. Run one from the dashboard first.',
         );
       }
 
+      // The plan can come from a re-scan that finished after the blocked run.
+      const planIsOlder = block && newest.createdAt > (run.completedAt ?? run.createdAt);
       const plan = await loadFixPlanForRun(run);
       return apiResponse(
         res,
@@ -514,6 +539,7 @@ router.get(
         await withFindingState(req.account!.ownerId, {
           domainId: domain.id,
           siteAnalysisId: run.id,
+          blockedRun: planIsOlder ? { siteAnalysisId: newest.id, error: block } : null,
           generatedAt: plan.generatedAt,
           actions: plan.actions,
           findings: projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) }),
@@ -555,6 +581,8 @@ router.get(
         await withFindingState(req.account!.ownerId, {
           domainId: run.domainId,
           siteAnalysisId: run.id,
+          status: run.status,
+          error: robotsBlock(run),
           generatedAt: plan.generatedAt,
           actions: plan.actions,
           findings: domain

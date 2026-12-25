@@ -35,6 +35,7 @@ const render = (status: string, hideWhenComplete = false) => {
       completedPages: status === 'complete' ? 10 : 4,
       failedPages: 0,
       createdAt: '2026-12-23T10:00:00Z',
+      errorMessage: status === 'failed' ? 'This site does not allow GenReadyBot.' : null,
     },
     pages: [{ id: 'p1' }],
   };
@@ -48,6 +49,10 @@ describe('SiteAnalysisRunnerPanel', () => {
     const html = render('complete');
     expect(html).toContain('Analysis complete');
     expect(html).toMatch(/<a href="\/domains\/d-1"[^>]*>View site report/);
+  });
+
+  it('shows the reason when the run did not scan the site', () => {
+    expect(render('failed')).toContain('This site does not allow GenReadyBot.');
   });
 
   it('shows no report button while the run is still going', () => {

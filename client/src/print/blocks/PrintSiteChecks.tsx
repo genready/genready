@@ -38,11 +38,17 @@ interface CheckRow {
 export function buildRows(checks: SiteChecks): CheckRow[] {
   const rows: CheckRow[] = [];
 
+  const firewallPages = checks.aiAccess.firewallBlockedPages ?? 0;
+  const firewallNote =
+    firewallPages > 0
+      ? ` A firewall also blocked AI crawlers on ${firewallPages} page${firewallPages === 1 ? '' : 's'}.`
+      : '';
   if (isCheckError(checks.aiAccess)) {
+    const what = firewallPages > 0 ? 'The robots.txt check' : 'This check';
     rows.push({
       label: 'AI access',
       status: 'error',
-      finding: 'This check did not complete for this run.',
+      finding: `${what} did not complete for this run.${firewallNote}`,
     });
   } else {
     const a = checks.aiAccess;
@@ -50,10 +56,6 @@ export function buildRows(checks: SiteChecks): CheckRow[] {
       a.totalBlockedPages === 0
         ? 'robots.txt permits every AI crawler checked.'
         : `robots.txt blocks ${a.totalBlockedPages} page${a.totalBlockedPages === 1 ? '' : 's'} from at least one AI crawler.`;
-    const firewallNote =
-      a.firewallBlockedPages && a.firewallBlockedPages > 0
-        ? ` A firewall also blocked AI crawlers on ${a.firewallBlockedPages} page${a.firewallBlockedPages === 1 ? '' : 's'}.`
-        : '';
     rows.push({ label: 'AI access', status: a.status, finding: finding + firewallNote });
   }
 

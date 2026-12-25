@@ -2,6 +2,17 @@ import { db } from '../db';
 import { and, desc, eq } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
+import {
+  ROBOTS_BLOCKED_MESSAGE,
+  ROBOTS_UNCHECKED_MESSAGE,
+  SITEMAP_BLOCKED_MESSAGE,
+  checkHomepage,
+  crawlerRobots,
+  filterAllowed,
+  type CrawlerRobots,
+  type Verdict,
+} from '../utils/crawlerRobots';
+import { hostCache } from '../utils/hostCache';
 import { type SitemapEntry } from './sitemapParser';
 import {
   classifyByHtml,
@@ -325,31 +336,49 @@ async function runDiscovery(
 ): Promise<void> {
   const base = `https://${hostname}`;
 
-  const robots = await fetchRobotsTxt(hostname, base);
-  const sitemapUrls = extractSitemapRefs(robots.content ?? '', base);
+  // A new run reads the site's files again: an owner who just corrected
+  // robots.txt must not get the answer of a few minutes ago.
+  hostCache.clearHost(hostname);
+  const robotsTxt = (await fetchRobotsTxt(hostname, base)).content;
+  const robots = crawlerRobots(hostname, robotsTxt);
+  // First, before the lists: their checks can use up all the time.
+  let homepage = await checkHomepage(`${base}/`, robots);
+  const sitemapUrls = sitemapRefs(robotsTxt ?? '', base, robots);
 
   // Track which sitemap each URL was discovered in so the classifier can
   // use sitemap names (post-sitemap.xml, product-sitemap.xml, …) as signals.
-  const { entries: entriesByUrl, sourceByUrl } = await collectSitemapEntries(
+  const {
+    entries: entriesByUrl,
+    sourceByUrl,
+    unread: sitemapUnread,
+  } = await collectSitemapEntries(
     sitemapUrls,
     (url) => fetchSitemap(hostname, url),
     MAX_DISCOVERED_URLS,
   );
 
-  const sameDomainEntries = Array.from(entriesByUrl.values()).filter((e) =>
+  const listedEntries = Array.from(entriesByUrl.values()).filter((e) =>
     belongsToHost(e.url, hostname),
   );
+  const sameDomainEntries = await filterAllowed(listedEntries, robots);
 
   if (sameDomainEntries.length === 0) {
     // Fallback to spider crawl
-    const spiderResults = await runSpiderCrawl({ hostname, seedUrls });
+    const sitemapBlocked = listedEntries.length > 0 && robots.usage.unchecked === 0;
+    const spiderResults = await runSpiderCrawl({
+      hostname,
+      seedUrls,
+      robots,
+      onHomepageChecked: (verdict) => {
+        homepage = verdict;
+      },
+    });
     if (spiderResults.length === 0) {
       await db
         .update(siteAnalyses)
         .set({
           status: 'failed',
-          errorMessage:
-            'Could not discover any pages. The site has no sitemap and no crawlable internal links from the homepage.',
+          errorMessage: noPagesReason(homepage, sitemapBlocked),
         })
         .where(eq(siteAnalyses.id, siteAnalysisId));
       return;
@@ -368,33 +397,34 @@ async function runDiscovery(
         sections: isSectionAnalysisEnabled() ? buildSectionSnapshots(spiderResults) : null,
         pageTypeDistribution: distribution,
         totalPages: spiderResults.length,
-        errorMessage: `Sitemap missing; discovered ${spiderResults.length} pages via link crawl.`,
+        errorMessage: `${sitemapNote(sitemapUrls, sitemapUnread, listedEntries, sitemapBlocked)}; discovered ${spiderResults.length} pages via link crawl.`,
       })
       .where(eq(siteAnalyses.id, siteAnalysisId));
     return;
   }
 
   // Append any user-supplied seed URLs to the sitemap results
-  for (const seed of seedUrls) {
-    if (!belongsToHost(seed, hostname)) continue;
-    if (!entriesByUrl.has(seed)) {
-      const e: SitemapEntry = { url: seed };
-      sameDomainEntries.push(e);
-      entriesByUrl.set(seed, e);
-    }
+  const newSeeds = Array.from(new Set(seedUrls))
+    .filter((seed) => belongsToHost(seed, hostname) && !entriesByUrl.has(seed))
+    .map((url): SitemapEntry => ({ url }));
+  for (const e of await filterAllowed(newSeeds, robots)) {
+    sameDomainEntries.push(e);
+    entriesByUrl.set(e.url, e);
   }
 
   // Fetch the homepage once — we need it for feed discovery (link rel="alternate")
   // and it doubles as the first HTML sample when the homepage is in the pool.
   let homepageHtml: string | undefined;
-  try {
-    homepageHtml = (await fetchPageText(base + '/', SAMPLE_FETCH_TIMEOUT_MS))?.text;
-  } catch {
-    /* ignore — we'll just skip link-based feed discovery */
+  if (homepage === 'allowed') {
+    try {
+      homepageHtml = (await fetchPageText(base + '/', SAMPLE_FETCH_TIMEOUT_MS))?.text;
+    } catch {
+      /* ignore — we'll just skip link-based feed discovery */
+    }
   }
 
   // Feed crawl runs in parallel with the HTML sampling below.
-  const feedPromise = crawlFeeds(hostname, homepageHtml).catch(() => ({
+  const feedPromise = crawlFeeds(hostname, homepageHtml, robots).catch(() => ({
     urls: new Set<string>(),
     feedsFound: [],
   }));
@@ -489,10 +519,34 @@ async function runDiscovery(
     .where(eq(siteAnalyses.id, siteAnalysisId));
 }
 
-function extractSitemapRefs(robotsTxt: string, base: string): string[] {
+/** Why discovery followed links and did not use the sitemap. */
+function sitemapNote(
+  sitemapUrls: readonly string[],
+  sitemapUnread: boolean,
+  listed: readonly SitemapEntry[],
+  sitemapBlocked: boolean,
+): string {
+  if (sitemapUrls.length === 0) return 'robots.txt does not allow us to read the sitemap';
+  if (listed.length === 0) return sitemapUnread ? 'Sitemap could not be read' : 'Sitemap missing';
+  if (sitemapBlocked) return 'robots.txt does not allow us to read the pages of the sitemap';
+  return 'We could not check the pages of the sitemap against robots.txt in time';
+}
+
+/** Why discovery found no page. The state of the homepage decides. */
+function noPagesReason(homepage: Verdict, sitemapBlocked: boolean): string {
+  if (homepage === 'blocked') return ROBOTS_BLOCKED_MESSAGE;
+  if (homepage === 'unchecked') return ROBOTS_UNCHECKED_MESSAGE;
+  // We were allowed to read the homepage, but it gave us nothing.
+  if (sitemapBlocked) return SITEMAP_BLOCKED_MESSAGE;
+  return 'Could not discover any pages. We could not read the homepage, and we found no other page to scan.';
+}
+
+/** The sitemaps robots.txt names, or the usual address when we may read it. */
+function sitemapRefs(robotsTxt: string, base: string, robots: CrawlerRobots): string[] {
   const refs = Array.from(robotsTxt.matchAll(/^\s*sitemap:\s*(\S+)/gim)).map((m) => m[1]);
   if (refs.length > 0) return refs;
-  return [new URL('/sitemap.xml', base).toString()];
+  const usual = new URL('/sitemap.xml', base).toString();
+  return robots.isAllowed(usual) ? [usual] : [];
 }
 
 export function belongsToHost(url: string, hostname: string): boolean {
@@ -567,6 +621,31 @@ export function ensureHomepageSampled(
   return entry;
 }
 
+/**
+ * ensureHomepageSampled for a run, unless robots.txt keeps us off the
+ * homepage. Discovery leaves blocked pages out, so a homepage it found is
+ * allowed and only a missing one needs the check.
+ */
+async function addHomepage(
+  sampled: ClassifiedUrl[],
+  hostname: string,
+  discovered: ClassifiedUrl[],
+  planCap: number,
+): Promise<ClassifiedUrl | null> {
+  if (hostname && !discovered.some((d) => d.pageType === 'homepage')) {
+    const home = `https://${hostname}/`;
+    const { content } = await fetchRobotsTxt(hostname, home);
+    if (!crawlerRobots(hostname, content).isAllowed(home)) return null;
+  }
+  return ensureHomepageSampled(sampled, hostname, discovered, planCap);
+}
+
+/** A run with no page would end as a complete report with a score of 0. */
+function requirePages(sampled: ClassifiedUrl[]): void {
+  if (sampled.length === 0)
+    throw new Error('No page to scan. Choose at least one page of this site.');
+}
+
 export async function submitCuration(
   siteAnalysisId: string,
   userId: string,
@@ -607,10 +686,11 @@ export async function submitCuration(
   }
 
   const sampled = sampleUrls(chosen, planCap);
-  const forcedHome = ensureHomepageSampled(sampled, hostname, discovered, planCap);
+  const forcedHome = await addHomepage(sampled, hostname, discovered, planCap);
   if (forcedHome && !chosen.some((c) => c.url === forcedHome.url)) {
     chosen.push(forcedHome);
   }
+  requirePages(sampled);
 
   // Clear any stale page rows from a previous attempt. Paranoia: the status
   // gate above should already prevent double-curation in normal flows, but
@@ -728,7 +808,8 @@ export async function submitSectionCuration(
   // the budget did not reach it. It is attached to the homepage section when
   // one exists so section aggregation still has a member to average, and its
   // sampleSize is bumped to match the extra page.
-  const forcedHome = ensureHomepageSampled(sampled, hostname, discovered, planCap);
+  const forcedHome = await addHomepage(sampled, hostname, discovered, planCap);
+  requirePages(sampled);
   let homeSignature: string | null = null;
   if (forcedHome) {
     const homeSection =

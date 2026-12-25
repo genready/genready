@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { TransactionRollbackError } from 'drizzle-orm';
 
 // A real drizzle query builder with no client: queries build SQL, never run.
 vi.mock('../db', async () => {
-  const { drizzle } = await import('drizzle-orm/neon-serverless');
-  return { db: drizzle.mock(), pool: {} };
+  const { queryBuilder } = await import('./helpers/queryBuilder');
+  return { db: queryBuilder(), pool: {} };
 });
 vi.mock('../storage', () => ({ storage: {} }));
 vi.mock('../services/polarService', () => ({
@@ -107,7 +108,7 @@ describe('the conditions', () => {
 });
 
 /** A transaction handle whose user delete answers with `deletedRows`. */
-function fakeTransaction(deletedRows: { id: string }[]) {
+function fakeTransaction(deletedRows: { id: string }[], RollbackError = TransactionRollbackError) {
   const deletes: unknown[] = [];
   let userWhere: SQL | undefined;
   const tx = {
@@ -123,7 +124,7 @@ function fakeTransaction(deletedRows: { id: string }[]) {
       };
     }),
     rollback: vi.fn(() => {
-      throw new TransactionRollbackError();
+      throw new RollbackError();
     }),
   };
   const spy = vi
@@ -149,6 +150,14 @@ describe('the delete transaction', () => {
     expect(await defaultCleanupDeps.deleteRows('u1', CUTOFF)).toBe(false);
     expect(t.deletes).toEqual([appEvents, users]);
     expect(t.tx.rollback).toHaveBeenCalledTimes(1);
+    t.spy.mockRestore();
+  });
+
+  it('knows the rollback error of another copy of drizzle, which tsx can load', async () => {
+    const other = createRequire(import.meta.url)('drizzle-orm') as typeof import('drizzle-orm');
+    expect(other.TransactionRollbackError).not.toBe(TransactionRollbackError);
+    const t = fakeTransaction([], other.TransactionRollbackError);
+    expect(await defaultCleanupDeps.deleteRows('u1', CUTOFF)).toBe(false);
     t.spy.mockRestore();
   });
 

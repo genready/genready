@@ -8,6 +8,8 @@
  * Crawl-delay, unknown fields and blank lines do not end it.
  */
 
+import { nextTurn, turnIsOver } from '../../utils/eventLoopTurns';
+
 /**
  * Lines as Google and robots-parser read them: CR LF, a lone LF and a lone
  * CR each end a line. Splitting on LF alone hides a rule behind a lone CR.
@@ -89,8 +91,45 @@ export function parseRobots(content: string): RobotsRules {
 }
 
 const STAR = 42; // '*'
-const isHighSurrogate = (c: number) => c >= 0xd800 && c <= 0xdbff;
-const isLowSurrogate = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+const SURROGATE_PAIR = /[\ud800-\udbff][\udc00-\udfff]/;
+
+/**
+ * Limits that keep a check short, whatever the file holds. A step is one
+ * character of a rule tried at one place of the path, about 5 ns on our host.
+ * Normal files stay far below them.
+ */
+export const MAX_MATCH_STEPS = 10_000_000;
+/** For a check that cannot give other work a turn. */
+const MAX_SYNC_STEPS = 20_000_000;
+/** For all pages and bots of one report together. It grows with the pages. */
+const MIN_REPORT_STEPS = 200_000_000;
+const REPORT_STEPS_PER_PAGE = 400_000;
+/** What one rule costs before its first character. */
+const RULE_STEPS = 2;
+/** Look at the clock after this many steps, about 5 ms. */
+const STEPS_PER_LOOK = 1_000_000;
+
+/** The check reached its limit, so we do not know what the rules say. */
+export class RobotsLimitError extends Error {
+  constructor() {
+    super('The robots.txt rules take too long to check.');
+    this.name = 'RobotsLimitError';
+  }
+}
+
+/** Steps that are left for one check, or for several checks together. */
+export interface CheckBudget {
+  steps: number;
+}
+
+export function checkBudget(steps = MAX_SYNC_STEPS): CheckBudget {
+  return { steps };
+}
+
+function spend(budget: CheckBudget, steps: number): void {
+  budget.steps -= steps;
+  if (budget.steps < 0) throw new RobotsLimitError();
+}
 
 /** Reused buffer of reachable positions; matching is synchronous, so one is enough. */
 let positions = new Int32Array(256);
@@ -105,24 +144,33 @@ let positions = new Int32Array(256);
  * outside the BMP (a surrogate pair) never equals one code unit of `path`,
  * so it never matches.
  */
-function ruleMatches(rulePath: string, path: string): boolean {
+function ruleMatches(rulePath: string, path: string, budget: CheckBudget): boolean {
   const anchored = rulePath.endsWith('$');
   const end = anchored ? rulePath.length - 1 : rulePath.length;
   if (positions.length < path.length + 1) positions = new Int32Array(path.length + 1);
+  // Up to the first wildcard there is one place to be, so compare directly.
+  let start = 0;
+  while (start < end && rulePath.charCodeAt(start) !== STAR) {
+    if (path.charCodeAt(start) !== rulePath.charCodeAt(start)) break;
+    start++;
+  }
+  spend(budget, start + RULE_STEPS);
+  if (start < end && rulePath.charCodeAt(start) !== STAR) return false;
   const reach = positions;
-  reach[0] = 0;
+  reach[0] = start;
   let count = 1;
-  for (let i = 0; i < end; i++) {
+  for (let i = start; i < end; i++) {
     const ch = rulePath.charCodeAt(i);
     if (ch === STAR) {
+      // A run of wildcards reads as one.
+      while (i + 1 < end && rulePath.charCodeAt(i + 1) === STAR) i++;
       const first = reach[0];
       count = path.length - first + 1;
+      spend(budget, count);
       for (let k = 0; k < count; k++) reach[k] = first + k;
       continue;
     }
-    if (isHighSurrogate(ch) && i + 1 < end && isLowSurrogate(rulePath.charCodeAt(i + 1))) {
-      return false;
-    }
+    spend(budget, count);
     let next = 0;
     for (let k = 0; k < count; k++) {
       const p = reach[k];
@@ -131,23 +179,111 @@ function ruleMatches(rulePath: string, path: string): boolean {
     if (next === 0) return false;
     count = next;
   }
-  return anchored ? reach[count - 1] === path.length : true;
+  if (anchored && reach[count - 1] !== path.length) return false;
+  return !SURROGATE_PAIR.test(rulePath);
 }
 
-export function isAllowed(rules: RobotsRules, bot: string, path: string): boolean {
-  const group = rules.groups.get(bot.toLowerCase()) ?? rules.groups.get('*');
-  if (!group || group.length === 0) return true;
+const NO_RULES: readonly RobotsRule[] = [];
 
+function groupFor(rules: RobotsRules, bot: string): readonly RobotsRule[] {
+  return rules.groups.get(bot.toLowerCase()) ?? rules.groups.get('*') ?? NO_RULES;
+}
+
+/** The longest rule counts, and Allow wins a tie. */
+function better(best: RobotsRule | null, rule: RobotsRule): RobotsRule {
+  if (best === null || rule.path.length > best.path.length) return rule;
+  return rule.path.length === best.path.length && rule.allow ? rule : best;
+}
+
+/**
+ * May this bot read this path? With a budget it throws RobotsLimitError when
+ * the budget is used up. Without one it has no limit, so the caller must keep
+ * the file, the path and the number of calls small.
+ */
+export function isAllowed(
+  rules: RobotsRules,
+  bot: string,
+  path: string,
+  budget: CheckBudget = { steps: Number.POSITIVE_INFINITY },
+): boolean {
   let best: RobotsRule | null = null;
-  for (const rule of group) {
-    if (!ruleMatches(rule.path, path)) continue;
-    if (
-      best === null ||
-      rule.path.length > best.path.length ||
-      (rule.path.length === best.path.length && rule.allow && !best.allow)
-    ) {
-      best = rule;
-    }
+  for (const rule of groupFor(rules, bot)) {
+    if (ruleMatches(rule.path, path, budget)) best = better(best, rule);
   }
   return best === null ? true : best.allow;
+}
+
+/** The answers for one path. Bots that share rules share the work and the budget. */
+export function pathCheck(
+  rules: RobotsRules,
+  path: string,
+  budget = checkBudget(),
+): (bot: string) => boolean {
+  const tried = new Map<RobotsRule, boolean>();
+  const matches = (rule: RobotsRule): boolean => {
+    const known = tried.get(rule);
+    if (known !== undefined) return known;
+    const answer = ruleMatches(rule.path, path, budget);
+    tried.set(rule, answer);
+    return answer;
+  };
+  return (bot) => {
+    let best: RobotsRule | null = null;
+    for (const rule of groupFor(rules, bot)) if (matches(rule)) best = better(best, rule);
+    return best === null ? true : best.allow;
+  };
+}
+
+/** Each rule once, with the places of the groups that hold it. */
+function groupsOfRules(groups: ReadonlyArray<readonly RobotsRule[]>): Map<RobotsRule, number[]> {
+  const groupsOf = new Map<RobotsRule, number[]>();
+  groups.forEach((group, place) => {
+    for (const rule of group) {
+      const places = groupsOf.get(rule);
+      if (places) places.push(place);
+      else groupsOf.set(rule, [place]);
+    }
+  });
+  return groupsOf;
+}
+
+/**
+ * For each path, the bots that may not read it. Bots often share rules, so
+ * each rule is tried once per path. Other work gets regular turns. Throws
+ * RobotsLimitError when the check takes too long.
+ */
+export async function blockedBots(
+  rules: RobotsRules,
+  bots: readonly string[],
+  paths: readonly string[],
+  maxSteps = Math.max(MIN_REPORT_STEPS, REPORT_STEPS_PER_PAGE * paths.length),
+): Promise<string[][]> {
+  while (turnIsOver()) await nextTurn();
+  const groups = [...new Set(bots.map((bot) => groupFor(rules, bot)))];
+  const placeOf = bots.map((bot) => groups.indexOf(groupFor(rules, bot)));
+  const groupsOf = [...groupsOfRules(groups)];
+
+  const oneMatch = checkBudget();
+  let left = maxSteps;
+  let sinceLook = 0;
+  const result: string[][] = [];
+  for (const path of paths) {
+    const best = new Array<RobotsRule | null>(groups.length).fill(null);
+    for (const [rule, places] of groupsOf) {
+      if (sinceLook >= STEPS_PER_LOOK) {
+        while (turnIsOver()) await nextTurn();
+        sinceLook = 0;
+      }
+      oneMatch.steps = MAX_MATCH_STEPS;
+      if (ruleMatches(rule.path, path, oneMatch)) {
+        for (const place of places) best[place] = better(best[place], rule);
+      }
+      const used = MAX_MATCH_STEPS - oneMatch.steps;
+      sinceLook += used;
+      left -= used;
+      if (left < 0) throw new RobotsLimitError();
+    }
+    result.push(bots.filter((_, i) => best[placeOf[i]]?.allow === false));
+  }
+  return result;
 }

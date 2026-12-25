@@ -1,6 +1,6 @@
 import { db } from '../../db';
 import { analysisReports } from '@shared/schemas/reports';
-import { eq, and, gt, desc, isNotNull, sql } from 'drizzle-orm';
+import { eq, and, or, gt, desc, isNotNull, sql } from 'drizzle-orm';
 import { workerLogger } from '../../utils/logger';
 import { getTableColumns } from 'drizzle-orm';
 
@@ -8,6 +8,13 @@ import { getTableColumns } from 'drizzle-orm';
 
 /** How long a cached result is considered valid */
 const CACHE_TTL_HOURS = parseInt(process.env.ANALYSIS_CACHE_TTL_HOURS || '24', 10);
+
+/**
+ * How long a report whose AI call failed stands in for a new scan. After that,
+ * the next scan of the page tries the AI again. A full scan can pay for a
+ * screenshot, so this also limits what one unchanged page costs.
+ */
+const FAILED_AI_REUSE_MS = 60 * 60 * 1000;
 
 // The hash itself lives in contentHash.ts, which has no database import so
 // the fix verifier can use it too. Re-exported here so existing callers are
@@ -38,7 +45,9 @@ export function shouldReuseCachedAnalysis(status: number): boolean {
 
 export async function findCachedAnalysis(url: string, contentHash: string): Promise<string | null> {
   try {
-    const cacheAfter = cacheCutoff(new Date(), PROCESS_STARTED_AT, CACHE_TTL_HOURS);
+    const now = new Date();
+    const cacheAfter = cacheCutoff(now, PROCESS_STARTED_AT, CACHE_TTL_HOURS);
+    const failedAiAfter = new Date(now.getTime() - FAILED_AI_REUSE_MS);
     const result = await db
       .select({ id: analysisReports.id })
       .from(analysisReports)
@@ -48,6 +57,13 @@ export async function findCachedAnalysis(url: string, contentHash: string): Prom
           eq(analysisReports.contentHash, contentHash),
           eq(analysisReports.status, 'complete'),
           gt(analysisReports.createdAt, cacheAfter),
+          or(
+            // A new key needs a restart, and a restart already ends the cache.
+            sql`coalesce(${analysisReports.aiPromptResults}->'ai_status'->>'reason', 'no_key') in ('no_key', 'key_refused')`,
+            // Only the report that failed counts. A clone of it is a newer row,
+            // so it would start the time again.
+            and(eq(analysisReports.fromCache, false), gt(analysisReports.createdAt, failedAiAfter)),
+          ),
         ),
       )
       .orderBy(desc(analysisReports.createdAt))

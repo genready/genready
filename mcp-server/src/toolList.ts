@@ -823,6 +823,25 @@ export const STATIC_TOOLS = [
         generatedAt: {
           type: 'string',
         },
+        status: {
+          type: 'string',
+        },
+        error: {
+          type: 'string',
+        },
+        blockedRun: {
+          type: 'object',
+          properties: {
+            siteAnalysisId: {
+              type: 'string',
+            },
+            error: {
+              type: 'string',
+            },
+          },
+          required: ['siteAnalysisId', 'error'],
+          additionalProperties: false,
+        },
         actions: {
           type: 'array',
           items: {

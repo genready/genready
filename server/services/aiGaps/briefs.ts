@@ -6,7 +6,7 @@
  * a dismissed brief too. A failed write inserts nothing, so it does not count.
  * `ai_gap_places` is a table that all sites share: nothing here reads it.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { pool } from '../../db';
 import {
   BRIEFS_PER_MONTH,

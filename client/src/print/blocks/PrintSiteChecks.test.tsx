@@ -54,6 +54,17 @@ describe('PrintSiteChecks buildRows', () => {
     expect(row?.status).toBe('pass');
   });
 
+  it('names the pages a firewall blocks also when the robots.txt check did not complete', () => {
+    const run = checks(coverage);
+    run.aiAccess = { status: 'error', firewallBlockedPages: 3 };
+    const row = buildRows(run).find((r) => r.label === 'AI access');
+    expect(row?.finding).toBe(
+      'The robots.txt check did not complete for this run. A firewall also blocked AI crawlers on 3 pages.',
+    );
+    run.aiAccess = { status: 'error' };
+    expect(buildRows(run)[0].finding).toBe('This check did not complete for this run.');
+  });
+
   it('adds no row for runs without coverage', () => {
     const old = checks(coverage);
     if ('standards' in old.agentStandards) delete old.agentStandards.standards[0].coverage;

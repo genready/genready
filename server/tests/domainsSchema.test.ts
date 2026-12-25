@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { getTableName, getTableColumns } from 'drizzle-orm';
 import { getTableConfig } from 'drizzle-orm/pg-core';
+import { queryBuilder } from './helpers/queryBuilder';
 import { oauthAuthorizationCodes, oauthTokens } from '@shared/schemas/oauth';
 import { apiKeys } from '@shared/schemas/api';
 import {
@@ -111,9 +112,8 @@ describe('one live row per account and hostname', () => {
 
 describe('the race-safe insert targets that index', () => {
   it('renders ON CONFLICT (user_id, hostname) WHERE archived_at IS NULL DO NOTHING', async () => {
-    const { drizzle } = await import('drizzle-orm/neon-serverless');
     const { sql } = await import('drizzle-orm');
-    const db = drizzle.mock();
+    const db = queryBuilder();
     const query = db
       .insert(domains)
       .values({ userId: 'u', hostname: 'h.example', verificationToken: 't' })

@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   queryBotRows: vi.fn(),
   hostHasTraffic: vi.fn(),
   fetchRobots: vi.fn(),
+  /** The robots.txt check reaches its limit. */
+  overLimit: false,
 }));
 
 vi.mock('drizzle-orm', async () => ({
@@ -33,6 +35,16 @@ vi.mock('../services/aiBots/cloudflareClient', async () => ({
 }));
 vi.mock('../services/aiBots/ipLists', () => ({ getIpLists: async () => ({ has: () => true }) }));
 vi.mock('../services/findings/reportArtifacts', () => ({ fetchRobots: h.fetchRobots }));
+vi.mock('../services/siteChecks/robotsEval', async () => {
+  const actual = await vi.importActual<typeof import('../services/siteChecks/robotsEval')>(
+    '../services/siteChecks/robotsEval',
+  );
+  return {
+    ...actual,
+    blockedBots: (...args: Parameters<typeof actual.blockedBots>) =>
+      h.overLimit ? Promise.reject(new actual.RobotsLimitError()) : actual.blockedBots(...args),
+  };
+});
 import { fakeDb } from '../tests/helpers/fakeDrizzle';
 import {
   cf,
@@ -55,6 +67,7 @@ import {
   aiBotSites,
   cloudflareDomainLinks,
 } from '@shared/schemas/aiBots';
+import { AI_BOT_CATALOG } from '@shared/aiBots';
 import type { CfRow } from '../services/aiBots/classify';
 import { CloudflareApiError } from '../services/aiBots/cloudflareClient';
 import { disconnectCloudflare } from '../services/aiBots/connections';
@@ -80,6 +93,7 @@ beforeEach(() => {
   SYNC_PAUSES.betweenLinksMs = 0;
   SYNC_PAUSES.betweenRequestsMs = 0;
   h.state = 'enabled';
+  h.overLimit = false;
   h.readZoneLimits
     .mockReset()
     .mockResolvedValue({ notOlderThanS: KEEPS_31_DAYS, maxPageSize: MAX_PAGE_SIZE });
@@ -567,6 +581,49 @@ describe('robots.txt', () => {
       expect(result).toEqual({ synced: 1, failed: 0 });
     },
   );
+
+  it('stores no answer for a file whose rules take too long to check', async () => {
+    const body = 'User-agent: *\nDisallow: /';
+    h.overLimit = true;
+    const { site, result } = await sync(
+      { kind: 'ok', body },
+      { robotsBlockedBots: ['GPTBot'], robotsCheckedAt: new Date('2026-12-22') },
+    );
+    expect(site.robotsCheckedAt).toBeNull();
+    expect(result).toEqual({ synced: 1, failed: 0 });
+  });
+
+  it.each([
+    [
+      'names of bots in any case and in one group',
+      'User-agent: ClaudeBot\nUser-agent: gptbot\nDisallow: /\n\nUser-agent: *\nDisallow: /x\n\nUser-agent: Bytespider\nDisallow: /\nAllow: /$',
+      ['GPTBot', 'ClaudeBot'],
+    ],
+    ['an empty file', '', []],
+    ['a block for everyone', 'User-agent: *\nDisallow: /', AI_BOT_CATALOG.map((b) => b.id)],
+    [
+      'many rules and a block for everyone',
+      `User-agent: *\n${'Disallow: /*a*b\n'.repeat(30_000)}Disallow: /`,
+      AI_BOT_CATALOG.map((b) => b.id),
+    ],
+  ])('stores the right bots for %s', async (_name, body, bots) => {
+    const { site } = await sync({ kind: 'ok', body });
+    expect(site).toMatchObject({ robotsBlockedBots: bots, robotsCheckedAt: now });
+  });
+
+  it.each([
+    ['the file has no text', { kind: 'ok', body: null }],
+    ['the read fails', new Error('boom')],
+  ])('leaves no unhandled rejection when %s', async (_name, robots) => {
+    const rejections: unknown[] = [];
+    const note = (reason: unknown) => rejections.push(reason);
+    process.on('unhandledRejection', note);
+    const { result } = await sync(robots);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    process.off('unhandledRejection', note);
+    expect(result).toEqual({ synced: 1, failed: 0 });
+    expect(rejections).toEqual([]);
+  });
 
   it('does not fail the sync when the check throws', async () => {
     const { result, domainId } = await sync(new Error('boom'));

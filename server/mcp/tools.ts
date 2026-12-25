@@ -126,6 +126,9 @@ const fixPlanOutputShape = {
   domainId: z.string().optional(),
   siteAnalysisId: z.string().optional(),
   generatedAt: z.string().optional(),
+  status: z.string().optional(),
+  error: z.string().optional(),
+  blockedRun: z.object({ siteAnalysisId: z.string(), error: z.string() }).optional(),
   actions: z.array(
     z
       .object({
@@ -589,7 +592,7 @@ export function registerGenReadyTools(
                 started.pageCapForPlan
                   ? `, and this plan scans at most ${started.pageCapForPlan} pages`
                   : ''
-              }. The next analysis of this site is available in 7 days.`,
+              }. The next analysis of this site is available in 7 days. If the robots.txt of the site does not let us scan it, the run does not use the weekly analysis.`,
               '',
               'Next: call get_fix_plan with this domain_id once it finishes, then fix the `apply` findings and verify them.',
             ].join('\n'),

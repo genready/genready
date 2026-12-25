@@ -16,6 +16,8 @@ export interface SiteCheckPageInput {
 export interface ComputeSiteChecksInput {
   hostname: string;
   robotsTxt: string | null;
+  /** The file could not be read. That is not the same as a site without one. */
+  robotsUnread?: boolean;
   discovered: Array<{ url: string; pageType: string }>;
   pages: SiteCheckPageInput[];
   fetchText?: (url: string) => Promise<string | null>;
@@ -40,7 +42,13 @@ export async function computeSiteChecks(input: ComputeSiteChecksInput): Promise<
         fetchText: input.fetchText,
       }),
     ),
-    guarded(() => computeAiAccessMap({ robotsTxt: input.robotsTxt, pages: input.pages })),
+    guarded(() =>
+      computeAiAccessMap({
+        robotsTxt: input.robotsTxt,
+        robotsUnread: input.robotsUnread,
+        pages: input.pages,
+      }),
+    ),
     guarded(() => computeSchemaConsistency(input.pages)),
     guarded(() => computeAgentStandards(input.pages, input.robotsTxt)),
   ]);

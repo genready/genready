@@ -4,7 +4,7 @@ Analyzes websites for readiness to be cited by AI search engines (Perplexity, Ch
 
 ## Stack & Layout
 
-TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres (Neon serverless driver).
+TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres. `server/db.ts` picks the driver from `DATABASE_URL`: Neon serverless for `*.neon.tech` hosts (production), `pg` for every other host. `DATABASE_DRIVER` overrides it. Import types from `server/dbTypes.ts`. Never add a top-level `await` to a server module: the esbuild bundle then hangs at start.
 
 - `server/` — Express API, services, jobs, auth. Tests in `server/tests/` and colocated `*.test.ts`
 - `server/ssr/` — server-side rendering: route table, prefetch, document shell, HTML cache, middleware

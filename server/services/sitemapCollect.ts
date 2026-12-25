@@ -7,9 +7,12 @@
  * pushed the server past its 900 MB memory limit and PM2 restarted it.
  * The cap now holds inside the index too.
  */
+import type { FetchResult } from '../utils/crawlFetchers';
 import { extractSitemapUrls, isSitemapIndex, type SitemapEntry } from './sitemapParser';
 
-export type SitemapFetcher = (url: string) => Promise<{ content: string | null }>;
+export type SitemapFetcher = (
+  url: string,
+) => Promise<Pick<FetchResult, 'content'> & Partial<Pick<FetchResult, 'status'>>>;
 
 /** Child sitemaps read per index. */
 export const MAX_CHILD_SITEMAPS = 50;
@@ -18,9 +21,20 @@ export async function collectSitemapEntries(
   sitemapUrls: string[],
   fetchSitemap: SitemapFetcher,
   cap: number,
-): Promise<{ entries: Map<string, SitemapEntry>; sourceByUrl: Map<string, string> }> {
+): Promise<{
+  entries: Map<string, SitemapEntry>;
+  sourceByUrl: Map<string, string>;
+  /** We got no answer for at least one sitemap. That is not the same as a missing one. */
+  unread: boolean;
+}> {
   const entries = new Map<string, SitemapEntry>();
   const sourceByUrl = new Map<string, string>();
+  let unread = false;
+  const read = async (url: string) => {
+    const { content, status } = await fetchSitemap(url);
+    if (status === 'error') unread = true;
+    return content;
+  };
   const full = () => entries.size >= cap;
   const add = (list: SitemapEntry[], source: string) => {
     for (const e of list) {
@@ -34,20 +48,17 @@ export async function collectSitemapEntries(
 
   for (const smUrl of sitemapUrls) {
     if (full()) break;
-    const res = await fetchSitemap(smUrl);
-    if (!res.content) continue;
-    if (isSitemapIndex(res.content)) {
-      for (const child of extractSitemapUrls(res.content).sitemapUrls.slice(
-        0,
-        MAX_CHILD_SITEMAPS,
-      )) {
+    const content = await read(smUrl);
+    if (!content) continue;
+    if (isSitemapIndex(content)) {
+      for (const child of extractSitemapUrls(content).sitemapUrls.slice(0, MAX_CHILD_SITEMAPS)) {
         if (full()) break;
-        const childRes = await fetchSitemap(child);
-        if (childRes.content) add(extractSitemapUrls(childRes.content).entries, child);
+        const childContent = await read(child);
+        if (childContent) add(extractSitemapUrls(childContent).entries, child);
       }
     } else {
-      add(extractSitemapUrls(res.content).entries, smUrl);
+      add(extractSitemapUrls(content).entries, smUrl);
     }
   }
-  return { entries, sourceByUrl };
+  return { entries, sourceByUrl, unread };
 }

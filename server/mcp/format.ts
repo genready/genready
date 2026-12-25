@@ -58,6 +58,12 @@ export interface FixPlanStructured {
   domainId?: string;
   siteAnalysisId?: string;
   generatedAt?: string;
+  /** Of a specific run. A domain's plan is always from a complete run and has none. */
+  status?: string;
+  /** Why robots.txt stopped this run. */
+  error?: string;
+  /** A newer run that robots.txt stopped, so this plan is older. */
+  blockedRun?: { siteAnalysisId: string; error: string };
   actions: FixPlanActionView[];
 }
 
@@ -368,6 +374,18 @@ export function fixPlanStructuredContent(apiResponse: unknown): FixPlanStructure
     domainId: data.domainId,
     siteAnalysisId: data.siteAnalysisId,
     generatedAt: data.generatedAt,
+    // Clients can hold an older output schema that refuses an unknown field, so a
+    // complete run, the usual case, gives only the fields that schema has.
+    ...(data.status && data.status !== 'complete' ? { status: String(data.status) } : {}),
+    ...(data.error ? { error: sanitizeUntrusted(data.error) } : {}),
+    ...(data.blockedRun
+      ? {
+          blockedRun: {
+            siteAnalysisId: String(data.blockedRun.siteAnalysisId ?? ''),
+            error: sanitizeUntrusted(data.blockedRun.error),
+          },
+        }
+      : {}),
     actions: actions.map((a) => ({
       id: String(a.id ?? ''),
       source: String(a.source ?? ''),
@@ -395,8 +413,23 @@ export function formatFixPlan(apiResponse: unknown): string {
     '',
   ];
 
+  if (plan.blockedRun) {
+    lines.push(
+      `The newest site analysis did not run. ${plan.blockedRun.error} This plan is from an older analysis.`,
+      '',
+    );
+  }
+  const complete = !plan.status || plan.status === 'complete';
+  if (plan.error) {
+    lines.push(`The site was not scanned. ${plan.error}`);
+  } else if (plan.status === 'failed') {
+    lines.push('This site analysis failed, so the plan is not complete.');
+  } else if (!complete) {
+    lines.push(`This site analysis is not finished (${plan.status}). Read the plan again later.`);
+  }
+
   if (plan.actions.length === 0) {
-    lines.push('No actions: the latest site analysis found nothing to fix.');
+    if (complete) lines.push('No actions: the latest site analysis found nothing to fix.');
     return lines.join('\n');
   }
 

@@ -49,7 +49,7 @@ import {
 } from '../services/aiBots/store';
 import { addDays, dayToMs, todayUtc } from '../services/aiTracking/schedule';
 import { fetchRobots } from '../services/findings/reportArtifacts';
-import { isAllowed, parseRobots } from '../services/siteChecks/robotsEval';
+import { RobotsLimitError, blockedBots, parseRobots } from '../services/siteChecks/robotsEval';
 import { resolveEffectivePlan } from '../services/usageService';
 import { limitConcurrency, type Limited } from '../utils/limitConcurrency';
 import { createLogger } from '../utils/logger';
@@ -247,8 +247,15 @@ async function checkRobots(link: LinkContext, now: Date): Promise<void> {
     let blocked: string[] | null = null;
     if (robots.kind === 'missing') blocked = [];
     if (robots.kind === 'ok') {
-      const rules = parseRobots(robots.body);
-      blocked = AI_BOT_CATALOG.map((b) => b.id).filter((id) => !isAllowed(rules, id, '/'));
+      const ids = AI_BOT_CATALOG.map((b) => b.id);
+      // Over the limit of the check we do not know, as for a file we could not read.
+      blocked = await blockedBots(parseRobots(robots.body), ids, ['/']).then(
+        ([bots]) => bots,
+        (err: unknown) => {
+          if (err instanceof RobotsLimitError) return null;
+          throw err;
+        },
+      );
     }
     await storeRobotsCheck(link.domainId, blocked, now);
   } catch (err) {
