@@ -82,6 +82,19 @@ export function markdownCoverage(
   return checks.agentStandards.standards.find((s) => s.key === MD_KEY)?.coverage;
 }
 
+/** With at most 1 of 20 pages without an answer, the pages that answered decide. */
+const PAGES_PER_UNKNOWN = 20;
+
+/**
+ * True when too many pages gave no answer on Markdown for agents: one of them
+ * can be the page with the problem, or the page that has it. Without a limit,
+ * one page that always times out would keep a finding open for ever.
+ */
+export function markdownUndecided(checks: SiteChecks | null | undefined): boolean {
+  const { checkedPages = 0, unknownPages = 0 } = markdownCoverage(checks) ?? {};
+  return unknownPages * PAGES_PER_UNKNOWN > checkedPages + unknownPages;
+}
+
 /**
  * True when robots.txt could not be read, so the run has no answer on AI usage
  * preferences. The standards check has a result then, but not for this one.

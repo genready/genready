@@ -111,16 +111,20 @@ async function siteRun({
     })),
   );
   const { actions } = buildFixPlan({ issues, checks, sections: null });
+  const observed = projectFixPlan(actions, { origin: ORIGIN });
   const result = await recordScan({
     userId: 'u1',
     ownerKey: 'domain:d1',
     target: siteTarget(ORIGIN),
-    observed: projectFixPlan(actions, { origin: ORIGIN }),
+    observed,
     scope: 'site',
     uncheckedRules: uncheckedSiteRules(checks),
     undecided: undecidedSiteFindings(checks, ORIGIN),
   });
-  return { actions, checks, result };
+  // Each finding that the API returns can be ignored or marked as fixed by its id.
+  const known = fakeDb.rows(findings).map((row) => row.fingerprint);
+  expect(observed.map((f) => f.fingerprint).filter((fp) => !known.includes(fp))).toEqual([]);
+  return { actions, checks, result, observed };
 }
 
 const statusOf = (ruleId: string) =>
@@ -283,12 +287,35 @@ describe('a page that gave no answer on Markdown for agents', () => {
     const { actions } = await siteRun({ pages: [unknown('/a'), no('/b')] });
     expect(adoptRow()).toEqual([]);
     expect(statusOf(PARTIAL)).toEqual(['open']);
-    expect(actions.find((a) => a.id === ADOPT)?.problem).toBe(
-      'The 1 page that we could check does not send a markdown version.',
-    );
+    expect(actions.map((a) => a.id)).not.toContain(ADOPT);
 
     await siteRun({ pages: [yes('/a'), yes('/b')] });
     expect(statusOf(PARTIAL)).toEqual(['verified']);
+  });
+
+  const several = (n: number, page: (path: string) => Page, name = 'p') =>
+    Array.from({ length: n }, (_, i) => page(`/${name}${i}`));
+
+  it.each([
+    [19, 1, 'verified'],
+    [18, 1, 'open'],
+    [38, 2, 'verified'],
+    [37, 2, 'open'],
+  ])(
+    'with %i pages that answered and %i that did not, a real fix is %s',
+    async (answered, silent, status) => {
+      await siteRun({ pages: [...several(answered, yes), no('/x')] });
+      await siteRun({ pages: [...several(answered, yes), ...several(silent, unknown, 'u')] });
+      expect(statusOf(PARTIAL)).toEqual([status]);
+    },
+  );
+
+  it('decides from 19 of 20 pages that the site has no markdown, and names those pages', async () => {
+    const { actions } = await siteRun({ pages: [...several(19, no), unknown('/u')] });
+    expect(actions.find((a) => a.id === ADOPT)?.problem).toBe(
+      'The 19 pages that we could check do not send a markdown version.',
+    );
+    expect(adoptRow()).toEqual(['open']);
   });
 
   it('closes the finding of a site without markdown as soon as one page sends it', async () => {
@@ -324,5 +351,91 @@ describe('an llms.txt at another address', () => {
     await siteRun(site);
     expect(statusOf(MISSING)).toEqual(['verified']);
     expect((await siteRun({ pages })).result.regressed.map((f) => f.ruleId)).toEqual([MISSING]);
+  });
+});
+
+describe('a robots.txt finding from before version 2 of its rule', () => {
+  const allowed = { pages: [{ path: '/a' }], robotsTxt: 'User-agent: *\nAllow: /' };
+  const blocked = { pages: [{ path: '/a' }], robotsTxt: 'User-agent: *\nDisallow: /' };
+  const verifiedAt = new Date('2026-12-01T00:00:00Z');
+  const row = () => fakeDb.rows(findings).find((r) => r.ruleId === ROBOTS)!;
+
+  beforeEach(async () => {
+    await siteRun(blocked);
+    Object.assign(row(), {
+      status: 'verified',
+      lastVerifiedAt: verifiedAt,
+      verifiedRuleVersion: 1,
+    });
+  });
+
+  it('gets the new version from a run that finds it fixed, without an event or a new fix date', async () => {
+    const { result } = await siteRun(allowed);
+    expect(result.events.filter((e) => e.ruleId === ROBOTS)).toEqual([]);
+    expect(row()).toMatchObject({
+      status: 'verified',
+      verifiedRuleVersion: 2,
+      lastVerifiedAt: verifiedAt,
+    });
+
+    const next = await siteRun(blocked);
+    expect(next.result.alertable.map((f) => f.ruleId)).toEqual([ROBOTS]);
+  });
+
+  it('keeps the old version when the run has no answer, or finds the block', async () => {
+    await siteRun({ ...allowed, robotsTxt: challenge });
+    expect(row()).toMatchObject({ status: 'verified', verifiedRuleVersion: 1 });
+
+    const { result } = await siteRun(blocked);
+    expect(result.regressed.map((f) => f.ruleId)).toEqual([ROBOTS]);
+    expect(result.alertable).toEqual([]);
+  });
+});
+
+describe('a robots.txt that blocks only training crawlers', () => {
+  const pages: Page[] = [{ path: '/a' }, { path: '/b' }];
+  const TRAINING = 'User-agent: GPTBot\nUser-agent: CCBot\nDisallow: /';
+  const row = () => fakeDb.rows(findings).find((r) => r.ruleId === ROBOTS)!;
+
+  it('is a choice, and no critical action', async () => {
+    const { actions, observed } = await siteRun({ pages, robotsTxt: TRAINING });
+    expect(actions.filter((a) => a.metric === 'AI Access Rules')).toEqual([
+      expect.objectContaining({
+        severity: 'low',
+        impactTier: 'low',
+        title: 'Decide if AI training crawlers may read your site (2 pages)',
+        problem:
+          'robots.txt blocks GPTBot, CCBot from parts of the site. That is a choice about AI training. It does not stop AI search from reading or citing your pages.',
+        fix: 'If you made this choice, change nothing. To allow AI training, remove the Disallow rules for these crawlers in robots.txt.',
+      }),
+    ]);
+    // An agent must not change this without the owner.
+    expect(observed.find((f) => f.ruleId === ROBOTS)?.agentPolicy).toBe('propose');
+  });
+
+  it('keeps the old critical row open, and lowers its severity', async () => {
+    await siteRun({ pages, robotsTxt: 'User-agent: *\nDisallow: /' });
+    expect(row()).toMatchObject({ status: 'open', severity: 'critical' });
+    const { result } = await siteRun({ pages, robotsTxt: TRAINING });
+    expect(row()).toMatchObject({ status: 'open', severity: 'low' });
+    expect(result.events.filter((e) => e.ruleId === ROBOTS)).toEqual([]);
+  });
+
+  it('sends no email when the row was verified before', async () => {
+    await siteRun({ pages, robotsTxt: TRAINING });
+    Object.assign(row(), { status: 'verified', verifiedRuleVersion: 2 });
+    const { result } = await siteRun({ pages, robotsTxt: TRAINING });
+    expect(result.alertable).toEqual([]);
+  });
+
+  it('names the two kinds apart when both are blocked', async () => {
+    const robotsTxt = 'User-agent: GPTBot\nUser-agent: OAI-SearchBot\nDisallow: /';
+    const { actions } = await siteRun({ pages, robotsTxt });
+    expect(actions.find((a) => a.id === 'check-ai-access')).toMatchObject({
+      severity: 'critical',
+      problem:
+        'robots.txt blocks OAI-SearchBot from parts of the site, making those pages invisible to AI search. It also blocks GPTBot. That is a choice about AI training and does not change AI search.',
+      fix: 'Remove or narrow the Disallow rules for OAI-SearchBot in robots.txt so AI search engines can read and cite these pages.',
+    });
   });
 });

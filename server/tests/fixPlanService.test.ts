@@ -94,7 +94,7 @@ const checks: SiteChecks = {
     robotsFound: true,
     bots: [
       {
-        bot: 'GPTBot',
+        bot: 'OAI-SearchBot',
         fullyBlocked: false,
         blockedSections: [{ section: '/docs', affectedPages: 18 }],
       },
@@ -528,7 +528,7 @@ describe('fix plan metric vocabulary', () => {
       aiAccess: {
         status: 'fail',
         robotsFound: true,
-        bots: [{ bot: 'GPTBot', fullyBlocked: true, blockedSections: [] }],
+        bots: [{ bot: 'OAI-SearchBot', fullyBlocked: true, blockedSections: [] }],
         totalBlockedPages: 3,
         firewallBlockedPages: 0,
       },
@@ -556,7 +556,7 @@ describe('fix plan metric vocabulary', () => {
       aiAccess: {
         status: 'fail',
         robotsFound: true,
-        bots: [{ bot: 'GPTBot', fullyBlocked: true, blockedSections: [] }],
+        bots: [{ bot: 'OAI-SearchBot', fullyBlocked: true, blockedSections: [] }],
         totalBlockedPages: 3,
         firewallBlockedPages: 0,
       },

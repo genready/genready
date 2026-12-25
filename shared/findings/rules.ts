@@ -500,11 +500,18 @@ const RULE_BY_CHECKLIST_METRIC: Record<string, string> = {
 };
 
 /**
+ * robots.txt blocks training crawlers only. The rule and the finding are those
+ * of 'check-ai-access', so the stored row stays, but this is the owner's choice.
+ */
+export const AI_TRAINING_ACTION_ID = 'check-ai-training-access';
+
+/**
  * Site-check action ids from server/services/fixPlanService.ts. Their `metric`
  * is ambiguous on its own: three llms.txt actions share one metric name.
  */
 const RULE_BY_ACTION_ID: Record<string, string> = {
   'check-ai-access': 'crawl.robots.ai_blocked',
+  [AI_TRAINING_ACTION_ID]: 'crawl.robots.ai_blocked',
   'check-llms-txt-missing': 'discovery.llms_txt.missing',
   'check-llms-txt-conformance': 'discovery.llms_txt.malformed',
   'check-llms-txt-coverage': 'discovery.llms_txt.thin',

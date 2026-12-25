@@ -26,7 +26,12 @@ import {
   type Locator,
   type VerifySpec,
 } from '@shared/findings/contract';
-import { ruleForChecklistItem, ruleForFixPlanAction, type Rule } from '@shared/findings/rules';
+import {
+  AI_TRAINING_ACTION_ID,
+  ruleForChecklistItem,
+  ruleForFixPlanAction,
+  type Rule,
+} from '@shared/findings/rules';
 import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
 import type { FixPlanAction } from '../fixPlanService';
 import { fingerprint, findingId, normalizeTarget, siteTarget } from './fingerprint';
@@ -163,6 +168,8 @@ function build(params: {
   discriminator?: string;
   severity: Finding['severity'];
   impactTier?: Finding['impactTier'];
+  /** In place of the policy of the rule. */
+  agentPolicy?: Finding['agentPolicy'];
   scope: Finding['scope'];
   problem: string;
   fixSummary: string;
@@ -182,7 +189,7 @@ function build(params: {
     severity: params.severity,
     ...(params.impactTier ? { impactTier: params.impactTier } : {}),
     determinism: params.rule.determinism,
-    agentPolicy: params.rule.agentPolicy,
+    agentPolicy: params.agentPolicy ?? params.rule.agentPolicy,
     fixType: params.rule.fixType,
     scope: params.scope,
     locators: locatorsFor(params.rule, urls),
@@ -265,6 +272,8 @@ export function projectFixPlan(actions: FixPlanAction[], site: { origin: string 
         discriminator: generated ? action.id : undefined,
         severity: action.severity,
         impactTier: action.impactTier,
+        // An agent must not open a site to AI training without its owner.
+        agentPolicy: action.id === AI_TRAINING_ACTION_ID ? 'propose' : undefined,
         scope: {
           level,
           urls: action.verifyUrls,

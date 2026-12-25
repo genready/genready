@@ -9,19 +9,20 @@ import {
   agentStandardActionId,
   aiUsageUnread,
   markdownCoverage,
+  markdownUndecided,
   MD_KEY,
 } from '../siteChecks/agentStandards';
 import { fingerprint, siteTarget } from './fingerprint';
+import { AI_ACCESS_RULE } from './robotsVerify';
 
 type SiteCheckKey = Exclude<keyof SiteChecks, 'version' | 'computedAt'>;
 
-const AI_ACCESS_RULE = 'crawl.robots.ai_blocked';
 const CONTENT_SIGNAL_RULES = [
   'agent_readiness.content_signal.missing',
   'agent_readiness.content_signal.invalid',
 ];
 
-/** An unknown page can be the one with the problem, so without it these are not fixed. */
+/** Not fixed while too many pages gave no answer. See markdownUndecided. */
 const MARKDOWN_PAGE_RULES = [
   'agent_readiness.markdown.partial_coverage',
   'agent_readiness.markdown.vary_missing',
@@ -52,15 +53,16 @@ export function uncheckedSiteRules(checks: SiteChecks | null | undefined): Set<s
   if (checks && aiUsageUnread(checks)) {
     for (const rule of CONTENT_SIGNAL_RULES) rules.add(rule);
   }
-  if ((markdownCoverage(checks)?.unknownPages ?? 0) > 0) {
+  if (markdownUndecided(checks)) {
     for (const rule of MARKDOWN_PAGE_RULES) rules.add(rule);
   }
   return rules;
 }
 
 /**
- * The fingerprints of site findings that a run cannot decide on, seen or not.
- * All standards share one rule, so a standard without an answer is named here.
+ * The fingerprints of site findings that a run has no answer for. The fix plan
+ * has no action for them, so they stay as they are and none is opened. All
+ * standards share one rule, so a standard without an answer is named here.
  */
 export function undecidedSiteFindings(
   checks: SiteChecks | null | undefined,
@@ -68,9 +70,8 @@ export function undecidedSiteFindings(
 ): Set<string> {
   if (!checks) return new Set();
   const keys: string[] = [];
-  // No page sent markdown and a page gave no answer: it can be the one that does.
-  const coverage = markdownCoverage(checks);
-  if (coverage && coverage.servedPages === 0 && coverage.unknownPages > 0) keys.push(MD_KEY);
+  // No page sent markdown, and a page that gave no answer can be the one that does.
+  if (markdownUndecided(checks) && markdownCoverage(checks)?.servedPages === 0) keys.push(MD_KEY);
   if (aiUsageUnread(checks)) keys.push(AI_USAGE_KEY);
   const rule = 'agent_readiness.standard.missing';
   return new Set(
