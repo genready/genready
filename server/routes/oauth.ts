@@ -49,7 +49,6 @@ import {
   siteHostOf,
 } from '../services/oauth/wordpressClient';
 import { looksLikeWordPressClientId, wordpressAdminUrl } from '../services/oauth/refusalLinks';
-import { isSelfHosted } from '../selfHost/mode';
 import { helpAddress, ownAddress } from '../utils/ownAddress';
 import { nextPlanUp } from '@shared/plans';
 import {

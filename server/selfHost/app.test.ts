@@ -171,7 +171,8 @@ afterAll(async () => {
 describe('a self-hosted copy on http://localhost:3030', () => {
   let app: App;
   beforeAll(async () => {
-    app = await startApp({ SELF_HOSTED: '1' });
+    // SIGNUP_OPEN: sign-up is closed when the database does not answer.
+    app = await startApp({ SELF_HOSTED: '1', SIGNUP_OPEN: '1' });
   }, 60_000);
 
   it('sends no Secure cookie', async () => {
@@ -332,7 +333,12 @@ describe.each([
   ['the cloud without a secret', CLOUD_ENV],
   [
     'a self-hosted copy with both keys',
-    { SELF_HOSTED: '1', VITE_TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' },
+    {
+      SELF_HOSTED: '1',
+      SIGNUP_OPEN: '1',
+      VITE_TURNSTILE_SITE_KEY: 'site',
+      TURNSTILE_SECRET_KEY: 'secret',
+    },
   ],
 ])('the CAPTCHA in %s', (_name, env) => {
   it('refuses the 4 forms without a token', async () => {
