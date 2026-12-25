@@ -43,16 +43,26 @@ interface Run {
   /** The rules in robots.txt, or another answer. Without it the site has no file. */
   robotsTxt?: string | Answer;
   llmsTxt?: Answer;
+  homepage?: Answer;
+  /** An llms.txt at an address that only the homepage names. */
+  docsLlmsTxt?: Answer;
 }
 
 const missing: Answer = () => new Response('', { status: 404 });
 const challenge: Answer = () =>
   new Response('<!doctype html><title>Just a moment...</title>', { status: 403 });
 
-async function siteRun({ pages, robotsTxt = missing, llmsTxt = missing }: Run) {
+async function siteRun({
+  pages,
+  robotsTxt = missing,
+  llmsTxt = missing,
+  homepage = () => new Response('<h1>Home</h1>'),
+  docsLlmsTxt = missing,
+}: Run) {
   hostCache.clear();
   const answers: Record<string, Answer> = {
-    '/': () => new Response('<h1>Home</h1>'),
+    '/': homepage,
+    '/docs/llms.txt': docsLlmsTxt,
     '/robots.txt': typeof robotsTxt === 'string' ? () => new Response(robotsTxt) : robotsTxt,
     '/llms.txt': llmsTxt,
   };
@@ -285,5 +295,34 @@ describe('a page that gave no answer on Markdown for agents', () => {
     await siteRun({ pages: [no('/a'), no('/b')] });
     await siteRun({ pages: [yes('/a'), unknown('/b')] });
     expect(adoptRow()).toEqual(['verified']);
+  });
+});
+
+describe('an llms.txt at another address', () => {
+  const MISSING = 'discovery.llms_txt.missing';
+  const pages: Page[] = [{ path: '/a' }];
+  const site = {
+    pages,
+    homepage: () => new Response('<link rel="describedby" href="/docs/llms.txt">'),
+    docsLlmsTxt: () => new Response('# Site\n\n> A shop.\n\n## Pages\n\n- [A](/a): A page'),
+  };
+  const down: Answer = () => {
+    throw new Error('Request timeout');
+  };
+
+  it('is not missing when the homepage could not be read', async () => {
+    const { actions } = await siteRun({ ...site, homepage: down });
+    expect(actions.map((a) => a.metric)).not.toContain('LLMs.txt');
+    expect(statusOf(MISSING)).toEqual([]);
+  });
+
+  it('keeps the finding of a missing file, and a real fix closes it', async () => {
+    await siteRun({ pages });
+    expect(statusOf(MISSING)).toEqual(['open']);
+    await siteRun({ pages, homepage: down });
+    expect(statusOf(MISSING)).toEqual(['open']);
+    await siteRun(site);
+    expect(statusOf(MISSING)).toEqual(['verified']);
+    expect((await siteRun({ pages })).result.regressed.map((f) => f.ruleId)).toEqual([MISSING]);
   });
 });
