@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // db.select / insert / update are chainable fakes. Each select call takes the
 // next queued result, in call order: the account's domains, then (only when a
@@ -32,12 +32,13 @@ const h = vi.hoisted(() => {
       },
     })),
   };
-  return { state, db };
+  return { state, db, linkSoon: vi.fn() };
 });
 
 vi.mock('../db', () => ({ db: h.db }));
+vi.mock('../services/aiBots/linkSoon', () => ({ linkCloudflareSoon: h.linkSoon }));
 
-import { ensureDomainForUser } from '../services/domainService';
+import { ensureDomainForUser, runVerification } from '../services/domainService';
 
 beforeEach(() => {
   h.state.selectQueue = [];
@@ -284,4 +285,57 @@ describe('ensureDomainForUser', () => {
     });
     expect(after).toMatchObject({ ok: true, created: true });
   });
+});
+
+describe('ensureDomainForUser: is the new site verified', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const add = async (selfHosted: string) => {
+    vi.stubEnv('SELF_HOSTED', selfHosted);
+    h.state.selectQueue = [[], []];
+    h.state.insertReturn = [{ id: 'd1', hostname: 'example.com' }];
+    await ensureDomainForUser({
+      userId: 'u1',
+      trialEndsAt: null,
+      plan: 'selfhost',
+      hostname: 'example.com',
+    });
+    return h.state.inserted[0] as Record<string, unknown>;
+  };
+
+  it('yes in a self-hosted copy, with no method, so no job checks it again', async () => {
+    const row = await add('1');
+    expect(row.verificationStatus).toBe('verified');
+    expect(row.verifiedAt).toBeInstanceOf(Date);
+    expect(row.verificationMethod).toBeUndefined();
+    // As after every other step that makes a site verified.
+    expect(h.linkSoon.mock.calls).toEqual([['u1']]);
+  });
+
+  it('no in the cloud', async () => {
+    const row = await add('0');
+    expect(row).not.toHaveProperty('verificationStatus');
+    expect(row).not.toHaveProperty('verifiedAt');
+    expect(h.linkSoon).not.toHaveBeenCalled();
+  });
+});
+
+describe('runVerification in a self-hosted copy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['meta', 'search_console'] as const)(
+    'makes a site verified without a request to it (%s)',
+    async (method) => {
+      vi.stubEnv('SELF_HOSTED', '1');
+      const fetchSpy = vi.fn();
+      vi.stubGlobal('fetch', fetchSpy);
+      const site = { id: 'd1', userId: 'u1', hostname: 'example.com', verificationToken: 't' };
+      const result = await runVerification(site as never, method);
+      vi.unstubAllGlobals();
+      expect(result.status).toBe('verified');
+      expect(h.state.updates).toEqual([
+        expect.objectContaining({ verificationStatus: 'verified', verificationMethod: null }),
+      ]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    },
+  );
 });

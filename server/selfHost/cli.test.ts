@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({
+  dbLoaded: false,
+  query: vi.fn(),
+  end: vi.fn(async () => {}),
+  getUserByEmail: vi.fn(),
+  anyCase: vi.fn(),
+  invalidate: vi.fn(),
+  createToken: vi.fn(),
+}));
+vi.mock('../db', () => {
+  h.dbLoaded = true;
+  return { db: {}, pool: { query: h.query, end: h.end } };
+});
+vi.mock('../storage', () => ({
+  storage: {
+    getUserByEmail: h.getUserByEmail,
+    invalidatePasswordResetTokensForUser: h.invalidate,
+    createPasswordResetToken: h.createToken,
+  },
+}));
+vi.mock('../repositories/userClaims', () => ({ findUserByEmailAnyCase: h.anyCase }));
+
+import { runCli } from '../cli';
+
+const out = vi.fn();
+const err = vi.fn();
+const run = (...args: string[]) => runCli(args, { out, err });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.dbLoaded = false;
+  h.query.mockResolvedValue({ rows: [] });
+  vi.stubEnv('SELF_HOSTED', '1');
+  vi.stubEnv('APP_BASE_URL', 'http://localhost:3030');
+  vi.stubEnv('DATABASE_URL', 'postgres://u:secret@db/x');
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe('the command line of a self-hosted copy', () => {
+  // First: afterwards the database module is loaded.
+  it.each([undefined, '0', 'true'])(
+    'refuses with SELF_HOSTED=%j, without the database',
+    async (mode) => {
+      vi.stubEnv('SELF_HOSTED', mode);
+      expect(await run('reset-password', 'a@example.com')).toBe(1);
+      expect(err.mock.calls.flat().join()).toContain('only in a self-hosted copy');
+      expect(h.dbLoaded).toBe(false);
+      expect(h.createToken).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [[]],
+    [['unknown']],
+    [['toString']],
+    [['reset-password']],
+    [['reset-password', 'a', 'b']],
+  ])('shows the commands for %j', async (args) => {
+    expect(await run(...args)).toBe(1);
+    expect(err.mock.calls.flat().join('\n')).toContain('reset-password <email>');
+    expect(h.query).not.toHaveBeenCalled();
+  });
+
+  it('prints a link that ends after 1 hour', async () => {
+    h.getUserByEmail.mockResolvedValue({ id: 'u1' });
+    const before = Date.now();
+    expect(await run('reset-password', 'a@example.com')).toBe(0);
+    const [{ userId, token, expiresAt }] = h.createToken.mock.calls[0];
+    expect(userId).toBe('u1');
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+    expect(expiresAt.getTime() - before).toBeGreaterThanOrEqual(3_600_000);
+    expect(expiresAt.getTime() - before).toBeLessThan(3_610_000);
+    expect(h.invalidate.mock.invocationCallOrder[0]).toBeLessThan(
+      h.createToken.mock.invocationCallOrder[0],
+    );
+    expect(out.mock.calls.flat().join('\n')).toContain(
+      `http://localhost:3030/reset-password?token=${token}`,
+    );
+    expect(h.end).toHaveBeenCalled();
+  });
+
+  it('gives exit code 1 and a sentence for an unknown email', async () => {
+    h.getUserByEmail.mockResolvedValue(undefined);
+    h.anyCase.mockResolvedValue(undefined);
+    expect(await run('reset-password', 'nobody@example.com')).toBe(1);
+    expect(err.mock.calls).toEqual([['No account has the email nobody@example.com.']]);
+    expect(out).not.toHaveBeenCalled();
+    expect(h.createToken).not.toHaveBeenCalled();
+    expect(h.end).toHaveBeenCalled();
+  });
+
+  it('says that DATABASE_URL is missing', async () => {
+    vi.stubEnv('DATABASE_URL', '');
+    expect(await run('reset-password', 'a@example.com')).toBe(1);
+    expect(err.mock.calls.flat().join()).toContain('DATABASE_URL is not set');
+  });
+
+  it('says why the database does not answer, without its address', async () => {
+    h.query.mockRejectedValue(
+      Object.assign(new Error('connect postgres://u:secret@db'), { code: 'ECONNREFUSED' }),
+    );
+    expect(await run('reset-password', 'a@example.com')).toBe(1);
+    const text = err.mock.calls.flat().join();
+    expect(text).toContain('nothing answers at the host and port');
+    expect(text).not.toContain('secret');
+  });
+
+  it('does not print the query of an error that nobody expected', async () => {
+    h.getUserByEmail.mockResolvedValue({ id: 'u1' });
+    h.createToken.mockRejectedValue(
+      Object.assign(new Error('Failed query: insert ... params: secret-token'), {
+        cause: { code: '42P01' },
+      }),
+    );
+    expect(await run('reset-password', 'a@example.com')).toBe(1);
+    const text = err.mock.calls.flat().join();
+    expect(text).toContain('42P01');
+    expect(text).not.toContain('secret-token');
+  });
+});

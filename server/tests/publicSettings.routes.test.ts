@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 
-const { mockGetAppSetting } = vi.hoisted(() => ({ mockGetAppSetting: vi.fn() }));
+const { mockGetAppSetting, mockExecute } = vi.hoisted(() => ({
+  mockGetAppSetting: vi.fn(),
+  mockExecute: vi.fn(async () => ({ rows: [{ found: true }] })),
+}));
+
+vi.mock('../db', () => ({ db: { execute: mockExecute } }));
 
 vi.mock('../storage', () => ({
   storage: { getAppSetting: mockGetAppSetting },
@@ -98,6 +103,11 @@ describe('GET /api/public-settings: the mode and the sign-up form', () => {
       signupOpen: false,
       turnstileSiteKey: null,
     });
+  });
+
+  it('in a self-hosted copy without an account sign-up is open', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [{ found: false }] });
+    expect(await settings({ SELF_HOSTED: '1' })).toMatchObject({ signupOpen: true });
   });
 
   it('in a self-hosted copy SIGNUP_OPEN=1 opens sign-up', async () => {

@@ -32,6 +32,8 @@ import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
 import { accountView, attachAccount, startMembershipRead, type Account } from './ee/account';
 import { brandFields } from './utils/pdfBranding';
+import { isSignupOpen } from './selfHost/mode';
+import { refuseSignup, refuseSignupPage, SignupClosedError } from './selfHost/signup';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -307,6 +309,7 @@ export function setupAuth(app: Express) {
               // The Google email is not verified and an account has it: no
               // link and no session. set_password: an unclaimed plugin
               // account (spec 8.3). unverified_email: any other account.
+              // signup_closed: a new person in a self-hosted copy.
               return done(null, false, { reason: result.kind });
             }
             if (result.isNew) {
@@ -377,6 +380,7 @@ export function setupAuth(app: Express) {
           return res.redirect('/?error=auth_failed');
         }
         if (!user) {
+          if (info?.reason === 'signup_closed') return refuseSignupPage(res);
           return res.redirect(
             info?.reason === 'set_password' ? '/auth/login?error=set_password' : '/auth/login',
           );
@@ -422,6 +426,9 @@ export function setupAuth(app: Express) {
   // Username/password registration
   app.post('/api/auth/register', authLimiter, async (req: Request, res: Response) => {
     try {
+      // Before the checks below: they would say if an account exists.
+      if (!(await isSignupOpen())) return refuseSignup(res);
+
       // Skip Turnstile verification in development mode
       const shouldSkipTurnstile = process.env.NODE_ENV === 'development';
 
@@ -498,6 +505,8 @@ export function setupAuth(app: Express) {
       const userResponse = withMarketingConsentFlag(userRecord);
       res.json({ user: userResponse, message: 'Registration successful', transferredReports });
     } catch (error) {
+      // Someone else made the first account after the check above.
+      if (error instanceof SignupClosedError) return refuseSignup(res);
       console.error('Registration error:', error);
       if (error instanceof z.ZodError) {
         const firstError = error.errors[0];

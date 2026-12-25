@@ -279,11 +279,12 @@ router.get('/api/logo', async (req, res) => {
  * it to Cloudflare. A self-hosted copy has a CAPTCHA only with both keys. The
  * cloud always has one (the browser knows a key of its own when this is null).
  */
-function signInSettings() {
+async function signInSettings() {
   const selfHosted = isSelfHosted();
   const siteKey = process.env.VITE_TURNSTILE_SITE_KEY?.trim() || null;
   const captcha = !selfHosted || !!process.env.TURNSTILE_SECRET_KEY?.trim();
-  return { selfHosted, signupOpen: isSignupOpen(), turnstileSiteKey: captcha ? siteKey : null };
+  const signupOpen = await isSignupOpen();
+  return { selfHosted, signupOpen, turnstileSiteKey: captcha ? siteKey : null };
 }
 
 // Get public settings (no auth): the upgrade nudge for the header and the profile, the mode of
@@ -293,7 +294,7 @@ router.get('/api/public-settings', async (req, res) => {
     const setting = await storage.getAppSetting('upgrade_nudge_enabled');
     const envDefault = process.env.UPGRADE_NUDGE_ENABLED !== 'false';
     const upgradeNudgeEnabled = setting ? setting.value === 'true' : envDefault;
-    res.json({ upgradeNudgeEnabled, ...signInSettings() });
+    res.json({ upgradeNudgeEnabled, ...(await signInSettings()) });
   } catch (error) {
     console.error('Error fetching public settings:', error);
     res.status(500).json({ message: 'Failed to fetch public settings' });

@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { announceMode, isSelfHosted, isSignupOpen } from './mode';
+
+const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
+vi.mock('../db', () => ({ db: { execute } }));
 
 describe('isSelfHosted', () => {
   afterEach(() => {
@@ -18,15 +21,23 @@ describe('isSelfHosted', () => {
 });
 
 describe('isSignupOpen', () => {
+  beforeEach(() => {
+    execute.mockReset().mockResolvedValue({ rows: [{ found: true }] });
+  });
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
-  it.each([undefined, '0', '1'])('is always open in the cloud (SIGNUP_OPEN=%j)', (value) => {
-    vi.stubEnv('SELF_HOSTED', '0');
-    vi.stubEnv('SIGNUP_OPEN', value);
-    expect(isSignupOpen()).toBe(true);
-  });
+  it.each([undefined, '0', '1'])(
+    'is always open in the cloud, without a query (SIGNUP_OPEN=%j)',
+    async (value) => {
+      vi.stubEnv('SELF_HOSTED', '0');
+      vi.stubEnv('SIGNUP_OPEN', value);
+      expect(await isSignupOpen()).toBe(true);
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ['1', true],
@@ -35,10 +46,25 @@ describe('isSignupOpen', () => {
     ['true', false],
     ['', false],
     [undefined, false],
-  ])('in a self-hosted copy, SIGNUP_OPEN=%j gives %s', (value, open) => {
+  ])('in a self-hosted copy with an account, SIGNUP_OPEN=%j gives %s', async (value, open) => {
     vi.stubEnv('SELF_HOSTED', '1');
     vi.stubEnv('SIGNUP_OPEN', value);
-    expect(isSignupOpen()).toBe(open);
+    expect(await isSignupOpen()).toBe(open);
+  });
+
+  it('is open in a self-hosted copy without an account', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('SIGNUP_OPEN', '0');
+    execute.mockResolvedValue({ rows: [{ found: false }] });
+    expect(await isSignupOpen()).toBe(true);
+  });
+
+  it('is closed when the database does not answer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('SIGNUP_OPEN', '0');
+    execute.mockRejectedValue(new Error('down'));
+    expect(await isSignupOpen()).toBe(false);
   });
 });
 

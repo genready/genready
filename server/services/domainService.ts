@@ -11,6 +11,8 @@ import { effectiveSiteLimit, getPlanLimits } from '@shared/plans';
 import { openTags } from '../workers/analysis/htmlStrip';
 import { checkSearchConsoleOwnership } from './searchConsole/verification';
 import { isSearchConsoleConfigured } from './searchConsole/googleClient';
+import { isSelfHosted } from '../selfHost/mode';
+import { linkCloudflareSoon } from './aiBots/linkSoon';
 
 export type VerificationMethod = 'dns' | 'meta' | 'file' | 'wordpress' | 'search_console';
 
@@ -248,6 +250,9 @@ export async function insertDomainIfAbsent(
     hostname: normalized,
     displayName: displayName ?? normalized,
     verificationToken: token,
+    // The proof of ownership protects other customers of the cloud. A copy has
+    // none. No method, so nothing checks the site again and takes it back.
+    ...(isSelfHosted() ? { verificationStatus: 'verified', verifiedAt: new Date() } : {}),
   };
   const [row] = await db
     .insert(domains)
@@ -466,15 +471,17 @@ export async function runVerification(
   // Search Console switched off (SEARCH_CONSOLE_ENABLED) or not configured:
   // the check is not available, which is not a lost proof. No Google call,
   // and the row stays as it is, also past the transient grace.
-  if (method === 'search_console' && !isSearchConsoleConfigured()) {
+  const selfHosted = isSelfHosted();
+  if (!selfHosted && method === 'search_console' && !isSearchConsoleConfigured()) {
     return {
       status: 'failed',
       transient: true,
       detail: 'Verification through Google Search Console is not available right now.',
     };
   }
-  const check =
-    method === 'dns'
+  const check = selfHosted
+    ? { ok: true, detail: 'A self-hosted copy needs no proof of ownership.', transient: false }
+    : method === 'dns'
       ? await checkDns(domain.hostname, domain.verificationToken)
       : method === 'meta'
         ? await checkMeta(domain.hostname, domain.verificationToken)
@@ -497,7 +504,8 @@ export async function runVerification(
         .update(domains)
         .set({
           verificationStatus: 'verified',
-          verificationMethod: method,
+          // See insertDomainIfAbsent.
+          verificationMethod: selfHosted ? null : method,
           verifiedAt: now,
           lastVerificationCheck: now,
         })
@@ -639,17 +647,26 @@ export async function ensureDomainForUser(input: EnsureDomainInput): Promise<Ens
   }
   const holder = await verifiedHolderOf(same.hostname);
   if (holder && holder !== input.userId) return { ok: false, reason: 'verified_elsewhere' };
+  let taken = false;
   const domain = await insertDomainIfAbsent(
     input.userId,
     same.hostname,
     input.displayName ?? undefined,
-  );
+  ).catch((err: unknown) => {
+    // Only a self-hosted copy inserts verified rows, and a verified hostname is unique.
+    if (!isUniqueViolation(err)) throw err;
+    taken = true;
+    return null;
+  });
   if (!domain) {
     // Another request added this site between our read and our insert.
     const raced = await liveDomainFor(input.userId, same.hostname);
+    if (!raced && taken) return { ok: false, reason: 'verified_elsewhere' };
     if (!raced) throw new Error('Domain insert conflicted but no live row was found');
     return useExistingDomain(raced, input);
   }
   if (input.connectedVia) await markConnected(domain.id, input.connectedVia, input.pluginVersion);
+  // The new site is verified already, so no later step does this.
+  if (isSelfHosted()) linkCloudflareSoon(input.userId);
   return { ok: true, domain, created: true };
 }

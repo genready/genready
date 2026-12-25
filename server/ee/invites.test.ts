@@ -10,6 +10,7 @@ import {
   newInviteToken,
   normalizeEmail,
   type AcceptFacts,
+  signUpWithInvite,
 } from './invites';
 
 const base: AcceptFacts = {
@@ -165,5 +166,17 @@ describe('readInvite', () => {
     q.limit = async () => [];
     (db as unknown as { select: unknown }).select = () => q;
     expect(await readInvite('nope', new Date())).toBeNull();
+  });
+});
+
+describe('signUpWithInvite in a self-hosted copy', () => {
+  it('is closed before it reads the database, also with SIGNUP_OPEN=1', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('SIGNUP_OPEN', '1');
+    const input = { username: 'ann', password: 'Correct-Horse-9', marketingConsent: false };
+    await expect(signUpWithInvite('a'.repeat(43), input, new Date())).rejects.toMatchObject({
+      name: 'SignupClosedError',
+    });
+    vi.unstubAllEnvs();
   });
 });
