@@ -1,0 +1,89 @@
+/** The name under which a self-hosted copy reads websites, and which rules it follows. */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ROOT } from '../tests/helpers/bundle';
+
+const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
+  version: string;
+};
+const SELF_HOSTED_UA = `Mozilla/5.0 (compatible; GenReadyBot-SelfHosted/${version}; +https://genready.ai/bot)`;
+const BLOCKS_CLOUD = 'User-agent: GenReadyBot\nDisallow: /';
+const BLOCKS_COPIES = 'User-agent: GenReadyBot-SelfHosted\nDisallow: /';
+
+const load = async () => ({
+  ...(await import('../utils/crawlerIdentity')),
+  ...(await import('../utils/verifierUserAgent')),
+  ...(await import('../utils/crawlerRobots')),
+});
+
+beforeEach(() => vi.resetModules());
+afterEach(() => vi.unstubAllEnvs());
+
+describe('a self-hosted copy', () => {
+  beforeEach(() => vi.stubEnv('SELF_HOSTED', '1'));
+
+  it('has its own name for every request, with a page that explains it', async () => {
+    const { GENREADY_BOT_USER_AGENT, VERIFIER_USER_AGENT, crawlerPageHeaders } = await load();
+    expect(GENREADY_BOT_USER_AGENT).toBe(SELF_HOSTED_UA);
+    expect(VERIFIER_USER_AGENT).toBe(SELF_HOSTED_UA);
+    expect(crawlerPageHeaders()['User-Agent']).toBe(SELF_HOSTED_UA);
+  });
+
+  it.each([
+    [BLOCKS_CLOUD, false],
+    [BLOCKS_COPIES, false],
+    [`${BLOCKS_CLOUD}\n\nUser-agent: GenReadyBot-SelfHosted\nAllow: /`, false],
+    ['User-agent: *\nDisallow: /', false],
+    ['User-agent: GPTBot\nDisallow: /', true],
+    [null, true],
+  ])('follows the rules for both names: %j gives %s', async (robots, allowed) => {
+    const { crawlerRobots } = await load();
+    expect(crawlerRobots('example.com', robots).isAllowed('https://example.com/')).toBe(allowed);
+  });
+
+  it('names both in the reason why it did not scan', async () => {
+    const { ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE } = await load();
+    for (const text of [ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE]) {
+      expect(text).toContain('does not allow GenReadyBot or GenReadyBot-SelfHosted');
+      expect(text).toContain('allow GenReadyBot and GenReadyBot-SelfHosted in robots.txt');
+    }
+  });
+
+  it('uses its name in a report about a refusal', async () => {
+    const { crawlerName } = await import('@shared/crawlerName');
+    expect(crawlerName()).toBe('GenReadyBot-SelfHosted');
+  });
+});
+
+describe('the cloud', () => {
+  beforeEach(() => vi.stubEnv('SELF_HOSTED', '0'));
+
+  it('keeps its names and its texts', async () => {
+    const names = await load();
+    expect(names.GENREADY_BOT_USER_AGENT).toBe(
+      'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)',
+    );
+    expect(names.VERIFIER_USER_AGENT).toBe('GenReady-Verifier/1.0 (+https://genready.ai/docs/api)');
+    expect(names.ROBOTS_TOKENS).toEqual(['GenReadyBot']);
+    expect(names.ROBOTS_BLOCKED_MESSAGE).toBe(
+      'This site does not allow GenReadyBot in its robots.txt, so we did not scan it. If this is your site, allow GenReadyBot in robots.txt and scan again.',
+    );
+    const { crawlerName } = await import('@shared/crawlerName');
+    expect(crawlerName()).toBe('GenReadyBot');
+    expect(
+      names.crawlerRobots('example.com', BLOCKS_COPIES).isAllowed('https://example.com/'),
+    ).toBe(true);
+  });
+
+  it('explains the name of the copies on /bot', async () => {
+    const { render } = await import('@/entry-server');
+    const { createQueryClient } = await import('@/lib/queryClient');
+    const text = (await render('/bot', createQueryClient()))
+      .replace(/<!-- -->|<[^>]+>/g, '')
+      .replace(/\s+/g, ' ');
+    expect(text).toContain('Copies that other people run');
+    expect(text).toContain('GenReadyBot-SelfHosted');
+    expect(text).toContain('User-agent: GenReadyBot-SelfHosted Disallow: /');
+  }, 30_000);
+});

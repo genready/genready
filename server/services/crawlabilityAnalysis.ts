@@ -1,6 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
 import { extractableContentDeduction } from '@shared/extractableContent';
 import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
+import { crawlerName } from '@shared/crawlerName';
 import { crawlabilitySummary } from '@shared/scoreBands';
 import * as cheerio from 'cheerio';
 import { loadHtml } from '../utils/htmlDepth';
@@ -1391,7 +1392,7 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   if (report.botRefusal) {
     lowestCap = 10;
     gateLevel = 'fatal';
-    gateReason = `Site refuses crawlers it does not know: GenReadyBot got HTTP ${report.botRefusal.status}, and a browser name got the page. The content in this report was read with a browser name.`;
+    gateReason = `Site refuses crawlers it does not know: ${crawlerName()} got HTTP ${report.botRefusal.status}, and a browser name got the page. The content in this report was read with a browser name.`;
   }
 
   // Fatal (cap at 10): WAF blocks AI bots OR robots.txt blocks ALL crawlers

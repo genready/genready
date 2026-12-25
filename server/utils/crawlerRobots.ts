@@ -12,13 +12,14 @@ import { ROBOTS_TOKENS } from './crawlerIdentity';
 import { MAX_MATCH_STEPS, splitRobotsLines } from '../services/siteChecks/robotsEval';
 import { nextTurn, turnIsOver } from './eventLoopTurns';
 
-const NAME = ROBOTS_TOKENS[0];
+const EITHER_NAME = ROBOTS_TOKENS.join(' or ');
+const EVERY_NAME = ROBOTS_TOKENS.join(' and ');
 
 /** Shown to the user as the reason a site scan did not run. */
-export const ROBOTS_BLOCKED_MESSAGE = `This site does not allow ${NAME} in its robots.txt, so we did not scan it. If this is your site, allow ${NAME} in robots.txt and scan again.`;
+export const ROBOTS_BLOCKED_MESSAGE = `This site does not allow ${EITHER_NAME} in its robots.txt, so we did not scan it. If this is your site, allow ${EVERY_NAME} in robots.txt and scan again.`;
 
 /** The same, when only the pages of the sitemap are blocked and the homepage gave us nothing. */
-export const SITEMAP_BLOCKED_MESSAGE = `This site does not allow ${NAME} to read the pages of its sitemap, and we could not read the homepage, so we did not scan it. If this is your site, allow ${NAME} in robots.txt and scan again.`;
+export const SITEMAP_BLOCKED_MESSAGE = `This site does not allow ${EITHER_NAME} to read the pages of its sitemap, and we could not read the homepage, so we did not scan it. If this is your site, allow ${EVERY_NAME} in robots.txt and scan again.`;
 
 /** When our own limits, and not the site's rules, left the pages out. */
 export const ROBOTS_UNCHECKED_MESSAGE =

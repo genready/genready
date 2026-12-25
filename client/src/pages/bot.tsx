@@ -5,6 +5,9 @@ import { Link } from 'wouter';
 
 const CHECK_UA = 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
 const RESEARCH_UA = 'GenReadyBot/1.0 (+https://genready.ai/bot)';
+// A copy sends the version it has (server/utils/crawlerIdentity.ts).
+const SELF_HOSTED_UA =
+  'Mozilla/5.0 (compatible; GenReadyBot-SelfHosted/1.0.0; +https://genready.ai/bot)';
 // The same string as BROWSER_USER_AGENT in server/utils/crawlerIdentity.ts.
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -24,7 +27,7 @@ export default function Bot() {
             <span className="text-slate-800 font-medium">GenReadyBot</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2">GenReadyBot</h1>
-          <p className="text-slate-600 text-sm">Last updated: November 17, 2026</p>
+          <p className="text-slate-600 text-sm">Last updated: December 25, 2026</p>
         </div>
       </div>
 
@@ -124,6 +127,27 @@ export default function Bot() {
             <p>
               To stop the research visits and any message from us, email{' '}
               <a href="mailto:support@genready.ai">support@genready.ai</a> with your domain.
+            </p>
+
+            <h2>Copies that other people run</h2>
+            <p>
+              GenReady is open source, and anyone can run a copy on their own server. A copy calls
+              itself <code>GenReadyBot-SelfHosted</code>, with its version, for example{' '}
+              <code>{SELF_HOSTED_UA}</code>. Its requests come from the server of the person who
+              runs it, not from us. We do not see what a copy checks, and we cannot stop it.
+            </p>
+            <p>
+              Before a copy scans a whole site, it reads robots.txt and follows the rules for both
+              names, <code>GenReadyBot</code> and <code>GenReadyBot-SelfHosted</code>. It reads a
+              page only when both may read it. To stop the site scans of copies, but not of
+              GenReadyBot, add this:
+            </p>
+            <pre>
+              <code>{'User-agent: GenReadyBot-SelfHosted\nDisallow: /'}</code>
+            </pre>
+            <p>
+              A check of one page, which a person asks for, does not follow these rules. To refuse
+              that too, block the name <code>GenReadyBot-SelfHosted</code> in your firewall.
             </p>
 
             <h2>Contact</h2>

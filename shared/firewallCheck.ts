@@ -1,3 +1,5 @@
+import { crawlerName } from './crawlerName';
+
 /**
  * How a report words the firewall check (wafAnalysis).
  *
@@ -44,7 +46,7 @@ export function firewallCheckView(
   if (botRefusal) {
     return {
       label: 'Blocking detected',
-      text: `This site refused our crawler, GenReadyBot, with HTTP ${botRefusal.status}, and served the same page to a browser name.`,
+      text: `This site refused our crawler, ${crawlerName()}, with HTTP ${botRefusal.status}, and served the same page to a browser name.`,
       namesLabel: null,
       claimsBlock: true,
       recommendation: `${BOT_REFUSAL_FIX} The content scores in this report come from the page a browser gets, not from what a crawler gets.`,
