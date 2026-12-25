@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../utils/fetchWithTimeout', () => ({ fetchWithTimeout: vi.fn() }));
 
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
+import { isBotProtectionAnswer } from '../utils/botProtection';
 import { hostCache } from '../utils/hostCache';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
@@ -92,6 +93,19 @@ describe('robots.txt behind bot protection', () => {
     site(() => new Response(REAL_TEXT, { headers: { 'content-type': 'text/plain' } }));
     const read = await fetchRobotsTxt('example.com', 'https://example.com');
     expect(read).toMatchObject({ content: REAL_TEXT, status: 'success' });
+  });
+
+  it('reads a page as large as a real one as a page, also with the words of a challenge', () => {
+    const answer = (length: number, status = 200) =>
+      isBotProtectionAnswer({
+        status,
+        headers: new Headers(),
+        body: `${CHALLENGE}<p>Just a moment...</p>`.padEnd(length, ' text'),
+      });
+    expect(answer(15_000)).toBe(true);
+    expect(answer(15_001)).toBe(false);
+    // A refusal is no page of the site, whatever its length.
+    expect(answer(40_000, 403)).toBe(true);
   });
 
   it('tells the page report, and keeps the score of the page as it was', async () => {

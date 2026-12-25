@@ -23,9 +23,11 @@ import {
   findLatestCompleteRun,
   findRunById,
   loadFixPlanForRun,
+  loadRunPageUrls,
 } from '../services/siteFixPlanLoader';
 import { projectFixPlan } from '../services/findings/project';
 import { verifyFindings, type FindingVerification } from '../services/findings/verifyService';
+import { AI_ACCESS_RULE } from '../services/findings/robotsVerify';
 import { applyVerification, setFindingStatus } from '../services/findings/store';
 import { findScoredContent } from '../services/findings/scoredContent';
 import { countVerifyChecksToday } from '../services/usageService';
@@ -96,14 +98,15 @@ async function findingsForSite(
   req: ApiKeyAuthenticatedRequest,
   target: { domainId?: string; siteAnalysisId?: string },
   binding: Binding,
-): Promise<Finding[] | null> {
+): Promise<{ findings: Finding[]; runId: string } | null> {
   const run = target.siteAnalysisId
     ? await loadRunById(req, target.siteAnalysisId, binding)
     : await loadLatestRun(req, target.domainId!, binding);
   if (!run) return null;
 
   const plan = await loadFixPlanForRun(run.run);
-  return projectFixPlan(plan.actions, { origin: `https://${run.hostname}` });
+  const findings = projectFixPlan(plan.actions, { origin: `https://${run.hostname}` });
+  return { findings, runId: run.run.id };
 }
 
 async function loadLatestRun(req: ApiKeyAuthenticatedRequest, domainId: string, binding: Binding) {
@@ -167,11 +170,12 @@ router.post(
       const { reportId, domainId, siteAnalysisId, findingIds } = parsed.data;
       const binding = await resolveBinding(req);
       const fromReport = reportId ? await findingsForReport(req, reportId, binding) : null;
-      const all = reportId
-        ? (fromReport?.findings ?? null)
+      const fromSite = reportId
+        ? null
         : await findingsForSite(req, { domainId, siteAnalysisId }, binding);
+      const all = (fromReport ?? fromSite)?.findings;
 
-      if (all === null) {
+      if (!all) {
         return apiError(res, 404, 'NOT_FOUND', 'No such report or domain');
       }
 
@@ -179,7 +183,9 @@ router.post(
         ? all.filter((finding) => findingIds.includes(finding.id))
         : all;
 
+      const needsSitePages = fromSite && wanted.some((f) => f.ruleId === AI_ACCESS_RULE);
       const results = await verifyFindings(wanted, {
+        sitePages: needsSitePages ? await loadRunPageUrls(fromSite.runId) : [],
         baselineHash: fromReport?.baselineHash ?? null,
         lookupScoredContent: (url, contentHash) =>
           findScoredContent(req.account!.ownerId, url, contentHash),
@@ -192,18 +198,22 @@ router.post(
 
       // Remember what this proved, so the next session starts where this one
       // finished. Nothing here may fail the answer the caller is waiting for.
+      // A site can have two findings with one id (its robots.txt block, seen by
+      // the site check and by the pages): it is fixed only when both are.
       const fingerprintById = new Map(wanted.map((f) => [f.id, f.fingerprint]));
-      const fingerprintsWith = (status: FindingVerification['status']) =>
-        results
-          .filter((r) => r.status === status)
-          .map((r) => fingerprintById.get(r.findingId))
-          .filter((fp): fp is string => Boolean(fp));
+      const statuses = new Map<string, FindingVerification['status'][]>();
+      for (const { findingId, status } of results) {
+        const fp = fingerprintById.get(findingId);
+        if (fp) statuses.set(fp, [...(statuses.get(fp) ?? []), status]);
+      }
+      const fingerprintsWhere = (test: (all: FindingVerification['status'][]) => boolean) =>
+        [...statuses].flatMap(([fp, all]) => (test(all) ? [fp] : []));
 
       try {
         await applyVerification({
           userId: req.account!.ownerId,
-          verified: fingerprintsWith('verified'),
-          stillFailing: fingerprintsWith('still_failing'),
+          verified: fingerprintsWhere((all) => all.every((s) => s === 'verified')),
+          stillFailing: fingerprintsWhere((all) => all.includes('still_failing')),
         });
       } catch (err: any) {
         console.error('API v1 findings verify: could not store state:', err?.message || err);

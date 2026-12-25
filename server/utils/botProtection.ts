@@ -79,8 +79,9 @@ export const CHALLENGE_READ_BYTES = 64 * 1024;
  *
  * Then we do not know if the file exists. A 404 or 410 is the answer of the
  * site itself, and a 401 or 403 without a sign of bot protection means "no
- * file", as Google reads it. A 200 counts only when it is a web page that names
- * a challenge: a real robots.txt can have a rule for /captcha/.
+ * file", as Google reads it. A 200 counts only when it is a small web page that
+ * names a challenge: a real robots.txt can have a rule for /captcha/, and a real
+ * page can have an article about "Just a moment...".
  */
 export function isBotProtectionAnswer(answer: {
   status: number;
@@ -93,6 +94,8 @@ export function isBotProtectionAnswer(answer: {
   const start = body.slice(0, CHALLENGE_READ_BYTES);
   if (status >= 400) return isBotChallengePage(start);
   return (
-    /^\s*<(!doctype html|html|head|title)/i.test(start) && hasChallengeMarker(start.toLowerCase())
+    body.length <= CHALLENGE_MAX_BYTES &&
+    /^\s*<(!doctype html|html|head|title)/i.test(start) &&
+    hasChallengeMarker(start.toLowerCase())
   );
 }
