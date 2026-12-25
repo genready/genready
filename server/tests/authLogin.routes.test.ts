@@ -46,7 +46,10 @@ vi.mock('../middleware/authLimiter', () => ({
   authLimiter: (_req: Request, _res: Response, next: NextFunction) => next(),
 }));
 vi.mock('../storage', () => ({ storage: storageMock }));
-vi.mock('../turnstile', () => ({ verifyTurnstileToken: mockVerifyTurnstile }));
+vi.mock('../turnstile', () => ({
+  isTurnstileOn: () => true,
+  verifyTurnstileToken: mockVerifyTurnstile,
+}));
 vi.mock('../repositories/userClaims', () => ({
   setPasswordAndClaim: mockSetPasswordAndClaim,
   claimWithGoogle: vi.fn(),

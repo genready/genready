@@ -35,11 +35,12 @@ import express, { type Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { registerRoutes } from './routes';
 import helmet from 'helmet';
-import { CSP_DIRECTIVES } from './middleware/csp';
+import { cspDirectives } from './middleware/csp';
 import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import { csrfProtection, csrfMiddleware } from './middleware/csrf';
 import { randomBytes } from 'crypto';
+import { isHttpsApp, ownOrigins, secureCookies } from './utils/ownAddress';
 
 const app = express();
 
@@ -82,13 +83,13 @@ app.use(
     contentSecurityPolicy:
       process.env.NODE_ENV === 'production'
         ? {
-            directives: CSP_DIRECTIVES,
+            directives: cspDirectives(),
           }
         : false,
     crossOriginEmbedderPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
     hsts:
-      process.env.NODE_ENV === 'production'
+      process.env.NODE_ENV === 'production' && isHttpsApp()
         ? {
             maxAge: 31536000,
             includeSubDomains: true,
@@ -144,7 +145,7 @@ const getAllowedOrigins = (): string[] => {
   return [];
 };
 
-const allowedOrigins = getAllowedOrigins();
+const allowedOrigins = [...getAllowedOrigins(), ...ownOrigins()];
 
 // Escape every regex metacharacter EXCEPT the wildcard marker itself, so a
 // misconfigured ALLOWED_ORIGINS entry (e.g. one containing "+" or
@@ -228,7 +229,7 @@ app.use((req: any, res: Response, next: NextFunction) => {
     const sessionId = randomBytes(32).toString('hex');
     res.cookie('sessionId', sessionId, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookies(),
       sameSite: isProduction ? ('strict' as const) : ('lax' as const),
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/',

@@ -30,6 +30,7 @@ import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { requireOwner } from '../ee/account';
 import { apiError, apiRateLimited, API_ERROR_CODES } from '../utils/apiResponse';
 import { publicAppUrl } from '../utils/publicAppUrl';
+import { ownAddress, secureCookies } from '../utils/ownAddress';
 import { trackEvent } from '../services/analyticsService';
 import {
   GoogleApiError,
@@ -73,7 +74,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const STATE_COOKIE = 'gsc_state';
 const STATE_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
+  secure: secureCookies(),
   sameSite: 'lax' as const,
   path: BASE,
 };
@@ -347,7 +348,7 @@ function planRequired(res: Response): void {
     res,
     403,
     'PLAN_REQUIRED',
-    'The Search Console history is part of the paid plans. See https://genready.ai/pricing.',
+    `The Search Console history is part of the paid plans. See ${ownAddress()}/pricing.`,
   );
 }
 

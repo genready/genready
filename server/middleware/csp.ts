@@ -11,6 +11,7 @@
  */
 import type { Response } from 'express';
 import type { HelmetOptions } from 'helmet';
+import { isHttpsApp } from '../utils/ownAddress';
 
 type CspOptions = Exclude<HelmetOptions['contentSecurityPolicy'], boolean | undefined>;
 
@@ -30,6 +31,15 @@ export const CSP_DIRECTIVES: NonNullable<CspOptions['directives']> = {
   mediaSrc: ["'self'"],
   frameSrc: ['https://challenges.cloudflare.com', 'https://polar.sh'],
 };
+
+/**
+ * The directives for this copy. A self-hosted copy on http must not have the
+ * `upgrade-insecure-requests` of helmet: the browser would ask for every script
+ * over https, where nothing answers.
+ */
+export function cspDirectives(): NonNullable<CspOptions['directives']> {
+  return isHttpsApp() ? CSP_DIRECTIVES : { ...CSP_DIRECTIVES, upgradeInsecureRequests: null };
+}
 
 /**
  * An origin that is safe to write into a CSP source list: http or https, a
