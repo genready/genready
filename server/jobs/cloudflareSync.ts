@@ -413,6 +413,14 @@ const userRuns = new Map<string, UserPass | null>();
 const SITES_AT_ONCE = 3;
 let limitSites = limitConcurrency(SITES_AT_ONCE);
 
+/**
+ * How many users list their zones at the same time after they verify a site. A token refresh holds
+ * a database connection until Cloudflare answers, up to 30 seconds. It has its own places, so a
+ * new link does not wait for the loads.
+ */
+const REFRESHES_AT_ONCE = 3;
+let limitRefreshes = limitConcurrency(REFRESHES_AT_ONCE);
+
 /** The user's sites with a link. The new links first: their screen is empty. */
 async function linkedSites(userId: string): Promise<string[]> {
   const rows = await db
@@ -443,7 +451,9 @@ async function loadPasses(userId: string, clock: () => Date): Promise<number> {
   try {
     for (let pass = userRuns.get(userId); pass; pass = userRuns.get(userId)) {
       userRuns.set(userId, null);
-      if (pass.refresh && (await connectedUsers(userId)).length > 0) await refreshUser(userId);
+      if (pass.refresh && (await connectedUsers(userId)).length > 0) {
+        await limitRefreshes(() => refreshUser(userId));
+      }
       const sites = (await linkedSites(userId)).filter((id) => !failed.has(id));
       const result = await syncSites(sites, clock, limitSites);
       loaded += result.synced;
@@ -492,6 +502,7 @@ export function resetCloudflareSyncState(): void {
   runningSites.clear();
   userRuns.clear();
   limitSites = limitConcurrency(SITES_AT_ONCE);
+  limitRefreshes = limitConcurrency(REFRESHES_AT_ONCE);
 }
 
 /**

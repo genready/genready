@@ -42,7 +42,7 @@ import {
 import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
 import { crawlabilitySummary } from '@shared/scoreBands';
 import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
-import { largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
+import { COSTLY_RULE } from './helpers/eventLoopBlock';
 
 const mockedFetchRobotsTxt = vi.mocked(fetchRobotsTxt);
 const mockedFetchSitemap = vi.mocked(fetchSitemap);
@@ -152,14 +152,14 @@ describe('robots.txt Analysis', () => {
   });
 
   it('reports access as not verified when the rules take too long to check', async () => {
-    setupDefaultMocks({ robotsTxt: { content: largeRobotsTxt(33_000), status: 'success' } });
-    const report = await analyzeCrawlability(`https://example.com${longPaths(1)[0].repeat(2)}`);
+    setupDefaultMocks({ robotsTxt: { content: COSTLY_RULE.robotsTxt, status: 'success' } });
+    const report = await analyzeCrawlability(`https://example.com${COSTLY_RULE.path}`);
     expect(report.robotsAnalysis).toMatchObject({
       status: 'Warn',
       message: expect.stringContaining('could not be verified'),
       blockedGenerativeAgents: [],
     });
-  }, 30_000);
+  });
 
   it('should fail when robots.txt blocks all crawlers with wildcard', async () => {
     const robotsTxt = `User-agent: *\nDisallow: /\n`;

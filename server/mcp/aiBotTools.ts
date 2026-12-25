@@ -49,7 +49,7 @@ const STATE_TEXT: Record<Exclude<AiBotView['state'], 'ok'>, string> = {
   not_connected: 'Cloudflare is not connected. The account owner can connect it.',
   linking: `${AI_BOT_TEXT.linking} This can take until the next day.`,
   no_zone:
-    'GenReady found no zone for this site in the connected Cloudflare accounts. It checks again every night. The account owner can connect another Cloudflare account.',
+    'GenReady found no zone for this site in the connected Cloudflare accounts. The site may be in another Cloudflare account, or it may not use Cloudflare. GenReady checks again every night. The account owner can connect another Cloudflare account.',
   loading: 'GenReady is loading the visits from Cloudflare. Call this tool again in a few minutes.',
   load_failed: 'The first load did not work. GenReady tries again every night.',
   no_traffic: AI_BOT_TEXT.noTraffic,
