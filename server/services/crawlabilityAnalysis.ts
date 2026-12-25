@@ -12,7 +12,7 @@ import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { boundedSitemapXml } from './sitemapParser';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
 import { RobotsLimitError, blockedBots, parseRobots } from './siteChecks/robotsEval';
-import { nextTurn, turnIsOver } from '../utils/eventLoopTurns';
+import { giveTurn, nextTurn, turnIsOver } from '../utils/eventLoopTurns';
 import { AI_BOTS } from './siteChecks/aiAccessMap';
 import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import {
@@ -184,7 +184,9 @@ export async function analyzeCrawlability(
     const $ = loadHtml(htmlContent);
     const aiDirectives = analyzeAiDirectives($, extraData?.responseHeaders);
     const htmlSizeAnalysis = analyzeHtmlSize(htmlContent, $);
+    await giveTurn();
     const paywallDetection = detectPaywall($);
+    await giveTurn();
 
     // Run ALL independent async operations in parallel for better performance
     const [robotsResult, llmTxtResult, sitemapAnalysis, wafAnalysis] = await Promise.all([

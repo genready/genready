@@ -12,21 +12,23 @@ import { MAX_NLP_TEXT, nlpChunks } from '../utils/nlpText';
 const BUDGET_MS = 8_000; // before the fix: minutes on 200 KB; wide for slow CI runners
 const SIZE = 200_000;
 const hostile = ['one ', 'he ', ', ', '1 ', '# ', 'a. '];
-const timed = (fn: () => unknown): number => {
+const timed = async (fn: () => unknown): Promise<number> => {
   const start = performance.now();
-  fn();
+  await fn();
   return performance.now() - start;
 };
 
 describe('NLP passes are bounded on hostile page text', () => {
   it.each(hostile)(
     '%j',
-    (seed) => {
+    async (seed) => {
       const text = seed.repeat(SIZE / seed.length);
-      expect(timed(() => analyzeDensity(text))).toBeLessThan(BUDGET_MS);
-      expect(timed(() => analyzeAnaphora(text))).toBeLessThan(BUDGET_MS);
+      expect(await timed(() => analyzeDensity(text))).toBeLessThan(BUDGET_MS);
+      expect(await timed(() => analyzeAnaphora(text))).toBeLessThan(BUDGET_MS);
       expect(
-        timed(() => computeContentSignals(text, '<p>x</p>', 'https://example.test/', undefined)),
+        await timed(() =>
+          computeContentSignals(text, '<p>x</p>', 'https://example.test/', undefined),
+        ),
       ).toBeLessThan(BUDGET_MS * 2);
     },
     40_000,

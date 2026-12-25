@@ -1,4 +1,5 @@
 import { loadHtml } from '../../utils/htmlDepth';
+import { giveTurn } from '../../utils/eventLoopTurns';
 import { MAX_NLP_TEXT, nlpChunks } from '../../utils/nlpText';
 import { analyzeDensity } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
@@ -37,18 +38,20 @@ export interface ContentSignals {
   invisibleCharSignals: InvisibleCharAnalysis;
 }
 
-export function computeContentSignals(
+export async function computeContentSignals(
   extractedText: string,
   pageHtml: string,
   url: string,
   readabilityMarkdown?: string,
   pageType?: string,
-): ContentSignals {
+): Promise<ContentSignals> {
   const safeExtractedText = extractedText || '';
 
   // 1. Density signals (entity ratio + fluff penalty)
   const hasMarkdown = !!readabilityMarkdown && readabilityMarkdown.trim().length > 0;
   const densitySignals = analyzeDensity(hasMarkdown ? readabilityMarkdown! : safeExtractedText);
+
+  await giveTurn();
 
   // 2. Factuality signals: body external link density
   const factualitySignals = (() => {
@@ -75,6 +78,8 @@ export function computeContentSignals(
     const density = (bodyExternalLinks / totalTokens) * 1000;
     return { body_external_links: bodyExternalLinks, body_external_link_density: density };
   })();
+
+  await giveTurn();
 
   // 3. Structural signals: table/list density + heading hierarchy violations
   const structuralSignals = (() => {
@@ -126,6 +131,8 @@ export function computeContentSignals(
     };
   })();
 
+  await giveTurn();
+
   // 4. Freshness signals: temporal word density
   const freshnessSignals = (() => {
     if (!safeExtractedText || safeExtractedText.length === 0) {
@@ -172,12 +179,16 @@ export function computeContentSignals(
     };
   })();
 
+  await giveTurn();
+
   // 5. Uniqueness signals: vocabulary diversity (MATTR) + duplicate sentences
   const uniquenessSignals = analyzeUniqueness(safeExtractedText);
   const duplicateSignals = analyzeDuplicateSentences(safeExtractedText);
 
+  await giveTurn();
+
   // 6. Front-loaded density (inverted pyramid): Q1 vs rest per section
-  const frontLoadedDensity = (() => {
+  const frontLoadedDensity = await (async () => {
     const $fl = loadHtml(pageHtml);
     $fl('nav, header, footer, aside, script, style').remove();
 
@@ -223,6 +234,7 @@ export function computeContentSignals(
       const words = sectionText.split(/\s+/).filter((w) => w.length > 0);
       if (words.length < 20) continue; // Skip very short sections
       if (nlpBudget <= 0) break;
+      await giveTurn();
       nlpBudget -= sectionText.length;
 
       // Split into 4 quarters
@@ -275,11 +287,17 @@ export function computeContentSignals(
     return { score, sections, totalSections, frontLoadedSections };
   })();
 
+  await giveTurn();
+
   // 7. Anaphora resolution analysis
   const anaphoraResolution = analyzeAnaphora(safeExtractedText);
 
+  await giveTurn();
+
   // 8. AI text detection
   const aiTextSignals = analyzeAIText(safeExtractedText, pageType);
+
+  await giveTurn();
 
   // 9. Invisible character scan. Reads the raw markup, not the extracted text:
   // cleanTextContent collapses \s, which swallows U+202F and U+FEFF.

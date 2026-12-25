@@ -3,14 +3,13 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import * as cheerio from 'cheerio';
 import type { AnyNode } from 'domhandler';
+import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { loadHtml, MAX_HTML_DEPTH, parseBounded } from './htmlDepth';
 
 // Security audit run-3 follow-up: the HTML parser behind cheerio.load and
 // JSDOM is quadratic in nesting depth (20,000 nested divs took 1.7 s, and a
 // 5 MB page allows about a million). Real pages nest fewer than 100 levels.
 const deep = (n: number, open = '<div>', close = '') => (open + close).repeat(n);
-const many = (n: number, part: (i: number) => string) =>
-  Array.from({ length: n }, (_, i) => part(i)).join('');
 
 /** Element depth of a parsed tree, html and body included (template content too). */
 function treeDepth(root: AnyNode): number {
@@ -126,6 +125,43 @@ describe('parseBounded', () => {
           html,
         ).toBeLessThanOrEqual(max + 2);
     }
+  });
+});
+
+describe('wide pages stay fast', () => {
+  const wide: [string, (n: number) => string][] = [
+    ['many attributes', (n) => `<p ${many(n, (i) => ` a${i}=1`)}>x</p>`],
+    ['a wide element in a misnested tag', (n) => `<b><div>${deep(n, '<i></i>')}</b></div>`],
+    ['tags that a table moves out', (n) => `<table>${deep(n, '<i></i>')}</table>`],
+    ['text that a table moves out', (n) => `<table>${deep(n, 'x<tr>')}</table>`],
+  ];
+  it.each(wide)('%s', (_name, page) =>
+    expectLinearGrowth(page, (html) => parseBounded(html), 16_000),
+  );
+  it.each(wide)('%s: the same tree as cheerio.load', (_name, page) => {
+    const html = page(300);
+    expect(loadHtml(html).html()).toBe(cheerio.load(html).html());
+  });
+
+  it('a wide fragment', () =>
+    expectLinearGrowth(
+      (n) => deep(n, '<i></i>'),
+      (html) => loadHtml(html, null, false),
+      16_000,
+    ));
+
+  it('keeps the first of two attributes with one name', () => {
+    const html = `<p ${many(200, (i) => ` a${i % 120}=${i}`)}>x</p>`;
+    const { attribs } = loadHtml(html)('p')[0];
+    expect(attribs).toEqual(cheerio.load(html)('p')[0].attribs);
+    expect(Object.keys(attribs)).toHaveLength(120);
+    expect(attribs.a79).toBe('79');
+  });
+
+  it('stops when reopened tags copy too many attributes', () => {
+    const html = `<p><b ${many(100, (i) => ` a${i}`)}></p>${deep(100, '<p>x</p>')}`;
+    expect(parseBounded(html).cut).toBeNull();
+    expect(parseBounded(html, { maxAttributes: 5_000 }).cut).toBe('work');
   });
 });
 

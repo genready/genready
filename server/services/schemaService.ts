@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { loadHtml } from '../utils/htmlDepth';
+import { giveTurn } from '../utils/eventLoopTurns';
 import {
   getExpectedSchemaTypesForPageType,
   checkSchemaPageTypeMatch,
@@ -631,6 +632,7 @@ export async function performEnhancedSchemaAnalysis(
 
   let pageTypeResult: PageTypeDetectionResult;
 
+  await giveTurn();
   if (useAI) {
     try {
       const aiResult = await detectPageType(html, url, textContent);
@@ -672,6 +674,7 @@ export async function performEnhancedSchemaAnalysis(
     };
   }
 
+  await giveTurn();
   const jsonLdData = readJsonLd($).map((item) =>
     item
       ? { ...item, format: 'json-ld' as const, isValidSyntax: true }
@@ -700,6 +703,7 @@ export async function performEnhancedSchemaAnalysis(
   };
 
   for (const schemaItem of allSchemaData) {
+    await giveTurn();
     const { score, detailedAnalysis } = calculateSchemaScore(
       schemaItem.type,
       schemaItem.data,

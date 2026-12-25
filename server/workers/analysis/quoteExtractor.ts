@@ -1,4 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
+import type { Element, ParentNode } from 'domhandler';
 import { loadHtml } from '../../utils/htmlDepth';
 import { workerLogger } from '../../utils/logger';
 
@@ -16,6 +17,16 @@ export async function extractQuotesFromHTML(
 
   try {
     const $: CheerioAPI = typeof input === 'string' ? loadHtml(input) : input;
+
+    // The start of the parent's text, read once per parent: many quotes can share one.
+    const parentTexts = new Map<ParentNode | null, string>();
+    const parentText = (elem: Element): string => {
+      const known = parentTexts.get(elem.parent);
+      if (known !== undefined) return known;
+      const text = $(elem).parent().text().trim().slice(0, 200);
+      parentTexts.set(elem.parent, text);
+      return text;
+    };
 
     // 1. Extract from blockquote elements
     $('blockquote').each((_: number, elem: any) => {
@@ -50,10 +61,9 @@ export async function extractQuotesFromHTML(
       const quoteText = $(elem).text().trim();
       if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
         seen.add(quoteText);
-        const parent = $(elem).parent();
         quotes.push({
           text: quoteText,
-          context: parent.text().trim().slice(0, 200),
+          context: parentText(elem),
         });
       }
     });
@@ -102,7 +112,7 @@ export async function extractQuotesFromHTML(
                 if (quoteWithoutAttribution.length > 20) {
                   quotes.push({
                     text: quoteWithoutAttribution,
-                    context: $(elem).parent().text().trim().slice(0, 200),
+                    context: parentText(elem),
                     attribution: attribution,
                   });
                   return; // Skip the full text version below
@@ -126,7 +136,7 @@ export async function extractQuotesFromHTML(
           }
 
           // Get surrounding context from parent
-          const context = $(elem).parent().text().trim().slice(0, 200);
+          const context = parentText(elem);
 
           quotes.push({
             text: quoteText,
@@ -242,9 +252,10 @@ export async function extractQuotesFromHTML(
     });
 
     // Deduplicate and sort by length (longer quotes often more substantial)
+    const kept = new Set<string>();
     return quotes
       .filter((q) => q && q.text && q.text.trim().length > 0)
-      .filter((q, i, arr) => arr.findIndex((x) => x.text === q.text) === i)
+      .filter((q) => !kept.has(q.text) && kept.add(q.text))
       .sort((a, b) => b.text.length - a.text.length)
       .slice(0, 20); // Return top 20 quotes
   } catch (error) {

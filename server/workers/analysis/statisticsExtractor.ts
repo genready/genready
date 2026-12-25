@@ -10,8 +10,17 @@ const MAX_ELEMENT_TEXT = 5_000;
 const MAX_TOTAL_TEXT = 500_000;
 const MAX_STATS = 500;
 const MAX_TABLE_ROWS = 5_000;
+const MAX_HEADER_TEXT = 50_000;
 
 // Helper function to normalize statistic keys for deduplication
+function normalizeQualifier(qualifier: string): string {
+  return qualifier
+    .toLowerCase()
+    .replace(/\s+/g, '_')
+    .replace(/[^a-z0-9_]/g, '')
+    .trim();
+}
+
 function getStatKey(type: string, value: string, qualifier: string = ''): string {
   const normalizedValue = value
     .toLowerCase()
@@ -20,13 +29,7 @@ function getStatKey(type: string, value: string, qualifier: string = ''): string
     .replace(/[,]/g, '')
     .trim();
 
-  const normalizedQualifier = qualifier
-    .toLowerCase()
-    .replace(/\s+/g, '_')
-    .replace(/[^a-z0-9_]/g, '')
-    .trim();
-
-  return `${type}:${normalizedValue}:${normalizedQualifier}`;
+  return `${type}:${normalizedValue}:${normalizeQualifier(qualifier)}`;
 }
 
 // Helper function to clean context text
@@ -295,6 +298,9 @@ export async function extractStatisticsFromHTML(
 
     // Extract from tables if present
     let rowBudget = MAX_TABLE_ROWS;
+    // Tables with the same headers share a number: it stands for the header
+    // text in the key of each cell, which is long on a table with many headers.
+    const headerIds = new Map<string, string>();
     $('table').each((_: number, table: any) => {
       if (rowBudget <= 0 || statisticsMap.size >= MAX_STATS) return false;
       const rows = $(table).find('tr').toArray().slice(0, rowBudget);
@@ -303,7 +309,11 @@ export async function extractStatisticsFromHTML(
         .find('th')
         .map((_: number, th: any) => cleanContext($(th).text()))
         .get()
-        .join(', ');
+        .join(', ')
+        .slice(0, MAX_HEADER_TEXT);
+      const headerKey = normalizeQualifier(headers);
+      const headerId = headerIds.get(headerKey) ?? String(headerIds.size);
+      headerIds.set(headerKey, headerId);
 
       for (const row of rows) {
         // children(), not find(): find() on a row with many cells is quadratic
@@ -325,7 +335,7 @@ export async function extractStatisticsFromHTML(
           ) {
             rowText ??= cleanContext($(row).text().slice(0, MAX_ELEMENT_TEXT));
             if (rowText.length > 10) {
-              const key = getStatKey('tabular', cellText, headers);
+              const key = getStatKey('tabular', cellText, headerId);
               if (!statisticsMap.has(key)) {
                 statisticsMap.set(key, {
                   statistic: cellText,

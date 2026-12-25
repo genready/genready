@@ -1,4 +1,5 @@
 import { loadHtml } from '../utils/htmlDepth';
+import { giveTurn } from '../utils/eventLoopTurns';
 import { aiService } from './ai';
 import { LOCAL_BUSINESS_SUBTYPES } from './googleRichResultRequirements';
 
@@ -572,6 +573,7 @@ export async function detectPageType(
 ): Promise<PageTypeDetectionResult> {
   const signals = extractPageSignals(html, url);
   const heuristicResult = getHeuristicPageType(signals);
+  await giveTurn();
   const schemaResult = getSchemaPageType(html, url);
 
   // ── Priority 1: Schema.org markup (author-declared, most reliable) ──
@@ -610,6 +612,7 @@ export async function detectPageType(
   // ── Priority 3: LLM classification (anchored with heuristic + structural metrics) ──
   try {
     const contentSample = textContent?.slice(0, 3000) || '';
+    await giveTurn();
     const metrics = getStructuralMetrics(html, url);
 
     // Anchor the LLM with our best guess so it confirms or overrides

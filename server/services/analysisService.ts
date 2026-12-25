@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { loadHtml } from '../utils/htmlDepth';
+import { giveTurn } from '../utils/eventLoopTurns';
 import {
   analyzeSchemaMarkup,
   performEnhancedSchemaAnalysis,
@@ -159,8 +160,10 @@ export async function performDeterministicAnalysis(
       const extracted = await extractReadableContent(html, url);
       textContent = extracted.text;
     }
+    await giveTurn();
     const readabilityMetrics = calculateReadabilityMetrics(textContent);
 
+    await giveTurn();
     // Structural analysis
     const structuralAnalysis = {
       heading_structure: {
@@ -193,6 +196,7 @@ export async function performDeterministicAnalysis(
       },
     };
 
+    await giveTurn();
     // Schema analysis (basic + enhanced)
     const schemaAnalysis = await analyzeSchemaMarkup(url, html);
 
@@ -207,6 +211,7 @@ export async function performDeterministicAnalysis(
       console.warn('Enhanced schema analysis failed, continuing with basic analysis:', error);
     }
 
+    await giveTurn();
     // Authoritativeness signals
     const authoritySignals = {
       author_bio_present: $('.author, .bio, [class*="author"], [id*="author"]').length > 0,
@@ -233,6 +238,7 @@ export async function performDeterministicAnalysis(
       internalLinkCount: structuralAnalysis.link_analysis.internal_links,
     };
 
+    await giveTurn();
     // Run all independent async operations in parallel for better performance
     const [crawlabilityAnalysis, agentReadinessAnalysis] = await Promise.all([
       analyzeCrawlability(url, html, enrichedCrawlabilityExtra),
