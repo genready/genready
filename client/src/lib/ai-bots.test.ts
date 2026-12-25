@@ -106,7 +106,12 @@ describe('lineText', () => {
       line({ read: 20, refused: 3, refusedBy: 'cloudflare' }),
       'Claude 20 (3 refused)',
     ],
-    ['only refusals', line({ refused: 610, refusedBy: 'cloudflare' }), 'Claude refused'],
+    [
+      'only refusals',
+      line({ refused: 1610, refusedBy: 'cloudflare' }),
+      'Claude refused 1,610 times',
+    ],
+    ['one refusal', line({ refused: 1, refusedBy: 'cloudflare' }), 'Claude refused 1 time'],
     ['a bot that got only errors', line({ errors: 1200 }), 'Claude got only errors (1,200)'],
     ['a bot with reads and errors', line({ read: 5, errors: 12 }), 'Claude 5'],
     [
@@ -132,12 +137,12 @@ describe('lineText', () => {
     [
       'a training bot that the firewall refuses',
       training({ refused: 40, refusedBy: 'cloudflare' }),
-      'GPTBot refused by your firewall',
+      'GPTBot refused 40 times by your firewall',
     ],
     [
       'a training bot that the server refuses',
       training({ refused: 40, refusedBy: 'server' }),
-      'GPTBot refused by your server',
+      'GPTBot refused 40 times by your server',
     ],
     [
       'a training bot that is refused at times',

@@ -9,7 +9,7 @@
  * until its domain is deleted: then it never gets runs.
  * No column holds the starts, so no migration is needed.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { getPlanLimits } from '../../../shared/plans';
 import { pool } from '../../db';
 import { resolveEffectivePlan } from '../usageService';

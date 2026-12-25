@@ -3,7 +3,7 @@
  * URLs and the charge. Both functions act only on a run in status 'submitted',
  * so a double poll stores and charges nothing twice.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { pool } from '../../db';
 import type { AiRunKind } from '../../../shared/aiTracking';
 import { isCited, isMentioned, sourceHost } from './analysis';

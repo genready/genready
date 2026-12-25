@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'module';
 import path from 'path';
-import { readFileSync } from 'fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 
 // server/ssr/routes.ts imports the storage layer, which imports ../db and
 // throws without DATABASE_URL. Only the route patterns are needed here.
@@ -57,6 +58,22 @@ describe('ecosystem.config.cjs', () => {
 
   it('still declares SSR_ROUTES so enabling it is a one-line edit', () => {
     expect(Object.keys(genready.env)).toContain('SSR_ROUTES');
+  });
+
+  // A self-hosted copy changes its own tables at start. The production database
+  // must never get that, whatever the .env file on the server says. The test
+  // runs a copy of the file next to its own .env, never the real one.
+  it('turns the self-host mode off, also when .env turns it on', () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'genready-ecosystem-'));
+    try {
+      const copy = path.join(folder, 'ecosystem.config.cjs');
+      copyFileSync(path.resolve(process.cwd(), 'ecosystem.config.cjs'), copy);
+      writeFileSync(path.join(folder, '.env'), 'SELF_HOSTED=1\nFROM_FILE=yes\n');
+      const app = require(copy).apps.find((a: { name: string }) => a.name === 'genready');
+      expect(app.env).toMatchObject({ FROM_FILE: 'yes', SELF_HOSTED: '0' });
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('keeps the single fork instance the startup jobs require', () => {

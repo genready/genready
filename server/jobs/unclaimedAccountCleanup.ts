@@ -7,7 +7,7 @@
  */
 import fs from 'fs/promises';
 import path from 'path';
-import { TransactionRollbackError, and, eq, isNull, lt, type SQL } from 'drizzle-orm';
+import { TransactionRollbackError, and, eq, is, isNull, lt, type SQL } from 'drizzle-orm';
 import { db } from '../db';
 import type { DbExecutor } from '../dbExecutor';
 import { users } from '@shared/schemas/auth';
@@ -78,7 +78,8 @@ async function deleteUnclaimedRows(userId: string, cutoff: Date): Promise<boolea
       return true;
     });
   } catch (error) {
-    if (error instanceof TransactionRollbackError) return false;
+    // Not instanceof: under tsx the error can come from a second copy of drizzle.
+    if (is(error, TransactionRollbackError)) return false;
     throw error;
   }
 }

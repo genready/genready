@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import type { Pool, PoolClient } from '@neondatabase/serverless';
+import type { Pool, PoolClient } from '../../dbTypes';
 
 /**
  * Shared setup of the db tests that work on ai_tracking_runs. Runs only with

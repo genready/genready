@@ -8,7 +8,7 @@
  * Every claimed job is given back when the step ends its work on it: released when the tick moved
  * it on, else deferred for 5 minutes (deferJob), so a stuck job cannot hold a slot each tick.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { pool } from '../../db';
 import {
   CITED_THREADS_MAX,

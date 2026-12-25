@@ -6,7 +6,7 @@
  * One hostname gets at most one new snapshot in 30 days: while one runs, the
  * other waiting rows of the hostname wait for its result.
  */
-import type { PoolClient } from '@neondatabase/serverless';
+import type { PoolClient } from '../../dbTypes';
 import { DEFAULT_COUNTRY, SNAPSHOT_PROMPTS } from '../../../shared/aiTracking';
 import type { SetupDraft } from '../../../shared/aiVisibilityTypes';
 import { pool } from '../../db';
