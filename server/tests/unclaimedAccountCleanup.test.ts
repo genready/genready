@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -287,5 +287,19 @@ describe('start-up', () => {
     const source = readFileSync(resolve(__dirname, '../index.ts'), 'utf8');
     expect(source).toContain('startUnclaimedAccountCleanupSchedule();');
     expect(source).not.toContain('wpOnboardingEnabled');
+  });
+});
+
+describe('a self-hosted copy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('deletes no account and asks no billing service, but still removes old scan tokens', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    const d = deps({ purgeScanTokens: vi.fn(async () => 4) });
+    const report = await runUnclaimedAccountCleanup(NOW, d);
+    expect(report).toEqual({ deleted: [], kept: [], skipped: [], scanTokensRemoved: 4 });
+    expect(d.findCandidates).not.toHaveBeenCalled();
+    expect(d.checkBilling).not.toHaveBeenCalled();
+    expect(d.deleteRows).not.toHaveBeenCalled();
   });
 });

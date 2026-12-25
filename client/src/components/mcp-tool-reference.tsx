@@ -3,12 +3,16 @@
  * server/mcp/tools.ts; keep names and parameters in step with it.
  */
 import { InlineCode } from '@/components/mcp-docs-blocks';
+import { PLANS } from '@shared/plans';
+import { ownText, withoutPlanSentences } from '@shared/planSentences';
 
 interface ToolParam {
   name: string;
   type: string;
   required: boolean;
   description: string;
+  /** In a self-hosted copy. */
+  copyDescription?: string;
 }
 
 interface ToolDoc {
@@ -16,6 +20,8 @@ interface ToolDoc {
   description: string;
   params: ToolParam[];
   example: string;
+  /** The texts of a self-hosted copy, when the ones above are about the limits of the cloud. */
+  copy?: { description: string; example?: string };
 }
 
 const REPORT_ID_EXAMPLE = 'acae9782-f6aa-46d0-ae79-8aca8eb5a3bf';
@@ -176,6 +182,9 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     name: 'start_site_analysis',
     description:
       'Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. Uses no credits: each site gets one analysis a week, from the dashboard or from an agent. Over an API key it requires the Start site analyses (site:analyze) scope.',
+    copy: {
+      description: `Scan a whole site and let it choose its own pages: the homepage first, then the sections covering the most pages. There is no limit on the number of analyses. One analysis scans up to ${PLANS.selfhost.siteAnalysisPageCap.toLocaleString('en-US')} pages. Over an API key it requires the Start site analyses (site:analyze) scope.`,
+    },
     params: [
       {
         name: 'domain_id',
@@ -188,6 +197,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
         type: 'number',
         required: false,
         description: 'Your own ceiling on pages, below the plan cap',
+        copyDescription: 'The most pages to scan',
       },
       {
         name: 'include',
@@ -357,6 +367,10 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     description: 'Check your plan, API credits used and remaining, and the billing period.',
     params: [],
     example: 'How many API credits do I have left?',
+    copy: {
+      description: 'Check how many API calls you made this month.',
+      example: 'How many API calls did I make this month?',
+    },
   },
 ];
 
@@ -389,7 +403,9 @@ function ToolParams({ params }: { params: ToolParam[] }) {
                 </td>
                 <td className="py-2 px-3 text-slate-500">{p.type}</td>
                 <td className="py-2 px-3 text-slate-500">{p.required ? 'Yes' : 'No'}</td>
-                <td className="py-2 px-3 text-slate-600">{p.description}</td>
+                <td className="py-2 px-3 text-slate-600">
+                  {ownText(p.description, p.copyDescription ?? p.description)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -404,14 +420,21 @@ function ToolCard({ tool }: { tool: ToolDoc }) {
     <div className="border border-slate-200 rounded-xl overflow-hidden">
       <div className="bg-slate-50 px-5 py-4 border-b border-slate-200">
         <code className="text-sm font-mono font-bold text-blue-700">{tool.name}</code>
-        <p className="text-sm text-slate-600 mt-1">{tool.description}</p>
+        <p className="text-sm text-slate-600 mt-1">
+          {ownText(
+            tool.description,
+            tool.copy?.description ?? withoutPlanSentences(tool.description),
+          )}
+        </p>
       </div>
       <div className="p-5 space-y-4">
         <ToolParams params={tool.params} />
         <div>
           <p className="text-sm text-slate-600 font-medium mb-2">Example prompt:</p>
           <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3">
-            <p className="text-sm text-blue-800 italic">"{tool.example}"</p>
+            <p className="text-sm text-blue-800 italic">
+              "{ownText(tool.example, tool.copy?.example ?? tool.example)}"
+            </p>
           </div>
         </div>
       </div>
@@ -427,7 +450,11 @@ export function McpToolReference() {
           <strong>Tip:</strong> Use the <InlineCode>scope</InlineCode> parameter to run faster,
           cheaper checks. A <strong>crawlability</strong> scan (technical checks only) completes in
           ~10 seconds. A <strong>content</strong> scan analyzes writing quality. A{' '}
-          <strong>full</strong> scan does both. Each scope counts as one analysis credit.
+          <strong>full</strong>
+          {ownText(
+            ' scan does both. Each scope counts as one analysis credit.',
+            ' scan does both.',
+          )}
         </p>
       </div>
       {MCP_TOOL_DOCS.map((tool) => (

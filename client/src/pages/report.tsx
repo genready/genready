@@ -32,11 +32,10 @@ import { ANON_CHECKLIST_TEASER, DEFAULT_CHECKLIST_TEASER } from '@/lib/fix-check
 import { useReportScores } from '@/hooks/use-report-scores';
 import { LockedSection } from '@/components/locked-section';
 import type { ReportSectionId } from '@shared/reportSections';
-import { hasFeature, PLANS } from '@shared/plans';
+import { hasFeature } from '@shared/plans';
 import { generateFixChecklist } from '@shared/fixChecklist';
 import { urgencyTriggers } from '@shared/urgencyTriggers';
 import { UrgencyPanel } from '@/components/urgency-panel';
-import { getScanCounterState } from '@/lib/scan-counter-text';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { apiRequest, queryClient } from '@/lib/queryClient';
@@ -52,6 +51,8 @@ import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildHelpReportData } from '@/lib/help-report-data';
 import { trackEvent } from '@/lib/analytics';
 import { useDashboardContext } from '@/contexts/dashboard-context';
+import { selfHost } from '@/lib/self-host';
+import { ReportSignupBanner } from '@/components/report-signup-banner';
 
 // The score history chart (recharts, ~110KB gzipped) sits at the very bottom
 // of the report. Imported statically it was downloaded and run before the
@@ -80,6 +81,9 @@ export default function Report() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isAdmin, user, isLoading: authLoading } = useAuth();
+  // Without an account, the server of a self-hosted copy only shows a report: no scan, no
+  // capture and no download. So the page offers none of them.
+  const readOnly = selfHost() !== null && !isAuthenticated;
   const { data: usage } = useUsage();
   const { insideDashboard } = useDashboardContext();
   const isMobile = useIsMobile();
@@ -111,7 +115,7 @@ export default function Report() {
   const resolvedScreenshotUrl = useLazyScreenshot({
     reportId: jobId,
     existingUrl: statusData?.screenshotUrl ?? null,
-    enabled: isTerminal && statusData?.status === 'complete',
+    enabled: isTerminal && statusData?.status === 'complete' && !readOnly,
   });
   const { data: report, isLoading } = useQuery({
     queryKey: ['/api/report', jobId],
@@ -376,6 +380,7 @@ export default function Report() {
 
   const helpReportData = report ? buildHelpReportData(report) : undefined;
 
+  const showSidebar = isComplete && !insideDashboard && !readOnly;
   const locked = new Set<ReportSectionId>(reportMeta?.locked ?? []);
 
   return (
@@ -389,7 +394,7 @@ export default function Report() {
         plan={upgradePromptData.plan}
       />
       <div className="flex min-h-screen bg-slate-50">
-        {isComplete && !insideDashboard && (
+        {showSidebar && (
           <div className="contents print-hide">
             <AnalysisSidebar
               isCollapsed={sidebarCollapsed}
@@ -403,13 +408,13 @@ export default function Report() {
         <div className="flex flex-col flex-1 min-w-0">
           {!insideDashboard && (
             <Header
-              hideLogo={!isMobile || !isComplete}
-              showMobileMenuButton={isMobile && isComplete}
+              hideLogo={!readOnly && (!isMobile || !isComplete)}
+              showMobileMenuButton={isMobile && showSidebar}
               onMobileMenuClick={() => setMobileSidebarOpen(true)}
             />
           )}
           <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
-            {(report as any).domainId && (
+            {(report as any).domainId && !readOnly && (
               <div className="text-sm text-gray-500 mb-3">
                 <Link href="/domains" className="hover:text-gray-700">
                   &larr; Back to domains
@@ -487,18 +492,20 @@ export default function Report() {
                       {toDisplayUrl(report.url)}
                     </code>
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                    <Button asChild variant="outline" data-testid="button-try-different">
-                      <a href="/">Try a Different URL</a>
-                    </Button>
-                    <Button
-                      onClick={handleAnalyze}
-                      disabled={isAnalyzing}
-                      data-testid="button-retry"
-                    >
-                      {isAnalyzing ? 'Retrying...' : 'Retry This URL'}
-                    </Button>
-                  </div>
+                  {!readOnly && (
+                    <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                      <Button asChild variant="outline" data-testid="button-try-different">
+                        <a href="/">Try a Different URL</a>
+                      </Button>
+                      <Button
+                        onClick={handleAnalyze}
+                        disabled={isAnalyzing}
+                        data-testid="button-retry"
+                      >
+                        {isAnalyzing ? 'Retrying...' : 'Retry This URL'}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : isComplete ? (
@@ -527,41 +534,43 @@ export default function Report() {
                     </h3>
                   </div>
 
-                  <div className="relative">
-                    <Input
-                      value={urlInput !== null ? urlInput : report.url}
-                      onChange={(e) => {
-                        setUrlDraft({ reportId: jobId, value: e.target.value });
-                        setAnalyzeError(null);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !isAnalyzing) handleAnalyze();
-                      }}
-                      placeholder="Enter website URL..."
-                      className="h-11 sm:h-16 pl-4 sm:pl-6 pr-24 sm:pr-36 text-sm sm:text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
-                      disabled={isAnalyzing}
-                      data-testid="input-url"
-                    />
-                    <div className="absolute inset-y-0 right-0 flex items-center pr-1.5 sm:pr-2">
-                      <Button
-                        onClick={handleAnalyze}
-                        variant="primary"
+                  {!readOnly && (
+                    <div className="relative">
+                      <Input
+                        value={urlInput !== null ? urlInput : report.url}
+                        onChange={(e) => {
+                          setUrlDraft({ reportId: jobId, value: e.target.value });
+                          setAnalyzeError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !isAnalyzing) handleAnalyze();
+                        }}
+                        placeholder="Enter website URL..."
+                        className="h-11 sm:h-16 pl-4 sm:pl-6 pr-24 sm:pr-36 text-sm sm:text-lg bg-white rounded-full border-2 border-slate-200 focus:border-blue-500 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md"
                         disabled={isAnalyzing}
-                        className="text-xs sm:text-sm px-3 sm:px-4 h-8 sm:h-10"
-                        data-testid="button-analyze"
-                      >
-                        {isAnalyzing ? (
-                          <>
-                            <div className="animate-spin rounded-full h-3 w-3 sm:h-4 sm:w-4 border-b-2 border-white mr-1 sm:mr-2"></div>
-                            <span className="hidden sm:inline">Analyzing...</span>
-                            <span className="sm:hidden">...</span>
-                          </>
-                        ) : (
-                          <span>Analyze</span>
-                        )}
-                      </Button>
+                        data-testid="input-url"
+                      />
+                      <div className="absolute inset-y-0 right-0 flex items-center pr-1.5 sm:pr-2">
+                        <Button
+                          onClick={handleAnalyze}
+                          variant="primary"
+                          disabled={isAnalyzing}
+                          className="text-xs sm:text-sm px-3 sm:px-4 h-8 sm:h-10"
+                          data-testid="button-analyze"
+                        >
+                          {isAnalyzing ? (
+                            <>
+                              <div className="animate-spin rounded-full h-3 w-3 sm:h-4 sm:w-4 border-b-2 border-white mr-1 sm:mr-2"></div>
+                              <span className="hidden sm:inline">Analyzing...</span>
+                              <span className="sm:hidden">...</span>
+                            </>
+                          ) : (
+                            <span>Analyze</span>
+                          )}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  )}
                   {analyzeError && <p className="text-sm text-red-600 mt-2 pl-4">{analyzeError}</p>}
                 </div>
 
@@ -628,30 +637,34 @@ export default function Report() {
                         }
                       />
 
-                      <ReportScreenshotPanel
-                        screenshotUrl={report.screenshotUrl || resolvedScreenshotUrl}
-                        url={report.url}
-                        height={SCREENSHOT_HEIGHT}
-                        actions={
-                          <>
-                            <ShareLinkButton />
-                            <button
-                              onClick={handleDownloadPdf}
-                              disabled={isDownloadingPdf}
-                              className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-50"
-                              title="Download PDF report"
-                              aria-label="Download PDF report"
-                              data-testid="button-download-pdf"
-                            >
-                              {isDownloadingPdf ? (
-                                <div className="animate-spin rounded-full h-[22px] w-[22px] border-b-2 border-slate-500" />
-                              ) : (
-                                <Download className="w-[22px] h-[22px]" strokeWidth={2} />
+                      {(!readOnly || report.screenshotUrl) && (
+                        <ReportScreenshotPanel
+                          screenshotUrl={report.screenshotUrl || resolvedScreenshotUrl}
+                          url={report.url}
+                          height={SCREENSHOT_HEIGHT}
+                          actions={
+                            <>
+                              <ShareLinkButton />
+                              {!readOnly && (
+                                <button
+                                  onClick={handleDownloadPdf}
+                                  disabled={isDownloadingPdf}
+                                  className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-50"
+                                  title="Download PDF report"
+                                  aria-label="Download PDF report"
+                                  data-testid="button-download-pdf"
+                                >
+                                  {isDownloadingPdf ? (
+                                    <div className="animate-spin rounded-full h-[22px] w-[22px] border-b-2 border-slate-500" />
+                                  ) : (
+                                    <Download className="w-[22px] h-[22px]" strokeWidth={2} />
+                                  )}
+                                </button>
                               )}
-                            </button>
-                          </>
-                        }
-                      />
+                            </>
+                          }
+                        />
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -803,7 +816,7 @@ export default function Report() {
                       </div>
                     )}
 
-                    {jobId && (
+                    {jobId && !readOnly && (
                       <div className="mt-10">
                         <ReportFixFiles jobId={jobId} isAuthenticated={Boolean(isAuthenticated)} />
                       </div>
@@ -829,37 +842,7 @@ export default function Report() {
                       </div>
                     )}
 
-                    {/* Signup prompt banner for anonymous users */}
-                    {!isAuthenticated && usage && (
-                      <div className="print-hide mt-10 mb-4">
-                        <Card className="border border-blue-100 bg-gradient-to-r from-blue-50/80 to-slate-50 rounded-2xl shadow-sm">
-                          <CardContent className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 sm:p-8">
-                            <div className="text-center sm:text-left">
-                              <h3 className="text-lg font-semibold text-slate-900 mb-1">
-                                Want to keep going?
-                              </h3>
-                              <p className="text-sm text-slate-500">
-                                {getScanCounterState(usage).label}. Create a free account for the
-                                fix checklist on every scan and {PLANS.free.scansPerDayPerUser}{' '}
-                                scans a day.
-                              </p>
-                            </div>
-                            <Button
-                              variant="primary"
-                              className="shrink-0 px-6"
-                              onClick={() => {
-                                const returnUrl = encodeURIComponent(
-                                  window.location.pathname + window.location.search,
-                                );
-                                window.location.href = `/auth/register?returnTo=${returnUrl}`;
-                              }}
-                            >
-                              Create free account
-                            </Button>
-                          </CardContent>
-                        </Card>
-                      </div>
-                    )}
+                    {!isAuthenticated && usage && <ReportSignupBanner usage={usage} />}
                   </>
                 )}
               </>

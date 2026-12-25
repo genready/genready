@@ -3,6 +3,7 @@ import { usePrintBranding } from '../branding-context';
 import { PrintWordmark } from './PrintWordmark';
 import { getReadinessDescription } from '@shared/scoring';
 import { scoreBand, type ScoreBand } from '@shared/scoreBands';
+import { BASE_URL } from '@shared/pageMeta';
 
 const COVER_COLOR: Record<ScoreBand, { color: string; bg: string }> = {
   pass: { color: '#10b981', bg: '#ecfdf5' },
@@ -51,7 +52,7 @@ export function PrintCover({
         day: 'numeric',
       });
 
-  const baseUrl = import.meta.env.VITE_APP_URL || 'https://genready.ai';
+  const baseUrl = import.meta.env.VITE_APP_URL || BASE_URL;
   const reportUrl = `${baseUrl}${reportPath ?? `/report/${jobId}`}`;
 
   // The number, the colour and the verdict all read the rounded score.

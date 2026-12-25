@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { googleAuthPath, isSafeReturnPath, needsFullPageLoad, postLoginPath } from './post-login';
 
 describe('isSafeReturnPath', () => {
@@ -24,6 +24,15 @@ describe('isSafeReturnPath', () => {
 });
 
 describe('postLoginPath', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('sends the admin of a self-hosted copy to the dashboard, with its scan form', () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    expect(postLoginPath({ role: 'admin' })).toBe('/dashboard');
+    vi.stubEnv('SELF_HOSTED', '0');
+    expect(postLoginPath({ role: 'admin' })).toBe('/admin');
+  });
+
   // The homepage no longer forwards signed-in users, so a plain login must
   // land on the dashboard itself.
   it('sends a user with no returnTo to the dashboard', () => {

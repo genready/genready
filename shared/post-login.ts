@@ -1,3 +1,5 @@
+import { selfHost } from './selfHost';
+
 /**
  * Where a user lands after signing in. Shared by the password login form
  * (client) and the Google OAuth callback (server) so both follow one rule.
@@ -44,14 +46,17 @@ interface PostLoginInput {
   role?: string | null;
 }
 
-/** A safe returnTo wins; otherwise admins go to /admin and everyone else to the dashboard. */
+/**
+ * A safe returnTo wins; otherwise admins go to /admin and everyone else to the
+ * dashboard. The admin of a self-hosted copy is the person who scans.
+ */
 export function postLoginPath({ returnTo, plan, role }: PostLoginInput): string {
   if (isSafeReturnPath(returnTo)) {
     if (!plan) return returnTo;
     const separator = returnTo.includes('?') ? '&' : '?';
     return `${returnTo}${separator}plan=${encodeURIComponent(plan)}`;
   }
-  return role === 'admin' ? '/admin' : DEFAULT_POST_LOGIN_PATH;
+  return role === 'admin' && !selfHost() ? '/admin' : DEFAULT_POST_LOGIN_PATH;
 }
 
 /**

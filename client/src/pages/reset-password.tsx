@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { useTurnstileSiteKey } from '@/hooks/use-turnstile-site-key';
 import { KeyRound, Brain } from 'lucide-react';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 
@@ -17,7 +18,7 @@ export default function ResetPasswordPage() {
   // set=1: that person never had a password, so "Reset" would confuse.
   const isFirstPassword = new URLSearchParams(searchParams).get('set') === '1';
   const [password, setPassword] = useState('');
-  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAB8wzCT2axbaBqkA';
+  const turnstileSiteKey = useTurnstileSiteKey();
   const [confirmPassword, setConfirmPassword] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
   const [token, setToken] = useState('');
@@ -38,7 +39,7 @@ export default function ResetPasswordPage() {
   }, [searchParams, setLocation]);
 
   const resetPasswordMutation = useMutation({
-    mutationFn: async (data: { token: string; password: string; turnstileToken: string }) => {
+    mutationFn: async (data: { token: string; password: string; turnstileToken?: string }) => {
       const response = await apiRequest('/api/auth/reset-password', 'POST', data);
       return await response.json();
     },
@@ -66,12 +67,13 @@ export default function ResetPasswordPage() {
       setValidationError("Passwords don't match. Please make sure both fields are identical.");
       return;
     }
-    if (!turnstileToken) {
+    // null: this copy has no CAPTCHA.
+    if (turnstileSiteKey !== null && !turnstileToken) {
       setValidationError('Please complete the security verification.');
       return;
     }
 
-    resetPasswordMutation.mutate({ token, password, turnstileToken });
+    resetPasswordMutation.mutate({ token, password, turnstileToken: turnstileToken || undefined });
   };
 
   return (
@@ -160,15 +162,17 @@ export default function ResetPasswordPage() {
                   {validationError && <p className="text-sm text-red-600">{validationError}</p>}
                 </div>
 
-                <div className="flex justify-center">
-                  <Turnstile
-                    ref={turnstileRef}
-                    siteKey={turnstileSiteKey}
-                    onSuccess={(token) => setTurnstileToken(token)}
-                    onError={() => setTurnstileToken('')}
-                    onExpire={() => setTurnstileToken('')}
-                  />
-                </div>
+                {turnstileSiteKey && (
+                  <div className="flex justify-center">
+                    <Turnstile
+                      ref={turnstileRef}
+                      siteKey={turnstileSiteKey}
+                      onSuccess={(token) => setTurnstileToken(token)}
+                      onError={() => setTurnstileToken('')}
+                      onExpire={() => setTurnstileToken('')}
+                    />
+                  </div>
+                )}
 
                 <Button
                   type="submit"

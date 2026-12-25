@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { users, type User } from '@shared/schemas/auth';
+import { isSelfHosted } from '../selfHost/mode';
 
 /**
  * claimed_at after a password is set: now, only the first time, and only for
@@ -10,12 +11,20 @@ export const claimedAtOnPasswordSet = sql`CASE WHEN ${users.createdVia} = 'wordp
 
 /**
  * The password and the claim in one update (spec 8.3). False when no row
- * changed, for example because the cleanup job deleted the account.
+ * changed, for example because the cleanup job deleted the account. In a
+ * self-hosted copy it also removes the Google account, so a reset ends every
+ * way in. In one update: a row without both would open the sign-up again
+ * (selfHost/signup.ts).
  */
 export async function setPasswordAndClaim(userId: string, passwordHash: string): Promise<boolean> {
   const rows = await db
     .update(users)
-    .set({ password: passwordHash, claimedAt: claimedAtOnPasswordSet, updatedAt: new Date() })
+    .set({
+      password: passwordHash,
+      claimedAt: claimedAtOnPasswordSet,
+      updatedAt: new Date(),
+      ...(isSelfHosted() ? { googleId: null } : {}),
+    })
     .where(eq(users.id, userId))
     .returning({ id: users.id });
   return rows.length === 1;

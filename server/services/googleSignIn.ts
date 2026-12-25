@@ -1,9 +1,15 @@
 import type { Profile } from 'passport-google-oauth20';
 import type { User } from '@shared/schemas/auth';
 import { storage } from '../storage';
-import { claimWithGoogle, findUnclaimedByEmail } from '../repositories/userClaims';
+import {
+  claimWithGoogle,
+  findUnclaimedByEmail,
+  findUserByEmailAnyCase,
+} from '../repositories/userClaims';
 import { isUnclaimed } from './wpOnboarding/unclaimed';
 import { marketingConsentColumns } from '@shared/marketingConsent';
+import { isSelfHosted } from '../selfHost/mode';
+import { SignupClosedError } from '../selfHost/signup';
 
 export type GoogleProfileInput = Pick<Profile, 'id' | 'displayName' | 'emails' | 'photos'> & {
   _json?: { email_verified?: boolean };
@@ -12,7 +18,9 @@ export type GoogleProfileInput = Pick<Profile, 'id' | 'displayName' | 'emails' |
 export type GoogleSignIn =
   | { kind: 'user'; user: User; isNew: boolean }
   | { kind: 'set_password' }
-  | { kind: 'unverified_email' };
+  | { kind: 'unverified_email' }
+  | { kind: 'signup_closed' }
+  | { kind: 'use_password' };
 
 /**
  * Which user a Google profile signs in as. A Google ID links to an existing
@@ -31,9 +39,15 @@ export async function resolveGoogleSignIn(profile: GoogleProfileInput): Promise<
   const linked = await storage.getUserByGoogleId(googleId);
   if (linked) return { kind: 'user', user: linked, isNew: false };
 
-  const byEmail = (await storage.getUserByEmail(email)) ?? (await findUnclaimedByEmail(email));
+  const selfHosted = isSelfHosted();
+  const byEmail =
+    (await storage.getUserByEmail(email)) ??
+    (await (selfHosted ? findUserByEmailAnyCase(email) : findUnclaimedByEmail(email)));
   if (byEmail) {
     const verified = profile._json?.email_verified === true;
+    // The admin of a self-hosted copy typed an email that nobody checked. Its
+    // real owner must not get the server.
+    if (selfHosted && verified && byEmail.role !== 'user') return { kind: 'use_password' };
     if (isUnclaimed(byEmail)) {
       if (!verified) return { kind: 'set_password' };
       const claimed = await claimWithGoogle(byEmail.id, googleId, avatar);
@@ -58,12 +72,17 @@ export async function resolveGoogleSignIn(profile: GoogleProfileInput): Promise<
   }
 
   // Default role 'user'. Admin roles are assigned by hand.
-  const user = await storage.createUser({
-    googleId,
-    email,
-    name: profile.displayName,
-    avatar: avatar ?? undefined,
-    role: 'user',
-  });
-  return { kind: 'user', user, isNew: true };
+  try {
+    const user = await storage.createUser({
+      googleId,
+      email,
+      name: profile.displayName,
+      avatar: avatar ?? undefined,
+      role: 'user',
+    });
+    return { kind: 'user', user, isNew: true };
+  } catch (error) {
+    if (error instanceof SignupClosedError) return { kind: 'signup_closed' };
+    throw error;
+  }
 }

@@ -433,7 +433,8 @@ SELECT pg_terminate_backend(pg_backend_pid());`;
         JWT_SECRET: 'x'.repeat(40),
         SESSION_SECRET: 'x'.repeat(40),
         CSRF_SECRET: 'x'.repeat(40),
-        APP_BASE_URL: `http://localhost:${port}`,
+        // Not the host of the database: a test checks that the log never names that one.
+        APP_BASE_URL: `http://app.test:${port}`,
         ...env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 
 const h = vi.hoisted(() => ({
@@ -49,6 +49,8 @@ beforeEach(() => {
   h.rows = [{ id: 'u1' }];
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('isUnclaimed', () => {
   it('is true only for a plugin account with no claim', () => {
     expect(isUnclaimed({ createdVia: 'wordpress', claimedAt: null })).toBe(true);
@@ -71,6 +73,18 @@ describe('setPasswordAndClaim', () => {
     expect(h.set.password).toBe('hash');
     expect(h.set.claimedAt).toBe(claimedAtOnPasswordSet);
     expect(h.set.updatedAt).toBeInstanceOf(Date);
+  });
+
+  it('in a self-hosted copy removes the Google account in the same update', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    await setPasswordAndClaim('u1', 'hash');
+    expect(h.set).toMatchObject({ password: 'hash', googleId: null });
+  });
+
+  it('in the cloud leaves the Google account alone', async () => {
+    vi.stubEnv('SELF_HOSTED', '0');
+    await setPasswordAndClaim('u1', 'hash');
+    expect(Object.keys(h.set).sort()).toEqual(['claimedAt', 'password', 'updatedAt']);
   });
 
   it('updates only the row of that user', async () => {

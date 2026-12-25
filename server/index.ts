@@ -1,3 +1,6 @@
+// First: other modules read the secrets and the address when they load.
+import './selfHost/boot';
+
 process.on('uncaughtException', (err) => {
   console.error('UNCAUGHT EXCEPTION:', err);
 });
@@ -26,17 +29,21 @@ try {
 // Structured logger — imported after env check so NODE_ENV is set
 import { appLogger } from './utils/logger';
 import { enforceLoopbackFlagSafety } from './services/oauth/wordpressClient';
-import { isSelfHosted } from './selfHost/mode';
+import { announceMode, isSelfHosted } from './selfHost/mode';
 
 import express, { type Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { registerRoutes } from './routes';
 import helmet from 'helmet';
-import { CSP_DIRECTIVES } from './middleware/csp';
+import { cspDirectives } from './middleware/csp';
+import { noIndexInSelfHost } from './selfHost/noIndex';
 import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import { csrfProtection, csrfMiddleware } from './middleware/csrf';
 import { randomBytes } from 'crypto';
+import { isHttpsApp, secureCookies } from './utils/ownAddress';
+import { trustProxySetting } from './utils/trustProxy';
+import { warnAboutHttps } from './selfHost/httpsWarning';
 
 const app = express();
 
@@ -51,10 +58,15 @@ function log(message: string, source = 'express') {
 }
 
 // Enable trust proxy - configurable per environment
-// Set TRUST_PROXY env var to customize (e.g., "1", "loopback", "uniquelocal", specific IP)
-const trustProxy =
-  process.env.TRUST_PROXY || (process.env.NODE_ENV === 'production' ? 'loopback' : 1);
-app.set('trust proxy', trustProxy);
+// Set TRUST_PROXY to the address of the proxy, to a name ("loopback", "uniquelocal")
+// or to the number of proxies ("1").
+app.set(
+  'trust proxy',
+  trustProxySetting(process.env.TRUST_PROXY, process.env.NODE_ENV === 'production'),
+);
+
+// Never in the cloud: its address is https.
+if (!isHttpsApp()) app.use(warnAboutHttps());
 
 // Health check endpoint - must be before all security middleware
 // Required for Replit autoscale deployments to verify the app is alive
@@ -73,19 +85,21 @@ app.use((_req: any, res: Response, next: NextFunction) => {
   next();
 });
 
+app.use(noIndexInSelfHost);
+
 // Security: Enhanced Helmet configuration for production-ready security
 app.use(
   helmet({
     contentSecurityPolicy:
       process.env.NODE_ENV === 'production'
         ? {
-            directives: CSP_DIRECTIVES,
+            directives: cspDirectives(),
           }
         : false,
     crossOriginEmbedderPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
     hsts:
-      process.env.NODE_ENV === 'production'
+      process.env.NODE_ENV === 'production' && isHttpsApp()
         ? {
             maxAge: 31536000,
             includeSubDomains: true,
@@ -225,7 +239,7 @@ app.use((req: any, res: Response, next: NextFunction) => {
     const sessionId = randomBytes(32).toString('hex');
     res.cookie('sessionId', sessionId, {
       httpOnly: true,
-      secure: isProduction,
+      secure: secureCookies(),
       sameSite: isProduction ? ('strict' as const) : ('lax' as const),
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
       path: '/',
@@ -361,6 +375,7 @@ process.on('SIGINT', () => {
 
 (async () => {
   enforceLoopbackFlagSafety();
+  announceMode(log);
   // Before the port opens and before any job: nothing may read a table that
   // does not exist yet.
   if (isSelfHosted()) await updateSelfHostedDatabase();

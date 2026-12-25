@@ -153,7 +153,24 @@ describe('DELETE /api/admin/users/:id', () => {
     mockGetUser.mockResolvedValue(targetUser({ role: 'admin' }));
     const res = await del({ confirmEmail: 'target@example.com' });
     expect(res.status).toBe(403);
-    expect(res.body.code).toBe('ADMIN_ACCOUNT');
+    expect(res.body).toEqual({
+      code: 'ADMIN_ACCOUNT',
+      message: "Admin accounts can't be deleted here. Remove the admin role first.",
+    });
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
+  it('tells the admin of a self-hosted copy why the account must stay', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    mockGetUser.mockResolvedValue(targetUser({ role: 'admin' }));
+    const res = await del({ confirmEmail: 'target@example.com' });
+    vi.unstubAllEnvs();
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({
+      code: 'ADMIN_ACCOUNT',
+      message:
+        'This account manages this server, so it cannot be deleted. Without it, a stranger could sign up and become the admin. To remove everything, delete the database.',
+    });
     expect(mockDeleteAccount).not.toHaveBeenCalled();
   });
 

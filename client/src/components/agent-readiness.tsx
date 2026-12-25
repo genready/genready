@@ -16,6 +16,7 @@ import {
 import { MarkdownEvidence } from './markdown-evidence';
 import { aiUsageRow } from './ai-usage-row';
 import { DEFAULT_CONTENT_SIGNAL_LINE } from '@shared/aiUsagePreferences';
+import { cloudPage } from '@shared/selfHostPages';
 
 // Mirrors server/services/agentReadinessAnalysis.ts (client copy, like crawlability-analysis.tsx does)
 interface AgentDetectorResult {
@@ -204,7 +205,9 @@ function markdownRow(result: AgentDetectorResult | undefined) {
     : null;
   // Without details, only a not_detected row has steps we can trust (the setup steps).
   const steps = details || status === 'not_detected' ? mdFixSteps(details) : [];
-  return { rawValue, message, warning, steps, details, helpLink: mdHelpLink(details) };
+  const { href, text } = mdHelpLink(details);
+  const helpLink = { href: cloudPage(href), text };
+  return { rawValue, message, warning, steps, details, helpLink };
 }
 
 export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {

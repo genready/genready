@@ -141,6 +141,8 @@ pool.query = async (q) => (transaction.push('on the pool: ' + q.text), { rows: [
 await db.transaction((tx) => tx.execute(sql.raw('select 1')));
 await m.testDatabaseConnection();
 Object.assign(pool, real);
+const firstQueries = [];
+await pool.options.onConnect?.({ query: async (q) => firstQueries.push(q) });
 const kind = Symbol.for('drizzle:entityKind');
 console.log('PROBE' + JSON.stringify({
   adapter: db.constructor[kind],
@@ -151,6 +153,7 @@ console.log('PROBE' + JSON.stringify({
   listeners: [pool.listenerCount('error'), pool.listenerCount('connect')],
   sql: db.query.users.findFirst().toSQL().sql.slice(0, 6),
   transaction,
+  firstQueries,
   loaded,
 }));`;
 
@@ -162,6 +165,8 @@ interface Probe {
   listeners: number[];
   sql: string;
   transaction: string[];
+  /** What a new connection sends before anything else. */
+  firstQueries: string[];
   loaded: string[];
   /** Everything that the process wrote to its output. */
   output: string;
@@ -198,6 +203,7 @@ function expectOnly(driver: 'neon' | 'pg', result: Probe): void {
     listeners: [1, 1],
     sql: 'select',
     transaction: ['begin', 'select 1', 'commit', 'release', 'SELECT 1', 'release'],
+    firstQueries: driver === 'pg' ? ["SET TIME ZONE 'UTC'"] : [],
   });
   expect(result.output).toContain(`Database driver: ${driver}`);
   expect(result.output).not.toMatch(/made-up|\.invalid/);

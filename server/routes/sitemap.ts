@@ -2,12 +2,36 @@ import { Router } from 'express';
 import { storage } from '../storage';
 import { DEFAULT_CONTENT_SIGNAL_LINE } from '@shared/aiUsagePreferences';
 import { PLANS } from '@shared/plans';
+import { isSelfHosted } from '../selfHost/mode';
+import { ownAddress } from '../utils/ownAddress';
 
-const BASE_URL = 'https://genready.ai';
+const BASE_URL = ownAddress();
 
 const sitemapRouter = Router();
 
+/** A self-hosted copy has 3 pages that a visitor can open without an account. */
+function selfHostSitemap(): string {
+  const urls = ['', '/docs/api', '/docs/mcp'].map(
+    (page) => `  <url>\n    <loc>${BASE_URL}${page}</loc>\n  </url>`,
+  );
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.join('\n')}
+</urlset>`;
+}
+
+const selfHostLlmsTxt = () => `# GenReady
+
+> A self-hosted copy of GenReady. GenReady checks how ready a website is to be
+> cited by AI search engines and used by AI agents.
+
+## For developers and agents
+- [REST API docs](${BASE_URL}/docs/api): Endpoints, auth, scopes and response shapes
+- [MCP server docs](${BASE_URL}/docs/mcp): Connect an agent client to this copy
+`;
+
 sitemapRouter.get('/sitemap.xml', async (_req, res) => {
+  if (isSelfHosted()) return void res.type('application/xml').send(selfHostSitemap());
   try {
     // Fetch all published articles
     const blogArticles = await storage.getArticles({
@@ -199,6 +223,7 @@ sitemapRouter.get('/robots.txt', (_req, res) => {
 
 sitemapRouter.get('/llms.txt', (_req, res) => {
   res.set('Content-Type', 'text/plain');
+  if (isSelfHosted()) return void res.send(selfHostLlmsTxt());
   res.send(`# GenReady
 
 > GenReady analyzes websites for readiness to be cited by AI search engines

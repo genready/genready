@@ -27,6 +27,7 @@ import type { AnalysisReport } from '@shared/schemas/reports';
 import { PrintDocumentFrame } from './PrintDocumentFrame';
 import { parsePrintBranding } from './branding-context';
 import { PrintCover } from './blocks/PrintCover';
+import { CloudOnly } from '@/components/cloud-only';
 
 export default function SingleReportDocument() {
   const { jobId } = useParams<{ jobId: string }>();
@@ -98,18 +99,20 @@ export default function SingleReportDocument() {
           />
 
           {locked.has('fixChecklist') ? (
-            <div
-              style={{
-                margin: '24px 0',
-                padding: '16px 24px',
-                border: '1px solid #e2e8f0',
-                borderRadius: '12px',
-                color: '#475569',
-                fontSize: '14px',
-              }}
-            >
-              The prioritized fix checklist is available on paid plans - see genready.ai/pricing.
-            </div>
+            <CloudOnly>
+              <div
+                style={{
+                  margin: '24px 0',
+                  padding: '16px 24px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  color: '#475569',
+                  fontSize: '14px',
+                }}
+              >
+                The prioritized fix checklist is available on paid plans - see genready.ai/pricing.
+              </div>
+            </CloudOnly>
           ) : (
             <PrintFixChecklistPage
               report={report}

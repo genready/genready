@@ -16,6 +16,7 @@ import { getDomain } from '../services/domainService';
 import { DomainNotFoundError } from '../services/searchConsole/liveData';
 import { apiError, apiRateLimited, API_ERROR_CODES, zodIssueDetails } from '../utils/apiResponse';
 import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
+import { pricingHint } from '../utils/pricingHint';
 
 const uuid = z.string().uuid();
 
@@ -108,7 +109,7 @@ export function requirePlan(req: AuthenticatedRequest, res: Response, next: Next
     res,
     403,
     API_ERROR_CODES.PLAN_REQUIRED,
-    'AI visibility tracking is part of the paid plans. See https://genready.ai/pricing.',
+    `AI visibility tracking is part of the paid plans.${pricingHint('See')}`,
   );
 }
 

@@ -5,6 +5,7 @@ dist
 *.db
 logs
 uploads
+data
 .env
 .env.local
 .env.*.local

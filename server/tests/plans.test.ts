@@ -252,10 +252,11 @@ describe('countUsersByPlan', () => {
     ).toEqual({ ...ZERO_COUNTS, pro3: 5, agency50: 2, agency: 4 });
   });
 
-  it('leaves out internal and unknown plan keys', () => {
+  it('leaves out internal, selfhost and unknown plan keys', () => {
     expect(
       countUsersByPlan([
         { plan: 'internal', count: 3 },
+        { plan: 'selfhost', count: 2 },
         { plan: 'legacy', count: 1 },
       ]),
     ).toEqual(ZERO_COUNTS);
@@ -336,6 +337,7 @@ describe('feature entitlements', () => {
         'pro1',
         'pro3',
         'pro5',
+        'selfhost',
       ].sort(),
     );
   });
@@ -425,6 +427,7 @@ describe('paid plan helpers', () => {
       agency25: 6,
       agency50: 7,
       internal: 8,
+      selfhost: 3,
     });
   });
 
@@ -510,5 +513,48 @@ describe('plansWithFeature', () => {
 
   it('never lists internal', () => {
     expect(plansWithFeature('report.fixArtifacts')).not.toContain('internal');
+  });
+});
+
+describe('selfhost: the plan of every user of a self-hosted copy', () => {
+  it('has exactly the features of Pro, so no agency feature', () => {
+    expect([...getEntitlements('selfhost')].sort()).toEqual([...getEntitlements('pro')].sort());
+    expect(hasFeature('selfhost', 'analytics.aiBots')).toBe(true);
+    expect(hasFeature('selfhost', 'report.whiteLabel')).toBe(false);
+  });
+
+  it('has no plan limits, 1 seat and the page cap that protects the machine', () => {
+    expect(getPlanLimits('selfhost')).toEqual({
+      monitoredDomains: null,
+      seats: 1,
+      apiCallsPerMonth: null,
+      scheduledScans: null,
+      siteAnalysesPerMonth: null,
+      siteAnalysisPageCap: 5000,
+      historyDays: null,
+      scansPerDayPerUser: null,
+    });
+    // A trial that an old row still holds changes nothing.
+    const now = new Date('2026-12-24T12:00:00Z');
+    expect(effectiveSiteLimit('selfhost', new Date(now.getTime() + 86400000), now)).toBeNull();
+  });
+
+  it('has its own family and is not for sale', () => {
+    expect(PLANS.selfhost).toMatchObject({
+      family: 'selfhost',
+      sold: false,
+      monthlyPrice: null,
+      annualPrice: null,
+    });
+    expect(isPaidPlan('selfhost')).toBe(false);
+    expect(nextPlanUp('selfhost')).toBeNull();
+    expect(planDisplayName('selfhost')).toBe('Self-hosted');
+  });
+
+  it('is in no list that the cloud shows or sells', () => {
+    expect(PUBLIC_PLAN_NAMES).not.toContain('selfhost');
+    expect(SOLD_PAID_PLAN_NAMES).not.toContain('selfhost');
+    expect(plansWithFeature('analytics.aiBots')).not.toContain('selfhost');
+    expect(countUsersByPlan([])).not.toHaveProperty('selfhost');
   });
 });

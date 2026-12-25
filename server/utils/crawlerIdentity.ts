@@ -1,3 +1,7 @@
+import { CLOUD_CRAWLER, SELF_HOST_CRAWLER } from '@shared/crawlerName';
+import { version } from '../../package.json';
+import { isSelfHosted } from '../selfHost/mode';
+
 /**
  * The one name GenReady gives when it reads a customer's page: on the plain
  * fetch, in the headless render, and on every probe around them. It is the
@@ -6,16 +10,23 @@
  * It has to be the same everywhere. The JavaScript gap compares the plain
  * fetch with the render, and a site that treats two names differently would
  * show up as a gap that is not there.
+ *
+ * A self-hosted copy has a name of its own, so a site owner can tell our
+ * requests from the ones of a copy that somebody else runs.
  */
-export const GENREADY_BOT_USER_AGENT =
-  'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
+export const GENREADY_BOT_USER_AGENT = isSelfHosted()
+  ? `Mozilla/5.0 (compatible; ${SELF_HOST_CRAWLER}/${version}; +https://genready.ai/bot)`
+  : 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
 
 /**
  * The names our site crawler obeys in robots.txt. A page is read only when
  * every name may read it. These are the short names, not the header above:
- * see crawlerRobots.ts.
+ * see crawlerRobots.ts. A self-hosted copy obeys both: an owner who blocked
+ * GenReadyBot does not want its copies either.
  */
-export const ROBOTS_TOKENS: readonly string[] = ['GenReadyBot'];
+export const ROBOTS_TOKENS: readonly string[] = isSelfHosted()
+  ? [CLOUD_CRAWLER, SELF_HOST_CRAWLER]
+  : [CLOUD_CRAWLER];
 
 /**
  * Headers for fetching a page the way a crawler does. The Accept header is

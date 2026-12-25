@@ -46,6 +46,7 @@ import { DomainNotFoundError } from '../services/searchConsole/liveData';
 import { apiError, API_ERROR_CODES } from '../utils/apiResponse';
 import { createLogger } from '../utils/logger';
 import { publicAppUrl } from '../utils/publicAppUrl';
+import { secureCookies } from '../utils/ownAddress';
 import { aiBotsLimiter, cloudflareGuard, oauthLimiter, requireAiBots, sendOk } from './aiBotGuards';
 
 // Log lines hold ids and error labels only.
@@ -61,7 +62,7 @@ const MAX_CODE_LENGTH = 2048;
 const STATE_COOKIE = 'cf_state';
 const STATE_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
+  secure: secureCookies(),
   sameSite: 'lax' as const,
   path: BASE,
 };

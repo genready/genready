@@ -1,7 +1,8 @@
 import type { PoolClient } from '../dbTypes';
 import { isAgencyPlan, type MemberRole } from '@shared/ee/agency';
-import { getPlanLimits, resolveEffectivePlan } from '@shared/plans';
+import { getPlanLimits } from '@shared/plans';
 import { pool } from '../db';
+import { resolveEffectivePlan } from '../selfHost/plan';
 import { inTransaction } from '../services/aiTracking/transaction';
 import { agencyName } from '../utils/pdfBranding';
 import { isUndefinedTable } from './account';

@@ -23,6 +23,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { CloudOnly } from '@/components/cloud-only';
 
 interface DeleteAccountSectionProps {
   email: string;
@@ -86,13 +87,15 @@ export function DeleteAccountSection({ email, hasPassword }: DeleteAccountSectio
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <p className="text-sm text-slate-600">
-          On a paid plan? Cancel your subscription under{' '}
-          <Link href="/profile/billing" className="text-blue-700 underline underline-offset-2">
-            Billing
-          </Link>{' '}
-          first. You can delete your account once it's set to end.
-        </p>
+        <CloudOnly>
+          <p className="text-sm text-slate-600">
+            On a paid plan? Cancel your subscription under{' '}
+            <Link href="/profile/billing" className="text-blue-700 underline underline-offset-2">
+              Billing
+            </Link>{' '}
+            first. You can delete your account once it's set to end.
+          </p>
+        </CloudOnly>
         <AlertDialog open={open} onOpenChange={handleOpenChange}>
           <AlertDialogTrigger asChild>
             <Button
@@ -154,9 +157,11 @@ export function DeleteAccountSection({ email, hasPassword }: DeleteAccountSectio
                 <p role="alert" className="text-sm text-red-700">
                   {failure.message}{' '}
                   {failure.showBillingLink && (
-                    <Link href="/profile/billing" className="underline underline-offset-2">
-                      Go to Billing
-                    </Link>
+                    <CloudOnly>
+                      <Link href="/profile/billing" className="underline underline-offset-2">
+                        Go to Billing
+                      </Link>
+                    </CloudOnly>
                   )}
                 </p>
               )}

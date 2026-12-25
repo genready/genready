@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { MousePointerClick, SearchX, ThumbsDown } from 'lucide-react';
+import { cloudPage } from '@shared/selfHostPages';
 
 export interface HelpSearchRow {
   query: string;
@@ -156,7 +157,7 @@ export function HelpInsightsCard() {
                   {needsWork.map((row) => (
                     <li key={row.slug} className="flex items-center justify-between py-1.5">
                       <a
-                        href={`/help/${row.slug}`}
+                        href={cloudPage(`/help/${row.slug}`)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-blue-600 hover:underline truncate pr-3"

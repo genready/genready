@@ -19,6 +19,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 import { showBillingLink, showTeamLink } from '@/ee/lib/account-nav';
+import { CloudOnly, CloudPageLink } from '@/components/cloud-only';
+import { isHiddenPage } from '@shared/selfHostPages';
 
 const NAV_ITEMS = [
   { href: '/profile', label: 'Dashboard', icon: LayoutDashboard },
@@ -36,7 +38,9 @@ const TEAM_ITEM = { href: '/settings/team', label: 'Team', icon: Users };
 /** The side menu for a role: no Billing for a member, Team on an Agency plan. */
 function navItemsFor(account: Parameters<typeof showTeamLink>[0]) {
   const items = NAV_ITEMS.filter(
-    ({ href }) => href !== '/profile/billing' || showBillingLink(account),
+    ({ href }) =>
+      href === '/help' ||
+      (!isHiddenPage(href) && (href !== '/profile/billing' || showBillingLink(account))),
   );
   if (!showTeamLink(account)) return items;
   const at = items.findIndex(({ href }) => href === '/profile/branding');
@@ -66,21 +70,23 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
         Profile Settings
       </h1>
 
-      {showUpgrade && (
-        <p className="-mt-4 mb-6 text-sm text-slate-500" data-testid="profile-upgrade-badge">
-          Free plan ·{' '}
-          <Link href="/pricing" className="font-medium text-blue-600 hover:text-blue-700">
-            Upgrade →
-          </Link>
-        </p>
-      )}
+      <CloudOnly>
+        {showUpgrade && (
+          <p className="-mt-4 mb-6 text-sm text-slate-500" data-testid="profile-upgrade-badge">
+            Free plan ·{' '}
+            <Link href="/pricing" className="font-medium text-blue-600 hover:text-blue-700">
+              Upgrade →
+            </Link>
+          </p>
+        )}
+      </CloudOnly>
 
       {/* Mobile horizontal tabs */}
       <div className="flex gap-1 overflow-x-auto pb-4 md:hidden">
         {navItems.map(({ href, label, icon: Icon }) => {
           const isActive = location === href;
           return (
-            <Link key={href} href={href}>
+            <CloudPageLink key={href} href={href}>
               <button
                 className={cn(
                   'flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors',
@@ -92,7 +98,7 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
                 <Icon className="h-4 w-4" />
                 {label}
               </button>
-            </Link>
+            </CloudPageLink>
           );
         })}
         <button
@@ -112,7 +118,7 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
           {navItems.map(({ href, label, icon: Icon }) => {
             const isActive = location === href;
             return (
-              <Link key={href} href={href}>
+              <CloudPageLink key={href} href={href}>
                 <button
                   className={cn(
                     'w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left',
@@ -122,7 +128,7 @@ export function ProfileLayout({ children }: ProfileLayoutProps) {
                   <Icon className="h-4 w-4" />
                   {label}
                 </button>
-              </Link>
+              </CloudPageLink>
             );
           })}
           <div className="my-2 border-t border-slate-200" />

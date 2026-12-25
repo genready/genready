@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // An agent's site analysis uses the weekly limit, the same as a dashboard
 // run, and no credits (Phase 1a, decided 2026-12-05). A run started with no
@@ -48,6 +48,7 @@ vi.mock('../workers/siteAnalysisWorker', () => ({ startSiteAnalysis: h.startSite
 import { applyAutoCuration } from '../services/siteAnalysis/applyAutoCuration';
 
 describe('applyAutoCuration and credits', () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
     h.updates.length = 0;
     vi.clearAllMocks();
@@ -70,5 +71,16 @@ describe('applyAutoCuration and credits', () => {
       1000,
     );
     expect(h.startSiteAnalysis).toHaveBeenCalledWith('run-1');
+  });
+
+  it('uses the page cap of the selfhost plan in a self-hosted copy', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    await applyAutoCuration('run-1');
+    expect(h.submitCuration).toHaveBeenCalledWith(
+      'run-1',
+      'user-1',
+      ['https://example.com/'],
+      5000,
+    );
   });
 });

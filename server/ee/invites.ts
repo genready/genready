@@ -11,10 +11,13 @@ import {
   type AgencyCode,
   type MemberRole,
 } from '@shared/ee/agency';
-import { getPlanLimits, resolveEffectivePlan } from '@shared/plans';
+import { getPlanLimits } from '@shared/plans';
 import { marketingConsentColumns } from '@shared/marketingConsent';
 import { db, pool } from '../db';
 import { storage } from '../storage';
+import { isSelfHosted } from '../selfHost/mode';
+import { resolveEffectivePlan } from '../selfHost/plan';
+import { SignupClosedError } from '../selfHost/signup';
 import { inTransaction } from '../services/aiTracking/transaction';
 import { checkRenewingSubscription } from '../services/accountDeletion';
 import { agencyName } from '../utils/pdfBranding';
@@ -483,6 +486,7 @@ export async function signUpWithInvite(
   input: { username: string; password: string; marketingConsent: boolean },
   now: Date,
 ): Promise<User> {
+  if (isSelfHosted()) throw new SignupClosedError();
   const preview = await readInvite(token, now);
   if (!preview) throw new AgencyError('INVITE_NOT_FOUND');
   const owner = await readOwner(pool, preview.ownerId);

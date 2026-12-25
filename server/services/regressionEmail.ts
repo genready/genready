@@ -1,6 +1,7 @@
 import { sendTransactionalEmail } from '../auth';
 import { RULES } from '@shared/findings/rules';
 import { publicAppUrl } from '../utils/publicAppUrl';
+import { helpAddress } from '../utils/ownAddress';
 import { safe } from './emailNotifications';
 import { unsubscribeUrl } from './emailLinkToken';
 
@@ -55,7 +56,7 @@ export function buildRegressionEmail(input: RegressionEmailInput): {
   const n = items.length;
   const base = publicAppUrl();
   const unsubscribe = unsubscribeUrl(userId);
-  const helpUrl = `${base}/help/regression-email-alerts`;
+  const helpUrl = `${helpAddress(base)}/help/regression-email-alerts`;
 
   const subject =
     n === 1 ? `A fix on ${host} stopped working` : `${n} fixes on ${host} stopped working`;
