@@ -135,7 +135,7 @@ describe('Firewall row', () => {
     const html = render({ data });
 
     expect(html).not.toContain('Blocking detected');
-    expect(html).not.toContain('Configure your WAF');
+    expect(html).not.toContain('Allow the AI search bots in your firewall:');
     expect(html).toContain('No WAF or bot blocking detected');
   });
 
@@ -154,7 +154,7 @@ describe('Firewall row', () => {
 
     expect(html).toContain('Blocking detected');
     expect(html).toContain('WAF blocks all tested AI bots');
-    expect(html).toContain('Configure your WAF');
+    expect(html).toContain('Allow the AI search bots in your firewall:');
   });
 });
 

@@ -358,7 +358,7 @@ export default function ApiDocs() {
         "category": "crawlability",
         "metric": "Firewall",
         "problem": "WAF is blocking AI crawlers.",
-        "fix": "Whitelist AI crawler user agents in your WAF configuration."
+        "fix": "Allow the AI search bots in your firewall: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Blocking training bots such as GPTBot is your choice."
       },
       {
         "severity": "high",
@@ -601,7 +601,7 @@ export default function ApiDocs() {
         "category": "crawlability",
         "metric": "Firewall",
         "problem": "WAF is blocking AI crawlers.",
-        "fix": "Whitelist AI crawler user agents in your WAF configuration."
+        "fix": "Allow the AI search bots in your firewall: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Blocking training bots such as GPTBot is your choice."
       },
       {
         "severity": "high",

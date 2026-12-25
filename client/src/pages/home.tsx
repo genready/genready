@@ -62,7 +62,7 @@ function HomeJsonLd() {
           name: 'How do I get cited as a source in Perplexity or ChatGPT?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'No single trick gets you cited. Recent research points to four things that matter. Make sure AI crawlers can reach your pages: allow them in robots.txt (including Google-Extended for Gemini and AI Overviews), avoid bot walls, and put your content in the HTML. Answer the question directly: pages are cited more often when the title and a paragraph match the question people ask. Be findable: AI assistants search the web first and cite from what they find. Keep time-sensitive pages current, with a visible date.',
+            text: 'No single trick gets you cited. Recent research points to four things that matter. Let the AI search bots reach your pages: allow OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot and Claude-User in robots.txt, avoid bot walls, and put your content in the HTML. Blocking training bots such as GPTBot is your choice. Answer the question directly: pages are cited more often when the title and a paragraph match the question people ask. Be findable: AI assistants search the web first and cite from what they find. Keep time-sensitive pages current, with a visible date.',
           },
         },
         {

@@ -314,10 +314,11 @@ export function HomeBelowFold() {
                   </p>
                   <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-1">
                     <li>
-                      <strong>Let AI crawlers in</strong> - AI tools can only cite pages they can
-                      fetch. Allow AI crawlers in robots.txt (including Google-Extended for Gemini
-                      and AI Overviews), avoid bot walls, and put your content in the HTML, not only
-                      in JavaScript.
+                      <strong>Let the AI search bots in</strong> - AI tools can only cite pages they
+                      can fetch. Allow OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User,
+                      Claude-SearchBot and Claude-User in robots.txt. Avoid bot walls, and put your
+                      content in the HTML, not only in JavaScript. Blocking training bots such as
+                      GPTBot is your choice.
                     </li>
                     <li>
                       <strong>Answer the question directly</strong> - Pages are cited more often

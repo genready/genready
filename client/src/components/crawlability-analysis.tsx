@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
-import { aiAgentsChecked, robotsAccessUnverified } from '@shared/siteChecks';
+import { AI_SEARCH_BOTS, aiAgentsChecked, robotsAccessUnverified } from '@shared/siteChecks';
 import { firewallCheckView } from '@shared/firewallCheck';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
@@ -721,10 +721,7 @@ export function CrawlabilityAnalysis({
 
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
-                <Tip>
-                  Ensure robots.txt allows the AI search bots: OAI-SearchBot, ChatGPT-User,
-                  Claude-SearchBot and PerplexityBot
-                </Tip>
+                <Tip>Ensure robots.txt allows the AI search bots: {AI_SEARCH_BOTS.join(', ')}</Tip>
                 <Tip>Consider adding an llms.txt file to guide AI agents</Tip>
                 <Tip>Review blocked user agents regularly as new AI crawlers emerge</Tip>
               </ul>
@@ -782,13 +779,15 @@ export function CrawlabilityAnalysis({
               )}
               {(report.wafAnalysis?.status === 'Fail' || isWafGate) && (
                 <Recommendation>
-                  Configure your WAF to let the AI search bots in: OAI-SearchBot, ChatGPT-User,
-                  Claude-SearchBot and PerplexityBot.
+                  Allow the AI search bots in your firewall: {AI_SEARCH_BOTS.join(', ')}. Blocking
+                  training bots such as GPTBot is your choice.
                 </Recommendation>
               )}
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
-                <Tip>Whitelist known AI crawler user agents in your WAF rules</Tip>
+                <Tip>
+                  Allow the AI search bots in your firewall rules. Training bots are your choice.
+                </Tip>
                 <Tip>Test your pages with different bot user-agent strings</Tip>
                 <Tip>Monitor WAF logs for blocked legitimate crawlers</Tip>
               </ul>

@@ -734,7 +734,7 @@ const crawlabilityArticles: SeedArticle[] = [
       'How robots.txt decides which AI bots can reach your content, and why llms.txt has nothing to do with it.',
     content: `
 <h2>What it measures</h2>
-<p>This check reads your <strong>robots.txt</strong> and works out which AI crawlers can reach your content. It evaluates the file the way a crawler does, following RFC 9309: per-agent groups, Allow overrides, longest-prefix matching, and wildcards. It then reports which named AI bots, such as GPTBot, ClaudeBot and PerplexityBot, are blocked from your site root.</p>
+<p>This check reads your <strong>robots.txt</strong> and works out which AI crawlers can reach your content. It evaluates the file the way a crawler does, following RFC 9309: per-agent groups, Allow overrides, longest-prefix matching, and wildcards. It then reports which AI search bots, such as OAI-SearchBot, PerplexityBot and Claude-SearchBot, cannot read the page. It lists blocked training bots, such as GPTBot, as information.</p>
 
 <h2>Why it matters for AI</h2>
 <p>robots.txt is how you tell crawlers what they may fetch. Block an AI agent, whether by naming it or with a blanket "Disallow: /" under "User-agent: *", and it skips your content. Nothing you do to the page itself changes that.</p>
@@ -743,8 +743,9 @@ const crawlabilityArticles: SeedArticle[] = [
 <thead><tr><th>Status</th><th>Meaning</th><th>Impact</th></tr></thead>
 <tbody>
 <tr><td>All agents allowed</td><td>No rule in robots.txt blocks a known AI crawler</td><td>AI crawlers can reach your content</td></tr>
-<tr><td>Some agents blocked (for example, 3 of 8)</td><td>Some of the AI bots we check are disallowed by name</td><td>Those bots skip your site. Crawlability is capped at 50</td></tr>
-<tr><td>Every AI agent blocked (8 of 8)</td><td>Every AI bot we check is disallowed, even though search engines are still allowed</td><td>No AI crawler reads the page. Crawlability is capped at 10</td></tr>
+<tr><td>Only training bots blocked</td><td>robots.txt keeps bots such as GPTBot or ClaudeBot out</td><td>This is your choice. AI search can still cite you, and the score does not change</td></tr>
+<tr><td>Some search bots blocked (for example, 3 of 6)</td><td>Some of the AI search bots we check are disallowed</td><td>Those bots skip your page. Crawlability is capped at 50</td></tr>
+<tr><td>Every AI search bot blocked (6 of 6)</td><td>Every AI search bot we check is disallowed, even though search engines are still allowed</td><td>AI search cannot read the page. Crawlability is capped at 10</td></tr>
 <tr><td>All crawlers blocked</td><td>A blanket Disallow: / under User-agent: * with no exceptions for AI bots</td><td>No crawler reads the page. Crawlability is capped at 10</td></tr>
 </tbody>
 </table>
@@ -757,7 +758,8 @@ const crawlabilityArticles: SeedArticle[] = [
 <ol>
 <li><strong>Read your robots.txt</strong> - visit yoursite.com/robots.txt and look at every Disallow rule</li>
 <li><strong>Remove a blanket Disallow: /</strong> - under User-agent: * it blocks everything, AI crawlers included</li>
-<li><strong>Decide about named AI bots deliberately</strong> - many sites inherit these rules from a plugin default without ever choosing them</li>
+<li><strong>Let the AI search bots in</strong> - they are OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot and Claude-User</li>
+<li><strong>Decide about training bots deliberately</strong> - a block of GPTBot or ClaudeBot is your choice, but many sites inherit these rules from a plugin default without ever choosing them</li>
 <li><strong>Block paths, not domains</strong> - disallow the directories you want kept out rather than the whole site</li>
 </ol>
 
@@ -881,27 +883,30 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>When a WAF blocks an AI crawler, it typically serves a CAPTCHA challenge or 403 Forbidden response. AI bots can't solve CAPTCHAs, so your content becomes completely invisible. This is one of the most common reasons otherwise well-optimised content never appears in AI-generated answers.</p>
 
 <table>
-<thead><tr><th>User Agent</th><th>Used by</th><th>What to whitelist</th></tr></thead>
+<thead><tr><th>User agent</th><th>Used by</th></tr></thead>
 <tbody>
-<tr><td>GPTBot</td><td>ChatGPT / OpenAI</td><td>Allow in WAF rules</td></tr>
-<tr><td>ChatGPT-User</td><td>ChatGPT browsing</td><td>Allow in WAF rules</td></tr>
-<tr><td>ClaudeBot</td><td>Claude / Anthropic</td><td>Allow in WAF rules</td></tr>
-<tr><td>PerplexityBot</td><td>Perplexity AI</td><td>Allow in WAF rules</td></tr>
-<tr><td>Google-Extended</td><td>Google AI / Gemini</td><td>Allow in WAF rules</td></tr>
+<tr><td>OAI-SearchBot</td><td>ChatGPT search</td></tr>
+<tr><td>ChatGPT-User</td><td>ChatGPT, when a person asks about a page</td></tr>
+<tr><td>PerplexityBot</td><td>Perplexity search</td></tr>
+<tr><td>Perplexity-User</td><td>Perplexity, when a person asks about a page</td></tr>
+<tr><td>Claude-SearchBot</td><td>Claude search</td></tr>
+<tr><td>Claude-User</td><td>Claude, when a person asks about a page</td></tr>
 </tbody>
 </table>
 
+<p>These are the bots of AI search. Training bots such as GPTBot and ClaudeBot are a separate choice. You can block them and still be cited.</p>
+
 <h2>How to improve</h2>
 <ol>
-<li><strong>Whitelist AI crawler user agents</strong> — Add an allow rule in your WAF for the bots listed above</li>
+<li><strong>Allow the AI search bots</strong> - add an allow rule in your WAF for the bots listed above</li>
 <li><strong>Check your CDN settings</strong> — Cloudflare's "Bot Fight Mode" can block legitimate AI bots</li>
-<li><strong>Test with AI user agents</strong> — Use curl with a GPTBot user-agent string to test access</li>
+<li><strong>Test with AI user agents</strong> - use curl with a PerplexityBot user-agent string to test access</li>
 <li><strong>Monitor WAF logs</strong> — Look for blocked requests from legitimate AI crawlers</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>In Cloudflare: go to Security → WAF → Custom Rules. Create an "Allow" rule that matches user agents containing "GPTBot", "ClaudeBot", or "PerplexityBot".</p>
+<p>In Cloudflare: go to Security → WAF → Custom Rules. Create an "Allow" rule that matches user agents containing "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User", "Claude-SearchBot" or "Claude-User".</p>
 </div>`,
   },
 
