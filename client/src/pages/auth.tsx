@@ -81,8 +81,11 @@ function parseErrorToField(errorMessage: string): FieldErrors {
   return { general: errorMessage };
 }
 
-/** The line under "Create Account". */
-function registerIntro({ first }: SignUp): string {
+const NO_ANSWER = 'The server did not answer. Reload the page.';
+
+/** The line under "Create Account". None when nobody can create one now. */
+function registerIntro({ open, first }: SignUp): string | null {
+  if (!open) return null;
   if (first) return 'This server has no account yet. The first account manages the server.';
   if (selfHost()) return 'Create an account on this server.';
   return "Join us and start analyzing your website's AI readiness.";
@@ -94,6 +97,9 @@ export default function AuthPage() {
   const [isRegisterPage] = useRoute('/auth/register');
   const queryClient = useQueryClient();
   const signUp = useSignUp();
+  const intro = isRegisterPage
+    ? registerIntro(signUp)
+    : 'Welcome back! Please sign in to your account.';
   const [registerSuccess, setRegisterSuccess] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
 
@@ -311,9 +317,7 @@ export default function AuthPage() {
               {showLogin ? <LogIn className="w-5 h-5" /> : <UserPlus className="w-5 h-5" />}
               <span>{showLogin ? 'Sign In' : 'Create Account'}</span>
             </CardTitle>
-            <CardDescription className="text-center">
-              {showLogin ? 'Welcome back! Please sign in to your account.' : registerIntro(signUp)}
-            </CardDescription>
+            {intro && <CardDescription className="text-center">{intro}</CardDescription>}
           </CardHeader>
           <CardContent>
             {showLogin ? (
@@ -464,6 +468,9 @@ export default function AuthPage() {
                   </Button>
                 </form>
 
+                {signUp.failed && (
+                  <p className="text-center text-sm text-slate-600 mt-6">{NO_ANSWER}</p>
+                )}
                 {signUp.open && (
                   <div className="text-center text-sm text-slate-600 mt-6">
                     Don't have an account?{' '}
@@ -481,7 +488,11 @@ export default function AuthPage() {
               // account closes sign-up, and its owner must still see that it worked.
               signUp.known && (
                 <div className="space-y-4 text-center text-sm text-slate-600">
-                  <p>Sign-up is closed on this server. Ask its owner for an account.</p>
+                  <p>
+                    {signUp.failed
+                      ? NO_ANSWER
+                      : 'Sign-up is closed on this server. Ask its owner for an account.'}
+                  </p>
                   <Link
                     href={`/auth/login${window.location.search}`}
                     className="text-blue-600 hover:text-blue-800 font-medium"

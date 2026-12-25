@@ -57,12 +57,13 @@ const REPORT = {
   finalScores: null,
   deterministicData: {},
   aiPromptResults: null,
-  meta: { locked: ['fixChecklist'], ownerPaid: false },
+  // What the server of a copy sends to a visitor (reportViewerGate.routes.test.ts).
+  meta: { locked: ['fixFiles', 'pdfExport'], ownerPaid: false },
 };
 
 /** Words that only the cloud shows. */
 const CLOUD_WORDS =
-  /pricing|\bupgrade\b|paid plan|free account|free plan|\bblog\b|sign up|get cited|for agencies/i;
+  /pricing|\bupgrade\b|paid plan|free account|free plan|\bblog\b|sign up|get cited|for agencies|\bcredits?\b|your plan|a week\b/i;
 
 /** Every text that the page had, also one that went away again. */
 let seen: string[] = [];
@@ -177,6 +178,30 @@ describe('the sign-up page of a self-hosted copy', () => {
     expect(field('register-email')).toBeNull();
   }, 60_000);
 
+  it('has no line about a new account above the closed sign-up', async () => {
+    await open('/auth/register', { '/api/auth/user': NOBODY, '/api/public-settings': CLOSED });
+    await vi.waitFor(() => expect(pageText()).toContain('Sign-up is closed on this server.'));
+    expect(pageText()).not.toContain('Create an account on this server.');
+  }, 60_000);
+
+  it.each([
+    ['the request fails', { status: 500, body: { message: 'Failed to fetch public settings' } }],
+    ['the server cannot read its database', settings({ firstAccount: false, signupOpen: null })],
+  ])(
+    'does not say that sign-up is closed when %s',
+    async (_name, answer) => {
+      for (const path of ['/auth/register', '/auth/login']) {
+        await open(path, { '/api/auth/user': NOBODY, '/api/public-settings': answer });
+        await vi.waitFor(() =>
+          expect(pageText()).toContain('The server did not answer. Reload the page.'),
+        );
+        expect(pageText()).not.toMatch(/Sign-up is closed|Create an account/);
+        cleanup();
+      }
+    },
+    60_000,
+  );
+
   it('says that the first account is there, and opens the dashboard', async () => {
     const routes: Routes = {
       '/api/auth/user': NOBODY,
@@ -271,6 +296,7 @@ describe('a shared report of a self-hosted copy', () => {
     const fetchMock = await open(`/report/${REPORT_ID}`, { ...shared, '/api/auth/user': NOBODY });
     await vi.waitFor(() => expect(pageText()).toContain('Report from'), { timeout: 20_000 });
     await settle();
+    expect(pageText()).toContain('Fix Checklist');
     const paths = requestedPaths(fetchMock);
     expect(paths.filter((path) => /fix-files|screenshot/.test(path))).toEqual([]);
     expect(document.querySelector('[data-testid="input-url"]')).toBeNull();

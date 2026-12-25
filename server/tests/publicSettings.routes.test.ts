@@ -122,14 +122,22 @@ describe('GET /api/public-settings: the mode and the sign-up form', () => {
     });
   });
 
-  it('says that it is not the first account when the database does not answer', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockExecute.mockRejectedValueOnce(new Error('no database'));
-    expect(await settings({ SELF_HOSTED: '1' })).toMatchObject({
-      firstAccount: false,
-      signupOpen: false,
-    });
-  });
+  // The page then says that the server did not answer, not that sign-up is closed.
+  it.each([
+    ['', null],
+    ['1', true],
+  ])(
+    'when the database does not answer, SIGNUP_OPEN=%j gives signupOpen: %j',
+    async (open, signupOpen) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockExecute.mockRejectedValueOnce(new Error('connect postgres://u:secret@db'));
+      expect(await settings({ SELF_HOSTED: '1', SIGNUP_OPEN: open })).toMatchObject({
+        firstAccount: false,
+        signupOpen,
+      });
+      expect(JSON.stringify(error.mock.calls)).not.toContain('secret');
+    },
+  );
 
   it('in a self-hosted copy offers Google only with both of its keys', async () => {
     const google = { SELF_HOSTED: '1', GOOGLE_CLIENT_ID: 'id' };

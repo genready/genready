@@ -4,7 +4,7 @@ import type { InsertAppSetting } from '@shared/schemas/settings';
 import { aiService } from '../services/ai';
 import { aiUnavailableReason } from '../services/ai/unavailable';
 import { authenticateToken, requireAdmin } from '../auth';
-import { isFirstAccount, isSelfHosted, isSignupSwitchOn } from '../selfHost/mode';
+import { isSelfHosted, isSignupSwitchOn, readFirstAccount } from '../selfHost/mode';
 import { z } from 'zod';
 import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
 import fs from 'fs/promises';
@@ -274,17 +274,27 @@ router.get('/api/logo', async (req, res) => {
   }
 });
 
+/** `signupOpen` is null when the database does not say if there is an account. */
+async function readSignup(): Promise<{ firstAccount: boolean; signupOpen: boolean | null }> {
+  const signupOpen = isSignupSwitchOn();
+  try {
+    const firstAccount = await readFirstAccount();
+    return { firstAccount, signupOpen: firstAccount || signupOpen };
+  } catch (err) {
+    console.error('Could not check if sign-up is open:', (err as Error)?.name);
+    return { firstAccount: false, signupOpen: signupOpen || null };
+  }
+}
+
 /**
  * What can change while the server runs, so it is not in the pages, which are
  * cached. What stays the same is in a tag (shared/selfHost.ts).
  */
 async function signInSettings() {
   if (!isSelfHosted()) return { selfHosted: false, signupOpen: true };
-  const firstAccount = await isFirstAccount();
   return {
     selfHosted: true,
-    firstAccount,
-    signupOpen: firstAccount || isSignupSwitchOn(),
+    ...(await readSignup()),
     googleSignIn: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
   };
 }

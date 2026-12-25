@@ -18,16 +18,6 @@ export async function readFirstAccount(): Promise<boolean> {
   return !(await hasAccount(db));
 }
 
-/** The same for the page: false when the database does not answer. */
-export async function isFirstAccount(): Promise<boolean> {
-  try {
-    return await readFirstAccount();
-  } catch (err) {
-    console.error('Could not check if sign-up is open:', (err as Error)?.name);
-    return false;
-  }
-}
-
 /**
  * True when a visitor can create an account: always in the cloud, and in a
  * self-hosted copy for the first account or with SIGNUP_OPEN=1. This is for

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { withOwnerAccount } from './helpers/fakeAccount';
@@ -78,6 +78,8 @@ beforeEach(() => {
   mockGetUser.mockResolvedValue({ id: 'owner-1', role: 'user', plan: 'free' });
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('GET /api/report/:jobId viewer gate', () => {
   it('opens the fix checklist for a signed-in Free viewer, keeps fix files and PDF locked', async () => {
     viewer.user = { id: 'user-1', role: 'user', plan: 'free' };
@@ -92,6 +94,16 @@ describe('GET /api/report/:jobId viewer gate', () => {
     const res = await request(await app()).get(`/api/report/${REPORT_ID}`);
     expect(res.status).toBe(200);
     expect(res.body.meta.locked).toContain('fixChecklist');
+  });
+
+  it('opens only the fix checklist for an anonymous viewer of a self-hosted copy', async () => {
+    const cloud = (await request(await app()).get(`/api/report/${REPORT_ID}`)).body;
+    vi.stubEnv('SELF_HOSTED', '1');
+    const copy = (await request(await app()).get(`/api/report/${REPORT_ID}`)).body;
+    expect(copy.meta.locked).toEqual(['fixFiles', 'pdfExport']);
+    // The rest of the answer is the same as in the cloud.
+    expect({ ...copy, meta: null }).toEqual({ ...cloud, meta: null });
+    expect(JSON.stringify(copy)).not.toContain('owner-1');
   });
 
   it('opens the fix checklist for the owner of a report that came from a session transfer', async () => {

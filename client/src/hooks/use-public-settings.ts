@@ -5,7 +5,8 @@ export interface PublicSettings {
   upgradeNudgeEnabled: boolean;
   /** true: a copy that someone runs on their own server. */
   selfHosted?: boolean;
-  signupOpen?: boolean;
+  /** null: a self-hosted copy that could not read its database. */
+  signupOpen?: boolean | null;
   /** Only in a self-hosted copy: true while nobody has an account. */
   firstAccount?: boolean;
   /** Only in a self-hosted copy: "Sign in with Google" has its keys. */
