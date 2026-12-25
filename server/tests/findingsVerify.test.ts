@@ -14,7 +14,7 @@ import { evaluateBlockedAiBots } from '../services/crawlabilityAnalysis';
 import { computeContentHash } from '../workers/analysis/contentHash';
 import type { ChecklistItem } from '@shared/fixChecklist';
 import type { Finding } from '@shared/findings/contract';
-import { largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
+import { COSTLY_RULE, largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
 
 const PAGE = 'https://example.com/pricing';
 
@@ -245,10 +245,9 @@ describe('verifyFindings', () => {
   });
 
   it('says that it cannot tell when the robots.txt rules take too long to check', async () => {
-    // The page report gives up on a file of this size too.
-    const body = `${largeRobotsTxt(33_000)}\n\nUser-agent: GPTBot\nAllow: /`;
+    const body = `${COSTLY_RULE.robotsTxt}\n\nUser-agent: GPTBot\nAllow: /`;
     const fetchResource = fetcher({ 'https://example.com/robots.txt': { body } });
-    const url = `https://example.com${longPaths(1)[0].repeat(2)}`;
+    const url = `https://example.com${COSTLY_RULE.path}`;
     const findings = projectChecklist([robotsItem], { url, scope: 'full' });
 
     const [result] = await verifyFindings(findings, { fetchResource });
