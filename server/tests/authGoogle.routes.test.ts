@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { postLoginPath } from '@shared/post-login';
 import { MARKETING_CONSENT_TEXT } from '@shared/marketingConsent';
+import { SignupClosedError } from '../selfHost/signup';
 
 const h = vi.hoisted(() => ({
   profile: null as any,
@@ -20,6 +21,7 @@ const h = vi.hoisted(() => ({
   },
   claimWithGoogle: vi.fn(),
   findUnclaimedByEmail: vi.fn(),
+  findUserByEmailAnyCase: vi.fn(),
   recordSignup: vi.fn(),
 }));
 vi.mock('../services/signupAttribution', () => ({
@@ -35,7 +37,7 @@ vi.mock('../turnstile', () => ({ isTurnstileOn: () => true, verifyTurnstileToken
 vi.mock('../repositories/userClaims', () => ({
   claimWithGoogle: h.claimWithGoogle,
   findUnclaimedByEmail: h.findUnclaimedByEmail,
-  findUserByEmailAnyCase: vi.fn(),
+  findUserByEmailAnyCase: h.findUserByEmailAnyCase,
   setPasswordAndClaim: vi.fn(),
 }));
 // Google is not called: this strategy hands the test's profile to the real
@@ -113,6 +115,7 @@ beforeEach(() => {
   h.storage.getUserByEmail.mockResolvedValue(unclaimed);
   h.storage.createSession.mockResolvedValue(undefined);
   h.findUnclaimedByEmail.mockResolvedValue(undefined);
+  h.findUserByEmailAnyCase.mockResolvedValue(undefined);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -348,6 +351,112 @@ describe('Google sign-in, unchanged paths', () => {
     const res = await callback();
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('/auth/login');
+  });
+});
+
+// The admin account of a self-hosted copy is the whole server, and nobody ever
+// checked that its email belongs to the person who typed it.
+describe('Google sign-in in a self-hosted copy', () => {
+  const admin = { ...unclaimed, role: 'admin', createdVia: null, password: 'hash' };
+
+  beforeEach(() => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    h.profile = profile({ email_verified: true });
+  });
+
+  const expectNoChange = (res: request.Response) => {
+    expect(authCookie(res)).toBe(false);
+    for (const change of [
+      h.storage.updateUser,
+      h.storage.createUser,
+      h.storage.createSession,
+      h.storage.deleteSessionsByUserId,
+      h.storage.invalidatePasswordResetTokensForUser,
+      h.storage.revokeApiCredentialsForUser,
+      h.claimWithGoogle,
+    ]) {
+      expect(change).not.toHaveBeenCalled();
+    }
+  };
+
+  it.each([
+    ['an admin with a password', admin],
+    ['an admin without a password', { ...admin, password: null }],
+    ['another role', { ...admin, role: 'editor' }],
+    ['an admin that the plugin made', { ...admin, createdVia: 'wordpress', password: null }],
+  ])('never links %s by email', async (_name, account) => {
+    h.storage.getUserByEmail.mockResolvedValue(account);
+    const res = await callback();
+    expect(res.status).toBe(403);
+    expect(res.type).toBe('text/html');
+    expect(res.text).toContain('Sign in with your password.');
+    expect(res.text).toContain('href="/auth/login"');
+    expectNoChange(res);
+  });
+
+  it('never links an admin whose email differs only in letter case', async () => {
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.findUserByEmailAnyCase.mockResolvedValue({ ...admin, email: 'OWNER@example.com' });
+    const res = await callback();
+    expect(h.findUserByEmailAnyCase).toHaveBeenCalledWith('owner@example.com');
+    expect(res.status).toBe(403);
+    expect(res.text).toContain('Sign in with your password.');
+    expectNoChange(res);
+  });
+
+  it.each(['admin', 'user'])(
+    'does not link a %s in another letter case when the email is not verified',
+    async (role) => {
+      h.profile = profile({ email_verified: false });
+      h.storage.getUserByEmail.mockResolvedValue(undefined);
+      h.findUserByEmailAnyCase.mockResolvedValue({ ...admin, role });
+      const res = await callback();
+      expect(res.status).toBe(302);
+      expect(res.headers.location).toBe('/auth/login');
+      expectNoChange(res);
+    },
+  );
+
+  it('signs in an admin that Google made, by the Google ID', async () => {
+    h.storage.getUserByGoogleId.mockResolvedValue({ ...admin, password: null, googleId: 'g-123' });
+    const res = await callback();
+    expect(res.status).toBe(302);
+    expect(authCookie(res)).toBe(true);
+    expect(h.storage.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('still links a normal user, in any letter case', async () => {
+    const user = { ...admin, role: 'user' };
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.findUserByEmailAnyCase.mockResolvedValue(user);
+    h.storage.updateUser.mockResolvedValue({ ...user, password: null, googleId: 'g-123' });
+    const res = await callback();
+    expect(h.storage.updateUser).toHaveBeenCalledWith(
+      'u-wp',
+      expect.objectContaining({ googleId: 'g-123', password: null }),
+    );
+    expect(authCookie(res)).toBe(true);
+  });
+
+  it('shows a page to a new person when sign-up is closed', async () => {
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.storage.createUser.mockRejectedValue(new SignupClosedError());
+    const res = await callback();
+    expect(res.status).toBe(403);
+    expect(res.type).toBe('text/html');
+    expect(res.text).toContain('Sign-up is closed on this server. Ask its owner for access.');
+    expect(authCookie(res)).toBe(false);
+  });
+
+  it('in the cloud does not look for the email in another letter case', async () => {
+    vi.stubEnv('SELF_HOSTED', '0');
+    h.storage.getUserByEmail.mockResolvedValue(undefined);
+    h.findUserByEmailAnyCase.mockResolvedValue(admin);
+    h.storage.createUser.mockResolvedValue({ ...unclaimed, id: 'u-new', createdVia: null });
+    const res = await callback();
+    expect(h.findUserByEmailAnyCase).not.toHaveBeenCalled();
+    expect(h.storage.createUser).toHaveBeenCalled();
+    expect(authCookie(res)).toBe(true);
   });
 });
 

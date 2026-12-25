@@ -34,8 +34,7 @@ import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
 import { accountView, attachAccount, startMembershipRead, type Account } from './ee/account';
 import { brandFields } from './utils/pdfBranding';
-import { isSignupOpen } from './selfHost/mode';
-import { refuseSignup, refuseSignupPage, SignupClosedError } from './selfHost/signup';
+import { refusedGoogle, refusedSignup, refuseSignup, SignupClosedError } from './selfHost/signup';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
@@ -316,7 +315,7 @@ export function setupAuth(app: Express) {
               // The Google email is not verified and an account has it: no
               // link and no session. set_password: an unclaimed plugin
               // account (spec 8.3). unverified_email: any other account.
-              // signup_closed: a new person in a self-hosted copy.
+              // signup_closed and use_password: only in a self-hosted copy.
               return done(null, false, { reason: result.kind });
             }
             if (result.isNew) {
@@ -387,7 +386,7 @@ export function setupAuth(app: Express) {
           return res.redirect('/?error=auth_failed');
         }
         if (!user) {
-          if (info?.reason === 'signup_closed') return refuseSignupPage(res);
+          if (refusedGoogle(res, info?.reason)) return;
           return res.redirect(
             info?.reason === 'set_password' ? '/auth/login?error=set_password' : '/auth/login',
           );
@@ -434,7 +433,7 @@ export function setupAuth(app: Express) {
   app.post('/api/auth/register', authLimiter, async (req: Request, res: Response) => {
     try {
       // Before the checks below: they would say if an account exists.
-      if (!(await isSignupOpen())) return refuseSignup(res);
+      if (await refusedSignup(res)) return;
 
       // Skip Turnstile verification in development mode
       const shouldSkipTurnstile = process.env.NODE_ENV === 'development' || !isTurnstileOn();
@@ -581,7 +580,8 @@ export function setupAuth(app: Express) {
         return sendLockedOut(res, lock.retryAfterMs);
       }
 
-      if (!user) {
+      // In a self-hosted copy, an account without a password gets the same answer.
+      if (!user || (isSelfHosted() && !user.password)) {
         return rejectFailedLogin(res, key);
       }
 
@@ -737,11 +737,11 @@ export function setupAuth(app: Express) {
       const resetUrl = `${getAppBaseUrl(req)}/reset-password?token=${resetToken}`;
 
       // Send reset email when configured, otherwise log URL for local/dev testing
-      try {
-        await sendPasswordResetEmail(user.email, resetUrl);
-      } catch (emailError) {
+      const sending = sendPasswordResetEmail(user.email, resetUrl).catch((emailError) => {
         console.error('Failed to send password reset email:', emailError);
-      }
+      });
+      // A self-hosted copy does not wait: the time would show that the account exists.
+      if (!isSelfHosted()) await sending;
 
       if (process.env.NODE_ENV !== 'production') {
         console.log(`Password reset URL for ${user.email}: ${resetUrl}`);

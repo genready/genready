@@ -1,6 +1,8 @@
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { authenticateToken, requireAdmin, type AuthenticatedRequest } from '../auth';
+import { isSelfHosted } from '../selfHost/mode';
+import { ADMIN_STAYS_MESSAGE } from '../selfHost/signup';
 import { storage } from '../storage';
 import {
   checkRenewingSubscription,
@@ -99,7 +101,9 @@ router.delete(
           res,
           403,
           'ADMIN_ACCOUNT',
-          "Admin accounts can't be deleted here. Remove the admin role first.",
+          isSelfHosted()
+            ? ADMIN_STAYS_MESSAGE
+            : "Admin accounts can't be deleted here. Remove the admin role first.",
         );
       }
 

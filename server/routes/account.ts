@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { storage } from '../storage';
 import { requireOwner } from '../ee/account';
 import { isSelfHosted } from '../selfHost/mode';
+import { ADMIN_STAYS_MESSAGE } from '../selfHost/signup';
 import { authenticateToken, CLEAR_AUTH_COOKIE_OPTIONS, type AuthenticatedRequest } from '../auth';
 import {
   checkRenewingSubscription,
@@ -68,10 +69,8 @@ router.delete(
           res,
           403,
           'ADMIN_ACCOUNT',
-          // Without the admin nobody manages a self-hosted copy, and without any account
-          // sign-up opens again (selfHost/signup.ts).
           isSelfHosted()
-            ? 'This account manages this server, so it cannot be deleted. Without it, a stranger could sign up and become the admin. To remove everything, delete the database.'
+            ? ADMIN_STAYS_MESSAGE
             : "Admin accounts can't be deleted from settings. Remove the admin role first.",
         );
       }

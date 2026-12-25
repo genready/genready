@@ -303,6 +303,98 @@ describe.skipIf(!DB_TESTS)(
       await db.pool.query(`UPDATE password_reset_tokens SET expires_at = now() - interval '1 s'`);
       expect((await use(expired, 'Third-Horse-11')).status).toBe(400);
     });
+
+    it('keeps the admin account from a Google account with the same email', async () => {
+      await register('owner');
+      const { rows: before } = await db.pool.query('SELECT * FROM users');
+      const { rows: sessions } = await db.pool.query('SELECT token FROM sessions');
+      for (const signupOpen of ['', '1']) {
+        vi.stubEnv('SIGNUP_OPEN', signupOpen);
+        const answer = await google('owner');
+        expect(answer.status).toBe(403);
+        expect(answer.text).toContain('Sign in with your password.');
+        expect(String(answer.headers['set-cookie'])).not.toContain('auth-token');
+      }
+      // Another letter case is the same mailbox.
+      await db.pool.query(`UPDATE users SET email = 'Owner@Example.com'`);
+      expect((await google('owner')).text).toContain('Sign in with your password.');
+      await db.pool.query(`UPDATE users SET email = 'owner@example.com'`);
+      expect((await db.pool.query('SELECT * FROM users')).rows).toEqual(before);
+      expect((await db.pool.query('SELECT token FROM sessions')).rows).toEqual(sessions);
+    });
+
+    it('in the cloud still links the Google account to an admin account', async () => {
+      vi.stubEnv('SELF_HOSTED', '0');
+      await register('owner');
+      await db.pool.query(`UPDATE users SET role = 'admin'`);
+      expect((await google('owner')).status).toBe(302);
+      const { rows } = await db.pool.query('SELECT role, google_id, password FROM users');
+      expect(rows).toEqual([{ role: 'admin', google_id: 'g-owner', password: null }]);
+    });
+
+    describe('a password reset of an account with Google', () => {
+      const credentials = async () =>
+        (await db.pool.query('SELECT google_id, password IS NOT NULL AS password FROM users')).rows;
+      const reset = async () => {
+        const { resetPassword } = await import('./resetPassword');
+        const link = new URL(await resetPassword('owner@example.com'));
+        const use = () =>
+          request(app)
+            .post('/api/auth/reset-password')
+            .send({
+              token: link.searchParams.get('token'),
+              password: 'Other-Horse-10',
+              turnstileToken: 'ok',
+            });
+        return use;
+      };
+
+      it('removes Google with the new password, not with the link of the CLI', async () => {
+        const { isSignupOpen } = await import('./mode');
+        await google('owner');
+        await signOutAll();
+        const use = await reset();
+        // Without a password and without Google, the next stranger would be the first person.
+        expect(await credentials()).toEqual([{ google_id: 'g-owner', password: false }]);
+        expect(await isSignupOpen()).toBe(false);
+
+        expect((await use()).status).toBe(200);
+        expect(await credentials()).toEqual([{ google_id: null, password: true }]);
+        expect(await isSignupOpen()).toBe(false);
+        // Whoever has that Google account is out.
+        const again = await google('owner');
+        expect(again.status).toBe(403);
+        expect(again.text).toContain('Sign in with your password.');
+      });
+
+      it('in the cloud keeps Google', async () => {
+        vi.stubEnv('SELF_HOSTED', '0');
+        await google('owner');
+        expect((await (await reset())()).status).toBe(200);
+        expect(await credentials()).toEqual([{ google_id: 'g-owner', password: true }]);
+      });
+    });
+
+    it('after a failed insert the lock is free, and the next person can be the first', async () => {
+      const { insertSelfHostUser } = await import('./signup');
+      await db.pool.query(`INSERT INTO users (email, name) VALUES ('taken@example.com', 'x')`);
+      const values = { email: 'taken@example.com', name: 'x', password: 'hash' };
+      // Twice at the same time: the second one waits for the lock of the first one.
+      const failed = await Promise.allSettled([
+        insertSelfHostUser(db.db, values),
+        insertSelfHostUser(db.db, values),
+      ]);
+      expect(
+        failed.map((r) => r.status === 'rejected' && (r.reason.cause ?? r.reason).code),
+      ).toEqual(['23505', '23505']);
+      const locks = await db.pool.query(
+        `SELECT count(*)::int AS held FROM pg_locks WHERE locktype = 'advisory'
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      );
+      expect(locks.rows).toEqual([{ held: 0 }]);
+      expect((await register('owner')).status).toBe(200);
+      expect((await people()).find((p) => p.email === 'owner@example.com')?.role).toBe('admin');
+    });
   },
 );
 
