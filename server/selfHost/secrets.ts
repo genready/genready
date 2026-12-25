@@ -4,7 +4,7 @@
  * after a restart and after an upgrade.
  */
 import { randomBytes } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { codeOf, StartError } from './startErrors';
 
@@ -60,6 +60,36 @@ function readSecrets(file: string): Secrets {
   );
 }
 
+/** A folder on exFAT or on a network share can refuse every hard link. */
+function giveName(temporary: string, file: string): void {
+  try {
+    linkSync(temporary, file);
+  } catch (err) {
+    const code = codeOf(err);
+    if (!/^(EPERM|ENOTSUP|ENOSYS)$/.test(code)) throw err;
+    throw new StartError(
+      `GenReady cannot keep its secrets in the folder ${path.dirname(file)}, because the folder does not support hard links (${code}). A folder on an exFAT disk or on a network share often does not. Use a Docker volume or a folder on another disk, or set SECRETS_DIR to one, then start GenReady again.`,
+    );
+  }
+}
+
+/** Only a warning: Docker on some systems gives every file of a mounted folder the same rights. */
+function warnAboutRights(file: string): void {
+  const stats = statSync(file, { throwIfNoEntry: false });
+  // Windows has no such owner and rights.
+  const user = process.getuid?.();
+  if (!stats || user === undefined) return;
+  if (stats.uid !== user) {
+    console.warn(
+      `The file ${file} with the secrets of this copy belongs to another user. That user can read and change it. Give it to the user that runs GenReady, with the rights 600.`,
+    );
+  } else if (stats.mode & 0o044) {
+    console.warn(
+      `Other users of this computer can read ${file} with the secrets of this copy. To stop that, run chmod 600 on this file.`,
+    );
+  }
+}
+
 /**
  * Writes a complete file, then gives it its name in one step, so a crash leaves
  * no half file. A hard link and not a rename: a rename would replace the file
@@ -78,7 +108,7 @@ function createSecrets(file: string): void {
       flag: 'wx',
       flush: true,
     });
-    linkSync(temporary, file);
+    giveName(temporary, file);
     console.log(`Made the secrets of this copy in ${file}. Keep this file in your backup.`);
   } catch (err) {
     // Another start was faster. Its values count.
@@ -108,6 +138,7 @@ export function loadOrCreateSecrets(dir: string): void {
     try {
       createSecrets(file);
     } catch (writeErr) {
+      if (writeErr instanceof StartError) throw writeErr;
       throw new StartError(
         `GenReady cannot keep its secrets in the folder ${path.dirname(file)}, because it cannot write there (${codeOf(writeErr)}). With Docker, the volume for this folder must belong to the user that runs GenReady. Correct the rights, or set SECRETS_DIR to another folder that stays after a restart, then start GenReady again.`,
       );
@@ -118,6 +149,7 @@ export function loadOrCreateSecrets(dir: string): void {
       throw readProblem(file, readErr);
     }
   }
+  warnAboutRights(file);
   for (const name of missing) process.env[name] = secrets[name];
 }
 

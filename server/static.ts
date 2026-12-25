@@ -140,6 +140,13 @@ export function serveStatic(
     }),
   );
 
+  // The next handler would send the file itself, with the address of the cloud.
+  if (ownShell) {
+    app.get('/index.html', (_req, res) => {
+      res.set('Cache-Control', 'no-cache').type('html').send(ownShell);
+    });
+  }
+
   // Other static files (favicon, images) — cache for 1 hour, revalidate
   app.use(
     express.static(distPath, {

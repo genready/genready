@@ -41,7 +41,9 @@ import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import { csrfProtection, csrfMiddleware } from './middleware/csrf';
 import { randomBytes } from 'crypto';
-import { isHttpsApp, ownOrigins, secureCookies } from './utils/ownAddress';
+import { isHttpsApp, secureCookies } from './utils/ownAddress';
+import { trustProxySetting } from './utils/trustProxy';
+import { warnAboutHttps } from './selfHost/httpsWarning';
 
 const app = express();
 
@@ -56,10 +58,15 @@ function log(message: string, source = 'express') {
 }
 
 // Enable trust proxy - configurable per environment
-// Set TRUST_PROXY env var to customize (e.g., "1", "loopback", "uniquelocal", specific IP)
-const trustProxy =
-  process.env.TRUST_PROXY || (process.env.NODE_ENV === 'production' ? 'loopback' : 1);
-app.set('trust proxy', trustProxy);
+// Set TRUST_PROXY to the address of the proxy, to a name ("loopback", "uniquelocal")
+// or to the number of proxies ("1").
+app.set(
+  'trust proxy',
+  trustProxySetting(process.env.TRUST_PROXY, process.env.NODE_ENV === 'production'),
+);
+
+// Never in the cloud: its address is https.
+if (!isHttpsApp()) app.use(warnAboutHttps());
 
 // Health check endpoint - must be before all security middleware
 // Required for Replit autoscale deployments to verify the app is alive
@@ -148,7 +155,7 @@ const getAllowedOrigins = (): string[] => {
   return [];
 };
 
-const allowedOrigins = [...getAllowedOrigins(), ...ownOrigins()];
+const allowedOrigins = getAllowedOrigins();
 
 // Escape every regex metacharacter EXCEPT the wildcard marker itself, so a
 // misconfigured ALLOWED_ORIGINS entry (e.g. one containing "+" or

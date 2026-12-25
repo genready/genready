@@ -23,6 +23,7 @@ const schema = {
 };
 import { dbLogger } from './utils/logger';
 import { pickDriver } from './dbDriver';
+import type { ClientBase } from 'pg';
 import type { Database, Pool } from './dbTypes';
 
 if (!process.env.DATABASE_URL) {
@@ -76,8 +77,17 @@ function openPg(): { pool: Pool; db: Database<typeof schema> } {
   const { drizzle } = load(
     'drizzle-orm/node-postgres',
   ) as typeof import('drizzle-orm/node-postgres');
-  // Keeps an idle TCP connection open through a firewall or a Docker network.
-  const pgDb = drizzle({ connection: { ...poolOptions, keepAlive: true }, schema });
+  const connection = {
+    ...poolOptions,
+    // Keeps an idle TCP connection open through a firewall or a Docker network.
+    keepAlive: true,
+    // Reports cut days in the time zone of the connection. Neon uses UTC, but
+    // another server can have any. The pool waits for this before the first query.
+    onConnect: async (client: ClientBase) => {
+      await client.query("SET TIME ZONE 'UTC'");
+    },
+  };
+  const pgDb = drizzle({ connection, schema });
   return { pool: pgDb.$client, db: pgDb };
 }
 

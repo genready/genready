@@ -206,12 +206,22 @@ describe('a self-hosted copy on http://localhost:3030', () => {
       { host, origin, cookie, 'x-csrf-token': csrfToken },
     );
     expect(answer.status).toBe(200);
-    expect(answer.headers['access-control-allow-origin']).toBe(origin);
+    // The form is on the same origin as the page, so it needs no CORS header.
+    expect(answer.headers).not.toHaveProperty('access-control-allow-origin');
+    // The password check: it comes to the database, which is not there.
+    const signIn = await app.post(
+      '/api/auth/login',
+      { username: 'kris', password: 'Sunny-Day-42' },
+      { host, origin, cookie, 'x-csrf-token': csrfToken },
+    );
+    expect(signIn.status).toBe(500);
     // Without the token it stays closed.
     expect((await app.post('/auth/logout', {}, { host, origin, cookie })).status).toBe(403);
   });
 
   it.each([
+    'http://localhost:3030',
+    'http://127.0.0.1:3030',
     'http://localhost:3031',
     'http://127.0.0.1',
     'https://localhost:3030',
@@ -252,6 +262,7 @@ describe('a self-hosted copy on http://localhost:3030', () => {
       signIn: await app.get('/auth/login'),
       report: await app.get('/report/abc'),
       missing: await app.get('/nope'),
+      file: await app.get('/index.html'),
       robots: await app.get('/robots.txt'),
       llms: await app.get('/llms.txt'),
       protectedResource: await app.get('/.well-known/oauth-protected-resource'),
@@ -264,19 +275,14 @@ describe('a self-hosted copy on http://localhost:3030', () => {
     for (const [name, answer] of Object.entries(answers)) {
       const text = `${JSON.stringify(answer.headers)}\n${answer.body}`;
       const found = text.match(/.*https?:\/\/(www\.)?genready\.ai.*/g) ?? [];
-      // The contact in the API reference is GenReady, not the person who runs this copy.
-      const contact = name === 'openapi' ? ['"url": "https://genready.ai",'] : [];
-      expect(
-        found.map((line) => line.trim()),
-        name,
-      ).toEqual(contact);
+      expect(found, name).toEqual([]);
     }
     expect(answers.page.body).toContain('<link rel="canonical" href="http://localhost:3030" />');
     expect(answers.page.body).toContain(
       '<meta name="genready-self-host" content="{&quot;address&quot;:&quot;http://localhost:3030&quot;,&quot;turnstileSiteKey&quot;:null}"></head>',
     );
     expect(answers.missing.status).toBe(404);
-    for (const page of [answers.signIn, answers.report, answers.missing]) {
+    for (const page of [answers.signIn, answers.report, answers.missing, answers.file]) {
       expect(page.body).toContain('<meta name="genready-self-host"');
     }
     expect(answers.robots.body).toContain('Sitemap: http://localhost:3030/sitemap.xml');
@@ -297,6 +303,34 @@ describe('a self-hosted copy on http://localhost:3030', () => {
       'http://localhost:3030/auth/google/callback',
     );
   });
+});
+
+describe('a proxy in front of the app', () => {
+  const HTTPS = { 'x-forwarded-proto': 'https', 'x-forwarded-for': '203.0.113.7' };
+  const WARNING = /A request came over https, but APP_BASE_URL is http:/g;
+
+  it('counts for a number in TRUST_PROXY, and https with an http address gives 1 warning', async () => {
+    const app = await startApp({ SELF_HOSTED: '1', TRUST_PROXY: '1' });
+    await app.get('/robots.txt');
+    expect(app.output()).not.toMatch(WARNING);
+    // The limit for all requests leaves out loopback, so it shows which address counts.
+    expect((await app.get('/robots.txt', HTTPS)).headers).toHaveProperty('ratelimit-limit');
+    await app.get('/robots.txt', HTTPS);
+    await expect.poll(() => app.output().match(WARNING)).toHaveLength(1);
+  }, 60_000);
+
+  it.each([
+    ['a self-hosted copy on https', { SELF_HOSTED: '1', APP_BASE_URL: 'https://a.example' }],
+    ['the cloud', { ...CLOUD_ENV, APP_BASE_URL: 'http://localhost:3030' }],
+  ])(
+    'gives no warning in %s',
+    async (_name, env) => {
+      const app = await startApp(env);
+      expect((await app.get('/robots.txt', HTTPS)).status).toBe(200);
+      expect(app.output()).not.toMatch(/came over https/);
+    },
+    60_000,
+  );
 });
 
 describe.each([
@@ -380,7 +414,7 @@ describe('the cloud', () => {
       TURNSTILE_SECRET_KEY: 'secret',
     });
     const shell = readFileSync(path.join(ROOT, 'client/index.html'), 'utf8');
-    for (const target of ['/auth/login', '/dashboard', '/nope']) {
+    for (const target of ['/auth/login', '/dashboard', '/nope', '/index.html']) {
       expect((await app.get(target)).body).toBe(shell);
     }
     expect((await app.get('/robots.txt')).body).toContain('https://genready.ai/sitemap.xml');
