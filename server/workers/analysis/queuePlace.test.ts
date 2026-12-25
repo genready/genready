@@ -1,7 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { PgDialect, QueryBuilder } from 'drizzle-orm/pg-core';
+import { db } from '../../db';
 import {
   estimateStartSeconds,
+  nextQueuedReport,
   queueOrder,
   queueOwner,
   staleQueued,
@@ -85,5 +87,38 @@ describe('queue order', () => {
     expect(sql).toContain('"analysis_reports"."status" = $1');
     expect(sql).toContain('make_interval(mins => $2)');
     expect(params).toEqual(['queued', MAX_QUEUED_MINUTES]);
+  });
+});
+
+describe('the priority of a plan', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  /** Two waiting scans: the older one of a Free user, the newer one of a user with a paid plan. */
+  const first = async () => {
+    const row = (id: string, plan: string, minute: number) => ({
+      id,
+      userId: id,
+      sessionId: null,
+      status: 'queued',
+      createdAt: new Date(Date.UTC(2026, 11, 5, 12, minute)),
+      plan,
+    });
+    const chain: Record<string, unknown> = {};
+    for (const step of ['from', 'leftJoin', 'where', 'orderBy']) chain[step] = () => chain;
+    chain.limit = async () => [row('older-free', 'free', 1), row('newer-pro', 'pro1', 2)];
+    vi.spyOn(db, 'select').mockReturnValue(chain as never);
+    return (await nextQueuedReport())[0].id;
+  };
+
+  it('puts a paid plan first in the cloud', async () => {
+    expect(await first()).toBe('newer-pro');
+  });
+
+  it('is the same for every user of a self-hosted copy', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    expect(await first()).toBe('older-free');
   });
 });

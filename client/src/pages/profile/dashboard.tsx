@@ -1,3 +1,4 @@
+import { ownText } from '@shared/planSentences';
 import { useAuth } from '@/hooks/use-auth';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { useUsage } from '@/hooks/use-usage';
@@ -9,6 +10,7 @@ import { NoSubscriptionDialog } from '@/components/no-subscription-dialog';
 import { Loader2, BarChart3, Zap, Calendar, ArrowUpRight } from 'lucide-react';
 import { PLANS, type PlanName } from '@shared/plans';
 import { Link } from 'wouter';
+import { CloudOnly } from '@/components/cloud-only';
 
 export default function ProfileDashboard() {
   const { user } = useAuth();
@@ -46,39 +48,41 @@ export default function ProfileDashboard() {
 
   return (
     <div className="space-y-6">
-      <NoSubscriptionDialog open={noSubscription} onOpenChange={closeNoSubscriptionDialog} />
+      <CloudOnly>
+        <NoSubscriptionDialog open={noSubscription} onOpenChange={closeNoSubscriptionDialog} />
 
-      {/* Plan overview */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-lg">Current Plan</CardTitle>
-            <Badge variant={isPaid ? 'default' : 'secondary'}>{planConfig.label}</Badge>
-          </div>
-          <CardDescription>{planConfig.description}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex gap-3">
-            {isPaid ? (
-              <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
-                {portalLoading ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <ArrowUpRight className="mr-2 h-4 w-4" />
-                )}
-                Manage Subscription
-              </Button>
-            ) : (
-              <Button size="sm" asChild>
-                <Link href="/pricing">
-                  <ArrowUpRight className="mr-2 h-4 w-4" />
-                  Upgrade Plan
-                </Link>
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+        {/* Plan overview */}
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg">Current Plan</CardTitle>
+              <Badge variant={isPaid ? 'default' : 'secondary'}>{planConfig.label}</Badge>
+            </div>
+            <CardDescription>{planConfig.description}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-3">
+              {isPaid ? (
+                <Button variant="outline" size="sm" onClick={openPortal} disabled={portalLoading}>
+                  {portalLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <ArrowUpRight className="mr-2 h-4 w-4" />
+                  )}
+                  Manage Subscription
+                </Button>
+              ) : (
+                <Button size="sm" asChild>
+                  <Link href="/pricing">
+                    <ArrowUpRight className="mr-2 h-4 w-4" />
+                    Upgrade Plan
+                  </Link>
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </CloudOnly>
 
       {/* Usage stats */}
       {usage && (
@@ -117,7 +121,7 @@ export default function ProfileDashboard() {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
                 <Zap className="h-4 w-4" />
-                API Credits This Month
+                {ownText('API Credits This Month', 'API calls this month')}
               </div>
             </CardHeader>
             <CardContent>
@@ -135,7 +139,7 @@ export default function ProfileDashboard() {
                   <Progress
                     value={apiPercent}
                     className="h-2"
-                    aria-label="API credits used this month"
+                    aria-label={ownText('API credits used this month', 'API calls this month')}
                   />
                   <p className="text-xs text-slate-500">{apiCredits.remaining} remaining</p>
                 </div>

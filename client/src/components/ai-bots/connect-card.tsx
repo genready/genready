@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { SiCloudflare } from 'react-icons/si';
 import { COPY, connectText, HELP_URL, startCloudflareConnect } from '@/lib/ai-bots';
 import { amberButton, linkClass, Message, primaryButton } from '../ai-visibility/ui';
+import { cloudPage } from '@shared/selfHostPages';
 
 export function ConnectButton({
   domainId,
@@ -35,7 +36,7 @@ export function ConnectCard({ domainId, hostname, isMember }: ConnectProps & { h
     <Message action={isMember ? undefined : <ConnectButton domainId={domainId} />}>
       <p>
         {connectText(hostname)}{' '}
-        <a href={HELP_URL} className={`${linkClass} underline`}>
+        <a href={cloudPage(HELP_URL)} className={`${linkClass} underline`}>
           {COPY.readGuide}
         </a>
       </p>

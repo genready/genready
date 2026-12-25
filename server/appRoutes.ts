@@ -1,3 +1,5 @@
+import { isHiddenPage } from '@shared/selfHostPages';
+
 /**
  * Every path the client router renders a real page for, mirrored from the
  * <Route path> declarations in client/src/App.tsx and, under /dashboard, from
@@ -9,6 +11,8 @@
  *
  * server/appRoutes.test.ts parses both client files and fails when a route is
  * added there but not here, so a new page can never ship answering 404.
+ *
+ * A self-hosted copy answers 404 for some of them: shared/selfHostPages.ts.
  */
 export const APP_ROUTE_PATTERNS: readonly string[] = [
   '/',
@@ -76,8 +80,8 @@ function toMatcher(pattern: string): RegExp {
 
 const MATCHERS = APP_ROUTE_PATTERNS.map(toMatcher);
 
-/** True when the client router has a real page for `pathname`. */
+/** True when the client router of this copy has a real page for `pathname`. */
 export function isKnownAppPath(pathname: string): boolean {
   const clean = pathname.split('?')[0].split('#')[0] || '/';
-  return MATCHERS.some((matcher) => matcher.test(clean));
+  return !isHiddenPage(clean) && MATCHERS.some((matcher) => matcher.test(clean));
 }

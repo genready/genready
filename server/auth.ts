@@ -13,7 +13,8 @@ import {
   resetPasswordSchema,
 } from '@shared/schemas/auth';
 import { authLimiter } from './middleware/authLimiter';
-import { verifyTurnstileToken } from './turnstile';
+import { mayEmailReset, registerLimiter, resetLimiter } from './middleware/selfHostLimiters';
+import { isTurnstileOn, verifyTurnstileToken } from './turnstile';
 import {
   LoginLockout,
   lockoutKey,
@@ -24,6 +25,9 @@ import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
+import { isEmailConfigured } from './utils/emailConfigured';
+import { ownAddress, secureCookies } from './utils/ownAddress';
+import { isSelfHosted } from './selfHost/mode';
 import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
 import { isUnclaimed } from './services/wpOnboarding/unclaimed';
 import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/userClaims';
@@ -32,9 +36,15 @@ import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
 import { accountView, attachAccount, startMembershipRead, type Account } from './ee/account';
 import { brandFields } from './utils/pdfBranding';
+import { refusedGoogle, refusedSignup, refuseSignup, SignupClosedError } from './selfHost/signup';
 
 const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 
+const registerLimits = [authLimiter, registerLimiter];
+const resetLimits = [authLimiter, resetLimiter];
+
+const NO_EMAIL_MESSAGE =
+  'This server cannot send email. The person who runs it can make a link for a new password.';
 const PASSWORD_RESET_SUCCESS_MESSAGE =
   'If an account with that email exists, a password reset link has been sent.';
 
@@ -108,6 +118,13 @@ async function sendPasswordResetEmail(to: string, resetUrl: string): Promise<voi
 
 async function sendWelcomeEmail(to: string, name?: string): Promise<void> {
   const safeName = name?.trim() || 'there';
+  // We cannot help with a copy that somebody else runs.
+  const help = isSelfHosted()
+    ? { html: '', text: '' }
+    : {
+        html: '<p style="font-size: 14px; color: #4b5563;">Need help? Reach us at support@genready.ai</p>',
+        text: '\n\nNeed help? support@genready.ai',
+      };
   await sendTransactionalEmail({
     to,
     subject: 'Welcome to GenReady 🚀',
@@ -118,14 +135,14 @@ async function sendWelcomeEmail(to: string, name?: string): Promise<void> {
         <p>Thanks for signing up. Your account is ready.</p>
         <p>Start your first analysis to see how AI-ready your website is.</p>
         <p>
-          <a href="https://genready.ai" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
+          <a href="${ownAddress()}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
             Analyze your first website
           </a>
         </p>
-        <p style="font-size: 14px; color: #4b5563;">Need help? Reach us at support@genready.ai</p>
+        ${help.html}
       </div>
     `,
-    text: `Welcome to GenReady\n\nHi ${safeName},\n\nThanks for signing up. Your account is ready.\nStart your first analysis: https://genready.ai\n\nNeed help? support@genready.ai`,
+    text: `Welcome to GenReady\n\nHi ${safeName},\n\nThanks for signing up. Your account is ready.\nStart your first analysis: ${ownAddress()}${help.text}`,
   });
 }
 
@@ -174,11 +191,11 @@ export function deriveSubKey(label: string): Buffer {
   return createHmac('sha256', JWT_SECRET).update(label).digest();
 }
 
-const isProduction = process.env.NODE_ENV === 'production';
+const secure = secureCookies();
 
 export const AUTH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
+  secure,
   sameSite: 'lax' as const,
   maxAge: 7 * 24 * 60 * 60 * 1000,
   path: '/',
@@ -186,7 +203,7 @@ export const AUTH_COOKIE_OPTIONS = {
 
 export const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
+  secure,
   sameSite: 'lax' as const,
   maxAge: 7 * 24 * 60 * 60 * 1000,
   path: '/',
@@ -198,7 +215,7 @@ export const SESSION_COOKIE_OPTIONS = {
 const GOOGLE_STATE_COOKIE = 'g-oauth-state';
 const GOOGLE_STATE_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
+  secure,
   sameSite: 'lax' as const,
   path: '/auth/google',
 };
@@ -223,7 +240,7 @@ function googleStateMatches(fromQuery: unknown, fromCookie: unknown): boolean {
 
 export const CLEAR_AUTH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
+  secure,
   sameSite: 'lax' as const,
   path: '/',
 };
@@ -234,6 +251,10 @@ if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     '⚠️  Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables.',
   );
 }
+
+/** Both reset forms need a CAPTCHA token. Where Turnstile is off, nobody has one. */
+const withCaptchaField = (body: object) =>
+  isTurnstileOn() ? body : { ...body, turnstileToken: 'off' };
 
 /** Sign a 7-day session JWT and store the session. The caller sets the cookie. */
 export async function issueSessionToken(user: {
@@ -271,7 +292,10 @@ function shownUser<T extends { plan?: unknown; trialEndsAt?: unknown }>(
   account: Account,
   userRecord: T,
 ): Omit<T, 'plan' | 'trialEndsAt'> & { plan?: unknown; trialEndsAt?: unknown } {
-  if (account.actorId === account.ownerId) return userRecord;
+  // An owner: the raw plan column in the cloud, selfhost in a self-hosted copy.
+  if (account.actorId === account.ownerId) {
+    return { ...userRecord, plan: account.owner.plan, trialEndsAt: account.owner.trialEndsAt };
+  }
   if (account.role === 'client') {
     const { plan: _plan, trialEndsAt: _trialEndsAt, ...rest } = userRecord;
     return { ...rest, ...brandFields(account.owner) };
@@ -295,7 +319,8 @@ export function setupAuth(app: Express) {
         {
           clientID: process.env.GOOGLE_CLIENT_ID,
           clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-          callbackURL: '/auth/google/callback',
+          // A relative one takes the host from the request.
+          callbackURL: `${isSelfHosted() ? ownAddress() : ''}/auth/google/callback`,
         },
         async (_accessToken, _refreshToken, profile, done) => {
           try {
@@ -304,6 +329,7 @@ export function setupAuth(app: Express) {
               // The Google email is not verified and an account has it: no
               // link and no session. set_password: an unclaimed plugin
               // account (spec 8.3). unverified_email: any other account.
+              // signup_closed and use_password: only in a self-hosted copy.
               return done(null, false, { reason: result.kind });
             }
             if (result.isNew) {
@@ -374,6 +400,7 @@ export function setupAuth(app: Express) {
           return res.redirect('/?error=auth_failed');
         }
         if (!user) {
+          if (refusedGoogle(res, info?.reason)) return;
           return res.redirect(
             info?.reason === 'set_password' ? '/auth/login?error=set_password' : '/auth/login',
           );
@@ -417,10 +444,13 @@ export function setupAuth(app: Express) {
   });
 
   // Username/password registration
-  app.post('/api/auth/register', authLimiter, async (req: Request, res: Response) => {
+  app.post('/api/auth/register', registerLimits, async (req: Request, res: Response) => {
     try {
+      // Before the checks below: they would say if an account exists.
+      if (await refusedSignup(res)) return;
+
       // Skip Turnstile verification in development mode
-      const shouldSkipTurnstile = process.env.NODE_ENV === 'development';
+      const shouldSkipTurnstile = process.env.NODE_ENV === 'development' || !isTurnstileOn();
 
       if (!shouldSkipTurnstile) {
         // Verify Turnstile token in production
@@ -495,6 +525,8 @@ export function setupAuth(app: Express) {
       const userResponse = withMarketingConsentFlag(userRecord);
       res.json({ user: userResponse, message: 'Registration successful', transferredReports });
     } catch (error) {
+      // Someone else made the first account after the check above.
+      if (error instanceof SignupClosedError) return refuseSignup(res);
       console.error('Registration error:', error);
       if (error instanceof z.ZodError) {
         const firstError = error.errors[0];
@@ -533,7 +565,7 @@ export function setupAuth(app: Express) {
       // development mode). Checking the password first made the CAPTCHA
       // error itself reveal a correct password, so scripts could test
       // passwords without ever solving a CAPTCHA.
-      if (process.env.NODE_ENV !== 'development') {
+      if (process.env.NODE_ENV !== 'development' && isTurnstileOn()) {
         const turnstileToken = req.body.turnstileToken;
         if (!turnstileToken) {
           return res.status(400).json({ message: 'CAPTCHA verification required' });
@@ -562,7 +594,8 @@ export function setupAuth(app: Express) {
         return sendLockedOut(res, lock.retryAfterMs);
       }
 
-      if (!user) {
+      // In a self-hosted copy, an account without a password gets the same answer.
+      if (!user || (isSelfHosted() && !user.password)) {
         return rejectFailedLogin(res, key);
       }
 
@@ -673,14 +706,19 @@ export function setupAuth(app: Express) {
   });
 
   // Request password reset
-  app.post('/api/auth/request-reset', authLimiter, async (req: Request, res: Response) => {
+  app.post('/api/auth/request-reset', resetLimits, async (req: Request, res: Response) => {
     try {
-      const resetData = requestPasswordResetSchema.parse(req.body);
+      const resetData = requestPasswordResetSchema.parse(withCaptchaField(req.body));
 
       // Verify Turnstile token
       const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
       if (!isTurnstileValid) {
         return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+      }
+
+      // Before the account, so the answer is the same for every address.
+      if (isSelfHosted() && !isEmailConfigured()) {
+        return res.status(503).json({ message: NO_EMAIL_MESSAGE });
       }
 
       // Find user by email, in any letter case after the exact look-up misses
@@ -697,6 +735,11 @@ export function setupAuth(app: Express) {
       // and unclaimed plugin accounts, so a lost set-password link is not a
       // dead end.
       if (!user.password && !isUnclaimed(user)) {
+        return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
+      }
+
+      // The last link stays valid.
+      if (!(await mayEmailReset(user.id))) {
         return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
       }
 
@@ -718,11 +761,11 @@ export function setupAuth(app: Express) {
       const resetUrl = `${getAppBaseUrl(req)}/reset-password?token=${resetToken}`;
 
       // Send reset email when configured, otherwise log URL for local/dev testing
-      try {
-        await sendPasswordResetEmail(user.email, resetUrl);
-      } catch (emailError) {
+      const sending = sendPasswordResetEmail(user.email, resetUrl).catch((emailError) => {
         console.error('Failed to send password reset email:', emailError);
-      }
+      });
+      // A self-hosted copy does not wait: the time would show that the account exists.
+      if (!isSelfHosted()) await sending;
 
       if (process.env.NODE_ENV !== 'production') {
         console.log(`Password reset URL for ${user.email}: ${resetUrl}`);
@@ -738,7 +781,7 @@ export function setupAuth(app: Express) {
   // Reset password
   app.post('/api/auth/reset-password', authLimiter, async (req: Request, res: Response) => {
     try {
-      const resetData = resetPasswordSchema.parse(req.body);
+      const resetData = resetPasswordSchema.parse(withCaptchaField(req.body));
 
       // Verify Turnstile token
       const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);

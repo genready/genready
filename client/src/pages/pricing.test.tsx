@@ -264,3 +264,9 @@ describe('Pricing page: AI bot visits', () => {
     expect(row?.values).toEqual(PUBLIC_PLAN_NAMES.map((k) => k !== 'free'));
   });
 });
+
+describe('Pricing page and the plan of a self-hosted copy', () => {
+  it('names it nowhere: not on the page and not in the structured data', () => {
+    expect(html.toLowerCase()).not.toMatch(/self-?host/);
+  });
+});

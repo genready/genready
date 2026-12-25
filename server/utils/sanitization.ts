@@ -1,5 +1,6 @@
 import DOMPurify from 'isomorphic-dompurify';
 import { z } from 'zod';
+import { isSelfHosted } from '../selfHost/mode';
 import { normalizeInput, SUSPICIOUS_PATTERNS, VALIDATION_PATTERNS } from './validation';
 
 // Sanitization configuration options
@@ -423,6 +424,22 @@ export const createSanitizationMiddleware = (
   };
 };
 
+function fallbackCsp(): string {
+  // The analytics and the payment exist only in the cloud.
+  const cloud = !isSelfHosted();
+  const analytics = cloud ? ' https://analytics.hdrobots.com' : '';
+  return (
+    "default-src 'self'; " +
+    `script-src 'self'${analytics}; ` +
+    "style-src 'self' 'unsafe-inline'; " +
+    "img-src 'self' data: https:; " +
+    "font-src 'self' data:; " +
+    `connect-src 'self'${analytics}${cloud ? ' https://api.polar.sh' : ''}; ` +
+    `frame-src ${cloud ? 'https://polar.sh ' : ''}https://challenges.cloudflare.com; ` +
+    "frame-ancestors 'none';"
+  );
+}
+
 // Security headers middleware
 export const securityHeadersMiddleware = (req: any, res: any, next: any) => {
   // X-XSS-Protection
@@ -443,17 +460,7 @@ export const securityHeadersMiddleware = (req: any, res: any, next: any) => {
   // a CSP in development and blocks Vite's dev preamble, which is exactly
   // the bug this gate prevents.
   if (process.env.NODE_ENV === 'production' && !res.getHeader('Content-Security-Policy')) {
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'self'; " +
-        "script-src 'self' https://analytics.hdrobots.com; " +
-        "style-src 'self' 'unsafe-inline'; " +
-        "img-src 'self' data: https:; " +
-        "font-src 'self' data:; " +
-        "connect-src 'self' https://analytics.hdrobots.com https://api.polar.sh; " +
-        'frame-src https://polar.sh https://challenges.cloudflare.com; ' +
-        "frame-ancestors 'none';",
-    );
+    res.setHeader('Content-Security-Policy', fallbackCsp());
   }
 
   // Referrer-Policy

@@ -4,6 +4,7 @@ const { doubleCsrf } = csrfCsrfPkg;
 import { securityConfig } from '../security-config';
 import { randomBytes } from 'crypto';
 import { CSRF_ERROR_CODE, CSRF_ERROR_MESSAGE } from '@shared/csrf';
+import { secureCookies } from '../utils/ownAddress';
 
 // Kept as its own module (no server/index.ts import) so it can be unit and
 // route-tested without booting the whole app - importing server/index.ts
@@ -41,7 +42,7 @@ export const csrfProtection = doubleCsrf({
   cookieName: 'x-csrf-token',
   cookieOptions: {
     sameSite: isProduction ? 'strict' : 'lax',
-    secure: isProduction,
+    secure: secureCookies(),
     httpOnly: true,
     path: '/',
   },

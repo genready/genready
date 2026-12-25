@@ -231,3 +231,21 @@ describe('POST /api/ee/invites/:token/signup', () => {
     expect(res.body.code).toBe('NO_FREE_SEAT');
   });
 });
+
+describe('POST /api/ee/invites/:token/signup in a self-hosted copy', () => {
+  it('is closed before the invite is read, also with SIGNUP_OPEN=1', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('SIGNUP_OPEN', '1');
+    const res = await request(app)
+      .post(`/api/ee/invites/${TOKEN}/signup`)
+      .send({ username: 'ann_new', password: 'Correct-Horse-9' });
+    vi.unstubAllEnvs();
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({
+      code: 'SIGNUP_CLOSED',
+      message: 'Sign-up is closed on this server. Ask its owner for access.',
+    });
+    expect(h.readInvite).not.toHaveBeenCalled();
+    expect(h.signUpWithInvite).not.toHaveBeenCalled();
+  });
+});

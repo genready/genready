@@ -7,6 +7,7 @@
  *
  * Uses cosine similarity on embeddings from multiple providers with automatic fallback.
  */
+import { ownAddress } from '../utils/ownAddress';
 
 /**
  * Fallback order. The first entry is the model the cohesion curve below was
@@ -160,7 +161,7 @@ async function fetchEmbeddings(
             headers: {
               Authorization: `Bearer ${apiKey}`,
               'Content-Type': 'application/json',
-              'HTTP-Referer': 'https://genready.ai',
+              'HTTP-Referer': ownAddress(),
               'X-Title': 'GenReady',
             },
             body: JSON.stringify({ model, input: inputs }),

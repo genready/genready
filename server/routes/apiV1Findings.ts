@@ -42,6 +42,7 @@ import {
   resolveBinding,
   type Binding,
 } from '../middleware/domainBinding';
+import { pricingHint } from '../utils/pricingHint';
 
 const router = Router();
 
@@ -153,7 +154,10 @@ router.post(
           res,
           402,
           'UPGRADE_REQUIRED',
-          'Fix verification is included with paid plans. Upgrade at https://genready.ai/pricing, or re-run analyze_website to re-check a page (that uses one credit).',
+          `Fix verification is included with paid plans.${pricingHint(
+            'Upgrade at',
+            ', or re-run analyze_website to re-check a page (that uses one credit).',
+          )}`,
         );
       }
 

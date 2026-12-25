@@ -112,6 +112,10 @@ describe('OpenAPI document', () => {
     expect(text).not.toContain('all 25 API credits');
   });
 
+  it('does not name the plan of a self-hosted copy', () => {
+    expect(JSON.stringify(doc).toLowerCase()).not.toMatch(/self-?host/);
+  });
+
   it('matches the committed openapi.yaml', () => {
     const committed = YAML.parse(fs.readFileSync(path.join(ROOT, 'openapi.yaml'), 'utf8'));
     expect(committed).toEqual(JSON.parse(JSON.stringify(doc)));

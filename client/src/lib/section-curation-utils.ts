@@ -1,6 +1,7 @@
 // Pure helpers behind the section curation table. Exposed as a module so
 // they can be unit-tested without React, mirroring url-filter-utils.ts.
 
+import { selfHost } from '@/lib/self-host';
 import { PAGE_TYPE_WEIGHTS, type SectionSnapshot } from '@shared/sections';
 import { allocateBudget, type BudgetRequest } from '@shared/sectionBudget';
 
@@ -233,9 +234,27 @@ export function describeFitDrops(
   if (dropped.length === 0) return null;
   const labels = dropped.map((sig) => sections.find((s) => s.signature === sig)?.label ?? sig);
   const verb = labels.length === 1 ? 'was' : 'were';
+  const owner = selfHost() ? 'one analysis' : 'your plan';
   return `${labels.length} section${
     labels.length === 1 ? '' : 's'
-  } ${verb} dropped because your plan doesn't have room for all of them: ${labels.join(', ')}.`;
+  } ${verb} dropped because ${owner} doesn't have room for all of them: ${labels.join(', ')}.`;
+}
+
+/** The warning above the button of fitLabel(). `canFit`: there is room to fit the sections. */
+export function describeOverCap(total: number, cap: number, canFit: boolean): string {
+  const count = `${total.toLocaleString()} pages`;
+  if (selfHost()) {
+    const text = `${count} are more than the ${cap.toLocaleString()} that one analysis can read.`;
+    return canFit ? `${text} Reduce a sample size, deselect a section, or fit them.` : text;
+  }
+  const text = `${count} exceeds your plan limit of ${cap.toLocaleString()}.`;
+  return canFit
+    ? `${text} Reduce a sample size, deselect a section, or fit everything to your plan automatically.`
+    : text;
+}
+
+export function fitLabel(): string {
+  return selfHost() ? 'Fit to the limit' : 'Fit to my plan';
 }
 
 /**
@@ -251,6 +270,9 @@ export function describeZeroSectionBudget(extraUrlCount: number, planCap: number
   const exceedVerb = isPlural ? 'exceed' : 'exceeds';
   const useUpVerb = isPlural ? 'use up' : 'uses up';
   const verb = extraUrlCount > planCap ? `already ${exceedVerb}` : `already ${useUpVerb} all of`;
+  if (selfHost()) {
+    return `Your ${extraUrlCount} manually-added ${urlWord} ${verb} the ${planCap.toLocaleString()} pages of one analysis, leaving no room for sections. Remove some manually-added URLs.`;
+  }
   return `Your ${extraUrlCount} manually-added ${urlWord} ${verb} your plan's ${planCap.toLocaleString()}-page limit, leaving no room for sections. Remove some manually-added URLs, or upgrade your plan for a larger page limit.`;
 }
 

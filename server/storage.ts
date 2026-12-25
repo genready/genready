@@ -48,6 +48,8 @@ import { deletedScanTombstoneFor, startOfUtcDay } from './services/scanTombstone
 import { revokeAllApiKeysForUser } from './services/apiKeyService';
 import { revokeAllOAuthTokensForUser } from './services/oauth/tokens';
 import { withSanitizedContent } from './utils/articleHtml';
+import { isSelfHosted } from './selfHost/mode';
+import { insertSelfHostUser } from './selfHost/signup';
 
 /** What createUserWithPassword takes: the register fields, the display name and optional consent. */
 export type NewPasswordUser = RegisterUser & { name: string } & Partial<MarketingConsentColumns>;
@@ -230,6 +232,13 @@ const ANALYSIS_REPORT_LIST_COLUMNS = `
   created_at, updated_at
 `;
 
+/** Every new account of the sign-up form and of Google. A self-hosted copy decides who may have one. */
+async function insertUserRow(values: typeof users.$inferInsert): Promise<User> {
+  if (isSelfHosted()) return insertSelfHostUser(db, values);
+  const [user] = await db.insert(users).values(values).returning();
+  return user;
+}
+
 export class DatabaseStorage implements IStorage {
   // Execute a raw SQL callback with RLS user context set on a dedicated connection.
   // Combines BEGIN + set_config into a single round-trip, reducing from 4 to 2-3.
@@ -290,24 +299,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const [user] = await db.insert(users).values(insertUser).returning();
-    return user;
+    return insertUserRow(insertUser);
   }
 
   async createUserWithPassword(userData: NewPasswordUser): Promise<User> {
-    const [user] = await db
-      .insert(users)
-      .values({
-        username: userData.username,
-        password: userData.password,
-        email: userData.email,
-        name: userData.name,
-        role: userData.role || 'user',
-        marketingConsentAt: userData.marketingConsentAt ?? null,
-        marketingConsentText: userData.marketingConsentText ?? null,
-      })
-      .returning();
-    return user;
+    return insertUserRow({
+      username: userData.username,
+      password: userData.password,
+      email: userData.email,
+      name: userData.name,
+      role: userData.role || 'user',
+      marketingConsentAt: userData.marketingConsentAt ?? null,
+      marketingConsentText: userData.marketingConsentText ?? null,
+    });
   }
 
   async updateUser(id: string, updates: Partial<User>): Promise<User> {

@@ -28,6 +28,8 @@ import { aiBotAccess, COPY, startCloudflareConnect } from '@/lib/ai-bots';
 import { secondaryButton } from '../ai-visibility/ui';
 import { amberButton } from '../ai-visibility/styles';
 import { ConnectButton } from './connect-card';
+import { selfHost } from '@/lib/self-host';
+import { NotConfigured } from '@/components/not-configured';
 
 interface Site {
   id: string;
@@ -118,7 +120,8 @@ function Panel({ sites, hasFeature, isMember }: PanelProps) {
   const heading = useRef<HTMLHeadingElement>(null);
 
   const connections = data ?? [];
-  if (isLoading || isCloudflareDisabled(error)) return null;
+  const off = isCloudflareDisabled(error);
+  if (isLoading || (off && !selfHost())) return null;
   if (!hasFeature && connections.length === 0) return null;
 
   function ask(connection: CloudflareConnectionView) {
@@ -168,7 +171,11 @@ function Panel({ sites, hasFeature, isMember }: PanelProps) {
         )}
       </div>
 
-      {error && <p className="mt-2 text-sm text-slate-500">{COPY.connectionsError}</p>}
+      {error && (
+        <p className="mt-2 text-sm text-slate-500">
+          {off ? <NotConfigured /> : COPY.connectionsError}
+        </p>
+      )}
 
       {connections.length > 0 && (
         <ul className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">

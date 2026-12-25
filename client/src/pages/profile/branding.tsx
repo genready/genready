@@ -19,7 +19,10 @@ const WHITE_LABEL_PLANS = new Intl.ListFormat('en-US', { type: 'conjunction' }).
 
 export default function ProfileBranding() {
   const { user } = useAuth();
-  const entitled = user?.role === 'admin' || hasFeature(user?.plan ?? null, 'report.whiteLabel');
+  // An admin of the cloud has every feature. An admin of a self-hosted copy has the features of
+  // its plan, as on the server.
+  const cloudAdmin = user?.role === 'admin' && user.plan !== 'selfhost';
+  const entitled = cloudAdmin || hasFeature(user?.plan ?? null, 'report.whiteLabel');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveName = useBrandNameSave();

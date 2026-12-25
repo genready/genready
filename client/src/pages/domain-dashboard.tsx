@@ -43,6 +43,7 @@ import { ApiError } from '@/lib/queryClient';
 import { siteRunActionLabel } from '@/lib/site-run-action';
 import type { SiteChecks } from '@shared/siteChecks';
 import { ShieldCheck, Download, Loader2 } from 'lucide-react';
+import { CloudOnly } from '@/components/cloud-only';
 
 export default function DomainDashboardPage() {
   const { id } = useParams<{ id: string }>();
@@ -270,21 +271,23 @@ export default function DomainDashboardPage() {
 
         {/* No analysis yet - show a single prominent CTA. */}
         {!latest && !readOnly && !siteAnalysisIncluded && (
-          <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
-            <div className="text-slate-700 font-medium mb-1">
-              Site analysis is included with paid plans
+          <CloudOnly>
+            <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+              <div className="text-slate-700 font-medium mb-1">
+                Site analysis is included with paid plans
+              </div>
+              <div className="text-sm text-slate-500 mb-4">
+                Your site is added. Free accounts can verify it. Upgrade to crawl the whole site and
+                get a score for each section.
+              </div>
+              <Link
+                href="~/pricing"
+                className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+              >
+                See plans
+              </Link>
             </div>
-            <div className="text-sm text-slate-500 mb-4">
-              Your site is added. Free accounts can verify it. Upgrade to crawl the whole site and
-              get a score for each section.
-            </div>
-            <Link
-              href="~/pricing"
-              className="inline-block px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-            >
-              See plans
-            </Link>
-          </div>
+          </CloudOnly>
         )}
         {!latest && !readOnly && siteAnalysisIncluded && (
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">

@@ -1,4 +1,7 @@
 import type { PageMeta } from '@shared/pageMeta';
+import { isSelfHosted } from '../selfHost/mode';
+import { NO_INDEX } from '../selfHost/noIndex';
+import { selfHostTag } from '../utils/ownAddress';
 import { serializeState } from './serializeState';
 import { NONCE_PLACEHOLDER } from './htmlCache';
 
@@ -10,6 +13,10 @@ function escapeAttr(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
+/** Counts the visits of genready.ai. A self-hosted copy sends nothing to us. */
+const ANALYTICS_TAG =
+  '<script defer src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf"></script>';
+
 export function buildDocument(opts: {
   appHtml: string;
   meta: PageMeta;
@@ -20,6 +27,7 @@ export function buildDocument(opts: {
   const jsonLd = (meta.jsonLd ?? [])
     .map((block) => `<script type="application/ld+json">${serializeState(block)}</script>`)
     .join('');
+  const selfHosted = isSelfHosted();
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -28,7 +36,7 @@ export function buildDocument(opts: {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${escapeAttr(meta.title)}</title>
     <meta name="description" content="${escapeAttr(meta.description)}">
-    <meta name="robots" content="${escapeAttr(meta.robots)}">
+    <meta name="robots" content="${escapeAttr(selfHosted ? NO_INDEX : meta.robots)}">
     <link rel="canonical" href="${escapeAttr(meta.canonical)}">
     <link rel="icon" type="image/png" href="/favicon.png">
     <meta property="og:type" content="${escapeAttr(meta.ogType)}">
@@ -41,8 +49,8 @@ export function buildDocument(opts: {
     <meta name="twitter:title" content="${escapeAttr(meta.title)}">
     <meta name="twitter:description" content="${escapeAttr(meta.description)}">
     ${jsonLd}
-    <script defer src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf"></script>
-    ${assetTags}
+    ${selfHosted ? '' : ANALYTICS_TAG}
+    ${selfHostTag()}${assetTags}
   </head>
   <body>
     <div id="root">${appHtml}</div>

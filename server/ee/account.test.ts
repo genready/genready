@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Request, Response, NextFunction } from 'express';
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -324,5 +324,42 @@ describe('accountView: the agency name for each role', () => {
     expect((await accountView(ownerAccount(person), readName)).agencyName).toBe('Kris Petkov');
     const member: Account = { ...ownerAccount(person), actorId: 'm1', role: 'member' };
     expect((await accountView(member, readName)).agencyName).toBe('Kris Petkov');
+  });
+});
+
+describe('a row with the plan selfhost in the cloud', () => {
+  it('is an account on the Free plan', async () => {
+    const u1 = user({ id: 'u1', plan: 'selfhost' });
+    const account = await resolveAccount(u1, deps({}, [u1]));
+    expect(account).toMatchObject({ plan: 'free', owner: { id: 'u1', plan: 'free' } });
+  });
+});
+
+describe('a self-hosted copy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // Routes read account.owner.plan too, so the owner carries the same plan as the account.
+  it.each([
+    user({ id: 'u1', plan: 'free' }),
+    user({ id: 'u1', plan: 'agency25', trialEndsAt: new Date('2099-01-01') }),
+    user({ id: 'u1', plan: 'free', role: 'admin' }),
+  ])('gives every owner the selfhost plan and no trial', async (u1) => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    const account = await resolveAccount(u1, deps({}, [u1]));
+    expect(account).toMatchObject({ plan: 'selfhost', role: 'owner', off: false });
+    expect(account?.owner).toEqual({ ...u1, plan: 'selfhost', trialEndsAt: null });
+  });
+
+  it('treats a team member as the member of an owner without an Agency plan', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    const m1 = user({ id: 'm1' });
+    const rows = {
+      m1: { ownerId: 'o1', role: 'member' as const, clientId: null, suspendedAt: null },
+    };
+    expect(await resolveAccount(m1, deps(rows, [m1, owner]))).toMatchObject({
+      plan: 'selfhost',
+      owner: { id: 'o1', plan: 'selfhost' },
+      off: true,
+    });
   });
 });

@@ -35,6 +35,8 @@ const { storageMock, mockVerifyTurnstile, mockSetPasswordAndClaim, mockFindUserB
     mockSetPasswordAndClaim: vi.fn(),
     mockFindUserByEmailAnyCase: vi.fn(),
   }));
+const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
+vi.mock('../db', () => ({ db: { execute }, pool: {} }));
 const { mockRecordSignup } = vi.hoisted(() => ({ mockRecordSignup: vi.fn() }));
 vi.mock('../services/signupAttribution', () => ({
   recordSignup: mockRecordSignup,
@@ -46,7 +48,10 @@ vi.mock('../middleware/authLimiter', () => ({
   authLimiter: (_req: Request, _res: Response, next: NextFunction) => next(),
 }));
 vi.mock('../storage', () => ({ storage: storageMock }));
-vi.mock('../turnstile', () => ({ verifyTurnstileToken: mockVerifyTurnstile }));
+vi.mock('../turnstile', () => ({
+  isTurnstileOn: () => true,
+  verifyTurnstileToken: mockVerifyTurnstile,
+}));
 vi.mock('../repositories/userClaims', () => ({
   setPasswordAndClaim: mockSetPasswordAndClaim,
   claimWithGoogle: vi.fn(),
@@ -671,5 +676,181 @@ describe('accounts that the WordPress plugin made', () => {
       .send({ token: 't', password: 'New-Password-9', turnstileToken: 'valid-token' });
     expect(res.status).toBe(200);
     expect(storageMock.revokeApiCredentialsForUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('a self-hosted copy', () => {
+  beforeEach(() => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('SIGNUP_OPEN', '');
+    execute.mockResolvedValue({ rows: [{ found: true }] });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const post = async (path: string, body: Record<string, string>) =>
+    request(await makeApp())
+      .post(`/api/auth/${path}`)
+      .send({ ...body, turnstileToken: 'valid-token' });
+  const register = () =>
+    post('register', { username: 'mia', email: 'mia@example.com', password: PASSWORD });
+  const askForReset = () => post('request-reset', { email: 'kris@example.com' });
+
+  describe('register', () => {
+    it('refuses when an account exists, before any other check', async () => {
+      const res = await register();
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({
+        code: 'SIGNUP_CLOSED',
+        message: 'Sign-up is closed on this server. Ask its owner for access.',
+      });
+      expect(mockVerifyTurnstile).not.toHaveBeenCalled();
+      expect(storageMock.getUserByEmail).not.toHaveBeenCalled();
+      expect(storageMock.createUserWithPassword).not.toHaveBeenCalled();
+    });
+
+    it('gives the same answer when another person was first', async () => {
+      execute.mockResolvedValue({ rows: [{ found: false }] });
+      const { SignupClosedError } = await import('../selfHost/signup');
+      storageMock.createUserWithPassword.mockRejectedValue(new SignupClosedError());
+      const res = await register();
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('SIGNUP_CLOSED');
+    });
+
+    it('says that the database does not answer, not that sign-up is closed', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      execute.mockRejectedValue(new Error('connect postgres://u:secret@db'));
+      const res = await register();
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({
+        code: 'DATABASE_UNAVAILABLE',
+        message: 'This server cannot read its database. Try again in a minute.',
+      });
+      expect(JSON.stringify(error.mock.calls)).not.toContain('secret');
+      expect(storageMock.createUserWithPassword).not.toHaveBeenCalled();
+    });
+
+    /** The email that Resend gets after a registration. */
+    async function welcomeEmail(): Promise<{ html: string; text: string }> {
+      vi.stubEnv('RESEND_API_KEY', 'test-only-not-a-real-key');
+      vi.stubEnv('MAIL_FROM', 'GenReady <noreply@example.com>');
+      vi.stubEnv('APP_BASE_URL', 'http://192.0.2.7:3030');
+      const send = vi.fn(async () => ({ ok: true }));
+      vi.stubGlobal('fetch', send);
+      execute.mockResolvedValue({ rows: [{ found: false }] });
+      storageMock.createUserWithPassword.mockResolvedValue(
+        storedUser({ email: 'mia@example.com' }),
+      );
+      expect((await register()).status).toBe(200);
+      const [, { body }] = send.mock.calls[0] as unknown as [string, { body: string }];
+      return JSON.parse(body);
+    }
+
+    it('welcomes a new account of a copy without our support address', async () => {
+      const { html, text } = await welcomeEmail();
+      expect(`${html}${text}`).not.toMatch(/genready\.ai|Need help/);
+      expect(text).toMatch(/Start your first analysis: http:\/\/192\.0\.2\.7:3030$/);
+    });
+
+    it('gives the support address in the welcome email of the cloud', async () => {
+      vi.stubEnv('SELF_HOSTED', '0');
+      const { html, text } = await welcomeEmail();
+      expect(html).toContain(
+        '<p style="font-size: 14px; color: #4b5563;">Need help? Reach us at support@genready.ai</p>\n      </div>',
+      );
+      expect(text).toMatch(/\n\nNeed help\? support@genready\.ai$/);
+    });
+
+    it('in the cloud asks the database nothing', async () => {
+      vi.stubEnv('SELF_HOSTED', '0');
+      execute.mockRejectedValue(new Error('down'));
+      expect((await register()).status).toBe(200);
+      expect(execute).not.toHaveBeenCalled();
+    });
+  });
+
+  it('login does not say that an account uses Google', async () => {
+    storageMock.getUserByEmail.mockImplementation(async (email: string) =>
+      email === 'google@example.com' ? storedUser({ password: null, googleId: 'g-1' }) : undefined,
+    );
+    const login = (username: string) => post('login', { username, password: PASSWORD });
+    const google = await login('google@example.com');
+    const unknown = await login('nobody@example.com');
+    expect(google.status).toBe(401);
+    expect(google.body).toEqual({ message: 'Invalid email/username or password' });
+    expect(unknown.body).toEqual(google.body);
+  });
+
+  it('login counts the attempts on a Google account like the ones on an unknown name', async () => {
+    storageMock.getUserByEmail.mockResolvedValue(storedUser({ password: null, googleId: 'g-1' }));
+    const app = await makeApp();
+    const statuses: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const res = await request(app).post('/api/auth/login').send({
+        username: 'google@example.com',
+        password: PASSWORD,
+        turnstileToken: 'valid-token',
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([...Array(9).fill(401), 429]);
+  });
+
+  describe('the reset email', () => {
+    const log = () => vi.spyOn(console, 'log').mockImplementation(() => {});
+    beforeEach(() => {
+      vi.stubEnv('RESEND_API_KEY', 're_test');
+      vi.stubEnv('MAIL_FROM', 'hello@example.com');
+      storageMock.getUserByEmail.mockResolvedValue(storedUser());
+    });
+
+    /** Asks for a reset while the send hangs. True when the answer came before the send ended. */
+    async function answersBeforeTheSend(): Promise<boolean> {
+      log();
+      let finish = (_: unknown) => {};
+      const send = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+      vi.stubGlobal('fetch', send);
+      let answered = false;
+      const asked = askForReset().then((res) => {
+        answered = true;
+        return res;
+      });
+      await vi.waitFor(() => expect(send).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const before = answered;
+      finish({ ok: true });
+      expect((await asked).status).toBe(200);
+      return before;
+    }
+
+    it('does not hold the answer, whose time would show that the account exists', async () => {
+      expect(await answersBeforeTheSend()).toBe(true);
+    });
+
+    it('in the cloud is sent before the answer, as before', async () => {
+      vi.stubEnv('SELF_HOSTED', '0');
+      expect(await answersBeforeTheSend()).toBe(false);
+    });
+
+    it('that fails goes to the log', async () => {
+      log();
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+          throw new Error('no route to the mail server');
+        }),
+      );
+      expect((await askForReset()).status).toBe(200);
+      await vi.waitFor(() =>
+        expect(error).toHaveBeenCalledWith(
+          'Failed to send password reset email:',
+          expect.objectContaining({ message: 'no route to the mail server' }),
+        ),
+      );
+    });
   });
 });

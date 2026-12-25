@@ -3,6 +3,8 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { storage } from '../storage';
 import { requireOwner } from '../ee/account';
+import { isSelfHosted } from '../selfHost/mode';
+import { ADMIN_STAYS_MESSAGE } from '../selfHost/signup';
 import { authenticateToken, CLEAR_AUTH_COOKIE_OPTIONS, type AuthenticatedRequest } from '../auth';
 import {
   checkRenewingSubscription,
@@ -67,7 +69,9 @@ router.delete(
           res,
           403,
           'ADMIN_ACCOUNT',
-          "Admin accounts can't be deleted from settings. Remove the admin role first.",
+          isSelfHosted()
+            ? ADMIN_STAYS_MESSAGE
+            : "Admin accounts can't be deleted from settings. Remove the admin role first.",
         );
       }
 

@@ -57,7 +57,10 @@ describe('POST /api/domains', () => {
     mockAfterVerified.mockReset();
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   });
-  afterEach(() => errorSpy.mockRestore());
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.unstubAllEnvs();
+  });
 
   const post = (body: unknown = { hostname: 'example.com' }) =>
     request(makeApp())
@@ -78,6 +81,15 @@ describe('POST /api/domains', () => {
     });
     expect(mockRefreshAfterAdd).toHaveBeenCalledWith('u1');
     expect(mockAfterVerified).not.toHaveBeenCalled();
+  });
+
+  it('adds the site on the selfhost plan in a self-hosted copy', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    mockEnsure.mockResolvedValue({ ok: true, domain: { id: 'd1' }, created: true });
+    await post();
+    expect(mockEnsure).toHaveBeenCalledWith(
+      expect.objectContaining({ plan: 'selfhost', trialEndsAt: null }),
+    );
   });
 
   it('starts no Cloudflare refresh for a repeated add of a verified site', async () => {

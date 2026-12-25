@@ -4,6 +4,8 @@ import type { InsertAppSetting } from '@shared/schemas/settings';
 import { aiService } from '../services/ai';
 import { aiUnavailableReason } from '../services/ai/unavailable';
 import { authenticateToken, requireAdmin } from '../auth';
+import { isSelfHosted, isSignupSwitchOn, readFirstAccount } from '../selfHost/mode';
+import { isEmailConfigured } from '../utils/emailConfigured';
 import { z } from 'zod';
 import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
 import fs from 'fs/promises';
@@ -273,13 +275,40 @@ router.get('/api/logo', async (req, res) => {
   }
 });
 
-// Get public feature flags (no auth) — read by header/profile to toggle the upgrade nudge
+/** `signupOpen` is null when the database does not say if there is an account. */
+async function readSignup(): Promise<{ firstAccount: boolean; signupOpen: boolean | null }> {
+  const signupOpen = isSignupSwitchOn();
+  try {
+    const firstAccount = await readFirstAccount();
+    return { firstAccount, signupOpen: firstAccount || signupOpen };
+  } catch (err) {
+    console.error('Could not check if sign-up is open:', (err as Error)?.name);
+    return { firstAccount: false, signupOpen: signupOpen || null };
+  }
+}
+
+/**
+ * What can change while the server runs, so it is not in the pages, which are
+ * cached. What stays the same is in a tag (shared/selfHost.ts).
+ */
+async function signInSettings() {
+  if (!isSelfHosted()) return { selfHosted: false, signupOpen: true };
+  return {
+    selfHosted: true,
+    ...(await readSignup()),
+    googleSignIn: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    emailConfigured: isEmailConfigured(),
+  };
+}
+
+// Get public settings (no auth): the upgrade nudge for the header and the profile, the mode of
+// this copy, and what the sign-in pages need
 router.get('/api/public-settings', async (req, res) => {
   try {
     const setting = await storage.getAppSetting('upgrade_nudge_enabled');
     const envDefault = process.env.UPGRADE_NUDGE_ENABLED !== 'false';
     const upgradeNudgeEnabled = setting ? setting.value === 'true' : envDefault;
-    res.json({ upgradeNudgeEnabled });
+    res.json({ upgradeNudgeEnabled, ...(await signInSettings()) });
   } catch (error) {
     console.error('Error fetching public settings:', error);
     res.status(500).json({ message: 'Failed to fetch public settings' });

@@ -1,6 +1,7 @@
 import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Link } from 'wouter';
 import { Zap } from 'lucide-react';
+import { CloudOnly } from '@/components/cloud-only';
 
 /** Lanes drawn beside the line: a picture of busy scanning, not a count. */
 const LANES = 3;
@@ -90,15 +91,17 @@ export function QueuePlace({
         <p className="mt-1 text-slate-600" aria-live="polite">
           Your scan starts in {formatWait(estimatedStartSeconds)}.{ahead > 0 && <> {aheadText}</>}
         </p>
-        {priority && (
-          <p
-            data-priority
-            className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-800"
-          >
-            <Zap aria-hidden className="w-3.5 h-3.5" />
-            Priority queue: your scans start sooner than free scans
-          </p>
-        )}
+        <CloudOnly>
+          {priority && (
+            <p
+              data-priority
+              className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-800"
+            >
+              <Zap aria-hidden className="w-3.5 h-3.5" />
+              Priority queue: your scans start sooner than free scans
+            </p>
+          )}
+        </CloudOnly>
       </div>
 
       <figure className="rounded-xl bg-slate-50 px-5 py-5 sm:px-6">

@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'wouter';
 import { trackEvent } from '@/lib/analytics';
+import { CloudOnly } from '@/components/cloud-only';
 
 /** A quiet sketch of the paid chart: two lines and one fix marker. */
 function ChartSketch() {
@@ -52,24 +53,26 @@ export function SearchConsoleUpgradeCard({ domainId }: { domainId: string }) {
   }, [domainId]);
 
   return (
-    <div
-      className="flex flex-col gap-4 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 p-4 sm:flex-row sm:items-center sm:p-5"
-      data-testid="gsc-upgrade"
-    >
-      <ChartSketch />
-      <div className="min-w-0 flex-1">
-        <h3 className="font-semibold text-slate-900">See what each fix changed</h3>
-        <p className="mt-1 text-sm text-slate-600">
-          Paid plans keep your Google numbers every day: AI clicks and impressions for up to 16
-          months, and the 28 days before and after each fix.
-        </p>
-      </div>
-      <Link
-        href="~/pricing"
-        className="inline-flex shrink-0 items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+    <CloudOnly>
+      <div
+        className="flex flex-col gap-4 rounded-xl border border-dashed border-indigo-200 bg-indigo-50/40 p-4 sm:flex-row sm:items-center sm:p-5"
+        data-testid="gsc-upgrade"
       >
-        See plans
-      </Link>
-    </div>
+        <ChartSketch />
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold text-slate-900">See what each fix changed</h3>
+          <p className="mt-1 text-sm text-slate-600">
+            Paid plans keep your Google numbers every day: AI clicks and impressions for up to 16
+            months, and the 28 days before and after each fix.
+          </p>
+        </div>
+        <Link
+          href="~/pricing"
+          className="inline-flex shrink-0 items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+        >
+          See plans
+        </Link>
+      </div>
+    </CloudOnly>
   );
 }

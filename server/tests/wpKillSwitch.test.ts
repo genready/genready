@@ -87,3 +87,21 @@ describe('the kill switch', () => {
     expect((await call('post', '/api/v1/wp/scans')).status).not.toBe(503);
   });
 });
+
+describe('a self-hosted copy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['post', '/api/v1/wp/accounts', 403, 'SIGNUP_CLOSED'],
+    ['post', '/api/v1/wp/scans', 401, 'SIGN_IN_REQUIRED'],
+    ['get', ROUTES[1][1], 401, 'SIGN_IN_REQUIRED'],
+  ] as const)('refuses %s %s, also with the switch on', async (method, path, status, code) => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('SIGNUP_OPEN', '1');
+    setSwitch('1');
+    const res = await call(method, path);
+    expect(res.status).toBe(status);
+    expect(res.body.error.code).toBe(code);
+    expect(h.startAnalysisWorker).not.toHaveBeenCalled();
+  });
+});

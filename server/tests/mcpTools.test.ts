@@ -414,6 +414,23 @@ describe('GenReady MCP tools', () => {
     expect(textOf(result)).toMatch(/robots\.txt.*does not use the weekly analysis/i);
   });
 
+  it('names no weekly limit after the start in a self-hosted copy', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    api.mockResolvedValue({
+      data: { siteAnalysisId: RUN_ID, status: 'discovering', pageCapForPlan: 5000 },
+    });
+    const client = await connect(api as unknown as ApiRequest);
+    const result = await client.callTool({
+      name: 'start_site_analysis',
+      arguments: { domain_id: DOMAIN_ID },
+    });
+    vi.unstubAllEnvs();
+    expect(textOf(result)).toContain(
+      'It scans at most 5000 pages. You can start the next analysis of this site at any time.',
+    );
+    expect(textOf(result)).not.toMatch(/credit|7 days|weekly|this plan/i);
+  });
+
   it('marks starting a site analysis as spending, not a read', async () => {
     const client = await connect(api as unknown as ApiRequest);
     const { tools } = await client.listTools();

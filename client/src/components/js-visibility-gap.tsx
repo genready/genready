@@ -15,6 +15,11 @@ import {
   Search,
   HelpCircle,
 } from 'lucide-react';
+import { cloudPage } from '@shared/selfHostPages';
+
+const JS_GUIDE =
+  '/blog/how-to-fix-javascript-rendering-for-ai-crawlers-ssr-ssg-and-pre-rendering-guide';
+const JS_HELP = '/help/fixing-javascript-rendering-for-ai-visibility';
 
 interface JsVisibilityGapData {
   staticWordCount: number;
@@ -358,14 +363,14 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
             </p>
             <div className="space-y-1.5">
               <a
-                href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers-ssr-ssg-and-pre-rendering-guide"
+                href={cloudPage(JS_GUIDE)}
                 className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium transition-colors"
               >
                 <Code className="h-3.5 w-3.5 shrink-0" />
                 Practical SSR &amp; Prerendering Guide →
               </a>
               <a
-                href="/help/fixing-javascript-rendering-for-ai-visibility"
+                href={cloudPage(JS_HELP)}
                 className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium transition-colors"
               >
                 <Info className="h-3.5 w-3.5 shrink-0" />
@@ -620,14 +625,14 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
         {isCritical && (
           <div className="mt-3 pt-3 border-t border-slate-200 space-y-1.5">
             <a
-              href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers-ssr-ssg-and-pre-rendering-guide"
+              href={cloudPage(JS_GUIDE)}
               className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium"
             >
               <Code className="h-3.5 w-3.5 shrink-0" />
               Practical SSR &amp; Prerendering Guide →
             </a>
             <a
-              href="/help/fixing-javascript-rendering-for-ai-visibility"
+              href={cloudPage(JS_HELP)}
               className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-800 hover:underline font-medium"
             >
               <Info className="h-3.5 w-3.5 shrink-0" />

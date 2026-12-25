@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { Router, type Request } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
+import { isSelfHosted } from '../selfHost/mode';
 
 const router = Router();
 
@@ -90,6 +91,8 @@ async function sendEmail(resendApiKey: string, payload: ResendEmailPayload): Pro
 
 // Support ticket
 router.post('/api/support', supportLimiter, async (req, res) => {
+  // The form sends an email to us. A self-hosted copy sends us nothing.
+  if (isSelfHosted()) return res.status(404).json({ message: 'Not found' });
   try {
     const parsed = supportSchema.safeParse(req.body ?? {});
     if (!parsed.success) {

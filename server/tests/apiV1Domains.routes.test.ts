@@ -471,6 +471,24 @@ describe('a key of a team member', () => {
     );
   });
 
+  it('names the weekly limit in the answer only in the cloud', async () => {
+    const note = async () =>
+      (
+        await request(await app())
+          .post(`/api/v1/domains/${DOMAIN_ID}/site-analyses`)
+          .send({})
+      ).body.data.note;
+    const poll =
+      ' Poll GET /site-analyses/:id/fix-plan, or subscribe to the finding.regressed webhook.';
+    expect(await note()).toBe(
+      `A site analysis uses no credits. Each site gets one analysis a week, from the dashboard or from an agent.${poll}`,
+    );
+    vi.stubEnv('SELF_HOSTED', '1');
+    const own = await note();
+    vi.stubEnv('SELF_HOSTED', undefined);
+    expect(own).toBe(`There is no limit on the number of analyses.${poll}`);
+  });
+
   it('adds a site to the owner, on the plan and the trial of the owner', async () => {
     mockEnsure.mockResolvedValue({ ok: true, created: true, domain: domain() });
 

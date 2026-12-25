@@ -12,6 +12,7 @@ import {
 } from '../hooks/use-scheduled-scans';
 import { describeScheduleError } from '@/lib/schedule-errors';
 import { useToast } from '../hooks/use-toast';
+import { useCanEmail } from '../hooks/use-can-email';
 import type { ScheduledScan } from '../lib/api-scheduled-scans';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -31,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { CloudOnly } from '@/components/cloud-only';
 
 type Cadence = 'daily' | 'weekly' | 'monthly';
 
@@ -89,6 +91,7 @@ function CreateModal({ onClose }: { onClose: () => void }) {
   const [url, setUrl] = useState('');
   const [cadence, setCadence] = useState<Cadence>('weekly');
   const [emailNotify, setEmailNotify] = useState(true);
+  const canEmail = useCanEmail();
   const create = useCreateScheduledScan();
   const { toast } = useToast();
 
@@ -138,10 +141,12 @@ function CreateModal({ onClose }: { onClose: () => void }) {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-2">
-            <Switch id="emailNotify" checked={emailNotify} onCheckedChange={setEmailNotify} />
-            <Label htmlFor="emailNotify">Email me when done</Label>
-          </div>
+          {canEmail && (
+            <div className="flex items-center gap-2">
+              <Switch id="emailNotify" checked={emailNotify} onCheckedChange={setEmailNotify} />
+              <Label htmlFor="emailNotify">Email me when done</Label>
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
@@ -161,15 +166,17 @@ function UpgradeGate() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
       <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-8">
-        <div className="text-center border border-dashed rounded-xl mt-12 p-8">
-          <h2 className="text-lg font-semibold mb-2">Scheduled scans</h2>
-          <p className="text-gray-500 mb-4">
-            Set up recurring automated scans for your key pages. Available on paid plans.
-          </p>
-          <Button asChild>
-            <Link href="/pricing">Upgrade to get scheduled scans</Link>
-          </Button>
-        </div>
+        <CloudOnly>
+          <div className="text-center border border-dashed rounded-xl mt-12 p-8">
+            <h2 className="text-lg font-semibold mb-2">Scheduled scans</h2>
+            <p className="text-gray-500 mb-4">
+              Set up recurring automated scans for your key pages. Available on paid plans.
+            </p>
+            <Button asChild>
+              <Link href="/pricing">Upgrade to get scheduled scans</Link>
+            </Button>
+          </div>
+        </CloudOnly>
       </main>
       <Footer />
     </div>

@@ -34,6 +34,8 @@ import {
 import { COPY, HELP_URL, callbackToast, plural, startGoogleConnect } from '@/lib/search-console';
 import type { ConnectionView } from '@shared/searchConsoleTypes';
 import { UnlinkedProperties } from './unlinked-properties';
+import { NotConfigured } from '@/components/not-configured';
+import { selfHost } from '@/lib/self-host';
 
 /** A toast with a button stays longer than the 5 s default, so the user can read it and act. */
 const RETRY_TOAST_MS = 20_000;
@@ -69,6 +71,7 @@ const buttonBase =
 
 /** "Not configured", with a link to the help article that explains the setup. */
 export function NotConfiguredText() {
+  if (selfHost()) return <NotConfigured />;
   return (
     <>
       {COPY.notConfigured}{' '}

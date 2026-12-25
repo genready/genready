@@ -12,6 +12,8 @@ import { ConnectionsPanel } from '../components/search-console/connections-panel
 import { CloudflareConnections } from '../components/ai-bots/cloudflare-connections';
 import { PausedSitesBanner } from '../components/paused-sites-banner';
 import type { Domain } from '../lib/api-domains';
+import { CloudOnly } from '@/components/cloud-only';
+import { selfHost } from '@/lib/self-host';
 
 const ALL = 'all';
 const NONE = 'none';
@@ -89,7 +91,10 @@ export default function DomainsPage() {
 
       {domains.length === 0 && (
         <div className="border border-dashed border-gray-300 rounded-xl p-8 text-center text-gray-500">
-          No sites yet. Add one to verify it. Paid plans can also run a full site analysis.
+          {selfHost()
+            ? 'No sites yet. Add one to analyze all its pages.'
+            : 'No sites yet. Add one to verify it.'}{' '}
+          <CloudOnly>Paid plans can also run a full site analysis.</CloudOnly>
         </div>
       )}
 

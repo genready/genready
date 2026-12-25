@@ -14,6 +14,7 @@
  * A finding is never reported fixed because a fetch failed.
  */
 import type { Finding } from '@shared/findings/contract';
+import { ownText } from '@shared/planSentences';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { VERIFIER_USER_AGENT } from '../../utils/verifierUserAgent';
 import { nextTurn, turnIsOver } from '../../utils/eventLoopTurns';
@@ -90,6 +91,8 @@ const DEFAULT_BUDGET_MS = 15_000;
 const DEFAULT_TIMEOUT_MS = 8_000;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const USER_AGENT = VERIFIER_USER_AGENT;
+/** A new scan has a price only in the cloud. */
+const SCAN_PRICE = ownText(' (that uses one credit)', '');
 
 /** Fetches through the SSRF-guarded, IP-pinned helper the analyzer uses. */
 export const defaultFetcher: ResourceFetcher = async (url) => {
@@ -168,7 +171,7 @@ async function verifyByRescore(
   if (!stillFailing) {
     return {
       status: 'unverifiable',
-      reason: `The page has changed, but ${finding.metric} is scored by analysis rather than a single fetch and this version has not been scored yet. Run analyze_website on this URL to confirm the fix (that uses one credit).`,
+      reason: `The page has changed, but ${finding.metric} is scored by analysis rather than a single fetch and this version has not been scored yet. Run analyze_website on this URL to confirm the fix${SCAN_PRICE}.`,
     };
   }
 
@@ -182,7 +185,7 @@ async function verifyByRescore(
 
 function unverifiableReason(finding: Finding): string {
   if (finding.verify.mode === 'rescore') {
-    return `${finding.metric} is scored by analysis, not by a single fetch. Re-run analyze_website on this URL to confirm the fix (that uses one credit).`;
+    return `${finding.metric} is scored by analysis, not by a single fetch. Re-run analyze_website on this URL to confirm the fix${SCAN_PRICE}.`;
   }
   if (finding.verify.mode === 'manual') {
     return finding.verify.guidance;
