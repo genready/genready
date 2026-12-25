@@ -18,6 +18,7 @@ import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
   type ExtractableContent,
 } from '@shared/extractableContent';
+import { cloudPage } from '@shared/selfHostPages';
 
 // ── Interfaces ────────────────────────────────────────────────────────────
 
@@ -544,7 +545,9 @@ export function CrawlabilityAnalysis({
                     {isCritical && (
                       <Tip>
                         <a
-                          href="/blog/how-to-fix-javascript-rendering-for-ai-crawlers-ssr-ssg-and-pre-rendering-guide"
+                          href={cloudPage(
+                            '/blog/how-to-fix-javascript-rendering-for-ai-crawlers-ssr-ssg-and-pre-rendering-guide',
+                          )}
                           className="text-blue-600 hover:underline"
                         >
                           Read our SSR &amp; Prerendering Guide →

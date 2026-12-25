@@ -16,6 +16,8 @@ import { HomeBelowFold } from '@/components/home-below-fold';
 import { deferHydration } from '@/lib/defer-hydration';
 import { JsonLd } from '@/components/json-ld';
 import { BASE_URL } from '@shared/pageMeta';
+import { selfHost } from '@/lib/self-host';
+import { SelfHostHome } from '@/components/self-host-home';
 
 // Most of the homepage sits below the first screen. Hydrating it in the same
 // task as the hero blocked the main thread for ~220ms on a throttled phone;
@@ -154,7 +156,12 @@ function HomeJsonLd() {
   return <JsonLd data={data} />;
 }
 
+/** The start page: our homepage in the cloud, the way to the dashboard in a self-hosted copy. */
 export default function Home() {
+  return selfHost() ? <SelfHostHome /> : <CloudHome />;
+}
+
+function CloudHome() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);

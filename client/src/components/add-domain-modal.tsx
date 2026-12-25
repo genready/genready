@@ -6,6 +6,7 @@ import { describeAddDomainError } from '../lib/add-domain-errors';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { describeSiteRunError } from '@/lib/site-run-errors';
+import { CloudOnly } from '@/components/cloud-only';
 
 interface Props {
   open: boolean;
@@ -96,14 +97,16 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
           <div className="text-sm mb-3" role="alert">
             <p className={error.upgrade ? 'text-slate-700' : 'text-red-600'}>{error.text}</p>
             {error.upgrade && (
-              // A plain anchor: this dialog renders inside the /dashboard nested
-              // router, where a wouter Link to /pricing would resolve to /dashboard/pricing.
-              <a
-                href="/pricing"
-                className="mt-2 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-white font-medium hover:bg-blue-700"
-              >
-                See plans
-              </a>
+              <CloudOnly>
+                {/* A plain anchor: this dialog renders inside the /dashboard nested
+              router, where a wouter Link to /pricing would resolve to /dashboard/pricing. */}
+                <a
+                  href="/pricing"
+                  className="mt-2 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-white font-medium hover:bg-blue-700"
+                >
+                  See plans
+                </a>
+              </CloudOnly>
             )}
           </div>
         )}

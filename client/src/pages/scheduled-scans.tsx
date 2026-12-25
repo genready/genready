@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { CloudOnly } from '@/components/cloud-only';
 
 type Cadence = 'daily' | 'weekly' | 'monthly';
 
@@ -161,15 +162,17 @@ function UpgradeGate() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <Header />
       <main className="flex-1 max-w-3xl mx-auto w-full px-4 py-8">
-        <div className="text-center border border-dashed rounded-xl mt-12 p-8">
-          <h2 className="text-lg font-semibold mb-2">Scheduled scans</h2>
-          <p className="text-gray-500 mb-4">
-            Set up recurring automated scans for your key pages. Available on paid plans.
-          </p>
-          <Button asChild>
-            <Link href="/pricing">Upgrade to get scheduled scans</Link>
-          </Button>
-        </div>
+        <CloudOnly>
+          <div className="text-center border border-dashed rounded-xl mt-12 p-8">
+            <h2 className="text-lg font-semibold mb-2">Scheduled scans</h2>
+            <p className="text-gray-500 mb-4">
+              Set up recurring automated scans for your key pages. Available on paid plans.
+            </p>
+            <Button asChild>
+              <Link href="/pricing">Upgrade to get scheduled scans</Link>
+            </Button>
+          </div>
+        </CloudOnly>
       </main>
       <Footer />
     </div>

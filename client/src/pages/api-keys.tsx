@@ -58,11 +58,13 @@ import { ApiKeyScopeList } from '@/components/api-key-scope-list';
 import { ApiKeySiteLimit } from '@/components/api-key-site-limit';
 import { useDomainsList } from '@/hooks/use-domains';
 import { getPlanLabel } from '@shared/plans';
+import { selfHost } from '@/lib/self-host';
 import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
 import { apiCreditMeter } from '@/lib/api-credit-meter';
 import { DEFAULT_DIALOG_WEBHOOK_EVENTS } from '@shared/webhookEvents';
 import { WebhookEventPicker } from '@/components/webhook-events';
 import { BASE_URL } from '@shared/pageMeta';
+import { CloudOnly } from '@/components/cloud-only';
 
 interface ApiKeyItem {
   id: string;
@@ -442,29 +444,31 @@ function ApiKeysContent() {
           </div>
 
           {/* Usage Alerts */}
-          {credits && !credits.isUnlimited && usagePercent >= 100 && (
-            <div className="bg-red-50 border border-red-200 rounded-md p-3 text-sm text-red-800 mb-4 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-              <span>
-                Monthly API credit limit reached. API requests will return 402.{' '}
-                <Link href="/pricing" className="underline font-medium">
-                  Upgrade your plan
-                </Link>
-              </span>
-            </div>
-          )}
-          {credits && !credits.isUnlimited && usagePercent >= 80 && usagePercent < 100 && (
-            <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-              <span>
-                You've used {usagePercent}% of your monthly API credits. Consider{' '}
-                <Link href="/pricing" className="underline font-medium">
-                  upgrading
-                </Link>
-                .
-              </span>
-            </div>
-          )}
+          <CloudOnly>
+            {credits && !credits.isUnlimited && usagePercent >= 100 && (
+              <div className="bg-red-50 border border-red-200 rounded-md p-3 text-sm text-red-800 mb-4 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                <span>
+                  Monthly API credit limit reached. API requests will return 402.{' '}
+                  <Link href="/pricing" className="underline font-medium">
+                    Upgrade your plan
+                  </Link>
+                </span>
+              </div>
+            )}
+            {credits && !credits.isUnlimited && usagePercent >= 80 && usagePercent < 100 && (
+              <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 mb-4 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                <span>
+                  You've used {usagePercent}% of your monthly API credits. Consider{' '}
+                  <Link href="/pricing" className="underline font-medium">
+                    upgrading
+                  </Link>
+                  .
+                </span>
+              </div>
+            )}
+          </CloudOnly>
 
           {/* Usage Overview */}
           {usageData && (
@@ -475,13 +479,15 @@ function ApiKeysContent() {
                     <BarChart3 className="h-5 w-5" />
                     Usage Overview
                   </CardTitle>
-                  <Badge variant="outline" className="text-xs">
-                    {getPlanLabel(usageData.plan)} plan
-                  </Badge>
+                  <CloudOnly>
+                    <Badge variant="outline" className="text-xs">
+                      {getPlanLabel(usageData.plan)} plan
+                    </Badge>
+                  </CloudOnly>
                 </div>
                 <CardDescription>
-                  {daysRemaining} days remaining in billing period ({usageData.periodStart} –{' '}
-                  {usageData.periodEnd})
+                  {selfHost() ? 'This month' : `${daysRemaining} days remaining in billing period`}{' '}
+                  ({usageData.periodStart} – {usageData.periodEnd})
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">

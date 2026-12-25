@@ -1,7 +1,13 @@
 import { Link } from 'wouter';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
+import { SelfHostFooter } from '@/components/self-host-footer';
+import { selfHost } from '@/lib/self-host';
 
 export function Footer() {
+  return selfHost() ? <SelfHostFooter /> : <CloudFooter />;
+}
+
+function CloudFooter() {
   return (
     <footer className="bg-white border-t border-slate-200 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">

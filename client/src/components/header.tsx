@@ -36,6 +36,8 @@ import { getPlanLabel } from '@shared/plans';
 import type { AccountView } from '@shared/ee/agency';
 import { showBillingLink, showTeamLink } from '@/ee/lib/account-nav';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
+import { CloudOnly } from '@/components/cloud-only';
+import { isHiddenPage } from '@shared/selfHostPages';
 
 interface AccountLink {
   href: string;
@@ -67,7 +69,7 @@ const CLIENTS_LINK: AccountLink = { href: '/clients', label: 'Clients', icon: Br
 function accountLinksFor(account: AccountView | null): AccountLink[] {
   if (account?.role === 'client') return [PORTAL_LINK];
   const links = ACCOUNT_LINKS.filter(
-    ({ href }) => href !== '/profile/billing' || showBillingLink(account),
+    ({ href }) => !isHiddenPage(href) && (href !== '/profile/billing' || showBillingLink(account)),
   );
   if (!showTeamLink(account)) return links;
   const at = links.findIndex(({ href }) => href === '/scheduled-scans');
@@ -164,24 +166,28 @@ export function Header({
 
             {/* Main Navigation */}
             <nav className="hidden md:flex items-center space-x-6">
-              <Link
-                href="/blog"
-                className={`font-medium transition-colors ${
-                  location === '/blog' || location.startsWith('/blog/')
-                    ? 'text-blue-600'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Blog
-              </Link>
-              <Link
-                href="/pricing"
-                className={`font-medium transition-colors ${
-                  location === '/pricing' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Pricing
-              </Link>
+              <CloudOnly>
+                <Link
+                  href="/blog"
+                  className={`font-medium transition-colors ${
+                    location === '/blog' || location.startsWith('/blog/')
+                      ? 'text-blue-600'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Blog
+                </Link>
+                <Link
+                  href="/pricing"
+                  className={`font-medium transition-colors ${
+                    location === '/pricing'
+                      ? 'text-blue-600'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Pricing
+                </Link>
+              </CloudOnly>
               <Link
                 href="/docs/api"
                 className={`font-medium transition-colors ${
@@ -207,57 +213,59 @@ export function Header({
 
           {/* Desktop: Usage Indicator + User Authentication */}
           <div className="hidden md:flex items-center space-x-6">
-            {usage &&
-              usage.plan !== 'anonymous' &&
-              !usage.isUnlimited &&
-              location.startsWith('/report/') &&
-              (() => {
-                const state = getScanCounterState(usage);
-                return (
-                  <Link
-                    href="/pricing"
-                    className={`text-sm font-medium transition-colors ${
-                      state.warning
-                        ? 'text-red-600 hover:text-red-700'
-                        : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                    data-testid="scans-left-indicator"
-                  >
-                    {state.label}
-                  </Link>
-                );
-              })()}
-            {usage &&
-              usage.plan === 'anonymous' &&
-              usage.used > 0 &&
-              location.startsWith('/report/') &&
-              (() => {
-                const state = getScanCounterState(usage);
-                return (
-                  <button
-                    type="button"
-                    onClick={() => setShowSignupPrompt(true)}
-                    className={`text-sm font-medium transition-colors ${
-                      state.warning
-                        ? 'text-red-600 hover:text-red-700'
-                        : 'text-blue-600 hover:text-blue-700'
-                    }`}
-                    data-testid="scans-left-indicator-anon"
-                  >
-                    {state.label}
-                  </button>
-                );
-              })()}
-            {showUpgrade && (
-              <Link
-                href="/pricing"
-                className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
-                data-testid="header-upgrade-pill"
-              >
-                <ArrowUp className="h-3.5 w-3.5" />
-                Upgrade
-              </Link>
-            )}
+            <CloudOnly>
+              {usage &&
+                usage.plan !== 'anonymous' &&
+                !usage.isUnlimited &&
+                location.startsWith('/report/') &&
+                (() => {
+                  const state = getScanCounterState(usage);
+                  return (
+                    <Link
+                      href="/pricing"
+                      className={`text-sm font-medium transition-colors ${
+                        state.warning
+                          ? 'text-red-600 hover:text-red-700'
+                          : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                      data-testid="scans-left-indicator"
+                    >
+                      {state.label}
+                    </Link>
+                  );
+                })()}
+              {usage &&
+                usage.plan === 'anonymous' &&
+                usage.used > 0 &&
+                location.startsWith('/report/') &&
+                (() => {
+                  const state = getScanCounterState(usage);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setShowSignupPrompt(true)}
+                      className={`text-sm font-medium transition-colors ${
+                        state.warning
+                          ? 'text-red-600 hover:text-red-700'
+                          : 'text-blue-600 hover:text-blue-700'
+                      }`}
+                      data-testid="scans-left-indicator-anon"
+                    >
+                      {state.label}
+                    </button>
+                  );
+                })()}
+              {showUpgrade && (
+                <Link
+                  href="/pricing"
+                  className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+                  data-testid="header-upgrade-pill"
+                >
+                  <ArrowUp className="h-3.5 w-3.5" />
+                  Upgrade
+                </Link>
+              )}
+            </CloudOnly>
             {isAuthenticated ? (
               <div className="flex items-center gap-3">
                 <Button
@@ -293,15 +301,17 @@ export function Header({
                         <p className="w-[200px] truncate text-sm text-muted-foreground">
                           {user?.email}
                         </p>
-                        {usage?.plan && (
-                          <Badge
-                            variant="outline"
-                            className="w-fit"
-                            data-testid="account-menu-plan"
-                          >
-                            {getPlanLabel(usage.plan)}
-                          </Badge>
-                        )}
+                        <CloudOnly>
+                          {usage?.plan && (
+                            <Badge
+                              variant="outline"
+                              className="w-fit"
+                              data-testid="account-menu-plan"
+                            >
+                              {getPlanLabel(usage.plan)}
+                            </Badge>
+                          )}
+                        </CloudOnly>
                       </div>
                     </div>
                     <DropdownMenuSeparator />
@@ -358,72 +368,76 @@ export function Header({
                     <DropdownMenuSeparator />
                   </>
                 )}
-                {showUpgrade && (
-                  <>
-                    <DropdownMenuItem asChild className="cursor-pointer">
-                      <Link
-                        href="/pricing"
-                        className="flex items-center gap-1 text-sm font-semibold text-blue-600"
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                        Upgrade
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
-                )}
-                {/* Scan counter */}
-                {usage &&
-                  usage.plan !== 'anonymous' &&
-                  !usage.isUnlimited &&
-                  location.startsWith('/report/') &&
-                  (() => {
-                    const state = getScanCounterState(usage);
-                    return (
-                      <>
-                        <DropdownMenuItem asChild className="cursor-pointer">
-                          <Link
-                            href="/pricing"
-                            className={`text-sm font-medium ${
-                              state.warning ? 'text-red-600' : 'text-slate-600'
-                            }`}
-                          >
-                            {state.label}
-                          </Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                      </>
-                    );
-                  })()}
-                {usage &&
-                  usage.plan === 'anonymous' &&
-                  usage.used > 0 &&
-                  location.startsWith('/report/') &&
-                  (() => {
-                    const state = getScanCounterState(usage);
-                    return (
-                      <>
-                        <DropdownMenuItem onClick={() => setShowSignupPrompt(true)}>
-                          <span
-                            className={`text-sm font-medium ${
-                              state.warning ? 'text-red-600' : 'text-blue-600'
-                            }`}
-                          >
-                            {state.label}
-                          </span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                      </>
-                    );
-                  })()}
+                <CloudOnly>
+                  {showUpgrade && (
+                    <>
+                      <DropdownMenuItem asChild className="cursor-pointer">
+                        <Link
+                          href="/pricing"
+                          className="flex items-center gap-1 text-sm font-semibold text-blue-600"
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                          Upgrade
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
+                  {/* Scan counter */}
+                  {usage &&
+                    usage.plan !== 'anonymous' &&
+                    !usage.isUnlimited &&
+                    location.startsWith('/report/') &&
+                    (() => {
+                      const state = getScanCounterState(usage);
+                      return (
+                        <>
+                          <DropdownMenuItem asChild className="cursor-pointer">
+                            <Link
+                              href="/pricing"
+                              className={`text-sm font-medium ${
+                                state.warning ? 'text-red-600' : 'text-slate-600'
+                              }`}
+                            >
+                              {state.label}
+                            </Link>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      );
+                    })()}
+                  {usage &&
+                    usage.plan === 'anonymous' &&
+                    usage.used > 0 &&
+                    location.startsWith('/report/') &&
+                    (() => {
+                      const state = getScanCounterState(usage);
+                      return (
+                        <>
+                          <DropdownMenuItem onClick={() => setShowSignupPrompt(true)}>
+                            <span
+                              className={`text-sm font-medium ${
+                                state.warning ? 'text-red-600' : 'text-blue-600'
+                              }`}
+                            >
+                              {state.label}
+                            </span>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      );
+                    })()}
+                </CloudOnly>
 
                 {/* Nav links */}
-                <DropdownMenuItem asChild className="cursor-pointer">
-                  <Link href="/blog">Blog</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild className="cursor-pointer">
-                  <Link href="/pricing">Pricing</Link>
-                </DropdownMenuItem>
+                <CloudOnly>
+                  <DropdownMenuItem asChild className="cursor-pointer">
+                    <Link href="/blog">Blog</Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild className="cursor-pointer">
+                    <Link href="/pricing">Pricing</Link>
+                  </DropdownMenuItem>
+                </CloudOnly>
                 <DropdownMenuItem asChild className="cursor-pointer">
                   <Link href="/docs/api">Docs</Link>
                 </DropdownMenuItem>

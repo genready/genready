@@ -78,6 +78,7 @@ import {
   BarChart,
   Bar,
 } from 'recharts';
+import { CloudOnly } from '@/components/cloud-only';
 
 interface Article {
   id: string;
@@ -1154,27 +1155,29 @@ function AdminContent() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Upgrade Nudge</CardTitle>
-                <CardDescription>
-                  Show the upgrade prompt (header pill and profile badge) to free-plan users. Turn
-                  off to run free-only until paid plans are ready. This persists across restarts.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="upgrade-nudge-switch">Show upgrade nudge</Label>
-                  <Switch
-                    id="upgrade-nudge-switch"
-                    checked={publicSettings?.upgradeNudgeEnabled ?? false}
-                    disabled={upgradeNudgeMutation.isPending}
-                    onCheckedChange={(checked) => upgradeNudgeMutation.mutate(checked)}
-                    data-testid="switch-upgrade-nudge"
-                  />
-                </div>
-              </CardContent>
-            </Card>
+            <CloudOnly>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Upgrade Nudge</CardTitle>
+                  <CardDescription>
+                    Show the upgrade prompt (header pill and profile badge) to free-plan users. Turn
+                    off to run free-only until paid plans are ready. This persists across restarts.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="upgrade-nudge-switch">Show upgrade nudge</Label>
+                    <Switch
+                      id="upgrade-nudge-switch"
+                      checked={publicSettings?.upgradeNudgeEnabled ?? false}
+                      disabled={upgradeNudgeMutation.isPending}
+                      onCheckedChange={(checked) => upgradeNudgeMutation.mutate(checked)}
+                      data-testid="switch-upgrade-nudge"
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            </CloudOnly>
 
             <DevToolsCard />
           </TabsContent>
@@ -1988,7 +1991,9 @@ function UsersCreditsTab() {
                 <tr>
                   <th className="text-left p-3 font-medium">Email</th>
                   <th className="text-left p-3 font-medium">Name</th>
-                  <th className="text-left p-3 font-medium">Plan</th>
+                  <CloudOnly>
+                    <th className="text-left p-3 font-medium">Plan</th>
+                  </CloudOnly>
                   <th className="text-left p-3 font-medium">Actions</th>
                 </tr>
               </thead>
@@ -1997,11 +2002,13 @@ function UsersCreditsTab() {
                   <tr key={u.id} className="border-b last:border-0">
                     <td className="p-3">{u.email}</td>
                     <td className="p-3">{u.name}</td>
-                    <td className="p-3">
-                      <Badge variant={u.plan === 'internal' ? 'default' : 'secondary'}>
-                        {u.plan}
-                      </Badge>
-                    </td>
+                    <CloudOnly>
+                      <td className="p-3">
+                        <Badge variant={u.plan === 'internal' ? 'default' : 'secondary'}>
+                          {u.plan}
+                        </Badge>
+                      </td>
+                    </CloudOnly>
                     <td className="p-3">
                       <div className="flex gap-1">
                         <Button
@@ -2646,29 +2653,33 @@ function AnalyticsTab() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Plan Distribution</CardTitle>
-          </CardHeader>
-          <CardContent className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={pieData}
-                  dataKey="value"
-                  nameKey="name"
-                  outerRadius={100}
-                  label={({ name, value }: { name: string; value: number }) => `${name}: ${value}`}
-                >
-                  {pieData.map((_: any, i: number) => (
-                    <Cell key={i} fill={['#94a3b8', '#60a5fa', '#34d399', '#f59e0b'][i % 4]} />
-                  ))}
-                </Pie>
-                <RechartsTooltip />
-              </PieChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
+        <CloudOnly>
+          <Card>
+            <CardHeader>
+              <CardTitle>Plan Distribution</CardTitle>
+            </CardHeader>
+            <CardContent className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    dataKey="value"
+                    nameKey="name"
+                    outerRadius={100}
+                    label={({ name, value }: { name: string; value: number }) =>
+                      `${name}: ${value}`
+                    }
+                  >
+                    {pieData.map((_: any, i: number) => (
+                      <Cell key={i} fill={['#94a3b8', '#60a5fa', '#34d399', '#f59e0b'][i % 4]} />
+                    ))}
+                  </Pie>
+                  <RechartsTooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </CardContent>
+          </Card>
+        </CloudOnly>
         <Card>
           <CardHeader>
             <CardTitle>Top Domains</CardTitle>
@@ -2751,7 +2762,9 @@ function AnalyticsTab() {
             <thead>
               <tr>
                 <th className="text-left pr-4">Email</th>
-                <th className="text-left pr-4">Plan</th>
+                <CloudOnly>
+                  <th className="text-left pr-4">Plan</th>
+                </CloudOnly>
                 <th className="text-left pr-4">Signup Date</th>
                 <th className="text-right pr-6">Total Scans</th>
                 <th className="text-left">Last Active</th>
@@ -2761,7 +2774,9 @@ function AnalyticsTab() {
               {powerUsers.map((u: any) => (
                 <tr key={u.id} className="border-t">
                   <td className="py-2 pr-4">{u.email}</td>
-                  <td className="pr-4">{u.plan}</td>
+                  <CloudOnly>
+                    <td className="pr-4">{u.plan}</td>
+                  </CloudOnly>
                   <td className="pr-4">
                     {u.signupDate ? new Date(u.signupDate).toLocaleDateString() : '-'}
                   </td>

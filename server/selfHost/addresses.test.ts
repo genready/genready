@@ -69,7 +69,10 @@ describe('the pages', () => {
     '%s names only its own address',
     async (url) => {
       const html = await page(url);
-      expect(cloudLinks(html)).toEqual([]);
+      // The help is only on genready.ai. A person has to click to go there.
+      expect(new Set(cloudLinks(html))).toEqual(
+        new Set(url === '/' ? [] : ['https://genready.ai/help']),
+      );
       expect(html).toContain(`<link rel="canonical" href="${OWN}${url === '/' ? '' : url}">`);
       expect(html).toContain(`<meta property="og:image" content="${OWN}/og-default-v2.png">`);
       expect(html).toContain(

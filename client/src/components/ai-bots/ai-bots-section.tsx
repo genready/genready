@@ -35,6 +35,8 @@ import { FixFirstTable } from './fix-first-table';
 import { RefusedWarning } from './refused-warning';
 import { HEADING_ID, LoadError, Shell } from './ui';
 import { UpgradeCard } from './upgrade-card';
+import { NotConfigured } from '@/components/not-configured';
+import { selfHost } from '@/lib/self-host';
 
 interface AiBotsSectionProps {
   domainId: string;
@@ -216,7 +218,16 @@ function VisitsSection(props: AiBotsSectionProps & { isMember: boolean }) {
     void refetch();
   }
 
-  if (isCloudflareDisabled(error)) return null;
+  if (isCloudflareDisabled(error)) {
+    if (!selfHost()) return null;
+    return (
+      <Shell>
+        <Message>
+          <NotConfigured />
+        </Message>
+      </Shell>
+    );
+  }
   if (isPlanRequired(error)) return <UpgradeOffer domainId={domainId} />;
   // A failed poll ends the polling, so the text of a moving state would wait forever.
   if (error && (!view || (view.state !== 'ok' && isMoving(view)))) {

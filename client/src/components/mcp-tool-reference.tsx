@@ -3,6 +3,7 @@
  * server/mcp/tools.ts; keep names and parameters in step with it.
  */
 import { InlineCode } from '@/components/mcp-docs-blocks';
+import { withoutPlanSentences } from '@shared/planSentences';
 
 interface ToolParam {
   name: string;
@@ -404,7 +405,7 @@ function ToolCard({ tool }: { tool: ToolDoc }) {
     <div className="border border-slate-200 rounded-xl overflow-hidden">
       <div className="bg-slate-50 px-5 py-4 border-b border-slate-200">
         <code className="text-sm font-mono font-bold text-blue-700">{tool.name}</code>
-        <p className="text-sm text-slate-600 mt-1">{tool.description}</p>
+        <p className="text-sm text-slate-600 mt-1">{withoutPlanSentences(tool.description)}</p>
       </div>
       <div className="p-5 space-y-4">
         <ToolParams params={tool.params} />

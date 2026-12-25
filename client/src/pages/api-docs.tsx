@@ -25,6 +25,9 @@ import { setPageSEO } from '@/lib/seo';
 import { ApiPlayground } from '@/components/api-playground';
 import { BASE_URL } from '@shared/pageMeta';
 import { PDF_EXPORTS_PER_HOUR } from '@shared/plans';
+import { CloudOnly } from '@/components/cloud-only';
+import { withoutPlanSentences } from '@shared/planSentences';
+import { selfHost } from '@/lib/self-host';
 
 /* ─── Code Block Component ─── */
 function CodeBlock({ code, language = '' }: { code: string; language?: string }) {
@@ -833,10 +836,13 @@ export default function ApiDocs() {
                     <InlineCode>
                       {'"queue": { "position": 2, "estimatedStartSeconds": 12, "priority": true }'}
                     </InlineCode>
-                    . Position 1 is the next scan to start. The estimate comes from recent scan
-                    times, so treat it as a guide. Scans from paid plans start before free scans,
-                    and <InlineCode>priority</InlineCode> says whether this scan is one of them. A
-                    scan still waiting after 30 minutes fails, so you can start it again.
+                    {withoutPlanSentences(
+                      '. Position 1 is the next scan to start. The estimate comes from recent scan times, so treat it as a guide. Scans from paid plans start before free scans, and ',
+                    )}
+                    <CloudOnly>
+                      <InlineCode>priority</InlineCode>
+                    </CloudOnly>
+                    {`${selfHost() ? '' : ' says whether this scan is one of them.'} A scan still waiting after 30 minutes fails, so you can start it again.`}
                   </p>
                 </Endpoint>
 
@@ -1070,25 +1076,26 @@ export default function ApiDocs() {
                   />
                 </Endpoint>
 
-                <Endpoint
-                  method="GET"
-                  path="/api/v1/clients"
-                  description="Agency plans: list the clients of the account and the ids of their sites."
-                >
-                  <p className="text-sm text-slate-600 mb-3">
-                    Needs the <InlineCode>domain:read</InlineCode> scope. A key of the owner or of a
-                    colleague works. A key limited to one site gets{' '}
-                    <InlineCode>404 NOT_FOUND</InlineCode>, and a plan that is not Agency gets{' '}
-                    <InlineCode>403 PLAN_REQUIRED</InlineCode>.
-                  </p>
-                  <CodeBlock
-                    language="bash"
-                    code={`curl ${BASE_URL}/api/v1/clients \\
+                <CloudOnly>
+                  <Endpoint
+                    method="GET"
+                    path="/api/v1/clients"
+                    description="Agency plans: list the clients of the account and the ids of their sites."
+                  >
+                    <p className="text-sm text-slate-600 mb-3">
+                      Needs the <InlineCode>domain:read</InlineCode> scope. A key of the owner or of
+                      a colleague works. A key limited to one site gets{' '}
+                      <InlineCode>404 NOT_FOUND</InlineCode>, and a plan that is not Agency gets{' '}
+                      <InlineCode>403 PLAN_REQUIRED</InlineCode>.
+                    </p>
+                    <CodeBlock
+                      language="bash"
+                      code={`curl ${BASE_URL}/api/v1/clients \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
-                  />
-                  <CodeBlock
-                    language="json"
-                    code={`{
+                    />
+                    <CodeBlock
+                      language="json"
+                      code={`{
   "data": {
     "clients": [
       {
@@ -1101,27 +1108,30 @@ export default function ApiDocs() {
   },
   "meta": { "requestId": "req_...", "timestamp": "2026-12-23T09:00:00.000Z" }
 }`}
-                  />
-                </Endpoint>
+                    />
+                  </Endpoint>
+                </CloudOnly>
 
-                <Endpoint
-                  method="GET"
-                  path="/api/v1/clients/:id/report"
-                  description="Agency plans: download the white-label PDF report of one client, across all of its active sites."
-                >
-                  <p className="text-sm text-slate-600 mb-3">
-                    Answers <InlineCode>application/pdf</InlineCode>. It counts against the PDF
-                    limit of {PDF_EXPORTS_PER_HOUR} exports an hour, shared with every other PDF.
-                    The same scope and key rules as <InlineCode>GET /api/v1/clients</InlineCode>{' '}
-                    apply.
-                  </p>
-                  <CodeBlock
-                    language="bash"
-                    code={`curl ${BASE_URL}/api/v1/clients/33333333-.../report \\
+                <CloudOnly>
+                  <Endpoint
+                    method="GET"
+                    path="/api/v1/clients/:id/report"
+                    description="Agency plans: download the white-label PDF report of one client, across all of its active sites."
+                  >
+                    <p className="text-sm text-slate-600 mb-3">
+                      Answers <InlineCode>application/pdf</InlineCode>. It counts against the PDF
+                      limit of {PDF_EXPORTS_PER_HOUR} exports an hour, shared with every other PDF.
+                      The same scope and key rules as <InlineCode>GET /api/v1/clients</InlineCode>{' '}
+                      apply.
+                    </p>
+                    <CodeBlock
+                      language="bash"
+                      code={`curl ${BASE_URL}/api/v1/clients/33333333-.../report \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -o client-report.pdf`}
-                  />
-                </Endpoint>
+                    />
+                  </Endpoint>
+                </CloudOnly>
 
                 <Endpoint
                   method="GET"
@@ -1251,8 +1261,9 @@ export default function ApiDocs() {
                     and optionally the <InlineCode>findingIds</InlineCode> to check. Each result is{' '}
                     <InlineCode>verified</InlineCode>, <InlineCode>still_failing</InlineCode> or{' '}
                     <InlineCode>unverifiable</InlineCode> (with a <InlineCode>reason</InlineCode>{' '}
-                    saying what would prove it). Included with paid plans, up to 500 checks a day,
-                    and it uses no credits.
+                    {withoutPlanSentences(
+                      'saying what would prove it). Included with paid plans, up to 500 checks a day, and it uses no credits.',
+                    )}
                   </p>
                   <CodeBlock
                     language="bash"
@@ -1293,10 +1304,10 @@ export default function ApiDocs() {
                     <InlineCode>kind</InlineCode> is <InlineCode>robots_txt</InlineCode>,{' '}
                     <InlineCode>llms_txt</InlineCode> or <InlineCode>jsonld</InlineCode>. Pass{' '}
                     <InlineCode>reportId</InlineCode> for a page, or{' '}
-                    <InlineCode>domainId</InlineCode> for a site (JSON-LD is per page). Anything
-                    GenReady didn't measure comes back as a TODO for a person, never a guess, and a
-                    generated robots.txt never widens crawler access. Included with paid plans, no
-                    credits.
+                    <InlineCode>domainId</InlineCode>
+                    {withoutPlanSentences(
+                      " for a site (JSON-LD is per page). Anything GenReady didn't measure comes back as a TODO for a person, never a guess, and a generated robots.txt never widens crawler access. Included with paid plans, no credits.",
+                    )}
                   </p>
                   <CodeBlock
                     language="bash"
@@ -1605,11 +1616,13 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
                   ]}
                 />
 
-                <p className="text-sm text-slate-500">
-                  Higher rate limits for Business and Enterprise plans are planned for the future.
-                  API credit quotas vary by plan - check <InlineCode>GET /usage</InlineCode> for
-                  your current limits.
-                </p>
+                <CloudOnly>
+                  <p className="text-sm text-slate-500">
+                    Higher rate limits for Business and Enterprise plans are planned for the future.
+                    API credit quotas vary by plan - check <InlineCode>GET /usage</InlineCode> for
+                    your current limits.
+                  </p>
+                </CloudOnly>
 
                 <div>
                   <p className="text-sm text-slate-600 font-medium mb-2">Rate limit headers:</p>

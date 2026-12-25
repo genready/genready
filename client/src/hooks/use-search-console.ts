@@ -16,6 +16,7 @@ import type {
   SearchConsoleSummary,
   SeriesRange,
 } from '@shared/searchConsoleTypes';
+import { selfHost } from '@/lib/self-host';
 
 const STALE_MS = 5 * 60 * 1000;
 
@@ -30,10 +31,16 @@ function errorCode(err: ApiError): string | undefined {
   return code ?? (typeof error === 'object' ? error?.code : undefined);
 }
 
-/** The server has Search Console configured but switched off (SEARCH_CONSOLE_ENABLED). */
+/**
+ * The server has Search Console configured but switched off (SEARCH_CONSOLE_ENABLED).
+ * In a self-hosted copy the switch is one more missing setting, so it is "not configured".
+ */
 export function isDisabled(err: unknown): boolean {
   return (
-    err instanceof ApiError && err.status === 404 && errorCode(err) === 'SEARCH_CONSOLE_DISABLED'
+    !selfHost() &&
+    err instanceof ApiError &&
+    err.status === 404 &&
+    errorCode(err) === 'SEARCH_CONSOLE_DISABLED'
   );
 }
 

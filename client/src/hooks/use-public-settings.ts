@@ -1,16 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 
-/** GET /api/public-settings. The last 2 fields are missing on an older server. */
+/** GET /api/public-settings. */
 export interface PublicSettings {
   upgradeNudgeEnabled: boolean;
   /** true: a copy that someone runs on their own server. */
   selfHosted?: boolean;
   signupOpen?: boolean;
+  /** Only in a self-hosted copy: true while nobody has an account. */
+  firstAccount?: boolean;
+  /** Only in a self-hosted copy: "Sign in with Google" has its keys. */
+  googleSignIn?: boolean;
 }
 
-export function usePublicSettings() {
+export function usePublicSettings({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery<PublicSettings>({
     queryKey: ['/api/public-settings'],
     staleTime: 60_000,
+    enabled,
   });
 }

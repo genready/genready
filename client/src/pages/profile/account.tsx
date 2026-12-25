@@ -15,6 +15,9 @@ import { hasFeature } from '@shared/plans';
 import { Camera, Mail, User, Shield, Key, Loader2, LucideIcon } from 'lucide-react';
 import { SiGoogle as GoogleIcon } from 'react-icons/si';
 import { DeleteAccountSection } from '@/components/delete-account-section';
+import { CloudOnly } from '@/components/cloud-only';
+import { selfHost } from '@/lib/self-host';
+import { CLOUD_CONTACT } from '@shared/selfHost';
 
 interface ProfileFieldProps {
   icon: LucideIcon;
@@ -157,6 +160,19 @@ function RegressionEmailsSwitch({ enabled }: { enabled: boolean }) {
   );
 }
 
+/** In a self-hosted copy: the features that it does not have, and who to ask about them. */
+function CloudFeatures() {
+  return (
+    <p className="text-sm text-slate-600">
+      Teams, clients and white-label reports are available in GenReady Cloud. Contact{' '}
+      <a href={`mailto:${CLOUD_CONTACT}`} className="font-medium text-blue-700 hover:underline">
+        {CLOUD_CONTACT}
+      </a>
+      .
+    </p>
+  );
+}
+
 export default function ProfileAccount() {
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -267,10 +283,11 @@ export default function ProfileAccount() {
           </div>
         </CardContent>
       </Card>
-      {user && <MarketingConsentSwitch consent={!!user.marketingConsent} />}
+      <CloudOnly>{user && <MarketingConsentSwitch consent={!!user.marketingConsent} />}</CloudOnly>
       {user && hasFeature(user.plan, 'monitoring.alerts') && (
         <RegressionEmailsSwitch enabled={user.regressionEmails !== false} />
       )}
+      {selfHost() && <CloudFeatures />}
       {user && user.role !== 'admin' && inTeamOfOwner && (
         <Card>
           <CardHeader>

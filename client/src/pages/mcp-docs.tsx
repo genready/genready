@@ -22,6 +22,7 @@ import { McpToolReference } from '@/components/mcp-tool-reference';
 import { JsonLd } from '@/components/json-ld';
 import { BASE_URL } from '@shared/pageMeta';
 import { selfHost } from '@/lib/self-host';
+import { CloudOnly } from '@/components/cloud-only';
 
 /* ─── Sidebar nav ─── */
 const API_KEYS_LABEL = `${BASE_URL.replace(/^https?:\/\//, '')}/api-keys`;
@@ -681,15 +682,18 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                 ))}
               </div>
 
-              <div className="mt-6 bg-blue-50 border border-blue-200 rounded-xl p-5">
-                <p className="text-sm text-blue-800">
-                  Still stuck?{' '}
-                  <Link href="/support" className="font-medium underline">
-                    Contact support
-                  </Link>{' '}
-                  and include your <InlineCode>meta.requestId</InlineCode> from any error responses.
-                </p>
-              </div>
+              <CloudOnly>
+                <div className="mt-6 bg-blue-50 border border-blue-200 rounded-xl p-5">
+                  <p className="text-sm text-blue-800">
+                    Still stuck?{' '}
+                    <Link href="/support" className="font-medium underline">
+                      Contact support
+                    </Link>{' '}
+                    and include your <InlineCode>meta.requestId</InlineCode> from any error
+                    responses.
+                  </p>
+                </div>
+              </CloudOnly>
             </Section>
           </main>
         </div>
