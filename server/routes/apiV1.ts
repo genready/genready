@@ -348,6 +348,7 @@ router.post(
               userId: req.account!.ownerId,
               role: req.user!.role,
             });
+            if (res.headersSent) return; // the timeout answered during the read
 
             if (!currentReport) {
               return apiError(res, 404, 'NOT_FOUND', 'Report was deleted or access revoked');
@@ -404,6 +405,7 @@ router.post(
       });
     } catch (error) {
       console.error('API v1 analyze error:', error);
+      if (res.headersSent) return;
       if (error instanceof z.ZodError) {
         return apiError(res, 400, 'VALIDATION_ERROR', 'Invalid request data');
       }
