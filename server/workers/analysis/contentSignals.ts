@@ -1,7 +1,7 @@
 import { loadHtml } from '../../utils/htmlDepth';
 import { giveTurn } from '../../utils/eventLoopTurns';
-import { MAX_NLP_TEXT, nlpChunks } from '../../utils/nlpText';
-import { analyzeDensity } from '../../services/densityService';
+import { MAX_NLP_TEXT, nlpChunksInTurns } from '../../utils/nlpText';
+import { analyzeDensity, type DensityAnalysis } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
 import { analyzeAIText, type AITextAnalysis } from '../../services/aiTextService';
 import {
@@ -15,7 +15,7 @@ import type { DuplicateSignals, UniquenessSignals } from '@shared/contentRepetit
  * Compute all content pillar signals: density, factuality, freshness, uniqueness, structural.
  */
 export interface ContentSignals {
-  densitySignals: ReturnType<typeof analyzeDensity>;
+  densitySignals: DensityAnalysis;
   factualitySignals: { body_external_links: number; body_external_link_density: number };
   structuralSignals: {
     table_list_density: number;
@@ -49,7 +49,9 @@ export async function computeContentSignals(
 
   // 1. Density signals (entity ratio + fluff penalty)
   const hasMarkdown = !!readabilityMarkdown && readabilityMarkdown.trim().length > 0;
-  const densitySignals = analyzeDensity(hasMarkdown ? readabilityMarkdown! : safeExtractedText);
+  const densitySignals = await analyzeDensity(
+    hasMarkdown ? readabilityMarkdown! : safeExtractedText,
+  );
 
   await giveTurn();
 
@@ -134,7 +136,7 @@ export async function computeContentSignals(
   await giveTurn();
 
   // 4. Freshness signals: temporal word density
-  const freshnessSignals = (() => {
+  const freshnessSignals = await (async () => {
     if (!safeExtractedText || safeExtractedText.length === 0) {
       return { temporal_word_density: 0, temporal_references: 0 };
     }
@@ -155,7 +157,7 @@ export async function computeContentSignals(
 
     let temporalRefs = 0;
     try {
-      for (const doc of nlpChunks(contentText) as any[]) {
+      for await (const doc of nlpChunksInTurns(contentText) as AsyncGenerator<any>) {
         temporalRefs += (doc.dates?.() || doc.match('#Date')).length;
       }
     } catch {}
@@ -201,11 +203,11 @@ export async function computeContentSignals(
       frontLoaded: boolean;
     }[] = [];
 
-    function measureDensity(text: string): number {
+    async function measureDensity(text: string): Promise<number> {
       const words = text.split(/\s+/).filter((w) => w.length > 0);
       if (words.length === 0) return 0;
       const entitySet = new Set<string>();
-      for (const doc of nlpChunks(text)) {
+      for await (const doc of nlpChunksInTurns(text)) {
         for (const n of doc.nouns().out('array') || []) entitySet.add(n.toLowerCase().trim());
         for (const t of (doc as any).topics?.()?.out?.('array') || [])
           entitySet.add(t.toLowerCase().trim());
@@ -234,7 +236,6 @@ export async function computeContentSignals(
       const words = sectionText.split(/\s+/).filter((w) => w.length > 0);
       if (words.length < 20) continue; // Skip very short sections
       if (nlpBudget <= 0) break;
-      await giveTurn();
       nlpBudget -= sectionText.length;
 
       // Split into 4 quarters
@@ -242,8 +243,8 @@ export async function computeContentSignals(
       const q1Text = words.slice(0, quarterSize).join(' ');
       const restText = words.slice(quarterSize).join(' ');
 
-      const q1Density = measureDensity(q1Text);
-      const restDensity = measureDensity(restText);
+      const q1Density = await measureDensity(q1Text);
+      const restDensity = await measureDensity(restText);
 
       const frontLoaded = q1Density >= restDensity;
       sections.push({

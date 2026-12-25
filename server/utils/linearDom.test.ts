@@ -3,7 +3,7 @@ import * as cheerio from 'cheerio';
 import type { AnyNode } from 'domhandler';
 import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { loadHtml } from './htmlDepth';
-import { widestNode } from './linearDom';
+import { nestedSize, widestNode } from './linearDom';
 
 // cheerio's find(), map() and remove() compare every sibling with every other
 // one. loadHtml gives pages versions of the three that give the same result in
@@ -186,6 +186,13 @@ describe('wide pages stay fast', () => {
     ['remove many siblings', () => '<nav>x</nav>', ($) => $('nav').remove()],
     ['map many siblings', () => '<p>x</p>', ($) => $('p').map((i) => i)],
   ])('%s', (_name, part, run) => expectLinearGrowth((n) => loadHtml(many(n, part)), run));
+});
+
+describe('nestedSize', () => {
+  it('adds up the levels of all elements', () => {
+    // html 1, head and body 2, div 3, i 4, b 4
+    expect(nestedSize(loadHtml('<div>a<i></i>b<b></b></div>').root()[0])).toBe(16);
+  });
 });
 
 describe('widestNode', () => {

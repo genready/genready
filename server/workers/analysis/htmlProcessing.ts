@@ -2,7 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { loadHtml, parseBounded } from '../../utils/htmlDepth';
 import { giveTurn } from '../../utils/eventLoopTurns';
-import { widestNode } from '../../utils/linearDom';
+import { nestedSize, widestNode } from '../../utils/linearDom';
 import TurndownService from 'turndown';
 import { readWideElementsInGroups, WIDE_CHILDREN } from '../../utils/wideTurndown';
 import { JSDOM } from 'jsdom';
@@ -13,6 +13,12 @@ import { findPageDates } from './pageDates';
 
 /** Most children of one element that the Readability fallback reads. Real pages have far fewer. */
 const MAX_READABILITY_CHILDREN = 5000;
+
+/**
+ * Most nesting levels of all elements together that Turndown converts: it reads
+ * the text of a page again at each level. 100,000 elements at 15 levels are 1.5 million.
+ */
+const MAX_MARKDOWN_NESTING = 2_000_000;
 
 /** The attributes that the Turndown rules read. */
 const MARKDOWN_ATTRIBUTES = new Set(['href', 'title', 'src', 'alt', 'class', 'start']);
@@ -96,6 +102,9 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
     $("[id*='cookie'], [id*='consent'], [id*='privacy-banner'], [id*='gdpr']").remove();
     $("[role='contentinfo'], [role='navigation'], [role='banner']").remove();
     $('.footer, .site-footer, .page-footer').remove();
+
+    if (nestedSize($.root()[0]) > MAX_MARKDOWN_NESTING)
+      throw new Error('page too deep and too wide for Markdown');
 
     // Turndown's own parser is slow on an element with very many attributes, so
     // such an element keeps only the ones that the Markdown can show.

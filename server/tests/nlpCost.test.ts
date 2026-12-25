@@ -36,12 +36,22 @@ describe('NLP passes are bounded on hostile page text', () => {
 });
 
 describe('word counts on long pages', () => {
-  it('counts every word of the page, not only the text the NLP reads', () => {
+  it('counts every word of the page, not only the text the NLP reads', async () => {
     // Link and table densities divide full-page counts by totalTokens.
     const text = 'Acme sells red bikes in Paris. '.repeat(4_000); // 24,000 words, 124 KB
-    const density = analyzeDensity(text);
+    const density = await analyzeDensity(text);
     expect(density.totalTokens).toBe(24_000);
     expect(density.entityRatio).toBeGreaterThan(0);
+  });
+});
+
+describe('a long text', () => {
+  it('lets other work run between its chunks', async () => {
+    let turns = 0;
+    const timer = setInterval(() => turns++, 0);
+    await analyzeDensity('Acme sells red bikes in Paris and 12 other cities. '.repeat(1_000));
+    clearInterval(timer);
+    expect(turns).toBeGreaterThan(1);
   });
 });
 
@@ -60,11 +70,11 @@ describe('nlpChunks', () => {
     expect(nlpChunks('word '.repeat(5_000)).length).toBeGreaterThan(5);
   });
 
-  it('gives the same entities as one parse on a normal page', () => {
+  it('gives the same entities as one parse on a normal page', async () => {
     const text =
       'Apple opened a store in Paris. Tim Cook said sales rose 12% in 2025.\n' +
       'The company hired 300 people. Google and Microsoft did not comment.';
-    expect(analyzeDensity(text).entityCount).toBeGreaterThan(5);
+    expect((await analyzeDensity(text)).entityCount).toBeGreaterThan(5);
     const nouns = nlpChunks(text).flatMap((d) => d.nouns().out('array'));
     expect(nouns.join(' ')).toMatch(/Apple.*Paris.*Tim Cook/);
   });

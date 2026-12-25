@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element, ParentNode } from 'domhandler';
+import { giveTurn } from '../../utils/eventLoopTurns';
 import { loadHtml } from '../../utils/htmlDepth';
 import { workerLogger } from '../../utils/logger';
 
@@ -56,6 +57,7 @@ export async function extractQuotesFromHTML(
       }
     });
 
+    await giveTurn();
     // 2. Extract from q elements
     $('q').each((_: number, elem: any) => {
       const quoteText = $(elem).text().trim();
@@ -68,6 +70,7 @@ export async function extractQuotesFromHTML(
       }
     });
 
+    await giveTurn();
     // 3. Extract from elements with class or id containing "quote"
     $('[class*="quote"], [id*="quote"]')
       .filter((_: number, elem: any) => {
@@ -146,6 +149,7 @@ export async function extractQuotesFromHTML(
         }
       });
 
+    await giveTurn();
     // 4. Extract quotes from paragraphs using regex patterns
     const paragraphs = $('p').toArray();
     const quotePatterns = [
@@ -210,6 +214,7 @@ export async function extractQuotesFromHTML(
       }
     }
 
+    await giveTurn();
     // 5. Look for testimonial patterns
     const testimonialPatterns = [
       /[""\u201c]([^""\u201d]{30,500})[""\u201d][\s\n]*[-—–]\s*([A-Za-z\s,]+)/g,

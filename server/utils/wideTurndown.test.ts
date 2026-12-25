@@ -48,6 +48,12 @@ describe('convertHtmlToMarkdown', () => {
       ),
     ).toBe('[l](/a "t")[Image: i]');
   });
+
+  it('strips the tags of a page that is both very wide and very deep', async () => {
+    const page = (depth: number) => `${'<div>'.repeat(depth)}${many(3_000, () => '<b>w</b> ')}`;
+    expect(await convertHtmlToMarkdown(page(20))).toContain('**w** **w**');
+    expect(await convertHtmlToMarkdown(page(900))).toMatch(/^w w w/);
+  });
 });
 
 describe('wide pages stay fast', () => {

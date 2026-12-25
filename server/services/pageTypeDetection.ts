@@ -180,53 +180,60 @@ export function extractPageSignals(html: string, url: string): PageTypeDetection
     }
   }
 
+  // Every element that a check below can match, collected in one scan of the page.
+  const candidates = $(
+    '[class], [itemprop], form[action*="cart"], time[datetime], video, a[href^="tel:"], nav a[href*="page="]',
+  );
+  const has = (selector: string) => candidates.is(selector);
   const contentIndicators: string[] = [];
 
-  if ($('[itemprop="price"]').length > 0 || $('[class*="price"]').length > 0) {
+  if (has('[itemprop="price"], [class*="price"]')) {
     contentIndicators.push('price-element');
   }
-  if ($('[itemprop="aggregateRating"]').length > 0 || $('[class*="rating"]').length > 0) {
+  if (has('[itemprop="aggregateRating"], [class*="rating"]')) {
     contentIndicators.push('rating-element');
   }
-  if ($('form[action*="cart"]').length > 0 || $('[class*="add-to-cart"]').length > 0) {
+  if (has('form[action*="cart"], [class*="add-to-cart"]')) {
     contentIndicators.push('add-to-cart');
   }
-  if ($('[itemprop="datePublished"]').length > 0 || $('time[datetime]').length > 0) {
+  if (has('[itemprop="datePublished"], time[datetime]')) {
     contentIndicators.push('date-published');
   }
-  if ($('[itemprop="author"]').length > 0 || $('[class*="author"]').length > 0) {
+  if (has('[itemprop="author"], [class*="author"]')) {
     contentIndicators.push('author-element');
   }
-  if ($('[itemprop="ingredients"]').length > 0 || $('[class*="ingredient"]').length > 0) {
+  if (has('[itemprop="ingredients"], [class*="ingredient"]')) {
     contentIndicators.push('recipe-ingredients');
   }
-  if ($('[itemprop="recipeInstructions"]').length > 0 || $('[class*="instruction"]').length > 0) {
+  if (has('[itemprop="recipeInstructions"], [class*="instruction"]')) {
     contentIndicators.push('recipe-instructions');
   }
-  if ($('video').length > 0 || $('[class*="video-player"]').length > 0) {
+  if (has('video, [class*="video-player"]')) {
     contentIndicators.push('video-element');
   }
-  if ($('[itemprop="jobTitle"]').length > 0 || $('[class*="salary"]').length > 0) {
+  if (has('[itemprop="jobTitle"], [class*="salary"]')) {
     contentIndicators.push('job-posting');
   }
-  if ($('[itemprop="startDate"]').length > 0 || $('[class*="event-date"]').length > 0) {
+  if (has('[itemprop="startDate"], [class*="event-date"]')) {
     contentIndicators.push('event-date');
   }
-  if ($('[itemprop="address"]').length > 0 || $('[class*="location"]').length > 0) {
+  if (has('[itemprop="address"], [class*="location"]')) {
     contentIndicators.push('address-element');
   }
-  if ($('[itemprop="telephone"]').length > 0 || $('a[href^="tel:"]').length > 0) {
+  if (has('[itemprop="telephone"], a[href^="tel:"]')) {
     contentIndicators.push('phone-element');
   }
 
   // Collection/listing page indicators
-  const repeatingCards = $(
+  const repeatingCards = candidates.filter(
     '[class*="card"], [class*="item"], [class*="tile"], [class*="listing"]',
   ).length;
   if (repeatingCards >= 5) {
     contentIndicators.push('repeating-cards');
   }
-  const paginationLinks = $('[class*="pagination"], [class*="pager"], nav a[href*="page="]').length;
+  const paginationLinks = candidates.filter(
+    '[class*="pagination"], [class*="pager"], nav a[href*="page="]',
+  ).length;
   if (paginationLinks > 0) {
     contentIndicators.push('pagination');
   }

@@ -86,6 +86,18 @@ export function widestNode(root: ParentNode): number {
   return widest;
 }
 
+/** The nesting levels of all elements together: what a reader costs that reads the text again at each level. */
+export function nestedSize(root: ParentNode): number {
+  let size = 0;
+  const stack: [ParentNode, number][] = [[root, 0]];
+  while (stack.length > 0) {
+    const [node, depth] = stack.pop()!;
+    size += depth;
+    for (const child of node.children) if (hasChildren(child)) stack.push([child, depth + 1]);
+  }
+  return size;
+}
+
 /** Take the nodes out of the tree: relink the siblings, then compact each list of children once. */
 function detach(nodes: AnyNode[]): void {
   const removed = new Set(nodes);
