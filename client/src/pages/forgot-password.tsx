@@ -7,12 +7,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { ResetWithoutEmail } from '@/components/reset-without-email';
+import { useCanEmail } from '@/hooks/use-can-email';
 import { useTurnstileSiteKey } from '@/hooks/use-turnstile-site-key';
 import { Mail, Brain, CheckCircle2 } from 'lucide-react';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 
 export default function ForgotPasswordPage() {
   const [, setLocation] = useLocation();
+  const canEmail = useCanEmail();
   const [email, setEmail] = useState('');
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -73,12 +76,16 @@ export default function ForgotPasswordPage() {
               <Mail className="w-5 h-5" />
               <span>Forgot Password</span>
             </CardTitle>
-            <CardDescription className="text-center">
-              Enter your email address and we'll send you instructions to reset your password.
-            </CardDescription>
+            {canEmail && (
+              <CardDescription className="text-center">
+                Enter your email address and we'll send you instructions to reset your password.
+              </CardDescription>
+            )}
           </CardHeader>
           <CardContent>
-            {submitted ? (
+            {canEmail === false ? (
+              <ResetWithoutEmail />
+            ) : canEmail === undefined ? null : submitted ? (
               <div className="space-y-4">
                 <InlineMessage
                   variant="success"

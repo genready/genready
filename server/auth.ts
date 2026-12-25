@@ -25,6 +25,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
+import { isEmailConfigured } from './utils/emailConfigured';
 import { ownAddress, secureCookies } from './utils/ownAddress';
 import { isSelfHosted } from './selfHost/mode';
 import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
@@ -42,6 +43,8 @@ const INVALID_LOGIN_MESSAGE = 'Invalid email/username or password';
 const registerLimits = [authLimiter, registerLimiter];
 const resetLimits = [authLimiter, resetLimiter];
 
+const NO_EMAIL_MESSAGE =
+  'This server cannot send email. The person who runs it can make a link for a new password.';
 const PASSWORD_RESET_SUCCESS_MESSAGE =
   'If an account with that email exists, a password reset link has been sent.';
 
@@ -711,6 +714,11 @@ export function setupAuth(app: Express) {
       const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
       if (!isTurnstileValid) {
         return res.status(400).json({ message: 'CAPTCHA verification failed. Please try again.' });
+      }
+
+      // Before the account, so the answer is the same for every address.
+      if (isSelfHosted() && !isEmailConfigured()) {
+        return res.status(503).json({ message: NO_EMAIL_MESSAGE });
       }
 
       // Find user by email, in any letter case after the exact look-up misses

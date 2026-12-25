@@ -37,9 +37,9 @@ vi.mock('../repositories/userClaims', () => ({
 }));
 const DONE = 'If an account with that email exists, a password reset link has been sent.';
 
-async function makeApp(selfHosted: string) {
+async function makeApp(selfHosted: string, resendKey = 'key') {
   vi.stubEnv('SELF_HOSTED', selfHosted);
-  vi.stubEnv('RESEND_API_KEY', 'key');
+  vi.stubEnv('RESEND_API_KEY', resendKey);
   vi.stubEnv('MAIL_FROM', 'app@example.com');
   vi.stubGlobal('fetch', h.sendReset);
   vi.resetModules();
@@ -114,6 +114,23 @@ describe('a self-hosted copy', () => {
     expect(h.sendReset).toHaveBeenCalledTimes(5);
   });
 
+  it('without email says that it cannot send the link, the same for every address', async () => {
+    const app = await makeApp('1', '');
+    const known = await reset(app, '203.0.113.1', 'a@known.example');
+    const unknown = await reset(app, '203.0.113.2');
+    expect([known.status, known.body]).toEqual([
+      503,
+      {
+        message:
+          'This server cannot send email. The person who runs it can make a link for a new password.',
+      },
+    ]);
+    expect([unknown.status, unknown.body]).toEqual([known.status, known.body]);
+    // An early answer, before the account: also its time says nothing.
+    expect(h.storage.getUserByEmail).not.toHaveBeenCalled();
+    expect(h.storage.createPasswordResetToken).not.toHaveBeenCalled();
+  });
+
   it('answers 10 sign-up requests an hour from one IP address', async () => {
     const app = await makeApp('1');
     const found = await statuses(11, () => register(app, '203.0.113.1'));
@@ -124,6 +141,16 @@ describe('a self-hosted copy', () => {
 });
 
 describe('the cloud', () => {
+  it('keeps its answer without email', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const app = await makeApp('0', '');
+    for (const email of ['a@known.example', 'nobody@example.com']) {
+      const { status, body } = await reset(app, '203.0.113.1', email);
+      expect([status, body.message]).toEqual([200, DONE]);
+    }
+    expect(h.storage.createPasswordResetToken).toHaveBeenCalledTimes(1);
+  });
+
   it('has none of these limits and sends no new header', async () => {
     const app = await makeApp('0');
     expect(await statuses(12, () => reset(app, '203.0.113.1', 'a@known.example'))).toEqual(

@@ -237,6 +237,58 @@ describe('the sign-up page of a self-hosted copy', () => {
   }, 60_000);
 });
 
+describe('a self-hosted copy without email', () => {
+  const NO_EMAIL = settings({ firstAccount: false, signupOpen: false, emailConfigured: false });
+  const EMAIL = settings({ firstAccount: false, signupOpen: false, emailConfigured: true });
+  const COMMAND = 'node dist/cli.js reset-password <email>';
+
+  it('"Forgot password" shows the command, and never the form', async () => {
+    await open('/forgot-password', { '/api/auth/user': NOBODY, '/api/public-settings': NO_EMAIL });
+    await vi.waitFor(() => expect(pageText()).toContain(COMMAND));
+    expect(pageText()).toContain('This server cannot send email.');
+    expect(document.querySelector('form')).toBeNull();
+    expect(seen.filter((text) => /send you instructions|Send Reset/.test(text))).toEqual([]);
+  }, 60_000);
+
+  it('"Forgot password" has the form when the server can send email', async () => {
+    await open('/forgot-password', { '/api/auth/user': NOBODY, '/api/public-settings': EMAIL });
+    await vi.waitFor(() => expect(field('email')).not.toBeNull());
+    expect(pageText()).toContain("we'll send you instructions");
+    expect(pageText()).not.toContain(COMMAND);
+  }, 60_000);
+
+  it.each([
+    [NO_EMAIL, 0],
+    [EMAIL, 1],
+  ])(
+    'account settings offer an alert by email only when it can arrive',
+    async (answer, count) => {
+      await open('/profile/account', { '/api/auth/user': ADMIN, '/api/public-settings': answer });
+      await vi.waitFor(() => expect(pageText()).toContain('are available in GenReady Cloud'));
+      expect(pageText().split('Email me when a fix stops working')).toHaveLength(count + 1);
+    },
+    60_000,
+  );
+
+  it.each([
+    [NO_EMAIL, 0],
+    [EMAIL, 1],
+  ])(
+    'a new scheduled scan offers an email only when it can arrive',
+    async (answer, count) => {
+      await open('/scheduled-scans', { '/api/auth/user': ADMIN, '/api/public-settings': answer });
+      const add = [...document.querySelectorAll('button')].find(
+        (b) => b.textContent === 'Add scan',
+      );
+      act(() => add!.click());
+      await settle();
+      expect(pageText()).toContain('Add scheduled scan');
+      expect(pageText().split('Email me when done')).toHaveLength(count + 1);
+    },
+    60_000,
+  );
+});
+
 describe('the signed-in pages of a self-hosted copy', () => {
   const PAGES = [
     '/dashboard',

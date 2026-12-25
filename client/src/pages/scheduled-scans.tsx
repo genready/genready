@@ -12,6 +12,7 @@ import {
 } from '../hooks/use-scheduled-scans';
 import { describeScheduleError } from '@/lib/schedule-errors';
 import { useToast } from '../hooks/use-toast';
+import { useCanEmail } from '../hooks/use-can-email';
 import type { ScheduledScan } from '../lib/api-scheduled-scans';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -90,6 +91,7 @@ function CreateModal({ onClose }: { onClose: () => void }) {
   const [url, setUrl] = useState('');
   const [cadence, setCadence] = useState<Cadence>('weekly');
   const [emailNotify, setEmailNotify] = useState(true);
+  const canEmail = useCanEmail();
   const create = useCreateScheduledScan();
   const { toast } = useToast();
 
@@ -139,10 +141,12 @@ function CreateModal({ onClose }: { onClose: () => void }) {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-2">
-            <Switch id="emailNotify" checked={emailNotify} onCheckedChange={setEmailNotify} />
-            <Label htmlFor="emailNotify">Email me when done</Label>
-          </div>
+          {canEmail && (
+            <div className="flex items-center gap-2">
+              <Switch id="emailNotify" checked={emailNotify} onCheckedChange={setEmailNotify} />
+              <Label htmlFor="emailNotify">Email me when done</Label>
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

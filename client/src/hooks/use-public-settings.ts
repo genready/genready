@@ -11,6 +11,8 @@ export interface PublicSettings {
   firstAccount?: boolean;
   /** Only in a self-hosted copy: "Sign in with Google" has its keys. */
   googleSignIn?: boolean;
+  /** Only in a self-hosted copy: the server can send email. */
+  emailConfigured?: boolean;
 }
 
 export function usePublicSettings({ enabled = true }: { enabled?: boolean } = {}) {

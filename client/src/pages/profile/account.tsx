@@ -2,6 +2,7 @@ import { useId, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useAvatarUpload } from '@/hooks/use-avatar-upload';
+import { useCanEmail } from '@/hooks/use-can-email';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -177,6 +178,7 @@ export default function ProfileAccount() {
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadAvatarMutation = useAvatarUpload();
+  const canEmail = useCanEmail();
 
   const isGoogleUser = !!user?.googleId && !user?.hasPassword;
   // Only the owner can delete an account (the server answers 403 OWNER_ONLY).
@@ -284,7 +286,7 @@ export default function ProfileAccount() {
         </CardContent>
       </Card>
       <CloudOnly>{user && <MarketingConsentSwitch consent={!!user.marketingConsent} />}</CloudOnly>
-      {user && hasFeature(user.plan, 'monitoring.alerts') && (
+      {user && canEmail && hasFeature(user.plan, 'monitoring.alerts') && (
         <RegressionEmailsSwitch enabled={user.regressionEmails !== false} />
       )}
       {selfHost() && <CloudFeatures />}

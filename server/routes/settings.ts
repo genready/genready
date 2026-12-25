@@ -5,6 +5,7 @@ import { aiService } from '../services/ai';
 import { aiUnavailableReason } from '../services/ai/unavailable';
 import { authenticateToken, requireAdmin } from '../auth';
 import { isSelfHosted, isSignupSwitchOn, readFirstAccount } from '../selfHost/mode';
+import { isEmailConfigured } from '../utils/emailConfigured';
 import { z } from 'zod';
 import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
 import fs from 'fs/promises';
@@ -296,6 +297,7 @@ async function signInSettings() {
     selfHosted: true,
     ...(await readSignup()),
     googleSignIn: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    emailConfigured: isEmailConfigured(),
   };
 }
 

@@ -11,6 +11,7 @@ import {
 } from '@/hooks/use-scheduled-scans';
 import { describeScheduleError } from '@/lib/schedule-errors';
 import { useToast } from '@/hooks/use-toast';
+import { useCanEmail } from '@/hooks/use-can-email';
 import type { ScheduledScan } from '@/lib/api-scheduled-scans';
 
 type Cadence = 'daily' | 'weekly' | 'monthly';
@@ -104,6 +105,7 @@ export function ScheduleSection({ url }: { url: string }) {
   const { toast } = useToast();
   const [cadence, setCadence] = useState<Cadence>('weekly');
   const [emailNotify, setEmailNotify] = useState(true);
+  const canEmail = useCanEmail();
 
   const existing = data?.scheduledScans.find((s) => s.url === url);
   if (existing) return <ActiveSchedule scan={existing} />;
@@ -131,12 +133,14 @@ export function ScheduleSection({ url }: { url: string }) {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2 mb-6">
-          <Switch id="ss-email" checked={emailNotify} onCheckedChange={setEmailNotify} />
-          <label htmlFor="ss-email" className="text-sm text-slate-600 cursor-pointer">
-            Email me when done
-          </label>
-        </div>
+        {canEmail && (
+          <div className="flex items-center gap-2 mb-6">
+            <Switch id="ss-email" checked={emailNotify} onCheckedChange={setEmailNotify} />
+            <label htmlFor="ss-email" className="text-sm text-slate-600 cursor-pointer">
+              Email me when done
+            </label>
+          </div>
+        )}
         <Button
           onClick={async () => {
             try {

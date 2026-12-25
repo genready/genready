@@ -235,8 +235,9 @@ describe('a self-hosted copy on http://localhost:3030', () => {
 
   it('asks for no CAPTCHA without keys', async () => {
     for (const [target, status, body] of await sendForms(app, {})) {
-      // It comes to the database, which is not there.
-      expect([target, status]).toEqual([target, 500]);
+      // It comes to the database, which is not there. A reset stops before: this copy has no email.
+      const expected = target.endsWith('request-reset') ? 503 : 500;
+      expect([target, status]).toEqual([target, expected]);
       expect(body).not.toMatch(/captcha/i);
       expect(app.output()).not.toMatch(/ZodError/);
     }

@@ -42,6 +42,7 @@ const CLOUD = { selfHosted: false, signupOpen: true };
 beforeEach(() => {
   mockExecute.mockClear();
   const names = ['SELF_HOSTED', 'SIGNUP_OPEN', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
+  names.push('RESEND_API_KEY', 'MAIL_FROM');
   for (const name of names) vi.stubEnv(name, undefined);
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -103,8 +104,19 @@ describe('GET /api/public-settings: the mode and the sign-up form', () => {
       firstAccount: false,
       signupOpen: false,
       googleSignIn: false,
+      emailConfigured: false,
     });
     expect(mockExecute).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [{ RESEND_API_KEY: 'key', MAIL_FROM: 'app@example.com' }, true],
+    [{ RESEND_API_KEY: 'key' }, false],
+    [{ MAIL_FROM: 'app@example.com' }, false],
+  ])('in a self-hosted copy with %j says emailConfigured: %j', async (env, emailConfigured) => {
+    const answer = await settings({ SELF_HOSTED: '1', ...env });
+    expect(answer).toMatchObject({ emailConfigured });
+    expect(await settings({ SELF_HOSTED: '0', ...env })).not.toHaveProperty('emailConfigured');
   });
 
   it('in a self-hosted copy without an account sign-up is open', async () => {
