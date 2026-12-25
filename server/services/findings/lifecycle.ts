@@ -64,6 +64,8 @@ export interface ReconcileInput {
   now: Date;
   /** Rules this scan has no answer for. Their rows stay open when it does not show them. */
   uncheckedRules?: ReadonlySet<string>;
+  /** Fingerprints this scan cannot decide on. They change nothing, seen or not. */
+  undecided?: ReadonlySet<string>;
 }
 
 export interface ReconcileResult {
@@ -102,7 +104,7 @@ function ignoreHasExpired(row: StoredFindingRow, now: Date): boolean {
 }
 
 export function reconcileFindings(input: ReconcileInput): ReconcileResult {
-  const { stored, observed, scope, targetKey, now, uncheckedRules } = input;
+  const { stored, observed, scope, targetKey, now, uncheckedRules, undecided } = input;
 
   const ranCategories = new Set(categoriesForScope(scope));
   const storedByFingerprint = new Map(stored.map((row) => [row.fingerprint, row]));
@@ -141,6 +143,7 @@ export function reconcileFindings(input: ReconcileInput): ReconcileResult {
 
   // Seen this time.
   for (const finding of Array.from(observedByFingerprint.values())) {
+    if (undecided?.has(finding.fingerprint)) continue;
     const row = storedByFingerprint.get(finding.fingerprint);
 
     if (!row) {
@@ -211,7 +214,7 @@ export function reconcileFindings(input: ReconcileInput): ReconcileResult {
     // evidence of anything, so leave the row alone.
     if (!rule || !ranCategories.has(rule.category)) continue;
 
-    if (uncheckedRules?.has(row.ruleId)) continue;
+    if (uncheckedRules?.has(row.ruleId) || undecided?.has(row.fingerprint)) continue;
 
     change(row, 'verified', 'resolved_by_scan');
   }

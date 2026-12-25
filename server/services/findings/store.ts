@@ -154,6 +154,7 @@ export interface RecordScanInput {
   scope: ScanScope;
   /** See uncheckedRules.ts. */
   uncheckedRules?: ReadonlySet<string>;
+  undecided?: ReadonlySet<string>;
   reportId?: string;
   now?: Date;
 }
@@ -174,6 +175,7 @@ export async function recordScan(input: RecordScanInput): Promise<ReconcileResul
     targetKey: tk,
     now,
     uncheckedRules: input.uncheckedRules,
+    undecided: input.undecided,
   });
 
   const seenStamp = {

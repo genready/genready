@@ -12,6 +12,7 @@ import { AI_USAGE_PROBLEMS_METRIC, combinedProblems } from '@shared/aiUsagePrefe
 import type { Confidence, SectionSnapshot } from '@shared/sections';
 import type { FixPlanCategory, Severity } from '@shared/fixChecklist';
 import { pageTypeLabel } from '@shared/siteGrades';
+import { AI_USAGE_KEY, agentStandardActionId, aiUsageUnread } from './siteChecks/agentStandards';
 import { setBounded } from '../utils/setBounded';
 
 /** "1 page" / "12 pages". */
@@ -379,8 +380,12 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         actions.push(...markdownCoverageActions(standard));
         continue;
       }
+      const { checkedPages = 0, unknownPages = 0 } = standard.coverage ?? {};
+      // No page gave an answer, so there is nothing to say and nothing to fix.
+      if (unknownPages > 0 && checkedPages === 0) continue;
+      if (standard.key === AI_USAGE_KEY && aiUsageUnread(checks)) continue;
       actions.push({
-        id: `check-agent-${slugify(standard.key)}`,
+        id: agentStandardActionId(standard.key),
         metric: standard.label,
         source: 'site_check',
         title: `Adopt ${standard.label}`,
@@ -389,7 +394,10 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         category: 'agent_readiness',
         affectedPageCount: 0,
         confidence: 'exact',
-        problem: `${standard.label} not detected on this site.`,
+        problem:
+          unknownPages > 0
+            ? `The ${pageCount(checkedPages)} that we could check ${checkedPages === 1 ? 'does' : 'do'} not send a markdown version.`
+            : `${standard.label} not detected on this site.`,
         fix: standard.fix,
         verifyUrls: [],
         weightedImpact: 0,

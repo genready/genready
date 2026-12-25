@@ -71,7 +71,9 @@ describe('reconcileSiteAnalysisFindings', () => {
 
     await reconcileSiteAnalysisFindings(RUN_ID);
 
-    const { uncheckedRules } = mockRecordScan.mock.calls[0][0];
+    const { uncheckedRules, undecided } = mockRecordScan.mock.calls[0][0];
+    // robots.txt was not read, so its AI usage preferences are not known either.
+    expect(undecided.size).toBe(1);
     expect(uncheckedRules).toContain('crawl.robots.ai_blocked');
     expect(uncheckedRules).not.toContain('content.schema.template_gap');
   });

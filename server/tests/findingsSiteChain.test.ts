@@ -19,7 +19,7 @@ import { findings } from '@shared/schemas/findings';
 import { computeDomainIssues } from '../services/domainIssuesAggregator';
 import { buildFixPlan } from '../services/fixPlanService';
 import { projectFixPlan } from '../services/findings/project';
-import { uncheckedSiteRules } from '../services/findings/uncheckedRules';
+import { undecidedSiteFindings, uncheckedSiteRules } from '../services/findings/uncheckedRules';
 import { recordScan } from '../services/findings/store';
 import { siteTarget } from '../services/findings/fingerprint';
 import { computeSiteChecks } from '../services/siteChecks';
@@ -32,6 +32,8 @@ interface Page {
   path: string;
   botRefusal?: { status: number };
   blockedGenerativeAgents?: string[];
+  markdown?: 'detected' | 'not_detected' | 'unknown';
+  varyMissing?: boolean;
 }
 
 type Answer = () => Response;
@@ -60,6 +62,12 @@ async function siteRun({ pages, robotsTxt = missing, llmsTxt = missing }: Run) {
   const robots = await fetchRobotsTxt('example.com', ORIGIN);
   const reports = pages.map((page) => ({
     url: `${ORIGIN}${page.path}`,
+    agentReadiness: page.markdown && {
+      markdownNegotiation: {
+        status: page.markdown,
+        details: { source: null, reason: null, warnings: page.varyMissing ? ['vary_missing'] : [] },
+      },
+    },
     crawl: {
       botRefusal: page.botRefusal,
       wafAnalysis: { status: 'Pass' as const, message: '', verified: false },
@@ -75,8 +83,9 @@ async function siteRun({ pages, robotsTxt = missing, llmsTxt = missing }: Run) {
     robotsTxt: robots.content,
     robotsUnread: robots.status === 'error',
     discovered: [],
-    pages: reports.map(({ url, crawl }) => ({
+    pages: reports.map(({ url, crawl, agentReadiness }) => ({
       url,
+      agentReadiness,
       pageType: 'informational',
       schemaTypesFound: [],
       wafBlocked: pageBlockedByFirewall(crawl),
@@ -99,6 +108,7 @@ async function siteRun({ pages, robotsTxt = missing, llmsTxt = missing }: Run) {
     observed: projectFixPlan(actions, { origin: ORIGIN }),
     scope: 'site',
     uncheckedRules: uncheckedSiteRules(checks),
+    undecided: undecidedSiteFindings(checks, ORIGIN),
   });
   return { actions, checks, result };
 }
@@ -184,11 +194,96 @@ describe('bot protection that answers for a site file', () => {
     expect(statusOf(ROBOTS)).toEqual(['verified']);
   });
 
+  it('does not say that robots.txt has no AI usage preferences', async () => {
+    const id = 'check-agent-aiusagepreferences';
+    const first = await siteRun({ pages, robotsTxt: challenge });
+    expect(first.actions.map((a) => a.id)).not.toContain(id);
+
+    // An open finding stays open, and a good run then opens nothing new.
+    await siteRun({ pages });
+    const { result } = await siteRun({ pages, robotsTxt: challenge });
+    expect(result.statusChanges.filter((c) => c.ruleId.startsWith('agent_readiness'))).toEqual([]);
+    expect((await siteRun({ pages })).actions.map((a) => a.id)).toContain(id);
+  });
+
   it('does not call llms.txt missing', async () => {
     const malformed = () => new Response('No heading here.');
     await siteRun({ pages, llmsTxt: malformed });
     await siteRun({ pages, llmsTxt: challenge });
     expect(statusOf(LLMS)).toEqual(['open']);
     expect(statusOf('discovery.llms_txt.missing')).toEqual([]);
+  });
+});
+
+describe('a page that gave no answer on Markdown for agents', () => {
+  const PARTIAL = 'agent_readiness.markdown.partial_coverage';
+  const VARY = 'agent_readiness.markdown.vary_missing';
+  const ADOPT = 'check-agent-markdownnegotiation';
+  const yes = (path: string): Page => ({ path, markdown: 'detected' });
+  const no = (path: string): Page => ({ path, markdown: 'not_detected' });
+  const unknown = (path: string): Page => ({ path, markdown: 'unknown' });
+  const adoptRow = () =>
+    fakeDb
+      .rows(findings)
+      .filter((row) => row.fingerprint === adoptFingerprint)
+      .map((row) => row.status);
+  let adoptFingerprint = '';
+
+  beforeEach(async () => {
+    const { actions } = await siteRun({ pages: [no('/a')] });
+    const action = actions.filter((a) => a.id === ADOPT);
+    [{ fingerprint: adoptFingerprint }] = projectFixPlan(action, { origin: ORIGIN });
+    fakeDb.reset();
+  });
+
+  it('keeps the coverage finding, and the next good run is no regression', async () => {
+    await siteRun({ pages: [yes('/a'), no('/b')] });
+    await siteRun({ pages: [yes('/a'), unknown('/b')] });
+    expect(statusOf(PARTIAL)).toEqual(['open']);
+
+    const { result } = await siteRun({ pages: [yes('/a'), no('/b')] });
+    expect(result.regressed).toEqual([]);
+  });
+
+  it('closes the coverage finding after a real fix, and opens it for a real new gap', async () => {
+    await siteRun({ pages: [yes('/a'), no('/b')] });
+    await siteRun({ pages: [yes('/a'), yes('/b')] });
+    expect(statusOf(PARTIAL)).toEqual(['verified']);
+    const { result } = await siteRun({ pages: [yes('/a'), no('/b'), unknown('/c')] });
+    expect(result.regressed.map((f) => f.ruleId)).toEqual([PARTIAL]);
+  });
+
+  it('keeps the Vary finding', async () => {
+    await siteRun({ pages: [{ ...yes('/a'), varyMissing: true }, yes('/b')] });
+    await siteRun({ pages: [unknown('/a'), yes('/b')] });
+    expect(statusOf(VARY)).toEqual(['open']);
+  });
+
+  it('gives no action, and changes no finding, when no page answered', async () => {
+    await siteRun({ pages: [no('/a')] });
+    expect(adoptRow()).toEqual(['open']);
+    const { actions } = await siteRun({ pages: [unknown('/a')] });
+    expect(actions.filter((a) => /markdown/i.test(a.id))).toEqual([]);
+    expect(actions.filter((a) => a.fix === '')).toEqual([]);
+    expect(adoptRow()).toEqual(['open']);
+  });
+
+  it('does not say that the site has no markdown when the page that had it gave no answer', async () => {
+    await siteRun({ pages: [yes('/a'), no('/b')] });
+    const { actions } = await siteRun({ pages: [unknown('/a'), no('/b')] });
+    expect(adoptRow()).toEqual([]);
+    expect(statusOf(PARTIAL)).toEqual(['open']);
+    expect(actions.find((a) => a.id === ADOPT)?.problem).toBe(
+      'The 1 page that we could check does not send a markdown version.',
+    );
+
+    await siteRun({ pages: [yes('/a'), yes('/b')] });
+    expect(statusOf(PARTIAL)).toEqual(['verified']);
+  });
+
+  it('closes the finding of a site without markdown as soon as one page sends it', async () => {
+    await siteRun({ pages: [no('/a'), no('/b')] });
+    await siteRun({ pages: [yes('/a'), unknown('/b')] });
+    expect(adoptRow()).toEqual(['verified']);
   });
 });
