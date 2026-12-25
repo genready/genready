@@ -437,7 +437,8 @@ export const PLAN_RANK: Record<PlanName, number> = {
   agency25: 6,
   agency50: 7,
   internal: 8,
-  // The features of Pro. Never compared: nobody buys it and Polar does not know it.
+  // The features of Pro. No product in Polar has it. The billing code can only meet it in a
+  // cloud row with this text, which counts as Free (server/selfHost/plan.ts).
   selfhost: 3,
 };
 

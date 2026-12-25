@@ -64,10 +64,12 @@ const PLAN_REQUIRED_MESSAGE = 'Teams and clients are part of the Agency plan.';
 
 /**
  * The row of the owner as the routes read it. Several routes read the plan and
- * the trial from it, so in a self-hosted copy it gets the plan of that copy.
+ * the trial from it, so in a self-hosted copy it gets the plan of that copy. In
+ * the cloud it is the row itself, unless the row names the plan selfhost.
  */
 function ownerRow(user: Express.User): Express.User {
-  return isSelfHosted() ? { ...user, plan: storedPlan(user.plan), trialEndsAt: null } : user;
+  if (isSelfHosted()) return { ...user, plan: storedPlan(user.plan), trialEndsAt: null };
+  return user.plan === 'selfhost' ? { ...user, plan: storedPlan(user.plan) } : user;
 }
 
 /** The account of a user who has no account_members row. */

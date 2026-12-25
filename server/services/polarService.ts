@@ -21,10 +21,29 @@ import { isSelfHosted } from '../selfHost/mode';
 
 // ── Polar client ──────────────────────────────────────────────
 
-const polar = new Polar({
+const client = new Polar({
   accessToken: process.env.POLAR_ACCESS_TOKEN ?? '',
   server: 'production',
 });
+
+/**
+ * A self-hosted copy has no billing. The status is the one Polar gives for a
+ * customer it does not know, so the callers read it as "this person has no
+ * subscription" and the deletion of an account goes on.
+ */
+class PolarOffError extends Error {
+  readonly statusCode = 404;
+  constructor() {
+    super('Polar is off in a self-hosted copy');
+    this.name = 'PolarOffError';
+  }
+}
+
+/** The only way to the Polar client: in a self-hosted copy nothing goes out. */
+function polar(): Polar {
+  if (isSelfHosted()) throw new PolarOffError();
+  return client;
+}
 
 // ── Plan ↔ Product mapping ────────────────────────────────────
 
@@ -200,7 +219,7 @@ export async function refreshSubscriptions<T extends ActiveSubscriptionLike & { 
     subscriptions.map(async (s) => {
       if (!s.id) return s;
       try {
-        return (await polar.subscriptions.get({ id: s.id })) ?? s;
+        return (await polar().subscriptions.get({ id: s.id })) ?? s;
       } catch {
         return s;
       }
@@ -265,7 +284,7 @@ export async function createCheckoutSession(
 ): Promise<CheckoutResult> {
   const appBaseUrl = process.env.APP_BASE_URL?.replace(/\/$/, '') || 'https://genready.ai';
 
-  const checkout = await polar.checkouts.create({
+  const checkout = await polar().checkouts.create({
     products: [productId],
     customerEmail,
     externalCustomerId: userId,
@@ -286,7 +305,7 @@ export async function createCheckoutSession(
  * Get a customer's state by GenReady user ID (external_id).
  */
 export async function getCustomerState(externalId: string) {
-  return polar.customers.getStateExternal({ externalId });
+  return polar().customers.getStateExternal({ externalId });
 }
 
 // ── Customer portal ───────────────────────────────────────────
@@ -296,7 +315,7 @@ export async function getCustomerState(externalId: string) {
  * and fires subscription.revoked. No refund is issued.
  */
 export async function revokeSubscription(subscriptionId: string) {
-  return polar.subscriptions.revoke({ id: subscriptionId });
+  return polar().subscriptions.revoke({ id: subscriptionId });
 }
 
 /**
@@ -305,14 +324,14 @@ export async function revokeSubscription(subscriptionId: string) {
  * otherwise never lets change. Meant for account deletion only.
  */
 export async function deleteCustomerByExternalId(externalId: string) {
-  return polar.customers.deleteExternal({ externalId });
+  return polar().customers.deleteExternal({ externalId });
 }
 
 /**
  * Get Polar customer by external ID.
  */
 export async function getCustomerByExternalId(externalId: string) {
-  return polar.customers.getExternal({ externalId });
+  return polar().customers.getExternal({ externalId });
 }
 
 /**
@@ -322,7 +341,7 @@ export async function getCustomerByExternalId(externalId: string) {
 export async function createCustomerPortalSession(customerId: string) {
   const appBaseUrl = process.env.APP_BASE_URL?.replace(/\/$/, '') || 'https://genready.ai';
 
-  const session = await polar.customerSessions.create({
+  const session = await polar().customerSessions.create({
     customerId,
   });
 
@@ -359,7 +378,7 @@ export async function getLiveSubscription(userId: string): Promise<Subscription 
   });
   if (paid.length === 0) return null;
   if (paid.length > 1) throw new ManySubscriptionsError(paid.map((s) => s.id));
-  return polar.subscriptions.get({ id: paid[0].id });
+  return polar().subscriptions.get({ id: paid[0].id });
 }
 
 /**
@@ -374,7 +393,7 @@ export async function changeSubscription(
   behavior: 'invoice' | 'next_period',
   trialEnd?: Date,
 ): Promise<Subscription> {
-  return polar.subscriptions.update({
+  return polar().subscriptions.update({
     id,
     subscriptionUpdate: {
       productId,
@@ -386,5 +405,5 @@ export async function changeSubscription(
 
 /** Drop the change that waits for the end of the period. */
 export async function clearPendingChange(id: string): Promise<Subscription> {
-  return polar.subscriptions.update({ id, subscriptionUpdate: { pendingUpdate: null } });
+  return polar().subscriptions.update({ id, subscriptionUpdate: { pendingUpdate: null } });
 }

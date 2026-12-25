@@ -20,13 +20,23 @@ vi.mock('@marsidev/react-turnstile', async () => {
   };
 });
 
+// Where the key comes from. The real function runs unless a test gives a key.
+const source = vi.hoisted(() => ({ key: undefined as string | null | undefined }));
+vi.mock('../lib/turnstile-site-key', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../lib/turnstile-site-key')>();
+  return {
+    readTurnstileSiteKey: () =>
+      source.key === undefined ? real.readTurnstileSiteKey() : source.key,
+  };
+});
+
 import AuthPage from './auth';
 import ForgotPasswordPage from './forgot-password';
 import ResetPasswordPage from './reset-password';
 
-/** The key in the code: the form of the cloud used it before the server sent one. */
+/** The key of the cloud. It is in the code. */
 const BUILT_IN_KEY = '0x4AAAAAAB8wzCT2axbaBqkA';
-const SERVER_KEY = '0x4AAAAAAAserver-key';
+const OWN_KEY = '0x4AAAAAAAown-key';
 
 const PAGES: [string, string, () => ReactElement][] = [
   ['sign-in', '/auth/login', () => <AuthPage />],
@@ -35,19 +45,11 @@ const PAGES: [string, string, () => ReactElement][] = [
   ['reset password', '/reset-password?token=t1', () => <ResetPasswordPage />],
 ];
 
-const cloud = (turnstileSiteKey: string | null): Reply => ({
-  body: { upgradeNudgeEnabled: true, selfHosted: false, signupOpen: true, turnstileSiteKey },
-});
-const selfHosted = (turnstileSiteKey: string | null): Reply => ({
-  body: { upgradeNudgeEnabled: true, selfHosted: true, signupOpen: false, turnstileSiteKey },
-});
-
 const OK: Reply = { body: { csrfToken: 'csrf', message: 'ok' } };
 
-async function open(path: string, page: () => ReactElement, settings: Reply) {
+async function open(path: string, page: () => ReactElement) {
   window.history.pushState({}, '', path);
   const fetchMock = stubFetch({
-    '/api/public-settings': settings,
     '/api/csrf-token': OK,
     '/api/auth/request-reset': OK,
     '/api/auth/reset-password': OK,
@@ -78,98 +80,53 @@ async function submit(host: Element) {
 }
 
 afterEach(() => {
+  source.key = undefined;
   cleanup();
   vi.unstubAllGlobals();
 });
 
 describe.each(PAGES)('the CAPTCHA on the %s page', (_name, path, page) => {
-  it('in the cloud uses the key from the server', async () => {
-    const { host } = await open(path, page, cloud(SERVER_KEY));
-    expect(captcha(host)).toBe(SERVER_KEY);
-  });
-
-  it('in the cloud uses the built-in key when the server has none', async () => {
-    const { host } = await open(path, page, cloud(null));
-    expect(captcha(host)).toBe(BUILT_IN_KEY);
-  });
-
-  it.each([
-    ['fails', { status: 500, body: { message: 'Failed to fetch public settings' } }],
-    ['comes from an older server', { body: { upgradeNudgeEnabled: true } }],
-  ])('uses the built-in key when the request %s', async (_case, reply) => {
-    const { host } = await open(path, page, reply);
-    expect(captcha(host)).toBe(BUILT_IN_KEY);
-  });
-
-  it('is off in a self-hosted copy without keys', async () => {
-    const { host } = await open(path, page, selfHosted(null));
-    expect(captcha(host)).toBeNull();
-  });
-
-  it('is on in a self-hosted copy with keys', async () => {
-    const { host } = await open(path, page, selfHosted(SERVER_KEY));
-    expect(captcha(host)).toBe(SERVER_KEY);
-  });
-
-  it('loads nothing from Cloudflare before the server has answered', async () => {
+  it('is there at once in the cloud, with the built-in key and without a request', async () => {
     window.history.pushState({}, '', path);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => new Promise(() => {})),
+    const fetchMock = vi.fn((_input: unknown) => new Promise(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(captcha(await render(<Router>{page()}</Router>))).toBe(BUILT_IN_KEY);
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).not.toContain(
+      '/api/public-settings',
     );
-    expect(captcha(await render(<Router>{page()}</Router>))).toBeNull();
   });
-});
 
-describe('a request that never ends', () => {
-  it('is stopped, and then the built-in key is used', async () => {
-    const limit = new AbortController();
-    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (_url: string, init: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            init.signal!.addEventListener('abort', () => reject(new Error('aborted')));
-          }),
-      ),
-    );
-    window.history.pushState({}, '', '/auth/register');
-    const host = await render(
-      <Router>
-        <AuthPage />
-      </Router>,
-    );
-    expect(captcha(host)).toBeNull();
-    act(() => limit.abort());
-    await settle();
-    expect(captcha(host)).toBe(BUILT_IN_KEY);
-    timeout.mockRestore();
+  it('is off in a copy without a key', async () => {
+    source.key = null;
+    expect(captcha((await open(path, page)).host)).toBeNull();
+  });
+
+  it('uses the key of the copy', async () => {
+    source.key = OWN_KEY;
+    expect(captcha((await open(path, page)).host)).toBe(OWN_KEY);
   });
 });
 
 describe('the password forms without a CAPTCHA token', () => {
   it('in the cloud ask for the CAPTCHA and send nothing', async () => {
-    const { host, fetchMock } = await open('/forgot-password', PAGES[2][2], cloud(SERVER_KEY));
+    const { host, fetchMock } = await open('/forgot-password', PAGES[2][2]);
     type(host, 'input[type="email"]', 'kris@example.com');
     await submit(host);
     expect(host.textContent).toContain('Please complete the security verification.');
     expect(requestedPaths(fetchMock)).not.toContain('/api/auth/request-reset');
   });
 
-  it('in a self-hosted copy without keys send the forgot password form', async () => {
-    const { host, fetchMock } = await open('/forgot-password', PAGES[2][2], selfHosted(null));
+  it('in a copy without a key send the forgot password form', async () => {
+    source.key = null;
+    const { host, fetchMock } = await open('/forgot-password', PAGES[2][2]);
     type(host, 'input[type="email"]', 'kris@example.com');
     await submit(host);
     expect(requestedPaths(fetchMock)).toContain('/api/auth/request-reset');
   });
 
-  it('in a self-hosted copy without keys send the new password', async () => {
-    const { host, fetchMock } = await open(
-      '/reset-password?token=t1',
-      PAGES[3][2],
-      selfHosted(null),
-    );
+  it('in a copy without a key send the new password', async () => {
+    source.key = null;
+    const { host, fetchMock } = await open('/reset-password?token=t1', PAGES[3][2]);
     for (const input of host.querySelectorAll('input[type="password"]')) {
       type(host, `#${input.id}`, 'Str0ng!word');
     }

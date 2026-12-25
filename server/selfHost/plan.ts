@@ -10,6 +10,11 @@ import { isSelfHosted } from './mode';
 /** Every user of a self-hosted copy has this plan. */
 const SELFHOST: PlanName = 'selfhost';
 
+/** Nobody in the cloud has the plan selfhost. A row that names it has no paid plan. */
+function cloudPlan(userPlan: string | null | undefined): string {
+  return !userPlan || userPlan === SELFHOST ? 'free' : userPlan;
+}
+
 /**
  * The plan that decides features and limits. In the cloud an admin has the
  * internal plan. In a self-hosted copy an admin has the same plan as everyone:
@@ -18,7 +23,7 @@ const SELFHOST: PlanName = 'selfhost';
 export function resolveEffectivePlan(userPlan?: string | null, userRole?: string): PlanName {
   if (isSelfHosted()) return SELFHOST;
   if (userRole === 'admin') return 'internal';
-  return (userPlan || 'free') as PlanName;
+  return cloudPlan(userPlan) as PlanName;
 }
 
 /**
@@ -26,5 +31,5 @@ export function resolveEffectivePlan(userPlan?: string | null, userRole?: string
  * internal plan. In a self-hosted copy the column has no meaning.
  */
 export function storedPlan(userPlan: string | null | undefined): string {
-  return isSelfHosted() ? SELFHOST : (userPlan ?? 'free');
+  return isSelfHosted() ? SELFHOST : cloudPlan(userPlan);
 }

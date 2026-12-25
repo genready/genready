@@ -13,6 +13,8 @@ const USERS: [string | null | undefined, string | undefined, string][] = [
   [undefined, undefined, 'free'],
   ['free', 'admin', 'internal'],
   ['pro5', 'admin', 'internal'],
+  // Nobody in the cloud has this plan. A row that names it gives no paid feature.
+  ['selfhost', 'user', 'free'],
 ];
 
 describe.each([undefined, '', '0', 'true'])('in the cloud (SELF_HOSTED=%j)', (value) => {
@@ -26,6 +28,7 @@ describe.each([undefined, '', '0', 'true'])('in the cloud (SELF_HOSTED=%j)', (va
     expect(storedPlan('agency25')).toBe('agency25');
     expect(storedPlan(null)).toBe('free');
     expect(storedPlan(undefined)).toBe('free');
+    expect(storedPlan('selfhost')).toBe('free');
   });
 });
 

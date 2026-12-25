@@ -57,7 +57,10 @@ describe('POST /api/domains', () => {
     mockAfterVerified.mockReset();
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   });
-  afterEach(() => errorSpy.mockRestore());
+  afterEach(() => {
+    errorSpy.mockRestore();
+    vi.unstubAllEnvs();
+  });
 
   const post = (body: unknown = { hostname: 'example.com' }) =>
     request(makeApp())
@@ -84,7 +87,6 @@ describe('POST /api/domains', () => {
     vi.stubEnv('SELF_HOSTED', '1');
     mockEnsure.mockResolvedValue({ ok: true, domain: { id: 'd1' }, created: true });
     await post();
-    vi.unstubAllEnvs();
     expect(mockEnsure).toHaveBeenCalledWith(
       expect.objectContaining({ plan: 'selfhost', trialEndsAt: null }),
     );

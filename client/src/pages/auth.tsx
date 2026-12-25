@@ -231,10 +231,8 @@ export default function AuthPage() {
     const isDevelopment =
       window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
-    // Only require Turnstile token if it's properly configured (or the key is not known yet)
-    // AND we're not in development
-    const needsToken = siteKey === undefined || isTurnstileConfigured;
-    if (needsToken && !registerTurnstileToken && !isDevelopment) {
+    // Only require Turnstile token if it's properly configured AND we're not in development
+    if (isTurnstileConfigured && !registerTurnstileToken && !isDevelopment) {
       setRegisterErrors({ general: 'Please complete the security verification' });
       return;
     }

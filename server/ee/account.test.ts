@@ -327,6 +327,14 @@ describe('accountView: the agency name for each role', () => {
   });
 });
 
+describe('a row with the plan selfhost in the cloud', () => {
+  it('is an account on the Free plan', async () => {
+    const u1 = user({ id: 'u1', plan: 'selfhost' });
+    const account = await resolveAccount(u1, deps({}, [u1]));
+    expect(account).toMatchObject({ plan: 'free', owner: { id: 'u1', plan: 'free' } });
+  });
+});
+
 describe('a self-hosted copy', () => {
   afterEach(() => vi.unstubAllEnvs());
 
