@@ -1,6 +1,5 @@
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from 'ws';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import * as auth from '@shared/schemas/auth';
 import * as reports from '@shared/schemas/reports';
 import * as api from '@shared/schemas/api';
@@ -11,11 +10,20 @@ import * as settings from '@shared/schemas/settings';
 import * as analytics from '@shared/schemas/analytics';
 import * as scheduledScansSchema from '@shared/schemas/scheduledScans';
 
-const schema = { ...auth, ...reports, ...api, ...webhooks, ...articles, ...security, ...settings, ...analytics, ...scheduledScansSchema };
+const schema = {
+  ...auth,
+  ...reports,
+  ...api,
+  ...webhooks,
+  ...articles,
+  ...security,
+  ...settings,
+  ...analytics,
+  ...scheduledScansSchema,
+};
 import { dbLogger } from './utils/logger';
-
-// Configure WebSocket for Neon serverless with error handling
-neonConfig.webSocketConstructor = ws;
+import { pickDriver } from './dbDriver';
+import type { Database, Pool } from './dbTypes';
 
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL must be set. Did you forget to provision a database?');
@@ -27,16 +35,56 @@ const POOL_MIN = parseInt(process.env.DB_POOL_MIN || '2', 10);
 const POOL_WARN_THRESHOLD = parseInt(process.env.DB_POOL_WARN_THRESHOLD || '3', 10);
 
 // Create pool with configuration optimized for production cluster deployment
-export const pool = new Pool({
+const poolOptions = {
   connectionString: process.env.DATABASE_URL,
   connectionTimeoutMillis: 10000,
   idleTimeoutMillis: 30000,
   max: POOL_MAX,
   min: POOL_MIN,
   allowExitOnIdle: true,
-});
+};
 
-export const db = drizzle({ client: pool, schema });
+const nodeRequire = createRequire(import.meta.url);
+
+/**
+ * Loads the ES module that `import name` gives, but at once. Do not use
+ * `await import()` here: in the esbuild bundle a top-level await makes every
+ * module that imports this one asynchronous, and the ones that import each
+ * other in a circle then wait forever, so the server hangs at start.
+ */
+function load(name: string): unknown {
+  return nodeRequire(fileURLToPath(import.meta.resolve(name)));
+}
+
+/**
+ * Drizzle makes the pool, so both use the same copy of the driver. tsx can
+ * load a second copy. With a pool of the other copy the Neon adapter does not
+ * see that it is a pool, and sends BEGIN and the queries of one transaction to
+ * different connections.
+ */
+function openNeon(): { pool: Pool; db: Database<typeof schema> } {
+  const { drizzle } = load(
+    'drizzle-orm/neon-serverless',
+  ) as typeof import('drizzle-orm/neon-serverless');
+  // Neon connects over a WebSocket.
+  const { default: ws } = load('ws') as typeof import('ws');
+  const neonDb = drizzle({ connection: poolOptions, ws, schema });
+  return { pool: neonDb.$client, db: neonDb };
+}
+
+function openPg(): { pool: Pool; db: Database<typeof schema> } {
+  const { drizzle } = load(
+    'drizzle-orm/node-postgres',
+  ) as typeof import('drizzle-orm/node-postgres');
+  // Keeps an idle TCP connection open through a firewall or a Docker network.
+  const pgDb = drizzle({ connection: { ...poolOptions, keepAlive: true }, schema });
+  return { pool: pgDb.$client, db: pgDb };
+}
+
+/** Neon for a *.neon.tech host, `pg` for every other one. DATABASE_DRIVER wins. */
+export const databaseDriver = pickDriver(process.env.DATABASE_URL, process.env.DATABASE_DRIVER);
+
+export const { pool, db } = databaseDriver === 'neon' ? openNeon() : openPg();
 
 // Pool event handlers
 pool.on('error', (err) => {
@@ -126,6 +174,7 @@ export async function queryWithRetry<T>(
 
 /** Test database connectivity; returns true on success, false on failure. */
 export async function testDatabaseConnection(): Promise<boolean> {
+  dbLogger.info(`Database driver: ${databaseDriver}`);
   try {
     const client = await pool.connect();
     await client.query('SELECT 1');
@@ -133,7 +182,9 @@ export async function testDatabaseConnection(): Promise<boolean> {
     dbLogger.info('Database connection test passed');
     return true;
   } catch (error) {
-    dbLogger.warn({ err: (error as any)?.message }, 'Database connection test failed');
+    // `pg` gives an error without a message when every address of a host refuses.
+    const { message, code } = (error ?? {}) as { message?: string; code?: string };
+    dbLogger.warn({ err: message || code }, 'Database connection test failed');
     return false;
   }
 }

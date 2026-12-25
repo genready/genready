@@ -39,7 +39,7 @@ import {
   setPasswordLink,
 } from '../services/wpOnboarding/accounts';
 import { WORDPRESS_SCOPES } from '../services/oauth/wordpressClient';
-import type { DbExecutor } from '../dbExecutor';
+import { queryBuilder } from './helpers/queryBuilder';
 
 const NOW = new Date('2026-10-16T10:00:00Z');
 const INPUT = {
@@ -168,10 +168,7 @@ describe('names and links', () => {
   });
 
   it('looks up the email without regard to letter case', async () => {
-    const mock = (
-      await import('drizzle-orm/neon-serverless')
-    ).drizzle.mock() as unknown as DbExecutor;
-    const q = emailAccountQuery(mock, 'Owner@Example.com').toSQL();
+    const q = emailAccountQuery(queryBuilder(), 'Owner@Example.com').toSQL();
     expect(q.sql).toContain('lower("users"."email") = $1');
     expect(q.params[0]).toBe('owner@example.com');
   });

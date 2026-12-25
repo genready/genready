@@ -64,6 +64,10 @@ module.exports = {
         ...dotenv,
         NODE_ENV: 'production',
         PORT: 5000,
+        // The cloud is never a self-hosted copy. With '1' the server changes
+        // the tables of its database at start (server/selfHost/migrate.ts).
+        // Set here, after the spread, so that a value in .env cannot win.
+        SELF_HOSTED: '0',
         // SSR route allowlist (comma separated wouter patterns, or * for all).
         // Empty disables SSR entirely (SPA fallback for everything), which is
         // rollout step 1 and the state this file must stay in when merged: the
