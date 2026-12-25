@@ -24,7 +24,10 @@
  * git repository. It has customer data: delete it when you do not need it.
  * --restore puts back the rows of which the site has no newer one.
  *
- * It prints counts and finding ids, and for an error a code and one sentence.
+ * It prints counts, the id and the robots.txt address of each finding to delete,
+ * and for an error a code and one sentence. Look at each address before --apply:
+ * an old scan could read a challenge page with status 200 as robots.txt, and the
+ * stored data does not show this.
  */
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -32,6 +35,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { and, eq, getTableColumns, inArray } from 'drizzle-orm';
 import { AI_ACCESS_RULE } from '@shared/findings/rules';
+import { domains } from '@shared/schemas/domains';
 import { findings, type FindingRow } from '@shared/schemas/findings';
 import type { AiAccessRun } from '../server/services/findings/trainingRow';
 
@@ -52,6 +56,9 @@ const GROUPS = {
   doubt: 'Kept, a scan did not see robots.txt, so a real block is possible',
 } as const;
 type Group = keyof typeof GROUPS;
+
+const UNSEEN_DOUBT =
+  'Look at each address before --apply. An old scan could read a challenge page with status 200 as robots.txt. The stored data does not show this.';
 
 /** What to do with one row. `runs` are the answers of its site, the newest first. */
 function groupOf(status: string, runs: readonly AiAccessRun[]): Group {
@@ -76,6 +83,7 @@ async function load() {
 
 interface Candidate {
   id: string;
+  domainId: string;
   /** The run that the decision is about. */
   lastRunId: string;
 }
@@ -94,14 +102,26 @@ async function select(print: Print): Promise<Candidate[]> {
     const runs = await aiAccessRuns(domainOf(row));
     const group = groupOf(row.status, runs);
     (statuses[group] ??= []).push(row.status);
-    if (group === 'delete') candidates.push({ id: row.id, lastRunId: runs[0].runId });
+    if (group === 'delete') {
+      candidates.push({ id: row.id, domainId: domainOf(row), lastRunId: runs[0].runId });
+    }
   }
   for (const [group, label] of Object.entries(GROUPS)) {
     const all = statuses[group] ?? [];
     const counts = [...new Set(all)].map((s) => `${s} ${all.filter((x) => x === s).length}`);
     print(`${label}: ${all.length}${all.length > 0 ? ` (${counts.join(', ')})` : ''}`);
   }
-  for (const { id } of candidates) print(id);
+  if (candidates.length === 0) return candidates;
+  print(UNSEEN_DOUBT);
+  const sites = await db
+    .select({ id: domains.id, hostname: domains.hostname })
+    .from(domains)
+    .where(inArray(domains.id, [...new Set(candidates.map((c) => c.domainId))]));
+  const hostOf = new Map(sites.map((site) => [site.id, site.hostname]));
+  for (const { id, domainId } of candidates) {
+    const host = hostOf.get(domainId);
+    print(`${id} ${host ? `https://${host}/robots.txt` : '(no site)'}`);
+  }
   return candidates;
 }
 

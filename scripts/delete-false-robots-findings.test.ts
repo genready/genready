@@ -20,7 +20,7 @@ vi.mock('../server/db', async () => ({
 }));
 
 import { findings } from '@shared/schemas/findings';
-import { siteAnalyses } from '@shared/schemas/domains';
+import { domains, siteAnalyses } from '@shared/schemas/domains';
 import { fakeDb } from '../server/tests/helpers/fakeDrizzle';
 import { main } from './delete-false-robots-findings';
 
@@ -123,6 +123,27 @@ describe('what the script selects', () => {
     expect(text()).toContain('To delete: 0');
     expect(text()).toMatch(new RegExp(`^Kept.*: 1 \\(.*${count}\\)$`, 'm'));
     expect(text()).not.toContain('id-1');
+  });
+
+  it('prints where a person can read the robots.txt of each selected site', async () => {
+    seedRow(1);
+    seedRow(2);
+    seedRuns(1, [FIREWALL_ONLY]);
+    seedRuns(2, [REAL_BLOCK]);
+    fakeDb.seed(domains, { id: 'd1', hostname: HOST });
+    fakeDb.seed(domains, { id: 'd2', hostname: 'other.example' });
+    await run();
+    expect(printed).toContain(`id-1 https://${HOST}/robots.txt`);
+    expect(text()).not.toContain('other.example');
+  });
+
+  it('names the doubt that it cannot see', async () => {
+    seedRow(1);
+    seedRuns(1, [FIREWALL_ONLY]);
+    await run();
+    expect(text()).toContain(
+      'Look at each address before --apply. An old scan could read a challenge page with status 200 as robots.txt. The stored data does not show this.',
+    );
   });
 
   it('says how many rows can hide a real block behind bot protection', async () => {
@@ -248,11 +269,13 @@ describe('--restore', () => {
   });
 });
 
-it('prints no address and no user', async () => {
+it('prints no user, and no address but the robots.txt of a selected site', async () => {
   seedRow(1);
+  fakeDb.seed(domains, { id: 'd1', hostname: HOST });
   seedRuns(1, [FIREWALL_ONLY]);
   await run();
   await apply(1);
   await run('--restore', backup, '--apply');
-  expect(text()).not.toMatch(/customer|https?:|user-1|d1\b/);
+  const rest = text().replaceAll(`https://${HOST}/robots.txt`, '');
+  expect(rest).not.toMatch(/customer|https?:|user-1|d1\b/);
 });

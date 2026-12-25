@@ -2,7 +2,7 @@
  * One stored row used to stand for every AI crawler that robots.txt blocks.
  * Now it is about AI search only, and a block of training crawlers, a choice of
  * the owner, has its own rule. This gives an old row that was always about
- * training crawlers its new identity, with its status:
+ * training crawlers its new identity, with its status (regressed becomes open):
  * - the row of a site that blocks only training crawlers does not close as
  *   "fixed" when the old finding is no longer there,
  * - an owner who ignored that choice does not also ignore a later block of AI
@@ -78,6 +78,12 @@ export async function moveTrainingRow(input: {
 
   await db
     .update(findings)
-    .set({ fingerprint: to, ruleId: AI_TRAINING_RULE, severity: 'low' })
+    .set({
+      fingerprint: to,
+      ruleId: AI_TRAINING_RULE,
+      severity: 'low',
+      // "Regressed" says that something undid a fix. A choice has no fix.
+      ...(old.status === 'regressed' ? { status: 'open' } : {}),
+    })
     .where(and(owner, eq(findings.fingerprint, from), ne(findings.status, 'verified')));
 }

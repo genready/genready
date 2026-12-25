@@ -471,14 +471,19 @@ describe('a robots.txt that blocks training crawlers', () => {
     expect(plan.actions.find((a) => a.id === 'check-ai-access')?.affectedPageCount).toBe(1);
   });
 
-  it.each(['open', 'fixed_pending', 'regressed'])(
-    'turns an old critical row that is %s into the choice, and calls nothing fixed',
-    async (status) => {
+  // "regressed" would tell an agent that something undid a fix.
+  it.each([
+    ['open', 'open'],
+    ['fixed_pending', 'open'],
+    ['regressed', 'open'],
+  ])(
+    'turns an old critical row that is %s into the choice that is %s, and calls nothing fixed',
+    async (status, after) => {
       const { id } = await oldSite(TRAINING, status);
       const { result } = await siteRun({ pages, robotsTxt: TRAINING });
       expect(rowsOf(ROBOTS)).toEqual([]);
       expect(rowsOf(CHOICE)).toEqual([expect.objectContaining({ id, severity: 'low' })]);
-      expect(rowsOf(CHOICE)[0].status).not.toBe('verified');
+      expect(statusOf(CHOICE)).toEqual([after]);
       expect(result.events.filter((e) => e.to === 'verified' || e.type === 'opened')).toEqual(
         result.events.filter((e) => ![ROBOTS, CHOICE].includes(e.ruleId)),
       );
