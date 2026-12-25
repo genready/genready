@@ -279,7 +279,8 @@ describe.skipIf(!DB_TESTS)(
         [url.searchParams.get('token')],
       );
       expect(Number(rows[0].seconds)).toBeGreaterThan(3500);
-      expect(Number(rows[0].seconds)).toBeLessThanOrEqual(3600);
+      // 1 hour. The clock of the database can be a little behind the one of this process.
+      expect(Number(rows[0].seconds)).toBeLessThan(3605);
 
       const use = (from: string, password: string) =>
         request(app)
