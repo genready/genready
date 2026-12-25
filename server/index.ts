@@ -36,6 +36,7 @@ import path from 'path';
 import { registerRoutes } from './routes';
 import helmet from 'helmet';
 import { cspDirectives } from './middleware/csp';
+import { noIndexInSelfHost } from './selfHost/noIndex';
 import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import { csrfProtection, csrfMiddleware } from './middleware/csrf';
@@ -76,6 +77,8 @@ app.use((_req: any, res: Response, next: NextFunction) => {
   res.locals.cspNonce = randomBytes(16).toString('base64');
   next();
 });
+
+app.use(noIndexInSelfHost);
 
 // Security: Enhanced Helmet configuration for production-ready security
 app.use(

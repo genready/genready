@@ -4,6 +4,7 @@
  * hosted endpoint rather than re-implementing these, so there is exactly one
  * copy of every tool definition.
  */
+import { withoutPlanSentences } from '@shared/planSentences';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_SITE_ANALYSIS_PAGES } from '@shared/plans';
@@ -400,8 +401,9 @@ export function registerGenReadyTools(
     'verify_findings',
     {
       title: 'Check whether fixes landed',
-      description:
+      description: withoutPlanSentences(
         'Re-check findings after deploying a fix. Fetches the live page once per check, with no analysis and no credit, and answers verified, still_failing or unverifiable per finding. Use this instead of re-running analyze_website. Pass exactly one of report_id, domain_id or site_analysis_id, and optionally the finding ids to check. Included with paid plans.',
+      ),
       inputSchema: {
         report_id: z.string().uuid().optional().describe('Report ID whose findings to re-check'),
         domain_id: z.string().uuid().optional().describe('Domain ID, for its latest site analysis'),

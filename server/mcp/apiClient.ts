@@ -9,6 +9,7 @@
  */
 import { API_SCOPES } from '@shared/apiScopes';
 import { ownAddress } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
 
 export type ApiRequest = (
   method: 'GET' | 'POST' | 'PATCH',
@@ -34,7 +35,6 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_API_MESSAGE_LENGTH = 300;
 
 const API_KEYS_URL = `${ownAddress()}/api-keys`;
-const PRICING_URL = `${ownAddress()}/pricing`;
 
 /** Loopback names, 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. */
 export function isPrivateHost(hostname: string): boolean {
@@ -123,7 +123,7 @@ export function toolErrorMessage(err: unknown): string {
     case 401:
       return `GenReady rejected the API key (missing, invalid, expired or revoked). Do not retry with the same key; ask the user to check it at ${API_KEYS_URL}.`;
     case 402:
-      return `API credit limit reached for this billing period. Do not retry. Reading existing reports and fix plans still works; to run new scans, ask the user to upgrade at ${PRICING_URL} or wait for the next period.`;
+      return `API credit limit reached for this billing period. Do not retry. Reading existing reports and fix plans still works; to run new scans,${pricingHint('ask the user to upgrade at', ' or')} wait for the next period.`;
     case 403: {
       const scope = /required scope: ([\w:]+)/.exec(err.message)?.[1];
       if (scope) {

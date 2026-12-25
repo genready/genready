@@ -16,6 +16,12 @@ export interface SelfHostInfo {
 export const CLOUD_ADDRESS = 'https://genready.ai';
 /** Where the Docker Compose file opens the app on the computer of the user. */
 export const DEFAULT_SELF_HOST_ADDRESS = 'http://localhost:3030';
+/** The guide that says which key each feature of a self-hosted copy needs. */
+export const KEYS_GUIDE_URL =
+  'https://github.com/genready/genready/blob/main/docs/self-host/keys.md';
+export const SOURCE_CODE_URL = 'https://github.com/genready/genready';
+/** Who to ask about the features that only GenReady Cloud has. */
+export const CLOUD_CONTACT = 'kris@genready.ai';
 export const SELF_HOST_META = 'genready-self-host';
 
 /** For the server only. Null in the cloud. */

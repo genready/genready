@@ -28,7 +28,6 @@ import { csrfProtection } from '../middleware/csrf';
 import { allowFormActionTo } from '../middleware/csp';
 import { ensureDomainForUser } from '../services/domainService';
 import { resolveAccount, type Account } from '../ee/account';
-import { isSelfHosted } from '../selfHost/mode';
 import { escapeHtml } from '../utils/sanitization';
 import {
   ADVERTISED_SCOPES,
@@ -51,6 +50,7 @@ import {
 import { looksLikeWordPressClientId, wordpressAdminUrl } from '../services/oauth/refusalLinks';
 import { isSelfHosted } from '../selfHost/mode';
 import { helpAddress, ownAddress } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
 import { nextPlanUp } from '@shared/plans';
 import {
   SUPPORTED_CODE_CHALLENGE_METHODS,
@@ -203,7 +203,7 @@ function wordpressRefusalLinks(
       topic === 'domain'
         ? `${helpAddress(issuerUrl())}/help/adding-and-verifying-your-domain`
         : `${helpAddress(issuerUrl())}/help`,
-    pricing: options.pricing ? `${issuerUrl()}/pricing` : null,
+    pricing: options.pricing && !isSelfHosted() ? `${issuerUrl()}/pricing` : null,
   };
 }
 
@@ -651,7 +651,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
       }
       if (ensured.reason === 'limit_reached') {
         const next = nextPlanUp(plan)
-          ? `or upgrade at ${ownAddress()}/pricing.`
+          ? `or${pricingHint('upgrade at')}`
           : 'or contact us at kris@genready.ai for more sites.';
         return renderError(
           res,

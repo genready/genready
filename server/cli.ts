@@ -3,7 +3,8 @@
  * Everything that reads the environment or the database is imported inside a
  * command, after the check of the mode.
  */
-// CONNECT WITH TASK 8 (must stay the first import): import './selfHost/boot';
+// Must stay the first import: it brings the secrets and the address of this copy.
+import './selfHost/boot';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isSelfHosted } from './selfHost/mode';

@@ -121,7 +121,7 @@ describe('the page', () => {
       '<meta name="genready-self-host" content="{&quot;address&quot;:&quot;http://localhost:3030&quot;,&quot;turnstileSiteKey&quot;:null}">';
     expect(selfHostTag()).toBe(tag);
     expect(shellWithOwnAddress(SHELL)).toBe(
-      `<head><link rel="canonical" href="http://localhost:3030" /><meta property="og:url" content="http://localhost:3030" />${tag}</head>`,
+      `<head><link rel="canonical" href="http://localhost:3030" /><meta property="og:url" content="http://localhost:3030" /><meta name="robots" content="noindex, nofollow">${tag}</head>`,
     );
   });
 

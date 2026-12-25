@@ -31,7 +31,7 @@ import { apiError, apiResponse, API_ERROR_CODES, zodIssueDetails } from '../util
 import { SITE_PAUSED_CODE, SITE_PAUSED_MESSAGE } from '../utils/sitePaused';
 import { trackingGuard } from './aiVisibilityGuards';
 import { briefErrorAnswer, briefLimiter } from './aiGaps';
-import { ownAddress } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
 
 const router = Router();
 
@@ -92,7 +92,7 @@ async function domainGate(req: Req, res: Response, next: NextFunction): Promise<
         res,
         403,
         API_ERROR_CODES.PLAN_REQUIRED,
-        `AI visibility tracking is part of the paid plans. See ${ownAddress()}/pricing.`,
+        `AI visibility tracking is part of the paid plans.${pricingHint('See')}`,
       );
     }
     res.locals.visibilityDomainId = domain.id;

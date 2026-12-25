@@ -6,6 +6,7 @@
  * Thread titles, notes and reply points come from public posts and from a
  * model. They go through sanitizeUntrusted and the text says they are data.
  */
+import { withoutPlanSentences } from '@shared/planSentences';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpApiError, toolErrorMessage, type ApiRequest } from './apiClient';
@@ -165,8 +166,9 @@ export function registerVisibilityTools(
     'get_content_ideas',
     {
       title: 'Read the AI visibility list',
-      description:
+      description: withoutPlanSentences(
         'Read the AI visibility list of a site: the places of the week where the site is missing from AI answers (articles, platforms, own pages, and threads or topics found by Listen). Each place has a place_key for create_content_plan. Free: does not use a plan. Needs a paid plan and the domain:read scope.',
+      ),
       inputSchema: { domain_id: domainId },
       annotations: READ_ONLY,
     },
@@ -185,8 +187,9 @@ export function registerVisibilityTools(
     'get_content_plan',
     {
       title: 'Read a content plan',
-      description:
+      description: withoutPlanSentences(
         'Read one plan of a site by its plan id (from get_content_ideas or create_content_plan). Use it after create_content_plan says the plan is being written. Free: does not use a plan. Needs a paid plan and the domain:read scope.',
+      ),
       inputSchema: {
         domain_id: domainId,
         plan_id: z.string().uuid().describe('The plan ID'),
@@ -207,7 +210,9 @@ export function registerVisibilityTools(
     'create_content_plan',
     {
       title: 'Make a content plan',
-      description: `Make a plan for one place of the AI visibility list. ${RULES} It can take up to 2 minutes: if the plan is not ready in about 24 seconds, this tool says so, and you read the plan later with get_content_plan. Do not call it again for the same place. Needs a paid plan and the content:write permission.`,
+      description: withoutPlanSentences(
+        `Make a plan for one place of the AI visibility list. ${RULES} It can take up to 2 minutes: if the plan is not ready in about 24 seconds, this tool says so, and you read the plan later with get_content_plan. Do not call it again for the same place. Needs a paid plan and the content:write permission.`,
+      ),
       inputSchema: {
         domain_id: domainId,
         place_key: z

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -37,6 +39,13 @@ beforeEach(() => {
   vi.stubEnv('DATABASE_URL', 'postgres://u:secret@db/x');
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe('the start of the command line', () => {
+  it('loads the secrets and the address before every other module', () => {
+    const source = readFileSync(path.resolve(import.meta.dirname, '../cli.ts'), 'utf8');
+    expect(source.match(/^import .*$/m)?.[0]).toBe("import './selfHost/boot';");
+  });
+});
 
 describe('the command line of a self-hosted copy', () => {
   // First: afterwards the database module is loaded.

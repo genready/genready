@@ -24,6 +24,8 @@ const ALLOWANCES = [
 import { findingSchema } from '@shared/findings/contract';
 import { AiBotViewSchema } from './aiBotSchemas';
 import { ownAddress } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
+import { selfHostSpec } from './selfHostSpec';
 import { isSelfHosted } from '../selfHost/mode';
 import { agencyPlanText } from '../ee/errors';
 import { CLOUD_ADDRESS } from '@shared/selfHost';
@@ -672,7 +674,7 @@ Every call counts once against your monthly allowance regardless of scope (${ALL
         'application/json': {
           schema: errorEnvelope(
             'CREDITS_EXHAUSTED',
-            `You have used all ${PLANS.free.apiCallsPerMonth} API credits for this billing period. They reset on 2026-11-04. For more, upgrade at ${ownAddress()}/pricing.`,
+            `You have used all ${PLANS.free.apiCallsPerMonth} API credits for this billing period. They reset on 2026-11-04.${pricingHint('For more, upgrade at')}`,
           ),
         },
       },
@@ -1413,7 +1415,7 @@ Included with paid plans (\`report.fixArtifacts\`). Limited to 30 merge calls pe
         'application/json': {
           schema: errorEnvelope(
             'PLAN_REQUIRED',
-            `Paid GenReady plans generate this file. See ${ownAddress()}/pricing.`,
+            `Paid GenReady plans generate this file.${pricingHint('See')}`,
           ),
         },
       },
@@ -1445,7 +1447,7 @@ const planRequired402 = {
     'application/json': {
       schema: errorEnvelope(
         'PLAN_REQUIRED',
-        `Paid GenReady plans generate this file. See ${ownAddress()}/pricing.`,
+        `Paid GenReady plans generate this file.${pricingHint('See')}`,
       ),
     },
   },
@@ -2150,7 +2152,7 @@ const planRequired = {
     'application/json': {
       schema: errorEnvelope(
         'PLAN_REQUIRED',
-        `AI visibility tracking is part of the paid plans. See ${ownAddress()}/pricing.`,
+        `AI visibility tracking is part of the paid plans.${pricingHint('See')}`,
       ),
     },
   },
@@ -2351,7 +2353,7 @@ registry.registerPath({
 export function generateOpenAPIDocument() {
   const generator = new OpenApiGeneratorV31(registry.definitions);
 
-  return generator.generateDocument({
+  const doc = generator.generateDocument({
     openapi: '3.1.0',
     info: {
       title: 'GenReady API',
@@ -2391,6 +2393,7 @@ for current consumption and \`PRICING.md\` in the repo for the full plan compari
     ],
     security: [{ BearerApiKey: [] }],
   });
+  return isSelfHosted() ? selfHostSpec(doc) : doc;
 }
 
 // ── CLI: write to openapi.yaml ────────────────────────────────────────────

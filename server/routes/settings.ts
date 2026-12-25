@@ -4,7 +4,7 @@ import type { InsertAppSetting } from '@shared/schemas/settings';
 import { aiService } from '../services/ai';
 import { aiUnavailableReason } from '../services/ai/unavailable';
 import { authenticateToken, requireAdmin } from '../auth';
-import { isSelfHosted, isSignupOpen } from '../selfHost/mode';
+import { isFirstAccount, isSelfHosted, isSignupSwitchOn } from '../selfHost/mode';
 import { z } from 'zod';
 import { uploadImage, validateUploadedFile } from '../middleware/fileUpload';
 import fs from 'fs/promises';
@@ -279,7 +279,14 @@ router.get('/api/logo', async (req, res) => {
  * cached. What stays the same is in a tag (shared/selfHost.ts).
  */
 async function signInSettings() {
-  return { selfHosted: isSelfHosted(), signupOpen: await isSignupOpen() };
+  if (!isSelfHosted()) return { selfHosted: false, signupOpen: true };
+  const firstAccount = await isFirstAccount();
+  return {
+    selfHosted: true,
+    firstAccount,
+    signupOpen: firstAccount || isSignupSwitchOn(),
+    googleSignIn: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+  };
 }
 
 // Get public settings (no auth): the upgrade nudge for the header and the profile, the mode of

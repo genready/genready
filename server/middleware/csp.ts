@@ -11,6 +11,7 @@
  */
 import type { Response } from 'express';
 import type { HelmetOptions } from 'helmet';
+import { isSelfHosted } from '../selfHost/mode';
 import { isHttpsApp } from '../utils/ownAddress';
 
 type CspOptions = Exclude<HelmetOptions['contentSecurityPolicy'], boolean | undefined>;
@@ -32,13 +33,27 @@ export const CSP_DIRECTIVES: NonNullable<CspOptions['directives']> = {
   frameSrc: ['https://challenges.cloudflare.com', 'https://polar.sh'],
 };
 
+/** The analytics and the payment of the cloud. A self-hosted copy has neither. */
+const CLOUD_HOSTS = new Set<unknown>(['https://analytics.hdrobots.com', 'https://polar.sh']);
+
+function withoutCloudHosts(directives: typeof CSP_DIRECTIVES): typeof CSP_DIRECTIVES {
+  return Object.fromEntries(
+    Object.entries(directives).map(([name, sources]) => [
+      name,
+      Array.isArray(sources) ? sources.filter((source) => !CLOUD_HOSTS.has(source)) : sources,
+    ]),
+  );
+}
+
 /**
  * The directives for this copy. A self-hosted copy on http must not have the
  * `upgrade-insecure-requests` of helmet: the browser would ask for every script
  * over https, where nothing answers.
  */
-export function cspDirectives(): NonNullable<CspOptions['directives']> {
-  return isHttpsApp() ? CSP_DIRECTIVES : { ...CSP_DIRECTIVES, upgradeInsecureRequests: null };
+export function cspDirectives(): typeof CSP_DIRECTIVES {
+  if (!isSelfHosted()) return CSP_DIRECTIVES;
+  const own = withoutCloudHosts(CSP_DIRECTIVES);
+  return isHttpsApp() ? own : { ...own, upgradeInsecureRequests: null };
 }
 
 /**

@@ -224,11 +224,25 @@ describe('a self-hosted copy on http://localhost:3030', () => {
 
   it('asks for no CAPTCHA without keys', async () => {
     for (const [target, status, body] of await sendForms(app, {})) {
-      // It comes to the database, which is not there.
-      expect([target, status]).toEqual([target, 500]);
+      // It comes to the database, which is not there. Sign-up is then closed.
+      expect([target, status]).toEqual([target, target.endsWith('/register') ? 403 : 500]);
       expect(body).not.toMatch(/captcha/i);
       expect(app.output()).not.toMatch(/ZodError/);
     }
+  });
+
+  it('has no page of the cloud, no script of ours and nothing to index', async () => {
+    for (const page of ['/pricing', '/blog/x', '/help', '/privacy', '/bot', '/clients']) {
+      expect((await app.get(page)).status, page).toBe(404);
+    }
+    for (const page of ['/', '/docs/api', '/docs/mcp', '/auth/login', '/dashboard']) {
+      const { status, headers, body } = await app.get(page);
+      expect(status, page).toBe(200);
+      expect(headers['x-robots-tag']).toBe('noindex, nofollow');
+      expect(headers['content-security-policy']).toContain('https://challenges.cloudflare.com');
+      expect(`${JSON.stringify(headers)}${body}`).not.toMatch(/hdrobots|polar/);
+    }
+    expect((await app.get('/api/csrf-token')).headers['x-robots-tag']).toBe('noindex, nofollow');
   });
 
   it('names its own address in every answer, never genready.ai', async () => {
@@ -326,19 +340,23 @@ describe.each([
 });
 
 const REQUIRED = '{"message":"CAPTCHA verification required"}';
+const CLOSED =
+  '{"code":"SIGNUP_CLOSED","message":"Sign-up is closed on this server. Ask its owner for access."}';
 const FAILED = '{"message":"CAPTCHA verification failed. Please try again."}';
 
 describe.each([
-  ['the cloud without a secret', CLOUD_ENV],
+  ['the cloud without a secret', CLOUD_ENV, null],
   [
     'a self-hosted copy with both keys',
     { SELF_HOSTED: '1', VITE_TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' },
+    // Without a database nobody can sign up, with or without a CAPTCHA.
+    CLOSED,
   ],
-])('the CAPTCHA in %s', (_name, env) => {
+])('the CAPTCHA in %s', (_name, env, closed) => {
   it('refuses the 4 forms without a token', async () => {
     const app = await startApp(env);
     const refused = [
-      ['/api/auth/register', 400, REQUIRED],
+      closed ? ['/api/auth/register', 403, closed] : ['/api/auth/register', 400, REQUIRED],
       ['/api/auth/login', 400, REQUIRED],
       ['/api/auth/request-reset', 500, '{"message":"Failed to process password reset request"}'],
       ['/api/auth/reset-password', 500, '{"message":"Failed to reset password"}'],
@@ -347,7 +365,7 @@ describe.each([
     expect(await sendForms(app, { turnstileToken: '' })).toEqual(refused);
     // `test` is a token that server/turnstile.ts refuses without a request to Cloudflare.
     expect(await sendForms(app, { turnstileToken: 'test' })).toEqual(
-      refused.map(([target]) => [target, 400, FAILED]),
+      refused.map((answer) => (answer[1] === 403 ? answer : [answer[0], 400, FAILED])),
     );
   }, 60_000);
 });
@@ -364,5 +382,9 @@ describe('the cloud', () => {
       expect((await app.get(target)).body).toBe(shell);
     }
     expect((await app.get('/robots.txt')).body).toContain('https://genready.ai/sitemap.xml');
+    const { status, headers } = await app.get('/pricing');
+    expect(status).toBe(200);
+    expect(headers).not.toHaveProperty('x-robots-tag');
+    expect(headers['content-security-policy']).toContain('https://analytics.hdrobots.com');
   }, 60_000);
 });

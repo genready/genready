@@ -37,7 +37,7 @@ import {
   type AccessChange,
 } from '../services/findings/robotsAccessGuard';
 import { normalizeText, sha256, unifiedDiff } from '../services/findings/mergeDiff';
-import { ownAddress } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
 
 const router = Router();
 export const MAX_BASE_BYTES = 512_000;
@@ -58,7 +58,7 @@ export async function loadOwnedDomain(
       res,
       402,
       'PLAN_REQUIRED',
-      `Paid GenReady plans generate this file. See ${ownAddress()}/pricing.`,
+      `Paid GenReady plans generate this file.${pricingHint('See')}`,
     );
     return null;
   }

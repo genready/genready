@@ -30,7 +30,8 @@ import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { requireOwner } from '../ee/account';
 import { apiError, apiRateLimited, API_ERROR_CODES } from '../utils/apiResponse';
 import { publicAppUrl } from '../utils/publicAppUrl';
-import { ownAddress, secureCookies } from '../utils/ownAddress';
+import { secureCookies } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
 import { trackEvent } from '../services/analyticsService';
 import {
   GoogleApiError,
@@ -348,7 +349,7 @@ function planRequired(res: Response): void {
     res,
     403,
     'PLAN_REQUIRED',
-    `The Search Console history is part of the paid plans. See ${ownAddress()}/pricing.`,
+    `The Search Console history is part of the paid plans.${pricingHint('See')}`,
   );
 }
 

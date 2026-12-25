@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { announceMode, isSelfHosted, isSignupOpen } from './mode';
+import { announceMode, isFirstAccount, isSelfHosted, isSignupOpen } from './mode';
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock('../db', () => ({ db: { execute } }));
@@ -65,6 +65,31 @@ describe('isSignupOpen', () => {
     vi.stubEnv('SIGNUP_OPEN', '0');
     execute.mockRejectedValue(new Error('down'));
     expect(await isSignupOpen()).toBe(false);
+  });
+});
+
+describe('isFirstAccount', () => {
+  beforeEach(() => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('SIGNUP_OPEN', '1');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('with an account: %s gives %s, whatever SIGNUP_OPEN says', async (found, first) => {
+    execute.mockReset().mockResolvedValue({ rows: [{ found }] });
+    expect(await isFirstAccount()).toBe(first);
+  });
+
+  it('is false when the database does not answer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    execute.mockReset().mockRejectedValue(new Error('down'));
+    expect(await isFirstAccount()).toBe(false);
   });
 });
 

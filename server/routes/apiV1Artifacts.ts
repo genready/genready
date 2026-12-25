@@ -38,7 +38,7 @@ import {
   hostOf,
   resolveBinding,
 } from '../middleware/domainBinding';
-import { ownAddress } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
 
 const router = Router();
 
@@ -89,7 +89,7 @@ router.get(
           res,
           402,
           'UPGRADE_REQUIRED',
-          `Generated files are included with paid plans. Upgrade at ${ownAddress()}/pricing.`,
+          `Generated files are included with paid plans.${pricingHint('Upgrade at')}`,
         );
       }
 

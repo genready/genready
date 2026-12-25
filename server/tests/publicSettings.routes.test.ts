@@ -40,7 +40,9 @@ const CLOUD = { selfHosted: false, signupOpen: true };
 
 // The machine that runs the tests can have its own values.
 beforeEach(() => {
-  for (const name of ['SELF_HOSTED', 'SIGNUP_OPEN']) vi.stubEnv(name, undefined);
+  mockExecute.mockClear();
+  const names = ['SELF_HOSTED', 'SIGNUP_OPEN', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
+  for (const name of names) vi.stubEnv(name, undefined);
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -96,20 +98,44 @@ describe('GET /api/public-settings: the mode and the sign-up form', () => {
   });
 
   it('in a self-hosted copy closes sign-up by default', async () => {
-    expect(await settings({ SELF_HOSTED: '1' })).toMatchObject({
+    expect(await settings({ SELF_HOSTED: '1' })).toEqual({
       selfHosted: true,
+      firstAccount: false,
       signupOpen: false,
+      googleSignIn: false,
     });
+    expect(mockExecute).toHaveBeenCalledTimes(1);
   });
 
   it('in a self-hosted copy without an account sign-up is open', async () => {
     mockExecute.mockResolvedValueOnce({ rows: [{ found: false }] });
-    expect(await settings({ SELF_HOSTED: '1' })).toMatchObject({ signupOpen: true });
+    expect(await settings({ SELF_HOSTED: '1' })).toMatchObject({
+      firstAccount: true,
+      signupOpen: true,
+    });
   });
 
-  it('in a self-hosted copy SIGNUP_OPEN=1 opens sign-up', async () => {
+  it('in a self-hosted copy SIGNUP_OPEN=1 opens sign-up, and it is not the first account', async () => {
     expect(await settings({ SELF_HOSTED: '1', SIGNUP_OPEN: '1' })).toMatchObject({
+      firstAccount: false,
       signupOpen: true,
+    });
+  });
+
+  it('says that it is not the first account when the database does not answer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockExecute.mockRejectedValueOnce(new Error('no database'));
+    expect(await settings({ SELF_HOSTED: '1' })).toMatchObject({
+      firstAccount: false,
+      signupOpen: false,
+    });
+  });
+
+  it('in a self-hosted copy offers Google only with both of its keys', async () => {
+    const google = { SELF_HOSTED: '1', GOOGLE_CLIENT_ID: 'id' };
+    expect(await settings(google)).toMatchObject({ googleSignIn: false });
+    expect(await settings({ ...google, GOOGLE_CLIENT_SECRET: 'secret' })).toMatchObject({
+      googleSignIn: true,
     });
   });
 });

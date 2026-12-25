@@ -6,6 +6,7 @@ import {
   selfHostFromEnv,
 } from '@shared/selfHost';
 import { isSelfHosted } from '../selfHost/mode';
+import { NO_INDEX } from '../selfHost/noIndex';
 import { StartError } from '../selfHost/startErrors';
 
 /** `https://genready.ai` in the cloud, APP_BASE_URL in a self-hosted copy. No slash at the end. */
@@ -85,10 +86,14 @@ export function selfHostTag(): string {
   return `<meta name="${SELF_HOST_META}" content="${content}">`;
 }
 
-/** client/index.html for this copy: its canonical and og:url name the cloud. */
+/** The script in client/index.html that counts the visits of genready.ai. */
+const ANALYTICS_SCRIPT = /\s*<script[^>]*analytics\.hdrobots\.com[^>]*><\/script>/g;
+
+/** client/index.html for this copy: the file has the address and the script of the cloud. */
 export function shellWithOwnAddress(html: string): string {
   if (!isSelfHosted()) return html;
   return html
     .replaceAll(CLOUD_ADDRESS, ownAddress())
-    .replace('</head>', () => `${selfHostTag()}</head>`);
+    .replace(ANALYTICS_SCRIPT, '')
+    .replace('</head>', () => `<meta name="robots" content="${NO_INDEX}">${selfHostTag()}</head>`);
 }

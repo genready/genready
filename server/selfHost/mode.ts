@@ -9,13 +9,10 @@ export function isSignupSwitchOn(): boolean {
 }
 
 /**
- * True when a visitor can create an account: always in the cloud, and in a
- * self-hosted copy for the first account or with SIGNUP_OPEN=1. This is for
- * the page and for an early answer. The insert decides again, under a lock
- * (signup.ts). When the database does not answer, sign-up is closed.
+ * True while nobody has an account on a self-hosted copy: the next person who
+ * signs up becomes its admin. False when the database does not answer.
  */
-export async function isSignupOpen(): Promise<boolean> {
-  if (!isSelfHosted() || isSignupSwitchOn()) return true;
+export async function isFirstAccount(): Promise<boolean> {
   try {
     // Loaded when needed: plan.ts imports this file and must not load the database.
     const [{ db }, { hasAccount }] = await Promise.all([import('../db'), import('./signup')]);
@@ -24,6 +21,16 @@ export async function isSignupOpen(): Promise<boolean> {
     console.error('Could not check if sign-up is open:', (err as Error)?.name);
     return false;
   }
+}
+
+/**
+ * True when a visitor can create an account: always in the cloud, and in a
+ * self-hosted copy for the first account or with SIGNUP_OPEN=1. This is for
+ * the page and for an early answer. The insert decides again, under a lock
+ * (signup.ts). When the database does not answer, sign-up is closed.
+ */
+export async function isSignupOpen(): Promise<boolean> {
+  return !isSelfHosted() || isSignupSwitchOn() || isFirstAccount();
 }
 
 /** One line in the start log of a self-hosted copy. The log of the cloud stays as it is. */
