@@ -20,7 +20,7 @@ vi.mock('@marsidev/react-turnstile', async () => {
   };
 });
 
-// Where the key comes from. The real function runs unless a test gives a key.
+// The real function runs unless a test gives a key. turnstile-site-key.test.ts tests it.
 const source = vi.hoisted(() => ({ key: undefined as string | null | undefined }));
 vi.mock('../lib/turnstile-site-key', async (importOriginal) => {
   const real = await importOriginal<typeof import('../lib/turnstile-site-key')>();

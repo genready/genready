@@ -275,16 +275,11 @@ router.get('/api/logo', async (req, res) => {
 });
 
 /**
- * What the sign-in pages must know. The site key is public: the browser sends
- * it to Cloudflare. A self-hosted copy has a CAPTCHA only with both keys. The
- * cloud always has one (the browser knows a key of its own when this is null).
+ * What can change while the server runs, so it is not in the pages, which are
+ * cached. What stays the same is in a tag (shared/selfHost.ts).
  */
 async function signInSettings() {
-  const selfHosted = isSelfHosted();
-  const siteKey = process.env.VITE_TURNSTILE_SITE_KEY?.trim() || null;
-  const captcha = !selfHosted || !!process.env.TURNSTILE_SECRET_KEY?.trim();
-  const signupOpen = await isSignupOpen();
-  return { selfHosted, signupOpen, turnstileSiteKey: captcha ? siteKey : null };
+  return { selfHosted: isSelfHosted(), signupOpen: await isSignupOpen() };
 }
 
 // Get public settings (no auth): the upgrade nudge for the header and the profile, the mode of

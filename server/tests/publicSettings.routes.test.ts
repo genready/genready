@@ -36,18 +36,11 @@ function makeApp() {
   return app;
 }
 
-const CLOUD = { selfHosted: false, signupOpen: true, turnstileSiteKey: null };
+const CLOUD = { selfHosted: false, signupOpen: true };
 
 // The machine that runs the tests can have its own values.
 beforeEach(() => {
-  for (const name of [
-    'SELF_HOSTED',
-    'SIGNUP_OPEN',
-    'VITE_TURNSTILE_SITE_KEY',
-    'TURNSTILE_SECRET_KEY',
-  ]) {
-    vi.stubEnv(name, undefined);
-  }
+  for (const name of ['SELF_HOSTED', 'SIGNUP_OPEN']) vi.stubEnv(name, undefined);
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -82,26 +75,30 @@ describe('GET /api/public-settings: the mode and the sign-up form', () => {
   const settings = async (env: Record<string, string>) => {
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     mockGetAppSetting.mockResolvedValue(undefined);
-    const { selfHosted, signupOpen, turnstileSiteKey } = (
+    const { upgradeNudgeEnabled: _, ...rest } = (
       await request(makeApp()).get('/api/public-settings')
     ).body;
-    return { selfHosted, signupOpen, turnstileSiteKey };
+    return rest;
   };
 
-  it('in the cloud gives the site key of the build, and sign-up stays open', async () => {
-    // Without the secret too: then the server refuses, as before, and the form shows the CAPTCHA.
-    expect(await settings({ VITE_TURNSTILE_SITE_KEY: 'site-key', SIGNUP_OPEN: '0' })).toEqual({
-      selfHosted: false,
-      signupOpen: true,
-      turnstileSiteKey: 'site-key',
-    });
+  it('in the cloud keeps sign-up open and has no field of a self-hosted copy', async () => {
+    expect(await settings({ SIGNUP_OPEN: '0' })).toEqual({ selfHosted: false, signupOpen: true });
+    expect(mockExecute).not.toHaveBeenCalled();
   });
 
-  it('in a self-hosted copy closes sign-up and has no CAPTCHA by default', async () => {
-    expect(await settings({ SELF_HOSTED: '1' })).toEqual({
+  // The browser reads it from a tag in each page (shared/selfHost.ts).
+  it('does not give the site key of the CAPTCHA', async () => {
+    const both = { VITE_TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: 'secret-key' };
+    expect(JSON.stringify(await settings(both))).not.toMatch(/site-key|secret-key/);
+    expect(JSON.stringify(await settings({ ...both, SELF_HOSTED: '1' }))).not.toMatch(
+      /site-key|secret-key/,
+    );
+  });
+
+  it('in a self-hosted copy closes sign-up by default', async () => {
+    expect(await settings({ SELF_HOSTED: '1' })).toMatchObject({
       selfHosted: true,
       signupOpen: false,
-      turnstileSiteKey: null,
     });
   });
 
@@ -114,16 +111,5 @@ describe('GET /api/public-settings: the mode and the sign-up form', () => {
     expect(await settings({ SELF_HOSTED: '1', SIGNUP_OPEN: '1' })).toMatchObject({
       signupOpen: true,
     });
-  });
-
-  it.each([
-    [{ VITE_TURNSTILE_SITE_KEY: 'site-key' }, null],
-    [{ TURNSTILE_SECRET_KEY: 'secret-key' }, null],
-    [{ VITE_TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: ' ' }, null],
-    [{ VITE_TURNSTILE_SITE_KEY: 'site-key', TURNSTILE_SECRET_KEY: 'secret-key' }, 'site-key'],
-  ])('in a self-hosted copy the CAPTCHA needs both keys: %j', async (env, siteKey) => {
-    const result = await settings({ SELF_HOSTED: '1', ...env });
-    expect(result.turnstileSiteKey).toBe(siteKey);
-    expect(JSON.stringify(result)).not.toContain('secret-key');
   });
 });
