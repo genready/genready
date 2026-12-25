@@ -10,6 +10,7 @@
  * the Finding contract (shared/findings/contract.ts).
  */
 
+import { ownText } from '@shared/planSentences';
 import { ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
 
@@ -284,7 +285,8 @@ export function formatReport(apiResponse: unknown): string {
 
   lines.push(
     '### Next steps',
-    '- Fix critical and high items first, deploy, then call analyze_website on the same URL to confirm. Each scan uses one API credit.',
+    '- Fix critical and high items first, deploy, then call analyze_website on the same URL to confirm.' +
+      ownText(' Each scan uses one API credit.', ''),
     '- For problems that repeat across a whole site, call list_domains and then get_fix_plan.',
   );
   return lines.join('\n');
@@ -582,7 +584,8 @@ export function formatFindings(source: unknown): string {
   lines.push(
     '',
     '### Next steps',
-    '- Fix the `apply` findings first, deploy, then call verify_findings with their ids. That is free and does not use a credit.',
+    '- Fix the `apply` findings first, deploy, then call verify_findings with their ids.' +
+      ownText(' That is free and does not use a credit.', ''),
     '- `propose` findings are judgement calls: draft the change and let a person decide.',
   );
   return lines.join('\n');

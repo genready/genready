@@ -24,10 +24,10 @@ import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { ApiPlayground } from '@/components/api-playground';
 import { BASE_URL } from '@shared/pageMeta';
-import { PDF_EXPORTS_PER_HOUR } from '@shared/plans';
+import { PDF_EXPORTS_PER_HOUR, PLANS } from '@shared/plans';
 import { CloudOnly } from '@/components/cloud-only';
-import { withoutPlanSentences } from '@shared/planSentences';
-import { selfHost } from '@/lib/self-host';
+import { ownText, withoutPlanSentences } from '@shared/planSentences';
+import { inCloud, selfHost } from '@/lib/self-host';
 
 /* ─── Code Block Component ─── */
 function CodeBlock({ code, language = '' }: { code: string; language?: string }) {
@@ -444,16 +444,21 @@ export default function ApiDocs() {
 
                   <p className="text-sm text-slate-600 font-medium mt-4">Scope options:</p>
                   <SimpleTable
-                    headers={['Scope', 'What runs', 'Credit cost', 'Est. time']}
+                    headers={['Scope', 'What runs', ...inCloud('Credit cost'), 'Est. time']}
                     rows={[
                       [
                         '"full" (default)',
                         'Content + Crawlability + AI analysis',
-                        '1 credit',
+                        ...inCloud('1 credit'),
                         '~25-40s',
                       ],
-                      ['"content"', 'Content quality only', '1 credit', '~15-25s'],
-                      ['"crawlability"', 'Technical crawlability only', '1 credit', '~10-15s'],
+                      ['"content"', 'Content quality only', ...inCloud('1 credit'), '~15-25s'],
+                      [
+                        '"crawlability"',
+                        'Technical crawlability only',
+                        ...inCloud('1 credit'),
+                        '~10-15s',
+                      ],
                     ]}
                   />
 
@@ -492,7 +497,7 @@ export default function ApiDocs() {
                         'INVALID_SCOPE',
                         'Scope must be "full", "content", or "crawlability"',
                       ],
-                      ['402', 'CREDITS_EXHAUSTED', 'Monthly API credits used up'],
+                      ...inCloud(['402', 'CREDITS_EXHAUSTED', 'Monthly API credits used up']),
                       ['429', 'RATE_LIMITED', 'Too many requests per minute'],
                     ]}
                   />
@@ -886,19 +891,22 @@ export default function ApiDocs() {
                 <Endpoint
                   method="GET"
                   path="/usage"
-                  description="Check your current billing period usage."
+                  description={ownText(
+                    'Check your current billing period usage.',
+                    'See how many scans and API calls you made this month.',
+                  )}
                 >
                   <CodeBlock
                     language="json"
                     code={`{
   "data": {
-    "plan": "pro",
+    "plan": "${ownText('pro', 'selfhost')}",
     "billingPeriod": {
       "start": "2026-03-01T00:00:00Z",
       "end": "2026-03-31T23:59:59Z"
     },
-    "reports": { "used": 142, "limit": 500, "remaining": 358 },
-    "apiCredits": { "used": 87, "limit": 200, "remaining": 113 }
+    "reports": { "used": 142, ${ownText('"limit": 500, "remaining": 358', '"limit": null, "remaining": null')} },
+    "apiCredits": { "used": 87, ${ownText('"limit": 200, "remaining": 113', '"limit": null, "remaining": null')} }
   }
 }`}
                   />
@@ -1233,9 +1241,16 @@ export default function ApiDocs() {
                   description="Scan a whole verified site without a person in the loop."
                 >
                   <p className="text-sm text-slate-600">
-                    Discovers pages, picks the highest-impact ones (homepage first, utility pages
-                    last) and scans them. <strong>A site analysis uses no API credits</strong>: each
-                    site gets one analysis a week. Cap the pages of a run with{' '}
+                    {
+                      'Discovers pages, picks the highest-impact ones (homepage first, utility pages last) and scans them. '
+                    }
+                    <CloudOnly>
+                      <strong>A site analysis uses no API credits</strong>
+                    </CloudOnly>
+                    {ownText(
+                      ': each site gets one analysis a week. Cap the pages of a run with',
+                      `There is no limit on the number of analyses. One analysis scans up to ${PLANS.selfhost.siteAnalysisPageCap.toLocaleString('en-US')} pages. To scan fewer, use`,
+                    )}{' '}
                     <InlineCode>curation.maxPages</InlineCode>. Needs the{' '}
                     <InlineCode>site:analyze</InlineCode> scope, which is off by default. Returns{' '}
                     <InlineCode>202</InlineCode> with a <InlineCode>siteAnalysisId</InlineCode>;
@@ -1253,7 +1268,10 @@ export default function ApiDocs() {
                 <Endpoint
                   method="POST"
                   path="/api/v1/findings/verify"
-                  description="Check whether fixes landed, with one fetch per finding instead of a paid re-scan."
+                  description={ownText(
+                    'Check whether fixes landed, with one fetch per finding instead of a paid re-scan.',
+                    'Check whether fixes landed, with one fetch per finding instead of a new scan.',
+                  )}
                 >
                   <p className="text-sm text-slate-600">
                     Name exactly one of <InlineCode>reportId</InlineCode>,{' '}
@@ -1261,8 +1279,9 @@ export default function ApiDocs() {
                     and optionally the <InlineCode>findingIds</InlineCode> to check. Each result is{' '}
                     <InlineCode>verified</InlineCode>, <InlineCode>still_failing</InlineCode> or{' '}
                     <InlineCode>unverifiable</InlineCode> (with a <InlineCode>reason</InlineCode>{' '}
-                    {withoutPlanSentences(
+                    {ownText(
                       'saying what would prove it). Included with paid plans, up to 500 checks a day, and it uses no credits.',
+                      'saying what would prove it). You can make up to 500 checks a day.',
                     )}
                   </p>
                   <CodeBlock
@@ -1680,7 +1699,7 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
                       ['INVALID_SCOPE', '400', 'Scope must be full, content, or crawlability'],
                       ['INVALID_ID', '400', 'Report/webhook ID is not a valid UUID'],
                       ['VALIDATION_ERROR', '400', 'Request body failed validation'],
-                      ['CREDITS_EXHAUSTED', '402', 'Monthly API credits used up'],
+                      ...inCloud(['CREDITS_EXHAUSTED', '402', 'Monthly API credits used up']),
                       ['NOT_FOUND', '404', 'Report or webhook not found'],
                       ['RATE_LIMITED', '429', 'Too many requests - check rate limit headers'],
                       ['INTERNAL_ERROR', '500', 'Something went wrong on our end'],
@@ -1689,8 +1708,11 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
                 </div>
 
                 <p className="text-sm text-slate-500">
-                  Every error response includes a <InlineCode>meta.requestId</InlineCode> - include
-                  it when contacting support.
+                  Every error response includes a <InlineCode>meta.requestId</InlineCode>
+                  {ownText(
+                    ' - include it when contacting support.',
+                    ' - include it when you report a problem.',
+                  )}
                 </p>
               </div>
             </Section>

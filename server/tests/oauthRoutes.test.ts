@@ -939,6 +939,36 @@ describe('consent for team accounts', () => {
   });
 });
 
+describe('the consent page of a self-hosted copy', () => {
+  // Not unstubAllEnvs: the secret of the whole file is a stub too.
+  beforeEach(() => vi.stubEnv('SELF_HOSTED', '1'));
+  afterEach(() => vi.stubEnv('SELF_HOSTED', undefined));
+
+  const page = async (query: Record<string, string>) => {
+    signedIn();
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .set('Cookie', AUTH_COOKIE)
+      .query(authorizeQuery(query));
+    expect(res.status).toBe(200);
+    return res.text;
+  };
+
+  it('names no plan, no credit and no weekly limit', async () => {
+    const text = await page({ scope: 'analyze usage:read site:analyze content:write' });
+    expect(text).toContain('Scan a page for AI readiness.<br>');
+    expect(text).toContain('One scan reads up to 5,000 pages.');
+    expect(text).not.toMatch(/credit|your plan|a week/);
+  });
+
+  it('names none for a WordPress site', async () => {
+    mockFetchClientMetadata.mockResolvedValue({ ok: true, metadata: wpMetadata() });
+    const text = await page({ client_id: WP_CID, redirect_uri: WP_REDIRECT });
+    expect(text).toContain('Scan example.com and show its AI readiness score.</li>');
+    expect(text).not.toMatch(/credit|your plan|a week/);
+  });
+});
+
 describe('GET /oauth/authorize without an account', () => {
   // Not unstubAllEnvs: the secret of the whole file is a stub too.
   afterEach(() => vi.stubEnv('SELF_HOSTED', undefined));

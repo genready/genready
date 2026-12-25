@@ -60,6 +60,7 @@ import { z } from 'zod';
 import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
 import { liveCheck, safeSitePath, NOT_LIVE } from '../services/liveCheck';
 import { db } from '../db';
+import { ownText } from '@shared/planSentences';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { pricingHint } from '../utils/pricingHint';
 
@@ -472,7 +473,7 @@ router.post(
         domainId: domain.id,
         status: 'discovering',
         pageCapForPlan: getSiteAnalysisPageCap(plan),
-        note: 'A site analysis uses no credits. Each site gets one analysis a week, from the dashboard or from an agent. Poll GET /site-analyses/:id/fix-plan, or subscribe to the finding.regressed webhook.',
+        note: `${ownText('A site analysis uses no credits. Each site gets one analysis a week, from the dashboard or from an agent.', 'There is no limit on the number of analyses.')} Poll GET /site-analyses/:id/fix-plan, or subscribe to the finding.regressed webhook.`,
       });
     } catch (error: any) {
       console.error('API v1 start site analysis error:', error?.message || error);

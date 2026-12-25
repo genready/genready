@@ -6,7 +6,6 @@
  * Page addresses come from the requests of bots, so anyone can choose them. They go through
  * sanitizeUntrusted and the text says that they are data.
  */
-import { withoutPlanSentences } from '@shared/planSentences';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_FIX_PAGES, SCREEN_DAYS } from '@shared/aiBots';
@@ -182,9 +181,8 @@ export function registerAiBotTools(server: McpServer, api: ApiRequest): void {
     'get_ai_bot_visits',
     {
       title: 'Read the AI bot visits of a site',
-      description: withoutPlanSentences(
+      description:
         'Read which AI bots visited a site in the last 28 days, which ones the site refuses, and which pages to fix first. The visits come from Cloudflare. GenReady counts a visit only if the published IP list of the bot or Cloudflare confirms the bot. For a refused bot, give the owner the help link in the answer. Never propose a firewall rule that lets a bot pass by its user agent. Free: does not use a credit. Needs a paid plan and the domain:read scope.',
-      ),
       inputSchema: { domain_id: z.string().uuid().describe('Domain ID from list_domains') },
       annotations: READ_ONLY,
     },

@@ -1,3 +1,4 @@
+import { ownText } from '@shared/planSentences';
 import { RESCANS_PER_SITE_PER_DAY } from '@shared/plans';
 import { ApiError } from './queryClient';
 
@@ -19,7 +20,7 @@ export function describeSiteRunError(error: unknown, now: Date = new Date()): st
     return `Your plan includes one analysis per site each week.${when}`;
   }
   if (code === 'rescan_daily_cap_reached') {
-    return `You can re-scan a site ${RESCANS_PER_SITE_PER_DAY} times a day. Try again tomorrow, or run the weekly site analysis.`;
+    return `You can re-scan a site ${RESCANS_PER_SITE_PER_DAY} times a day. Try again tomorrow, or run ${ownText('the weekly', 'a new')} site analysis.`;
   }
   if (code === 'run_in_progress') {
     return 'An analysis of this site is running. Re-scan when it finishes.';

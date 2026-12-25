@@ -5,12 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.stubEnv('SELF_HOSTED', '1');
 import { isHiddenPage } from '@shared/selfHostPages';
+import { withoutPlanSentences } from '@shared/planSentences';
 
 /**
  * A self-hosted copy shows no upgrade text and no link to a page that it does
  * not have. This test reads the source: each such text or link must be inside
- * <CloudOnly>, or be a link through cloudPage() or <CloudPageLink>. The lists
- * below hold the files that a self-hosted copy never shows, with the reason.
+ * <CloudOnly>, inCloud() or ownText(), or be a link through cloudPage() or
+ * <CloudPageLink>. The lists below hold the files that a self-hosted copy never shows, with the reason.
  */
 const ROOT = path.resolve(import.meta.dirname);
 
@@ -31,7 +32,7 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'components/header.tsx': [5, 'isHiddenPage() takes the links out of the menu'],
   'components/js-visibility-gap.tsx': [2, 'used through cloudPage()'],
   'components/locked-section.tsx': [1, 'the link of a button inside <CloudOnly>'],
-  'components/mcp-tool-reference.tsx': [4, 'shown through withoutPlanSentences()'],
+  'components/mcp-tool-reference.tsx': [8, 'a copy gets `copy`, or withoutPlanSentences()'],
   'components/page-type-curation-table.tsx': [1, PLACEHOLDER],
   'components/profile-layout.tsx': [7, 'isHiddenPage() takes the links out of the menu'],
   'components/search-console/fix-impact-dialog.tsx': [1, NOT_FOR_SELFHOST],
@@ -39,27 +40,29 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'components/section-curation-table.tsx': [1, PLACEHOLDER],
   'components/self-host-footer.tsx': [1, 'shown through <CloudPageLink>'],
   'hooks/use-scan-launcher.ts': [1, 'a key of the code'],
-  'lib/add-domain-errors.ts': [3, NOT_FOR_SELFHOST],
+  'lib/add-domain-errors.ts': [5, NOT_FOR_SELFHOST],
   'lib/ai-bots.ts': [3, 'used through cloudPage() and in the upgrade card'],
-  'lib/ai-visibility.ts': [2, 'used in the upgrade card'],
+  'lib/ai-visibility.ts': [
+    4,
+    'the upgrade card, a limit that a copy does not have, and a content plan',
+  ],
   'lib/fix-checklist-lock.ts': [1, 'used in <LockedSection>'],
   'lib/pricing-links.ts': [1, 'used in <LockedSection> and on the pricing page'],
   'lib/scan-error.ts': [1, 'a key of the code'],
-  'lib/schedule-errors.ts': [3, NOT_FOR_SELFHOST],
+  'lib/schedule-errors.ts': [4, NOT_FOR_SELFHOST],
   'lib/search-console.ts': [1, 'used through cloudPage()'],
-  'lib/section-curation-utils.ts': [1, NOT_FOR_SELFHOST],
-  'lib/site-run-errors.ts': [1, NOT_FOR_SELFHOST],
-  'pages/admin.tsx': [2, 'only for the switch inside <CloudOnly>'],
-  'pages/api-docs.tsx': [3, 'shown through withoutPlanSentences()'],
+  'lib/section-curation-utils.ts': [4, 'selfHost() picks the other text'],
+  'lib/site-run-errors.ts': [2, NOT_FOR_SELFHOST],
+  'pages/admin.tsx': [4, 'the switch inside <CloudOnly>, and the key of a tab'],
   'pages/domain-dashboard.tsx': [4, NOT_FOR_SELFHOST],
   'pages/home.tsx': [2, 'the homepage of the cloud'],
   'pages/mcp-docs.tsx': [1, 'an example of a report'],
-  'pages/profile.tsx': [2, 'the routes: isHiddenPage() in App.tsx stands before them'],
+  'pages/profile.tsx': [3, 'after a payment, and routes behind isHiddenPage() in App.tsx'],
   'pages/report.tsx': [5, NOT_FOR_SELFHOST],
 };
 
 const UPGRADE_TEXT =
-  /\bupgrad(e|ing)\b|paid plan|\bfree (account|plan|trial)\b|(pro|agency) plan|see (the )?plans|sign up (to|for)|\/pricing\b/i;
+  /\bupgrad(e|ing)\b|paid plan|\bfree (account|plan|trial)\b|(pro|agency) plan|see (the )?plans|sign up (to|for)|\/pricing\b|\byour plan\b|\bcredits?\b|CREDITS_|@genready\.ai/i;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -98,6 +101,24 @@ function isCodeName(node: ts.Node): boolean {
   );
 }
 
+/** The part of ownText() and inCloud() that a self-hosted copy does not show. */
+function isCloudArgument(node: ts.Node): boolean {
+  for (let at = node; at.parent; at = at.parent) {
+    const { parent } = at;
+    if (!ts.isCallExpression(parent)) continue;
+    const name = parent.expression.getText();
+    if (name === 'inCloud' || (name === 'ownText' && parent.arguments[0] === at)) return true;
+  }
+  return false;
+}
+
+/** The text as a self-hosted copy shows it. */
+function shownText(node: ts.Node, text: string): string {
+  const { parent } = node;
+  const cut = ts.isCallExpression(parent) && parent.expression.getText() === 'withoutPlanSentences';
+  return cut ? withoutPlanSentences(text) : text;
+}
+
 /** The link goes through a helper that sends it to genready.ai. */
 function isCloudLink(node: ts.Node): boolean {
   const { parent } = node;
@@ -116,10 +137,17 @@ function cloudTexts(file: string): string[] {
   );
   const found: string[] = [];
   const visit = (node: ts.Node): void => {
-    const text = textOf(node);
-    if (text !== null) {
+    const own = textOf(node);
+    if (own !== null) {
+      const text = shownText(node, own);
       const bad = UPGRADE_TEXT.test(text) || (/^\/[\w/-]+(#.*)?$/.test(text) && isHiddenPage(text));
-      if (bad && !isCodeName(node) && !isCloudLink(node) && !insideCloudOnly(node)) {
+      if (
+        bad &&
+        !isCodeName(node) &&
+        !isCloudLink(node) &&
+        !isCloudArgument(node) &&
+        !insideCloudOnly(node)
+      ) {
         const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
         found.push(`${line}: ${text.trim().replace(/\s+/g, ' ').slice(0, 90)}`);
       }
@@ -139,7 +167,10 @@ const found = new Map(
 describe('texts that only the cloud shows', () => {
   it('are inside <CloudOnly>, or the file is on the list with a reason', () => {
     const open = [...found].filter(([name, texts]) => OTHER_FILES[name]?.[0] !== texts.length);
-    expect(open.map(([name, texts]) => `${name}\n  ${texts.join('\n  ')}`).join('\n')).toBe('');
+    expect(
+      open.map(([name, texts]) => `${name} (${texts.length})\n  ${texts.join('\n  ')}`).join('\n'),
+      'A self-hosted copy would show these texts. Wrap each new one in <CloudOnly>, give the copy its own text with ownText(), or change the count in OTHER_FILES with a reason',
+    ).toBe('');
   });
 
   it('has no file on the list that needs no reason any more', () => {

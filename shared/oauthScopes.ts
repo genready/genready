@@ -11,7 +11,10 @@
  * scope back for a step-up request, but directory clients such as Claude
  * never make one, which left the tool permanently unusable for them.
  */
+import { BRIEFS_PER_MONTH } from './aiGaps';
 import { API_SCOPE_IDS } from './apiScopes';
+import { PLANS } from './plans';
+import { selfHost } from './selfHost';
 
 /**
  * Granted when a client first connects, without asking for anything more.
@@ -57,6 +60,20 @@ export const SCOPE_CONSENT_TEXT: Record<string, string> = {
   'content:write':
     'Make content plans for your sites and mark them done. Each plan uses one of your monthly plans.',
 };
+
+/** The same in a self-hosted copy, where the text of the cloud is about its plans. */
+const COPY_CONSENT_TEXT: Record<string, string> = {
+  analyze: 'Scan a page for AI readiness.',
+  'usage:read': 'See how many reports and API calls your account made this month.',
+  'site:analyze': `Scan a whole site on its own, as often as it wants, without asking again. One scan reads up to ${PLANS.selfhost.siteAnalysisPageCap.toLocaleString('en-US')} pages.`,
+  'content:write': `Make content plans for your sites and mark them done. A site can get ${BRIEFS_PER_MONTH} new plans a month.`,
+};
+
+/** The line of the consent page for a scope. An unknown scope shows its id. */
+export function scopeConsentText(scope: string): string {
+  const own = selfHost() ? COPY_CONSENT_TEXT[scope] : undefined;
+  return own ?? SCOPE_CONSENT_TEXT[scope] ?? scope;
+}
 
 /**
  * Drop anything we do not issue.

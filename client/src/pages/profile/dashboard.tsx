@@ -1,3 +1,4 @@
+import { ownText } from '@shared/planSentences';
 import { useAuth } from '@/hooks/use-auth';
 import { useBillingPortal } from '@/hooks/use-billing-portal';
 import { useUsage } from '@/hooks/use-usage';
@@ -120,7 +121,7 @@ export default function ProfileDashboard() {
             <CardHeader className="pb-2">
               <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
                 <Zap className="h-4 w-4" />
-                API Credits This Month
+                {ownText('API Credits This Month', 'API calls this month')}
               </div>
             </CardHeader>
             <CardContent>
@@ -138,7 +139,7 @@ export default function ProfileDashboard() {
                   <Progress
                     value={apiPercent}
                     className="h-2"
-                    aria-label="API credits used this month"
+                    aria-label={ownText('API credits used this month', 'API calls this month')}
                   />
                   <p className="text-xs text-slate-500">{apiCredits.remaining} remaining</p>
                 </div>

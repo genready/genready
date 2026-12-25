@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
 import { useDeleteDomain } from '../hooks/use-domains';
-import { selfHost } from '@/lib/self-host';
+import { ownText } from '@shared/planSentences';
 
 interface DomainSiteMenuProps {
   domainId: string;
@@ -42,7 +42,7 @@ export function deleteSiteCopy(hostname: string): { title: string; description: 
     description:
       `The site, its site analyses and its Site Health Reports are removed from your account, ` +
       `and its verification is released. ` +
-      (selfHost() ? '' : 'This frees a site slot on your plan. ') +
+      ownText('This frees a site slot on your plan. ', '') +
       `Reports for individual pages stay in your history. You can add ${hostname} again ` +
       `later, but it will need to be verified again.`,
   };

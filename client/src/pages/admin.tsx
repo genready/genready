@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ownText } from '@shared/planSentences';
 import { PLANS, getPlanLabel, type PlanName } from '@shared/plans';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AuthGuard } from '@/components/auth-guard';
@@ -888,7 +889,7 @@ function AdminContent() {
             {isAdmin && (
               <TabsTrigger value="users-credits" className="flex items-center space-x-2">
                 <User className="w-4 h-4" />
-                <span>Users & Credits</span>
+                <span>{ownText('Users & Credits', 'Users')}</span>
               </TabsTrigger>
             )}
             {isAdmin && (

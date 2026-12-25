@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import { ownText } from '@shared/planSentences';
 import { AuthGuard } from '@/components/auth-guard';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
@@ -35,11 +36,15 @@ const SCOPE_LABELS: Record<string, string> = {
   analyze: 'Run page scans',
   'report:read': 'Read reports',
   'report:list': 'List reports',
-  'usage:read': 'See plan and credits',
   'domain:read': 'Read site data',
   'site:analyze': 'Scan whole sites',
   'content:write': 'Make content plans',
 };
+
+function scopeLabel(scope: string): string {
+  if (scope === 'usage:read') return ownText('See plan and credits', 'See usage');
+  return SCOPE_LABELS[scope] ?? scope;
+}
 
 function formatDate(value: string | null): string {
   if (!value) return 'never';
@@ -99,7 +104,7 @@ function ConnectionCard({
       <div className="flex flex-wrap gap-1.5 mt-4">
         {connection.scopes.map((scope) => (
           <Badge key={scope} variant="secondary" className="font-normal">
-            {SCOPE_LABELS[scope] ?? scope}
+            {scopeLabel(scope)}
           </Badge>
         ))}
       </div>

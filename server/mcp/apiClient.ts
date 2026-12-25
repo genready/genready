@@ -8,6 +8,7 @@
  * pass a stub.
  */
 import { API_SCOPES } from '@shared/apiScopes';
+import { ownText } from '@shared/planSentences';
 import { ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
 
@@ -123,7 +124,10 @@ export function toolErrorMessage(err: unknown): string {
     case 401:
       return `GenReady rejected the API key (missing, invalid, expired or revoked). Do not retry with the same key; ask the user to check it at ${API_KEYS_URL}.`;
     case 402:
-      return `API credit limit reached for this billing period. Do not retry. Reading existing reports and fix plans still works; to run new scans,${pricingHint('ask the user to upgrade at', ' or')} wait for the next period.`;
+      return ownText(
+        `API credit limit reached for this billing period. Do not retry. Reading existing reports and fix plans still works; to run new scans,${pricingHint('ask the user to upgrade at', ' or')} wait for the next period.`,
+        `This server refused the request: ${apiMessage} Do not retry.`,
+      );
     case 403: {
       const scope = /required scope: ([\w:]+)/.exec(err.message)?.[1];
       if (scope) {
@@ -135,7 +139,7 @@ export function toolErrorMessage(err: unknown): string {
     case 404:
       return `Not found: ${apiMessage} Check the ID; list_reports and list_domains return valid ones.`;
     case 408:
-      return 'The request timed out. Reads are safe to retry once. Do not re-run analyze_website blindly: the scan may already be running and each run uses a credit; find it with list_reports (filter by url).';
+      return `The request timed out. Reads are safe to retry once. Do not re-run analyze_website blindly: the scan may already be running${ownText(' and each run uses a credit', '')}; find it with list_reports (filter by url).`;
     case 429:
       return 'Rate limited by GenReady. Wait about a minute before retrying.';
     default:

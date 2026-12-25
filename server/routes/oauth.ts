@@ -32,7 +32,7 @@ import { escapeHtml } from '../utils/sanitization';
 import {
   ADVERTISED_SCOPES,
   ALL_OAUTH_SCOPES,
-  SCOPE_CONSENT_TEXT,
+  scopeConsentText,
   resolveRequestedScopes,
 } from '@shared/oauthScopes';
 import {
@@ -51,6 +51,7 @@ import { looksLikeWordPressClientId, wordpressAdminUrl } from '../services/oauth
 import { helpAddress, ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
 import { isSelfHosted } from '../selfHost/mode';
+import { ownText } from '@shared/planSentences';
 import { nextPlanUp } from '@shared/plans';
 import {
   SUPPORTED_CODE_CHALLENGE_METHODS,
@@ -330,7 +331,7 @@ function scopeRows(scopes: readonly string[]): string {
   return scopes
     .map(
       (scope) =>
-        `<li style="margin:0 0 .75rem">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}<br>` +
+        `<li style="margin:0 0 .75rem">${escapeHtml(scopeConsentText(scope))}<br>` +
         `<span style="color:#64748b;font-family:ui-monospace,monospace;font-size:.75rem">${escapeHtml(scope)}</span></li>`,
     )
     .join('');
@@ -398,7 +399,7 @@ function wordpressConsentPage(params: {
     `<a href="${escapeHtml(switchAccount)}" style="color:#1d4ed8">Use another account</a></p>` +
     `<p style="color:#475569;line-height:1.6">The GenReady plugin on this site can:</p>` +
     `<ul style="line-height:1.5;padding-left:1.1rem">` +
-    `<li style="margin:0 0 .75rem">Scan ${site} and show its AI readiness score. Each scan uses one scan credit from your plan.</li>` +
+    `<li style="margin:0 0 .75rem">Scan ${site} and show its AI readiness score.${ownText(' Each scan uses one scan credit from your plan.', '')}</li>` +
     `<li style="margin:0 0 .75rem">Add ${site} to your GenReady account and apply the fixes you approve.</li>` +
     `</ul>` +
     `<p style="color:#475569;line-height:1.6">It cannot see the other sites in your account.</p>` +

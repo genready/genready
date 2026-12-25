@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import { ownText } from '@shared/planSentences';
 import { AuthGuard } from '@/components/auth-guard';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
@@ -494,7 +495,7 @@ function ApiKeysContent() {
                 {/* API Credits progress bar */}
                 <div>
                   <div className="flex items-center justify-between text-sm mb-1">
-                    <span className="text-slate-600">API Credits</span>
+                    <span className="text-slate-600">{ownText('API Credits', 'API calls')}</span>
                     <span className="font-medium">
                       {credits
                         ? `${credits.used.toLocaleString()} / ${credits.isUnlimited ? '∞' : (credits.limit ?? 0).toLocaleString()}`
