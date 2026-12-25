@@ -9,6 +9,15 @@ import { prepareSelfHost } from './boot';
 import { SECRET_NAMES } from './secrets';
 import { StartError } from './startErrors';
 
+const docker = vi.hoisted(() => ({ on: false }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  return {
+    ...fs,
+    existsSync: (file: string) => (file === '/app/secrets' ? docker.on : fs.existsSync(file)),
+  };
+});
+
 const DATABASE_URL = 'postgresql://user:hidden-word@127.0.0.1:1/none';
 
 let root: string;
@@ -23,9 +32,13 @@ beforeEach(() => {
   vi.stubEnv('DATABASE_DRIVER', undefined);
   vi.stubEnv('VITE_TURNSTILE_SITE_KEY', undefined);
   vi.stubEnv('TURNSTILE_SECRET_KEY', undefined);
+  vi.stubEnv('TRUST_PROXY', undefined);
+  // The port of the default address, so the start gives no warning.
+  vi.stubEnv('PORT', '3030');
 });
 
 afterEach(() => {
+  docker.on = false;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   rmSync(root, { recursive: true, force: true });
@@ -109,6 +122,71 @@ describe('prepareSelfHost', () => {
     expect(line).not.toContain('hidden-word');
   });
 
+  it.each(['true', 'yes', ' 1'])('says once that SELF_HOSTED=%j is not on', (value) => {
+    vi.stubEnv('SELF_HOSTED', value);
+    prepareSelfHost();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(
+      'SELF_HOSTED has a value that is not 1, so the self-hosted mode is off. Set SELF_HOSTED=1 to turn it on.',
+    );
+  });
+
+  it.each([undefined, '', ' ', '0'])('says nothing for SELF_HOSTED=%j', (value) => {
+    vi.stubEnv('SELF_HOSTED', value);
+    prepareSelfHost();
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [undefined, '5000'],
+    ['8080', '8080'],
+  ])('warns when only the port is set: PORT=%j', (port, shown) => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('PORT', port);
+    prepareSelfHost();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(console.warn).toHaveBeenCalledWith(
+      `APP_BASE_URL is not set, so links lead to http://localhost:3030, but GenReady listens on port ${shown}. Set APP_BASE_URL to the address where you open GenReady.`,
+    );
+  });
+
+  it('says nothing about the port when APP_BASE_URL is set, or in Docker', () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('PORT', '5000');
+    vi.stubEnv('APP_BASE_URL', 'http://localhost:5000');
+    prepareSelfHost();
+    vi.stubEnv('APP_BASE_URL', undefined);
+    // The image listens on 5000 and the Compose file opens it on 3030.
+    docker.on = true;
+    prepareSelfHost();
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it.each(['true', 'false', 'yes', '999.1.1.1'])('stops for TRUST_PROXY=%j', (value) => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('TRUST_PROXY', value);
+    let error: unknown;
+    try {
+      prepareSelfHost();
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toBeInstanceOf(StartError);
+    expect((error as Error).message).toBe(
+      'TRUST_PROXY has a value that is not allowed. Use the number of proxies in front of GenReady (1 for one proxy) or the IP address of the proxy. Leave it empty without a proxy.',
+    );
+    expect(existsSync(path.join(root, 'secrets'))).toBe(false);
+  });
+
+  it.each(['', '1', 'loopback', '172.18.0.1', 'uniquelocal, 10.0.0.0/8'])(
+    'starts with TRUST_PROXY=%j',
+    (value) => {
+      vi.stubEnv('SELF_HOSTED', '1');
+      vi.stubEnv('TRUST_PROXY', value);
+      expect(() => prepareSelfHost()).not.toThrow();
+    },
+  );
+
   it('says nothing about the CAPTCHA with both keys or with none', () => {
     vi.stubEnv('SELF_HOSTED', '1');
     prepareSelfHost();
@@ -165,6 +243,12 @@ describe('the start of the server', () => {
       expect(noDatabase.status).toBe(1);
       expect(noDatabase.output.trim().split('\n')).toEqual([
         expect.stringMatching(/^GenReady cannot start\. DATABASE_URL is not set\./),
+      ]);
+
+      const wrongProxy = start(app, { SELF_HOSTED: '1', TRUST_PROXY: 'true' });
+      expect(wrongProxy.status).toBe(1);
+      expect(wrongProxy.output.trim().split('\n')).toEqual([
+        expect.stringMatching(/^GenReady cannot start\. TRUST_PROXY has a value/),
       ]);
 
       // The cloud still refuses to start without its secrets.

@@ -31,7 +31,6 @@ export class McpApiError extends Error {
   }
 }
 
-const DEFAULT_LOOPBACK_API_URL = 'http://localhost:5000/api/v1';
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_API_MESSAGE_LENGTH = 300;
 
@@ -47,24 +46,29 @@ export function isPrivateHost(hostname: string): boolean {
   return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
+/** This server, on the port it listens on (server/index.ts). */
+function ownLoopbackApiUrl(): string {
+  return `http://localhost:${parseInt(process.env.PORT || '5000', 10)}/api/v1`;
+}
+
 /**
  * MCP_API_URL must stay on a loopback or private host: the caller's API key is
  * sent to it on every tool call.
  */
 export function resolveLoopbackApiUrl(raw: string | undefined = process.env.MCP_API_URL): string {
-  const url = raw || DEFAULT_LOOPBACK_API_URL;
+  const url = raw || ownLoopbackApiUrl();
   try {
     const { hostname } = new URL(url);
     if (!isPrivateHost(hostname)) {
       console.error(
         `[MCP] FATAL: MCP_API_URL points to non-private host: ${hostname}. This would forward API keys externally. Falling back to localhost.`,
       );
-      return DEFAULT_LOOPBACK_API_URL;
+      return ownLoopbackApiUrl();
     }
     return url.replace(/\/+$/, '');
   } catch {
     console.error(`[MCP] FATAL: Invalid MCP_API_URL: ${url}. Falling back to localhost.`);
-    return DEFAULT_LOOPBACK_API_URL;
+    return ownLoopbackApiUrl();
   }
 }
 
