@@ -58,7 +58,8 @@ export default function Bot() {
             <h2>Other names a check uses</h2>
             <p>
               A check can send requests under two other kinds of name. They come from GenReady's
-              servers, like every other request on this page.
+              servers, like every other request on this page, except the requests of the copies that
+              other people run.
             </p>
             <ul>
               <li>
@@ -138,16 +139,19 @@ export default function Bot() {
             </p>
             <p>
               Before a copy scans a whole site, it reads robots.txt and follows the rules for both
-              names, <code>GenReadyBot</code> and <code>GenReadyBot-SelfHosted</code>. It reads a
-              page only when both may read it. To stop the site scans of copies, but not of
-              GenReadyBot, add this:
+              names, <code>GenReadyBot</code> and <code>GenReadyBot-SelfHosted</code>. In that scan
+              it reads a page only when both may read it. To stop the site scans of copies, but not
+              of GenReadyBot, add this:
             </p>
             <pre>
               <code>{'User-agent: GenReadyBot-SelfHosted\nDisallow: /'}</code>
             </pre>
             <p>
-              A check of one page, which a person asks for, does not follow these rules. To refuse
-              that too, block the name <code>GenReadyBot-SelfHosted</code> in your firewall.
+              These rules are only for the scan of a whole site. A check of one page does not follow
+              them, and neither does a second check of pages after a fix. A copy also uses the names
+              in "Other names a check uses" above. If your firewall refuses{' '}
+              <code>GenReadyBot-SelfHosted</code>, a check can ask again with the name of a desktop
+              browser. So a block by name does not stop every request of a copy.
             </p>
 
             <h2>Contact</h2>

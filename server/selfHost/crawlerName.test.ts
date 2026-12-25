@@ -85,5 +85,9 @@ describe('the cloud', () => {
     expect(text).toContain('Copies that other people run');
     expect(text).toContain('GenReadyBot-SelfHosted');
     expect(text).toContain('User-agent: GenReadyBot-SelfHosted Disallow: /');
+    // analysisWorker.ts asks again as a browser after a refusal, in a copy too.
+    expect(text).toContain('can ask again with the name of a desktop browser');
+    expect(text).toContain('a block by name does not stop every request of a copy');
+    expect(text).not.toMatch(/To refuse that too|like every other request on this page\./);
   }, 30_000);
 });
