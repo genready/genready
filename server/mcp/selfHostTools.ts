@@ -23,7 +23,7 @@ const COPY_TOOLS: Record<string, ToolConfig> = {
   get_usage: {
     title: 'Check usage',
     description:
-      'Check how many reports and API calls the account made this month. This server has no monthly limit.',
+      'Check how many API calls the account made this month. This server has no monthly limit.',
   },
 };
 

@@ -88,7 +88,7 @@ calls. See \`GET /api/v1/usage\` for the number of calls this month.`,
   [operation('/api/v1/usage', 'get', 'summary'), 'Usage of the current month'],
   [
     operation('/api/v1/usage', 'get', 'description'),
-    'Returns the number of scans from the browser and of API calls in the current month. This server has no monthly limit.',
+    'Returns the number of API calls in the current month. This server has no monthly limit.',
   ],
   [
     operation(SITE_ANALYSIS, 'post', 'description'),

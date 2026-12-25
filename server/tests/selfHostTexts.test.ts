@@ -1,5 +1,7 @@
 /** A self-hosted copy has no plans: its API, its tools and its messages name none. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Finding } from '@shared/findings/contract';
+import type { ApiRequest } from '../mcp/apiClient';
 import type { ToolConfig } from '../mcp/selfHostTools';
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
@@ -7,6 +9,8 @@ vi.mock('../storage', () => ({ storage: {} }));
 
 const PLAN_TEXT =
   /\/pricing|PRICING\.md|paid plan|paid re-scan|free plan|free-tier|upgrade at|agency|Free gets|\ba week\b|7 days|your plan|plan caps|PLAN_REQUIRED|\bcredits?\b|billing period|@genready\.ai/i;
+/** An answer of a tool can also show the name of the plan of the account. */
+const COPY_ANSWER_NO = new RegExp(`${PLAN_TEXT.source}|selfhost|this plan starts|free scans`, 'i');
 /** The 7 days of a list of visits, and a page of somebody else. */
 const TRUE_IN_A_COPY = /in the last 7 days of the range|example\.com\/pricing/;
 
@@ -28,17 +32,95 @@ const planTexts = (texts: [string, string][]) =>
 const emptyDescriptions = (texts: [string, string][]) =>
   texts.filter(([place, text]) => /\/(description|summary|title)$/.test(place) && !text.trim());
 
-async function tools(): Promise<Record<string, ToolConfig>> {
+type Answer = { content: { text: string }[]; isError?: boolean };
+type Tool = ToolConfig & { run: (args: object) => Promise<Answer> };
+
+async function tools(api: ApiRequest = async () => ({})): Promise<Record<string, Tool>> {
   const { registerGenReadyTools } = await import('../mcp/tools');
-  const found: Record<string, ToolConfig> = {};
+  const found: Record<string, Tool> = {};
   const server = {
-    registerTool: (name: string, config: ToolConfig) => void (found[name] = config),
+    registerTool: (name: string, config: ToolConfig, run: Tool['run']) =>
+      void (found[name] = { ...config, run }),
   };
-  registerGenReadyTools(
-    server as unknown as Parameters<typeof registerGenReadyTools>[0],
-    {} as never,
-  );
+  registerGenReadyTools(server as unknown as Parameters<typeof registerGenReadyTools>[0], api, {
+    budgetMs: 1000,
+    pollIntervalMs: 0,
+    sleep: async () => {},
+  });
   return found;
+}
+
+const ID = '22222222-2222-4222-8222-222222222222';
+/** One input that is right for every tool. */
+const TOOL_INPUT = {
+  url: 'https://example.com/',
+  scope: 'full',
+  wait: true,
+  page: 1,
+  limit: 20,
+  kind: 'robots_txt',
+  action: 'dismiss',
+  status: 'ignored',
+  reason: 'On purpose',
+  finding_id: 'f1',
+  finding_ids: ['f1'],
+  domain_id: ID,
+  report_id: ID,
+  plan_id: ID,
+  place_key: 'https://example.com/a',
+};
+const FINDING = { id: 'f1', ruleId: 'r1', metric: 'Schema', fix: { summary: 'Add it' } };
+/** One answer of the API with the fields that every tool reads. */
+const API_ANSWER = {
+  id: ID,
+  reportId: ID,
+  url: 'https://example.com/',
+  plan: 'selfhost',
+  billingPeriod: { start: '2026-12-01T00:00:00Z', end: '2026-12-31T23:59:59Z' },
+  apiCredits: { used: 7, limit: null, remaining: null },
+  queue: { position: 1, estimatedStartSeconds: 5, priority: true },
+  scores: { overall: 80 },
+  fixChecklist: [
+    { severity: 'high', category: 'a', metric: 'b', problem: 'c', fix: { summary: 'd' } },
+  ],
+  findings: [FINDING],
+  results: [{ findingId: 'f1', ruleId: 'r1', status: 'unverifiable', checks: [] }],
+  domains: [{ id: ID, hostname: 'example.com', verificationStatus: 'verified' }],
+  places: [{ kind: 'article', placeKey: 'https://example.com/a', title: 'A' }],
+  actions: [{ metric: 'Schema', impactTier: 'high', verifyUrls: ['https://example.com/'] }],
+  state: 'ok',
+  range: { start: '2026-11-26', end: '2026-12-23' },
+  warnings: [],
+  groups: [{ group: 'answers', bots: [] }],
+  pages: [
+    {
+      url: 'https://example.com/new',
+      visits: 5,
+      bots: ['GPTBot'],
+      problem: { kind: 'not_scanned' },
+    },
+  ],
+  unconfirmed: 0,
+};
+
+/** What each tool says when it works, and when the scan it asks for is in a state. */
+async function toolAnswers(status: string): Promise<[string, string][]> {
+  const reports = { reports: [{ ...API_ANSWER, status }], pagination: { total: 1 } };
+  const found = await tools(async (_method, path) => ({
+    data: {
+      ...API_ANSWER,
+      status,
+      reports: path.startsWith('/reports?')
+        ? reports.reports
+        : { used: 0, limit: null, remaining: null },
+    },
+  }));
+  return Promise.all(
+    Object.entries(found).map(async ([name, tool]): Promise<[string, string]> => {
+      const { content } = await tool.run(TOOL_INPUT);
+      return [name, content.map(({ text }) => text).join('\n')];
+    }),
+  );
 }
 
 /** The title, the description and the text of every input of each tool. */
@@ -165,6 +247,48 @@ describe('the MCP tools', () => {
     expect([...prompts, ...errors].filter((text) => PLAN_TEXT.test(text))).toEqual([]);
   });
 
+  it.each(['completed', 'queued', 'failed'])(
+    'name no plan and no credit in their answers: %s',
+    async (status) => {
+      const answers = await toolAnswers(status);
+      expect(answers.length).toBeGreaterThan(15);
+      expect(answers.filter(([, text]) => !text || /went wrong|undefined/.test(text))).toEqual([]);
+      expect(answers.filter(([, text]) => COPY_ANSWER_NO.test(text))).toEqual([]);
+    },
+  );
+
+  it('count the API calls in get_usage', async () => {
+    const answers = Object.fromEntries(await toolAnswers('completed'));
+    expect(answers.get_usage).toBe(
+      [
+        '## Usage summary',
+        'Month: 2026-12-01 to 2026-12-31',
+        'API calls: 7',
+        'This server has no monthly limit.',
+      ].join('\n'),
+    );
+  });
+
+  it('keep their answers in the cloud', async () => {
+    vi.stubEnv('SELF_HOSTED', '0');
+    const answers = Object.fromEntries(await toolAnswers('queued'));
+    expect(answers.get_usage).toBe(
+      [
+        '## Usage summary',
+        'Plan: selfhost',
+        'Billing period: 2026-12-01 to 2026-12-31',
+        'Reports: 0 used of unlimited',
+        'API credits: 7 used of unlimited',
+      ].join('\n'),
+    );
+    expect(answers.check_status).toContain(
+      'The scan starts in about 5 s. Priority queue: this plan starts before free scans.',
+    );
+    expect(answers.get_ai_bot_visits).toContain(
+      'Scan a page that is not scanned with analyze_website (1 API credit).',
+    );
+  });
+
   it('keep them in the cloud', async () => {
     vi.stubEnv('SELF_HOSTED', '0');
     const texts = await toolTexts();
@@ -177,6 +301,45 @@ describe('the MCP tools', () => {
   it('never send people to a pricing page of this copy', async () => {
     const { McpApiError, toolErrorMessage } = await import('../mcp/apiClient');
     expect(toolErrorMessage(new McpApiError(402, 'X', 'text'))).not.toMatch(PLAN_TEXT);
+  });
+});
+
+describe('the check of a fix', () => {
+  /** The 2 answers that send the reader to a new scan: a page that changed, and no page. */
+  async function reasons(): Promise<(string | undefined)[]> {
+    const { verifyFindings } = await import('../services/findings/verifyService');
+    const finding = (id: string, urls: string[]) =>
+      ({
+        id,
+        ruleId: 'r1',
+        metric: 'Clarity',
+        scope: { level: 'page', urls, affectedPageCount: 1 },
+        verify: { mode: 'rescore' },
+      }) as unknown as Finding;
+    const results = await verifyFindings(
+      [finding('changed', ['https://example.com/']), finding('no page', [])],
+      {
+        baselineHash: 'old',
+        lookupScoredContent: async () => null,
+        fetchResource: async (url) => ({ status: 200, finalUrl: url, body: '<p>New</p>' }),
+      },
+    );
+    return results.map(({ reason }) => reason);
+  }
+
+  it('names no credit in a self-hosted copy', async () => {
+    expect(await reasons()).toEqual([
+      'The page has changed, but Clarity is scored by analysis rather than a single fetch and this version has not been scored yet. Run analyze_website on this URL to confirm the fix.',
+      'Clarity is scored by analysis, not by a single fetch. Re-run analyze_website on this URL to confirm the fix.',
+    ]);
+  });
+
+  it('keeps its answers in the cloud', async () => {
+    vi.stubEnv('SELF_HOSTED', '0');
+    expect(await reasons()).toEqual([
+      expect.stringMatching(/to confirm the fix \(that uses one credit\)\.$/),
+      expect.stringMatching(/to confirm the fix \(that uses one credit\)\.$/),
+    ]);
   });
 });
 

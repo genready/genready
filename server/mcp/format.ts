@@ -11,6 +11,7 @@
  */
 
 import { ownText } from '@shared/planSentences';
+import { selfHost } from '@shared/selfHost';
 import { ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
 
@@ -312,7 +313,9 @@ export function formatStatus(apiResponse: unknown): string {
   if (data.status === 'queued' && typeof queue?.position === 'number') {
     lines.push(
       `Place in line: ${queue.position}. The scan starts in about ${queue.estimatedStartSeconds} s.` +
-        (queue.priority === true ? ' Priority queue: this plan starts before free scans.' : ''),
+        (queue.priority === true
+          ? ownText(' Priority queue: this plan starts before free scans.', '')
+          : ''),
     );
   }
   lines.push(
@@ -348,12 +351,27 @@ export function formatReportList(apiResponse: unknown, requestedPage: number): s
   return lines.join('\n');
 }
 
+const dayOf = (time: unknown): string => String(time ?? '').split('T')[0];
+
+/** A copy has no plan and no limit. Its API counts no reports, so the answer names none. */
+function formatCopyUsage({ billingPeriod, apiCredits }: Json): string {
+  return [
+    '## Usage summary',
+    ...(billingPeriod
+      ? [`Month: ${dayOf(billingPeriod.start)} to ${dayOf(billingPeriod.end)}`]
+      : []),
+    `API calls: ${apiCredits?.used ?? 'unknown'}`,
+    'This server has no monthly limit.',
+  ].join('\n');
+}
+
 export function formatUsage(apiResponse: unknown): string {
   const data = unwrap(apiResponse);
+  if (selfHost()) return formatCopyUsage(data);
   const lines = ['## Usage summary', `Plan: ${data.plan ?? 'unknown'}`];
   if (data.billingPeriod) {
     lines.push(
-      `Billing period: ${String(data.billingPeriod.start ?? '').split('T')[0]} to ${String(data.billingPeriod.end ?? '').split('T')[0]}`,
+      `Billing period: ${dayOf(data.billingPeriod.start)} to ${dayOf(data.billingPeriod.end)}`,
     );
   }
   for (const [label, bucket] of [

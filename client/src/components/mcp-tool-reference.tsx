@@ -368,7 +368,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
     params: [],
     example: 'How many API credits do I have left?',
     copy: {
-      description: 'Check how many reports and API calls you made this month.',
+      description: 'Check how many API calls you made this month.',
       example: 'How many API calls did I make this month?',
     },
   },
