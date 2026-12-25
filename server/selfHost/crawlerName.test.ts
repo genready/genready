@@ -92,4 +92,21 @@ describe('the cloud', () => {
     expect(text).toContain('If that person has a key for the screenshot service');
     expect(text).not.toMatch(/To refuse that too|like every other request on this page\./);
   }, 30_000);
+
+  it('says on /bot which requests follow robots.txt, and names the pages of a content plan', async () => {
+    const { render } = await import('@/entry-server');
+    const { createQueryClient } = await import('@/lib/queryClient');
+    const text = (await render('/bot', createQueryClient()))
+      .replace(/<!-- -->|<[^>]+>/g, '')
+      .replace(/\s+/g, ' ');
+    expect(text).toContain('How the research checks behave');
+    // siteAnalysisService.ts leaves out every page that crawlerRobots does not allow.
+    expect(text).toContain('It scans only the pages that the rules for GenReadyBot allow');
+    // No robots.txt check: analysisWorker.ts, siteRescan.ts, aiGaps/pageText.ts, verifierUserAgent.ts.
+    expect(text).toContain('A check of one page that someone asks for does not follow robots.txt');
+    expect(text).toContain('the requests of GenReady-Verifier');
+    expect(text).toContain('Someone makes a content plan in GenReady');
+    // The robots.txt rule cannot stop those requests, so the page must not promise it.
+    expect(text).not.toContain('The bot then requests nothing');
+  }, 30_000);
 });

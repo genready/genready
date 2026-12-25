@@ -43,7 +43,7 @@ export default function Bot() {
             </p>
 
             <h2>When you see it in your logs</h2>
-            <p>There are two cases.</p>
+            <p>There are three cases.</p>
             <ul>
               <li>
                 Someone ran a GenReady check on your site. GenReady requests the page they asked
@@ -54,6 +54,13 @@ export default function Bot() {
               <li>
                 GenReady also runs its own research checks on public websites. Those requests use{' '}
                 <code>{RESEARCH_UA}</code>.
+              </li>
+              <li>
+                Someone makes a content plan in GenReady. To write the plan, GenReady reads a page
+                that AI answers cite. When the person marks the plan as done, GenReady checks for
+                four weeks, about once a week, whether the page names their brand. It reads the
+                cited page again, or the page that the person gave us as the result. These requests
+                use the same user agent as a check: <code>{CHECK_UA}</code>.
               </li>
             </ul>
 
@@ -123,7 +130,8 @@ export default function Bot() {
               forms.
             </p>
 
-            <h2>How it behaves</h2>
+            <h2>How the research checks behave</h2>
+            <p>When the bot does its research checks, it works like this:</p>
             <ul>
               <li>
                 It reads your robots.txt first and follows the rules for GenReadyBot, or for{' '}
@@ -144,6 +152,20 @@ export default function Bot() {
               <li>It never connects to private network addresses.</li>
             </ul>
 
+            <h2>Which other requests follow robots.txt</h2>
+            <p>
+              When someone scans a whole site, GenReadyBot reads robots.txt first. It scans only the
+              pages that the rules for GenReadyBot allow, or the rules for <code>*</code> when there
+              are none for it. If they allow no page, it does not scan the site. To check the
+              llms.txt of the site, the scan also requests the home page, that file and at most 10
+              pages the file lists, without looking at the rules.
+            </p>
+            <p>
+              A check of one page that someone asks for does not follow robots.txt. The same is true
+              for a second check of pages after a fix, for the pages we read for a content plan, and
+              for the requests of GenReady-Verifier.
+            </p>
+
             <h2>What we keep, and what we may do with it</h2>
             <p>
               We keep what the checks found, for example whether your robots.txt blocks AI search
@@ -154,8 +176,9 @@ export default function Bot() {
 
             <h2>Block it</h2>
             <p>
-              To stop the research checks, add this to your robots.txt. The bot then requests
-              nothing from your site except the robots.txt file itself.
+              To stop the research checks and the scans of your whole site, add this to your
+              robots.txt. The research checks then request nothing from your site except the
+              robots.txt file itself.
             </p>
             <pre>
               <code>{'User-agent: GenReadyBot\nDisallow: /'}</code>
