@@ -11,10 +11,11 @@ import {
   type AgencyCode,
   type MemberRole,
 } from '@shared/ee/agency';
-import { getPlanLimits, resolveEffectivePlan } from '@shared/plans';
+import { getPlanLimits } from '@shared/plans';
 import { marketingConsentColumns } from '@shared/marketingConsent';
 import { db, pool } from '../db';
 import { storage } from '../storage';
+import { resolveEffectivePlan } from '../selfHost/plan';
 import { inTransaction } from '../services/aiTracking/transaction';
 import { checkRenewingSubscription } from '../services/accountDeletion';
 import { agencyName } from '../utils/pdfBranding';

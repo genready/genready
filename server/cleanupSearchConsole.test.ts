@@ -206,3 +206,19 @@ describe('markLostSearchConsoleHistory', () => {
     expect(await markLostSearchConsoleHistory(NOW)).toEqual({ marked: 2, cleared: 1 });
   });
 });
+
+describe('a self-hosted copy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps the history of every user, also with an old mark on the row', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    const free = seedPlan({ plan: 'free' });
+    const old = seedPlan({ plan: 'free', historyLostAt: daysAgo(200) });
+    fakeDb.seed(daily, { domainId: old.domainId, date: '2026-06-01', scope: 'overall' });
+    await markLostSearchConsoleHistory(NOW);
+    expect(free.historyLostAt).toBeNull();
+    expect(old.historyLostAt).toBeNull();
+    expect(await purgeLostSearchConsoleHistory(NOW)).toBe(0);
+    expect(fakeDb.rows(daily)).toHaveLength(1);
+  });
+});

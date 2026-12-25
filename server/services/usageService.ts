@@ -46,8 +46,8 @@ async function resolveMonthBounds(userId?: string): Promise<{ start: Date; end: 
   return getCalendarMonthBounds();
 }
 
-// Lives in shared/plans.ts, so code that must not load the database (server/ee/account.ts) can use it.
-export { resolveEffectivePlan } from '@shared/plans';
+// Lives in its own file, so code that must not load the database (server/ee/account.ts) can use it.
+export { resolveEffectivePlan } from '../selfHost/plan';
 
 function buildUsageInfo(used: number, limit: number | null): UsageInfo {
   const isUnlimited = limit === null;

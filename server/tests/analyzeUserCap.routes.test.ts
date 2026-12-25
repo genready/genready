@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { storage } from '../storage';
@@ -116,5 +116,18 @@ describe('POST /api/analyze signed-in daily cap', () => {
       expect.objectContaining({ userId: 'owner-1' }),
       { userId: 'owner-1', role: 'user' },
     );
+  });
+});
+
+describe('POST /api/analyze in a self-hosted copy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('has no daily cap for a user with the stored plan free', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    h.rows = 500;
+    const server = await app();
+    const res = await request(server).post('/api/analyze').send({ url: 'https://example.com/' });
+    expect(res.status).toBe(200);
+    expect(h.countedFor).toEqual([]);
   });
 });

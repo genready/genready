@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { useTurnstileSiteKey } from '@/hooks/use-turnstile-site-key';
 import { LogIn, UserPlus, Brain } from 'lucide-react';
 import { Link } from 'wouter';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
@@ -89,7 +90,7 @@ export default function AuthPage() {
   const showLogin = isLoginPage || (!isLoginPage && !isRegisterPage);
 
   // Check if Turnstile is properly configured (key exists and is not empty/placeholder)
-  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAB8wzCT2axbaBqkA';
+  const siteKey = useTurnstileSiteKey();
   const isTurnstileConfigured =
     siteKey &&
     siteKey.length > 10 &&

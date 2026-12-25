@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { InlineMessage } from '@/components/ui/inline-message';
+import { useTurnstileSiteKey } from '@/hooks/use-turnstile-site-key';
 import { Mail, Brain, CheckCircle2 } from 'lucide-react';
 import { Turnstile, TurnstileInstance } from '@marsidev/react-turnstile';
 
@@ -16,12 +17,12 @@ export default function ForgotPasswordPage() {
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const turnstileSiteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY || '0x4AAAAAAB8wzCT2axbaBqkA';
+  const turnstileSiteKey = useTurnstileSiteKey();
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileRef = useRef<TurnstileInstance>(null);
 
   const requestResetMutation = useMutation({
-    mutationFn: async (data: { email: string; turnstileToken: string }) => {
+    mutationFn: async (data: { email: string; turnstileToken?: string }) => {
       const response = await apiRequest('/api/auth/request-reset', 'POST', data);
       return await response.json();
     },
@@ -46,12 +47,13 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    if (!turnstileToken) {
+    // null: this copy has no CAPTCHA.
+    if (turnstileSiteKey !== null && !turnstileToken) {
       setValidationError('Please complete the security verification.');
       return;
     }
 
-    requestResetMutation.mutate({ email, turnstileToken });
+    requestResetMutation.mutate({ email, turnstileToken: turnstileToken || undefined });
   };
 
   return (
@@ -111,15 +113,17 @@ export default function ForgotPasswordPage() {
                   {validationError && <p className="text-sm text-red-600">{validationError}</p>}
                 </div>
 
-                <div className="flex justify-center">
-                  <Turnstile
-                    ref={turnstileRef}
-                    siteKey={turnstileSiteKey}
-                    onSuccess={(token) => setTurnstileToken(token)}
-                    onError={() => setTurnstileToken('')}
-                    onExpire={() => setTurnstileToken('')}
-                  />
-                </div>
+                {turnstileSiteKey && (
+                  <div className="flex justify-center">
+                    <Turnstile
+                      ref={turnstileRef}
+                      siteKey={turnstileSiteKey}
+                      onSuccess={(token) => setTurnstileToken(token)}
+                      onError={() => setTurnstileToken('')}
+                      onExpire={() => setTurnstileToken('')}
+                    />
+                  </div>
+                )}
 
                 {inlineError && (
                   <InlineMessage

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
@@ -378,5 +378,49 @@ describe('GET /api/auth/user: the account block', () => {
     // The log carries no user email.
     expect(JSON.stringify(errorSpy.mock.calls)).not.toContain('@example.com');
     errorSpy.mockRestore();
+  });
+});
+
+describe('GET /api/auth/user: the plan in both modes', () => {
+  afterEach(() => vi.stubEnv('SELF_HOSTED', undefined));
+
+  const plans = async (user: Record<string, unknown>) => {
+    storageMock.getUser.mockResolvedValue({ ...USER, ...user });
+    const res = await request(await makeApp())
+      .get('/api/auth/user')
+      .set('Cookie', `auth-token=${tokenFor(USER.id)}`);
+    return { plan: res.body.plan, account: res.body.account, trialUsed: res.body.trialUsed };
+  };
+
+  it('in the cloud keeps the plan column, and an admin account is internal', async () => {
+    vi.stubEnv('SELF_HOSTED', '0');
+    expect(await plans({ plan: 'free', role: 'admin' })).toMatchObject({
+      plan: 'free',
+      account: { plan: 'internal', agencyName: 'Kris' },
+    });
+    expect(await plans({ plan: 'agency10' })).toMatchObject({
+      plan: 'agency10',
+      account: { plan: 'agency10' },
+    });
+  });
+
+  it.each([
+    { plan: 'free', role: 'user' },
+    { plan: 'agency10', role: 'user', trialEndsAt: new Date('2099-01-01') },
+    { plan: 'free', role: 'admin' },
+  ])('in a self-hosted copy sends selfhost for %j', async (user) => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    expect(await plans(user)).toEqual({
+      plan: 'selfhost',
+      trialUsed: false,
+      account: {
+        role: 'owner',
+        plan: 'selfhost',
+        off: false,
+        agencyName: null,
+        clientId: null,
+        clientName: null,
+      },
+    });
   });
 });

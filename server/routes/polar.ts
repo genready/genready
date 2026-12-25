@@ -5,7 +5,9 @@
 import { Router, type Request, type Response } from 'express';
 import { authenticateToken, type AuthenticatedRequest } from '../auth';
 import { requireOwner } from '../ee/account';
+import { isSelfHosted } from '../selfHost/mode';
 import { storage } from '../storage';
+import { apiError, API_ERROR_CODES } from '../utils/apiResponse';
 import {
   ManySubscriptionsError,
   changeSubscription,
@@ -81,6 +83,12 @@ const changeLimiter = rateLimit({
 });
 
 const router = Router();
+
+// A self-hosted copy has no billing: no route here exists, also not the webhook.
+router.use((_req, res, next) => {
+  if (!isSelfHosted()) return next();
+  return apiError(res, 404, API_ERROR_CODES.NOT_FOUND, 'There is no API endpoint at this path.');
+});
 
 /**
  * A paid subscription or order for a user ID we no longer have. Account
