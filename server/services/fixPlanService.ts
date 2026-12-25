@@ -7,13 +7,12 @@ import type { AggregatedIssue } from './domainIssuesAggregator';
 import { PAGE_TYPE_WEIGHTS } from './siteAnalysisService';
 import type { PageType } from './pageTypeDetector';
 import {
-  AI_TRAINING_BOTS,
   isCheckError,
+  robotsBlocks,
   type AgentStandardEntry,
   type AiAccessMapResult,
   type SiteChecks,
 } from '@shared/siteChecks';
-import { AI_TRAINING_ACTION_ID } from '@shared/findings/rules';
 import { mdSiteFix } from '@shared/content/markdownForAgents';
 import { AI_USAGE_PROBLEMS_METRIC, combinedProblems } from '@shared/aiUsagePreferences';
 import type { Confidence, SectionSnapshot } from '@shared/sections';
@@ -269,46 +268,46 @@ function markdownCoverageActions(standard: AgentStandardEntry): RankedAction[] {
   return actions;
 }
 
-/** Blocked training crawlers are a choice. Only the other bots decide what AI search can read. */
-function aiAccessAction({ bots, totalBlockedPages }: AiAccessMapResult): RankedAction {
-  const isTraining = (bot: string) => (AI_TRAINING_BOTS as readonly string[]).includes(bot);
-  const names = bots.map((b) => b.bot);
-  const training = names.filter(isTraining).join(', ');
-  const search = names.filter((bot) => !isTraining(bot)).join(', ');
+/** One action for the bots of AI search, and one for the training crawlers, which are a choice. */
+function aiAccessActions(access: AiAccessMapResult): RankedAction[] {
+  const { search, training } = robotsBlocks(access);
+  const names = (kind: typeof search) => kind.bots.map((b) => b.bot).join(', ');
   const base = {
     source: 'site_check' as const,
     // Same metric string the page-scoped checklist uses for this check.
     metric: 'AI Access Rules',
     category: 'crawlability' as const,
-    affectedPageCount: totalBlockedPages,
     confidence: 'exact' as const,
     verifyUrls: [],
   };
-  if (!search) {
-    return {
+  const actions: RankedAction[] = [];
+  if (search.bots.length > 0) {
+    actions.push({
       ...base,
-      id: AI_TRAINING_ACTION_ID,
-      title: `Decide if AI training crawlers may read your site (${pageCount(totalBlockedPages)})`,
+      id: 'check-ai-access',
+      title: `Unblock AI search bots in robots.txt (${pageCount(search.pages)})`,
+      severity: 'critical',
+      impactTier: 'high',
+      affectedPageCount: search.pages,
+      problem: `robots.txt blocks ${names(search)} from parts of the site, making those pages invisible to AI search.`,
+      fix: `Remove or narrow the Disallow rules for ${names(search)} in robots.txt so AI search engines can read and cite these pages.`,
+      weightedImpact: Number.MAX_SAFE_INTEGER,
+    });
+  }
+  if (training.bots.length > 0) {
+    actions.push({
+      ...base,
+      id: 'check-ai-training-access',
+      title: `robots.txt keeps AI training crawlers out (${pageCount(training.pages)})`,
       severity: 'low',
       impactTier: 'low',
-      problem: `robots.txt blocks ${training} from parts of the site. That is a choice about AI training. It does not stop AI search from reading or citing your pages.`,
-      fix: 'If you made this choice, change nothing. To allow AI training, remove the Disallow rules for these crawlers in robots.txt.',
+      affectedPageCount: training.pages,
+      problem: `robots.txt blocks ${names(training)} from parts of the site. That is a choice about AI training. It does not stop AI search from reading or citing your pages.`,
+      fix: 'Nothing to fix. Keep these rules if this is your choice.',
       weightedImpact: 0,
-    };
+    });
   }
-  const alsoTraining = training
-    ? ` It also blocks ${training}. That is a choice about AI training and does not change AI search.`
-    : '';
-  return {
-    ...base,
-    id: 'check-ai-access',
-    title: `Unblock AI crawlers in robots.txt (${pageCount(totalBlockedPages)})`,
-    severity: 'critical',
-    impactTier: 'high',
-    problem: `robots.txt blocks ${search} from parts of the site, making those pages invisible to AI search.${alsoTraining}`,
-    fix: `Remove or narrow the Disallow rules for ${search} in robots.txt so AI search engines can read and cite these pages.`,
-    weightedImpact: Number.MAX_SAFE_INTEGER,
-  };
+  return actions;
 }
 
 function checkActions(checks: SiteChecks): RankedAction[] {
@@ -317,9 +316,7 @@ function checkActions(checks: SiteChecks): RankedAction[] {
   // Only what robots.txt blocks. The status is also 'fail' for a firewall block,
   // which has its own action from the pages (the Firewall issue): robots.txt
   // cannot correct it.
-  if (!isCheckError(checks.aiAccess) && checks.aiAccess.totalBlockedPages > 0) {
-    actions.push(aiAccessAction(checks.aiAccess));
-  }
+  if (!isCheckError(checks.aiAccess)) actions.push(...aiAccessActions(checks.aiAccess));
 
   if (!isCheckError(checks.llmsTxt)) {
     if (!checks.llmsTxt.present) {

@@ -2,19 +2,19 @@
  * Verifies the robots.txt finding: may each bot read each page of it now?
  *
  * One robots.txt answers for all paths of its host, so all pages are checked
- * for one request. A site finding covers every page of its run and every bot
- * that the site check looks at, so "verified" means that the next run does not
- * show it again. The work has the limits of the scan (blockedBots).
+ * for one request. A finding covers the bots of AI search, and a site finding
+ * every page of its run, so "verified" means that the next run does not show it
+ * again. A block of training crawlers is a choice of the owner: it is in no
+ * check, or an agent would remove it to get the finding verified.
+ * The work has the limits of the scan (blockedBots).
  */
 import type { Finding } from '@shared/findings/contract';
-import { AI_BOTS } from '@shared/siteChecks';
+import { AI_ACCESS_RULE } from '@shared/findings/rules';
+import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import { RobotsLimitError, blockedBots, parseRobots } from '../siteChecks/robotsEval';
 import { outcome, unavailable, type AssertionOutcome, type TextResource } from './assertions';
 
-export const AI_ACCESS_RULE = 'crawl.robots.ai_blocked';
-
 export interface RobotsQuestion {
-  bots: readonly string[];
   /** Path and query, as crawlers match them, by the origin that serves the file. */
   pathsByOrigin: ReadonlyMap<string, string[]>;
 }
@@ -32,10 +32,7 @@ export function robotsQuestion(
     const { origin, pathname, search } = new URL(page);
     pathsByOrigin.set(origin, [...(pathsByOrigin.get(origin) ?? []), pathname + search]);
   }
-  if (pathsByOrigin.size === 0) return null;
-  const assertions = finding.verify.mode === 'assert' ? finding.verify.assertions : [];
-  const named = assertions.flatMap((a) => (a.check === 'robots_allows' ? [a.bot] : []));
-  return { bots: isPage ? [...new Set(named)] : AI_BOTS, pathsByOrigin };
+  return pathsByOrigin.size === 0 ? null : { pathsByOrigin };
 }
 
 /** The checks of one finding. `files` has the answer of each origin, when there is one. */
@@ -43,11 +40,11 @@ export async function checkRobots(
   question: RobotsQuestion,
   files: ReadonlyMap<string, TextResource>,
 ): Promise<AssertionOutcome[]> {
-  const { bots, pathsByOrigin } = question;
+  const { pathsByOrigin } = question;
   const checks: AssertionOutcome[] = [];
   for (const [origin, paths] of pathsByOrigin) {
     const name = pathsByOrigin.size > 1 ? `${origin}/robots.txt` : 'robots.txt';
-    checks.push(...(await checkFile(name, files.get(origin), bots, paths)));
+    checks.push(...(await checkFile(name, files.get(origin), paths)));
   }
   return checks;
 }
@@ -55,7 +52,6 @@ export async function checkRobots(
 async function checkFile(
   name: string,
   file: TextResource | undefined,
-  bots: readonly string[],
   paths: string[],
 ): Promise<AssertionOutcome[]> {
   const check = 'robots_allows';
@@ -67,13 +63,13 @@ async function checkFile(
 
   let blocked: string[][];
   try {
-    blocked = await blockedBots(parseRobots(file.text), bots, paths);
+    blocked = await blockedBots(parseRobots(file.text), AI_SEARCH_BOTS, paths);
   } catch (error) {
     if (!(error instanceof RobotsLimitError)) throw error;
     const detail = `Could not check ${name}: its rules take too long to check, so this check is unproven.`;
     return [outcome(check, false, detail)];
   }
-  return bots.map((bot) => {
+  return AI_SEARCH_BOTS.map((bot) => {
     const failing = paths.filter((_, i) => blocked[i].includes(bot));
     const where = failing[0] ?? paths[0];
     if (paths.length === 1) {

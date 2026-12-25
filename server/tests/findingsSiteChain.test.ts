@@ -21,6 +21,10 @@ import { buildFixPlan } from '../services/fixPlanService';
 import { projectFixPlan } from '../services/findings/project';
 import { undecidedSiteFindings, uncheckedSiteRules } from '../services/findings/uncheckedRules';
 import { recordScan } from '../services/findings/store';
+import { moveTrainingRow } from '../services/findings/trainingRow';
+import { verifyFindings } from '../services/findings/verifyService';
+import { siteAnalyses } from '@shared/schemas/domains';
+import type { SiteChecks } from '@shared/siteChecks';
 import { siteTarget } from '../services/findings/fingerprint';
 import { computeSiteChecks } from '../services/siteChecks';
 import { pageBlockedByFirewall } from '@shared/firewallCheck';
@@ -51,6 +55,15 @@ interface Run {
 const missing: Answer = () => new Response('', { status: 404 });
 const challenge: Answer = () =>
   new Response('<!doctype html><title>Just a moment...</title>', { status: 403 });
+
+/** The stored row of a complete run. Each one is a day after the one before. */
+const storeRun = (siteChecks: SiteChecks) =>
+  fakeDb.seed(siteAnalyses, {
+    domainId: 'd1',
+    status: 'complete',
+    completedAt: new Date(Date.UTC(2026, 0, fakeDb.rows(siteAnalyses).length + 1)),
+    siteChecks,
+  });
 
 async function siteRun({
   pages,
@@ -112,6 +125,8 @@ async function siteRun({
   );
   const { actions } = buildFixPlan({ issues, checks, sections: null });
   const observed = projectFixPlan(actions, { origin: ORIGIN });
+  const run = storeRun(checks);
+  await moveTrainingRow({ userId: 'u1', domainId: 'd1', runId: String(run.id), origin: ORIGIN });
   const result = await recordScan({
     userId: 'u1',
     ownerKey: 'domain:d1',
@@ -196,7 +211,7 @@ describe('bot protection that answers for a site file', () => {
   const LLMS = 'discovery.llms_txt.malformed';
 
   it('keeps the robots.txt finding, and a real fix closes it', async () => {
-    const blocked = { pages, robotsTxt: 'User-agent: GPTBot\nDisallow: /' };
+    const blocked = { pages, robotsTxt: 'User-agent: PerplexityBot\nDisallow: /' };
     await siteRun(blocked);
 
     const unread = await siteRun({ pages, robotsTxt: challenge });
@@ -392,50 +407,124 @@ describe('a robots.txt finding from before version 2 of its rule', () => {
   });
 });
 
-describe('a robots.txt that blocks only training crawlers', () => {
-  const pages: Page[] = [{ path: '/a' }, { path: '/b' }];
+describe('a robots.txt that blocks training crawlers', () => {
+  const pages: Page[] = [{ path: '/a' }, { path: '/b' }, { path: '/c' }];
   const TRAINING = 'User-agent: GPTBot\nUser-agent: CCBot\nDisallow: /';
-  const row = () => fakeDb.rows(findings).find((r) => r.ruleId === ROBOTS)!;
+  const EVERYTHING = 'User-agent: *\nDisallow: /';
+  const NOTHING = 'User-agent: *\nAllow: /';
+  const CHOICE = 'crawl.robots.training_blocked';
+  const rowsOf = (ruleId: string) => fakeDb.rows(findings).filter((r) => r.ruleId === ruleId);
 
-  it('is a choice, and no critical action', async () => {
+  /** A site as the scans from before this rule left it: one critical row for all bots. */
+  async function oldSite(robotsTxt: string, status: string) {
+    await siteRun({ pages, robotsTxt: EVERYTHING });
+    const [row] = rowsOf(ROBOTS);
+    const { checks } = await siteRun({ pages, robotsTxt });
+    fakeDb.reset();
+    storeRun(checks);
+    return fakeDb.seed(findings, { ...row, status, severity: 'critical' });
+  }
+
+  it('is a choice of the owner that no agent may act on', async () => {
     const { actions, observed } = await siteRun({ pages, robotsTxt: TRAINING });
     expect(actions.filter((a) => a.metric === 'AI Access Rules')).toEqual([
       expect.objectContaining({
+        id: 'check-ai-training-access',
         severity: 'low',
         impactTier: 'low',
-        title: 'Decide if AI training crawlers may read your site (2 pages)',
+        title: 'robots.txt keeps AI training crawlers out (3 pages)',
         problem:
           'robots.txt blocks GPTBot, CCBot from parts of the site. That is a choice about AI training. It does not stop AI search from reading or citing your pages.',
-        fix: 'If you made this choice, change nothing. To allow AI training, remove the Disallow rules for these crawlers in robots.txt.',
+        fix: 'Nothing to fix. Keep these rules if this is your choice.',
       }),
     ]);
-    // An agent must not change this without the owner.
-    expect(observed.find((f) => f.ruleId === ROBOTS)?.agentPolicy).toBe('propose');
+    expect(rowsOf(ROBOTS)).toEqual([]);
+    expect(rowsOf(CHOICE)).toEqual([expect.objectContaining({ status: 'open', severity: 'low' })]);
+
+    const finding = observed.find((f) => f.ruleId === CHOICE)!;
+    expect(finding.agentPolicy).toBe('report_only');
+    const [verified] = await verifyFindings([finding], { fetchResource: vi.fn() });
+    expect(verified).toMatchObject({ status: 'unverifiable', checks: [] });
+    expect(verified.reason).toBe(
+      'Blocking AI training crawlers is a choice of the site owner. There is nothing to fix or to check.',
+    );
   });
 
-  it('keeps the old critical row open, and lowers its severity', async () => {
-    await siteRun({ pages, robotsTxt: 'User-agent: *\nDisallow: /' });
-    expect(row()).toMatchObject({ status: 'open', severity: 'critical' });
-    const { result } = await siteRun({ pages, robotsTxt: TRAINING });
-    expect(row()).toMatchObject({ status: 'open', severity: 'low' });
-    expect(result.events.filter((e) => e.ruleId === ROBOTS)).toEqual([]);
-  });
-
-  it('sends no email when the row was verified before', async () => {
-    await siteRun({ pages, robotsTxt: TRAINING });
-    Object.assign(row(), { status: 'verified', verifiedRuleVersion: 2 });
-    const { result } = await siteRun({ pages, robotsTxt: TRAINING });
-    expect(result.alertable).toEqual([]);
-  });
-
-  it('names the two kinds apart when both are blocked', async () => {
-    const robotsTxt = 'User-agent: GPTBot\nUser-agent: OAI-SearchBot\nDisallow: /';
-    const { actions } = await siteRun({ pages, robotsTxt });
-    expect(actions.find((a) => a.id === 'check-ai-access')).toMatchObject({
+  it('counts for each kind only the pages that its bots cannot read', async () => {
+    const robotsTxt = 'User-agent: OAI-SearchBot\nDisallow: /b\n\nUser-agent: GPTBot\nDisallow: /';
+    const { actions, checks } = await siteRun({ pages, robotsTxt });
+    const find = (id: string) => actions.find((a) => a.id === id);
+    expect(find('check-ai-access')).toMatchObject({
       severity: 'critical',
+      affectedPageCount: 1,
+      title: 'Unblock AI search bots in robots.txt (1 page)',
       problem:
-        'robots.txt blocks OAI-SearchBot from parts of the site, making those pages invisible to AI search. It also blocks GPTBot. That is a choice about AI training and does not change AI search.',
+        'robots.txt blocks OAI-SearchBot from parts of the site, making those pages invisible to AI search.',
       fix: 'Remove or narrow the Disallow rules for OAI-SearchBot in robots.txt so AI search engines can read and cite these pages.',
     });
+    expect(find('check-ai-training-access')?.affectedPageCount).toBe(3);
+
+    // A run from before the field: the bot with the most blocked pages decides.
+    const old = structuredClone(checks);
+    if ('bots' in old.aiAccess) delete old.aiAccess.searchBlockedPages;
+    const plan = buildFixPlan({ issues: [], checks: old, sections: null });
+    expect(plan.actions.find((a) => a.id === 'check-ai-access')?.affectedPageCount).toBe(1);
+  });
+
+  it.each(['open', 'fixed_pending', 'regressed'])(
+    'turns an old critical row that is %s into the choice, and calls nothing fixed',
+    async (status) => {
+      const { id } = await oldSite(TRAINING, status);
+      const { result } = await siteRun({ pages, robotsTxt: TRAINING });
+      expect(rowsOf(ROBOTS)).toEqual([]);
+      expect(rowsOf(CHOICE)).toEqual([expect.objectContaining({ id, severity: 'low' })]);
+      expect(rowsOf(CHOICE)[0].status).not.toBe('verified');
+      expect(result.events.filter((e) => e.to === 'verified' || e.type === 'opened')).toEqual(
+        result.events.filter((e) => ![ROBOTS, CHOICE].includes(e.ruleId)),
+      );
+      expect(result.alertable).toEqual([]);
+    },
+  );
+
+  it('keeps an ignored choice ignored, and still opens a later block of AI search', async () => {
+    await oldSite(TRAINING, 'ignored');
+    await siteRun({ pages, robotsTxt: TRAINING });
+    expect(statusOf(CHOICE)).toEqual(['ignored']);
+    expect(statusOf(ROBOTS)).toEqual([]);
+
+    await siteRun({ pages, robotsTxt: EVERYTHING });
+    expect(statusOf(CHOICE)).toEqual(['ignored']);
+    expect(rowsOf(ROBOTS)).toEqual([
+      expect.objectContaining({ status: 'open', severity: 'critical' }),
+    ]);
+  });
+
+  it('opens a block of AI search also when it comes with the first scan after an ignored choice', async () => {
+    await oldSite(TRAINING, 'ignored');
+    await siteRun({ pages, robotsTxt: EVERYTHING });
+    expect(statusOf(ROBOTS)).toEqual(['open']);
+    expect(statusOf(CHOICE)).toEqual(['ignored']);
+  });
+
+  it('keeps the old row of a site that blocks both kinds, and closes it after a real fix', async () => {
+    const { id } = await oldSite(EVERYTHING, 'open');
+    const first = await siteRun({ pages, robotsTxt: EVERYTHING });
+    expect(rowsOf(ROBOTS)).toEqual([
+      expect.objectContaining({ id, status: 'open', severity: 'critical' }),
+    ]);
+    expect(statusOf(CHOICE)).toEqual(['open']);
+    expect(first.result.alertable).toEqual([]);
+
+    await siteRun({ pages, robotsTxt: TRAINING });
+    expect(statusOf(ROBOTS)).toEqual(['verified']);
+    expect(statusOf(CHOICE)).toEqual(['open']);
+  });
+
+  it('is no regression when the owner blocks training again', async () => {
+    await siteRun({ pages, robotsTxt: TRAINING });
+    await siteRun({ pages, robotsTxt: NOTHING });
+    const { result } = await siteRun({ pages, robotsTxt: TRAINING });
+    expect(result.regressed.map((f) => f.ruleId)).not.toContain(CHOICE);
+    expect(statusOf(CHOICE)).toEqual(['open']);
   });
 });

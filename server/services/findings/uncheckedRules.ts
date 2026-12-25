@@ -3,6 +3,7 @@
  * not finish. A finding of such a rule is not fixed when the scan does not
  * show it, so its stored row stays as it is.
  */
+import { AI_ACCESS_RULE, AI_TRAINING_RULE } from '@shared/findings/rules';
 import { isCheckError, robotsAccessUnverified, type SiteChecks } from '@shared/siteChecks';
 import {
   AI_USAGE_KEY,
@@ -13,7 +14,6 @@ import {
   MD_KEY,
 } from '../siteChecks/agentStandards';
 import { fingerprint, siteTarget } from './fingerprint';
-import { AI_ACCESS_RULE } from './robotsVerify';
 
 type SiteCheckKey = Exclude<keyof SiteChecks, 'version' | 'computedAt'>;
 
@@ -30,7 +30,7 @@ const MARKDOWN_PAGE_RULES = [
 
 /** The rules of the actions that fixPlanService builds from each check. */
 const RULES_OF_CHECK: Record<SiteCheckKey, readonly string[]> = {
-  aiAccess: [AI_ACCESS_RULE],
+  aiAccess: [AI_ACCESS_RULE, AI_TRAINING_RULE],
   llmsTxt: [
     'discovery.llms_txt.missing',
     'discovery.llms_txt.malformed',

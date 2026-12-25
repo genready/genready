@@ -75,7 +75,7 @@ function HomeJsonLd() {
           name: 'Should I block AI bots in my robots.txt or allow them?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'If you want your content to appear in AI search results and be cited by tools like ChatGPT and Perplexity, you should allow AI crawlers. Common AI crawler user-agents include GPTBot (OpenAI/ChatGPT), PerplexityBot (Perplexity AI), ClaudeBot (Anthropic), and Google-Extended (Google AI).',
+            text: 'If you want your content to appear in AI search results and be cited by tools like ChatGPT and Perplexity, allow the bots of AI search: OAI-SearchBot and ChatGPT-User (OpenAI), PerplexityBot (Perplexity), and Claude-SearchBot (Anthropic). Training crawlers such as GPTBot and CCBot are a separate choice. You can block them and still be cited.',
           },
         },
         {

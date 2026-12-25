@@ -22,6 +22,7 @@ import { projectFixPlan } from './project';
 import { siteTarget } from './fingerprint';
 import { ownerKeyForDomain, recordScan } from './store';
 import type { SiteChecks } from '@shared/siteChecks';
+import { moveTrainingRow } from './trainingRow';
 import { undecidedSiteFindings, uncheckedSiteRules } from './uncheckedRules';
 import type { ReconcileResult } from './lifecycle';
 
@@ -42,6 +43,7 @@ export async function reconcileSiteAnalysisFindings(
   // an absent finding may close, except where a check gave no answer. Page
   // findings are a different target and are untouched by this.
   const checks = run.siteChecks as SiteChecks | null;
+  await moveTrainingRow({ userId: run.userId, domainId: run.domainId, runId: run.id, origin });
   const result = await recordScan({
     userId: run.userId,
     ownerKey: ownerKeyForDomain(run.domainId),

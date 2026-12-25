@@ -12,7 +12,7 @@
  */
 import type { Finding, FindingCategory, FindingStatus } from '@shared/findings/contract';
 import { isAlertableRegression } from '@shared/findings/alertable';
-import { RULES } from '@shared/findings/rules';
+import { AI_TRAINING_RULE, RULES } from '@shared/findings/rules';
 
 /** The scan that produced the observations. `site` is a whole-site analysis. */
 export type ScanScope = 'full' | 'content' | 'crawlability' | 'site';
@@ -183,6 +183,11 @@ export function reconcileFindings(input: ReconcileInput): ReconcileResult {
 
     switch (row.status) {
       case 'verified':
+        // The owner blocked training again: a new choice, and no regression.
+        if (finding.ruleId === AI_TRAINING_RULE) {
+          change(row, 'open', 'reopened');
+          break;
+        }
         // Confirmed fixed, and here it is again. That is a regression, and the
         // one transition worth waking somebody up for.
         change(row, 'regressed', 'regressed');

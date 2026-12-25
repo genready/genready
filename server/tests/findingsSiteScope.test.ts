@@ -20,6 +20,9 @@ vi.mock('../services/findings/store', () => ({
   ownerKeyForDomain: (id: string) => `domain:${id}`,
 }));
 
+const { mockMoveTrainingRow } = vi.hoisted(() => ({ mockMoveTrainingRow: vi.fn() }));
+vi.mock('../services/findings/trainingRow', () => ({ moveTrainingRow: mockMoveTrainingRow }));
+
 import { reconcileSiteAnalysisFindings } from '../services/findings/reconcileSiteAnalysis';
 import { targetKey, siteTarget, normalizeTarget } from '../services/findings/fingerprint';
 
@@ -53,6 +56,19 @@ describe('reconcileSiteAnalysisFindings', () => {
         target: siteTarget('https://example.com'),
         scope: 'site',
       }),
+    );
+  });
+
+  it('moves an old row about training crawlers before it folds in the run', async () => {
+    await reconcileSiteAnalysisFindings(RUN_ID);
+    expect(mockMoveTrainingRow).toHaveBeenCalledWith({
+      userId: 'user-1',
+      domainId: DOMAIN_ID,
+      runId: RUN_ID,
+      origin: 'https://example.com',
+    });
+    expect(mockMoveTrainingRow.mock.invocationCallOrder[0]).toBeLessThan(
+      mockRecordScan.mock.invocationCallOrder[0],
     );
   });
 

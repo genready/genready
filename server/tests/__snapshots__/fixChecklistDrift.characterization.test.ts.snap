@@ -107,7 +107,7 @@ exports[`fix checklist golden output > fixture: crawlability-failing page > serv
   },
   {
     "category": "crawlability",
-    "fix": "Review your robots.txt and consider allowing AI crawlers access to your content.",
+    "fix": "Allow these AI search bots in robots.txt: PerplexityBot.",
     "metric": "AI Access Rules",
     "problem": "1 of 8 AI agents we check is blocked in robots.txt: PerplexityBot.",
     "severity": "critical",

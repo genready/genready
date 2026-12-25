@@ -392,18 +392,21 @@ export function HomeBelowFold() {
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-3">
                   <p className="mb-3" data-testid="faq-answer-intro-3">
                     This depends on your goals. If you want your content to appear in AI search
-                    results and be cited by tools like ChatGPT and Perplexity, you should{' '}
-                    <strong>allow</strong> AI crawlers.
+                    results and be cited by tools like ChatGPT and Perplexity,{' '}
+                    <strong>allow</strong> the bots of AI search.
                   </p>
                   <p className="mb-3" data-testid="faq-answer-subheading-3">
-                    Common AI crawler user-agents include:
+                    These are the main ones:
                   </p>
                   <ul className="list-disc pl-5 space-y-1 mb-3" data-testid="faq-answer-list-3">
-                    <li>GPTBot (OpenAI/ChatGPT)</li>
-                    <li>PerplexityBot (Perplexity AI)</li>
-                    <li>ClaudeBot (Anthropic)</li>
-                    <li>Google-Extended (Google AI)</li>
+                    <li>OAI-SearchBot and ChatGPT-User (OpenAI)</li>
+                    <li>PerplexityBot (Perplexity)</li>
+                    <li>Claude-SearchBot (Anthropic)</li>
                   </ul>
+                  <p className="mb-3">
+                    Training crawlers such as GPTBot and CCBot are a separate choice. You can block
+                    them and still be cited.
+                  </p>
                   <p data-testid="faq-answer-summary-3">
                     Our analysis checks your robots.txt file and tells you exactly which AI crawlers
                     are currently allowed or blocked. If you're blocking bots unintentionally, we'll

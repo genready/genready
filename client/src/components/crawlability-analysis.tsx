@@ -779,8 +779,8 @@ export function CrawlabilityAnalysis({
               )}
               {(report.wafAnalysis?.status === 'Fail' || isWafGate) && (
                 <Recommendation>
-                  Configure your WAF to whitelist AI crawler user agents (GPTBot, ClaudeBot,
-                  PerplexityBot, Google-Extended).
+                  Configure your WAF to let the AI search bots in: OAI-SearchBot, ChatGPT-User,
+                  Claude-SearchBot and PerplexityBot.
                 </Recommendation>
               )}
               <SectionLabel>How to improve</SectionLabel>

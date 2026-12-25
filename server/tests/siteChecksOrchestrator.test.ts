@@ -16,7 +16,7 @@ describe('computeSiteChecks', () => {
     vi.mocked(fetchWithTimeout).mockImplementationOnce(async () => new Response('<h1>Home</h1>'));
     const result = await computeSiteChecks({
       hostname: 'x.com',
-      robotsTxt: 'User-agent: GPTBot\nDisallow: /',
+      robotsTxt: 'User-agent: OAI-SearchBot\nDisallow: /',
       discovered: [{ url: 'https://x.com/', pageType: 'homepage' }],
       pages: [
         {

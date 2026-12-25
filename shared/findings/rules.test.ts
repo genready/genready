@@ -114,6 +114,9 @@ describe('rule registry', () => {
       expect(ruleForFixPlanAction({ id: 'check-ai-access', metric: 'AI Access Rules' })?.id).toBe(
         'crawl.robots.ai_blocked',
       );
+      expect(
+        ruleForFixPlanAction({ id: 'check-ai-training-access', metric: 'AI Access Rules' })?.id,
+      ).toBe('crawl.robots.training_blocked');
       expect(ruleForFixPlanAction({ id: 'check-llms-txt-missing', metric: 'LLMs.txt' })?.id).toBe(
         'discovery.llms_txt.missing',
       );
@@ -180,6 +183,8 @@ const PROBLEM_TEXTS: Record<string, string> = {
   'content.schema.incomplete': 'Structured data is incomplete',
   'content.schema.template_gap': 'Page templates without structured data',
   'crawl.robots.ai_blocked': 'AI crawlers blocked in robots.txt',
+  // Not shown to clients: the audit summary leaves this rule out.
+  'crawl.robots.training_blocked': 'AI training crawlers blocked in robots.txt',
   'crawl.meta.restrictive': 'Meta tags stop AI from using pages',
   'crawl.sitemap.invalid': 'Site map missing or broken',
   'crawl.images.alt_missing': 'Images without descriptions (alt text)',

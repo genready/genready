@@ -45,6 +45,9 @@ export interface Rule {
   version: number;
 }
 
+export const AI_ACCESS_RULE = 'crawl.robots.ai_blocked';
+export const AI_TRAINING_RULE = 'crawl.robots.training_blocked';
+
 function rule(r: Rule): Rule {
   return r;
 }
@@ -228,8 +231,8 @@ export const RULES: Record<string, Rule> = {
   }),
 
   // ── Crawlability ────────────────────────────────────────────────────────
-  // Version 2: a site finding no longer counts a firewall block, and verify
-  // checks every bot of the finding. A finding verified under version 1 can
+  // Version 2: a site finding no longer counts a firewall block or a block of
+  // training crawlers, and verify checks every search bot. A finding verified under version 1 can
   // come back without a change on the site.
   'crawl.robots.ai_blocked': rule({
     id: 'crawl.robots.ai_blocked',
@@ -241,6 +244,19 @@ export const RULES: Record<string, Rule> = {
     agentPolicy: 'apply',
     fixType: 'config',
     verifyMode: 'assert',
+  }),
+  // A choice of the owner: no agent acts on it, no check asks to undo it, and it
+  // is not in the reports for clients (server/ee/auditSummary.ts).
+  [AI_TRAINING_RULE]: rule({
+    id: AI_TRAINING_RULE,
+    version: 1,
+    metric: 'AI Access Rules',
+    problem: 'AI training crawlers blocked in robots.txt',
+    category: 'crawlability',
+    determinism: 'deterministic',
+    agentPolicy: 'report_only',
+    fixType: 'config',
+    verifyMode: 'manual',
   }),
   'crawl.meta.restrictive': rule({
     id: 'crawl.meta.restrictive',
@@ -500,18 +516,12 @@ const RULE_BY_CHECKLIST_METRIC: Record<string, string> = {
 };
 
 /**
- * robots.txt blocks training crawlers only. The rule and the finding are those
- * of 'check-ai-access', so the stored row stays, but this is the owner's choice.
- */
-export const AI_TRAINING_ACTION_ID = 'check-ai-training-access';
-
-/**
  * Site-check action ids from server/services/fixPlanService.ts. Their `metric`
  * is ambiguous on its own: three llms.txt actions share one metric name.
  */
 const RULE_BY_ACTION_ID: Record<string, string> = {
   'check-ai-access': 'crawl.robots.ai_blocked',
-  [AI_TRAINING_ACTION_ID]: 'crawl.robots.ai_blocked',
+  'check-ai-training-access': AI_TRAINING_RULE,
   'check-llms-txt-missing': 'discovery.llms_txt.missing',
   'check-llms-txt-conformance': 'discovery.llms_txt.malformed',
   'check-llms-txt-coverage': 'discovery.llms_txt.thin',

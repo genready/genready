@@ -27,12 +27,12 @@ import {
   type VerifySpec,
 } from '@shared/findings/contract';
 import {
-  AI_TRAINING_ACTION_ID,
+  AI_TRAINING_RULE,
   ruleForChecklistItem,
   ruleForFixPlanAction,
   type Rule,
 } from '@shared/findings/rules';
-import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
+import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import type { FixPlanAction } from '../fixPlanService';
 import { fingerprint, findingId, normalizeTarget, siteTarget } from './fingerprint';
 
@@ -72,21 +72,8 @@ function robotsPath(url: string): string {
   }
 }
 
-/**
- * The bots a robots.txt finding is about, so that "verified" means the next
- * scan does not show it again. A site finding covers every bot we check. A page
- * finding covers the search and assistant bots, and any bot that it names: a
- * report from before the two kinds were apart can name a training crawler.
- */
-function robotsBots(level: Finding['scope']['level'], problem: string): string[] {
-  if (level !== 'page') return [...AI_BOTS];
-  return AI_BOTS.filter(
-    (bot) => (AI_SEARCH_BOTS as readonly string[]).includes(bot) || problem.includes(bot),
-  );
-}
-
-/** Assertions that can be built from the rule, the URLs and the bots alone. */
-function defaultAssertions(rule: Rule, urls: string[], bots: string[]): Assertion[] {
+/** Assertions that can be built from the rule and the URLs alone. */
+function defaultAssertions(rule: Rule, urls: string[]): Assertion[] {
   const [primary] = urls;
   if (!primary) return [];
   const origin = originOf(primary);
@@ -96,7 +83,9 @@ function defaultAssertions(rule: Rule, urls: string[], bots: string[]): Assertio
       return urls
         .slice(0, MAX_ASSERTION_URLS)
         .map(robotsPath)
-        .flatMap((path) => bots.map((bot) => ({ check: 'robots_allows' as const, bot, path })));
+        .flatMap((path) =>
+          AI_SEARCH_BOTS.map((bot) => ({ check: 'robots_allows' as const, bot, path })),
+        );
     case 'crawl.meta.restrictive':
       return (['noai', 'noimageai', 'noindex'] as const).map((token) => ({
         check: 'meta_robots_lacks' as const,
@@ -127,9 +116,9 @@ function defaultAssertions(rule: Rule, urls: string[], bots: string[]): Assertio
   }
 }
 
-function verifyFor(rule: Rule, urls: string[], bots: string[]): VerifySpec {
+function verifyFor(rule: Rule, urls: string[]): VerifySpec {
   if (rule.verifyMode === 'assert') {
-    const assertions = defaultAssertions(rule, urls, bots);
+    const assertions = defaultAssertions(rule, urls);
     if (assertions.length > 0) return { mode: 'assert', assertions };
     // A rule that claims assert but cannot build one here must not pretend.
     return { mode: 'manual', guidance: `Re-check ${rule.metric} on the affected pages.` };
@@ -137,7 +126,11 @@ function verifyFor(rule: Rule, urls: string[], bots: string[]): VerifySpec {
   if (rule.verifyMode === 'rescore') {
     return { mode: 'rescore', metricKey: rule.metricKey ?? rule.metric, passAt: RESCORE_PASS_AT };
   }
-  return { mode: 'manual', guidance: `Re-check ${rule.metric} on the affected pages.` };
+  const guidance =
+    rule.id === AI_TRAINING_RULE
+      ? 'Blocking AI training crawlers is a choice of the site owner. There is nothing to fix or to check.'
+      : `Re-check ${rule.metric} on the affected pages.`;
+  return { mode: 'manual', guidance };
 }
 
 function locatorsFor(rule: Rule, urls: string[]): Locator[] {
@@ -168,8 +161,6 @@ function build(params: {
   discriminator?: string;
   severity: Finding['severity'];
   impactTier?: Finding['impactTier'];
-  /** In place of the policy of the rule. */
-  agentPolicy?: Finding['agentPolicy'];
   scope: Finding['scope'];
   problem: string;
   fixSummary: string;
@@ -189,7 +180,7 @@ function build(params: {
     severity: params.severity,
     ...(params.impactTier ? { impactTier: params.impactTier } : {}),
     determinism: params.rule.determinism,
-    agentPolicy: params.agentPolicy ?? params.rule.agentPolicy,
+    agentPolicy: params.rule.agentPolicy,
     fixType: params.rule.fixType,
     scope: params.scope,
     locators: locatorsFor(params.rule, urls),
@@ -207,7 +198,7 @@ function build(params: {
     },
     problem: params.problem,
     fix: { summary: params.fixSummary, steps: [], codebaseHints: [] },
-    verify: verifyFor(params.rule, urls, robotsBots(params.scope.level, params.excerpt ?? '')),
+    verify: verifyFor(params.rule, urls),
   };
 }
 
@@ -272,8 +263,6 @@ export function projectFixPlan(actions: FixPlanAction[], site: { origin: string 
         discriminator: generated ? action.id : undefined,
         severity: action.severity,
         impactTier: action.impactTier,
-        // An agent must not open a site to AI training without its owner.
-        agentPolicy: action.id === AI_TRAINING_ACTION_ID ? 'propose' : undefined,
         scope: {
           level,
           urls: action.verifyUrls,

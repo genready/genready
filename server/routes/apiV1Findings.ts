@@ -27,7 +27,7 @@ import {
 } from '../services/siteFixPlanLoader';
 import { projectFixPlan } from '../services/findings/project';
 import { verifyFindings, type FindingVerification } from '../services/findings/verifyService';
-import { AI_ACCESS_RULE } from '../services/findings/robotsVerify';
+import { AI_ACCESS_RULE } from '@shared/findings/rules';
 import { applyVerification, setFindingStatus } from '../services/findings/store';
 import { findScoredContent } from '../services/findings/scoredContent';
 import { countVerifyChecksToday } from '../services/usageService';

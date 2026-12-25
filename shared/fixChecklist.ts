@@ -26,7 +26,7 @@ import { recommendedPropsFor, schemaTypeFor } from './schemaTypes';
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
-import { aiAgentsChecked } from './siteChecks';
+import { aiAgentsChecked, isTrainingBot } from './siteChecks';
 import { BOT_REFUSAL_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
@@ -652,14 +652,17 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
 
   // AI Access Rules (robots.txt). A Fail (every AI agent blocked, or every
   // crawler) caps the page at 10, so it is critical like the other gates at 10.
+  // An old report also names training crawlers. To block those is a choice of the
+  // owner, so they are no problem on their own and in no fix.
   const blockedAgents: string[] = crawl.robotsAnalysis?.blockedGenerativeAgents ?? [];
-  if (blockedAgents.length > 0) {
+  const blockedSearch = blockedAgents.filter((bot) => !isTrainingBot(bot));
+  if (blockedSearch.length > 0) {
     items.push({
       severity: crawl.robotsAnalysis?.status === 'Fail' ? 'critical' : 'high',
       category: 'crawlability',
       metric: 'AI Access Rules',
       problem: `${blockedAgents.length} of ${aiAgentsChecked(crawl.robotsAnalysis)} AI agents we check ${blockedAgents.length === 1 ? 'is' : 'are'} blocked in robots.txt: ${blockedAgents.join(', ')}.`,
-      fix: 'Review your robots.txt and consider allowing AI crawlers access to your content.',
+      fix: `Allow these AI search bots in robots.txt: ${blockedSearch.join(', ')}.`,
     });
   }
 

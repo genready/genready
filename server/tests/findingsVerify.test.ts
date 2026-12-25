@@ -9,7 +9,7 @@ import {
   type ResourceFetcher,
 } from '../services/findings/verifyService';
 import { projectChecklist, projectFixPlan } from '../services/findings/project';
-import { AI_BOTS, AI_SEARCH_BOTS } from '@shared/siteChecks';
+import { AI_SEARCH_BOTS, AI_TRAINING_BOTS } from '@shared/siteChecks';
 import { evaluateBlockedAiBots } from '../services/crawlabilityAnalysis';
 import { computeContentHash } from '../workers/analysis/contentHash';
 import type { ChecklistItem } from '@shared/fixChecklist';
@@ -26,7 +26,7 @@ const robotsItem: ChecklistItem = {
   severity: 'high',
   category: 'crawlability',
   metric: 'AI Access Rules',
-  problem: 'GPTBot is blocked in robots.txt.',
+  problem: 'OAI-SearchBot is blocked in robots.txt.',
   fix: 'Allow AI crawlers.',
 };
 
@@ -126,8 +126,22 @@ describe('verifyFindings', () => {
       expect(await verifyWith(findings, block('GPTBot'))).toBe('verified');
     });
 
-    it.each([...AI_BOTS])('a site that still blocks only %s is not verified', async (bot) => {
-      expect(await verifyWith(site(), block(bot))).toBe('still_failing');
+    it.each([...AI_SEARCH_BOTS])(
+      'a site that still blocks only %s is not verified',
+      async (bot) => {
+        expect(await verifyWith(site(), block(bot))).toBe('still_failing');
+      },
+    );
+
+    // The owner blocks GPTBot on purpose and OAI-SearchBot by mistake. After the
+    // correct fix, no check may ask an agent to remove the training block.
+    it.each([...AI_TRAINING_BOTS])('a site that blocks only %s is verified', async (bot) => {
+      const fetchResource = fetcher({ 'https://example.com/robots.txt': { body: block(bot) } });
+      const [result] = await verifyFindings(site(), { fetchResource });
+      expect(result.status).toBe('verified');
+      expect(result.checks.map((c) => c.detail).join()).not.toContain(bot);
+      const [{ verify }] = site();
+      expect(JSON.stringify(verify)).not.toContain(bot);
     });
 
     it('a site that still blocks its second page is not verified', async () => {
@@ -177,7 +191,7 @@ describe('verifyFindings', () => {
         (await verifyFindings(both, { fetchResource: fetcher(robots(body)), sitePages })).map(
           (r) => r.status,
         );
-      expect(await verify('User-agent: GPTBot\nDisallow: /private')).toEqual([
+      expect(await verify('User-agent: PerplexityBot\nDisallow: /private')).toEqual([
         'still_failing',
         'still_failing',
       ]);
@@ -258,13 +272,13 @@ describe('verifyFindings', () => {
 
   it('marks a finding still failing and says which check failed', async () => {
     const fetchResource = fetcher({
-      'https://example.com/robots.txt': { body: 'User-agent: GPTBot\nDisallow: /' },
+      'https://example.com/robots.txt': { body: 'User-agent: OAI-SearchBot\nDisallow: /' },
     });
 
     const [result] = await verifyFindings(findingsFrom([robotsItem]), { fetchResource });
 
     expect(result.status).toBe('still_failing');
-    expect(result.checks.some((c) => !c.passed && c.detail.includes('GPTBot'))).toBe(true);
+    expect(result.checks.some((c) => !c.passed && c.detail.includes('OAI-SearchBot'))).toBe(true);
   });
 
   it('fetches each resource once even when several findings need it', async () => {
