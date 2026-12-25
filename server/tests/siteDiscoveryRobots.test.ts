@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   pageRequests: [] as string[],
   row: {} as Record<string, any>,
   insertedPages: [] as { url: string }[],
+  /** Called with the URL of each robots.txt check. */
+  onCheck: null as ((url: string) => void) | null,
 }));
 
 vi.mock('../db', () => {
@@ -50,6 +52,20 @@ vi.mock('../db', () => {
   };
   return { db };
 });
+vi.mock('robots-parser', async (original) => {
+  const { default: parse } = await original<{ default: typeof robotsParser }>();
+  return {
+    default: (...args: Parameters<typeof robotsParser>) => {
+      const robots = parse(...args);
+      const isAllowed = robots.isAllowed.bind(robots);
+      robots.isAllowed = (url, name) => {
+        h.onCheck?.(url);
+        return isAllowed(url, name);
+      };
+      return robots;
+    },
+  };
+});
 vi.mock('../services/siteAnalysis/applyAutoCuration', () => ({ applyAutoCuration: vi.fn() }));
 vi.mock('../services/browserRenderer', () => ({
   renderWithBrowser: vi.fn(async () => ({ html: '' })),
@@ -79,6 +95,7 @@ vi.mock('../services/siteAnalysis/fetchPageText', () => ({
   }),
 }));
 
+import type robotsParser from 'robots-parser';
 import { domains } from '@shared/schemas/domains';
 import { clusterSections } from '../services/sectionClusterer';
 import {
@@ -91,7 +108,7 @@ import {
   ROBOTS_UNCHECKED_MESSAGE,
   SITEMAP_BLOCKED_MESSAGE,
 } from '../utils/crawlerRobots';
-import { largeRobotsTxt, longestBlock, longPaths } from './helpers/eventLoopBlock';
+import { countChecksPerTurn, largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
 import { hostCache } from '../utils/hostCache';
 
 const sitemapOf = (...paths: string[]) =>
@@ -117,6 +134,7 @@ beforeEach(() => {
   h.sitemapRequests = [];
   h.pageRequests = [];
   h.insertedPages = [];
+  h.onCheck = null;
   h.row = { domainsTable: domains };
 });
 
@@ -228,26 +246,32 @@ describe('site discovery and robots.txt', () => {
     expect(run).toMatchObject({ status: 'failed', errorMessage: ROBOTS_UNCHECKED_MESSAGE });
   });
 
-  // Above the measured time of about 100 ms, for a slow CI runner.
-  const LONGEST_BLOCK_MS = 1_000;
+  /** A discovery where each check of a URL with `part` takes long. */
+  const checksOf = (part: string, seeds?: string[]) =>
+    countChecksPerTurn(async (spend) => {
+      h.onCheck = (url) => {
+        if (url.includes(part)) spend(url);
+      };
+      await discover(seeds);
+    });
 
   it('gives other work regular turns while it checks feeds', async () => {
-    h.robotsTxt = largeRobotsTxt();
+    h.robotsTxt = 'User-agent: *\nDisallow: /feeds/';
     h.sitemap = sitemapOf('/', '/c');
-    h.homepage = `<html><head>${longPaths(100)
-      .map((p) => `<link rel="alternate" type="application/rss+xml" href="${p}">`)
-      .join('')}</head></html>`;
-    expect(await longestBlock(() => discover())).toBeLessThan(LONGEST_BLOCK_MS);
+    h.homepage = `<html><head>${Array.from(
+      { length: 50 },
+      (_, i) => `<link rel="alternate" type="application/rss+xml" href="/feeds/${i}">`,
+    ).join('')}</head></html>`;
+    expect(await checksOf('/feeds/')).toEqual({ checks: 50, mostPerTurn: 1 });
     expect(h.row.run.status).toBe('awaiting_curation');
-  }, 30_000);
+  });
 
   it('gives other work regular turns while it checks the added pages', async () => {
-    h.robotsTxt = largeRobotsTxt();
     h.sitemap = sitemapOf('/', '/c');
-    const seeds = longPaths(60).map((p) => `https://shop.test${p}`);
-    expect(await longestBlock(() => discover(seeds))).toBeLessThan(LONGEST_BLOCK_MS);
+    const seeds = Array.from({ length: 60 }, (_, i) => `https://shop.test/seeds/${i}`);
+    expect(await checksOf('/seeds/', seeds)).toEqual({ checks: 60, mostPerTurn: 1 });
     expect(foundUrls()).toHaveLength(62);
-  }, 30_000);
+  });
 
   it('leaves out blocked sitemap pages, seeds and feeds, and keeps the rest', async () => {
     h.robotsTxt = 'User-agent: GenReadyBot\nDisallow: /private/\nDisallow: /feed';

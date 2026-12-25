@@ -88,19 +88,33 @@ describe('stripCodeFence', () => {
     expect(stripCodeFence(input)).toBe(input);
   });
 
-  // 100,000 characters. A regular expression over the whole answer took seconds
-  // for 2,000, and the process is shared. Each case must take well under 200 ms.
+  // A regular expression over the whole answer took seconds for 2,000 characters,
+  // and the process is shared. When the work is linear, one long answer costs as
+  // much as 100 short ones of the same total length, on any machine. When the
+  // work grows with the square, it costs 100 times as much.
   const N = 100_000;
-  it.each([
-    ['white space after the fence', '```' + ' '.repeat(N) + 'x'],
-    ['white space before a last character', '```json\n' + ' '.repeat(N) + '`'],
-    ['a long answer without a closing fence', '```json\n' + 'word '.repeat(N / 5)],
-    ['a long run of backticks', '`'.repeat(N)],
-    ['many fences', '```json\n' + '``` '.repeat(N / 4) + '```'],
-  ])('is fast on %s', (_name, input) => {
-    const start = performance.now();
-    stripCodeFence(input);
-    expect(performance.now() - start).toBeLessThan(200);
+  const PARTS = 100;
+  const fastestMs = (run: () => void) =>
+    Math.min(
+      ...Array.from({ length: 7 }, () => {
+        const start = performance.now();
+        run();
+        return performance.now() - start;
+      }),
+    );
+  it.each<[string, (n: number) => string]>([
+    ['white space after the fence', (n) => '```' + ' '.repeat(n) + 'x'],
+    ['white space before a last character', (n) => '```json\n' + ' '.repeat(n) + '`'],
+    ['a long answer without a closing fence', (n) => '```json\n' + 'word '.repeat(n / 5)],
+    ['a long run of backticks', (n) => '`'.repeat(n)],
+    ['many fences', (n) => '```json\n' + '``` '.repeat(n / 4) + '```'],
+  ])('does linear work on %s', (_name, answer) => {
+    const long = answer(N);
+    const short = answer(N / PARTS);
+    const shortMs = fastestMs(() => {
+      for (let i = 0; i < PARTS; i++) stripCodeFence(short);
+    });
+    expect(fastestMs(() => stripCodeFence(long))).toBeLessThan(20 * shortMs);
   });
 
   const CODE = 'const a = 1;';
