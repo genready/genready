@@ -48,6 +48,8 @@ import {
   siteHostOf,
 } from '../services/oauth/wordpressClient';
 import { looksLikeWordPressClientId, wordpressAdminUrl } from '../services/oauth/refusalLinks';
+import { isSelfHosted } from '../selfHost/mode';
+import { helpAddress, ownAddress } from '../utils/ownAddress';
 import { nextPlanUp } from '@shared/plans';
 import {
   SUPPORTED_CODE_CHALLENGE_METHODS,
@@ -67,7 +69,8 @@ const router = Router();
 
 /** Where we live. Everything in the metadata documents hangs off this. */
 export function issuerUrl(): string {
-  return (process.env.PUBLIC_ORIGIN || 'https://genready.ai').replace(/\/+$/, '');
+  if (isSelfHosted()) return ownAddress();
+  return (process.env.PUBLIC_ORIGIN || ownAddress()).replace(/\/+$/, '');
 }
 
 /**
@@ -197,8 +200,8 @@ function wordpressRefusalLinks(
     backToSite: wordpressAdminUrl(clientId),
     help:
       topic === 'domain'
-        ? `${issuerUrl()}/help/adding-and-verifying-your-domain`
-        : `${issuerUrl()}/help`,
+        ? `${helpAddress(issuerUrl())}/help/adding-and-verifying-your-domain`
+        : `${helpAddress(issuerUrl())}/help`,
     pricing: options.pricing ? `${issuerUrl()}/pricing` : null,
   };
 }
@@ -642,7 +645,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
       }
       if (ensured.reason === 'limit_reached') {
         const next = nextPlanUp(plan)
-          ? 'or upgrade at https://genready.ai/pricing.'
+          ? `or upgrade at ${ownAddress()}/pricing.`
           : 'or contact us at kris@genready.ai for more sites.';
         return renderError(
           res,

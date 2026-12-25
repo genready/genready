@@ -61,6 +61,7 @@ import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
 import { liveCheck, safeSitePath, NOT_LIVE } from '../services/liveCheck';
 import { db } from '../db';
 import { siteAnalyses } from '@shared/schemas/domains';
+import { ownAddress } from '../utils/ownAddress';
 
 const router = Router();
 
@@ -196,7 +197,7 @@ router.post(
             'DOMAIN_LIMIT_REACHED',
             result.trial
               ? trialCapText(result.plan, result.trialEndsAt)
-              : `Your ${planDisplayName(result.plan)} plan has no free site slot. Upgrade at https://genready.ai/pricing.`,
+              : `Your ${planDisplayName(result.plan)} plan has no free site slot. Upgrade at ${ownAddress()}/pricing.`,
             {
               plan: result.plan,
               limit: result.limit,
@@ -457,7 +458,7 @@ router.post(
           429,
           'SITE_ANALYSIS_LIMIT',
           gate.reason === 'plan_does_not_include_site_analysis'
-            ? 'Site analysis is included with paid plans. Upgrade at https://genready.ai/pricing.'
+            ? `Site analysis is included with paid plans. Upgrade at ${ownAddress()}/pricing.`
             : `This domain was analyzed too recently. Next run available ${gate.nextAvailable ?? 'later'}.`,
         );
       }

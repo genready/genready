@@ -1,4 +1,12 @@
+import { isSelfHosted } from '../selfHost/mode';
+import { ownAddress } from '../utils/ownAddress';
 import { AGENCY_CODES, SEAT_SUSPENDED_MESSAGE, type AgencyCode } from '@shared/ee/agency';
+
+/** The answer of the API without an Agency plan. A self-hosted copy has no pricing page. */
+export const agencyPlanText = (): string =>
+  isSelfHosted()
+    ? 'Teams and clients are part of GenReady Cloud. Contact kris@genready.ai.'
+    : `Teams and clients are part of the Agency plan. See ${ownAddress()}/pricing.`;
 
 /** An agency rule refused the action. The route answers it with agencyErrorAnswer. */
 export class AgencyError extends Error {

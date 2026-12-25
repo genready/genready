@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { storage } from '../storage';
 import { DEFAULT_CONTENT_SIGNAL_LINE } from '@shared/aiUsagePreferences';
 import { PLANS } from '@shared/plans';
+import { ownAddress } from '../utils/ownAddress';
 
-const BASE_URL = 'https://genready.ai';
+const BASE_URL = ownAddress();
 
 const sitemapRouter = Router();
 

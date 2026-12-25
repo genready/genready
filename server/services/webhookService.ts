@@ -10,6 +10,7 @@ import { workerLogger } from '../utils/logger';
 import { encryptSecret, decryptSecret } from '../lib/crypto';
 import { claimDueDeliveries } from './webhookRetryQueue';
 import { WEBHOOK_EVENT_IDS } from '@shared/webhookEvents';
+import { ownAddress } from '../utils/ownAddress';
 
 // finding.regressed: a problem that was confirmed fixed has come back. The one
 // finding transition worth interrupting somebody for.
@@ -533,7 +534,7 @@ export async function triggerReportCompletedWebhook(
         content: scores.content_score ?? null,
         crawlability: scores.crawlability_score ?? null,
       },
-      reportUrl: `https://genready.ai/api/v1/reports/${reportId}`,
+      reportUrl: `${ownAddress()}/api/v1/reports/${reportId}`,
       timestamp: new Date().toISOString(),
     };
 
@@ -646,9 +647,9 @@ export async function notifyFindingsRegressed(
       kind === 'site_analysis'
         ? {
             siteAnalysisId: reportId,
-            reportUrl: `https://genready.ai/api/v1/site-analyses/${reportId}/fix-plan`,
+            reportUrl: `${ownAddress()}/api/v1/site-analyses/${reportId}/fix-plan`,
           }
-        : { reportId, reportUrl: `https://genready.ai/api/v1/reports/${reportId}` };
+        : { reportId, reportUrl: `${ownAddress()}/api/v1/reports/${reportId}` };
 
     const payload = {
       event: 'finding.regressed',
@@ -711,7 +712,7 @@ export async function sendTestWebhook(
       content: 71,
       crawlability: 85,
     },
-    reportUrl: 'https://genready.ai/api/v1/reports/00000000-0000-0000-0000-000000000000',
+    reportUrl: `${ownAddress()}/api/v1/reports/00000000-0000-0000-0000-000000000000`,
     timestamp: new Date().toISOString(),
     test: true,
   };

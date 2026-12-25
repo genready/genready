@@ -28,10 +28,11 @@ import type { AiBotLine, AiBotPage, AiBotRefusedBy, AiBotView } from '@shared/ai
 import { plural } from '@shared/numberText';
 import { McpApiError, toolErrorMessage, type ApiRequest } from './apiClient';
 import { sanitizeUntrusted } from './format';
+import { helpAddress, ownAddress } from '../utils/ownAddress';
 
 export const AI_BOT_TOOL_NAMES = ['get_ai_bot_visits'] as const;
 
-const APP_URL = 'https://genready.ai';
+const APP_URL = ownAddress();
 const MAX_URL_LENGTH = 300;
 
 const READ_ONLY = {
@@ -60,7 +61,7 @@ const MAX_STATE_LENGTH = 40;
 const accessLostText = `${AI_BOT_TEXT.accessLost} The account owner must connect it again.`;
 const sitePage = (domainId: string) => `Page of the site: ${APP_URL}/domains/${domainId}`;
 /** The help article has one part for each side that can refuse a bot. */
-const fixLink = (by: AiBotRefusedBy) => `${APP_URL}/help/ai-bot-visits#${by}`;
+const fixLink = (by: AiBotRefusedBy) => `${helpAddress(APP_URL)}/help/ai-bot-visits#${by}`;
 
 /** Two bots can have the same label, so the id follows a label that is not the id. */
 function botLine(line: AiBotLine, hasWarning: boolean): string {

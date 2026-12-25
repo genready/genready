@@ -1,4 +1,5 @@
 import type { PageMeta } from '@shared/pageMeta';
+import { selfHostTag } from '../utils/ownAddress';
 import { serializeState } from './serializeState';
 import { NONCE_PLACEHOLDER } from './htmlCache';
 
@@ -42,7 +43,7 @@ export function buildDocument(opts: {
     <meta name="twitter:description" content="${escapeAttr(meta.description)}">
     ${jsonLd}
     <script defer src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf"></script>
-    ${assetTags}
+    ${selfHostTag()}${assetTags}
   </head>
   <body>
     <div id="root">${appHtml}</div>

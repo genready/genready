@@ -38,6 +38,7 @@ import {
   hostOf,
   resolveBinding,
 } from '../middleware/domainBinding';
+import { ownAddress } from '../utils/ownAddress';
 
 const router = Router();
 
@@ -88,7 +89,7 @@ router.get(
           res,
           402,
           'UPGRADE_REQUIRED',
-          'Generated files are included with paid plans. Upgrade at https://genready.ai/pricing.',
+          `Generated files are included with paid plans. Upgrade at ${ownAddress()}/pricing.`,
         );
       }
 

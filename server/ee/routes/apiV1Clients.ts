@@ -24,6 +24,7 @@ import { boundNotFound, resolveBinding } from '../../middleware/domainBinding';
 import { pdfExportLimiter } from '../../middleware/pdfRateLimit';
 import { apiError, apiResponse, API_ERROR_CODES } from '../../utils/apiResponse';
 import { listClients } from '../clients';
+import { agencyPlanText } from '../errors';
 import { sendClientReport, type ReportAnswers } from './clientReport';
 
 const router = Router();
@@ -50,12 +51,7 @@ async function agencyGate(req: Req, res: Response, next: NextFunction): Promise<
     // Clients are an account-wide resource: a key for one site sees none of them.
     if ((await resolveBinding(req)).domainId) return void boundNotFound(res);
     if (!isAgencyPlan(account.plan)) {
-      return void apiError(
-        res,
-        403,
-        API_ERROR_CODES.PLAN_REQUIRED,
-        'Teams and clients are part of the Agency plan. See https://genready.ai/pricing.',
-      );
+      return void apiError(res, 403, API_ERROR_CODES.PLAN_REQUIRED, agencyPlanText());
     }
     next();
   } catch (err) {

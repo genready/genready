@@ -23,6 +23,10 @@ const ALLOWANCES = [
 ].join(', ');
 import { findingSchema } from '@shared/findings/contract';
 import { AiBotViewSchema } from './aiBotSchemas';
+import { ownAddress } from '../utils/ownAddress';
+import { isSelfHosted } from '../selfHost/mode';
+import { agencyPlanText } from '../ee/errors';
+import { CLOUD_ADDRESS } from '@shared/selfHost';
 
 extendZodWithOpenApi(z);
 
@@ -430,7 +434,7 @@ const WebhookReportCompletedPayloadSchema = z
       content: z.number().nullable(),
       crawlability: z.number().nullable(),
     }),
-    reportUrl: z.string().openapi({ example: 'https://genready.ai/api/v1/reports/{id}' }),
+    reportUrl: z.string().openapi({ example: `${ownAddress()}/api/v1/reports/{id}` }),
     timestamp: z.string().datetime(),
   })
   .openapi('WebhookReportCompletedPayload');
@@ -668,7 +672,7 @@ Every call counts once against your monthly allowance regardless of scope (${ALL
         'application/json': {
           schema: errorEnvelope(
             'CREDITS_EXHAUSTED',
-            `You have used all ${PLANS.free.apiCallsPerMonth} API credits for this billing period. They reset on 2026-11-04. For more, upgrade at https://genready.ai/pricing.`,
+            `You have used all ${PLANS.free.apiCallsPerMonth} API credits for this billing period. They reset on 2026-11-04. For more, upgrade at ${ownAddress()}/pricing.`,
           ),
         },
       },
@@ -1409,7 +1413,7 @@ Included with paid plans (\`report.fixArtifacts\`). Limited to 30 merge calls pe
         'application/json': {
           schema: errorEnvelope(
             'PLAN_REQUIRED',
-            'Paid GenReady plans generate this file. See https://genready.ai/pricing.',
+            `Paid GenReady plans generate this file. See ${ownAddress()}/pricing.`,
           ),
         },
       },
@@ -1441,7 +1445,7 @@ const planRequired402 = {
     'application/json': {
       schema: errorEnvelope(
         'PLAN_REQUIRED',
-        'Paid GenReady plans generate this file. See https://genready.ai/pricing.',
+        `Paid GenReady plans generate this file. See ${ownAddress()}/pricing.`,
       ),
     },
   },
@@ -1654,10 +1658,7 @@ const agencyOnly = {
     'The key lacks the `domain:read` scope (`FORBIDDEN`), or the plan of the owner is not Agency (`PLAN_REQUIRED`)',
   content: {
     'application/json': {
-      schema: errorEnvelope(
-        'PLAN_REQUIRED',
-        'Teams and clients are part of the Agency plan. See https://genready.ai/pricing.',
-      ),
+      schema: errorEnvelope('PLAN_REQUIRED', agencyPlanText()),
     },
   },
 };
@@ -2149,7 +2150,7 @@ const planRequired = {
     'application/json': {
       schema: errorEnvelope(
         'PLAN_REQUIRED',
-        'AI visibility tracking is part of the paid plans. See https://genready.ai/pricing.',
+        `AI visibility tracking is part of the paid plans. See ${ownAddress()}/pricing.`,
       ),
     },
   },
@@ -2367,13 +2368,16 @@ Every call counts once against the monthly allowance regardless of \`scope\`. Se
 for current consumption and \`PRICING.md\` in the repo for the full plan comparison.`,
       contact: {
         name: 'GenReady Support',
-        url: 'https://genready.ai',
+        url: CLOUD_ADDRESS,
         email: 'support@genready.ai',
       },
-      license: { name: 'Proprietary', url: 'https://genready.ai/terms' },
+      // The terms are for the service in the cloud.
+      license: isSelfHosted()
+        ? { name: 'AGPL-3.0', url: 'https://github.com/genready/genready/blob/main/LICENSE' }
+        : { name: 'Proprietary', url: `${ownAddress()}/terms` },
     },
     // Paths carry the /api/v1 prefix themselves, so the server URL must not.
-    servers: [{ url: 'https://genready.ai', description: 'Production' }],
+    servers: [{ url: ownAddress(), description: 'Production' }],
     tags: [
       { name: 'Analysis', description: 'Submit URLs for AI readiness analysis' },
       { name: 'Reports', description: 'Retrieve and list analysis reports' },

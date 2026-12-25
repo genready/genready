@@ -62,6 +62,7 @@ import { DEFAULT_SCOPE_IDS } from '@shared/apiScopes';
 import { apiCreditMeter } from '@/lib/api-credit-meter';
 import { DEFAULT_DIALOG_WEBHOOK_EVENTS } from '@shared/webhookEvents';
 import { WebhookEventPicker } from '@/components/webhook-events';
+import { BASE_URL } from '@shared/pageMeta';
 
 interface ApiKeyItem {
   id: string;
@@ -665,7 +666,7 @@ function ApiKeysContent() {
               </p>
               <pre className="bg-slate-900 text-slate-100 p-3 rounded-md text-xs overflow-x-auto">
                 {`curl -H "Authorization: Bearer gr_live_..." \\
-  https://genready.ai/api/v1/analyze`}
+  ${BASE_URL}/api/v1/analyze`}
               </pre>
             </CardContent>
           </Card>

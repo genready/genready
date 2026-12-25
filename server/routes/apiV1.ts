@@ -64,6 +64,7 @@ import { buildAiView } from '../utils/aiView';
 import { issuerUrl } from './oauth';
 import { ANALYZE_SYNC_WAIT_MS } from '../config/requestTimeouts';
 import { getClientIpKey } from '../utils/clientIpKey';
+import { ownAddress } from '../utils/ownAddress';
 
 const router = Router();
 
@@ -269,7 +270,7 @@ router.post(
           res,
           402,
           'CREDITS_EXHAUSTED',
-          `You have used all ${usageLimitCheck.usage.limit} API credits for this billing period. They reset on ${resetsOn}. For more, upgrade at https://genready.ai/pricing.`,
+          `You have used all ${usageLimitCheck.usage.limit} API credits for this billing period. They reset on ${resetsOn}. For more, upgrade at ${ownAddress()}/pricing.`,
           {
             used: usageLimitCheck.usage.used,
             limit: usageLimitCheck.usage.limit,
@@ -874,7 +875,7 @@ router.post(
           res,
           403,
           'FORBIDDEN',
-          'Webhooks need an API key. Create one at https://genready.ai/api-keys.',
+          `Webhooks need an API key. Create one at ${ownAddress()}/api-keys.`,
         );
       }
 
