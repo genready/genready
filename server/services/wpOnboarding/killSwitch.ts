@@ -1,4 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
+import { isSelfHosted } from '../../selfHost/mode';
+import { SIGN_IN_REQUIRED } from '../../selfHost/signInRequired';
+import { SIGNUP_CLOSED } from '../../selfHost/signup';
 import { apiError } from '../../utils/apiResponse';
 
 export const WP_ONBOARDING_OFF_MESSAGE =
@@ -14,8 +17,20 @@ export function wpOnboardingEnabled(env: NodeJS.ProcessEnv = process.env): boole
   return env.WP_ANON_ONBOARDING === '1';
 }
 
-/** Answers 503 before any other work when the switch is off. */
-export function requireWpOnboarding(_req: Request, res: Response, next: NextFunction): void {
+/**
+ * Answers 503 before any other work when the switch is off. In a self-hosted
+ * copy these routes are always closed: they make accounts and scans for people
+ * without an account. The router is mounted on /wp, so the path starts after it.
+ */
+export function requireWpOnboarding(req: Request, res: Response, next: NextFunction): void {
+  if (isSelfHosted()) {
+    if (/^\/accounts\b/i.test(req.path)) {
+      apiError(res, 403, SIGNUP_CLOSED.code, SIGNUP_CLOSED.message);
+    } else {
+      apiError(res, 401, SIGN_IN_REQUIRED.code, SIGN_IN_REQUIRED.message);
+    }
+    return;
+  }
   if (!wpOnboardingEnabled()) {
     apiError(res, 503, 'WP_ONBOARDING_OFF', WP_ONBOARDING_OFF_MESSAGE);
     return;

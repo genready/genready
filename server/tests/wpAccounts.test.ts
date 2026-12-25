@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
   inserts: [] as Array<{ table: string; values: Record<string, unknown> }>,
@@ -171,5 +171,18 @@ describe('names and links', () => {
     const q = emailAccountQuery(queryBuilder(), 'Owner@Example.com').toSQL();
     expect(q.sql).toContain('lower("users"."email") = $1');
     expect(q.params[0]).toBe('owner@example.com');
+  });
+});
+
+describe('createWordpressAccount in a self-hosted copy', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('makes nothing, also when sign-up is open', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('SIGNUP_OPEN', '1');
+    await expect(createWordpressAccount(INPUT, NOW)).rejects.toMatchObject({
+      name: 'SignupClosedError',
+    });
+    expect(h.inserts).toEqual([]);
   });
 });

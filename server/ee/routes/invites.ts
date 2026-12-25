@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { registerUserSchema } from '@shared/schemas/auth';
 import { AUTH_COOKIE_OPTIONS, authenticateToken, issueSessionToken } from '../../auth';
 import { authLimiter } from '../../middleware/authLimiter';
+import { isSelfHosted } from '../../selfHost/mode';
+import { refuseSignup } from '../../selfHost/signup';
 import { checkRenewingSubscription } from '../../services/accountDeletion';
 import {
   acceptInvite,
@@ -111,6 +113,7 @@ invitesRouter.post(`${BASE}/accept`, authLimiter, authenticateToken as never, as
 });
 
 invitesRouter.post(`${BASE}/signup`, authLimiter, async (req, res) => {
+  if (isSelfHosted()) return refuseSignup(res);
   const token = tokenOf(req);
   if (!token) return noInvite(res);
   const body = signUpBody.safeParse(req.body);

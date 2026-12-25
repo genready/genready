@@ -4,6 +4,7 @@ import { storage } from '../storage';
 import { claimWithGoogle, findUnclaimedByEmail } from '../repositories/userClaims';
 import { isUnclaimed } from './wpOnboarding/unclaimed';
 import { marketingConsentColumns } from '@shared/marketingConsent';
+import { SignupClosedError } from '../selfHost/signup';
 
 export type GoogleProfileInput = Pick<Profile, 'id' | 'displayName' | 'emails' | 'photos'> & {
   _json?: { email_verified?: boolean };
@@ -12,7 +13,8 @@ export type GoogleProfileInput = Pick<Profile, 'id' | 'displayName' | 'emails' |
 export type GoogleSignIn =
   | { kind: 'user'; user: User; isNew: boolean }
   | { kind: 'set_password' }
-  | { kind: 'unverified_email' };
+  | { kind: 'unverified_email' }
+  | { kind: 'signup_closed' };
 
 /**
  * Which user a Google profile signs in as. A Google ID links to an existing
@@ -58,12 +60,17 @@ export async function resolveGoogleSignIn(profile: GoogleProfileInput): Promise<
   }
 
   // Default role 'user'. Admin roles are assigned by hand.
-  const user = await storage.createUser({
-    googleId,
-    email,
-    name: profile.displayName,
-    avatar: avatar ?? undefined,
-    role: 'user',
-  });
-  return { kind: 'user', user, isNew: true };
+  try {
+    const user = await storage.createUser({
+      googleId,
+      email,
+      name: profile.displayName,
+      avatar: avatar ?? undefined,
+      role: 'user',
+    });
+    return { kind: 'user', user, isNew: true };
+  } catch (error) {
+    if (error instanceof SignupClosedError) return { kind: 'signup_closed' };
+    throw error;
+  }
 }

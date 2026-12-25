@@ -16,6 +16,7 @@ import { authenticateToken, optionalAuthenticateToken, type AuthenticatedRequest
 import { storage } from '../storage';
 import { getDomain, listDomainsForUser } from '../services/domainService';
 import { normalizeDomain } from '../services/unlockService';
+import { needsSignIn, SIGN_IN_REQUIRED } from '../selfHost/signInRequired';
 import { buildDomainArtifacts, buildReportArtifacts } from '../services/findings/reportArtifacts';
 import { findLatestCompleteRun, loadRunPages } from '../services/siteFixPlanLoader';
 import type { GeneratedArtifact } from '../services/findings/artifacts';
@@ -93,6 +94,8 @@ export function createFixFilesRouter(): Router {
     optionalAuthenticateToken as any,
     limiter,
     async (req: Request, res: Response) => {
+      // The files need the robots.txt of the scanned site, which this loads.
+      if (needsSignIn(req)) return res.status(401).json(SIGN_IN_REQUIRED);
       const authReq = req as AuthenticatedRequest;
       if (!uuid.safeParse(req.params.jobId).success) {
         return res.status(400).json({ message: 'Invalid report ID format' });

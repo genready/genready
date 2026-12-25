@@ -28,6 +28,7 @@ import { csrfProtection } from '../middleware/csrf';
 import { allowFormActionTo } from '../middleware/csp';
 import { ensureDomainForUser } from '../services/domainService';
 import { resolveAccount, type Account } from '../ee/account';
+import { isSelfHosted } from '../selfHost/mode';
 import { escapeHtml } from '../utils/sanitization';
 import {
   ADVERTISED_SCOPES,
@@ -428,6 +429,17 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
   }
   const q = parsed.data;
 
+  // /auth/login is the sign-in page; it reads `returnTo` and sends the user
+  // back here, and its Google button carries the same return path.
+  const toSignIn = () => {
+    const login = new URLSearchParams({ returnTo: req.originalUrl });
+    if (q.login_hint) login.set('email', q.login_hint);
+    res.redirect(302, `/auth/login?${login.toString()}`);
+  };
+  // The next step loads an address that the visitor chose. In a self-hosted
+  // copy only someone with an account can make the server do that.
+  if (isSelfHosted() && !(await currentUser(req))) return toSignIn();
+
   // Everything up to here is unvalidated, so no redirect can happen yet.
   const client = await fetchClientMetadata(q.client_id);
   if (!client.ok) {
@@ -512,13 +524,7 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
   }
 
   const user = await currentUser(req);
-  if (!user) {
-    // /auth/login is the sign-in page; it reads `returnTo` and sends the user
-    // back here, and its Google button carries the same return path.
-    const login = new URLSearchParams({ returnTo: req.originalUrl });
-    if (q.login_hint) login.set('email', q.login_hint);
-    return res.redirect(302, `/auth/login?${login.toString()}`);
-  }
+  if (!user) return toSignIn();
   if (
     refuseUnlessMayConnect(
       res,

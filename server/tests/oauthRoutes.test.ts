@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -936,5 +936,35 @@ describe('consent for team accounts', () => {
     expect(mockStoreCode).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'u1', domainId: 'd1' }),
     );
+  });
+});
+
+describe('GET /oauth/authorize without an account', () => {
+  // Not unstubAllEnvs: the secret of the whole file is a stub too.
+  afterEach(() => vi.stubEnv('SELF_HOSTED', undefined));
+
+  it('in a self-hosted copy asks to sign in before it loads the address of the client', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    const res = await request(app()).get('/oauth/authorize').query(authorizeQuery());
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toMatch(/^\/auth\/login\?returnTo=%2Foauth%2Fauthorize/);
+    expect(mockFetchClientMetadata).not.toHaveBeenCalled();
+  });
+
+  it('in a self-hosted copy loads it for a signed-in user', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    signedIn();
+    const res = await request(app())
+      .get('/oauth/authorize')
+      .query(authorizeQuery())
+      .set('Cookie', AUTH_COOKIE);
+    expect(res.status).toBe(200);
+    expect(mockFetchClientMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it('in the cloud still checks the client first', async () => {
+    const res = await request(app()).get('/oauth/authorize').query(authorizeQuery());
+    expect(res.status).toBe(302);
+    expect(mockFetchClientMetadata).toHaveBeenCalledTimes(1);
   });
 });

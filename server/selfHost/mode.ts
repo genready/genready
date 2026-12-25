@@ -3,9 +3,27 @@ export function isSelfHosted(): boolean {
   return process.env.SELF_HOSTED?.trim() === '1';
 }
 
-/** True when a visitor can create an account. The cloud is always open. */
-export function isSignupOpen(): boolean {
-  return !isSelfHosted() || process.env.SIGNUP_OPEN?.trim() === '1';
+/** True when the owner of a self-hosted copy lets more people create an account. */
+export function isSignupSwitchOn(): boolean {
+  return process.env.SIGNUP_OPEN?.trim() === '1';
+}
+
+/**
+ * True when a visitor can create an account: always in the cloud, and in a
+ * self-hosted copy for the first account or with SIGNUP_OPEN=1. This is for
+ * the page and for an early answer. The insert decides again, under a lock
+ * (signup.ts). When the database does not answer, sign-up is closed.
+ */
+export async function isSignupOpen(): Promise<boolean> {
+  if (!isSelfHosted() || isSignupSwitchOn()) return true;
+  try {
+    // Loaded when needed: plan.ts imports this file and must not load the database.
+    const [{ db }, { hasAccount }] = await Promise.all([import('../db'), import('./signup')]);
+    return !(await hasAccount(db));
+  } catch (err) {
+    console.error('Could not check if sign-up is open:', (err as Error)?.name);
+    return false;
+  }
 }
 
 /** One line in the start log of a self-hosted copy. The log of the cloud stays as it is. */
