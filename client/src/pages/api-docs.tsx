@@ -655,13 +655,14 @@ export default function ApiDocs() {
           "key": "tone_alignment",
           "name": "Writing Style Match",
           "description": "Analyzes tone consistency...",
-          "score": 8.5,
-          "verdict": "pass",
+          "score": 5,
+          "verdict": "warn",
           "maxScore": 10,
           "category": "content",
           "subcategory": "uniqueness",
           "weight": 1,
-          "dominantTone": "informational"
+          "dominantTone": "technical",
+          "suitability": "good"
         },
         "...": "additional content metrics omitted"
       }
@@ -691,6 +692,18 @@ export default function ApiDocs() {
                         <InlineCode>originality</InlineCode>,{' '}
                         <InlineCode>tone_alignment</InlineCode>,{' '}
                         <InlineCode>author_bonus</InlineCode>.
+                      </p>
+                      <p className="text-sm text-slate-500 mt-2">
+                        In <InlineCode>tone_alignment</InlineCode>,{' '}
+                        <InlineCode>dominantTone</InlineCode> is the tone that the AI found and{' '}
+                        <InlineCode>suitability</InlineCode> is its rating:{' '}
+                        <InlineCode>excellent</InlineCode>, <InlineCode>good</InlineCode>,{' '}
+                        <InlineCode>fair</InlineCode> or <InlineCode>poor</InlineCode>. The AI gives
+                        no number, so <InlineCode>score</InlineCode> is always 5 and{' '}
+                        <InlineCode>verdict</InlineCode> is always <InlineCode>warn</InlineCode>.
+                        Without an AI result, <InlineCode>dominantTone</InlineCode> is{' '}
+                        <InlineCode>informational</InlineCode> and there is no{' '}
+                        <InlineCode>suitability</InlineCode>.
                       </p>
                     </TabsContent>
                     <TabsContent value="crawlability">
@@ -758,6 +771,12 @@ export default function ApiDocs() {
                         <InlineCode>html_size</InlineCode>, <InlineCode>paywall</InlineCode>,{' '}
                         <InlineCode>llm_txt</InlineCode>, <InlineCode>alt_text</InlineCode>,{' '}
                         <InlineCode>internal_links</InlineCode>.
+                      </p>
+                      <p className="text-sm text-slate-500 mt-2">
+                        When we cannot read or check robots.txt, <InlineCode>robots_txt</InlineCode>{' '}
+                        has <InlineCode>accessUnverified: true</InlineCode>. Then{' '}
+                        <InlineCode>aiCrawlersAllowed: true</InlineCode> is not a result: the access
+                        is not known. The field is left out when the access was checked.
                       </p>
                     </TabsContent>
                   </Tabs>
