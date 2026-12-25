@@ -40,6 +40,7 @@ import {
   resolveBinding,
   type Binding,
 } from '../middleware/domainBinding';
+import { ownAddress } from '../utils/ownAddress';
 
 const router = Router();
 
@@ -150,7 +151,7 @@ router.post(
           res,
           402,
           'UPGRADE_REQUIRED',
-          'Fix verification is included with paid plans. Upgrade at https://genready.ai/pricing, or re-run analyze_website to re-check a page (that uses one credit).',
+          `Fix verification is included with paid plans. Upgrade at ${ownAddress()}/pricing, or re-run analyze_website to re-check a page (that uses one credit).`,
         );
       }
 

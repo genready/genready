@@ -31,7 +31,7 @@ vi.mock('../middleware/authLimiter', () => ({
   authLimiter: (_q: Request, _s: Response, n: NextFunction) => n(),
 }));
 vi.mock('../storage', () => ({ storage: h.storage }));
-vi.mock('../turnstile', () => ({ verifyTurnstileToken: vi.fn() }));
+vi.mock('../turnstile', () => ({ isTurnstileOn: () => true, verifyTurnstileToken: vi.fn() }));
 vi.mock('../repositories/userClaims', () => ({
   claimWithGoogle: h.claimWithGoogle,
   findUnclaimedByEmail: h.findUnclaimedByEmail,

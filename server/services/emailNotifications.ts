@@ -1,5 +1,6 @@
 import { sendTransactionalEmail } from '../auth';
 import { publicAppUrl } from '../utils/publicAppUrl';
+import { ownAddress } from '../utils/ownAddress';
 
 /** Escape a value for an HTML email body. */
 export function safe(s: string): string {
@@ -219,12 +220,13 @@ export interface SetPasswordPayload {
 export async function sendSetPasswordEmail(payload: SetPasswordPayload): Promise<void> {
   const { to, host, link } = payload;
   const subject = 'Set your GenReady password';
+  const appHost = new URL(ownAddress()).host;
   const text = [
     'Hi,',
     '',
     `The GenReady plugin on the WordPress site ${host} made a GenReady account for this email address. The site is connected to the account.`,
     '',
-    'Set your password to sign in on genready.ai:',
+    `Set your password to sign in on ${appHost}:`,
     link,
     '',
     'You can also sign in with Google, if this address is your Google account.',
@@ -239,7 +241,7 @@ export async function sendSetPasswordEmail(payload: SetPasswordPayload): Promise
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
       <p>Hi,</p>
       <p>The GenReady plugin on the WordPress site ${safe(host)} made a GenReady account for this email address. The site is connected to the account.</p>
-      <p>Set your password to sign in on genready.ai:<br><a href="${safe(link)}">${safe(link)}</a></p>
+      <p>Set your password to sign in on ${appHost}:<br><a href="${safe(link)}">${safe(link)}</a></p>
       <p>You can also sign in with Google, if this address is your Google account.</p>
       <p>This link works for 7 days. After that, use "Forgot password?" on the sign-in page.</p>
       <p>If this was not you, ignore this email. We delete the account after 30 days.</p>

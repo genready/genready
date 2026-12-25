@@ -8,6 +8,7 @@
  * pass a stub.
  */
 import { API_SCOPES } from '@shared/apiScopes';
+import { ownAddress } from '../utils/ownAddress';
 
 export type ApiRequest = (
   method: 'GET' | 'POST' | 'PATCH',
@@ -32,8 +33,8 @@ const DEFAULT_LOOPBACK_API_URL = 'http://localhost:5000/api/v1';
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_API_MESSAGE_LENGTH = 300;
 
-const API_KEYS_URL = 'https://genready.ai/api-keys';
-const PRICING_URL = 'https://genready.ai/pricing';
+const API_KEYS_URL = `${ownAddress()}/api-keys`;
+const PRICING_URL = `${ownAddress()}/pricing`;
 
 /** Loopback names, 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. */
 export function isPrivateHost(hostname: string): boolean {

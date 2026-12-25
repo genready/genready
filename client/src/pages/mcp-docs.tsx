@@ -20,8 +20,15 @@ import { setPageSEO } from '@/lib/seo';
 import { CodeBlock, InlineCode, Section, Step } from '@/components/mcp-docs-blocks';
 import { McpToolReference } from '@/components/mcp-tool-reference';
 import { JsonLd } from '@/components/json-ld';
+import { BASE_URL } from '@shared/pageMeta';
+import { selfHost } from '@/lib/self-host';
 
 /* ─── Sidebar nav ─── */
+const API_KEYS_LABEL = `${BASE_URL.replace(/^https?:\/\//, '')}/api-keys`;
+const IS_CLOUD = selfHost() === null;
+/** The npm package connects to GenReady Cloud unless this names another server. */
+const MCP_URL_LINE = IS_CLOUD ? '' : `,\n        "GENREADY_MCP_URL": "${BASE_URL}/mcp"`;
+
 const navItems = [
   { id: 'what-is-mcp', label: 'What is MCP?' },
   { id: 'installation', label: 'Installation' },
@@ -38,13 +45,13 @@ const JSON_LD = {
   headline: 'Connect AI Agents to GenReady via the Model Context Protocol',
   description:
     'Step-by-step guide to install the GenReady MCP server for Claude Desktop, Cursor, Windsurf, and remote SSE clients. Analyze website AI readiness directly from your AI assistant.',
-  url: 'https://genready.ai/docs/mcp',
+  url: `${BASE_URL}/docs/mcp`,
   publisher: {
     '@type': 'Organization',
     name: 'GenReady',
-    url: 'https://genready.ai',
+    url: BASE_URL,
   },
-  mainEntityOfPage: 'https://genready.ai/docs/mcp',
+  mainEntityOfPage: `${BASE_URL}/docs/mcp`,
   about: {
     '@type': 'SoftwareApplication',
     name: 'GenReady MCP Server',
@@ -179,10 +186,10 @@ export default function McpDocs() {
             {/* Installation */}
             <Section id="installation" title="Installation" icon={Wrench}>
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <Tabs defaultValue="plugin">
+                <Tabs defaultValue={IS_CLOUD ? 'plugin' : 'remote'}>
                   <div className="border-b border-slate-200 px-5 pt-4">
                     <TabsList>
-                      <TabsTrigger value="plugin">Claude Code plugin</TabsTrigger>
+                      {IS_CLOUD && <TabsTrigger value="plugin">Claude Code plugin</TabsTrigger>}
                       <TabsTrigger value="remote">Claude Code / Remote</TabsTrigger>
                       <TabsTrigger value="claude">Claude Desktop</TabsTrigger>
                       <TabsTrigger value="cursor">Cursor</TabsTrigger>
@@ -192,48 +199,51 @@ export default function McpDocs() {
                   </div>
 
                   <div className="p-5">
-                    {/* Claude Code plugin: the MCP server plus the fix-loop skill */}
-                    <TabsContent value="plugin">
-                      <div className="space-y-6">
-                        <Step number={1} title="Install the plugin">
-                          <p className="text-sm text-slate-600 mb-3">In Claude Code, run:</p>
-                          <CodeBlock
-                            language="bash"
-                            code={`/plugin marketplace add odb366/genready-claude-plugin
+                    {/* Claude Code plugin: the MCP server plus the fix-loop skill. It always
+                        connects to GenReady Cloud. */}
+                    {IS_CLOUD && (
+                      <TabsContent value="plugin">
+                        <div className="space-y-6">
+                          <Step number={1} title="Install the plugin">
+                            <p className="text-sm text-slate-600 mb-3">In Claude Code, run:</p>
+                            <CodeBlock
+                              language="bash"
+                              code={`/plugin marketplace add odb366/genready-claude-plugin
 /plugin install genready@genready`}
-                          />
-                          <p className="text-sm text-slate-600 mt-3">
-                            The plugin adds the GenReady MCP server and three skills. The{' '}
-                            <code>genready-fix-loop</code> skill tells the agent how to scan, fix,
-                            and verify each fix against your live site. Source:{' '}
-                            <a
-                              href="https://github.com/odb366/genready-claude-plugin"
-                              className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
-                            >
-                              github.com/odb366/genready-claude-plugin
-                            </a>
-                            .
-                          </p>
-                        </Step>
+                            />
+                            <p className="text-sm text-slate-600 mt-3">
+                              The plugin adds the GenReady MCP server and three skills. The{' '}
+                              <code>genready-fix-loop</code> skill tells the agent how to scan, fix,
+                              and verify each fix against your live site. Source:{' '}
+                              <a
+                                href="https://github.com/odb366/genready-claude-plugin"
+                                className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
+                              >
+                                github.com/odb366/genready-claude-plugin
+                              </a>
+                              .
+                            </p>
+                          </Step>
 
-                        <Step number={2} title="Sign in">
-                          <p className="text-sm text-slate-600">
-                            Run <code>/mcp</code>, choose <code>genready</code>, and select
-                            Authenticate. A browser window opens. Sign in to GenReady and approve
-                            the access. You do not need an API key.
-                          </p>
-                        </Step>
+                          <Step number={2} title="Sign in">
+                            <p className="text-sm text-slate-600">
+                              Run <code>/mcp</code>, choose <code>genready</code>, and select
+                              Authenticate. A browser window opens. Sign in to GenReady and approve
+                              the access. You do not need an API key.
+                            </p>
+                          </Step>
 
-                        <Step number={3} title="Ask for it">
-                          <p className="text-sm text-slate-600">
-                            Open your site&apos;s repository and say{' '}
-                            <em>"Make my site AI-ready"</em>. The agent scans the live site once,
-                            fixes what has one right answer, asks you to deploy, then verifies each
-                            fix for free.
-                          </p>
-                        </Step>
-                      </div>
-                    </TabsContent>
+                          <Step number={3} title="Ask for it">
+                            <p className="text-sm text-slate-600">
+                              Open your site&apos;s repository and say{' '}
+                              <em>"Make my site AI-ready"</em>. The agent scans the live site once,
+                              fixes what has one right answer, asks you to deploy, then verifies
+                              each fix for free.
+                            </p>
+                          </Step>
+                        </div>
+                      </TabsContent>
+                    )}
 
                     {/* Remote (Streamable HTTP) */}
                     <TabsContent value="remote">
@@ -245,7 +255,7 @@ export default function McpDocs() {
                               href="/api-keys"
                               className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
                             >
-                              genready.ai/api-keys
+                              {API_KEYS_LABEL}
                             </Link>
                             . To read site-wide fix plans, enable <strong>Read site data</strong>{' '}
                             when you create it.
@@ -258,7 +268,7 @@ export default function McpDocs() {
                           </p>
                           <CodeBlock
                             language="bash"
-                            code={`claude mcp add --transport http genready https://genready.ai/mcp \\
+                            code={`claude mcp add --transport http genready ${BASE_URL}/mcp \\
   --header "Authorization: Bearer gr_live_your_key_here"`}
                           />
                           <p className="text-sm text-slate-600 mt-4 mb-3">
@@ -270,7 +280,7 @@ export default function McpDocs() {
                             code={`{
   "mcpServers": {
     "genready": {
-      "url": "https://genready.ai/mcp",
+      "url": "${BASE_URL}/mcp",
       "headers": {
         "Authorization": "Bearer gr_live_your_key_here"
       }
@@ -304,7 +314,7 @@ export default function McpDocs() {
                               href="/api-keys"
                               className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
                             >
-                              genready.ai/api-keys
+                              {API_KEYS_LABEL}
                             </Link>
                             . Copy it - you'll need it in step 3.
                           </p>
@@ -330,7 +340,7 @@ export default function McpDocs() {
       "command": "npx",
       "args": ["-y", "@genready/mcp-server"],
       "env": {
-        "GENREADY_API_KEY": "gr_live_your_key_here"
+        "GENREADY_API_KEY": "gr_live_your_key_here"${MCP_URL_LINE}
       }
     }
   }
@@ -363,7 +373,7 @@ export default function McpDocs() {
                               href="/api-keys"
                               className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
                             >
-                              genready.ai/api-keys
+                              {API_KEYS_LABEL}
                             </Link>
                             .
                           </p>
@@ -381,7 +391,7 @@ export default function McpDocs() {
                             code={`{
   "mcpServers": {
     "genready": {
-      "url": "https://genready.ai/mcp",
+      "url": "${BASE_URL}/mcp",
       "headers": {
         "Authorization": "Bearer gr_live_your_key_here"
       }
@@ -410,7 +420,7 @@ export default function McpDocs() {
                               href="/api-keys"
                               className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
                             >
-                              genready.ai/api-keys
+                              {API_KEYS_LABEL}
                             </Link>
                             .
                           </p>
@@ -433,7 +443,7 @@ export default function McpDocs() {
       "command": "npx",
       "args": ["-y", "@genready/mcp-server"],
       "env": {
-        "GENREADY_API_KEY": "gr_live_your_key_here"
+        "GENREADY_API_KEY": "gr_live_your_key_here"${MCP_URL_LINE}
       }
     }
   }
@@ -457,8 +467,8 @@ export default function McpDocs() {
                           <p className="text-sm text-amber-800">
                             <strong>Deprecated:</strong> the MCP specification has replaced HTTP+SSE
                             with Streamable HTTP. New setups should use{' '}
-                            <InlineCode>https://genready.ai/mcp</InlineCode> from the first tab.
-                            This endpoint stays available for existing configurations.
+                            <InlineCode>{`${BASE_URL}/mcp`}</InlineCode> from the first tab. This
+                            endpoint stays available for existing configurations.
                           </p>
                         </div>
                         <CodeBlock
@@ -466,7 +476,7 @@ export default function McpDocs() {
                           code={`{
   "mcpServers": {
     "genready": {
-      "url": "https://genready.ai/mcp/sse",
+      "url": "${BASE_URL}/mcp/sse",
       "headers": {
         "Authorization": "Bearer gr_live_your_key_here"
       }
@@ -605,7 +615,7 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                           href="/api-keys"
                           className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
                         >
-                          genready.ai/api-keys
+                          {API_KEYS_LABEL}
                         </Link>
                         . Keys may have been revoked or expired. Generate a new key if needed -
                         remember, keys are only shown once at creation.
@@ -633,7 +643,7 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                           href="/api-keys"
                           className="text-blue-600 underline underline-offset-2 hover:text-blue-800"
                         >
-                          genready.ai/api-keys
+                          {API_KEYS_LABEL}
                         </Link>{' '}
                         with <strong>Read site data</strong> enabled and update your MCP config.
                         Existing keys cannot gain a scope.
@@ -644,7 +654,7 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                     issue: 'Remote connection fails or hangs',
                     fix: (
                       <>
-                        Use <InlineCode>https://genready.ai/mcp</InlineCode> with an{' '}
+                        Use <InlineCode>{`${BASE_URL}/mcp`}</InlineCode> with an{' '}
                         <InlineCode>Authorization: Bearer</InlineCode> header. If your client only
                         launches local commands, use the <InlineCode>npx</InlineCode> setup from the
                         Claude Desktop tab instead. The legacy SSE endpoint allows at most 5

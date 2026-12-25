@@ -1,4 +1,7 @@
-export const BASE_URL = 'https://genready.ai';
+import { CLOUD_ADDRESS, selfHost } from './selfHost';
+
+/** Read once: it does not change while a server or a page lives. */
+export const BASE_URL = selfHost()?.address ?? CLOUD_ADDRESS;
 
 export interface PageMeta {
   title: string;

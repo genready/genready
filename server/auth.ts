@@ -13,7 +13,7 @@ import {
   resetPasswordSchema,
 } from '@shared/schemas/auth';
 import { authLimiter } from './middleware/authLimiter';
-import { verifyTurnstileToken } from './turnstile';
+import { isTurnstileOn, verifyTurnstileToken } from './turnstile';
 import {
   LoginLockout,
   lockoutKey,
@@ -24,6 +24,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
+import { ownAddress, secureCookies } from './utils/ownAddress';
+import { isSelfHosted } from './selfHost/mode';
 import { SET_PASSWORD_FIRST_MESSAGE } from '@shared/wpOnboarding';
 import { isUnclaimed } from './services/wpOnboarding/unclaimed';
 import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/userClaims';
@@ -118,14 +120,14 @@ async function sendWelcomeEmail(to: string, name?: string): Promise<void> {
         <p>Thanks for signing up. Your account is ready.</p>
         <p>Start your first analysis to see how AI-ready your website is.</p>
         <p>
-          <a href="https://genready.ai" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
+          <a href="${ownAddress()}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
             Analyze your first website
           </a>
         </p>
         <p style="font-size: 14px; color: #4b5563;">Need help? Reach us at support@genready.ai</p>
       </div>
     `,
-    text: `Welcome to GenReady\n\nHi ${safeName},\n\nThanks for signing up. Your account is ready.\nStart your first analysis: https://genready.ai\n\nNeed help? support@genready.ai`,
+    text: `Welcome to GenReady\n\nHi ${safeName},\n\nThanks for signing up. Your account is ready.\nStart your first analysis: ${ownAddress()}\n\nNeed help? support@genready.ai`,
   });
 }
 
@@ -174,11 +176,11 @@ export function deriveSubKey(label: string): Buffer {
   return createHmac('sha256', JWT_SECRET).update(label).digest();
 }
 
-const isProduction = process.env.NODE_ENV === 'production';
+const secure = secureCookies();
 
 export const AUTH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
+  secure,
   sameSite: 'lax' as const,
   maxAge: 7 * 24 * 60 * 60 * 1000,
   path: '/',
@@ -186,7 +188,7 @@ export const AUTH_COOKIE_OPTIONS = {
 
 export const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
+  secure,
   sameSite: 'lax' as const,
   maxAge: 7 * 24 * 60 * 60 * 1000,
   path: '/',
@@ -198,7 +200,7 @@ export const SESSION_COOKIE_OPTIONS = {
 const GOOGLE_STATE_COOKIE = 'g-oauth-state';
 const GOOGLE_STATE_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
+  secure,
   sameSite: 'lax' as const,
   path: '/auth/google',
 };
@@ -223,7 +225,7 @@ function googleStateMatches(fromQuery: unknown, fromCookie: unknown): boolean {
 
 export const CLEAR_AUTH_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: isProduction,
+  secure,
   sameSite: 'lax' as const,
   path: '/',
 };
@@ -234,6 +236,10 @@ if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     '⚠️  Google OAuth not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables.',
   );
 }
+
+/** Both reset forms need a CAPTCHA token. Where Turnstile is off, nobody has one. */
+const withCaptchaField = (body: object) =>
+  isTurnstileOn() ? body : { ...body, turnstileToken: 'off' };
 
 /** Sign a 7-day session JWT and store the session. The caller sets the cookie. */
 export async function issueSessionToken(user: {
@@ -298,7 +304,8 @@ export function setupAuth(app: Express) {
         {
           clientID: process.env.GOOGLE_CLIENT_ID,
           clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-          callbackURL: '/auth/google/callback',
+          // A relative one takes the host from the request.
+          callbackURL: `${isSelfHosted() ? ownAddress() : ''}/auth/google/callback`,
         },
         async (_accessToken, _refreshToken, profile, done) => {
           try {
@@ -423,7 +430,7 @@ export function setupAuth(app: Express) {
   app.post('/api/auth/register', authLimiter, async (req: Request, res: Response) => {
     try {
       // Skip Turnstile verification in development mode
-      const shouldSkipTurnstile = process.env.NODE_ENV === 'development';
+      const shouldSkipTurnstile = process.env.NODE_ENV === 'development' || !isTurnstileOn();
 
       if (!shouldSkipTurnstile) {
         // Verify Turnstile token in production
@@ -536,7 +543,7 @@ export function setupAuth(app: Express) {
       // development mode). Checking the password first made the CAPTCHA
       // error itself reveal a correct password, so scripts could test
       // passwords without ever solving a CAPTCHA.
-      if (process.env.NODE_ENV !== 'development') {
+      if (process.env.NODE_ENV !== 'development' && isTurnstileOn()) {
         const turnstileToken = req.body.turnstileToken;
         if (!turnstileToken) {
           return res.status(400).json({ message: 'CAPTCHA verification required' });
@@ -678,7 +685,7 @@ export function setupAuth(app: Express) {
   // Request password reset
   app.post('/api/auth/request-reset', authLimiter, async (req: Request, res: Response) => {
     try {
-      const resetData = requestPasswordResetSchema.parse(req.body);
+      const resetData = requestPasswordResetSchema.parse(withCaptchaField(req.body));
 
       // Verify Turnstile token
       const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);
@@ -741,7 +748,7 @@ export function setupAuth(app: Express) {
   // Reset password
   app.post('/api/auth/reset-password', authLimiter, async (req: Request, res: Response) => {
     try {
-      const resetData = resetPasswordSchema.parse(req.body);
+      const resetData = resetPasswordSchema.parse(withCaptchaField(req.body));
 
       // Verify Turnstile token
       const isTurnstileValid = await verifyTurnstileToken(resetData.turnstileToken);

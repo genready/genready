@@ -23,6 +23,7 @@ import {
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { ApiPlayground } from '@/components/api-playground';
+import { BASE_URL } from '@shared/pageMeta';
 import { PDF_EXPORTS_PER_HOUR } from '@shared/plans';
 
 /* ─── Code Block Component ─── */
@@ -178,7 +179,7 @@ const JSON_LD = {
   '@type': 'WebPage',
   name: 'GenReady API Documentation',
   description: 'REST API reference for GenReady AI readiness analysis.',
-  url: 'https://genready.ai/docs/api',
+  url: `${BASE_URL}/docs/api`,
 };
 
 export default function ApiDocs() {
@@ -318,7 +319,7 @@ export default function ApiDocs() {
                     single request (waits up to 90s).
                   </p>
                   <CodeBlock
-                    code={`curl -X POST https://genready.ai/api/v1/analyze \\
+                    code={`curl -X POST ${BASE_URL}/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com", "options": {"waitForCompletion": true}}'`}
@@ -410,7 +411,7 @@ export default function ApiDocs() {
             {/* Base URL */}
             <Section id="base-url" title="Base URL">
               <div className="bg-white border border-slate-200 rounded-xl p-6">
-                <CodeBlock code="https://genready.ai/api/v1" />
+                <CodeBlock code={`${BASE_URL}/api/v1`} />
                 <p className="text-sm text-slate-500 mt-3">
                   All endpoint paths below are relative to this base URL.
                 </p>
@@ -1046,7 +1047,7 @@ export default function ApiDocs() {
                 >
                   <CodeBlock
                     language="bash"
-                    code={`curl https://genready.ai/api/v1/domains \\
+                    code={`curl ${BASE_URL}/api/v1/domains \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                   <CodeBlock
@@ -1082,7 +1083,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl https://genready.ai/api/v1/clients \\
+                    code={`curl ${BASE_URL}/api/v1/clients \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                   <CodeBlock
@@ -1116,7 +1117,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl https://genready.ai/api/v1/clients/33333333-.../report \\
+                    code={`curl ${BASE_URL}/api/v1/clients/33333333-.../report \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -o client-report.pdf`}
                   />
@@ -1129,7 +1130,7 @@ export default function ApiDocs() {
                 >
                   <CodeBlock
                     language="bash"
-                    code={`curl https://genready.ai/api/v1/domains/11111111-.../fix-plan \\
+                    code={`curl ${BASE_URL}/api/v1/domains/11111111-.../fix-plan \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                   <CodeBlock
@@ -1193,7 +1194,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl https://genready.ai/api/v1/site-analyses/22222222-.../fix-plan \\
+                    code={`curl ${BASE_URL}/api/v1/site-analyses/22222222-.../fix-plan \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                 </Endpoint>
@@ -1232,7 +1233,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl -X POST https://genready.ai/api/v1/domains/11111111-.../site-analyses \\
+                    code={`curl -X POST ${BASE_URL}/api/v1/domains/11111111-.../site-analyses \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"curation": {"mode": "auto", "maxPages": 25}}'`}
@@ -1255,7 +1256,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl -X POST https://genready.ai/api/v1/findings/verify \\
+                    code={`curl -X POST ${BASE_URL}/api/v1/findings/verify \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"reportId": "acae9782-..."}'`}
@@ -1276,7 +1277,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl -X PATCH https://genready.ai/api/v1/findings/robots.gptbot_blocked~a1b2c3d4e5f6a7b8 \\
+                    code={`curl -X PATCH ${BASE_URL}/api/v1/findings/robots.gptbot_blocked~a1b2c3d4e5f6a7b8 \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"status": "fixed_pending"}'`}
@@ -1299,7 +1300,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl "https://genready.ai/api/v1/artifacts/robots_txt?domainId=11111111-..." \\
+                    code={`curl "${BASE_URL}/api/v1/artifacts/robots_txt?domainId=11111111-..." \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                 </Endpoint>
@@ -1341,7 +1342,7 @@ export default function ApiDocs() {
   "url": "https://example.com/page",
   "scope": "full",
   "scores": { "overall": 78, "content": 71, "crawlability": 85 },
-  "reportUrl": "https://genready.ai/api/v1/reports/acae9782-...",
+  "reportUrl": "${BASE_URL}/api/v1/reports/acae9782-...",
   "timestamp": "2026-03-17T06:01:30Z"
 }`}
                     />
@@ -1697,27 +1698,27 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
                     <TabsContent value="curl">
                       <CodeBlock
                         code={`# Synchronous analysis (simplest)
-curl -X POST https://genready.ai/api/v1/analyze \\
+curl -X POST ${BASE_URL}/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_xxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com", "options": {"waitForCompletion": true}}'
 
 # Async analysis
-curl -X POST https://genready.ai/api/v1/analyze \\
+curl -X POST ${BASE_URL}/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_xxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com"}'
 
 # Poll status
-curl https://genready.ai/api/v1/reports/REPORT_ID/status \\
+curl ${BASE_URL}/api/v1/reports/REPORT_ID/status \\
   -H "Authorization: Bearer gr_live_xxxxx"
 
 # Get report
-curl https://genready.ai/api/v1/reports/REPORT_ID \\
+curl ${BASE_URL}/api/v1/reports/REPORT_ID \\
   -H "Authorization: Bearer gr_live_xxxxx"
 
 # Content-only analysis
-curl -X POST https://genready.ai/api/v1/analyze \\
+curl -X POST ${BASE_URL}/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_xxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com", "scope": "content"}'`}
@@ -1731,7 +1732,7 @@ import requests
 
 # Keep the key out of your source. Set GENREADY_API_KEY in the environment.
 API_KEY = os.environ["GENREADY_API_KEY"]
-BASE = "https://genready.ai/api/v1"
+BASE = "${BASE_URL}/api/v1"
 headers = {"Authorization": f"Bearer {API_KEY}"}
 
 # Simplest: synchronous analysis
@@ -1755,7 +1756,7 @@ for item in report.get("fixChecklist", []):
                         language="javascript"
                         code={`// Keep the key server-side. Never ship it to a browser bundle.
 const API_KEY = process.env.GENREADY_API_KEY;
-const BASE = 'https://genready.ai/api/v1';
+const BASE = '${BASE_URL}/api/v1';
 const headers = {
   'Authorization': \`Bearer \${API_KEY}\`,
   'Content-Type': 'application/json'
@@ -1784,7 +1785,7 @@ data.fixChecklist?.forEach(item => {
                         language="javascript"
                         code={`// Keep the key server-side. Never ship it to a browser bundle.
 const API_KEY = process.env.GENREADY_API_KEY;
-const BASE = 'https://genready.ai/api/v1';
+const BASE = '${BASE_URL}/api/v1';
 const headers = {
   'Authorization': \`Bearer \${API_KEY}\`,
   'Content-Type': 'application/json'
