@@ -3,8 +3,6 @@
  * Everything that reads the environment or the database is imported inside a
  * command, after the check of the mode.
  */
-// Must stay the first import: it brings the secrets and the address of this copy.
-import './selfHost/boot';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isSelfHosted } from './selfHost/mode';
@@ -50,6 +48,8 @@ async function withDatabase(work: () => Promise<void>): Promise<void> {
   if (!process.env.DATABASE_URL?.trim()) {
     throw new StartError('DATABASE_URL is not set. Run this command where GenReady itself runs.');
   }
+  // First: it brings the secrets and the address of this copy to the environment.
+  await import('./selfHost/boot');
   const { pool } = await import('./db');
   try {
     await pool.query('SELECT 1').catch((err: unknown) => {
