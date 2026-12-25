@@ -165,6 +165,77 @@ describe('loadOrCreateSecrets', () => {
     },
   );
 
+  // Docker on some systems gives every file of a mounted folder the same rights.
+  it.each([0o644, 0o640, 0o604])('warns once and starts when the file has mode %o', (rights) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loadOrCreateSecrets(dir);
+    expect(warn).not.toHaveBeenCalled();
+    const secrets = inFile();
+    chmodSync(file, rights);
+    clearEnvironment();
+    loadOrCreateSecrets(dir);
+    expect(inEnvironment()).toEqual(secrets);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/Other users of this computer can read .*secrets\.json/);
+    expect(warn.mock.calls[0][0]).toContain('chmod 600');
+    expect(mode(file)).toBe(rights);
+  });
+
+  it('warns once and starts when the file belongs to another user', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loadOrCreateSecrets(dir);
+    clearEnvironment();
+    vi.spyOn(process, 'getuid').mockReturnValue(statSync(file).uid + 1);
+    chmodSync(file, 0o644);
+    loadOrCreateSecrets(dir);
+    expect(process.env.JWT_SECRET).toBe(inFile().JWT_SECRET);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/belongs to another user/);
+  });
+
+  it.each([
+    ['EPERM', /hard links/],
+    ['ENOTSUP', /hard links/],
+    ['ENOSYS', /hard links/],
+    ['EACCES', /must belong to the user/],
+  ])('says what is wrong when the file cannot get its name (%s)', async (code, sentence) => {
+    vi.doMock('node:fs', async (original) => ({
+      ...(await original<typeof import('node:fs')>()),
+      linkSync: () => {
+        throw Object.assign(new Error('link'), { code });
+      },
+    }));
+    vi.resetModules();
+    try {
+      const fresh = await import('./secrets');
+      const run = () => fresh.loadOrCreateSecrets(dir);
+      expect(run).toThrow(sentence);
+      expect(run).toThrow(dir);
+      expect(run).toThrow(`(${code})`);
+      if (sentence.source === 'hard links') expect(run).not.toThrow(/must belong/);
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      vi.doUnmock('node:fs');
+    }
+  });
+
+  // Not a problem of hard links: the file could not be written at all.
+  it('does not speak of hard links when it cannot write', async () => {
+    vi.doMock('node:fs', async (original) => ({
+      ...(await original<typeof import('node:fs')>()),
+      writeFileSync: () => {
+        throw Object.assign(new Error('write'), { code: 'EPERM' });
+      },
+    }));
+    vi.resetModules();
+    try {
+      const fresh = await import('./secrets');
+      expect(() => fresh.loadOrCreateSecrets(dir)).toThrow(/cannot write there \(EPERM\)/);
+    } finally {
+      vi.doUnmock('node:fs');
+    }
+  });
+
   it('never logs a value', () => {
     const logs = (['log', 'warn', 'error', 'info'] as const).map((level) =>
       vi.spyOn(console, level).mockImplementation(() => {}),

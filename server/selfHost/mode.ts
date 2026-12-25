@@ -1,7 +1,6 @@
-/** True in a self-hosted copy. Only the value `1` turns it on. */
-export function isSelfHosted(): boolean {
-  return process.env.SELF_HOSTED?.trim() === '1';
-}
+import { isSelfHosted } from '@shared/selfHost';
+
+export { isSelfHosted };
 
 /** True when the owner of a self-hosted copy lets more people create an account. */
 export function isSignupSwitchOn(): boolean {

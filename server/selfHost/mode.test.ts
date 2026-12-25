@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { selfHostFromEnv } from '@shared/selfHost';
 import { announceMode, isSelfHosted, isSignupOpen } from './mode';
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
@@ -9,14 +10,16 @@ describe('isSelfHosted', () => {
     vi.unstubAllEnvs();
   });
 
-  it.each(['1', ' 1 '])('is on for %j', (value) => {
-    vi.stubEnv('SELF_HOSTED', value);
+  it('is on only for 1, also for the address', () => {
+    vi.stubEnv('SELF_HOSTED', '1');
     expect(isSelfHosted()).toBe(true);
+    expect(selfHostFromEnv()).not.toBeNull();
   });
 
-  it.each([undefined, '', '0', 'true', 'yes', '11', '01'])('is off for %j', (value) => {
+  it.each([undefined, '', '0', 'true', 'yes', '11', '01', ' 1', '1 '])('is off for %j', (value) => {
     vi.stubEnv('SELF_HOSTED', value);
     expect(isSelfHosted()).toBe(false);
+    expect(selfHostFromEnv()).toBeNull();
   });
 });
 

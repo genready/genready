@@ -18,10 +18,14 @@ export const CLOUD_ADDRESS = 'https://genready.ai';
 export const DEFAULT_SELF_HOST_ADDRESS = 'http://localhost:3030';
 export const SELF_HOST_META = 'genready-self-host';
 
+/** For the server only. True in a self-hosted copy: only the exact value `1` turns it on. */
+export function isSelfHosted(): boolean {
+  return process.env.SELF_HOSTED === '1';
+}
+
 /** For the server only. Null in the cloud. */
 export function selfHostFromEnv(): SelfHostInfo | null {
-  // The same check as server/selfHost/mode.ts, which shared code cannot import.
-  if (process.env.SELF_HOSTED?.trim() !== '1') return null;
+  if (!isSelfHosted()) return null;
   const siteKey = process.env.VITE_TURNSTILE_SITE_KEY?.trim();
   // One key alone cannot work: then Turnstile is off.
   const hasBoth = siteKey && process.env.TURNSTILE_SECRET_KEY?.trim();

@@ -2,18 +2,27 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bundleTo, ROOT } from '../tests/helpers/bundle';
 import { prepareSelfHost } from './boot';
 import { SECRET_NAMES } from './secrets';
+import { StartError } from './startErrors';
+
+const DATABASE_URL = 'postgresql://user:hidden-word@127.0.0.1:1/none';
 
 let root: string;
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'genready-boot-'));
   vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   for (const name of [...SECRET_NAMES, 'APP_BASE_URL', 'SELF_HOSTED']) vi.stubEnv(name, undefined);
   vi.stubEnv('SECRETS_DIR', path.join(root, 'secrets'));
+  vi.stubEnv('DATABASE_URL', DATABASE_URL);
+  vi.stubEnv('DATABASE_DRIVER', undefined);
+  vi.stubEnv('VITE_TURNSTILE_SITE_KEY', undefined);
+  vi.stubEnv('TURNSTILE_SECRET_KEY', undefined);
 });
 
 afterEach(() => {
@@ -26,6 +35,8 @@ describe('prepareSelfHost', () => {
   it.each([undefined, '', '0', 'true'])('does nothing for SELF_HOSTED=%j', (value) => {
     vi.stubEnv('SELF_HOSTED', value);
     vi.stubEnv('APP_BASE_URL', 'https://genready.ai/');
+    vi.stubEnv('DATABASE_URL', 'wrong');
+    vi.stubEnv('TURNSTILE_SECRET_KEY', 'secret');
     const before = { ...process.env };
     prepareSelfHost();
     expect({ ...process.env }).toEqual(before);
@@ -56,6 +67,55 @@ describe('prepareSelfHost', () => {
     vi.stubEnv('APP_BASE_URL', 'localhost:3030');
     expect(() => prepareSelfHost()).toThrow(/APP_BASE_URL must start with http/);
     expect(existsSync(path.join(root, 'secrets'))).toBe(false);
+  });
+
+  it.each([
+    [undefined, /^DATABASE_URL is not set\. .*postgresql:\/\/user:password@host:5432\/database/],
+    ['  ', /^DATABASE_URL is not set\./],
+    ['"postgresql://user:hidden-word@db/x"', /^DATABASE_URL must look like postgresql:/],
+    ['mysql://user:hidden-word@db/x', /^DATABASE_URL must look like postgresql:/],
+  ])('stops for DATABASE_URL=%j and does not show it', (value, sentence) => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('DATABASE_URL', value);
+    let error: unknown;
+    try {
+      prepareSelfHost();
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toBeInstanceOf(StartError);
+    expect((error as Error).message).toMatch(sentence);
+    expect(inspect(error)).not.toContain('hidden-word');
+    expect(existsSync(path.join(root, 'secrets'))).toBe(false);
+  });
+
+  it('stops for a wrong DATABASE_DRIVER', () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv('DATABASE_DRIVER', 'mysql');
+    expect(() => prepareSelfHost()).toThrow(/^DATABASE_DRIVER has a value that is not allowed/);
+  });
+
+  it.each([
+    ['VITE_TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY'],
+    ['TURNSTILE_SECRET_KEY', 'VITE_TURNSTILE_SITE_KEY'],
+  ])('says that the CAPTCHA is off when only %s is set', (set, missing) => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    vi.stubEnv(set, 'hidden-word');
+    prepareSelfHost();
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    const line = String(vi.mocked(console.warn).mock.calls[0]);
+    expect(line).toContain('CAPTCHA (Turnstile) is off');
+    expect(line).toContain(`${missing} is not set`);
+    expect(line).not.toContain('hidden-word');
+  });
+
+  it('says nothing about the CAPTCHA with both keys or with none', () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    prepareSelfHost();
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'site');
+    vi.stubEnv('TURNSTILE_SECRET_KEY', 'secret');
+    prepareSelfHost();
+    expect(console.warn).not.toHaveBeenCalled();
   });
 });
 
@@ -99,6 +159,12 @@ describe('the start of the server', () => {
       expect(wrong.status).toBe(1);
       expect(wrong.output.trim().split('\n')).toEqual([
         expect.stringMatching(/^GenReady cannot start\. APP_BASE_URL must be only/),
+      ]);
+
+      const noDatabase = start(app, { SELF_HOSTED: '1', DATABASE_URL: '' });
+      expect(noDatabase.status).toBe(1);
+      expect(noDatabase.output.trim().split('\n')).toEqual([
+        expect.stringMatching(/^GenReady cannot start\. DATABASE_URL is not set\./),
       ]);
 
       // The cloud still refuses to start without its secrets.
