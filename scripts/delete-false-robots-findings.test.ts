@@ -1,4 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('drizzle-orm', async () => ({
   ...(await vi.importActual<object>('drizzle-orm')),
@@ -11,107 +22,237 @@ vi.mock('../server/db', async () => ({
 import { findings } from '@shared/schemas/findings';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { fakeDb } from '../server/tests/helpers/fakeDrizzle';
-import { deleteFalseRobotsFindings } from './delete-false-robots-findings';
+import { main } from './delete-false-robots-findings';
 
-const RULE = 'crawl.robots.ai_blocked';
 const HOST = 'customer.example';
+const FIRST_SEEN = new Date('2026-10-01T10:00:00Z');
 
 /** The row that "Unblock AI crawlers in robots.txt (0 pages)" left behind. */
-const oldRow = (over: object = {}) => ({
-  id: 'f1',
-  userId: 'u1',
-  ownerKey: 'domain:d1',
-  ruleId: RULE,
-  scopeLevel: 'site',
-  severity: 'critical',
-  status: 'open',
-  primaryUrl: null,
-  ...over,
-});
-const FIREWALL_ONLY = { status: 'fail', totalBlockedPages: 0, firewallBlockedPages: 3 };
-const REAL_BLOCK = { status: 'fail', totalBlockedPages: 2, firewallBlockedPages: 3 };
-const NO_BLOCK = { status: 'pass', totalBlockedPages: 0, firewallBlockedPages: 0 };
+const seedRow = (n: number, over: object = {}) =>
+  fakeDb.seed(findings, {
+    id: `id-${n}`,
+    userId: 'user-1',
+    ownerKey: `domain:d${n}`,
+    fingerprint: `fp1:${n}`,
+    targetKey: 'tg1:x',
+    ruleId: 'crawl.robots.ai_blocked',
+    scopeLevel: 'site',
+    severity: 'critical',
+    status: 'open',
+    reason: 'a "note"',
+    primaryUrl: `https://${HOST}/`,
+    firstSeenAt: FIRST_SEEN,
+    lastVerifiedAt: null,
+    ...over,
+  });
+
+const FIREWALL_ONLY = {
+  status: 'fail',
+  robotsFound: true,
+  bots: [],
+  totalBlockedPages: 0,
+  firewallBlockedPages: 3,
+};
+const REAL_BLOCK = { ...FIREWALL_ONLY, totalBlockedPages: 2 };
+const NO_BLOCK = { ...FIREWALL_ONLY, status: 'pass', firewallBlockedPages: 0 };
+/** What an old scan stored when bot protection answered in place of robots.txt. */
+const NO_FILE = { ...FIREWALL_ONLY, robotsFound: false };
 const NO_ANSWER = { status: 'error', firewallBlockedPages: 3 };
 
-/** Runs of a domain, the oldest first. */
-function runs(aiAccess: object[], over: object = {}) {
-  aiAccess.forEach((answer, i) =>
+/** Complete runs of site `n`, the oldest first. */
+function seedRuns(n: number, answers: object[], over: object = {}) {
+  for (const aiAccess of answers) {
     fakeDb.seed(siteAnalyses, {
-      domainId: 'd1',
+      domainId: `d${n}`,
       status: 'complete',
-      completedAt: new Date(Date.UTC(2026, 10, i + 1)),
-      siteChecks: { aiAccess: answer },
+      completedAt: new Date(Date.UTC(2026, 0, fakeDb.rows(siteAnalyses).length + 1)),
+      siteChecks: { aiAccess },
       ...over,
-    }),
-  );
+    });
+  }
 }
+
 const left = () => fakeDb.rows(findings).map((row) => row.id);
 
+let dir: string;
+let backup: string;
 let printed: string[];
-const run = (apply: boolean) =>
-  deleteFalseRobotsFindings({ apply, print: (line) => printed.push(line) });
+const run = (...args: string[]) => main(args, (line) => printed.push(line));
+const apply = (count: number) => run('--apply', '--expect', String(count), '--backup', backup);
+const text = () => printed.join('\n');
 
 beforeEach(() => {
   fakeDb.reset();
+  fakeDb.configure({ uniques: [[findings, [['userId', 'ownerKey', 'fingerprint']]]] });
+  dir = mkdtempSync(join(tmpdir(), 'robots-findings-'));
+  backup = join(dir, 'rows.json');
   printed = [];
 });
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true });
+});
 
-describe('delete-false-robots-findings', () => {
-  it('shows the old row in a dry run and keeps it', async () => {
-    fakeDb.seed(findings, oldRow());
-    runs([FIREWALL_ONLY]);
-    await run(false);
-    expect(left()).toEqual(['f1']);
-    expect(printed.join('\n')).toContain('f1');
-    expect(printed.join('\n')).toContain('Dry run');
+describe('what the script selects', () => {
+  it.each(['open', 'regressed'])('takes a row that is %s', async (status) => {
+    seedRow(1, { status });
+    seedRuns(1, [NO_BLOCK, FIREWALL_ONLY, NO_ANSWER]);
+    seedRuns(1, [REAL_BLOCK], { status: 'failed' });
+    seedRuns(1, [REAL_BLOCK], { siteChecks: null });
+    expect(await run()).toBe(0);
+    expect(text()).toContain('To delete: 1');
+    expect(text()).toContain('id-1');
+    expect(text()).toContain('Dry run');
+    expect(left()).toEqual(['id-1']);
   });
 
-  it.each(['open', 'regressed', 'fixed_pending', 'verified'])(
-    'deletes the old row with status %s when it may write',
-    async (status) => {
-      fakeDb.seed(findings, oldRow({ status }));
-      runs([FIREWALL_ONLY]);
-      await run(true);
-      expect(left()).toEqual([]);
-    },
-  );
-
-  it.each<[string, object, object[]]>([
-    ['the owner ignored it', { status: 'ignored' }, [FIREWALL_ONLY]],
-    ['it is about one page', { scopeLevel: 'page' }, [FIREWALL_ONLY]],
-    ['the pages of the site raised it', { scopeLevel: 'template' }, [FIREWALL_ONLY]],
-    ['it has another rule', { ruleId: 'crawl.firewall.blocks_ai' }, [FIREWALL_ONLY]],
-    ['it is about another domain', { ownerKey: 'domain:d2' }, [FIREWALL_ONLY]],
-    ['robots.txt blocks pages now', {}, [FIREWALL_ONLY, REAL_BLOCK]],
-    ['no firewall blocks now', {}, [FIREWALL_ONLY, NO_BLOCK]],
-    ['no run has an answer', {}, [NO_ANSWER]],
-  ])('keeps the row when %s', async (_name, over, answers) => {
-    fakeDb.seed(findings, oldRow(over));
-    runs(answers);
-    await run(true);
-    expect(left()).toEqual(['f1']);
+  it.each<[string, object, object[], string]>([
+    ['the owner ignored it', { status: 'ignored' }, [FIREWALL_ONLY], 'ignored 1'],
+    ['a check called it fixed', { status: 'verified' }, [FIREWALL_ONLY], 'verified 1'],
+    ['a user says that it is fixed', { status: 'fixed_pending' }, [FIREWALL_ONLY], 'pending 1'],
+    ['an earlier run has a real block', {}, [REAL_BLOCK, FIREWALL_ONLY], 'open 1'],
+    ['an earlier run could not see the file', {}, [NO_FILE, FIREWALL_ONLY], 'open 1'],
+    ['the last run could not see the file', {}, [FIREWALL_ONLY, NO_FILE], 'open 1'],
+    ['robots.txt blocks pages now', {}, [FIREWALL_ONLY, REAL_BLOCK], 'open 1'],
+    ['no firewall blocks now', {}, [FIREWALL_ONLY, NO_BLOCK], 'open 1'],
+    ['no run has an answer', {}, [NO_ANSWER], 'open 1'],
+  ])('keeps the row and counts it when %s', async (_name, over, answers, count) => {
+    seedRow(1, over);
+    seedRuns(1, answers);
+    expect(await run()).toBe(0);
+    expect(text()).toContain('To delete: 0');
+    expect(text()).toMatch(new RegExp(`^Kept.*: 1 \\(.*${count}\\)$`, 'm'));
+    expect(text()).not.toContain('id-1');
   });
 
-  it('looks at the last complete run that has an answer', async () => {
-    fakeDb.seed(findings, oldRow());
-    runs([NO_BLOCK, FIREWALL_ONLY, NO_ANSWER]);
-    runs([REAL_BLOCK], { status: 'failed', completedAt: new Date('2026-12-01') });
-    runs([REAL_BLOCK], { siteChecks: null, completedAt: new Date('2026-12-02') });
-    await run(true);
+  it('says how many rows can hide a real block behind bot protection', async () => {
+    seedRow(1);
+    seedRuns(1, [NO_FILE, FIREWALL_ONLY]);
+    await run();
+    expect(text()).toMatch(/^Kept, a scan did not see robots\.txt.*: 1 \(open 1\)$/m);
+  });
+
+  it.each([
+    ['is about one page', { scopeLevel: 'page' }],
+    ['comes from the pages of the site', { scopeLevel: 'template' }],
+    ['has another rule', { ruleId: 'crawl.firewall.blocks_ai' }],
+  ])('does not look at a row that %s', async (_name, over) => {
+    seedRow(1, over);
+    seedRuns(1, [FIREWALL_ONLY]);
+    await run();
+    expect(text()).not.toMatch(/: [1-9]/);
+  });
+});
+
+describe('--apply', () => {
+  it('saves the full rows for the owner only, then deletes them', async () => {
+    const row = { ...seedRow(1) };
+    seedRow(2);
+    seedRuns(1, [FIREWALL_ONLY]);
+    seedRuns(2, [REAL_BLOCK]);
+    expect(await apply(1)).toBe(0);
+    expect(left()).toEqual(['id-2']);
+    expect(text()).toContain('Deleted: 1');
+    expect(statSync(backup).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(backup, 'utf8')).rows).toEqual([
+      JSON.parse(JSON.stringify(row)),
+    ]);
+    expect(fakeDb.locks).toEqual([{ table: findings, strength: 'update' }]);
+  });
+
+  it.each<[string, () => string[]]>([
+    ['another count', () => ['--expect', '2', '--backup', backup]],
+    ['no count', () => ['--backup', backup]],
+    ['a count that is no number', () => ['--expect', '1x', '--backup', backup]],
+    ['no file for the rows', () => ['--expect', '1']],
+  ])('deletes nothing with %s', async (_name, args) => {
+    seedRow(1);
+    seedRuns(1, [FIREWALL_ONLY]);
+    expect(await run('--apply', ...args())).toBe(1);
+    expect(left()).toEqual(['id-1']);
+    expect(existsSync(backup)).toBe(false);
+  });
+
+  it('stops when the file exists, or when it is in a git repository', async () => {
+    seedRow(1);
+    seedRuns(1, [FIREWALL_ONLY]);
+    writeFileSync(backup, 'keep');
+    expect(await apply(1)).toBe(1);
+    expect(readFileSync(backup, 'utf8')).toBe('keep');
+
+    mkdirSync(join(dir, '.git'));
+    mkdirSync(join(dir, 'sub'));
+    backup = join(dir, 'sub', 'rows.json');
+    expect(await apply(1)).toBe(1);
+    expect(existsSync(backup)).toBe(false);
+    expect(left()).toEqual(['id-1']);
+  });
+
+  it('works in one transaction and skips what changed after the first read', async () => {
+    for (const n of [1, 2, 3]) {
+      seedRow(n);
+      seedRuns(n, [FIREWALL_ONLY]);
+    }
+    // Between the first read and the lock: a new run of site 1, and an owner who ignores 2.
+    const transaction = vi.spyOn(fakeDb.db, 'transaction').mockImplementation(async (fn) => {
+      seedRuns(1, [FIREWALL_ONLY]);
+      Object.assign(fakeDb.rows(findings)[1], { status: 'ignored' });
+      return fn(fakeDb.db);
+    });
+    expect(await apply(3)).toBe(0);
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(left()).toEqual(['id-1', 'id-2']);
+    expect(text()).toContain('Skipped, changed since the first read: 2');
+    expect(JSON.parse(readFileSync(backup, 'utf8')).rows).toHaveLength(1);
+  });
+
+  it('prints only a code and one sentence when the database fails', async () => {
+    seedRow(1);
+    seedRuns(1, [FIREWALL_ONLY]);
+    const cause = Object.assign(new Error(`connect ${HOST}`), { code: '57014' });
+    const failure = new Error('Failed query: delete from "findings" params: id-1', { cause });
+    vi.spyOn(fakeDb.db, 'transaction').mockRejectedValue(failure);
+    expect(await apply(1)).toBe(1);
+    expect(printed.at(-1)).toBe(
+      'Stopped (57014): the work did not finish. Do a dry run to see the state.',
+    );
+    expect(printed.at(-1)).not.toMatch(/id-1|customer|delete from/);
+  });
+});
+
+describe('--restore', () => {
+  it('brings back the same rows, and never writes over a newer one', async () => {
+    const rows = [1, 2].map((n) => {
+      seedRuns(n, [FIREWALL_ONLY]);
+      return { ...seedRow(n) };
+    });
+    await apply(2);
+    expect(left()).toEqual([]);
+    // The next scan of site 2 found a real block.
+    seedRow(2, { id: 'newer' });
+
+    expect(await run('--restore', backup)).toBe(0);
+    expect(text()).toContain('Dry run');
+    expect(left()).toEqual(['newer']);
+
+    expect(await run('--restore', backup, '--apply')).toBe(0);
+    expect(text()).toContain('Restored: 1 of 2');
+    expect(fakeDb.rows(findings)[1]).toEqual(rows[0]);
+    expect(left()).toEqual(['newer', 'id-1']);
+  });
+
+  it('refuses a file that this script did not write', async () => {
+    writeFileSync(backup, '{"rows":[{"id":"x","ruleId":"other"}]}');
+    expect(await run('--restore', backup, '--apply')).toBe(1);
     expect(left()).toEqual([]);
   });
+});
 
-  it('counts the rows of a site where robots.txt did block pages in an earlier run', async () => {
-    fakeDb.seed(findings, oldRow());
-    runs([REAL_BLOCK, FIREWALL_ONLY]);
-    await run(false);
-    expect(printed.join('\n')).toMatch(/earlier run.*: 1$/m);
-  });
-
-  it('prints no address and no user', async () => {
-    fakeDb.seed(findings, oldRow({ primaryUrl: `https://${HOST}/` }));
-    runs([FIREWALL_ONLY]);
-    await run(true);
-    expect(printed.join('\n')).not.toMatch(/customer|https?:|u1/);
-  });
+it('prints no address and no user', async () => {
+  seedRow(1);
+  seedRuns(1, [FIREWALL_ONLY]);
+  await run();
+  await apply(1);
+  await run('--restore', backup, '--apply');
+  expect(text()).not.toMatch(/customer|https?:|user-1|d1\b/);
 });
