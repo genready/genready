@@ -5,6 +5,8 @@ import { Link } from 'wouter';
 
 const CHECK_UA = 'Mozilla/5.0 (compatible; GenReadyBot/1.0; +https://genready.ai/bot)';
 const RESEARCH_UA = 'GenReadyBot/1.0 (+https://genready.ai/bot)';
+// The same string as VERIFIER_USER_AGENT in server/utils/verifierUserAgent.ts.
+const VERIFIER_UA = 'GenReady-Verifier/1.0 (+https://genready.ai/docs/api)';
 // A copy sends the version it has (server/utils/crawlerIdentity.ts).
 const SELF_HOSTED_UA =
   'Mozilla/5.0 (compatible; GenReadyBot-SelfHosted/1.0.0; +https://genready.ai/bot)';
@@ -58,8 +60,8 @@ export default function Bot() {
             <h2>Other names a check uses</h2>
             <p>
               A check can send requests under two other kinds of name. They come from GenReady's
-              servers, like every other request on this page, except the requests of the copies that
-              other people run.
+              servers. Only two kinds of request on this page do not: the screenshots, and the
+              requests of the copies that other people run.
             </p>
             <ul>
               <li>
@@ -78,6 +80,39 @@ export default function Bot() {
                 a block.
               </li>
             </ul>
+
+            <h2>When we look at one page or file again</h2>
+            <p>
+              Outside a check, GenReady sometimes requests one page or one file. These requests use
+              the user agent <code>{VERIFIER_UA}</code>. GenReady sends them in these cases:
+            </p>
+            <ul>
+              <li>
+                Someone asks whether a problem from a report is fixed. GenReady requests the pages
+                with the problem, or your robots.txt, llms.txt or sitemap if the problem is there.
+              </li>
+              <li>
+                GenReady prepares a new robots.txt for your site. It reads the one you have first.
+              </li>
+              <li>
+                Your site is connected to GenReady through Cloudflare. When GenReady loads new
+                visits, it also reads your robots.txt to see which AI bots it blocks.
+              </li>
+              <li>
+                Your site uses the GenReady plugin for WordPress. GenReady checks that a file from
+                the plugin is live. When someone creates an account from the plugin, GenReady reads
+                one address of the plugin to confirm that the request came from your site.
+              </li>
+            </ul>
+
+            <h2>Screenshots</h2>
+            <p>
+              A report shows a picture of the page. We do not take it ourselves: we ask a screenshot
+              service, Site-shot (site-shot.com), to open the page. This happens during a check of
+              one page, or later, when someone opens a report that has no picture yet. The request
+              comes from the servers of Site-shot. We do not tell Site-shot which user agent to
+              send, so the request does not say GenReadyBot.
+            </p>
 
             <h2>What the research checks request</h2>
             <p>
@@ -135,7 +170,9 @@ export default function Bot() {
               GenReady is open source, and anyone can run a copy on their own server. A copy calls
               itself <code>GenReadyBot-SelfHosted</code>, with its version, for example{' '}
               <code>{SELF_HOSTED_UA}</code>. Its requests come from the server of the person who
-              runs it, not from us. We do not see what a copy checks, and we cannot stop it.
+              runs it, not from us. If that person has a key for the screenshot service, the service
+              also opens the page, from its own servers. We do not see what a copy checks, and we
+              cannot stop it.
             </p>
             <p>
               Before a copy scans a whole site, it reads robots.txt and follows the rules for both

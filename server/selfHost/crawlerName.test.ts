@@ -88,6 +88,8 @@ describe('the cloud', () => {
     // analysisWorker.ts asks again as a browser after a refusal, in a copy too.
     expect(text).toContain('can ask again with the name of a desktop browser');
     expect(text).toContain('a block by name does not stop every request of a copy');
+    // With a key for the screenshot service, that service opens the page (analysisWorker.ts).
+    expect(text).toContain('If that person has a key for the screenshot service');
     expect(text).not.toMatch(/To refuse that too|like every other request on this page\./);
   }, 30_000);
 });
