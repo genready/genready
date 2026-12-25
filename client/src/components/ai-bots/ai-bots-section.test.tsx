@@ -550,7 +550,7 @@ describe('AiBotsSection: the groups', () => {
       'Google and Bing',
     ]);
     expect(lines('Answers a user now')).toEqual(['ChatGPT 90', 'Claude 20 (3 refused)']);
-    expect(lines('AI search')).toEqual(['OpenAI 1,190', 'Claude refused']);
+    expect(lines('AI search')).toEqual(['OpenAI 1,190', 'Claude refused 2,400 times']);
     expect(lines('Training')).toEqual([
       'Common Crawl 510',
       'ClaudeBot 4 (blocked by your robots.txt)',
