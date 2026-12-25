@@ -1,3 +1,6 @@
+// First: other modules read the secrets and the address when they load.
+import './selfHost/boot';
+
 process.on('uncaughtException', (err) => {
   console.error('UNCAUGHT EXCEPTION:', err);
 });
