@@ -121,6 +121,58 @@ describe('HTTPS Analysis', () => {
     expect(report.httpsAnalysis.recommendation).toBeTruthy();
   });
 
+  it('passes an http address that redirects to https', async () => {
+    setupDefaultMocks();
+    const direct = await analyzeCrawlability('https://example.com/pricing', MINIMAL_HTML);
+    const report = await analyzeCrawlability('http://example.com/pricing', MINIMAL_HTML, {
+      finalUrl: 'https://example.com/pricing',
+    });
+    expect(report.httpsAnalysis).toEqual(direct.httpsAnalysis);
+    expect(report.gate.triggered).toBe(false);
+    expect(report.overallScore).toBe(direct.overallScore);
+  });
+
+  it('fails an https address that redirects to http, and says so', async () => {
+    setupDefaultMocks();
+    const report = await analyzeCrawlability('https://example.com', MINIMAL_HTML, {
+      finalUrl: 'http://example.com/',
+    });
+    expect(report.httpsAnalysis).toEqual({
+      status: 'Fail',
+      message: 'The https:// address redirects to http://, so the page is not secure.',
+      recommendation: 'Remove the redirect from https:// to http:// on your server.',
+    });
+    expect(report.gate.cap).toBe(30);
+  });
+
+  it('gives a page without a redirect the same report as before', async () => {
+    setupDefaultMocks();
+    const url = 'https://example.com/pricing';
+    const known = await analyzeCrawlability(url, MINIMAL_HTML, { finalUrl: url });
+    expect(known).toEqual(await analyzeCrawlability(url, MINIMAL_HTML));
+  });
+
+  it.each([undefined, ''])('uses the typed address when the final one is %j', async (finalUrl) => {
+    setupDefaultMocks();
+    const http = await analyzeCrawlability('http://example.com', MINIMAL_HTML, { finalUrl });
+    const https = await analyzeCrawlability('https://example.com', MINIMAL_HTML, { finalUrl });
+    expect(http.httpsAnalysis.message).toBe('Site is not secure (does not use HTTPS).');
+    expect(https.httpsAnalysis.status).toBe('Pass');
+  });
+
+  it('knows the final address of a page that it reads itself', async () => {
+    setupDefaultMocks();
+    mockedFetchWithTimeout.mockResolvedValue({
+      ok: false,
+      status: 404,
+      url: 'https://example.com/',
+      text: async () => '',
+      headers: new Headers(),
+    } as any);
+    const report = await analyzeCrawlability('http://example.com');
+    expect(report.httpsAnalysis.status).toBe('Pass');
+  });
+
   it('should trigger severe gate cap (30) for HTTP sites', async () => {
     setupDefaultMocks();
     const report = await analyzeCrawlability('http://example.com', MINIMAL_HTML);

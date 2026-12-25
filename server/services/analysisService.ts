@@ -107,6 +107,8 @@ export async function performDeterministicAnalysis(
   try {
     // Use pre-fetched HTML if provided, otherwise fetch it
     let html: string;
+    // Where the page is after redirects. Without an answer, the typed address counts.
+    let finalUrl = crawlabilityExtra?.finalUrl;
     if (preloadedHtml) {
       html = preloadedHtml;
       console.log('Using pre-fetched HTML for deterministic analysis');
@@ -123,6 +125,7 @@ export async function performDeterministicAnalysis(
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
+      finalUrl = response.url;
 
       // Bounded: the fetch timer stops at the headers (security audit run-2).
       ({ body: html } = await readBoundedBody(response, PAGE_TEXT_MAX_BYTES, Date.now() + 20_000));
@@ -133,7 +136,7 @@ export async function performDeterministicAnalysis(
     // Technical trust signals
     const metaDescContent = $('meta[name="description"]').attr('content') || '';
     const technicalSignals = {
-      https_enabled: url.startsWith('https://'),
+      https_enabled: (finalUrl || url).startsWith('https://'),
       canonical_tag_present: $('link[rel="canonical"]').length > 0,
       meta_description_present: metaDescContent.length > 0,
       meta_description_length: metaDescContent.length,
@@ -161,6 +164,9 @@ export async function performDeterministicAnalysis(
     }
     const readabilityMetrics = calculateReadabilityMetrics(textContent);
 
+    // example.com and the www.example.com that it redirects to are one site.
+    const siteHosts = [url, finalUrl || url].map((address) => new URL(address).hostname);
+
     // Structural analysis
     const structuralAnalysis = {
       heading_structure: {
@@ -173,8 +179,8 @@ export async function performDeterministicAnalysis(
         proper_hierarchy: checkHeadingHierarchy($),
       },
       link_analysis: {
-        internal_links: countInternalLinks($, url),
-        external_links: countExternalLinks($, url),
+        internal_links: countInternalLinks($, siteHosts),
+        external_links: countExternalLinks($, siteHosts),
         broken_links: 0, // Would need to check each link
       },
       multimedia_analysis: {
@@ -229,6 +235,7 @@ export async function performDeterministicAnalysis(
     // Enrich crawlability extra data with structural analysis values
     const enrichedCrawlabilityExtra: CrawlabilityExtraData = {
       ...crawlabilityExtra,
+      finalUrl,
       altTextCoverage: structuralAnalysis.multimedia_analysis.alt_text_coverage,
       internalLinkCount: structuralAnalysis.link_analysis.internal_links,
     };
@@ -784,28 +791,29 @@ function checkHeadingHierarchy($: cheerio.CheerioAPI): boolean {
 /**
  * The host a link points to, or null for a link that leaves no page to visit:
  * in-page anchors, mailto:, tel:, javascript: and links that do not parse.
- * Relative and protocol-relative links resolve against the page URL.
+ * Relative links are on the host of the page.
  */
-function linkHost(href: string | undefined, baseUrl: string): string | null {
+function linkHost(href: string | undefined, pageHost: string): string | null {
   if (!href || href.startsWith('#')) return null;
   try {
-    const link = new URL(href, baseUrl);
+    const link = new URL(href, `https://${pageHost}`);
     return link.protocol === 'http:' || link.protocol === 'https:' ? link.hostname : null;
   } catch {
     return null;
   }
 }
 
-function countInternalLinks($: cheerio.CheerioAPI, baseUrl: string): number {
-  const domain = new URL(baseUrl).hostname;
-  return $('a[href]').filter((_, el) => linkHost($(el).attr('href'), baseUrl) === domain).length;
+function countInternalLinks($: cheerio.CheerioAPI, siteHosts: string[]): number {
+  return $('a[href]').filter((_, el) => {
+    const host = linkHost($(el).attr('href'), siteHosts[0]);
+    return host !== null && siteHosts.includes(host);
+  }).length;
 }
 
-function countExternalLinks($: cheerio.CheerioAPI, baseUrl: string): number {
-  const domain = new URL(baseUrl).hostname;
+function countExternalLinks($: cheerio.CheerioAPI, siteHosts: string[]): number {
   return $('a[href]').filter((_, el) => {
-    const host = linkHost($(el).attr('href'), baseUrl);
-    return host !== null && host !== domain;
+    const host = linkHost($(el).attr('href'), siteHosts[0]);
+    return host !== null && !siteHosts.includes(host);
   }).length;
 }
 

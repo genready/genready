@@ -114,7 +114,7 @@ exports[`fix checklist golden output > fixture: crawlability-failing page > serv
   },
   {
     "category": "crawlability",
-    "fix": "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt.",
+    "fix": "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt. Then redirect http:// to https://, never the other way.",
     "metric": "HTTPS",
     "problem": "No SSL certificate detected.",
     "severity": "critical",

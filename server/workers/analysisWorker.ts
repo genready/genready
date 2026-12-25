@@ -650,6 +650,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
               extractableContent?: ExtractableContent;
             } | null;
             const freshCrawlability = await analyzeCrawlability(report.url, staticHtml, {
+              finalUrl: response.url,
               ttfbMs,
               responseHeaders: response.headers,
               normalStatusCode: response.status,
@@ -672,6 +673,10 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
             const patchedDeterministicData = {
               ...(clonedReport.deterministicData as any),
+              technical_trust_signals: {
+                ...(clonedReport.deterministicData as any)?.technical_trust_signals,
+                https_enabled: (response.url || report.url).startsWith('https://'),
+              },
               crawlability_analysis: freshCrawlability,
               agent_readiness_analysis: freshAgentReadiness,
             };
@@ -1064,7 +1069,12 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       report.url,
       pageHtml,
       scoringText,
-      { ttfbMs, responseHeaders: response.headers, normalStatusCode: response.status },
+      {
+        finalUrl: response.url,
+        ttfbMs,
+        responseHeaders: response.headers,
+        normalStatusCode: response.status,
+      },
     );
     stages['Deterministic Analysis'] = Date.now() - startDeterministic;
 

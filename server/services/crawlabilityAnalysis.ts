@@ -134,6 +134,8 @@ export interface CrawlabilityReport {
 
 /** Extra data passed into analyzeCrawlability from the worker/service layer */
 export interface CrawlabilityExtraData {
+  /** The address the page was read from, after redirects. Without it the typed address counts. */
+  finalUrl?: string;
   responseHeaders?: Headers | Record<string, string>;
   ttfbMs?: number;
   normalStatusCode?: number;
@@ -154,6 +156,7 @@ export async function analyzeCrawlability(
 
     // 1. Use pre-fetched HTML if provided, otherwise fetch it
     let htmlContent = '';
+    let finalUrl = extraData?.finalUrl;
     if (preloadedHtml) {
       htmlContent = preloadedHtml;
       console.log('Using pre-fetched HTML for crawlability analysis');
@@ -167,6 +170,7 @@ export async function analyzeCrawlability(
           },
           8000,
         );
+        finalUrl = response.url;
 
         if (response.ok) {
           // Bounded: the fetch timer stops at the headers (security audit run-2).
@@ -183,7 +187,7 @@ export async function analyzeCrawlability(
 
     // 2. Call each sub-analysis function
     // Run synchronous check first
-    const httpsAnalysis = checkHttps(url);
+    const httpsAnalysis = checkHttps(url, new URL(finalUrl || targetUrl));
 
     // Compute HTML-based signals synchronously (cheerio is already loaded)
     const $ = loadHtml(htmlContent);
@@ -383,12 +387,18 @@ function rescore(updated: CrawlabilityReport): CrawlabilityReport {
 }
 
 // A. HTTPS Analysis
-function checkHttps(url: URL): AnalysisResult {
-  if (url.protocol === 'https:') {
+function checkHttps(typed: URL, final: URL): AnalysisResult {
+  if (final.protocol === 'https:') {
     return {
       status: 'Pass',
       message: 'Site uses HTTPS.',
       recommendation: null,
+    };
+  } else if (typed.protocol === 'https:') {
+    return {
+      status: 'Fail',
+      message: 'The https:// address redirects to http://, so the page is not secure.',
+      recommendation: 'Remove the redirect from https:// to http:// on your server.',
     };
   } else {
     return {

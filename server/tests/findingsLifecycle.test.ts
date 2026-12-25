@@ -181,9 +181,9 @@ describe('reconcileFindings', () => {
     });
 
     it('treats a row with no stored rule version as version 1', () => {
-      expect(ruleVersion('crawl.https.missing')).toBe(1);
-      const [httpsFinding] = observe([{ ...robotsItem, metric: 'HTTPS' }]);
-      expect(reconcileVerified(httpsFinding, null).alertable).toHaveLength(1);
+      expect(ruleVersion('crawl.meta.restrictive')).toBe(1);
+      const [metaFinding] = observe([{ ...robotsItem, metric: 'Meta Tag Restrictions' }]);
+      expect(reconcileVerified(metaFinding, null).alertable).toHaveLength(1);
     });
 
     // The robots.txt rule is at version 2. A finding from before it can come

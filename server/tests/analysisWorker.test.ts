@@ -549,6 +549,14 @@ describe('analysisWorker', () => {
       expect(call[1]).toContain('Hello World');
     });
 
+    it('hands on the address that the redirects ended on', async () => {
+      const finalUrl = 'https://www.example.com/article/test';
+      mFetch.mockResolvedValue({ ...makeFetchResponse(VALID_HTML), url: finalUrl });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mPerformDeterministicAnalysis.mock.calls[0][3]).toMatchObject({ finalUrl });
+    });
+
     it('should enter analyzing_ai stage for full scope reports', async () => {
       await startAnalysisWorker('test-job-123');
       await waitForJob();
@@ -994,6 +1002,32 @@ describe('analysisWorker', () => {
       expect(cacheWrite[1].finalScores).toMatchObject(routeMetadata);
       // And still writes the scores it computed.
       expect(cacheWrite[1].finalScores.overall).toBe(72);
+    });
+
+    it('checks https again on a cache hit, in both places that store it', async () => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
+      const finalUrl = 'https://example.com/article/test';
+      mFetch.mockResolvedValue({ ...makeFetchResponse(VALID_HTML), url: finalUrl });
+      const technical_trust_signals = { https_enabled: false, title_tag_present: true };
+      mStorage.getAnalysisReport
+        .mockResolvedValueOnce(makeReport({ url: 'http://example.com/article/test' }))
+        .mockResolvedValue(
+          makeReport({ deterministicData: { technical_trust_signals }, aiPromptResults: {} }),
+        );
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      expect(mAnalyzeCrawlability.mock.calls[0][2]).toMatchObject({ finalUrl });
+      const write = mStorage.updateAnalysisReport.mock.calls.find(
+        (c: any) => c[1]?.finalScores?._fromCache === true,
+      );
+      expect(write[1].deterministicData.technical_trust_signals).toEqual({
+        https_enabled: true,
+        title_tag_present: true,
+      });
     });
 
     // The metadata was kept, but nothing read it: the cache path returned

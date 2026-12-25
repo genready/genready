@@ -292,9 +292,11 @@ export const RULES: Record<string, Rule> = {
     verifyMode: 'assert',
   }),
   // Serving the site over HTTPS is a hosting change, not a code edit.
+  // Version 2: reads the address after redirects. An https address that
+  // redirects to http now fails, without a change on the site.
   'crawl.https.missing': rule({
     id: 'crawl.https.missing',
-    version: 1,
+    version: 2,
     metric: 'HTTPS',
     problem: 'Site not served over HTTPS',
     category: 'crawlability',

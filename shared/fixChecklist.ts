@@ -684,7 +684,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       category: 'crawlability',
       metric: 'HTTPS',
       problem: crawl.httpsAnalysis.message || 'Site is not served over HTTPS.',
-      fix: "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt.",
+      fix: "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt. Then redirect http:// to https://, never the other way.",
     });
   }
 
