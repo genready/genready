@@ -158,6 +158,11 @@
   "optionalDependencies": {
     "bufferutil": "^4.0.8"
   },
+  "overrides": {
+    "vitest": {
+      "vite": "^8.1.7"
+    }
+  },
   "allowScripts": {
     "bcrypt": true,
     "bufferutil": true,
