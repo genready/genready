@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { SiteChecks, MarkdownCoverage } from '@shared/siteChecks';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AiAccessMap } from '@/components/ai-access-map';
 import { buildRows } from './PrintSiteChecks';
 
 const coverage: MarkdownCoverage = {
@@ -63,6 +65,23 @@ describe('PrintSiteChecks buildRows', () => {
     );
     run.aiAccess = { status: 'error' };
     expect(buildRows(run)[0].finding).toBe('This check did not complete for this run.');
+  });
+
+  it('says the same as the page when the site has no robots.txt', () => {
+    const run = checks(coverage);
+    const none = { status: 'pass' as const, robotsFound: false, bots: [], totalBlockedPages: 0 };
+    run.aiAccess = none;
+    const text =
+      'No robots.txt found, so no rule blocks AI crawlers. Nothing was verified as allowed either.';
+    expect(buildRows(run)[0].finding).toBe(text);
+    expect(renderToStaticMarkup(<AiAccessMap check={none} />)).toContain(text);
+
+    run.aiAccess = { ...none, status: 'fail', firewallBlockedPages: 1 };
+    expect(buildRows(run)[0].finding).toBe(
+      `${text} A firewall also blocked AI crawlers on 1 page.`,
+    );
+    run.aiAccess = { ...none, robotsFound: true };
+    expect(buildRows(run)[0].finding).toBe('robots.txt permits every AI crawler checked.');
   });
 
   it('adds no row for runs without coverage', () => {

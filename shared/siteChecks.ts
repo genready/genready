@@ -151,6 +151,10 @@ export function robotsAccessUnverified(
   return robots?.status !== 'Pass' || robots.unverified === true;
 }
 
+/** Not a verified pass: there are no rules to check. The page and the print say the same. */
+export const NO_ROBOTS_TXT =
+  'No robots.txt found, so no rule blocks AI crawlers. Nothing was verified as allowed either.';
+
 export interface BotAccess {
   bot: string;
   fullyBlocked: boolean;

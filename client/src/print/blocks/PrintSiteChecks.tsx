@@ -5,7 +5,7 @@
  * `checks` is null on runs stored before the site-checks migration; that is
  * not an error, so it gets an explanatory line rather than an empty table.
  */
-import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+import { isCheckError, NO_ROBOTS_TXT, type SiteChecks } from '@shared/siteChecks';
 import { mdCoverageSummary } from '@shared/content/markdownForAgents';
 import { usePrintBranding } from '../branding-context';
 
@@ -54,7 +54,9 @@ export function buildRows(checks: SiteChecks): CheckRow[] {
     const a = checks.aiAccess;
     const finding =
       a.totalBlockedPages === 0
-        ? 'robots.txt permits every AI crawler checked.'
+        ? a.robotsFound
+          ? 'robots.txt permits every AI crawler checked.'
+          : NO_ROBOTS_TXT
         : `robots.txt blocks ${a.totalBlockedPages} page${a.totalBlockedPages === 1 ? '' : 's'} from at least one AI crawler.`;
     rows.push({ label: 'AI access', status: a.status, finding: finding + firewallNote });
   }

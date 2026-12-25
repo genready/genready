@@ -1,4 +1,9 @@
-import { isCheckError, type AiAccessMapResult, type CheckError } from '@shared/siteChecks';
+import {
+  isCheckError,
+  NO_ROBOTS_TXT,
+  type AiAccessMapResult,
+  type CheckError,
+} from '@shared/siteChecks';
 import { ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react';
 
 /**
@@ -83,10 +88,7 @@ export function AiAccessMap({ check }: { check: AiAccessMapResult | CheckError |
           {firewallBlocked === 0 && robotsBlocked === 0 && !resolved.robotsFound && (
             <div className="flex items-start gap-2 text-sm text-slate-600">
               <ShieldQuestion className="h-4 w-4 mt-0.5 shrink-0 text-slate-400" />
-              <span>
-                No robots.txt found, so no rule blocks AI crawlers. Nothing was verified as allowed
-                either.
-              </span>
+              <span>{NO_ROBOTS_TXT}</span>
             </div>
           )}
 
