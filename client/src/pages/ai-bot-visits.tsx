@@ -380,6 +380,7 @@ function Access() {
     {
       title: 'What it keeps',
       items: [
+        'The ID of your Cloudflare login, and a token for the read-only access. The token is stored encrypted.',
         'The names of the accounts and the sites, and the plans of the sites.',
         `The number of visits of each bot, for ${TOTALS_KEPT_MONTHS} months.`,
         `The number of visits to each page address, for ${PAGE_ROWS_KEPT_DAYS} days. The address has no query string (the part after a "?").`,

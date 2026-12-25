@@ -137,8 +137,10 @@ export function lineParts(l: AiBotLine): LineParts {
   }
   if (l.refused === 0) return { label, count: l.read, note: null };
   const by = bot?.group === 'training' && l.refusedBy ? ` by your ${SIDE[l.refusedBy]}` : '';
+  // The number shows why a bot with a few refusals has no warning.
+  const times = `${formatCount(l.refused)} ${l.refused === 1 ? 'time' : 'times'}`;
   return l.read === 0
-    ? { label, count: null, note: `refused${by}` }
+    ? { label, count: null, note: `refused ${times}${by}` }
     : { label, count: l.read, note: `(${formatCount(l.refused)} refused${by})` };
 }
 

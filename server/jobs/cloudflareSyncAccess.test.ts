@@ -235,6 +235,24 @@ describe('many users at once', () => {
     expect(firstOfLast).toBeLessThan(12);
   });
 
+  it('lists the zones of 3 users at the same time after they verify a site', async () => {
+    const all = seedUsers(8);
+    const waiting: (() => void)[] = [];
+    let started = 0;
+    cf.listZones.mockImplementation(async () => {
+      started++;
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return [];
+    });
+    all.forEach((userId) => cloudflareAfterDomainVerified(userId));
+    for (let done = 0; done < 8; done++) {
+      await vi.waitFor(() => expect(started).toBe(Math.min(done + 3, 8)));
+      await tick();
+      expect(waiting).toHaveLength(Math.min(3, 8 - done));
+      waiting.shift()?.();
+    }
+  });
+
   it('gives the place to the next site when a load fails', async () => {
     const all = seedUsers(5);
     const loads = holdLoads();
