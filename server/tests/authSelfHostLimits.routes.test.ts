@@ -174,20 +174,25 @@ describe('the cloud', () => {
     expect(h.storage.createPasswordResetToken).toHaveBeenCalledTimes(4);
   });
 
-  it('answers 5 reset requests an hour of one visitor, then the normal answer and nothing else', async () => {
+  it('answers 5 reset requests an hour of one visitor, then says why no email comes', async () => {
     const app = await makeApp('0');
     vi.useFakeTimers({ toFake: ['Date'] });
-    for (let i = 1; i <= 8; i++) {
-      const { status, body, headers } = await reset(app, '203.0.113.1', `${i}@known.example`);
-      expect([status, body]).toEqual([200, { message: DONE }]);
-      expect(Object.keys(headers).filter((name) => /ratelimit|retry/i.test(name))).toEqual([]);
+    const answers = [];
+    // Known and unknown addresses get the same answer.
+    for (const name of ['1@known', '2@known', '3@known', '4@known', '5@known', '6@known', '7@new'])
+      answers.push(await reset(app, '203.0.113.1', `${name}.example`));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 429, 429]);
+    for (const { body } of answers.slice(5)) {
+      expect(body).toEqual({
+        message: 'Too many requests from your network. Try again in 1 hour.',
+      });
     }
     expect(h.sendReset).toHaveBeenCalledTimes(5);
-    // The refused requests did not use the limit of their email address.
-    for (let i = 2; i <= 4; i++) await reset(app, `203.0.113.${i}`, '8@known.example');
+    // The refused request did not use the limit of its email address.
+    for (let i = 2; i <= 4; i++) await reset(app, `203.0.113.${i}`, '6@known.example');
     expect(h.sendReset).toHaveBeenCalledTimes(8);
     vi.setSystemTime(Date.now() + 3_600_001);
-    await reset(app, '203.0.113.1', '1@known.example');
+    expect((await reset(app, '203.0.113.1', '1@known.example')).status).toBe(200);
     expect(h.sendReset).toHaveBeenCalledTimes(9);
   });
 

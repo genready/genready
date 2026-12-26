@@ -5,9 +5,8 @@ import { isSelfHosted } from '../selfHost/mode';
 import { HOUR_MS, RESETS_PER_ACCOUNT, RESETS_PER_VISITOR } from './selfHostLimiters';
 
 /**
- * The limit of "Forgot password?" in the cloud, with the numbers of a
- * self-hosted copy. That one answers a visitor over the limit with 429; here
- * the caller gives its normal answer, so nothing shows that a limit exists.
+ * The limits of "Forgot password?" in the cloud, with the numbers of a
+ * self-hosted copy. Both count a request before the look-up of the account.
  */
 const requests = new MemoryStore();
 requests.init({ windowMs: HOUR_MS } as Parameters<MemoryStore['init']>[0]);
@@ -21,17 +20,20 @@ const isWithin = async (key: string, limit: number) =>
   (await requests.increment(key)).totalHits <= limit;
 
 /**
- * False when this visitor or this email address had its requests for the hour.
- * It counts every address, also one without an account. Call it once for each
- * request, before the look-up of the account.
+ * False when this visitor had its requests for the hour. It does not depend on
+ * the email address, so the answer can say it: it tells nothing about an account.
  */
-export async function mayRequestReset(req: Request, email: string): Promise<boolean> {
+export async function mayVisitorReset(req: Request): Promise<boolean> {
   if (isSelfHosted()) return true;
   // One host gets a whole IPv6 /64, so its addresses count as one visitor, as in loginLockout.ts.
-  const visitor = ipKeyGenerator(req.ip ?? 'unknown', 64);
-  // A refused visitor does not use the limit of the address.
-  return (
-    (await isWithin(`visitor:${visitor}`, RESETS_PER_VISITOR)) &&
-    (await isWithin(`email:${emailKey(email)}`, RESETS_PER_ACCOUNT))
-  );
+  return isWithin(`visitor:${ipKeyGenerator(req.ip ?? 'unknown', 64)}`, RESETS_PER_VISITOR);
+}
+
+/**
+ * False when this email address had its requests for the hour, also when it has
+ * no account. The caller gives its normal answer then.
+ */
+export async function mayAddressReset(email: string): Promise<boolean> {
+  if (isSelfHosted()) return true;
+  return isWithin(`email:${emailKey(email)}`, RESETS_PER_ACCOUNT);
 }

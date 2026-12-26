@@ -9,6 +9,7 @@ import { isSelfHosted } from '../selfHost/mode';
 export const HOUR_MS = 60 * 60 * 1000;
 export const RESETS_PER_VISITOR = 5;
 export const RESETS_PER_ACCOUNT = 3;
+export const VISITOR_LIMIT_MESSAGE = 'Too many requests from your network. Try again in 1 hour.';
 
 const perHour = (limit: number) =>
   rateLimit({
@@ -16,7 +17,7 @@ const perHour = (limit: number) =>
     limit,
     skip: () => !isSelfHosted(),
     legacyHeaders: false,
-    message: { message: 'Too many requests from your network. Try again in 1 hour.' },
+    message: { message: VISITOR_LIMIT_MESSAGE },
     validate: { trustProxy: false },
   });
 

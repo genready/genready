@@ -13,8 +13,13 @@ import {
   resetPasswordSchema,
 } from '@shared/schemas/auth';
 import { authLimiter } from './middleware/authLimiter';
-import { mayRequestReset } from './middleware/cloudResetLimit';
-import { mayEmailReset, registerLimiter, resetLimiter } from './middleware/selfHostLimiters';
+import { mayAddressReset, mayVisitorReset } from './middleware/cloudResetLimit';
+import {
+  VISITOR_LIMIT_MESSAGE,
+  mayEmailReset,
+  registerLimiter,
+  resetLimiter,
+} from './middleware/selfHostLimiters';
 import { isTurnstileOn, verifyTurnstileToken } from './turnstile';
 import {
   LoginLockout,
@@ -723,7 +728,10 @@ export function setupAuth(app: Express) {
       }
 
       // Also before the account. The last link stays valid.
-      if (!(await mayRequestReset(req, resetData.email))) {
+      if (!(await mayVisitorReset(req))) {
+        return res.status(429).json({ message: VISITOR_LIMIT_MESSAGE });
+      }
+      if (!(await mayAddressReset(resetData.email))) {
         return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
       }
 
