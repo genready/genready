@@ -12,7 +12,7 @@ import { extractContent } from '../../services/extractorService';
 import { workerLogger } from '../../utils/logger';
 import { BASIC_FALLBACK } from '@shared/extractableContent';
 import { findPageDates } from './pageDates';
-import { extractMainText } from './mainText';
+import { extractFallbackText } from './mainText';
 
 /** Most child elements of one element that the Readability fallback reads. Real pages have far fewer. */
 const MAX_READABILITY_CHILDREN = 5000;
@@ -290,7 +290,7 @@ async function basicFallback(html: string) {
   await giveTurn();
   const declared = findPageDates(html);
   await giveTurn();
-  const main = extractMainText(html);
+  const main = extractFallbackText(html);
   return {
     text: cleanTextContent(main.text),
     cleanedHtml: main.html || null,

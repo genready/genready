@@ -10,6 +10,7 @@ import { computeContentSignals } from '../workers/analysis/contentSignals';
 import { convertHtmlToMarkdown, extractReadableContent } from '../workers/analysis/htmlProcessing';
 import { extractQuotesFromHTML } from '../workers/analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from '../workers/analysis/statisticsExtractor';
+import { extractFallbackText } from '../workers/analysis/mainText';
 import { countChecksPerTurn } from './helpers/eventLoopBlock';
 import { expectLinearGrowth, expectSameWork, fastest, nested } from './helpers/growth';
 
@@ -98,6 +99,12 @@ describe('nested pages stay fast', () => {
     expectSameWork(
       (depth) => nested('<div>', depth, '<b typeof="Person">a</b>'.repeat(20_000)),
       (html) => analyzeSchemaMarkup(URL, html),
+    ));
+
+  it('fallback text: a page in forms is read once, not once per level', () =>
+    expectSameWork(
+      (depth) => nested('<article>', depth, `<form>${WORDS}</form>`),
+      (html) => extractFallbackText(html),
     ));
 
   it('fallback text: nested main elements give their text once', async () => {

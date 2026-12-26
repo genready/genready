@@ -8,7 +8,7 @@ import {
   extractReadableContent,
   sanitizeRawHtmlForExtractionAsCheerio,
 } from '../workers/analysis/htmlProcessing';
-import { extractMainText } from '../workers/analysis/mainText';
+import { extractFallbackText, extractMainText } from '../workers/analysis/mainText';
 import { extractQuotesFromHTML } from '../workers/analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from '../workers/analysis/statisticsExtractor';
 import { expectLinearGrowth, many } from './helpers/growth';
@@ -27,6 +27,7 @@ const page = (body: string) => `<!doctype html><html><body>${body}</body></html>
 const text = (i: number) => `A quote text that is unique, number ${i}`;
 
 const link = (i: number) => `<a href="https://b.test/${i}"></a>`;
+const form = () => '<form><header>x</header></form>';
 const nav = () => '<nav>x</nav>';
 const script = () => '<script type="application/ld+json">{}</script>';
 
@@ -37,6 +38,7 @@ describe('wide pages stay fast', () => {
     ['classifyByHtml', script, (html) => classifyByHtml(html, URL, 'a.test')],
     ['analyzeInvisibleChars', script, (html) => analyzeInvisibleChars(html)],
     ['extractMainText', nav, (html) => extractMainText(html)],
+    ['extractFallbackText', form, (html) => extractFallbackText(html)],
     ['sanitizeRawHtml', script, (html) => sanitizeRawHtmlForExtractionAsCheerio(html)],
   ])('%s', (_name, part, read) =>
     expectLinearGrowth((n) => page(`<main>${many(n, part)}</main>${many(n, part)}`), read),
