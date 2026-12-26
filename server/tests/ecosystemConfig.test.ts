@@ -101,6 +101,21 @@ describe('ecosystem.config.cjs', () => {
     expect(app.treekill).toBe(false);
   });
 
+  // Node must hit its own limit, and collect garbage harder, before PM2
+  // restarts the process for its size. The rest of the size is outside the
+  // heap: buffers, compiled code and the memory that malloc keeps.
+  it('gives node a heap limit well below the size at which PM2 restarts it', () => {
+    const [, heapMb] = /^--max-old-space-size=(\d+)$/.exec(genready.node_args) ?? [];
+    expect(Number(heapMb)).toBe(1000);
+    expect(parseInt(genready.max_memory_restart, 10)).toBeGreaterThanOrEqual(Number(heapMb) + 400);
+  });
+
+  it('limits the memory that malloc keeps, also when .env has another value', () => {
+    expect(genready.env.MALLOC_ARENA_MAX).toBe('2');
+    const source = readFileSync(path.resolve(process.cwd(), 'ecosystem.config.cjs'), 'utf8');
+    expect(source.indexOf('MALLOC_ARENA_MAX:')).toBeGreaterThan(source.indexOf('...dotenv'));
+  });
+
   it('only allows documented SECTION_ANALYSIS values', () => {
     const value = genready.env.SECTION_ANALYSIS;
     expect(['on', 'off']).toContain(value);
