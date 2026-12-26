@@ -21,22 +21,27 @@ const MIN_SENTENCE_WORDS = 6;
 const DUPLICATE_SIMILARITY = 0.5;
 const SHINGLE_SIZE = 3;
 
+/** A word without the hyphens and apostrophes at its ends. A pattern for the end is slow inside a long run. */
+function trimMarks(word: string): string {
+  const isMark = (i: number) => word[i] === '-' || word[i] === "'";
+  let start = 0;
+  let end = word.length;
+  while (start < end && isMark(start)) start++;
+  while (end > start && isMark(end - 1)) end--;
+  return word.slice(start, end);
+}
+
 /**
  * Split text into comparable word tokens: lowercased, punctuation stripped,
  * internal apostrophes and hyphens kept. The previous implementation split on
  * whitespace alone, so "AI," "(AI)" and "AI" counted as three distinct words
  * and inflated every unique-word count.
  */
-const PUNCTUATION = /[!-&(-,.\/:-@[-`{-~\u00A1-\u00BF\u2010-\u2027\u2030-\u205E\u00D7\u00F7]/g;
+const WORD = /[^\s!-&(-,.\/:-@[-`{-~\u00A1-\u00BF\u2010-\u2027\u2030-\u205E\u00D7\u00F7]+/g;
 
 export function tokenizeWords(text: string): string[] {
-  return (text || '')
-    .toLowerCase()
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(PUNCTUATION, ' ')
-    .split(/\s+/)
-    .map((w) => w.replace(/^[-']+|[-']+$/g, ''))
-    .filter((w) => w.length > 0);
+  const plain = (text || '').toLowerCase().replace(/[\u2018\u2019]/g, "'");
+  return (plain.match(WORD) ?? []).map(trimMarks).filter((w) => w.length > 0);
 }
 
 /**
@@ -139,10 +144,12 @@ function jaccard(a: Set<string>, b: Set<string>): number {
  * three restatements of one point are two repeated sentences, not three.
  */
 export function analyzeDuplicateSentences(text: string): DuplicateSignals {
-  const sentences = splitSentences(text)
-    .map((sentence) => ({ sentence, tokens: tokenizeWords(sentence) }))
-    .filter((s) => s.tokens.length >= MIN_SENTENCE_WORDS)
-    .slice(0, MAX_SENTENCES);
+  const sentences: { sentence: string; tokens: string[] }[] = [];
+  for (const sentence of splitSentences(text)) {
+    if (sentences.length === MAX_SENTENCES) break;
+    const tokens = tokenizeWords(sentence);
+    if (tokens.length >= MIN_SENTENCE_WORDS) sentences.push({ sentence, tokens });
+  }
 
   if (sentences.length < 4) {
     return {

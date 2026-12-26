@@ -110,12 +110,11 @@ function jsonLdNodes($: cheerio.CheerioAPI): Record<string, unknown>[] {
     if (!raw?.trim()) return;
     try {
       const parsed = JSON.parse(raw);
-      const queue: unknown[] = Array.isArray(parsed) ? [...parsed] : [parsed];
-      while (queue.length > 0) {
-        const node = queue.shift();
+      const queue: unknown[] = [parsed].flat();
+      for (const node of queue) {
         if (!node || typeof node !== 'object') continue;
         const record = node as Record<string, unknown>;
-        if (Array.isArray(record['@graph'])) queue.push(...(record['@graph'] as unknown[]));
+        if (Array.isArray(record['@graph'])) for (const item of record['@graph']) queue.push(item);
         if (record['@type']) nodes.push(record);
       }
     } catch {

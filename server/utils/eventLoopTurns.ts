@@ -28,6 +28,11 @@ export function turnIsOver(): boolean {
   return age >= MAX_TURN_MS || age < 0;
 }
 
+/** Lets other work run when the turn is over. For use between the steps of one long check. */
+export async function giveTurn(): Promise<void> {
+  while (turnIsOver()) await nextTurn();
+}
+
 /** Waits until other work had a turn. */
 export function nextTurn(): Promise<void> {
   return new Promise((resolve) => {

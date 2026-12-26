@@ -1,4 +1,5 @@
 import nlp from 'compromise';
+import { giveTurn } from './eventLoopTurns';
 
 /**
  * Most page text one NLP pass reads. compromise costs about matches x
@@ -31,19 +32,33 @@ function chunkEnd(text: string, start: number, limit: number): number {
   return space > start ? space + 1 : hard;
 }
 
+/** The text, up to max characters, in chunks of about 1 KB, cut at sentence ends. */
+function* textChunks(text: string, max: number): Generator<string> {
+  const limit = Math.min(text.length, max);
+  for (let start = 0; start < limit;) {
+    const end = chunkEnd(text, start, limit);
+    if (end === start) return;
+    yield text.slice(start, end);
+    start = end;
+  }
+}
+
 /**
  * The text, up to max characters, as one compromise document per chunk of
  * about 1 KB, cut at sentence ends. Nouns, topics and numbers do not cross a
  * sentence, so the chunks give the same results as one document would.
  */
 export function nlpChunks(text: string, max = MAX_NLP_TEXT): ReturnType<typeof nlp>[] {
-  const limit = Math.min(text.length, max);
-  const docs: ReturnType<typeof nlp>[] = [];
-  for (let start = 0; start < limit;) {
-    const end = chunkEnd(text, start, limit);
-    if (end === start) break;
-    docs.push(nlp(text.slice(start, end)));
-    start = end;
+  return Array.from(textChunks(text, max), (chunk) => nlp(chunk));
+}
+
+/** The documents of nlpChunks one by one: other work can run before each of them. */
+export async function* nlpChunksInTurns(
+  text: string,
+  max = MAX_NLP_TEXT,
+): AsyncGenerator<ReturnType<typeof nlp>> {
+  for (const chunk of textChunks(text, max)) {
+    await giveTurn();
+    yield nlp(chunk);
   }
-  return docs;
 }
