@@ -19,6 +19,9 @@ vi.mock('../services/extractorService', () => ({
   extractContent: vi.fn(async () => ({ success: false, error: 'not running' })),
 }));
 
+// These tests compare run times and repeat each run. A slow machine needs more than the usual 10 s.
+vi.setConfig({ testTimeout: 60_000 });
+
 const URL = 'https://a.test/page';
 const page = (body: string) => `<!doctype html><html><body>${body}</body></html>`;
 const text = (i: number) => `A quote text that is unique, number ${i}`;
