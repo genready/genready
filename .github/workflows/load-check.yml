@@ -1,0 +1,89 @@
+name: Load check
+
+# Does a wave of free scans slow the cloud down? It starts a copy that runs like
+# the cloud, with a limit for CPU and memory, on the runner itself. All the work
+# is in scripts/load-check.mjs, which sends load only to that copy.
+#
+# It starts by hand, or with a push to the branch spike/load-check. The numbers
+# are in the summary of the run. The CPU profile and the log are in its files.
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/load-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load:
+    name: Load check (${{ matrix.cpus }} CPUs)
+    strategy:
+      # The other run still gives its result.
+      fail-fast: false
+      matrix:
+        include:
+          - cpus: '2'
+            extra: false
+          # In the cloud, other programs share the CPUs with the app. This run
+          # shows how much room is left, and its result does not make the
+          # workflow red.
+          - cpus: '1.5'
+            extra: true
+    # 4 CPUs: 2 for the app, and 2 for the database, the pages and the visitors.
+    runs-on: ubuntu-24.04
+    continue-on-error: ${{ matrix.extra }}
+    timeout-minutes: 75
+    env:
+      VERSION: load-check
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '26'
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The cache comes from stack-test.yml on main. This workflow writes none.
+      - name: Build the app
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: ghcr.io/genready/genready:${{ env.VERSION }}
+          load: true
+          cache-from: type=gha,scope=genready-amd64
+
+      - name: Build the extractor
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.extractor
+          tags: ghcr.io/genready/extractor:${{ env.VERSION }}
+          load: true
+          cache-from: type=gha,scope=extractor-amd64
+
+      # Without `npm ci`: the script uses only what Node itself has.
+      - name: Load check
+        env:
+          CPUS: ${{ matrix.cpus }}
+        run: node scripts/load-check.mjs --version "$VERSION" --cpus "$CPUS"
+
+      # Open the .cpuprofile file in the performance tab of Chrome.
+      - name: Keep the CPU profile, the log and all numbers
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: load-check-${{ matrix.cpus }}-cpus
+          path: load-check-results/
+          if-no-files-found: warn
+          retention-days: 14
