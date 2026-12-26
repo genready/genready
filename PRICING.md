@@ -176,7 +176,7 @@ Before this pricing model takes live payments:
   mapping stays and the server logs a warning and emails an alert.
 - Set the 12 product IDs, one for each `POLAR_<KEY>_<MONTH|YEAR>_PRODUCT_ID` name:
   `POLAR_PRO1_MONTH_PRODUCT_ID`, `POLAR_PRO1_YEAR_PRODUCT_ID`, and the same for
-  `PRO3`, `PRO5`, `AGENCY10`, `AGENCY25` and `AGENCY50`. See `.env.example`.
+  `PRO3`, `PRO5`, `AGENCY10`, `AGENCY25` and `AGENCY50`. See `.env.cloud.example`.
 - Keep `POLAR_PRO_PRODUCT_ID` and `POLAR_AGENCY_PRODUCT_ID` while accounts hold the
   legacy plans. They map the monthly legacy products.
 

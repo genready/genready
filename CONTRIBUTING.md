@@ -22,15 +22,20 @@ use your contribution in both. You keep the copyright in your work.
 
 ## Development setup
 
-**Prerequisites:** Node.js 26, PostgreSQL (local, Docker or Neon),
-npm. Python 3 is optional (the content extractor sidecar).
+**Prerequisites:** Node.js 26, PostgreSQL (local, Docker or Neon) with an
+empty database, npm. Python 3 is optional (the content extractor sidecar).
 
 1. Fork and clone the repository.
 2. `npm install`
-3. `cp .env.example .env` and set at least `DATABASE_URL`, `JWT_SECRET`,
-   `SESSION_SECRET` and one AI provider key.
-4. `npm run db:push` creates the database schema.
-5. `npm run dev` starts the app on http://localhost:5000.
+3. `cp .env.example .env`. In `.env`, set `DATABASE_URL` and
+   `APP_BASE_URL=http://localhost:5000`. No key is needed.
+4. `npm run dev` creates the tables and starts the app on
+   http://localhost:5000. This is a self-hosted copy.
+5. `npm run doctor` shows what works, what is missing and what to do next.
+
+To work on the cloud version (pricing, billing, the blog), set
+`SELF_HOSTED=0`, use another empty database and run `npm run db:push` before
+the start. Do not mix the two in one database.
 
 See [README.md](./README.md) for the architecture and the full list of
 environment variables.
@@ -126,7 +131,8 @@ database than `drizzle-kit push`. To run that check yourself, set
 | Tests                 | co-located `*.test.ts` or `server/tests/`              |
 
 - Validate input with Zod at the boundaries.
-- Never hardcode secrets. Add new settings to `.env.example`.
+- Never hardcode secrets. Add new settings to `.env.example`, or
+  to `.env.cloud.example` when only genready.ai uses them.
 - No em dashes in `client/` and `shared/` copy. The pre-commit hook
   replaces them.
 - Public pages are rendered on the server. Code that runs during render

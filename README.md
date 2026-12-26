@@ -52,7 +52,7 @@ MCP Server (standalone, stdio transport)
 - **Node.js** 26
 - **PostgreSQL** (or a [Neon](https://neon.tech) serverless database)
 - **Python 3** with `trafilatura` — for the content extraction sidecar
-- **Playwright system dependencies** — for JS rendering analysis (see `.env.example` for the apt install command)
+- **Playwright system dependencies**, for JS rendering analysis (see [Playwright](#optional-playwright-js-rendering))
 
 ## Getting Started
 
@@ -66,14 +66,13 @@ npm install
 
 # Set up environment variables
 cp .env.example .env
-# Edit .env — at minimum set DATABASE_URL, JWT_SECRET, SESSION_SECRET,
-# and at least one AI provider key (ANTHROPIC_API_KEY, GEMINI_API_KEY, or GROQ_API_KEY)
+# Edit .env: set DATABASE_URL to an empty database, and APP_BASE_URL=http://localhost:5000
 
-# Push database schema
-npm run db:push
-
-# Start development server
+# Start the development server. It creates the tables.
 npm run dev
+
+# See what works and what is missing
+npm run doctor
 ```
 
 The dev server runs at `http://localhost:5000` with hot reload for both client and server.
@@ -106,6 +105,7 @@ The Python extraction service runs separately (managed by PM2 in production). Se
 | `npm run dev`     | Start development server with hot reload                       |
 | `npm run build`   | Build for production (Vite client + server bundle + prerender) |
 | `npm run start`   | Start production server                                        |
+| `npm run doctor`  | Check the setup of a self-hosted copy                          |
 | `npm run check`   | TypeScript type checking                                       |
 | `npm run db:push` | Push Drizzle schema changes to database                        |
 
@@ -143,7 +143,7 @@ The Python extraction service runs separately (managed by PM2 in production). Se
 
 ## Environment Variables
 
-See [`.env.example`](./.env.example) for all available configuration. Key categories:
+See [`.env.example`](./.env.example) for all settings. None is needed for a start with Docker. Key categories:
 
 | Category         | Variables                                                                  |
 | ---------------- | -------------------------------------------------------------------------- |
@@ -153,7 +153,7 @@ See [`.env.example`](./.env.example) for all available configuration. Key catego
 | **Email**        | `RESEND_API_KEY`, `MAIL_FROM`, `APP_BASE_URL`                              |
 | **Extraction**   | `EXTRACTOR_URL`, `EXTRACTOR_TIMEOUT_MS`                                    |
 | **Playwright**   | `PLAYWRIGHT_ENABLED`, `PLAYWRIGHT_MAX_PAGES`, `PLAYWRIGHT_TIMEOUT_MS`      |
-| **Security**     | Rate limiting, IP blocking, threat scoring, CORS, Turnstile                |
+| **Security**     | IP blocking, threat scoring, CORS, Turnstile                               |
 | **Webhooks**     | `WEBHOOK_ENCRYPTION_KEY`                                                   |
 
 ## Deployment
@@ -183,6 +183,9 @@ Open `http://localhost:3030` and create the first account, which becomes the adm
 ```bash
 # Read the messages of the app
 docker compose -p genready-dev logs -f app
+
+# Check the setup: what works, what is missing, and what to do next
+docker compose -p genready-dev exec app node dist/cli.js doctor
 
 # Stop it and keep the data
 docker compose -p genready-dev down
