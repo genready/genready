@@ -62,7 +62,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <thead><tr><th>Error</th><th>Most common cause</th><th>Quick fix</th></tr></thead>
 <tbody>
 <tr><td>HTTP 404</td><td>Typo in URL</td><td>Check the URL and re-analyse</td></tr>
-<tr><td>HTTP 403</td><td>Bot blocking</td><td>Whitelist GenReady's user agent</td></tr>
+<tr><td>HTTP 403</td><td>Bot blocking</td><td>Read your firewall log and change the rule that refused the request</td></tr>
 <tr><td>Timeout</td><td>Slow server</td><td>Optimise server response time</td></tr>
 <tr><td>No content</td><td>CSR / JavaScript</td><td>Implement SSR or pre-rendering</td></tr>
 <tr><td>Robots blocked</td><td>Restrictive robots.txt</td><td>Update robots.txt rules</td></tr>

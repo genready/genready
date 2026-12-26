@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
 import { AI_SEARCH_BOTS, aiAgentsChecked, robotsAccessUnverified } from '@shared/siteChecks';
-import { firewallCheckView } from '@shared/firewallCheck';
+import { FIREWALL_BLOCK_FIX, firewallCheckView } from '@shared/firewallCheck';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
   type ExtractableContent,
@@ -781,18 +781,19 @@ export function CrawlabilityAnalysis({
                 <Recommendation>{firewall.recommendation}</Recommendation>
               )}
               {(report.wafAnalysis?.status === 'Fail' || isWafGate) && (
-                <Recommendation>
-                  Allow the AI search bots in your firewall: {AI_SEARCH_BOTS.join(', ')}. Blocking
-                  training bots such as GPTBot is your choice.
-                </Recommendation>
+                <Recommendation>{FIREWALL_BLOCK_FIX}</Recommendation>
               )}
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
                 <Tip>
-                  Allow the AI search bots in your firewall rules. Training bots are your choice.
+                  Let verified AI search bots pass your firewall, not every visitor with a bot name.
+                  Training bots are your choice.
                 </Tip>
-                <Tip>Test your pages with different bot user-agent strings</Tip>
-                <Tip>Monitor WAF logs for blocked legitimate crawlers</Tip>
+                <Tip>
+                  Do not test with a bot name from your own computer: a good firewall refuses a
+                  false name
+                </Tip>
+                <Tip>Read the log of your firewall to see which verified crawlers it refused</Tip>
               </ul>
               <LearnMore metricKey="crawl-waf-bot-blocking" />
             </CollapsibleMetric>

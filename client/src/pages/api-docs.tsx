@@ -358,7 +358,7 @@ export default function ApiDocs() {
         "category": "crawlability",
         "metric": "Firewall",
         "problem": "WAF is blocking AI crawlers.",
-        "fix": "Allow the AI search bots in your firewall: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Blocking training bots such as GPTBot is your choice."
+        "fix": "Check that your firewall does not block the AI search bots: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Let a bot pass only if your firewall or CDN has verified it, or if its IP address is on the list that its company publishes. Never let a bot pass by its name alone: anybody can send that name. Blocking training bots such as GPTBot is your choice."
       },
       {
         "severity": "high",
@@ -601,7 +601,7 @@ export default function ApiDocs() {
         "category": "crawlability",
         "metric": "Firewall",
         "problem": "WAF is blocking AI crawlers.",
-        "fix": "Allow the AI search bots in your firewall: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Blocking training bots such as GPTBot is your choice."
+        "fix": "Check that your firewall does not block the AI search bots: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Let a bot pass only if your firewall or CDN has verified it, or if its IP address is on the list that its company publishes. Never let a bot pass by its name alone: anybody can send that name. Blocking training bots such as GPTBot is your choice."
       },
       {
         "severity": "high",

@@ -26,8 +26,8 @@ import { recommendedPropsFor, schemaTypeFor } from './schemaTypes';
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, measuredExtractableContent } from './extractableContent';
-import { AI_SEARCH_BOTS, aiAgentsChecked, isTrainingBot } from './siteChecks';
-import { BOT_REFUSAL_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
+import { aiAgentsChecked, isTrainingBot } from './siteChecks';
+import { BOT_REFUSAL_FIX, FIREWALL_BLOCK_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
 /** Headings that belong to page chrome, not to the content's sections. */
@@ -646,7 +646,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
         blocked.length > 0
           ? `Your firewall is turning away ${blocked.join(', ')}.`
           : 'Your firewall is turning AI crawlers away.',
-      fix: `Allow the AI search bots in your firewall: ${AI_SEARCH_BOTS.join(', ')}. Blocking training bots such as GPTBot is your choice.`,
+      fix: FIREWALL_BLOCK_FIX,
     });
   }
 

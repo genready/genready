@@ -898,15 +898,14 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Allow the AI search bots</strong> - add an allow rule in your WAF for the bots listed above</li>
+<li><strong>Let verified bots pass</strong> - use the verified bot list of your firewall or CDN, or the IP addresses that the company of the bot publishes. Never let a bot pass by its name alone: anybody can send that name</li>
 <li><strong>Check your CDN settings</strong> — Cloudflare's "Bot Fight Mode" can block legitimate AI bots</li>
-<li><strong>Test with AI user agents</strong> - use curl with a PerplexityBot user-agent string to test access</li>
-<li><strong>Monitor WAF logs</strong> — Look for blocked requests from legitimate AI crawlers</li>
+<li><strong>Read the log of your firewall</strong> - it shows which verified crawlers were refused. A test with a bot name from your own computer proves little, because a good firewall refuses a false name</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>In Cloudflare: go to Security → WAF → Custom Rules. Create an "Allow" rule that matches user agents containing "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User", "Claude-SearchBot" or "Claude-User".</p>
+<p>In Cloudflare, open the rule that refuses the bots and add <code>and not cf.client.bot</code> to its expression. The rule then lets bots pass that <a href="https://developers.cloudflare.com/bots/concepts/bot/verified-bots/">Cloudflare has verified</a>, and it still stops a visitor that only uses the name of a bot. Our guide shows <a href="/help/ai-bot-visits#cloudflare">each step</a>, also for a bot that is not on the list of Cloudflare.</p>
 </div>`,
   },
 
