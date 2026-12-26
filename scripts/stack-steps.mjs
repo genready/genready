@@ -25,7 +25,7 @@ export const numbers = [];
 
 const shown = (value) => {
   const text = value instanceof RegExp ? `text like ${value}` : JSON.stringify(value);
-  return String(text).slice(0, 700);
+  return String(text).slice(0, 5000);
 };
 
 /** `expected` is a value, or a pattern for a text. Goes on after a failure. */

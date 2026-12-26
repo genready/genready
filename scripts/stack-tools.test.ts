@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { parse } from 'yaml';
 import {
   ATTACKS,
   BACKUP_STEPS,
@@ -10,10 +11,13 @@ import {
   hostsInCapture,
   isInside,
   mcpToolError,
+  OUTSIDE_DNS,
   pickUpgrade,
   setEnvLine,
   sizeText,
 } from './stack-tools.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
 
 vi.mock('../server/services/securityLogger', () => ({ securityLogger: {} }));
 vi.mock('../server/services/ipBlockService', () => ({ ipBlockService: {} }));
@@ -108,6 +112,19 @@ describe('isInside', () => {
   });
 });
 
+describe('OUTSIDE_DNS', () => {
+  it('is for every service of the Compose file', () => {
+    const { services } = parse(readFileSync(path.join(ROOT, 'docker-compose.yml'), 'utf8'));
+    const override = parse(OUTSIDE_DNS).services;
+    expect(Object.keys(override).sort()).toEqual(Object.keys(services).sort());
+    for (const { dns } of Object.values<{ dns: string[] }>(override)) {
+      expect(dns.length).toBeGreaterThan(0);
+      // An address of the computer itself would hide the questions again.
+      for (const server of dns) expect(server).not.toMatch(/^(127|10|172|192)\./);
+    }
+  });
+});
+
 describe('forbiddenHosts', () => {
   it('allows the host of the page and names below it, nothing else', () => {
     const hosts = ['example.com', 'www.example.com', 'app', 'extractor', 'db'];
@@ -176,7 +193,7 @@ Optional services (set the names in the file .env)
   });
 });
 
-const PAGE = path.resolve(import.meta.dirname, '../docs/self-host/backup.md');
+const PAGE = path.join(ROOT, 'docs/self-host/backup.md');
 
 describe('BACKUP_STEPS', () => {
   // The page of the guide has the same commands in the same order, so the stack
