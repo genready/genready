@@ -396,6 +396,8 @@ export class AttackDetector {
       userAgent?: string;
       requestMethod?: string;
       requestPath?: string;
+      /** The attack is only logged, and does not count for a block of the address. */
+      neverBlock?: boolean;
     },
   ): Promise<void> {
     // Log to security logger
@@ -419,7 +421,11 @@ export class AttackDetector {
     }
 
     // Record violation in IP blocking service (unless disabled via env var)
-    if (detection.recommendedAction !== 'allow' && process.env.DISABLE_IP_BLOCKING !== 'true') {
+    if (
+      detection.recommendedAction !== 'allow' &&
+      !context.neverBlock &&
+      process.env.DISABLE_IP_BLOCKING !== 'true'
+    ) {
       const highestSeverity = this.getHighestSeverity(detection.patterns);
       await ipBlockService.recordViolation(
         context.ipAddress,

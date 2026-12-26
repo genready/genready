@@ -140,9 +140,11 @@ export function serveStatic(
     }),
   );
 
-  // The next handler would send the file itself, with the address of the cloud.
+  // The next handler would send the file itself, with the address of the cloud,
+  // also for another spelling of its path, such as //index.html or /%69ndex.html.
   if (ownShell) {
-    app.get('/index.html', (_req, res) => {
+    app.get<{ 0: string }>('*', (req, res, next) => {
+      if (path.join(distPath, req.params[0]) !== spaFallback) return next();
       res.set('Cache-Control', 'no-cache').type('html').send(ownShell);
     });
   }

@@ -3,6 +3,8 @@ import { ipBlockService } from '../services/ipBlockService';
 import { securityLogger } from '../services/securityLogger';
 import { attackDetector } from '../services/attackDetector';
 import { alertService } from '../services/alertService';
+import { isSelfHosted } from '../selfHost/mode';
+import { isPrivateIP } from '../utils/ipSafety';
 import { securityLog } from '../utils/logger';
 
 // Static asset extensions and path prefixes that should bypass attack detection
@@ -113,6 +115,17 @@ export const getClientIp = (req: Request): string => {
   return ip;
 };
 
+/**
+ * True for a visitor of a self-hosted copy whose private address is the one of
+ * the connection itself, not one that a proxy names. Through a published port
+ * of Docker that is the gateway, the same for everyone, so a block of it would
+ * lock out the owner too. A proxy that TRUST_PROXY does not name is the same case.
+ */
+const isNeverBlocked = (req: Request): boolean => {
+  const peer = req.socket?.remoteAddress;
+  return isSelfHosted() && !!peer && req.ip === peer && isPrivateIP(peer);
+};
+
 // IP blocking middleware
 export const ipBlockingMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -125,6 +138,9 @@ export const ipBlockingMiddleware = async (req: Request, res: Response, next: Ne
     if (shouldBypassSecurity(req)) {
       return next();
     }
+
+    // Also an old block of such an address does not count.
+    if (isNeverBlocked(req)) return next();
 
     const clientIp = getClientIp(req);
 
@@ -205,6 +221,7 @@ export const attackDetectionMiddleware = async (
         userAgent: req.headers['user-agent'] as string,
         requestMethod: req.method,
         requestPath: req.path,
+        neverBlock: isNeverBlocked(req),
       });
 
       // Take action based on recommendation
@@ -251,6 +268,8 @@ export const securityLoggingMiddleware = async (
 ) => {
   const startTime = Date.now();
   const clientIp = getClientIp(req);
+  // Read now: when the answer goes out, Express can have cut it to a part.
+  const { path } = req;
 
   // Log response after it's sent
   const originalSend = res.send;
@@ -262,12 +281,12 @@ export const securityLoggingMiddleware = async (
     // Log suspicious status codes (skip expected auth check 401s and static asset 404s)
     if (res.statusCode >= 400) {
       // Skip 401 on auth check endpoints — this is normal "not logged in" behavior
-      if (res.statusCode === 401 && AUTH_CHECK_PATHS.includes(req.path)) {
+      if (res.statusCode === 401 && AUTH_CHECK_PATHS.includes(path)) {
         return originalSend.call(this, data);
       }
 
       // Skip 404 on static assets — missing images/files are not security events
-      if (res.statusCode === 404 && isStaticAssetPath(req.path)) {
+      if (res.statusCode === 404 && isStaticAssetPath(path)) {
         return originalSend.call(this, data);
       }
 
@@ -287,7 +306,7 @@ export const securityLoggingMiddleware = async (
           ipAddress: clientIp,
           userAgent: req.headers['user-agent'] as string,
           requestMethod: req.method,
-          requestPath: req.path,
+          requestPath: path,
           responseStatus: res.statusCode,
           metadata: {
             responseTime,
@@ -303,13 +322,27 @@ export const securityLoggingMiddleware = async (
   next();
 };
 
+/** For a handler inside a router: there, req.path has no mount path. */
+const wholePath = (req: Request): string => `${req.baseUrl ?? ''}${req.path}`;
+
+/** Counts for a block of the address of this visitor, if it can be blocked. */
+const recordViolation = async (
+  req: Request,
+  type: string,
+  severity: 'low' | 'medium' | 'high' | 'critical',
+  details: object,
+): Promise<void> => {
+  if (isNeverBlocked(req)) return;
+  await ipBlockService.recordViolation(getClientIp(req), type, severity, details);
+};
+
 // Rate limiting violation handler
 export const handleRateLimitViolation = async (req: Request) => {
   const clientIp = getClientIp(req);
 
   // Record violation
-  await ipBlockService.recordViolation(clientIp, 'rate_limit_exceeded', 'medium', {
-    path: req.path,
+  await recordViolation(req, 'rate_limit_exceeded', 'medium', {
+    path: wholePath(req),
     method: req.method,
   });
 
@@ -318,7 +351,7 @@ export const handleRateLimitViolation = async (req: Request) => {
     ipAddress: clientIp,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
-    requestPath: req.path,
+    requestPath: wholePath(req),
     metadata: {
       userId: (req as any).account?.actorId,
     },
@@ -330,7 +363,7 @@ export const handleAuthFailure = async (req: Request, reason: string = 'Invalid 
   const clientIp = getClientIp(req);
 
   // Record violation
-  await ipBlockService.recordViolation(clientIp, 'authentication_failure', 'low', {
+  await recordViolation(req, 'authentication_failure', 'low', {
     reason,
     username: req.body?.username,
   });
@@ -340,7 +373,7 @@ export const handleAuthFailure = async (req: Request, reason: string = 'Invalid 
     ipAddress: clientIp,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
-    requestPath: req.path,
+    requestPath: wholePath(req),
     errorMessage: reason,
     metadata: {
       username: req.body?.username,
@@ -358,7 +391,7 @@ export const handleAuthSuccess = async (req: Request, userId: string) => {
     userId,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
-    requestPath: req.path,
+    requestPath: wholePath(req),
   });
 };
 
@@ -371,7 +404,7 @@ export const reportSuspiciousActivity = async (
   const clientIp = getClientIp(req);
 
   // Record violation based on severity
-  await ipBlockService.recordViolation(clientIp, 'suspicious_activity', severity, { reason });
+  await recordViolation(req, 'suspicious_activity', severity, { reason });
 
   // Log suspicious activity
   await securityLogger.logSuspiciousActivity({
@@ -379,7 +412,7 @@ export const reportSuspiciousActivity = async (
     userId: (req as any).account?.actorId,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
-    requestPath: req.path,
+    requestPath: wholePath(req),
     reason,
   });
 };

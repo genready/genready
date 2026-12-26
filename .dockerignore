@@ -1,22 +1,33 @@
-node_modules
-dist
-.git
-.gitignore
-*.db
-logs
-uploads
-data
-.env
-.env.local
-.env.*.local
-*.md
-!README.md
+# Nothing goes into an image build unless this file names it, so a secret or a
+# local file cannot get into an image by mistake. The last rule that fits wins.
+*
+
+# What `npm run build:image` reads
+!package.json
+!package-lock.json
+!build-server.js
+!build-plugins
+!postcss.config.js
+!tailwind.config.ts
+!tsconfig.json
+!vite.config.ts
+!client
+!server
+!shared
+!attached_assets/*.png
+
+# What the images hold as it is
+!attached_assets/uploads/Genready-ai-logo2_*.png
+!migrations/selfhost
+!LICENSE
 !LICENSING.md
-Dockerfile*
-docker-compose*.yml
-.dockerignore
-.vscode
-.idea
-coverage
-.nyc_output
-*.tgz
+!requirements-extractor.txt
+!scripts/extractor.py
+
+# Never, also not inside the folders above
+**/.*
+**/node_modules
+**/*.db
+**/*.test.ts
+**/*.test.tsx
+server/tests

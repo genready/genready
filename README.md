@@ -52,7 +52,7 @@ MCP Server (standalone, stdio transport)
 - **Node.js** 26
 - **PostgreSQL** (or a [Neon](https://neon.tech) serverless database)
 - **Python 3** with `trafilatura` — for the content extraction sidecar
-- **Playwright system dependencies** — for JS rendering analysis (see `.env.example` for the apt install command)
+- **Playwright system dependencies**, for JS rendering analysis (see [Playwright](#optional-playwright-js-rendering))
 
 ## Getting Started
 
@@ -66,15 +66,16 @@ npm install
 
 # Set up environment variables
 cp .env.example .env
-# Edit .env — at minimum set DATABASE_URL, JWT_SECRET, SESSION_SECRET,
-# and at least one AI provider key (ANTHROPIC_API_KEY, GEMINI_API_KEY, or GROQ_API_KEY)
+# Edit .env: set DATABASE_URL to an empty database, and APP_BASE_URL=http://localhost:5000
 
-# Push database schema
-npm run db:push
-
-# Start development server
+# Start the development server. It creates the tables.
 npm run dev
+
+# In a second terminal: see what works and what is missing
+npm run doctor
 ```
+
+Both commands use `.env` only when it has the line `SELF_HOSTED=1`, as `.env.example` does.
 
 The dev server runs at `http://localhost:5000` with hot reload for both client and server.
 
@@ -106,6 +107,7 @@ The Python extraction service runs separately (managed by PM2 in production). Se
 | `npm run dev`     | Start development server with hot reload                       |
 | `npm run build`   | Build for production (Vite client + server bundle + prerender) |
 | `npm run start`   | Start production server                                        |
+| `npm run doctor`  | Check the setup of a self-hosted copy                          |
 | `npm run check`   | TypeScript type checking                                       |
 | `npm run db:push` | Push Drizzle schema changes to database                        |
 
@@ -143,7 +145,7 @@ The Python extraction service runs separately (managed by PM2 in production). Se
 
 ## Environment Variables
 
-See [`.env.example`](./.env.example) for all available configuration. Key categories:
+See [`.env.example`](./.env.example) for all settings. None is needed for a start with Docker. Key categories:
 
 | Category         | Variables                                                                  |
 | ---------------- | -------------------------------------------------------------------------- |
@@ -153,7 +155,7 @@ See [`.env.example`](./.env.example) for all available configuration. Key catego
 | **Email**        | `RESEND_API_KEY`, `MAIL_FROM`, `APP_BASE_URL`                              |
 | **Extraction**   | `EXTRACTOR_URL`, `EXTRACTOR_TIMEOUT_MS`                                    |
 | **Playwright**   | `PLAYWRIGHT_ENABLED`, `PLAYWRIGHT_MAX_PAGES`, `PLAYWRIGHT_TIMEOUT_MS`      |
-| **Security**     | Rate limiting, IP blocking, threat scoring, CORS, Turnstile                |
+| **Security**     | IP blocking, threat scoring, CORS, Turnstile                               |
 | **Webhooks**     | `WEBHOOK_ENCRYPTION_KEY`                                                   |
 
 ## Deployment
@@ -172,32 +174,26 @@ See [`deploy/README.md`](./deploy/README.md) for the full deployment guide, incl
 
 ## Docker
 
-Run the full stack locally with Docker:
+Build and start your own copy from this folder: the app, PostgreSQL 16 and the text extractor. You need Docker Compose 2.24 or newer. A `.env` file is optional.
 
 ```bash
-# Copy and configure environment
-cp .env.example .env
-# Edit .env — set JWT_SECRET, SESSION_SECRET, POSTGRES_PASSWORD, and at least one AI provider key
-
-# Start all services (app + PostgreSQL + extractor)
-docker compose up -d
-
-# Push database schema
-docker compose exec app npx drizzle-kit push
-
-# View logs
-docker compose logs -f app
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --wait --wait-timeout 300
 ```
 
-Services:
+Open `http://localhost:3030` and create the first account, which becomes the admin. Only your own computer can open this address. The app makes its tables at the start.
 
-- **app** — Node.js application at `http://localhost:5000`
-- **db** — PostgreSQL 16 at `localhost:5432` (loopback only, password from `POSTGRES_PASSWORD`)
-- **extractor** — Python trafilatura sidecar at `localhost:5001` (loopback only)
+```bash
+# Read the messages of the app
+docker compose -p genready-dev logs -f app
 
-If you started the stack before `POSTGRES_PASSWORD` existed, the `pgdata` volume still has the old password `genready`. Set the new one with `docker compose exec db psql -U genready -c "ALTER USER genready PASSWORD '<new>'"`, or remove the volume (this deletes the data).
+# Check the setup: what works, what is missing, and what to do next
+docker compose -p genready-dev exec app node dist/cli.js doctor
 
-See `docker-compose.yml` for full configuration.
+# Stop it and keep the data
+docker compose -p genready-dev down
+```
+
+To use another port, put `GENREADY_PORT=3031` in `.env` and run the first command again. The comments in `docker-compose.yml` explain the other values.
 
 ## Contributing
 

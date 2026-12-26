@@ -9,11 +9,15 @@ export type ListenState = 'enabled' | 'disabled' | 'not_configured';
  * Listen runs only when its flag is 1 and AI visibility tracking is enabled too. It needs the key
  * and the SERP zone. Reddit posts are found with the Bright Data discover by keyword first; the
  * zone is for the Google search of the Reddit fallback and of X.
+ *
+ * A self-hosted copy also needs OPENROUTER_API_KEY. The model picks the posts: without it the owner
+ * pays Bright Data and sees none.
  */
 export function listenState(env: Env = process.env): ListenState {
   if (!env.BRIGHTDATA_API_KEY?.trim() || !env.BRIGHTDATA_SERP_ZONE?.trim()) {
     return 'not_configured';
   }
+  if (env.SELF_HOSTED === '1' && !env.OPENROUTER_API_KEY?.trim()) return 'not_configured';
   if (env.LISTEN_ENABLED !== '1') return 'disabled';
   return aiTrackingState(env) === 'enabled' ? 'enabled' : 'disabled';
 }

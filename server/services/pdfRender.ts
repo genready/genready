@@ -5,6 +5,7 @@
  */
 import { createHash } from 'crypto';
 import { getBrowser } from './browserRenderer';
+import { loopbackHost } from '../utils/loopbackHost';
 import { readCachedPdf, writeCachedPdf, type PdfCacheKey } from '../utils/pdfCache';
 import type { ResolvedBranding } from '../utils/pdfBranding';
 
@@ -57,7 +58,7 @@ export function cookiesFor(options: Pick<RenderPdfOptions, 'authToken' | 'extraC
     ...(options.extraCookies ?? []),
   ].map(({ path, ...cookie }) => ({
     ...cookie,
-    domain: 'localhost',
+    domain: loopbackHost(),
     path: path ?? '/',
     httpOnly: true,
     sameSite: 'Lax' as const,
@@ -91,7 +92,7 @@ export async function renderPdf(
   if (hit) return { pdf: hit, cached: true };
 
   const port = parseInt(process.env.PORT || '5000', 10);
-  const url = `http://localhost:${port}${options.printPath}`;
+  const url = `http://${loopbackHost()}:${port}${options.printPath}`;
 
   const headerTemplate = `<div style="${CHROME_STYLE}">
     <span style="font-weight: 600; color: #64748b; letter-spacing: 0.5px;">${escapeHtml(

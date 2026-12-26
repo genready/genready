@@ -129,6 +129,16 @@ describe('a self-hosted copy', () => {
     expect(directives).toContain('https://challenges.cloudflare.com');
   });
 
+  // express.static finds the file for each of these and would send it as it was built.
+  it.each(['/index.html', '//index.html', '/%69ndex.html', '/assets/..%2findex.html'])(
+    'sends its own shell for %s',
+    async (address) => {
+      const answer = await request(await app()).get(address);
+      expect(answer.text).toContain('<meta name="robots" content="noindex, nofollow">');
+      expect(answer.text).not.toMatch(/hdrobots|data-website-id/);
+    },
+  );
+
   it.each([
     ['1', false],
     ['0', true],

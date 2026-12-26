@@ -4,7 +4,7 @@ import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { inspect } from 'node:util';
 import type { Pool } from '../dbTypes';
-import { migrateSelfHost } from './migrate';
+import { countMissingUpdates, migrateSelfHost } from './migrate';
 
 // The states of a real database are in migrate.db.test.ts. Here: what the
 // server says when the database does not answer or refuses.
@@ -104,7 +104,11 @@ describe('migrateSelfHost without a usable database', () => {
   });
 
   it.each([
-    ['28P01', '', /user name or password.*POSTGRES_PASSWORD.*first password again.*data stays/],
+    [
+      '28P01',
+      '',
+      /user name or password.*POSTGRES_PASSWORD.*first password again.*delete the line.*data stays/,
+    ],
     ['53100', '', /disk of the database is full/],
     ['28000', '', /pg_hba\.conf.*sslmode=verify-full.*sslmode=no-verify.*certificate is then not/],
     ['3D000', '', /database that DATABASE_URL names does not exist/],
@@ -314,5 +318,67 @@ describe('migrations/selfhost', () => {
       expect(sql, tag).not.toMatch(/\bcurrent_setting\s*\(|\bRAISE\b/i);
       expect(sql, tag).not.toMatch(/^\s*(BEGIN|COMMIT|ROLLBACK|VACUUM)\b/im);
     }
+  });
+});
+
+describe('countMissingUpdates, for the setup check', () => {
+  const journal = JSON.parse(
+    readFileSync(new URL('../../migrations/selfhost/meta/_journal.json', import.meta.url), 'utf8'),
+  ) as { entries: { when: number }[] };
+  const times = journal.entries.map(({ when }) => ({ created_at: String(when) }));
+
+  interface State {
+    record: { created_at: string }[] | null;
+    tables: boolean;
+    ours?: boolean;
+  }
+  const database = ({ record, tables, ours = true }: State) =>
+    clientThat((sql) => {
+      if (sql.includes('ours')) return { rows: [{ ours }] };
+      if (sql.includes("to_regclass('public.users') IS NOT NULL")) {
+        return { rows: [{ found: tables }] };
+      }
+      if (sql.includes('to_regclass')) return { rows: [{ found: record !== null }] };
+      return { rows: record ?? [] };
+    });
+  const count = async (state: State) => {
+    const client = database(state);
+    try {
+      return await countMissingUpdates(fakePool(async () => client));
+    } finally {
+      expect(client.release).toHaveBeenCalledOnce();
+      // Without it, a connection that breaks ends the command with a stack trace.
+      expect(client.on).toHaveBeenCalledWith('error', expect.any(Function));
+      // Only reads.
+      for (const sql of client.sent) expect(sql).toMatch(/^SELECT /);
+    }
+  };
+
+  it('is 0 when the tables are of this version', async () => {
+    expect(await count({ record: times, tables: true })).toBe(0);
+  });
+
+  it('counts every update for an empty database, and the last one after an upgrade', async () => {
+    expect(await count({ record: null, tables: false })).toBe(times.length);
+    if (times.length > 1) {
+      expect(await count({ record: times.slice(0, -1), tables: true })).toBe(1);
+    }
+  });
+
+  it.each<[string, State, RegExp]>([
+    ['tables of db:push', { record: null, tables: true }, /already has tables/],
+    [
+      'the record of another program',
+      { record: [{ created_at: '1' }], tables: true },
+      /already has tables/,
+    ],
+    [
+      'a newer version',
+      { record: [...times, { created_at: '9999999999999' }], tables: true },
+      /newer version/,
+    ],
+    ['another search_path', { record: times, tables: true, ours: false }, /search_path/],
+  ])('says what to do for %s', async (_name, state, sentence) => {
+    await expect(count(state)).rejects.toThrow(sentence);
   });
 });

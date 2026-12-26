@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -97,6 +99,22 @@ describe('the page', () => {
     vi.stubEnv('TURNSTILE_SECRET_KEY', 'secret');
     expect(selfHostTag()).toBe('');
     expect(shellWithOwnAddress(SHELL)).toBe(SHELL);
+  });
+
+  // The development server makes its page with this function (server/vite.ts).
+  it.each([
+    [undefined, 'development', false],
+    ['1', 'development', false],
+    ['1', 'production', false],
+    [undefined, 'production', true],
+  ])('with SELF_HOSTED=%s and %s has our statistics: %s', (mode, nodeEnv, has) => {
+    vi.stubEnv('SELF_HOSTED', mode);
+    vi.stubEnv('NODE_ENV', nodeEnv);
+    vi.stubEnv('APP_BASE_URL', 'http://localhost:3030');
+    const file = path.resolve(import.meta.dirname, '../../client/index.html');
+    const page = shellWithOwnAddress(readFileSync(file, 'utf8'));
+    expect(page.includes('analytics.hdrobots.com')).toBe(has);
+    expect(page).toContain('src="/src/entry-client.tsx"');
   });
 
   it('tells the browser of a self-hosted copy its address', () => {

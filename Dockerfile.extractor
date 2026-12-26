@@ -1,21 +1,17 @@
+# The text extractor of a self-hosted GenReady (docker-compose.yml).
 FROM python:3.12-slim
-
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
-
+LABEL org.opencontainers.image.source=https://github.com/genready/genready
 WORKDIR /app
 
-RUN pip install --no-cache-dir trafilatura fastapi uvicorn pydantic
+COPY requirements-extractor.txt ./
+RUN pip install --no-cache-dir -r requirements-extractor.txt
+COPY scripts/extractor.py ./
 
-COPY scripts/extractor.py ./extractor.py
-
-RUN groupadd -r extractor && useradd -r -g extractor extractor && \
-    chown -R extractor:extractor /app
+RUN useradd --system --user-group extractor
 USER extractor
-
 EXPOSE 5001
 
-HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
-    CMD curl -f http://localhost:5001/health || exit 1
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s --retries=5 \
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health', timeout=4)"]
 
-CMD ["uvicorn", "extractor:app", "--host", "0.0.0.0", "--port", "5001"]
+CMD ["uvicorn", "extractor:app", "--host", "0.0.0.0", "--port", "5001", "--no-access-log"]
