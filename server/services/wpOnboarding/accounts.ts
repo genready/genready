@@ -7,6 +7,8 @@ import { domains } from '@shared/schemas/domains';
 import { generateApiKey } from '../apiKeyService';
 import { generateVerificationToken } from '../domainService';
 import { WORDPRESS_SCOPES } from '../oauth/wordpressClient';
+import { isSelfHosted } from '../../selfHost/mode';
+import { SignupClosedError } from '../../selfHost/signup';
 import { adoptAnonymousScans } from './anonymousScanStore';
 
 /** The set-password link lives 7 days, the account 30 (R11). */
@@ -178,6 +180,7 @@ export async function createWordpressAccount(
   input: NewWordpressAccount,
   now: Date = new Date(),
 ): Promise<CreateAccountResult> {
+  if (isSelfHosted()) throw new SignupClosedError();
   try {
     return await db.transaction((tx) => createAccountSteps(tx, input, now));
   } catch (error) {

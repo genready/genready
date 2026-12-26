@@ -23,7 +23,11 @@ import {
 import { Link } from 'wouter';
 import { setPageSEO } from '@/lib/seo';
 import { ApiPlayground } from '@/components/api-playground';
-import { PDF_EXPORTS_PER_HOUR } from '@shared/plans';
+import { BASE_URL } from '@shared/pageMeta';
+import { PDF_EXPORTS_PER_HOUR, PLANS } from '@shared/plans';
+import { CloudOnly } from '@/components/cloud-only';
+import { ownText, withoutPlanSentences } from '@shared/planSentences';
+import { inCloud, selfHost } from '@/lib/self-host';
 
 /* ─── Code Block Component ─── */
 function CodeBlock({ code, language = '' }: { code: string; language?: string }) {
@@ -178,7 +182,7 @@ const JSON_LD = {
   '@type': 'WebPage',
   name: 'GenReady API Documentation',
   description: 'REST API reference for GenReady AI readiness analysis.',
-  url: 'https://genready.ai/docs/api',
+  url: `${BASE_URL}/docs/api`,
 };
 
 export default function ApiDocs() {
@@ -318,7 +322,7 @@ export default function ApiDocs() {
                     single request (waits up to 90s).
                   </p>
                   <CodeBlock
-                    code={`curl -X POST https://genready.ai/api/v1/analyze \\
+                    code={`curl -X POST ${BASE_URL}/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com", "options": {"waitForCompletion": true}}'`}
@@ -410,7 +414,7 @@ export default function ApiDocs() {
             {/* Base URL */}
             <Section id="base-url" title="Base URL">
               <div className="bg-white border border-slate-200 rounded-xl p-6">
-                <CodeBlock code="https://genready.ai/api/v1" />
+                <CodeBlock code={`${BASE_URL}/api/v1`} />
                 <p className="text-sm text-slate-500 mt-3">
                   All endpoint paths below are relative to this base URL.
                 </p>
@@ -440,16 +444,21 @@ export default function ApiDocs() {
 
                   <p className="text-sm text-slate-600 font-medium mt-4">Scope options:</p>
                   <SimpleTable
-                    headers={['Scope', 'What runs', 'Credit cost', 'Est. time']}
+                    headers={['Scope', 'What runs', ...inCloud('Credit cost'), 'Est. time']}
                     rows={[
                       [
                         '"full" (default)',
                         'Content + Crawlability + AI analysis',
-                        '1 credit',
+                        ...inCloud('1 credit'),
                         '~25-40s',
                       ],
-                      ['"content"', 'Content quality only', '1 credit', '~15-25s'],
-                      ['"crawlability"', 'Technical crawlability only', '1 credit', '~10-15s'],
+                      ['"content"', 'Content quality only', ...inCloud('1 credit'), '~15-25s'],
+                      [
+                        '"crawlability"',
+                        'Technical crawlability only',
+                        ...inCloud('1 credit'),
+                        '~10-15s',
+                      ],
                     ]}
                   />
 
@@ -488,7 +497,7 @@ export default function ApiDocs() {
                         'INVALID_SCOPE',
                         'Scope must be "full", "content", or "crawlability"',
                       ],
-                      ['402', 'CREDITS_EXHAUSTED', 'Monthly API credits used up'],
+                      ...inCloud(['402', 'CREDITS_EXHAUSTED', 'Monthly API credits used up']),
                       ['429', 'RATE_LIMITED', 'Too many requests per minute'],
                     ]}
                   />
@@ -832,10 +841,13 @@ export default function ApiDocs() {
                     <InlineCode>
                       {'"queue": { "position": 2, "estimatedStartSeconds": 12, "priority": true }'}
                     </InlineCode>
-                    . Position 1 is the next scan to start. The estimate comes from recent scan
-                    times, so treat it as a guide. Scans from paid plans start before free scans,
-                    and <InlineCode>priority</InlineCode> says whether this scan is one of them. A
-                    scan still waiting after 30 minutes fails, so you can start it again.
+                    {withoutPlanSentences(
+                      '. Position 1 is the next scan to start. The estimate comes from recent scan times, so treat it as a guide. Scans from paid plans start before free scans, and ',
+                    )}
+                    <CloudOnly>
+                      <InlineCode>priority</InlineCode>
+                    </CloudOnly>
+                    {`${selfHost() ? '' : ' says whether this scan is one of them.'} A scan still waiting after 30 minutes fails, so you can start it again.`}
                   </p>
                 </Endpoint>
 
@@ -879,19 +891,22 @@ export default function ApiDocs() {
                 <Endpoint
                   method="GET"
                   path="/usage"
-                  description="Check your current billing period usage."
+                  description={ownText(
+                    'Check your current billing period usage.',
+                    'See how many scans and API calls you made this month.',
+                  )}
                 >
                   <CodeBlock
                     language="json"
                     code={`{
   "data": {
-    "plan": "pro",
+    "plan": "${ownText('pro', 'selfhost')}",
     "billingPeriod": {
       "start": "2026-03-01T00:00:00Z",
       "end": "2026-03-31T23:59:59Z"
     },
-    "reports": { "used": 142, "limit": 500, "remaining": 358 },
-    "apiCredits": { "used": 87, "limit": 200, "remaining": 113 }
+    "reports": { "used": 142, ${ownText('"limit": 500, "remaining": 358', '"limit": null, "remaining": null')} },
+    "apiCredits": { "used": 87, ${ownText('"limit": 200, "remaining": 113', '"limit": null, "remaining": null')} }
   }
 }`}
                   />
@@ -1046,7 +1061,7 @@ export default function ApiDocs() {
                 >
                   <CodeBlock
                     language="bash"
-                    code={`curl https://genready.ai/api/v1/domains \\
+                    code={`curl ${BASE_URL}/api/v1/domains \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                   <CodeBlock
@@ -1069,25 +1084,26 @@ export default function ApiDocs() {
                   />
                 </Endpoint>
 
-                <Endpoint
-                  method="GET"
-                  path="/api/v1/clients"
-                  description="Agency plans: list the clients of the account and the ids of their sites."
-                >
-                  <p className="text-sm text-slate-600 mb-3">
-                    Needs the <InlineCode>domain:read</InlineCode> scope. A key of the owner or of a
-                    colleague works. A key limited to one site gets{' '}
-                    <InlineCode>404 NOT_FOUND</InlineCode>, and a plan that is not Agency gets{' '}
-                    <InlineCode>403 PLAN_REQUIRED</InlineCode>.
-                  </p>
-                  <CodeBlock
-                    language="bash"
-                    code={`curl https://genready.ai/api/v1/clients \\
+                <CloudOnly>
+                  <Endpoint
+                    method="GET"
+                    path="/api/v1/clients"
+                    description="Agency plans: list the clients of the account and the ids of their sites."
+                  >
+                    <p className="text-sm text-slate-600 mb-3">
+                      Needs the <InlineCode>domain:read</InlineCode> scope. A key of the owner or of
+                      a colleague works. A key limited to one site gets{' '}
+                      <InlineCode>404 NOT_FOUND</InlineCode>, and a plan that is not Agency gets{' '}
+                      <InlineCode>403 PLAN_REQUIRED</InlineCode>.
+                    </p>
+                    <CodeBlock
+                      language="bash"
+                      code={`curl ${BASE_URL}/api/v1/clients \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
-                  />
-                  <CodeBlock
-                    language="json"
-                    code={`{
+                    />
+                    <CodeBlock
+                      language="json"
+                      code={`{
   "data": {
     "clients": [
       {
@@ -1100,27 +1116,30 @@ export default function ApiDocs() {
   },
   "meta": { "requestId": "req_...", "timestamp": "2026-12-23T09:00:00.000Z" }
 }`}
-                  />
-                </Endpoint>
+                    />
+                  </Endpoint>
+                </CloudOnly>
 
-                <Endpoint
-                  method="GET"
-                  path="/api/v1/clients/:id/report"
-                  description="Agency plans: download the white-label PDF report of one client, across all of its active sites."
-                >
-                  <p className="text-sm text-slate-600 mb-3">
-                    Answers <InlineCode>application/pdf</InlineCode>. It counts against the PDF
-                    limit of {PDF_EXPORTS_PER_HOUR} exports an hour, shared with every other PDF.
-                    The same scope and key rules as <InlineCode>GET /api/v1/clients</InlineCode>{' '}
-                    apply.
-                  </p>
-                  <CodeBlock
-                    language="bash"
-                    code={`curl https://genready.ai/api/v1/clients/33333333-.../report \\
+                <CloudOnly>
+                  <Endpoint
+                    method="GET"
+                    path="/api/v1/clients/:id/report"
+                    description="Agency plans: download the white-label PDF report of one client, across all of its active sites."
+                  >
+                    <p className="text-sm text-slate-600 mb-3">
+                      Answers <InlineCode>application/pdf</InlineCode>. It counts against the PDF
+                      limit of {PDF_EXPORTS_PER_HOUR} exports an hour, shared with every other PDF.
+                      The same scope and key rules as <InlineCode>GET /api/v1/clients</InlineCode>{' '}
+                      apply.
+                    </p>
+                    <CodeBlock
+                      language="bash"
+                      code={`curl ${BASE_URL}/api/v1/clients/33333333-.../report \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -o client-report.pdf`}
-                  />
-                </Endpoint>
+                    />
+                  </Endpoint>
+                </CloudOnly>
 
                 <Endpoint
                   method="GET"
@@ -1129,7 +1148,7 @@ export default function ApiDocs() {
                 >
                   <CodeBlock
                     language="bash"
-                    code={`curl https://genready.ai/api/v1/domains/11111111-.../fix-plan \\
+                    code={`curl ${BASE_URL}/api/v1/domains/11111111-.../fix-plan \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                   <CodeBlock
@@ -1193,7 +1212,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl https://genready.ai/api/v1/site-analyses/22222222-.../fix-plan \\
+                    code={`curl ${BASE_URL}/api/v1/site-analyses/22222222-.../fix-plan \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                 </Endpoint>
@@ -1222,9 +1241,16 @@ export default function ApiDocs() {
                   description="Scan a whole verified site without a person in the loop."
                 >
                   <p className="text-sm text-slate-600">
-                    Discovers pages, picks the highest-impact ones (homepage first, utility pages
-                    last) and scans them. <strong>A site analysis uses no API credits</strong>: each
-                    site gets one analysis a week. Cap the pages of a run with{' '}
+                    {
+                      'Discovers pages, picks the highest-impact ones (homepage first, utility pages last) and scans them. '
+                    }
+                    <CloudOnly>
+                      <strong>A site analysis uses no API credits</strong>
+                    </CloudOnly>
+                    {ownText(
+                      ': each site gets one analysis a week. Cap the pages of a run with',
+                      `There is no limit on the number of analyses. One analysis scans up to ${PLANS.selfhost.siteAnalysisPageCap.toLocaleString('en-US')} pages. To scan fewer, use`,
+                    )}{' '}
                     <InlineCode>curation.maxPages</InlineCode>. Needs the{' '}
                     <InlineCode>site:analyze</InlineCode> scope, which is off by default. Returns{' '}
                     <InlineCode>202</InlineCode> with a <InlineCode>siteAnalysisId</InlineCode>;
@@ -1232,7 +1258,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl -X POST https://genready.ai/api/v1/domains/11111111-.../site-analyses \\
+                    code={`curl -X POST ${BASE_URL}/api/v1/domains/11111111-.../site-analyses \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"curation": {"mode": "auto", "maxPages": 25}}'`}
@@ -1242,7 +1268,10 @@ export default function ApiDocs() {
                 <Endpoint
                   method="POST"
                   path="/api/v1/findings/verify"
-                  description="Check whether fixes landed, with one fetch per finding instead of a paid re-scan."
+                  description={ownText(
+                    'Check whether fixes landed, with one fetch per finding instead of a paid re-scan.',
+                    'Check whether fixes landed, with one fetch per finding instead of a new scan.',
+                  )}
                 >
                   <p className="text-sm text-slate-600">
                     Name exactly one of <InlineCode>reportId</InlineCode>,{' '}
@@ -1250,12 +1279,14 @@ export default function ApiDocs() {
                     and optionally the <InlineCode>findingIds</InlineCode> to check. Each result is{' '}
                     <InlineCode>verified</InlineCode>, <InlineCode>still_failing</InlineCode> or{' '}
                     <InlineCode>unverifiable</InlineCode> (with a <InlineCode>reason</InlineCode>{' '}
-                    saying what would prove it). Included with paid plans, up to 500 checks a day,
-                    and it uses no credits.
+                    {ownText(
+                      'saying what would prove it). Included with paid plans, up to 500 checks a day, and it uses no credits.',
+                      'saying what would prove it). You can make up to 500 checks a day.',
+                    )}
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl -X POST https://genready.ai/api/v1/findings/verify \\
+                    code={`curl -X POST ${BASE_URL}/api/v1/findings/verify \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"reportId": "acae9782-..."}'`}
@@ -1276,7 +1307,7 @@ export default function ApiDocs() {
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl -X PATCH https://genready.ai/api/v1/findings/robots.gptbot_blocked~a1b2c3d4e5f6a7b8 \\
+                    code={`curl -X PATCH ${BASE_URL}/api/v1/findings/robots.gptbot_blocked~a1b2c3d4e5f6a7b8 \\
   -H "Authorization: Bearer $GENREADY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"status": "fixed_pending"}'`}
@@ -1292,14 +1323,14 @@ export default function ApiDocs() {
                     <InlineCode>kind</InlineCode> is <InlineCode>robots_txt</InlineCode>,{' '}
                     <InlineCode>llms_txt</InlineCode> or <InlineCode>jsonld</InlineCode>. Pass{' '}
                     <InlineCode>reportId</InlineCode> for a page, or{' '}
-                    <InlineCode>domainId</InlineCode> for a site (JSON-LD is per page). Anything
-                    GenReady didn't measure comes back as a TODO for a person, never a guess, and a
-                    generated robots.txt never widens crawler access. Included with paid plans, no
-                    credits.
+                    <InlineCode>domainId</InlineCode>
+                    {withoutPlanSentences(
+                      " for a site (JSON-LD is per page). Anything GenReady didn't measure comes back as a TODO for a person, never a guess, and a generated robots.txt never widens crawler access. Included with paid plans, no credits.",
+                    )}
                   </p>
                   <CodeBlock
                     language="bash"
-                    code={`curl "https://genready.ai/api/v1/artifacts/robots_txt?domainId=11111111-..." \\
+                    code={`curl "${BASE_URL}/api/v1/artifacts/robots_txt?domainId=11111111-..." \\
   -H "Authorization: Bearer $GENREADY_API_KEY"`}
                   />
                 </Endpoint>
@@ -1341,7 +1372,7 @@ export default function ApiDocs() {
   "url": "https://example.com/page",
   "scope": "full",
   "scores": { "overall": 78, "content": 71, "crawlability": 85 },
-  "reportUrl": "https://genready.ai/api/v1/reports/acae9782-...",
+  "reportUrl": "${BASE_URL}/api/v1/reports/acae9782-...",
   "timestamp": "2026-03-17T06:01:30Z"
 }`}
                     />
@@ -1604,11 +1635,13 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
                   ]}
                 />
 
-                <p className="text-sm text-slate-500">
-                  Higher rate limits for Business and Enterprise plans are planned for the future.
-                  API credit quotas vary by plan - check <InlineCode>GET /usage</InlineCode> for
-                  your current limits.
-                </p>
+                <CloudOnly>
+                  <p className="text-sm text-slate-500">
+                    Higher rate limits for Business and Enterprise plans are planned for the future.
+                    API credit quotas vary by plan - check <InlineCode>GET /usage</InlineCode> for
+                    your current limits.
+                  </p>
+                </CloudOnly>
 
                 <div>
                   <p className="text-sm text-slate-600 font-medium mb-2">Rate limit headers:</p>
@@ -1666,7 +1699,7 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
                       ['INVALID_SCOPE', '400', 'Scope must be full, content, or crawlability'],
                       ['INVALID_ID', '400', 'Report/webhook ID is not a valid UUID'],
                       ['VALIDATION_ERROR', '400', 'Request body failed validation'],
-                      ['CREDITS_EXHAUSTED', '402', 'Monthly API credits used up'],
+                      ...inCloud(['CREDITS_EXHAUSTED', '402', 'Monthly API credits used up']),
                       ['NOT_FOUND', '404', 'Report or webhook not found'],
                       ['RATE_LIMITED', '429', 'Too many requests - check rate limit headers'],
                       ['INTERNAL_ERROR', '500', 'Something went wrong on our end'],
@@ -1675,8 +1708,11 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
                 </div>
 
                 <p className="text-sm text-slate-500">
-                  Every error response includes a <InlineCode>meta.requestId</InlineCode> - include
-                  it when contacting support.
+                  Every error response includes a <InlineCode>meta.requestId</InlineCode>
+                  {ownText(
+                    ' - include it when contacting support.',
+                    ' - include it when you report a problem.',
+                  )}
                 </p>
               </div>
             </Section>
@@ -1697,27 +1733,27 @@ def verify_webhook(raw_body: bytes, headers, secret: str) -> bool:
                     <TabsContent value="curl">
                       <CodeBlock
                         code={`# Synchronous analysis (simplest)
-curl -X POST https://genready.ai/api/v1/analyze \\
+curl -X POST ${BASE_URL}/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_xxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com", "options": {"waitForCompletion": true}}'
 
 # Async analysis
-curl -X POST https://genready.ai/api/v1/analyze \\
+curl -X POST ${BASE_URL}/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_xxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com"}'
 
 # Poll status
-curl https://genready.ai/api/v1/reports/REPORT_ID/status \\
+curl ${BASE_URL}/api/v1/reports/REPORT_ID/status \\
   -H "Authorization: Bearer gr_live_xxxxx"
 
 # Get report
-curl https://genready.ai/api/v1/reports/REPORT_ID \\
+curl ${BASE_URL}/api/v1/reports/REPORT_ID \\
   -H "Authorization: Bearer gr_live_xxxxx"
 
 # Content-only analysis
-curl -X POST https://genready.ai/api/v1/analyze \\
+curl -X POST ${BASE_URL}/api/v1/analyze \\
   -H "Authorization: Bearer gr_live_xxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{"url": "https://example.com", "scope": "content"}'`}
@@ -1731,7 +1767,7 @@ import requests
 
 # Keep the key out of your source. Set GENREADY_API_KEY in the environment.
 API_KEY = os.environ["GENREADY_API_KEY"]
-BASE = "https://genready.ai/api/v1"
+BASE = "${BASE_URL}/api/v1"
 headers = {"Authorization": f"Bearer {API_KEY}"}
 
 # Simplest: synchronous analysis
@@ -1755,7 +1791,7 @@ for item in report.get("fixChecklist", []):
                         language="javascript"
                         code={`// Keep the key server-side. Never ship it to a browser bundle.
 const API_KEY = process.env.GENREADY_API_KEY;
-const BASE = 'https://genready.ai/api/v1';
+const BASE = '${BASE_URL}/api/v1';
 const headers = {
   'Authorization': \`Bearer \${API_KEY}\`,
   'Content-Type': 'application/json'
@@ -1784,7 +1820,7 @@ data.fixChecklist?.forEach(item => {
                         language="javascript"
                         code={`// Keep the key server-side. Never ship it to a browser bundle.
 const API_KEY = process.env.GENREADY_API_KEY;
-const BASE = 'https://genready.ai/api/v1';
+const BASE = '${BASE_URL}/api/v1';
 const headers = {
   'Authorization': \`Bearer \${API_KEY}\`,
   'Content-Type': 'application/json'

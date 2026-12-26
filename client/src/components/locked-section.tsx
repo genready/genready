@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import type { ReportSectionId } from '@shared/reportSections';
+import { CloudOnly } from '@/components/cloud-only';
 
 interface LockedSectionProps {
   /** Which report section this teaser stands in for (used for the test id). */
@@ -41,35 +42,37 @@ export function LockedSection({
   const href = isAuthenticated ? '/pricing' : `/auth/register?returnTo=${returnTo}`;
 
   return (
-    <div
-      data-testid={testId ?? (sectionId ? `locked-section-${sectionId}` : 'locked-section')}
-      className="relative mb-10 overflow-hidden rounded-2xl border-0 bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
-    >
+    <CloudOnly>
       <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 select-none p-8 opacity-40 blur-sm md:p-10"
+        data-testid={testId ?? (sectionId ? `locked-section-${sectionId}` : 'locked-section')}
+        className="relative mb-10 overflow-hidden rounded-2xl border-0 bg-white p-8 shadow-lg shadow-slate-200/50 md:p-10"
       >
-        {children ?? (
-          <div className="space-y-3">
-            <div className="h-4 w-3/4 rounded bg-slate-200" />
-            <div className="h-4 w-2/3 rounded bg-slate-200" />
-            <div className="h-4 w-full rounded bg-slate-200" />
-            <div className="h-4 w-4/5 rounded bg-slate-200" />
-          </div>
-        )}
-      </div>
-      <div className="relative flex flex-col items-center justify-center gap-2 px-6 text-center">
-        <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100">
-          <Lock className="h-5 w-5 text-slate-500" aria-hidden />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 select-none p-8 opacity-40 blur-sm md:p-10"
+        >
+          {children ?? (
+            <div className="space-y-3">
+              <div className="h-4 w-3/4 rounded bg-slate-200" />
+              <div className="h-4 w-2/3 rounded bg-slate-200" />
+              <div className="h-4 w-full rounded bg-slate-200" />
+              <div className="h-4 w-4/5 rounded bg-slate-200" />
+            </div>
+          )}
         </div>
-        <p className="font-semibold text-slate-900">{title}</p>
-        <p className="max-w-sm text-sm text-slate-500">{teaser}</p>
-        <Button asChild size="sm" className="mt-2">
-          <Link href={href} data-testid="button-locked-section-cta">
-            {isAuthenticated ? 'Upgrade to unlock' : 'Sign up to unlock'}
-          </Link>
-        </Button>
+        <div className="relative flex flex-col items-center justify-center gap-2 px-6 text-center">
+          <div className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-slate-100">
+            <Lock className="h-5 w-5 text-slate-500" aria-hidden />
+          </div>
+          <p className="font-semibold text-slate-900">{title}</p>
+          <p className="max-w-sm text-sm text-slate-500">{teaser}</p>
+          <Button asChild size="sm" className="mt-2">
+            <Link href={href} data-testid="button-locked-section-cta">
+              {isAuthenticated ? 'Upgrade to unlock' : 'Sign up to unlock'}
+            </Link>
+          </Button>
+        </div>
       </div>
-    </div>
+    </CloudOnly>
   );
 }

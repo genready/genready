@@ -1,6 +1,7 @@
 import { storage } from '../storage';
 import { staticPageMeta, articlePageMeta, type PageMeta } from '@shared/pageMeta';
 import { ARTICLE_LIST_LIMIT } from '@shared/articleList';
+import { isHiddenPage } from '@shared/selfHostPages';
 import { TTL } from './htmlCache';
 
 export interface PrefetchEntry {
@@ -153,6 +154,7 @@ export function matchRoute(rawPath: string): RouteMatch | null {
     .split('?')[0]
     .split('#')[0]
     .replace(/(.)\/$/, '$1');
+  if (isHiddenPage(path)) return null;
   for (const route of SSR_ROUTES) {
     if (!route.pattern.includes(':')) {
       if (route.pattern === path) return { route, params: {}, canonicalPath: route.pattern };

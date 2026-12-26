@@ -3,6 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import type { AiBotWarning } from '@shared/aiBotTypes';
 import { COPY, HELP_URL, warningText } from '@/lib/ai-bots';
 import { amberButton } from '../ai-visibility/styles';
+import { cloudPage } from '@shared/selfHostPages';
 
 interface RefusedWarningProps {
   warning: AiBotWarning;
@@ -51,7 +52,7 @@ export function RefusedWarning({ warning, oldEnd, busy, onBlockOnPurpose }: Refu
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <a
-          href={`${HELP_URL}#${warning.by}`}
+          href={cloudPage(`${HELP_URL}#${warning.by}`)}
           data-button
           aria-label={`${COPY.howToFix}: ${title.charAt(0).toLowerCase()}${title.slice(1)}`}
           className={`${amberButton} bg-white dark:bg-transparent`}

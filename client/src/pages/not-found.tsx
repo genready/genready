@@ -1,5 +1,6 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { AlertCircle } from 'lucide-react';
+import { cloudPage } from '@shared/selfHostPages';
 
 // Plain anchors, not wouter Links: this page also renders inside the
 // /dashboard nested router, where "/" would resolve to "/dashboard".
@@ -20,7 +21,7 @@ export default function NotFound() {
             <a href="/" className="font-medium text-blue-700 hover:underline">
               Go to the homepage
             </a>
-            <a href="/help" className="font-medium text-blue-700 hover:underline">
+            <a href={cloudPage('/help')} className="font-medium text-blue-700 hover:underline">
               Help center
             </a>
           </div>

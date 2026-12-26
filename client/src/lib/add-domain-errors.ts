@@ -5,6 +5,7 @@ import {
   planDisplayName,
   trialCapText,
 } from '@shared/plans';
+import { selfHost } from '@/lib/self-host';
 
 /** What the client knows about the account's trial. `trialEndsAt` is an ISO string from the server. */
 export interface TrialInfo {
@@ -72,7 +73,9 @@ export function describeAddDomainError(
       };
     case 'verified_elsewhere':
       return {
-        text: 'Another GenReady account has already verified this site. If it is yours, contact kris@genready.ai.',
+        text: selfHost()
+          ? 'Another account on this server already has this site.'
+          : 'Another GenReady account has already verified this site. If it is yours, contact kris@genready.ai.',
         upgrade: false,
       };
     case 'invalid input':

@@ -3,6 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { isKnownAppPath } from './appRoutes';
 import { preloadTags, readManifest } from './ssr/assetManifest';
+import { isSelfHosted } from './selfHost/mode';
+import { shellWithOwnAddress } from './utils/ownAddress';
 import { apiError, API_ERROR_CODES } from './utils/apiResponse';
 
 /**
@@ -73,7 +75,8 @@ export function serveStatic(
 
   // Build a Set of prerendered paths at startup (avoid fs.existsSync on every request)
   const prerenderIndex = new Set<string>();
-  if (fs.existsSync(prerenderPath)) {
+  // The prerendered pages are the ones of the cloud, with its address.
+  if (!isSelfHosted() && fs.existsSync(prerenderPath)) {
     (function scan(dir, prefix) {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.isDirectory()) {
@@ -90,6 +93,11 @@ export function serveStatic(
   }
 
   const spaFallback = path.resolve(distPath, 'index.html');
+  // The cloud sends the file as it is.
+  const ownShell =
+    isSelfHosted() && fs.existsSync(spaFallback)
+      ? shellWithOwnAddress(fs.readFileSync(spaFallback, 'utf-8'))
+      : null;
 
   // Report pages are client-rendered from this shell. Hint their chunks so
   // they download alongside the main bundle; entry-client.tsx fetches the
@@ -98,7 +106,10 @@ export function serveStatic(
   const shellWithHints = (...moduleKeys: string[]): string | null => {
     const tags = preloadTags(manifest, ...moduleKeys);
     if (!tags || !fs.existsSync(spaFallback)) return null;
-    return fs.readFileSync(spaFallback, 'utf-8').replace('</head>', `${tags}</head>`);
+    return shellWithOwnAddress(fs.readFileSync(spaFallback, 'utf-8')).replace(
+      '</head>',
+      `${tags}</head>`,
+    );
   };
   // Only the standalone report gets the placeholder: inside the dashboard the
   // report sits in the dashboard's own layout, which it does not resemble.
@@ -128,6 +139,13 @@ export function serveStatic(
       index: false,
     }),
   );
+
+  // The next handler would send the file itself, with the address of the cloud.
+  if (ownShell) {
+    app.get('/index.html', (_req, res) => {
+      res.set('Cache-Control', 'no-cache').type('html').send(ownShell);
+    });
+  }
 
   // Other static files (favicon, images) — cache for 1 hour, revalidate
   app.use(
@@ -187,6 +205,8 @@ export function serveStatic(
     if (!notFound && dashboardReportShell && /^\/dashboard\/report\/[^/]+\/?$/i.test(rawPath)) {
       return res.status(200).type('html').send(dashboardReportShell);
     }
-    res.status(notFound ? 404 : 200).sendFile(spaFallback);
+    res.status(notFound ? 404 : 200);
+    if (ownShell) return res.type('html').send(ownShell);
+    res.sendFile(spaFallback);
   });
 }

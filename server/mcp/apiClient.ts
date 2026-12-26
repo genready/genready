@@ -8,6 +8,9 @@
  * pass a stub.
  */
 import { API_SCOPES } from '@shared/apiScopes';
+import { ownText } from '@shared/planSentences';
+import { ownAddress } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
 
 export type ApiRequest = (
   method: 'GET' | 'POST' | 'PATCH',
@@ -28,12 +31,10 @@ export class McpApiError extends Error {
   }
 }
 
-const DEFAULT_LOOPBACK_API_URL = 'http://localhost:5000/api/v1';
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_API_MESSAGE_LENGTH = 300;
 
-const API_KEYS_URL = 'https://genready.ai/api-keys';
-const PRICING_URL = 'https://genready.ai/pricing';
+const API_KEYS_URL = `${ownAddress()}/api-keys`;
 
 /** Loopback names, 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12 and 192.168.0.0/16. */
 export function isPrivateHost(hostname: string): boolean {
@@ -45,24 +46,29 @@ export function isPrivateHost(hostname: string): boolean {
   return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
+/** This server, on the port it listens on (server/index.ts). */
+function ownLoopbackApiUrl(): string {
+  return `http://localhost:${parseInt(process.env.PORT || '5000', 10)}/api/v1`;
+}
+
 /**
  * MCP_API_URL must stay on a loopback or private host: the caller's API key is
  * sent to it on every tool call.
  */
 export function resolveLoopbackApiUrl(raw: string | undefined = process.env.MCP_API_URL): string {
-  const url = raw || DEFAULT_LOOPBACK_API_URL;
+  const url = raw || ownLoopbackApiUrl();
   try {
     const { hostname } = new URL(url);
     if (!isPrivateHost(hostname)) {
       console.error(
         `[MCP] FATAL: MCP_API_URL points to non-private host: ${hostname}. This would forward API keys externally. Falling back to localhost.`,
       );
-      return DEFAULT_LOOPBACK_API_URL;
+      return ownLoopbackApiUrl();
     }
     return url.replace(/\/+$/, '');
   } catch {
     console.error(`[MCP] FATAL: Invalid MCP_API_URL: ${url}. Falling back to localhost.`);
-    return DEFAULT_LOOPBACK_API_URL;
+    return ownLoopbackApiUrl();
   }
 }
 
@@ -122,7 +128,10 @@ export function toolErrorMessage(err: unknown): string {
     case 401:
       return `GenReady rejected the API key (missing, invalid, expired or revoked). Do not retry with the same key; ask the user to check it at ${API_KEYS_URL}.`;
     case 402:
-      return `API credit limit reached for this billing period. Do not retry. Reading existing reports and fix plans still works; to run new scans, ask the user to upgrade at ${PRICING_URL} or wait for the next period.`;
+      return ownText(
+        `API credit limit reached for this billing period. Do not retry. Reading existing reports and fix plans still works; to run new scans,${pricingHint('ask the user to upgrade at', ' or')} wait for the next period.`,
+        `This server refused the request: ${apiMessage} Do not retry.`,
+      );
     case 403: {
       const scope = /required scope: ([\w:]+)/.exec(err.message)?.[1];
       if (scope) {
@@ -134,7 +143,7 @@ export function toolErrorMessage(err: unknown): string {
     case 404:
       return `Not found: ${apiMessage} Check the ID; list_reports and list_domains return valid ones.`;
     case 408:
-      return 'The request timed out. Reads are safe to retry once. Do not re-run analyze_website blindly: the scan may already be running and each run uses a credit; find it with list_reports (filter by url).';
+      return `The request timed out. Reads are safe to retry once. Do not re-run analyze_website blindly: the scan may already be running${ownText(' and each run uses a credit', '')}; find it with list_reports (filter by url).`;
     case 429:
       return 'Rate limited by GenReady. Wait about a minute before retrying.';
     default:

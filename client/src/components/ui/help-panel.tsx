@@ -20,6 +20,7 @@ import { resolveHelpKey } from '@/lib/help-aliases';
 import { splitHelpSections } from '@/lib/help-sections';
 import { HelpSectionsView } from '@/components/ui/help-sections-view';
 import { useHelpAvailability } from '@/hooks/use-help-availability';
+import { cloudPage } from '@shared/selfHostPages';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -265,7 +266,7 @@ function HelpPanel({
           <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex-shrink-0">
             {helpSlug ? (
               <a
-                href={`/help/${helpSlug}`}
+                href={cloudPage(`/help/${helpSlug}`)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"
@@ -275,7 +276,7 @@ function HelpPanel({
               </a>
             ) : (
               <a
-                href="/help"
+                href={cloudPage('/help')}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium"

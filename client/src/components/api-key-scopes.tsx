@@ -1,4 +1,4 @@
-import { API_SCOPES } from '@shared/apiScopes';
+import { API_SCOPES, scopeDescription } from '@shared/apiScopes';
 
 interface Props {
   /** Every scope the key will carry. Not just the extras. */
@@ -55,7 +55,7 @@ export function ApiKeyScopes({ selected, onToggle }: Props) {
                     </span>
                   )}
                 </span>
-                <span className="block text-xs text-slate-600 mt-1">{scope.description}</span>
+                <span className="block text-xs text-slate-600 mt-1">{scopeDescription(scope)}</span>
               </span>
             </label>
           );

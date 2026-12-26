@@ -13,6 +13,7 @@ import { and, desc, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import { analysisReports } from '@shared/schemas/reports';
 import { users } from '@shared/schemas/auth';
 import { PRIORITY_QUEUE_PLANS } from '@shared/plans';
+import { storedPlan } from '../../selfHost/plan';
 import { db } from '../../db';
 import { MAX_CONCURRENT_JOBS } from './config';
 
@@ -104,7 +105,8 @@ async function queueNow(): Promise<QueuedScan[]> {
       queued.push({
         id: row.id,
         owner,
-        priority: !!row.plan && (PRIORITY_QUEUE_PLANS as readonly string[]).includes(row.plan),
+        priority:
+          !!row.plan && (PRIORITY_QUEUE_PLANS as readonly string[]).includes(storedPlan(row.plan)),
         createdAt: row.createdAt,
       });
   }

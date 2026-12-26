@@ -1,3 +1,5 @@
+import { selfHost } from './selfHost';
+
 /**
  * The scopes an API key can carry.
  *
@@ -10,6 +12,8 @@ export interface ApiScope {
   id: string;
   label: string;
   description: string;
+  /** For a self-hosted copy, when the description is about the limits of the cloud. */
+  copyDescription?: string;
   /** Granted when the caller names no scopes. */
   default: boolean;
 }
@@ -37,6 +41,7 @@ export const API_SCOPES: ApiScope[] = [
     id: 'usage:read',
     label: 'Read usage',
     description: 'Read credit balance and daily API usage.',
+    copyDescription: 'Read how many reports and API calls the account made.',
     default: true,
   },
   {
@@ -58,6 +63,8 @@ export const API_SCOPES: ApiScope[] = [
     label: 'Start site analyses',
     description:
       "Let an agent scan a whole site on its own. It uses the site's weekly analysis, not credits. Off unless you ask for it.",
+    copyDescription:
+      'Let an agent scan a whole site on its own, as often as it wants. Off unless you ask for it.',
     default: false,
   },
   {
@@ -68,6 +75,11 @@ export const API_SCOPES: ApiScope[] = [
     default: false,
   },
 ];
+
+/** The description for the person who picks the scopes of a key. */
+export function scopeDescription({ description, copyDescription }: ApiScope): string {
+  return (selfHost() && copyDescription) || description;
+}
 
 export const API_SCOPE_IDS: string[] = API_SCOPES.map((s) => s.id);
 

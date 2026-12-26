@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Copy, Check, Play, Loader2 } from 'lucide-react';
+import { BASE_URL } from '@shared/pageMeta';
 
 type Scope = 'full' | 'content' | 'crawlability';
 
-const API_BASE = 'https://genready.ai/api/v1';
+const API_PATH = '/api/v1';
 
 export function ApiPlayground() {
   // Starts empty and fills in after mount rather than reading storage during
@@ -36,7 +37,7 @@ export function ApiPlayground() {
     }
   }, []);
 
-  const curlCommand = `curl -X POST ${API_BASE}/analyze \\
+  const curlCommand = `curl -X POST ${BASE_URL}${API_PATH}/analyze \\
   -H "Authorization: Bearer ${apiKey || 'YOUR_API_KEY'}" \\
   -H "Content-Type: application/json" \\
   -d '${JSON.stringify({ url: url || 'https://example.com', scope, options: { waitForCompletion: true } })}'`;
@@ -48,7 +49,8 @@ export function ApiPlayground() {
     setResponse(null);
 
     try {
-      const resp = await fetch(`${API_BASE}/analyze`, {
+      // Relative: a self-hosted copy opens at localhost and at 127.0.0.1.
+      const resp = await fetch(`${API_PATH}/analyze`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,

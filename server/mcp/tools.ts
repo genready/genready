@@ -4,6 +4,7 @@
  * hosted endpoint rather than re-implementing these, so there is exactly one
  * copy of every tool definition.
  */
+import { ownText } from '@shared/planSentences';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { MAX_SITE_ANALYSIS_PAGES } from '@shared/plans';
@@ -27,6 +28,7 @@ import {
   sanitizeUntrusted,
   verificationStructuredContent,
 } from './format';
+import { withOwnToolTexts } from './selfHostTools';
 import { AI_BOT_TOOL_NAMES, registerAiBotTools } from './aiBotTools';
 import { registerVisibilityTools, VISIBILITY_TOOL_NAMES } from './visibilityTools';
 
@@ -253,10 +255,11 @@ function errorResult(message: string) {
 }
 
 export function registerGenReadyTools(
-  server: McpServer,
+  mcpServer: McpServer,
   api: ApiRequest,
   scanWait: ScanWaitOptions = DEFAULT_SCAN_WAIT,
 ): void {
+  const server = withOwnToolTexts(mcpServer);
   server.registerTool(
     'analyze_website',
     {
@@ -310,7 +313,7 @@ export function registerGenReadyTools(
       if (outcome === 'running') return asyncResult();
       if (outcome === 'failed') {
         return errorResult(
-          `The scan of ${url} failed (report ID ${pending.reportId}). Check that the page is publicly reachable over http(s), then retry once. A failed scan does not use a credit.`,
+          `The scan of ${url} failed (report ID ${pending.reportId}). Check that the page is publicly reachable over http(s), then retry once.${ownText(' A failed scan does not use a credit.', '')}`,
         );
       }
 
@@ -552,7 +555,9 @@ export function registerGenReadyTools(
           .min(1)
           .max(MAX_SITE_ANALYSIS_PAGES)
           .optional()
-          .describe('Your own ceiling on pages, below the plan cap'),
+          .describe(
+            ownText('Your own ceiling on pages, below the plan cap', 'The most pages to scan'),
+          ),
         include: z
           .array(z.string())
           .max(50)
@@ -588,11 +593,14 @@ export function registerGenReadyTools(
               `Site analysis started: \`${started.siteAnalysisId ?? 'unknown'}\``,
               '',
               'It discovers pages, picks them itself and begins scanning. Nothing else is needed from you now.',
-              `It uses no credits${
-                started.pageCapForPlan
-                  ? `, and this plan scans at most ${started.pageCapForPlan} pages`
-                  : ''
-              }. The next analysis of this site is available in 7 days. If the robots.txt of the site does not let us scan it, the run does not use the weekly analysis.`,
+              ownText(
+                `It uses no credits${
+                  started.pageCapForPlan
+                    ? `, and this plan scans at most ${started.pageCapForPlan} pages`
+                    : ''
+                }. The next analysis of this site is available in 7 days. If the robots.txt of the site does not let us scan it, the run does not use the weekly analysis.`,
+                `It scans at most ${started.pageCapForPlan ?? MAX_SITE_ANALYSIS_PAGES} pages. You can start the next analysis of this site at any time.`,
+              ),
               '',
               'Next: call get_fix_plan with this domain_id once it finishes, then fix the `apply` findings and verify them.',
             ].join('\n'),

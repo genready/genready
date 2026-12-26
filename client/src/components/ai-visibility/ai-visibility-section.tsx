@@ -35,6 +35,8 @@ import {
 import { UpgradePrompt } from './upgrade-prompt';
 import { VisibilityChart } from './visibility-chart';
 import { VisibilityHeadline } from './visibility-headline';
+import { NotConfigured } from '@/components/not-configured';
+import { selfHost } from '@/lib/self-host';
 
 interface AiVisibilitySectionProps {
   domainId: string;
@@ -155,7 +157,16 @@ function PaidSection(props: AiVisibilitySectionProps) {
   // Fixed while the dialog is open: the first save changes the state below it.
   const [dialog, setDialog] = useState<'setup' | 'edit' | null>(null);
 
-  if (isUnavailable(error)) return null;
+  if (isUnavailable(error)) {
+    if (!selfHost()) return null;
+    return (
+      <Shell>
+        <Message>
+          <NotConfigured />
+        </Message>
+      </Shell>
+    );
+  }
   if (isPlanRequired(error)) {
     return (
       <Shell>

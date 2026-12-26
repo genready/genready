@@ -1,13 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-
-interface PublicSettings {
-  upgradeNudgeEnabled: boolean;
-}
+import { usePublicSettings } from './use-public-settings';
 
 export function useUpgradeNudgeEnabled(): boolean {
-  const { data } = useQuery<PublicSettings>({
-    queryKey: ['/api/public-settings'],
-    staleTime: 60_000,
-  });
-  return data?.upgradeNudgeEnabled ?? false;
+  return usePublicSettings().data?.upgradeNudgeEnabled ?? false;
 }

@@ -15,6 +15,9 @@ import { trackEvent } from '@/lib/analytics';
 import { HomeBelowFold } from '@/components/home-below-fold';
 import { deferHydration } from '@/lib/defer-hydration';
 import { JsonLd } from '@/components/json-ld';
+import { BASE_URL } from '@shared/pageMeta';
+import { selfHost } from '@/lib/self-host';
+import { SelfHostHome } from '@/components/self-host-home';
 
 // Most of the homepage sits below the first screen. Hydrating it in the same
 // task as the hero blocked the main thread for ~220ms on a throttled phone;
@@ -26,15 +29,15 @@ function HomeJsonLd() {
     {
       '@type': 'WebSite',
       name: 'GenReady',
-      url: 'https://genready.ai',
+      url: BASE_URL,
       description:
         "AI Readiness Analyzer - Check your website's visibility to AI search engines like ChatGPT, Perplexity, and Google AI Overviews.",
     },
     {
       '@type': 'Organization',
       name: 'GenReady',
-      url: 'https://genready.ai',
-      logo: 'https://genready.ai/favicon.png',
+      url: BASE_URL,
+      logo: `${BASE_URL}/favicon.png`,
       sameAs: ['https://x.com/HDRobots'],
     },
     {
@@ -42,7 +45,7 @@ function HomeJsonLd() {
       name: 'GenReady AI Readiness Analyzer',
       applicationCategory: 'BusinessApplication',
       operatingSystem: 'Web',
-      url: 'https://genready.ai',
+      url: BASE_URL,
       description:
         'Analyze your website for AI search engine readiness. Get actionable recommendations to improve visibility in ChatGPT, Perplexity, and Google AI Overviews.',
       offers: {
@@ -153,7 +156,12 @@ function HomeJsonLd() {
   return <JsonLd data={data} />;
 }
 
+/** The start page: our homepage in the cloud, the way to the dashboard in a self-hosted copy. */
 export default function Home() {
+  return selfHost() ? <SelfHostHome /> : <CloudHome />;
+}
+
+function CloudHome() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [isAnalyzing, setIsAnalyzing] = useState(false);

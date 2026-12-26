@@ -32,7 +32,7 @@ import { escapeHtml } from '../utils/sanitization';
 import {
   ADVERTISED_SCOPES,
   ALL_OAUTH_SCOPES,
-  SCOPE_CONSENT_TEXT,
+  scopeConsentText,
   resolveRequestedScopes,
 } from '@shared/oauthScopes';
 import {
@@ -48,6 +48,10 @@ import {
   siteHostOf,
 } from '../services/oauth/wordpressClient';
 import { looksLikeWordPressClientId, wordpressAdminUrl } from '../services/oauth/refusalLinks';
+import { helpAddress, ownAddress } from '../utils/ownAddress';
+import { pricingHint } from '../utils/pricingHint';
+import { isSelfHosted } from '../selfHost/mode';
+import { ownText } from '@shared/planSentences';
 import { nextPlanUp } from '@shared/plans';
 import {
   SUPPORTED_CODE_CHALLENGE_METHODS,
@@ -67,7 +71,8 @@ const router = Router();
 
 /** Where we live. Everything in the metadata documents hangs off this. */
 export function issuerUrl(): string {
-  return (process.env.PUBLIC_ORIGIN || 'https://genready.ai').replace(/\/+$/, '');
+  if (isSelfHosted()) return ownAddress();
+  return (process.env.PUBLIC_ORIGIN || ownAddress()).replace(/\/+$/, '');
 }
 
 /**
@@ -197,9 +202,9 @@ function wordpressRefusalLinks(
     backToSite: wordpressAdminUrl(clientId),
     help:
       topic === 'domain'
-        ? `${issuerUrl()}/help/adding-and-verifying-your-domain`
-        : `${issuerUrl()}/help`,
-    pricing: options.pricing ? `${issuerUrl()}/pricing` : null,
+        ? `${helpAddress(issuerUrl())}/help/adding-and-verifying-your-domain`
+        : `${helpAddress(issuerUrl())}/help`,
+    pricing: options.pricing && !isSelfHosted() ? `${issuerUrl()}/pricing` : null,
   };
 }
 
@@ -326,7 +331,7 @@ function scopeRows(scopes: readonly string[]): string {
   return scopes
     .map(
       (scope) =>
-        `<li style="margin:0 0 .75rem">${escapeHtml(SCOPE_CONSENT_TEXT[scope] ?? scope)}<br>` +
+        `<li style="margin:0 0 .75rem">${escapeHtml(scopeConsentText(scope))}<br>` +
         `<span style="color:#64748b;font-family:ui-monospace,monospace;font-size:.75rem">${escapeHtml(scope)}</span></li>`,
     )
     .join('');
@@ -394,7 +399,7 @@ function wordpressConsentPage(params: {
     `<a href="${escapeHtml(switchAccount)}" style="color:#1d4ed8">Use another account</a></p>` +
     `<p style="color:#475569;line-height:1.6">The GenReady plugin on this site can:</p>` +
     `<ul style="line-height:1.5;padding-left:1.1rem">` +
-    `<li style="margin:0 0 .75rem">Scan ${site} and show its AI readiness score. Each scan uses one scan credit from your plan.</li>` +
+    `<li style="margin:0 0 .75rem">Scan ${site} and show its AI readiness score.${ownText(' Each scan uses one scan credit from your plan.', '')}</li>` +
     `<li style="margin:0 0 .75rem">Add ${site} to your GenReady account and apply the fixes you approve.</li>` +
     `</ul>` +
     `<p style="color:#475569;line-height:1.6">It cannot see the other sites in your account.</p>` +
@@ -424,6 +429,17 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
     );
   }
   const q = parsed.data;
+
+  // /auth/login is the sign-in page; it reads `returnTo` and sends the user
+  // back here, and its Google button carries the same return path.
+  const toSignIn = () => {
+    const login = new URLSearchParams({ returnTo: req.originalUrl });
+    if (q.login_hint) login.set('email', q.login_hint);
+    res.redirect(302, `/auth/login?${login.toString()}`);
+  };
+  // The next step loads an address that the visitor chose. In a self-hosted
+  // copy only someone with an account can make the server do that.
+  if (isSelfHosted() && !(await currentUser(req))) return toSignIn();
 
   // Everything up to here is unvalidated, so no redirect can happen yet.
   const client = await fetchClientMetadata(q.client_id);
@@ -509,13 +525,7 @@ router.get('/oauth/authorize', async (req: Request, res: Response) => {
   }
 
   const user = await currentUser(req);
-  if (!user) {
-    // /auth/login is the sign-in page; it reads `returnTo` and sends the user
-    // back here, and its Google button carries the same return path.
-    const login = new URLSearchParams({ returnTo: req.originalUrl });
-    if (q.login_hint) login.set('email', q.login_hint);
-    return res.redirect(302, `/auth/login?${login.toString()}`);
-  }
+  if (!user) return toSignIn();
   if (
     refuseUnlessMayConnect(
       res,
@@ -642,7 +652,7 @@ router.post('/oauth/authorize', async (req: Request, res: Response) => {
       }
       if (ensured.reason === 'limit_reached') {
         const next = nextPlanUp(plan)
-          ? 'or upgrade at https://genready.ai/pricing.'
+          ? `or${pricingHint('upgrade at')}`
           : 'or contact us at kris@genready.ai for more sites.';
         return renderError(
           res,

@@ -153,6 +153,20 @@ describe('DELETE /api/account', () => {
     expect(mockDeleteAccount).not.toHaveBeenCalled();
   });
 
+  it('tells the admin of a self-hosted copy why the account must stay', async () => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    mockGetUser.mockResolvedValue(accountUser({ role: 'admin' }));
+    const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });
+    vi.unstubAllEnvs();
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({
+      code: 'ADMIN_ACCOUNT',
+      message:
+        'This account manages this server, so it cannot be deleted. Without it, a stranger could sign up and become the admin. To remove everything, delete the database.',
+    });
+    expect(mockDeleteAccount).not.toHaveBeenCalled();
+  });
+
   it('sends a paying user to cancel first, and deletes nothing', async () => {
     mockCheckRenewing.mockResolvedValue('renewing');
     const res = await del({ confirmEmail: 'kris@example.com', password: PASSWORD });

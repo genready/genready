@@ -1,0 +1,95 @@
+/**
+ * The command line of a self-hosted copy: `node dist/cli.js <command>`.
+ * Everything that reads the environment or the database is imported inside a
+ * command, after the check of the mode.
+ */
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { isSelfHosted } from './selfHost/mode';
+import { codeOf, connectProblem, StartError } from './selfHost/startErrors';
+
+interface Output {
+  out(line: string): void;
+  err(line: string): void;
+}
+
+interface Command {
+  /** The names of its arguments. All are required. */
+  args: string[];
+  help: string;
+  run(args: string[], output: Output): Promise<void>;
+}
+
+const COMMANDS = new Map<string, Command>([
+  [
+    'reset-password',
+    {
+      args: ['email'],
+      help: 'prints a link that sets a new password',
+      run: ([email], { out }) =>
+        withDatabase(async () => {
+          const { resetPassword } = await import('./selfHost/resetPassword');
+          const link = await resetPassword(email);
+          out('Open this link to set a new password. It works once and ends after 1 hour.');
+          out(link);
+        }),
+    },
+  ],
+]);
+
+function usage(): string {
+  const lines = [...COMMANDS].map(
+    ([name, { args, help }]) => `  ${[name, ...args.map((a) => `<${a}>`)].join(' ')}  ${help}`,
+  );
+  return ['Commands:', ...lines].join('\n');
+}
+
+async function withDatabase(work: () => Promise<void>): Promise<void> {
+  if (!process.env.DATABASE_URL?.trim()) {
+    throw new StartError('DATABASE_URL is not set. Run this command where GenReady itself runs.');
+  }
+  // First: it brings the secrets and the address of this copy to the environment.
+  await import('./selfHost/boot');
+  const { pool } = await import('./db');
+  try {
+    await pool.query('SELECT 1').catch((err: unknown) => {
+      throw connectProblem(err).error;
+    });
+    await work();
+  } finally {
+    await pool.end();
+  }
+}
+
+/** The text of an unknown error can hold a token or the address of the database. */
+function explain(err: unknown): string {
+  if (err instanceof StartError) return err.message;
+  const code = codeOf(err) || codeOf((err as { cause?: unknown } | null)?.cause);
+  return `The command failed${code && ` (${code})`}. Check that GenReady itself starts, then try again.`;
+}
+
+/** Returns the exit code. */
+export async function runCli(argv: string[], output: Output): Promise<number> {
+  if (!isSelfHosted()) {
+    output.err('This command works only in a self-hosted copy of GenReady (SELF_HOSTED=1).');
+    return 1;
+  }
+  const [name = '', ...args] = argv;
+  const command = COMMANDS.get(name);
+  if (!command || args.length !== command.args.length) {
+    output.err(usage());
+    return 1;
+  }
+  try {
+    await command.run(args, output);
+    return 0;
+  } catch (err) {
+    output.err(explain(err));
+    return 1;
+  }
+}
+
+// Not when a test imports this file.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await runCli(process.argv.slice(2), { out: console.log, err: console.error });
+}

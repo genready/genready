@@ -10,7 +10,9 @@ import {
   type AgencyCode,
   type MemberRole,
 } from '@shared/ee/agency';
-import { resolveEffectivePlan, type PlanName } from '@shared/plans';
+import type { PlanName } from '@shared/plans';
+import { isSelfHosted } from '../selfHost/mode';
+import { resolveEffectivePlan, storedPlan } from '../selfHost/plan';
 import { storage } from '../storage';
 import { apiError, API_ERROR_CODES } from '../utils/apiResponse';
 import { agencyName } from '../utils/pdfBranding';
@@ -30,7 +32,10 @@ export interface Account {
   plan: PlanName;
   /** Set for a client user only. */
   clientId?: string;
-  /** The owner's row (req.user itself for an owner): branding, trial, raw plan. */
+  /**
+   * The owner's row (req.user itself for an owner): branding, trial, raw plan.
+   * In a self-hosted copy the plan is selfhost and there is no trial.
+   */
   owner: Express.User;
   /** A paused seat, or an owner without an Agency plan. Always false for an owner. */
   off: boolean;
@@ -57,6 +62,16 @@ const MESSAGES = {
 
 const PLAN_REQUIRED_MESSAGE = 'Teams and clients are part of the Agency plan.';
 
+/**
+ * The row of the owner as the routes read it. Several routes read the plan and
+ * the trial from it, so in a self-hosted copy it gets the plan of that copy. In
+ * the cloud it is the row itself, unless the row names the plan selfhost.
+ */
+function ownerRow(user: Express.User): Express.User {
+  if (isSelfHosted()) return { ...user, plan: storedPlan(user.plan), trialEndsAt: null };
+  return user.plan === 'selfhost' ? { ...user, plan: storedPlan(user.plan) } : user;
+}
+
 /** The account of a user who has no account_members row. */
 export function ownerAccount(user: Express.User): Account {
   return {
@@ -64,7 +79,7 @@ export function ownerAccount(user: Express.User): Account {
     ownerId: user.id,
     role: 'owner',
     plan: resolveEffectivePlan(user.plan, user.role),
-    owner: user,
+    owner: ownerRow(user),
     off: false,
   };
 }
@@ -168,7 +183,7 @@ export async function resolveAccount(
     role: row.role,
     plan,
     ...(row.role === 'client' && row.clientId ? { clientId: row.clientId } : {}),
-    owner,
+    owner: ownerRow(owner),
     off: row.suspendedAt !== null || !isAgencyPlan(plan),
   };
 }

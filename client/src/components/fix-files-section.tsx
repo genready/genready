@@ -5,6 +5,7 @@ import { FixFileRowView } from '@/components/fix-file-row';
 import { useAuth } from '@/hooks/use-auth';
 import { getReportFixFiles, viewerFor, type FixFilesViewer } from '@/lib/api-fix-files';
 import type { FixFilesLlms, FixFilesResponse } from '@shared/fixFiles';
+import { CloudOnly } from '@/components/cloud-only';
 
 // Links use wouter's `~` prefix so they resolve from the root even when the
 // report renders inside the /dashboard nest.
@@ -24,10 +25,12 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
           </Link>
         </p>
       ) : (
-        <p className="mt-2 text-sm text-slate-600">
-          llms.txt lists your most important pages, so it&apos;s built from a site analysis, which
-          comes with Pro.
-        </p>
+        <CloudOnly>
+          <p className="mt-2 text-sm text-slate-600">
+            llms.txt lists your most important pages, so it&apos;s built from a site analysis, which
+            comes with Pro.
+          </p>
+        </CloudOnly>
       )}
     </div>
   );
@@ -41,13 +44,15 @@ function CallToAction({ viewer }: { viewer: FixFilesViewer }) {
       : '';
   const href = viewer === 'anonymous' ? `~/auth/register?returnTo=${returnTo}` : '~/pricing';
   return (
-    <div className="mt-6 flex justify-center">
-      <Button asChild>
-        <Link href={href} data-testid="button-fix-files-cta">
-          {viewer === 'anonymous' ? 'Sign up to unlock' : 'Upgrade to download'}
-        </Link>
-      </Button>
-    </div>
+    <CloudOnly>
+      <div className="mt-6 flex justify-center">
+        <Button asChild>
+          <Link href={href} data-testid="button-fix-files-cta">
+            {viewer === 'anonymous' ? 'Sign up to unlock' : 'Upgrade to download'}
+          </Link>
+        </Button>
+      </div>
+    </CloudOnly>
   );
 }
 

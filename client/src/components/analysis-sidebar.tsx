@@ -62,6 +62,7 @@ import {
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { scoreBand, type ScoreBand } from '@shared/scoreBands';
+import { CloudOnly } from '@/components/cloud-only';
 
 interface ReportsResponse {
   reports: AnalysisReport[];
@@ -580,22 +581,24 @@ export function AnalysisSidebar({
           </ScrollArea>
 
           {!isAuthenticated && (
-            <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
-              <Link href="/auth" onClick={handleLinkClick}>
-                <div
-                  className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
-                  data-testid="sidebar-signup-mobile"
-                >
-                  <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center">
-                    <UserPlus className="h-4 w-4 text-primary" />
+            <CloudOnly>
+              <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
+                <Link href="/auth" onClick={handleLinkClick}>
+                  <div
+                    className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
+                    data-testid="sidebar-signup-mobile"
+                  >
+                    <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center">
+                      <UserPlus className="h-4 w-4 text-primary" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">Sign up to save</p>
+                      <p className="text-xs text-slate-500">Keep reports across devices</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">Sign up to save</p>
-                    <p className="text-xs text-slate-500">Keep reports across devices</p>
-                  </div>
-                </div>
-              </Link>
-            </div>
+                </Link>
+              </div>
+            </CloudOnly>
           )}
         </div>
         <AddDomainModal
@@ -913,25 +916,27 @@ export function AnalysisSidebar({
             </ScrollArea>
 
             {!isAuthenticated && (
-              <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
-                {/* `~` escapes the /dashboard nest base (see the profile link
+              <CloudOnly>
+                <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
+                  {/* `~` escapes the /dashboard nest base (see the profile link
                     below) so this reaches the top-level /auth route rather than
                     /dashboard/auth, which has no matching nested route. */}
-                <Link href="~/auth">
-                  <div
-                    className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
-                    data-testid="sidebar-signup-expanded"
-                  >
-                    <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center">
-                      <UserPlus className="h-4 w-4 text-primary" />
+                  <Link href="~/auth">
+                    <div
+                      className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
+                      data-testid="sidebar-signup-expanded"
+                    >
+                      <div className="w-9 h-9 rounded-lg bg-primary/20 flex items-center justify-center">
+                        <UserPlus className="h-4 w-4 text-primary" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-slate-900">Sign up to save</p>
+                        <p className="text-xs text-slate-500">Keep reports across devices</p>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">Sign up to save</p>
-                      <p className="text-xs text-slate-500">Keep reports across devices</p>
-                    </div>
-                  </div>
-                </Link>
-              </div>
+                  </Link>
+                </div>
+              </CloudOnly>
             )}
 
             {isAuthenticated && user && (

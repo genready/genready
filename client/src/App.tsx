@@ -1,4 +1,4 @@
-import { Switch, Route } from 'wouter';
+import { Switch, Route, useLocation } from 'wouter';
 import { QueryClientProvider, HydrationBoundary, type QueryClient } from '@tanstack/react-query';
 import { queryClient as browserQueryClient } from './lib/queryClient';
 import { Toaster } from '@/components/ui/toaster';
@@ -12,6 +12,7 @@ import { lazy, Suspense, type ComponentType } from 'react';
 import { LazyMotion, domAnimation } from 'framer-motion';
 import { useAuth } from '@/hooks/use-auth';
 import { AccountGate } from '@/ee/components/account-gate';
+import { isHiddenPage } from '@shared/selfHostPages';
 
 // Every page lives in its own chunk, so a visitor downloads the shell plus
 // the one page they asked for.
@@ -165,6 +166,8 @@ function AdminRoute() {
 }
 
 function Routes() {
+  const [location] = useLocation();
+  if (isHiddenPage(location)) return <NotFound />;
   return (
     <Switch>
       <Route path="/" component={HomePage} />

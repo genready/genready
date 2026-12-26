@@ -48,6 +48,7 @@ import {
 } from '../services/platformStatsService';
 import { getClientIpKey } from '../utils/clientIpKey';
 import { withKeyLock } from '../utils/keyedLock';
+import { needsSignIn, SIGN_IN_REQUIRED } from '../selfHost/signInRequired';
 import { findScreenshotForContent } from '../workers/analysis/contentHashService';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,6 +106,8 @@ const authenticatedAnalyzeLimiter = rateLimit({
 });
 
 const analyzeLimiter = (req: any, res: any, next: any) => {
+  // A self-hosted copy scans only for people with an account.
+  if (needsSignIn(req)) return res.status(401).json(SIGN_IN_REQUIRED);
   const authReq = req as AuthenticatedRequest;
   if (authReq.account?.actorId) {
     return authenticatedAnalyzeLimiter(req, res, next);
@@ -368,6 +371,7 @@ router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, a
       return res.json({ screenshotUrl: shared, cached: true });
     }
 
+    if (needsSignIn(req)) return res.status(401).json(SIGN_IN_REQUIRED);
     const screenshotUrl = await captureScreenshot(
       report.url,
       jobId,

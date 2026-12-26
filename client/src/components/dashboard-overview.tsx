@@ -13,6 +13,8 @@ import { DomainUpgradePrompt } from '@/components/domain-upgrade-prompt';
 import { WordPressBadge, WordPressSubtitle } from '@/components/wordpress-site-label';
 import { getPlanLabel } from '@shared/plans';
 import { getScoreColor } from '@/lib/score-color';
+import { CloudOnly } from '@/components/cloud-only';
+import { selfHost } from '@/lib/self-host';
 
 interface RecentReport {
   id: string;
@@ -120,28 +122,30 @@ export function DashboardOverview() {
       </section>
 
       {/* Plan + usage strip */}
-      {usage && (
-        <section className="border border-slate-200 bg-white rounded-2xl px-5 py-4 flex items-center justify-between shadow-sm">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-xs font-semibold uppercase tracking-wide bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100">
-              {getPlanLabel(usage.plan)} plan
-            </span>
-            <span className="text-sm text-slate-600">
-              {usage.dailyCap != null
-                ? `${usage.scansToday} / ${usage.dailyCap} scans used today`
-                : 'Unlimited scans'}
-            </span>
-          </div>
-          {usage.dailyCap != null && (
-            <Link
-              href="~/pricing"
-              className="text-sm font-medium text-blue-600 hover:text-blue-700"
-            >
-              Upgrade →
-            </Link>
-          )}
-        </section>
-      )}
+      <CloudOnly>
+        {usage && (
+          <section className="border border-slate-200 bg-white rounded-2xl px-5 py-4 flex items-center justify-between shadow-sm">
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="text-xs font-semibold uppercase tracking-wide bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100">
+                {getPlanLabel(usage.plan)} plan
+              </span>
+              <span className="text-sm text-slate-600">
+                {usage.dailyCap != null
+                  ? `${usage.scansToday} / ${usage.dailyCap} scans used today`
+                  : 'Unlimited scans'}
+              </span>
+            </div>
+            {usage.dailyCap != null && (
+              <Link
+                href="~/pricing"
+                className="text-sm font-medium text-blue-600 hover:text-blue-700"
+              >
+                Upgrade →
+              </Link>
+            )}
+          </section>
+        )}
+      </CloudOnly>
 
       {/* Domains grid */}
       <section>
@@ -199,8 +203,11 @@ export function DashboardOverview() {
           <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">No domains registered</div>
             <div className="text-sm text-slate-500">
-              Add your site to verify it. Paid plans can also run a full site analysis and get an AI
-              readiness score for the entire site.
+              {selfHost() ? 'Add a site to analyze all its pages.' : 'Add your site to verify it.'}{' '}
+              <CloudOnly>
+                Paid plans can also run a full site analysis and get an AI readiness score for the
+                entire site.
+              </CloudOnly>
             </div>
           </div>
         )}
