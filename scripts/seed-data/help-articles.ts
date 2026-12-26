@@ -45,7 +45,7 @@ const contentArticles: SeedArticle[] = [
 <thead><tr><th>Entity Ratio</th><th>Score</th><th>What it signals</th></tr></thead>
 <tbody>
 <tr><td>&lt; 5%</td><td>Low</td><td>Too vague — mostly filler with few specific facts</td></tr>
-<tr><td>5–10%</td><td>Average</td><td>Some specific information but could be richer</td></tr>
+<tr><td>5–10%</td><td>Warn</td><td>Some specific information but could be richer</td></tr>
 <tr><td>≥ 10%</td><td>Good</td><td>Many specific names, numbers and dates</td></tr>
 </tbody>
 </table>
@@ -156,7 +156,7 @@ const contentArticles: SeedArticle[] = [
 <thead><tr><th>Score</th><th>Rating</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td>&lt; 4/10</td><td>Low</td><td>Content drifts significantly from the title's promise</td></tr>
-<tr><td>4–8/10</td><td>Average</td><td>Mostly on-topic with some tangential sections</td></tr>
+<tr><td>4–7/10</td><td>Warn</td><td>Mostly on-topic with some tangential sections</td></tr>
 <tr><td>≥ 8/10</td><td>Good</td><td>Excellent title-to-content alignment</td></tr>
 </tbody>
 </table>
@@ -230,7 +230,7 @@ const contentArticles: SeedArticle[] = [
 <thead><tr><th>Density</th><th>Score</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td>&lt; 5%</td><td>Low</td><td>Almost all of the text is in paragraphs</td></tr>
-<tr><td>5–10%</td><td>Average</td><td>Some of the text is in lists or tables</td></tr>
+<tr><td>5–10%</td><td>Warn</td><td>Some of the text is in lists or tables</td></tr>
 <tr><td>≥ 10%</td><td>Good</td><td>Steps, points or comparisons are easy to find</td></tr>
 </tbody>
 </table>
@@ -380,7 +380,7 @@ const contentArticles: SeedArticle[] = [
 <thead><tr><th>References</th><th>Score</th><th>Impact</th></tr></thead>
 <tbody>
 <tr><td>0</td><td>Poor</td><td>A reader cannot tell when this information applies</td></tr>
-<tr><td>1–2</td><td>Average</td><td>Some time context but could be stronger</td></tr>
+<tr><td>1–2</td><td>Warn</td><td>Some time context but could be stronger</td></tr>
 <tr><td>≥ 3</td><td>Good</td><td>Good temporal anchoring</td></tr>
 </tbody>
 </table>
@@ -418,7 +418,7 @@ const contentArticles: SeedArticle[] = [
 <thead><tr><th>Varied wording</th><th>Score</th><th>What it signals</th></tr></thead>
 <tbody>
 <tr><td>&lt; 55%</td><td>Low</td><td>The page uses the same words many times</td></tr>
-<tr><td>55–70%</td><td>Average</td><td>Typical for directory, category and listing pages</td></tr>
+<tr><td>55–70%</td><td>Warn</td><td>Typical for directory, category and listing pages</td></tr>
 <tr><td>≥ 70%</td><td>Good</td><td>Varied wording</td></tr>
 </tbody>
 </table>
@@ -636,7 +636,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>JavaScript Rendering Gap checks whether your content is available in the <strong>raw HTML</strong> that AI crawlers download, or whether it requires JavaScript to render. A bot that does not run JavaScript reads only what the server sends.</p>
 
 <h2>Why it matters for AI</h2>
-<p>In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity <strong>did not run JavaScript</strong>. Googlebot and Bingbot can run it. OpenAI, Anthropic and Perplexity do not document this and can change it. Text in the raw HTML is safe in every case. A site with React, Vue or Angular and no server-side rendering often has little text in the raw HTML.</p>
+<p>In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity <strong>did not run JavaScript</strong>. Googlebot and Bingbot can run it. The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it can change. Text in the raw HTML is safe in every case. A site with React, Vue or Angular and no server-side rendering often has little text in the raw HTML.</p>
 
 <table>
 <thead><tr><th>Crawler</th><th>Used by</th><th>Reads JS?</th></tr></thead>
@@ -674,7 +674,7 @@ const crawlabilityArticles: SeedArticle[] = [
     content: `
 <h2>What it measures</h2>
 <p>Many tools that read web pages first use a text extractor. It keeps what it thinks is the main content. Navigation, footers and ads go. Sometimes the content goes with them.</p>
-<p>This check runs such an extractor on your page: Trafilatura, the tool behind the <a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb">FineWeb</a> training data. We know of no AI search engine that says what it uses. The check then compares what the extractor keeps with your page's main text: everything on the page except the header, navigation, footer, sidebars, forms and cookie banners. The result is the share of your main text that survives.</p>
+<p>This check runs such an extractor on your page: Trafilatura, the tool behind the <a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb">FineWeb</a> training data. We know of no AI search engine that publishes the details. The check then compares what the extractor keeps with your page's main text: everything on the page except the header, navigation, footer, sidebars, forms and cookie banners. The result is the share of your main text that survives.</p>
 
 <h2>Why it matters for AI</h2>
 <p>Extractors are tuned for articles. They look for paragraphs inside a recognizable content container, and they often skip layouts built from repeated blocks: topic and product cards, listicle entries, image captions. On one top-10 list we tested, the extractor kept the 115-word introduction and dropped all ten reviews, about 1,200 words. A system that reads the web in this way never gets the text that the extractor drops.</p>
@@ -994,7 +994,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>This check measures the total size of your page's <strong>HTML response</strong> (in KB) and DOM element count. A large page takes longer to download.</p>
 
 <h2>Why it matters for AI</h2>
-<p><a href="https://developers.google.com/search/docs/crawling-indexing/googlebot">Googlebot reads the first 2 MB</a> for Search. We know of no other published limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.</p>
+<p><a href="https://developers.google.com/search/docs/crawling-indexing/googlebot">Googlebot reads the first 2 MB</a> for Search. OpenAI, Anthropic and Perplexity do not publish a limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.</p>
 
 <table>
 <thead><tr><th>HTML Size</th><th>Rating</th><th>Points</th></tr></thead>

@@ -218,7 +218,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <li><strong>Discovery</strong> - The crawler finds your URL through sitemaps, internal links, or external backlinks. A sitemap helps Google and Bing. OpenAI, Anthropic and Perplexity do not say if their bots read it.</li>
 <li><strong>Robots.txt check</strong> — The bot reads your <code>robots.txt</code> to see whether it's allowed to crawl. Each AI bot has its own user-agent string, so you can allow or block them individually.</li>
 <li><strong>Fetch</strong> - The bot asks your server for the page. In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic and Perplexity did not run JavaScript.</li>
-<li><strong>Parse &amp; extract</strong> - Many tools remove navigation and ads and keep the main text. We know of no AI company that says how it does this.</li>
+<li><strong>Parse &amp; extract</strong> - Many tools remove navigation and ads and keep the main text. We know of no AI search engine that publishes the details.</li>
 <li><strong>Index / embed</strong> - The text goes into a search index or into training data.</li>
 </ol>
 
@@ -250,7 +250,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
     content: `<h2>The JavaScript problem</h2>
 <p>Modern web development loves JavaScript frameworks - React, Next.js, Vue, Nuxt, Angular, Svelte. They create fast, interactive user experiences. But many AI bots do not run JavaScript. In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity <strong>read only the raw HTML</strong>. Googlebot and Bingbot can run JavaScript.</p>
 
-<p>OpenAI, Anthropic and Perplexity do not document this and can change it. Text in the raw HTML is safe in every case. If your HTML has only a <code>&lt;script&gt;</code> tag, a bot without JavaScript gets an empty page.</p>
+<p>The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it can change. Text in the raw HTML is safe in every case. If your HTML has only a <code>&lt;script&gt;</code> tag, a bot without JavaScript gets an empty page.</p>
 
 <h2>Rendering strategies explained</h2>
 

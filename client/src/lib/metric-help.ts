@@ -224,7 +224,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 
 <div class="tip">
 <h3>💡 Tip</h3>
-<p>Compare the word counts shown for Fast Crawlers and Deep Crawlers. If the Fast Crawler count is much lower, many AI bots probably miss that text. The names in the Fast Crawlers column come from ${sourceLink('vercelCrawlers', 'a study by Vercel and MERJ')} (December 2024). OpenAI, Anthropic and Perplexity do not document this and can change it.</p>
+<p>Compare the word counts shown for Fast Crawlers and Deep Crawlers. If the Fast Crawler count is much lower, many AI bots probably miss that text. The names in the Fast Crawlers column come from ${sourceLink('vercelCrawlers', 'a study by Vercel and MERJ')} (December 2024). The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it can change.</p>
 </div>`,
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
@@ -232,7 +232,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Content Visibility': {
     title: 'Content Visibility: AI-Visible vs Filtered Words',
     description: 'How much of the page is main text, and how much is menu, header and footer',
-    whatItMeasures: `<p>Many tools that read web pages first remove the text around the main content: menus, headers, footers, sidebars and cookie banners. We do the same with a text extractor, and show how many words stay. We know of no AI search engine that says what it uses.</p>`,
+    whatItMeasures: `<p>Many tools that read web pages first remove the text around the main content: menus, headers, footers, sidebars and cookie banners. We do the same with a text extractor, and show how many words stay. We know of no AI search engine that publishes the details.</p>`,
     whyItMattersForAI: `<ul>
 <li><strong>Low AI-visible ratio</strong> means that most of the page is menu, header, footer or other text around the content, so there is little to quote</li>
 <li><strong>High AI-visible ratio</strong> means that most of the page is main text</li>
@@ -257,7 +257,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 
 <div class="tip">
 <h3>💡 Tip</h3>
-<p>We use Trafilatura, the tool behind the ${sourceLink('fineweb', 'FineWeb')} training data. We know of no AI search engine that says what it uses.</p>
+<p>We use Trafilatura, the tool behind the ${sourceLink('fineweb', 'FineWeb')} training data. We know of no AI search engine that publishes the details.</p>
 </div>`,
     helpSlug: 'why-some-content-is-invisible-to-ai',
   },
@@ -272,7 +272,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <p>This is a separate question from Content Visibility, which measures how much of an already-loaded page survives boilerplate filtering. This check asks something earlier: is your content in the file the server sent at all?</p>`,
     whyItMattersForAI: `<p>In ${sourceLink('vercelCrawlers', 'a study by Vercel and MERJ')} (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity did not run JavaScript. Googlebot and Bingbot can run it.</p>
 
-<p>OpenAI, Anthropic and Perplexity do not document this and can change it. Text in the raw HTML is safe in every case.</p>
+<p>The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it can change. Text in the raw HTML is safe in every case.</p>
 
 <p>Sites built on React, Vue or Angular without server-side rendering are the common case. The page looks fine to readers and to Googlebot, which can keep the gap hidden for a long time.</p>`,
     howToImprove: `<ul>

@@ -110,7 +110,7 @@ function HomeJsonLd() {
           name: 'Can AI bots index websites that rely mostly on JavaScript rendering?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Some can, and many do not. Tests by Vercel and MERJ (December 2024) showed that the bots of OpenAI, Anthropic and Perplexity read only the raw HTML. Googlebot and Bingbot can run JavaScript. OpenAI, Anthropic and Perplexity do not document this and can change it. We recommend Server-Side Rendering (SSR) or Static Site Generation (SSG), so that your text is in the raw HTML.',
+            text: 'Some can, and many do not. Tests by Vercel and MERJ (December 2024) showed that the bots of OpenAI, Anthropic and Perplexity read only the raw HTML. Googlebot and Bingbot can run JavaScript. The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it can change. We recommend Server-Side Rendering (SSR) or Static Site Generation (SSG), so that your text is in the raw HTML.',
           },
         },
         {

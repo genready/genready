@@ -203,7 +203,7 @@ const METRICS: MetricDefinition[] = [
     key: 'html_size',
     displayName: 'Page Size',
     description:
-      'Measures the size of the HTML. Googlebot reads the first 2 MB for Search. We know of no other published limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.',
+      'Measures the size of the HTML. Googlebot reads the first 2 MB for Search. OpenAI, Anthropic and Perplexity do not publish a limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.',
     category: 'crawlability',
     maxPoints: 7,
   },

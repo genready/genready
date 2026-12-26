@@ -226,8 +226,8 @@ export default function JsRendering() {
             <p className="text-slate-600 mb-8 max-w-2xl leading-relaxed">
               The "no" comes from{' '}
               <SourceLink source="vercelCrawlers">tests by Vercel and MERJ</SourceLink> (December
-              2024). OpenAI, Anthropic and Perplexity do not document this and can change it. Text
-              in the raw HTML is safe in every case.
+              2024). The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it
+              can change. Text in the raw HTML is safe in every case.
             </p>
 
             <div

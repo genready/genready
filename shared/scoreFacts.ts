@@ -53,7 +53,7 @@ export const CRAWLABILITY_CHECKS = [
     label: 'Page Size',
     points: 7,
     known:
-      'Googlebot reads the first 2 MB. We know of no other published limit. Ours is our own choice.',
+      'Googlebot reads the first 2 MB. OpenAI, Anthropic and Perplexity do not publish a limit. Ours is our own choice.',
   },
   {
     key: 'paywall',

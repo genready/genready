@@ -894,7 +894,7 @@ export function CrawlabilityAnalysis({
               <SectionLabel>What we found</SectionLabel>
               <p className="text-xs text-slate-600">
                 {report.htmlSizeAnalysis
-                  ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) - ${report.htmlSizeAnalysis.status === 'Pass' ? 'Under 150 KB, so it gets full points.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Larger than our limit of 150 KB. A smaller page is faster, and an AI agent pays for every word it reads.' : 'Very large. Googlebot reads the first 2 MB for Search. We know of no other published limit.'}`
+                  ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) - ${report.htmlSizeAnalysis.status === 'Pass' ? 'Under 150 KB, so it gets full points.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Larger than our limit of 150 KB. A smaller page is faster, and an AI agent pays for every word it reads.' : 'Very large. Googlebot reads the first 2 MB for Search. OpenAI, Anthropic and Perplexity do not publish a limit.'}`
                   : 'HTML size data not available.'}
               </p>
               {report.htmlSizeAnalysis && (

@@ -571,9 +571,9 @@ export function HomeBelowFold() {
                     </li>
                   </ul>
                   <p className="mt-3" data-testid="faq-answer-summary-9">
-                    OpenAI, Anthropic and Perplexity do not document this and can change it. We
-                    recommend Server-Side Rendering (SSR) or Static Site Generation (SSG), so that
-                    your text is in the raw HTML.
+                    The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it
+                    can change. We recommend Server-Side Rendering (SSR) or Static Site Generation
+                    (SSG), so that your text is in the raw HTML.
                   </p>
                 </AccordionContent>
               </AccordionItem>
