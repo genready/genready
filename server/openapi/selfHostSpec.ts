@@ -89,6 +89,10 @@ calls. See \`GET /api/v1/usage\` for the number of calls this month.`,
     'Always null on this server, because it has no monthly limit for plans.',
   ],
   [['components', 'schemas', 'VisibilityList', 'properties', 'briefsLeft', 'type'], 'null'],
+  [
+    operation('/api/v1/domains/{id}/visibility/plans', 'post', 'responses', '409', 'description'),
+    'The place has a plan (`BRIEF_EXISTS`), a plan is being written (`BRIEF_IN_PROGRESS`), or the site is paused',
+  ],
   ...creditHeaders,
   [operation('/api/v1/usage', 'get', 'summary'), 'Usage of the current month'],
   [

@@ -225,7 +225,8 @@ describe('the MCP tools', () => {
   });
 
   it('name no monthly limit for content plans in a self-hosted copy', async () => {
-    const limit = /monthly plans|plans? .*this month|counts? for the month|plans left/i;
+    const limit =
+      /monthly plans|plans? .*this month|counts? for the month|\bplans? left\b|BRIEF_LIMIT/i;
     expect((await toolTexts()).filter(([, text]) => limit.test(text))).toEqual([]);
     const { create_content_plan, get_content_ideas } = await tools(async () => ({
       data: { ...API_ANSWER, briefsLeft: null },
@@ -265,7 +266,9 @@ describe('the MCP tools', () => {
     const answer = await found.get_content_ideas.run(TOOL_INPUT);
     expect(answer.content[0].text).toContain('Plans left this month: 3 of 4.');
     const { generateOpenAPIDocument } = await import('../openapi/generator');
-    expect(generateOpenAPIDocument().components?.schemas?.VisibilityList).toMatchObject({
+    const doc = generateOpenAPIDocument();
+    expect(JSON.stringify(doc)).toContain('The month has no plan left (`BRIEF_LIMIT`)');
+    expect(doc.components?.schemas?.VisibilityList).toMatchObject({
       properties: {
         briefsLeft: { type: 'integer', description: 'Plans left for this site this month.' },
       },
