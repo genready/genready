@@ -25,45 +25,48 @@ jobs:
       # The other runs still give their results.
       fail-fast: false
       matrix:
-        # Only the first run decides. The others show how much room is left, and
-        # what costs memory: each leaves one part out, or changes one thing. They
-        # have more memory, so that the server lives and the numbers go on.
+        # Only the first run decides. The others change settings, to see what brings
+        # the app under the limit. The files cost the server what files cost that
+        # are compressed already.
         include:
           - name: as in the cloud
             args: ''
-          - name: less CPU
-            args: --cpus 1.5
+          - name: 1 scan at a time
+            args: --jobs 1
             extra: true
-          - name: more memory
-            args: --memory 6000 --minutes 4 --list-heap
+          - name: 2 scans at a time
+            args: --jobs 2
             extra: true
-          - name: only scans
-            args: --memory 6000 --minutes 4 --list-heap --views 0
+          - name: files + arenas
+            args: --accept-files identity --arenas 2
             extra: true
-          - name: only views
-            args: --memory 6000 --minutes 4 --list-heap --scans 0
+          - name: files + arenas, 2 scans
+            args: --accept-files identity --arenas 2 --jobs 2
             extra: true
-          - name: only views, no files
-            args: --memory 6000 --minutes 4 --list-heap --scans 0 --at-once 0
+          - name: files + arenas, 1 scan
+            args: --accept-files identity --arenas 2 --jobs 1
             extra: true
-          - name: only views, 6 files at once
-            args: --memory 6000 --minutes 4 --list-heap --scans 0 --at-once 6
+          - name: files + arenas, heap limit 700 MB
+            args: --accept-files identity --arenas 2 --heap-limit 700
             extra: true
-          - name: only views, gzip
-            args: --memory 6000 --minutes 4 --list-heap --scans 0 --accept gzip
+          - name: no big pages
+            args: --kinds small,normal,javascript,slow
             extra: true
-          - name: only views, nothing compressed
-            args: --memory 6000 --minutes 4 --list-heap --scans 0 --accept identity
+          - name: no big pages, files + arenas
+            args: --kinds small,normal,javascript,slow --accept-files identity --arenas 2
             extra: true
-          # The files cost the server what files cost that are compressed already.
-          - name: as in the cloud, files not compressed
-            args: --accept-files identity
+          # One kind of page alone, with more memory, so that the server lives.
+          - name: only large
+            args: --memory 6000 --minutes 4 --views 0 --list-heap --kinds large --scans 12
             extra: true
-          - name: as in the cloud, heap limit 700 MB
-            args: --heap-limit 700
+          - name: only elements
+            args: --memory 6000 --minutes 4 --views 0 --list-heap --kinds elements --scans 12
             extra: true
-          - name: as in the cloud, 2 memory arenas
-            args: --arenas 2
+          - name: only normal
+            args: --memory 6000 --minutes 4 --views 0 --list-heap --kinds normal --scans 60
+            extra: true
+          - name: only javascript
+            args: --memory 6000 --minutes 4 --views 0 --list-heap --kinds javascript --scans 40
             extra: true
     # 4 CPUs: 2 for the app, and 2 for the database, the pages and the visitors.
     runs-on: ubuntu-24.04
@@ -71,6 +74,8 @@ jobs:
     timeout-minutes: 75
     env:
       VERSION: load-check
+      # Without it, every build leaves an artifact that nobody reads.
+      DOCKER_BUILD_RECORD_UPLOAD: false
 
     steps:
       - name: Checkout
@@ -144,6 +149,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: results
+          pattern: load-check *
 
       # All results in one short log.
       - name: Compare
