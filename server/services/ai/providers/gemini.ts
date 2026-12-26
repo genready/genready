@@ -6,6 +6,10 @@ import { noKeyError, toRequestError } from '../unavailable';
 /** `GEMINI_MODEL` overrides it. */
 const DEFAULT_MODEL = 'gemini-3.8-flash';
 
+export function geminiModel(): string {
+  return process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL;
+}
+
 export class GeminiProvider extends BaseAIProvider {
   name = 'Google Gemini';
   private client: GoogleGenAI;
@@ -13,11 +17,7 @@ export class GeminiProvider extends BaseAIProvider {
   private temperature: number;
   private apiKey: string;
 
-  constructor(
-    apiKey?: string,
-    model = process.env.GEMINI_MODEL?.trim() || DEFAULT_MODEL,
-    temperature = 0.3,
-  ) {
+  constructor(apiKey?: string, model = geminiModel(), temperature = 0.3) {
     super();
     this.model = model;
     this.temperature = temperature;

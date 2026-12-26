@@ -16,7 +16,8 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 
 ## Commands
 
-- `npm run dev` — dev server (tsx, port 5000)
+- `npm run dev`: dev server (tsx, port 5000). It uses `.env` only when the file has `SELF_HOSTED=1` (`server/selfHost/envFile.ts`), so it never starts a second server on the database of a cloud `.env`. For the cloud version, give the settings in the shell
+- `npm run doctor`: checks the setup of a self-hosted copy (`server/selfHost/doctor.ts`). The optional services are only in `server/selfHost/services.ts`
 - `npm run check` — typecheck (tsc)
 - `npm run lint` — ESLint full output; `npm run lint:ci` — errors only (CI gate)
 - `npm test` — vitest; `npm run test:coverage` — with coverage thresholds
@@ -83,4 +84,4 @@ curl -s https://genready.ai/pricing | grep -o 'rel="canonical" href="[^"]*"'
 
 - No em dashes in client/shared copy (pre-commit auto-replaces with hyphens).
 - Validation with Zod at boundaries; Drizzle for all DB access (no raw SQL in routes).
-- Secrets via `.env` (gitignored; see `.env.example` for the full variable list). Never hardcode keys.
+- Secrets via `.env` (gitignored; see `.env.example` for the variables, and `.env.cloud.example` for the ones that only the cloud uses). Never hardcode keys.

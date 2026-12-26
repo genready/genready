@@ -24,7 +24,7 @@ import {
   TEMP_DATABASE_PREFIX,
   type TempDatabase,
 } from '../tests/helpers/tempDatabase';
-import { migrateSelfHost } from './migrate';
+import { countMissingUpdates, migrateSelfHost } from './migrate';
 
 /**
  * The tables of a self-hosted copy on a real Postgres. Runs only with
@@ -175,6 +175,18 @@ describe.skipIf(!DB_TESTS)('migrateSelfHost on a real database', { timeout: TIME
     await migrateSelfHost(pool);
     expect(await state(pool)).toEqual(before);
     expect(await rows(pool, 'SELECT name FROM ai_prompts')).toEqual([{ name: 'mine' }]);
+  });
+
+  it('counts the missing updates for the setup check, and changes nothing', async () => {
+    const pool = await openPool();
+    const all = readMigrationFiles({ migrationsFolder: BASELINE }).length;
+    expect(await countMissingUpdates(pool)).toBe(all);
+    expect(await tableNames(pool)).toEqual([]);
+    expect(await hasRecordSchema(pool)).toBe(false);
+    await migrateSelfHost(pool);
+    expect(await countMissingUpdates(pool)).toBe(0);
+    const folder = newerFolder({ sql: 'CREATE TABLE later (id integer)' });
+    expect(await countMissingUpdates(pool, { folder })).toBe(1);
   });
 
   it('lets two copies start at the same time', async () => {

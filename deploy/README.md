@@ -29,10 +29,11 @@ This installs Caddy, configures the reverse proxy, and sets up PM2 startup.
 ### 2. Configure environment
 
 ```bash
-cp .env.example .env
+# The second file has the settings that only the cloud uses. Its SELF_HOSTED=0 wins.
+cat .env.example .env.cloud.example > .env
 nano .env
-# Fill in: DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, API keys
-# JWT_SECRET, CSRF_SECRET, SESSION_SECRET are already generated
+# Fill in: DATABASE_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, API keys, POLAR_*
+# JWT_SECRET, CSRF_SECRET, SESSION_SECRET: make each one with openssl rand -hex 32
 ```
 
 ### 3. Point DNS

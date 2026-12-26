@@ -4,34 +4,12 @@
  * the environment before. Only a self-hosted copy needs this: in the cloud it
  * changes nothing, and only says when SELF_HOSTED has a wrong value.
  */
-import { existsSync } from 'node:fs';
-import { pickDriver } from '../dbDriver';
 import { DEFAULT_SELF_HOST_ADDRESS } from '@shared/selfHost';
 import { checkAddress } from '../utils/ownAddress';
 import { checkTrustProxy } from '../utils/trustProxy';
+import { checkDatabaseUrl } from './databaseUrl';
 import { isSelfHosted } from './mode';
-import { loadOrCreateSecrets } from './secrets';
-import { StartError } from './startErrors';
-
-/** The volume of the Docker image. Without it, a folder that git ignores. */
-const DOCKER_FOLDER = '/app/secrets';
-const LOCAL_FOLDER = 'data/secrets';
-
-/** server/db.ts checks it too, but there a mistake ends in a stack trace. */
-function checkDatabaseUrl(): void {
-  const url = process.env.DATABASE_URL;
-  if (!url?.trim()) {
-    throw new StartError(
-      'DATABASE_URL is not set. Set it to the address of your Postgres database, for example postgresql://user:password@host:5432/database, then start GenReady again.',
-    );
-  }
-  try {
-    pickDriver(url, process.env.DATABASE_DRIVER);
-  } catch (err) {
-    // Its sentences are for the user, and none shows the address.
-    throw new StartError((err as Error).message);
-  }
-}
+import { inDocker, loadOrCreateSecrets, secretsFolder } from './secrets';
 
 /** One key alone is a mistake that nobody sees: the forms work, without a CAPTCHA. */
 function warnAboutTurnstile(): void {
@@ -54,7 +32,7 @@ function warnAboutMode(): void {
 /** In Docker the port inside is not the port that people open, so there it says nothing. */
 function warnAboutPort(): void {
   const port = process.env.PORT || '5000';
-  if (existsSync(DOCKER_FOLDER) || port === new URL(DEFAULT_SELF_HOST_ADDRESS).port) return;
+  if (inDocker() || port === new URL(DEFAULT_SELF_HOST_ADDRESS).port) return;
   console.warn(
     `APP_BASE_URL is not set, so links lead to ${DEFAULT_SELF_HOST_ADDRESS}, but GenReady listens on port ${port}. Set APP_BASE_URL to the address where you open GenReady.`,
   );
@@ -67,9 +45,7 @@ export function prepareSelfHost(): void {
   process.env.APP_BASE_URL = checkAddress(process.env.APP_BASE_URL);
   checkTrustProxy(process.env.TRUST_PROXY);
   checkDatabaseUrl();
-  loadOrCreateSecrets(
-    process.env.SECRETS_DIR?.trim() || (existsSync(DOCKER_FOLDER) ? DOCKER_FOLDER : LOCAL_FOLDER),
-  );
+  loadOrCreateSecrets(secretsFolder());
   console.log(
     `This is a self-hosted copy of GenReady. Its address is ${process.env.APP_BASE_URL} (APP_BASE_URL).`,
   );

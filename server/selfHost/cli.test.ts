@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   anyCase: vi.fn(),
   invalidate: vi.fn(),
   createToken: vi.fn(),
+  doctor: vi.fn(),
 }));
 vi.mock('../db', () => {
   h.loaded.push('db');
@@ -28,6 +29,7 @@ vi.mock('../storage', () => ({
     createPasswordResetToken: h.createToken,
   },
 }));
+vi.mock('./doctor', () => ({ runDoctor: h.doctor }));
 vi.mock('../repositories/userClaims', () => ({ findUserByEmailAnyCase: h.anyCase }));
 
 import { runCli } from '../cli';
@@ -58,7 +60,7 @@ describe('the start of the command line', () => {
   it('shows the commands without DATABASE_URL', () => {
     const { status, stderr } = start('help');
     expect(stderr).toBe(
-      'Commands:\n  reset-password <email>  prints a link that sets a new password\n',
+      'Commands:\n  doctor  checks the setup: what works, what is missing, and what to do next\n  reset-password <email>  prints a link that sets a new password\n',
     );
     expect(status).toBe(1);
   }, 30_000);
@@ -83,9 +85,29 @@ describe('the command line of a self-hosted copy', () => {
     },
   );
 
+  it('says that SELF_HOSTED has a wrong value, but not in the cloud', async () => {
+    vi.stubEnv('SELF_HOSTED', 'true');
+    expect(await run('doctor')).toBe(1);
+    expect(err.mock.calls.flat().join()).toContain('a value that is not 1');
+    err.mockClear();
+    vi.stubEnv('SELF_HOSTED', '0');
+    expect(await run('doctor')).toBe(1);
+    expect(err).toHaveBeenCalledTimes(1);
+    expect(h.doctor).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 1])('gives back the exit code %i of doctor, without the start', async (code) => {
+    vi.stubEnv('LOG_LEVEL', undefined);
+    h.doctor.mockResolvedValue(code);
+    expect(await run('doctor')).toBe(code);
+    // The start would stop at the first wrong setting, and make the secrets.
+    expect(h.loaded).toEqual([]);
+  });
+
   it.each([
     [[]],
     [['unknown']],
+    [['doctor', 'a']],
     [['toString']],
     [['reset-password']],
     [['reset-password', 'a', 'b']],

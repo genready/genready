@@ -4,6 +4,9 @@
 #
 # To change a value, write it in a file named .env next to this one, for example
 # GENREADY_PORT=3031, then run the command again. An upgrade can replace this file.
+#
+# To see what works, what is missing and what to do next, run:
+#   docker compose exec app node dist/cli.js doctor
 name: genready
 
 # At most 30 MB for each service.

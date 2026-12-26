@@ -42,6 +42,27 @@ describe('listen config', () => {
     ).toBe('enabled');
   });
 
+  // Without it Listen picks no posts, but Bright Data still sends its bill.
+  it.each([
+    ['1', undefined, 'not_configured'],
+    ['1', '  ', 'not_configured'],
+    ['1', 'k', 'enabled'],
+    // The cloud does not change.
+    ['0', undefined, 'enabled'],
+    [undefined, undefined, 'enabled'],
+  ])('with SELF_HOSTED=%s and OPENROUTER_API_KEY=%j is %s', (mode, key, state) => {
+    const env = {
+      SELF_HOSTED: mode,
+      OPENROUTER_API_KEY: key,
+      BRIGHTDATA_API_KEY: 'k',
+      BRIGHTDATA_SERP_ZONE: 'zone1',
+      LISTEN_ENABLED: '1',
+      CLORO_API_KEY: 'c',
+      AI_TRACKING_ENABLED: '1',
+    };
+    expect(listenState(env)).toBe(state);
+  });
+
   it('turns X on only with the flag and the SERP zone', () => {
     expect(xEnabled({})).toBe(false);
     expect(xEnabled({ LISTEN_X_ENABLED: '1' })).toBe(false);

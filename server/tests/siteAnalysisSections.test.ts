@@ -1,9 +1,31 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { ClassifiedUrl } from '../services/siteAnalysisService';
 
 vi.mock('../db', () => ({ db: {} }));
 
-import { buildSectionSnapshots } from '../services/siteAnalysisService';
+import { buildSectionSnapshots, isSectionAnalysisEnabled } from '../services/siteAnalysisService';
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('isSectionAnalysisEnabled', () => {
+  it.each([
+    // The cloud needs exactly `on`.
+    [undefined, undefined, false],
+    [undefined, 'on', true],
+    [undefined, 'off', false],
+    ['0', '', false],
+    ['0', 'true', false],
+    // A self-hosted copy has sections until somebody switches them off.
+    ['1', undefined, true],
+    ['1', '', true],
+    ['1', 'on', true],
+    ['1', 'off', false],
+  ])('with SELF_HOSTED=%s and SECTION_ANALYSIS=%s is %s', (mode, value, enabled) => {
+    vi.stubEnv('SELF_HOSTED', mode);
+    vi.stubEnv('SECTION_ANALYSIS', value);
+    expect(isSectionAnalysisEnabled()).toBe(enabled);
+  });
+});
 
 const u = (url: string, pageType: ClassifiedUrl['pageType']): ClassifiedUrl => ({ url, pageType });
 

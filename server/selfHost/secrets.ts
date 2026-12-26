@@ -4,9 +4,32 @@
  * after a restart and after an upgrade.
  */
 import { randomBytes } from 'node:crypto';
-import { linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  accessSync,
+  constants,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { codeOf, StartError } from './startErrors';
+
+/** The volume of the Docker image. Without it, a folder that git ignores. */
+const DOCKER_FOLDER = '/app/secrets';
+const LOCAL_FOLDER = 'data/secrets';
+
+/** True in the Docker image of GenReady. */
+export function inDocker(): boolean {
+  return existsSync(DOCKER_FOLDER);
+}
+
+export function secretsFolder(): string {
+  return process.env.SECRETS_DIR?.trim() || (inDocker() ? DOCKER_FOLDER : LOCAL_FOLDER);
+}
 
 /** The readers of these want exactly 32 bytes as hex (server/lib/crypto.ts). */
 const HEX_KEYS = [
@@ -21,6 +44,8 @@ type Secrets = Record<(typeof SECRET_NAMES)[number], string>;
 
 const HEX_32_BYTES = /^[0-9a-f]{64}$/i;
 const JWT_MIN_LENGTH = 32;
+
+const missingNames = () => SECRET_NAMES.filter((name) => !process.env[name]?.trim());
 
 /** A wrong value would stop the server with a stack trace, or fail much later. */
 function checkEnvironment(): void {
@@ -126,7 +151,7 @@ function createSecrets(file: string): void {
  */
 export function loadOrCreateSecrets(dir: string): void {
   checkEnvironment();
-  const missing = SECRET_NAMES.filter((name) => !process.env[name]?.trim());
+  const missing = missingNames();
   if (missing.length === 0) return;
 
   const file = path.resolve(dir, 'secrets.json');
@@ -139,9 +164,7 @@ export function loadOrCreateSecrets(dir: string): void {
       createSecrets(file);
     } catch (writeErr) {
       if (writeErr instanceof StartError) throw writeErr;
-      throw new StartError(
-        `GenReady cannot keep its secrets in the folder ${path.dirname(file)}, because it cannot write there (${codeOf(writeErr)}). With Docker, the volume for this folder must belong to the user that runs GenReady. Correct the rights, or set SECRETS_DIR to another folder that stays after a restart, then start GenReady again.`,
-      );
+      throw writeProblem(file, writeErr);
     }
     try {
       secrets = readSecrets(file);
@@ -151,6 +174,34 @@ export function loadOrCreateSecrets(dir: string): void {
   }
   warnAboutRights(file);
   for (const name of missing) process.env[name] = secrets[name];
+}
+
+/** For the setup check: false when the next start makes the file. Changes nothing. */
+export function hasSecrets(dir: string): boolean {
+  checkEnvironment();
+  if (missingNames().length === 0) return true;
+  const file = path.resolve(dir, 'secrets.json');
+  try {
+    readSecrets(file);
+    return true;
+  } catch (err) {
+    if (codeOf(err) !== 'ENOENT') throw readProblem(file, err);
+  }
+  // The start also makes the folder, so the first one above it that exists counts.
+  let folder = path.dirname(file);
+  while (!existsSync(folder)) folder = path.dirname(folder);
+  try {
+    accessSync(folder, constants.W_OK);
+  } catch (err) {
+    throw writeProblem(file, err);
+  }
+  return false;
+}
+
+function writeProblem(file: string, err: unknown): Error {
+  return new StartError(
+    `GenReady cannot keep its secrets in the folder ${path.dirname(file)}, because it cannot write there (${codeOf(err)}). With Docker, the volume for this folder must belong to the user that runs GenReady. Correct the rights, or set SECRETS_DIR to another folder that stays after a restart, then start GenReady again.`,
+  );
 }
 
 function readProblem(file: string, err: unknown): Error {

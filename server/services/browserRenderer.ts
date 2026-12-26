@@ -21,7 +21,7 @@
  * WebSockets and service workers bypass context.route(), so WebSockets get a
  * host check and service workers are blocked.
  */
-import type { BrowserContext, Page } from 'playwright-chromium';
+import type { Browser, BrowserContext, Page } from 'playwright-chromium';
 import { resolveSafeIps } from '../utils/ipSafety';
 import { CONSENT_AND_DIALOG_SELECTORS } from '../utils/pageText';
 import { createBrowserFetchGuard } from './browserFetchGuard';
@@ -134,7 +134,7 @@ const RENDER_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_RENDER_TIMEOUT_MS || '
  */
 const ACQUIRE_TIMEOUT_MS = parseInt(process.env.PLAYWRIGHT_ACQUIRE_TIMEOUT_MS || '30000', 10);
 
-function isEnabled(): boolean {
+export function isBrowserEnabled(): boolean {
   return process.env.PLAYWRIGHT_ENABLED === 'true';
 }
 
@@ -152,6 +152,21 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
         reject(e);
       },
     );
+  });
+}
+
+/** A new browser. The caller closes it. The setup check of a self-hosted copy uses it too. */
+export async function launchChromium(): Promise<Browser> {
+  const { chromium } = await import('playwright-chromium');
+  return chromium.launch({
+    headless: true,
+    // Playwright's own signal handlers close the browser and exit the
+    // process with code 130 at once. The app decides when to exit: it
+    // waits for running scans first (gracefulShutdown in server/index.ts).
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
   });
 }
 
@@ -177,22 +192,7 @@ export async function getBrowser(): Promise<any> {
 
   browserStarting = (async () => {
     try {
-      const { chromium } = await import('playwright-chromium');
-      browserInstance = await chromium.launch({
-        headless: true,
-        // Playwright's own signal handlers close the browser and exit the
-        // process with code 130 at once. The app decides when to exit: it
-        // waits for running scans first (gracefulShutdown in server/index.ts).
-        handleSIGINT: false,
-        handleSIGTERM: false,
-        handleSIGHUP: false,
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-gpu',
-        ],
-      });
+      browserInstance = await launchChromium();
       pageCount = 0;
       console.log('[browserRenderer] Chromium launched');
       return browserInstance;
@@ -280,7 +280,7 @@ async function renderInSlot(
 ): Promise<BrowserRenderResult> {
   // GenReadyBot, unless the site refused that name and the page is read with a browser name.
   const userAgent = options.userAgent ?? BOT_USER_AGENT;
-  if (!isEnabled()) {
+  if (!isBrowserEnabled()) {
     return {
       html: '',
       wordCount: 0,
@@ -582,7 +582,7 @@ async function renderInSlot(
 
 export function getBrowserRendererStatus() {
   return {
-    enabled: isEnabled(),
+    enabled: isBrowserEnabled(),
     browserRunning: !!browserInstance,
     maxPages: MAX_PAGES,
     slotWaitLimitMs: ACQUIRE_TIMEOUT_MS,
