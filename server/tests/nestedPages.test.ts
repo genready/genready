@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import TurndownService from 'turndown';
 import { TextBudget } from '../utils/boundedText';
 import { loadHtml } from '../utils/htmlDepth';
-import { evaluateAssertion, type VerifyResources } from '../services/findings/assertions';
+import { evaluateAssertion } from '../services/findings/assertions';
 import { analyzeSchemaMarkup } from '../services/schemaService';
 import { calculateReadabilityMetrics } from '../services/analysisService';
 import { tokenizeWords } from '../services/textRepetitionService';
@@ -157,9 +157,10 @@ describe('JSON-LD with very many items', () => {
 
   it('the check for a type reads all items', () => {
     const graph = `<script type="application/ld+json">{"@graph":[${'{"@type":"Article"},'.repeat(200_000)}{"@type":"Person"}]}</script>`;
-    const check = evaluateAssertion({ check: 'jsonld_has_type', url: URL, type: 'Person' }, {
-      pages: { [URL]: { status: 200, html: graph } },
-    } as unknown as VerifyResources);
+    const check = evaluateAssertion(
+      { check: 'jsonld_has_type', url: URL, type: 'Person', requiredProps: [] },
+      { pages: { [URL]: { status: 200, finalUrl: URL, html: graph } } },
+    );
     expect(check.passed).toBe(true);
   });
 });
