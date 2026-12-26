@@ -44,6 +44,7 @@ import { randomBytes } from 'crypto';
 import { isHttpsApp, secureCookies } from './utils/ownAddress';
 import { trustProxySetting } from './utils/trustProxy';
 import { warnAboutHttps } from './selfHost/httpsWarning';
+import { listenOptions } from './listenOptions';
 
 const app = express();
 
@@ -380,23 +381,16 @@ process.on('SIGINT', () => {
   // Before the port opens and before any job: nothing may read a table that
   // does not exist yet.
   if (isSelfHosted()) await updateSelfHostedDatabase();
-  const port = parseInt(process.env.PORT || '5000', 10);
+  const options = listenOptions(process.env);
+  const { port } = options;
   const server = createServer(app);
   httpServer = server;
 
   server
-    .listen(
-      {
-        port,
-        // Loopback by default: the app runs behind a reverse proxy (Caddy).
-        // The Docker image sets HOST=0.0.0.0.
-        host: process.env.HOST || '127.0.0.1',
-      },
-      () => {
-        appLogger.info({ port }, `Server listening on port ${port}, initializing...`);
-        log(`Server listening on port ${port}, initializing...`);
-      },
-    )
+    .listen(options, () => {
+      appLogger.info({ port }, `Server listening on port ${port}, initializing...`);
+      log(`Server listening on port ${port}, initializing...`);
+    })
     .on('error', (err: any) => {
       appLogger.error({ err: err.message }, 'Server failed to start');
       console.error('Server failed to start:', err);
