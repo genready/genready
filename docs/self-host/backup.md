@@ -35,7 +35,7 @@ Now do these two things:
    docker compose exec app node -p "require('./package.json').version"
    ```
 
-2. Give the folder a name with the date, and copy it to another computer or disk. On Linux you can need `sudo` for this, because some files belong to another user. The next backup needs a new, empty folder `backup`.
+2. Give the folder a name with the date, and copy it to another computer or disk. On Linux you can need `sudo` for this, because some files belong to another user. The commands above need a new folder `backup` each time.
 
 > **Warning:** the backup has your keys, secrets and accounts. Keep it in a private place.
 
