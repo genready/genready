@@ -12,3 +12,5 @@ docker compose up -d --wait --wait-timeout 300
 ```
 
 A new copy needs only step 2, step 3 and the file.
+
+The file `env.example` below lists all settings. None is needed. Copy the lines that you want into your own `.env`.

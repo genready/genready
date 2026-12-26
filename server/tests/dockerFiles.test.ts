@@ -210,6 +210,11 @@ describe('docker-compose.build.yml', () => {
       expect(service.image).not.toContain('ghcr.io');
     }
   });
+
+  it('has the address of its own port, not the one that .env gives `npm run dev`', () => {
+    const address = build.services.app.environment?.APP_BASE_URL;
+    expect(address).toBe('http://localhost:${GENREADY_PORT:-3030}');
+  });
 });
 
 describe('the images', () => {

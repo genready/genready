@@ -9,6 +9,9 @@ services:
     image: genready-app:dev
     build: .
     pull_policy: build
+    environment:
+      # Not the value in .env: there it can be the address of `npm run dev`.
+      APP_BASE_URL: http://localhost:${GENREADY_PORT:-3030}
 
   extractor:
     image: genready-extractor:dev

@@ -12,7 +12,7 @@ const RECORDER_IMAGE = 'postgres:16-alpine';
 /** Never throws for an exit code. `text` is both outputs. */
 export function run(command, args, { cwd, env, seconds = 600 } = {}) {
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       command,
       args,
       { cwd, env, timeout: seconds * 1000, maxBuffer: 64 * 1024 * 1024 },
@@ -23,6 +23,8 @@ export function run(command, args, { cwd, env, seconds = 600 } = {}) {
         resolve({ code, out: stdout.trim(), text: `${why}${stdout}${stderr}`.trim() });
       },
     );
+    // Nobody types here, so a command that reads the input must not wait.
+    child.stdin?.on('error', () => {}).end();
   });
 }
 
@@ -51,8 +53,9 @@ export class Copy {
   /** The version and the Compose file for the next command. */
   use(version, composeText) {
     this.write('docker-compose.yml', composeText);
+    this.clean = cleanEnvironment(process.env, composeText);
     this.env = {
-      ...cleanEnvironment(process.env, composeText),
+      ...this.clean,
       GENREADY_VERSION: version,
       GENREADY_PORT: String(this.port),
     };
@@ -62,8 +65,14 @@ export class Copy {
     writeFileSync(path.join(this.folder, file), text);
   }
 
-  removeEnvFile() {
-    rmSync(path.join(this.folder, '.env'), { force: true });
+  delete(file) {
+    rmSync(path.join(this.folder, file), { force: true });
+  }
+
+  /** A line of the guide as a person types it. The port and the version come from .env. */
+  shell(line, variables = {}) {
+    const env = { ...this.clean, COMPOSE_PROJECT_NAME: this.name, ...variables };
+    return run('bash', ['-c', line], { cwd: this.folder, env });
   }
 
   compose(...args) {
@@ -120,7 +129,12 @@ export class Copy {
 
   async remove() {
     await this.down().catch((err) => console.log(err.message));
-    rmSync(this.folder, { recursive: true, force: true });
+    try {
+      rmSync(this.folder, { recursive: true, force: true });
+    } catch (err) {
+      // Files that came out of a container can belong to another user.
+      console.log(`      could not delete ${this.folder}: ${err.message}`);
+    }
   }
 }
 
