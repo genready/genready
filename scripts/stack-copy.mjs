@@ -156,6 +156,8 @@ export async function recordNetwork(copy) {
       const resolver = await copy.sh('cat /etc/resolv.conf');
       const searchDomains = /^search (.*)$/m.exec(resolver)?.[1].split(/\s+/) ?? [];
       await sleep(2000);
+      // Nobody recorded the requests after that, so an empty list proves nothing.
+      if (ended) throw new Error(`The recorder of the network ended early:\n${messages}`);
       await run('docker', ['rm', '-f', name]);
       return hostsInCapture(packets, { subnet, gateway, searchDomains });
     },

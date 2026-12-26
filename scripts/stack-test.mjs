@@ -162,6 +162,8 @@ async function scan(visitor, url = SCAN_URL.href) {
   need('the scan ends with a report', 'complete', last ? last.status : 'nothing in 180 seconds');
   const report = await visitor.api(`/api/report/${id}`);
   need('the report opens', 200, report.status);
+  const score = report.data?.finalScores?.overall;
+  need('the report has a score from 1 to 100', true, (score >= 1 && score <= 100) || `${score}`);
   return { id, report: report.data };
 }
 
@@ -210,8 +212,8 @@ async function checkData(copy, visitor, account, data) {
   const report = await again.api(`/api/report/${data.reportId}`);
   check(
     'the report is still there, with the same score',
-    data.report.finalScores?.overall,
-    report.data?.finalScores?.overall,
+    { status: 200, score: data.report.finalScores.overall },
+    { status: report.status, score: report.data?.finalScores?.overall },
   );
   check('the secrets are the same', data.secrets, await secretsHash(copy));
   // The server decrypts the secret before it sends. The page then refuses the request.
@@ -289,8 +291,6 @@ async function checkPortIsPrivate(copy) {
 }
 
 function checkReport({ report }) {
-  const score = report.finalScores?.overall;
-  check('the report has a score from 1 to 100', true, score >= 1 && score <= 100 ? true : score);
   const { extraction_source: source, extraction_method: method } = report.deterministicData ?? {};
   check(
     'the browser of the copy opened the page and ran its JavaScript',
