@@ -12,8 +12,8 @@ The same repo is submitted to Anthropic's directory as a **Plugin bundle** at
 <https://claude.ai/directory/manage>. The MCP server it points to is listed there
 as a separate **MCP connector**, with the same URL.
 
-The main repo is private, so the plugin lives in its own public repo. After a
-change here (the skill text is checked by `server/tests/mcpPrompts.test.ts`):
+Claude Code installs a plugin from a repo of its own, so this folder has a copy
+there. After a change here (the skill text is checked by `server/tests/mcpPrompts.test.ts`):
 
 1. Raise `version` in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
 2. Copy every file in this folder except this one to the public repo, then commit and push there.

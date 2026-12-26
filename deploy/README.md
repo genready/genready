@@ -11,7 +11,7 @@ Internet → Caddy (auto-HTTPS) → PM2 (fork mode, 1 instance) → Node.js :500
 ## Server (example: the GenReady VPS)
 
 - **OS:** Ubuntu 24.04, 7.6GB RAM, 75GB disk
-- **Node:** v22+ (v25.6.1 installed)
+- **Node:** 26, as in `engines` of `package.json`
 - **Process manager:** PM2 (fork mode, 1 instance; startup jobs are not cluster-safe)
 - **Reverse proxy:** Caddy (auto-HTTPS via Let's Encrypt)
 - **Database:** Neon Postgres (serverless)
