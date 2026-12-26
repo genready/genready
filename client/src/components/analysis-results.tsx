@@ -1,4 +1,5 @@
 import type { AnalysisReport } from '@shared/schemas/reports';
+import { measuredExtractableContent } from '@shared/extractableContent';
 import { CrawlabilityAnalysis } from './crawlability-analysis';
 import { AgentReadiness } from './agent-readiness';
 
@@ -19,7 +20,7 @@ export function AnalysisResults({ report }: AnalysisResultsProps) {
               data={deterministicData.crawlability_analysis}
               pageType={deterministicData?.enhanced_schema_analysis?.likelyPageType}
               jsVisibilityGap={deterministicData?.jsVisibilityGap ?? null}
-              extractableContent={deterministicData?.extractableContent ?? null}
+              extractableContent={measuredExtractableContent(deterministicData)}
             />
           )}
 

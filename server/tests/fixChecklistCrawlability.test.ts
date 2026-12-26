@@ -30,12 +30,12 @@ describe('a robots.txt block is not reported as a firewall block', () => {
     // The gate reason contains the word "blocks", which a substring test read
     // as a firewall problem — sending the user to a WAF that is not involved.
     const found = items({
-      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['Google-Extended'] },
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['PerplexityBot'] },
       gate: {
         triggered: true,
         level: 'major',
         cap: 50,
-        reason: 'robots.txt blocks some AI agents: Google-Extended',
+        reason: 'robots.txt blocks some AI agents: PerplexityBot',
       },
     });
     expect(found.map((i) => i.metric)).not.toContain('Firewall');
@@ -52,7 +52,7 @@ describe('a robots.txt block is not reported as a firewall block', () => {
 
   it('raises exactly one item for one robots.txt cause', () => {
     const found = items({
-      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['CCBot'] },
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['PerplexityBot'] },
       gate: {
         triggered: true,
         level: 'major',
@@ -89,7 +89,7 @@ describe('a real firewall block is still reported', () => {
   it('raises both items when a firewall and robots.txt are each blocking', () => {
     const found = metrics({
       wafAnalysis: { status: 'Fail', blockedUserAgents: ['GPTBot'] },
-      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['CCBot'] },
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['PerplexityBot'] },
     });
     expect(found).toContain('Firewall');
     expect(found).toContain('AI Access Rules');
@@ -185,6 +185,11 @@ describe('extractable content', () => {
     expect(item(null)).toBeUndefined();
     expect(metrics({})).not.toContain('Extractable Content');
   });
+
+  it('raises nothing for a stored report that no AI extractor read', () => {
+    const found = items({}, { ...extractable(9), extraction_method: 'basic-fallback' });
+    expect(found.map((i) => i.metric)).not.toContain('Extractable Content');
+  });
 });
 
 // ── How bad a robots.txt block is ───────────────────────────────────────────
@@ -214,13 +219,22 @@ describe('the robots.txt item', () => {
 
   it('stays high, with the count, when only some are blocked', () => {
     const [item] = items({
-      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['GPTBot', 'CCBot'] },
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['GPTBot', 'OAI-SearchBot'] },
     }).filter((i) => i.metric === 'AI Access Rules');
 
     expect(item.severity).toBe('high');
     expect(item.problem).toBe(
-      '2 of 8 AI agents we check are blocked in robots.txt: GPTBot, CCBot.',
+      '2 of 8 AI agents we check are blocked in robots.txt: GPTBot, OAI-SearchBot.',
     );
+    // An old report names both kinds. Only the search bots are a problem to fix.
+    expect(item.fix).toBe('Allow these AI search bots in robots.txt: OAI-SearchBot.');
+  });
+
+  it('is absent when an old report names training crawlers only', () => {
+    const found = metrics({
+      robotsAnalysis: { status: 'Warn', blockedGenerativeAgents: ['GPTBot', 'CCBot'] },
+    });
+    expect(found).not.toContain('AI Access Rules');
   });
 });
 

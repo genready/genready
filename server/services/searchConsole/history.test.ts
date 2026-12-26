@@ -482,6 +482,14 @@ describe('getFixMarkers', () => {
   });
 });
 
+it('getFixMarkers: a changed choice about AI training is no fix', async () => {
+  seedAll();
+  seedFinding({ ruleId: 'crawl.robots.training_blocked' });
+  const fix = seedFinding({ ruleId: 'crawl.robots.ai_blocked' });
+  const markers = await getFixMarkers(domainId, '2026-11-10');
+  expect(markers.flatMap((m) => m.fixes.map((f) => f.findingId))).toEqual([fix.id]);
+});
+
 describe('getFixImpact, site level', () => {
   function seedSiteWindows() {
     // Fix verified 2026-11-10: before 2026-10-13..2026-11-09, after 2026-11-10..2026-12-07.

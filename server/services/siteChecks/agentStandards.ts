@@ -1,7 +1,9 @@
-import type {
-  AgentStandardsResult,
-  AgentStandardEntry,
-  MarkdownCoverage,
+import {
+  isCheckError,
+  type AgentStandardsResult,
+  type AgentStandardEntry,
+  type MarkdownCoverage,
+  type SiteChecks,
 } from '@shared/siteChecks';
 import { asMarkdownDetails, type MarkdownReason } from '@shared/agentReadiness';
 import { MD_CHECK_NAME, mdSiteFix } from '@shared/content/markdownForAgents';
@@ -11,7 +13,7 @@ import { analyzeAiUsagePreferences } from './aiUsagePreferences';
 export const AI_USAGE_KEY = 'aiUsagePreferences';
 const MAX_AI_USAGE_ISSUES = 20;
 
-const MD_KEY = 'markdownNegotiation';
+export const MD_KEY = 'markdownNegotiation';
 const LIST_CAP = 10;
 
 /**
@@ -66,6 +68,42 @@ export const AGENT_STANDARDS: ReadonlyArray<{ key: string; label: string; fix: s
     fix: `Add "${DEFAULT_CONTENT_SIGNAL_LINE}" to the User-agent: * group of robots.txt, and to each AI crawler's own group.`,
   },
 ];
+
+/** The fix plan action that asks for a standard. Its finding is fingerprinted with this id. */
+export function agentStandardActionId(key: string): string {
+  return `check-agent-${key.toLowerCase()}`;
+}
+
+/** The Markdown for agents result of a run, or undefined when it has none. */
+export function markdownCoverage(
+  checks: SiteChecks | null | undefined,
+): MarkdownCoverage | undefined {
+  if (!checks || isCheckError(checks.agentStandards)) return undefined;
+  return checks.agentStandards.standards.find((s) => s.key === MD_KEY)?.coverage;
+}
+
+/** With at most 1 of 20 pages without an answer, the pages that answered decide. */
+const PAGES_PER_UNKNOWN = 20;
+
+/**
+ * True when too many pages gave no answer on Markdown for agents: one of them
+ * can be the page with the problem, or the page that has it. Without a limit,
+ * one page that always times out would keep a finding open for ever.
+ */
+export function markdownUndecided(checks: SiteChecks | null | undefined): boolean {
+  const { checkedPages = 0, unknownPages = 0 } = markdownCoverage(checks) ?? {};
+  return unknownPages * PAGES_PER_UNKNOWN > checkedPages + unknownPages;
+}
+
+/**
+ * True when robots.txt could not be read, so the run has no answer on AI usage
+ * preferences. The standards check has a result then, but not for this one.
+ */
+export function aiUsageUnread({ aiAccess, agentStandards }: SiteChecks): boolean {
+  if (!isCheckError(aiAccess) || isCheckError(agentStandards)) return false;
+  const entry = agentStandards.standards.find((s) => s.key === AI_USAGE_KEY);
+  return entry?.aiUsageIssues === undefined;
+}
 
 export interface AgentStandardsPage {
   url: string;

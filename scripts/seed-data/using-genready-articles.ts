@@ -94,7 +94,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
     content: `
 <h2>What scheduled scans do</h2>
 <p>A scheduled scan reruns the analysis of one page on a fixed cadence. Each run produces a normal report, so you can compare results over time and spot the day something changed.</p>
-<p>AI readiness breaks quietly. A redesign moves content behind JavaScript, a security plugin starts blocking GPTBot, a CMS update drops your schema markup. None of these produce an error you would notice. A scheduled scan catches them within one cycle.</p>
+<p>AI readiness breaks quietly. A redesign moves content behind JavaScript, a security plugin starts blocking PerplexityBot, a CMS update drops your schema markup. None of these produce an error you would notice. A scheduled scan catches them within one cycle.</p>
 
 <h2>Set one up</h2>
 <ol>
@@ -251,7 +251,7 @@ export const usingGenreadyArticles: SeedArticle[] = [
       'GenReady emails you when a serious problem that you fixed comes back. See which scans send the email, what it contains and how to turn it off.',
     content: `
 <h2>What a regression is</h2>
-<p>A regression is a problem that was gone and came back. For example, you unblock GPTBot. A later plugin update blocks it again.</p>
+<p>A regression is a problem that was gone and came back. For example, you unblock PerplexityBot. A later plugin update blocks it again.</p>
 <p>The fix is lost, and nothing shows an error. The regression email tells you when the next scan finds it.</p>
 
 <h2>Which scans send the email</h2>

@@ -1,7 +1,7 @@
-import { and, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, ne, or, sql } from 'drizzle-orm';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { findings } from '@shared/schemas/findings';
-import { RULES } from '@shared/findings/rules';
+import { AI_TRAINING_RULE, RULES } from '@shared/findings/rules';
 import type { FindingCategory, Severity } from '@shared/findings/contract';
 import { CLIENT_REPORT_DAYS } from '@shared/ee/agency';
 import {
@@ -228,6 +228,17 @@ interface SiteRows {
 }
 
 /**
+ * The findings of these sites that a client can see. A block of AI training
+ * crawlers is a choice of the owner: it is not open, fixed or back.
+ */
+export const clientFindings = (ownerId: string, domainIds: readonly string[]) =>
+  and(
+    eq(findings.userId, ownerId),
+    inArray(findings.ownerKey, domainIds.map(ownerKeyForDomain)),
+    ne(findings.ruleId, AI_TRAINING_RULE),
+  );
+
+/**
  * Query 1: for all sites of the owner, the open, pending and regressed
  * findings and the verified ones of the period (kind 'row'), joined with
  * UNION ALL to one count of all verified findings per site (kind 'count').
@@ -236,10 +247,7 @@ interface SiteRows {
  */
 async function readRows(ownerId: string, domainIds: readonly string[], now: Date) {
   const since = new Date(now.getTime() - CLIENT_REPORT_DAYS * DAY_MS);
-  const scope = [
-    eq(findings.userId, ownerId),
-    inArray(findings.ownerKey, domainIds.map(ownerKeyForDomain)),
-  ];
+  const scope = clientFindings(ownerId, domainIds);
   const detail = db
     .select({
       kind: sql<string>`'row'`.as('kind'),
@@ -259,7 +267,7 @@ async function readRows(ownerId: string, domainIds: readonly string[], now: Date
     .from(findings)
     .where(
       and(
-        ...scope,
+        scope,
         or(
           inArray(findings.status, [...OPEN_STATUSES]),
           and(eq(findings.status, 'verified'), gte(findings.lastVerifiedAt, since)),
@@ -283,7 +291,7 @@ async function readRows(ownerId: string, domainIds: readonly string[], now: Date
       n: sql<number>`count(*)::int`.as('n'),
     })
     .from(findings)
-    .where(and(...scope, eq(findings.status, 'verified')))
+    .where(and(scope, eq(findings.status, 'verified')))
     .groupBy(findings.ownerKey);
 
   const bySite = new Map<string, SiteRows>();

@@ -38,3 +38,21 @@ export function extractableContentDeduction(percent: number | null): number {
     (MAX_DEDUCTION * (EXTRACTABLE_CONTENT_MIN_PERCENT - percent)) / EXTRACTABLE_CONTENT_MIN_PERCENT
   );
 }
+
+/** `extraction_method` of a page that no extractor could read: we took its main text ourselves. */
+export const BASIC_FALLBACK = 'basic-fallback';
+
+/**
+ * The result of a stored report, or null when it was not measured. After the
+ * basic fallback it says nothing about AI extractors, because none read the
+ * page. Reports from before this rule have a number there, so all readers of
+ * the value go through this function.
+ */
+export function measuredExtractableContent(deterministicData: unknown): ExtractableContent | null {
+  const data = deterministicData as {
+    extraction_method?: string | null;
+    extractableContent?: ExtractableContent | null;
+  } | null;
+  if (data?.extraction_method === BASIC_FALLBACK) return null;
+  return data?.extractableContent ?? null;
+}

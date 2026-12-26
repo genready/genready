@@ -83,6 +83,16 @@ const isOutgoing = (from, inside) => inside.has(from) || /^f[cd]/.test(from);
 
 const SERVICES = ['app', 'db', 'extractor'];
 
+/**
+ * A docker-compose.override.yml for the copy whose network is recorded. Without
+ * it, Docker asks the name server of the computer, and it does so from the
+ * network of the computer, so the recorder sees no name. A server that is set
+ * here is asked from the network of the copy.
+ */
+export const OUTSIDE_DNS = JSON.stringify({
+  services: Object.fromEntries(SERVICES.map((name) => [name, { dns: ['1.1.1.1', '8.8.8.8'] }])),
+});
+
 export function forbiddenHosts(hosts, allowed) {
   return hosts.filter(
     (host) => !SERVICES.includes(host) && host !== allowed && !host.endsWith(`.${allowed}`),
