@@ -210,6 +210,13 @@ describe('special answers', () => {
     expect((await check('openai')).state).toBe('not checked');
   });
 
+  it('says that Listen also needs OpenRouter, before a request', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', '');
+    expect(await check('listen')).toEqual({ state: 'missing', message: 'Set OPENROUTER_API_KEY.' });
+    expect(service('listen').free).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('says that the zone does not exist when the key of Bright Data is good', async () => {
     answer([200, [{ name: 'other', type: 'serp' }]]);
     const result = await check('listen');
