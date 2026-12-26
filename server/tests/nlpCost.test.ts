@@ -12,21 +12,23 @@ import { MAX_NLP_TEXT, nlpChunks } from '../utils/nlpText';
 const BUDGET_MS = 8_000; // before the fix: minutes on 200 KB; wide for slow CI runners
 const SIZE = 200_000;
 const hostile = ['one ', 'he ', ', ', '1 ', '# ', 'a. '];
-const timed = (fn: () => unknown): number => {
+const timed = async (fn: () => unknown): Promise<number> => {
   const start = performance.now();
-  fn();
+  await fn();
   return performance.now() - start;
 };
 
 describe('NLP passes are bounded on hostile page text', () => {
   it.each(hostile)(
     '%j',
-    (seed) => {
+    async (seed) => {
       const text = seed.repeat(SIZE / seed.length);
-      expect(timed(() => analyzeDensity(text))).toBeLessThan(BUDGET_MS);
-      expect(timed(() => analyzeAnaphora(text))).toBeLessThan(BUDGET_MS);
+      expect(await timed(() => analyzeDensity(text))).toBeLessThan(BUDGET_MS);
+      expect(await timed(() => analyzeAnaphora(text))).toBeLessThan(BUDGET_MS);
       expect(
-        timed(() => computeContentSignals(text, '<p>x</p>', 'https://example.test/', undefined)),
+        await timed(() =>
+          computeContentSignals(text, '<p>x</p>', 'https://example.test/', undefined),
+        ),
       ).toBeLessThan(BUDGET_MS * 2);
     },
     40_000,
@@ -34,12 +36,22 @@ describe('NLP passes are bounded on hostile page text', () => {
 });
 
 describe('word counts on long pages', () => {
-  it('counts every word of the page, not only the text the NLP reads', () => {
+  it('counts every word of the page, not only the text the NLP reads', async () => {
     // Link and table densities divide full-page counts by totalTokens.
     const text = 'Acme sells red bikes in Paris. '.repeat(4_000); // 24,000 words, 124 KB
-    const density = analyzeDensity(text);
+    const density = await analyzeDensity(text);
     expect(density.totalTokens).toBe(24_000);
     expect(density.entityRatio).toBeGreaterThan(0);
+  });
+});
+
+describe('a long text', () => {
+  it('lets other work run between its chunks', async () => {
+    let turns = 0;
+    const timer = setInterval(() => turns++, 0);
+    await analyzeDensity('Acme sells red bikes in Paris and 12 other cities. '.repeat(1_000));
+    clearInterval(timer);
+    expect(turns).toBeGreaterThan(1);
   });
 });
 
@@ -58,11 +70,11 @@ describe('nlpChunks', () => {
     expect(nlpChunks('word '.repeat(5_000)).length).toBeGreaterThan(5);
   });
 
-  it('gives the same entities as one parse on a normal page', () => {
+  it('gives the same entities as one parse on a normal page', async () => {
     const text =
       'Apple opened a store in Paris. Tim Cook said sales rose 12% in 2025.\n' +
       'The company hired 300 people. Google and Microsoft did not comment.';
-    expect(analyzeDensity(text).entityCount).toBeGreaterThan(5);
+    expect((await analyzeDensity(text)).entityCount).toBeGreaterThan(5);
     const nouns = nlpChunks(text).flatMap((d) => d.nouns().out('array'));
     expect(nouns.join(' ')).toMatch(/Apple.*Paris.*Tim Cook/);
   });

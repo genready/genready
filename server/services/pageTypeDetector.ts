@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { textUpTo } from '../utils/boundedText';
 import { loadHtml } from '../utils/htmlDepth';
 
 export type PageType =
@@ -136,12 +137,15 @@ function classifyBySchemaTypes(types: string[]): PageType | null {
   return null;
 }
 
+/** Text read to see if a page has the length of an article: the limit is 1,500 characters. */
+const MAX_SHAPE_TEXT = 1_000_000;
+
 function hasLongFormArticleShape($: ReturnType<typeof cheerio.load>): boolean {
   // Prefer <main> / <article> as the text container; fall back to <body>
   // so we don't include nav / footer text in the length measurement.
   const scope =
     $('main').length > 0 ? $('main') : $('article').length > 0 ? $('article') : $('body');
-  const text = scope.text().replace(/\s+/g, ' ').trim();
+  const text = textUpTo(scope.toArray(), MAX_SHAPE_TEXT).replace(/\s+/g, ' ').trim();
   if (text.length < 1500) return false;
   const h1 = $('h1').length;
   const h2 = $('h2').length;

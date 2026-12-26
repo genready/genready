@@ -1,6 +1,8 @@
 import { loadHtml } from '../../utils/htmlDepth';
-import { MAX_NLP_TEXT, nlpChunks } from '../../utils/nlpText';
-import { analyzeDensity } from '../../services/densityService';
+import { giveTurn } from '../../utils/eventLoopTurns';
+import { capWhitespaceRuns, countWords, TextBudget } from '../../utils/boundedText';
+import { MAX_NLP_TEXT, nlpChunksInTurns } from '../../utils/nlpText';
+import { analyzeDensity, type DensityAnalysis } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
 import { analyzeAIText, type AITextAnalysis } from '../../services/aiTextService';
 import {
@@ -14,7 +16,7 @@ import type { DuplicateSignals, UniquenessSignals } from '@shared/contentRepetit
  * Compute all content pillar signals: density, factuality, freshness, uniqueness, structural.
  */
 export interface ContentSignals {
-  densitySignals: ReturnType<typeof analyzeDensity>;
+  densitySignals: DensityAnalysis;
   factualitySignals: { body_external_links: number; body_external_link_density: number };
   structuralSignals: {
     table_list_density: number;
@@ -37,18 +39,32 @@ export interface ContentSignals {
   invisibleCharSignals: InvisibleCharAnalysis;
 }
 
-export function computeContentSignals(
+/**
+ * Bounds on the text read from the page itself, where one element can hold
+ * the text of many others. A heading is a line, and a section a chapter: past
+ * these lengths only the start of it counts.
+ */
+const MAX_HEADING_TEXT = 50_000;
+const MAX_ALL_HEADINGS_TEXT = 5_000_000;
+const MAX_SECTION_TEXT = 1_000_000;
+const MAX_ALL_SECTIONS_TEXT = 10_000_000;
+
+export async function computeContentSignals(
   extractedText: string,
   pageHtml: string,
   url: string,
   readabilityMarkdown?: string,
   pageType?: string,
-): ContentSignals {
-  const safeExtractedText = extractedText || '';
+): Promise<ContentSignals> {
+  const safeExtractedText = capWhitespaceRuns(extractedText || '');
 
   // 1. Density signals (entity ratio + fluff penalty)
   const hasMarkdown = !!readabilityMarkdown && readabilityMarkdown.trim().length > 0;
-  const densitySignals = analyzeDensity(hasMarkdown ? readabilityMarkdown! : safeExtractedText);
+  const densitySignals = await analyzeDensity(
+    hasMarkdown ? readabilityMarkdown! : safeExtractedText,
+  );
+
+  await giveTurn();
 
   // 2. Factuality signals: body external link density
   const factualitySignals = (() => {
@@ -76,26 +92,30 @@ export function computeContentSignals(
     return { body_external_links: bodyExternalLinks, body_external_link_density: density };
   })();
 
+  await giveTurn();
+
   // 3. Structural signals: table/list density + heading hierarchy violations
   const structuralSignals = (() => {
     const $s = loadHtml(pageHtml);
-    const structuredText = $s('table, ul, ol').text();
-    const structuredWords = structuredText.split(/\s+/).filter((w: string) => w.length > 0).length;
+    const structuredWords = countWords($s('table, ul, ol').toArray());
     const totalTokens = densitySignals.totalTokens || 1;
     const tableListDensity = (structuredWords / totalTokens) * 100;
 
     const headings = $s('h1, h2, h3, h4, h5, h6').toArray();
+    const headingBudget = new TextBudget(MAX_ALL_HEADINGS_TEXT);
     let violations = 0;
     let prevLevel = 0;
     const headingTexts: string[] = [];
     const headingDetails: { level: number; text: string; issue?: string }[] = [];
     for (const h of headings) {
       const level = parseInt(h.tagName.charAt(1));
-      const hText = $s(h).text().trim();
+      const start = headingBudget.read(h, MAX_HEADING_TEXT);
+      const hText = start.trim();
       const issue = prevLevel > 0 && level > prevLevel + 1 ? 'hierarchy_skip' : undefined;
       if (prevLevel > 0 && level > prevLevel + 1) violations++;
       prevLevel = level;
-      headingTexts.push(hText.toLowerCase());
+      // Two headings with the same start are not the same heading.
+      if (start.length < MAX_HEADING_TEXT) headingTexts.push(hText.toLowerCase());
       headingDetails.push({ level, text: hText.substring(0, 80), issue });
     }
     const textCount = new Map<string, number>();
@@ -126,8 +146,10 @@ export function computeContentSignals(
     };
   })();
 
+  await giveTurn();
+
   // 4. Freshness signals: temporal word density
-  const freshnessSignals = (() => {
+  const freshnessSignals = await (async () => {
     if (!safeExtractedText || safeExtractedText.length === 0) {
       return { temporal_word_density: 0, temporal_references: 0 };
     }
@@ -148,7 +170,7 @@ export function computeContentSignals(
 
     let temporalRefs = 0;
     try {
-      for (const doc of nlpChunks(contentText) as any[]) {
+      for await (const doc of nlpChunksInTurns(contentText) as AsyncGenerator<any>) {
         temporalRefs += (doc.dates?.() || doc.match('#Date')).length;
       }
     } catch {}
@@ -172,12 +194,16 @@ export function computeContentSignals(
     };
   })();
 
+  await giveTurn();
+
   // 5. Uniqueness signals: vocabulary diversity (MATTR) + duplicate sentences
   const uniquenessSignals = analyzeUniqueness(safeExtractedText);
   const duplicateSignals = analyzeDuplicateSentences(safeExtractedText);
 
+  await giveTurn();
+
   // 6. Front-loaded density (inverted pyramid): Q1 vs rest per section
-  const frontLoadedDensity = (() => {
+  const frontLoadedDensity = await (async () => {
     const $fl = loadHtml(pageHtml);
     $fl('nav, header, footer, aside, script, style').remove();
 
@@ -190,11 +216,11 @@ export function computeContentSignals(
       frontLoaded: boolean;
     }[] = [];
 
-    function measureDensity(text: string): number {
+    async function measureDensity(text: string): Promise<number> {
       const words = text.split(/\s+/).filter((w) => w.length > 0);
       if (words.length === 0) return 0;
       const entitySet = new Set<string>();
-      for (const doc of nlpChunks(text)) {
+      for await (const doc of nlpChunksInTurns(text)) {
         for (const n of doc.nouns().out('array') || []) entitySet.add(n.toLowerCase().trim());
         for (const t of (doc as any).topics?.()?.out?.('array') || [])
           entitySet.add(t.toLowerCase().trim());
@@ -205,9 +231,13 @@ export function computeContentSignals(
 
     // All sections together read no more text than one NLP pass (audit run-3 batch 2).
     let nlpBudget = MAX_NLP_TEXT;
+    const headingBudget = new TextBudget(MAX_ALL_HEADINGS_TEXT);
+    const sectionBudget = new TextBudget(MAX_ALL_SECTIONS_TEXT);
 
     for (let i = 0; i < headingEls.length; i++) {
-      const headingText = $fl(headingEls[i]).text().trim();
+      if (sectionBudget.isSpent) break;
+      await giveTurn();
+      const headingText = headingBudget.read(headingEls[i], MAX_HEADING_TEXT).trim();
       if (!headingText) continue;
 
       // Collect text between this heading and the next heading
@@ -216,7 +246,7 @@ export function computeContentSignals(
       while (el.length > 0) {
         const tagName = (el.prop('tagName') || '').toLowerCase();
         if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tagName)) break;
-        sectionText += ' ' + el.text();
+        sectionText += ' ' + sectionBudget.read(el[0], MAX_SECTION_TEXT - sectionText.length);
         el = el.next();
       }
 
@@ -230,8 +260,8 @@ export function computeContentSignals(
       const q1Text = words.slice(0, quarterSize).join(' ');
       const restText = words.slice(quarterSize).join(' ');
 
-      const q1Density = measureDensity(q1Text);
-      const restDensity = measureDensity(restText);
+      const q1Density = await measureDensity(q1Text);
+      const restDensity = await measureDensity(restText);
 
       const frontLoaded = q1Density >= restDensity;
       sections.push({
@@ -275,11 +305,17 @@ export function computeContentSignals(
     return { score, sections, totalSections, frontLoadedSections };
   })();
 
+  await giveTurn();
+
   // 7. Anaphora resolution analysis
   const anaphoraResolution = analyzeAnaphora(safeExtractedText);
 
+  await giveTurn();
+
   // 8. AI text detection
   const aiTextSignals = analyzeAIText(safeExtractedText, pageType);
+
+  await giveTurn();
 
   // 9. Invisible character scan. Reads the raw markup, not the extracted text:
   // cleanTextContent collapses \s, which swallows U+202F and U+FEFF.
