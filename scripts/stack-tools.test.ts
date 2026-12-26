@@ -1,8 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import {
   ATTACKS,
+  BACKUP_STEPS,
   cleanEnvironment,
+  doctorStates,
   forbiddenHosts,
   hostsInCapture,
   isInside,
@@ -143,6 +146,50 @@ describe('sizeText', () => {
   it('gives MB and GB', () => {
     expect(sizeText(43_400_000)).toBe('43 MB');
     expect(sizeText(1_540_000_000)).toBe('1.54 GB');
+  });
+});
+
+describe('doctorStates', () => {
+  it('reads the state of each part and service', () => {
+    const output = `What GenReady needs
+  OK           Database
+  wrong        Text extractor
+               It does not answer. Look at its messages with: docker compose logs extractor
+  not checked  Tables
+
+Optional services (set the names in the file .env)
+  missing      Groq: not needed, one AI key is enough.
+  missing      Email (Resend), free or with a free plan
+
+1 thing above must be corrected.`;
+    expect(doctorStates(output)).toEqual({
+      Database: 'OK',
+      'Text extractor': 'wrong',
+      Tables: 'not checked',
+      Groq: 'missing',
+      'Email (Resend)': 'missing',
+    });
+  });
+
+  it('is empty when the command did not run', () => {
+    expect(doctorStates('service "app" is not running')).toEqual({});
+  });
+});
+
+const PAGE = path.resolve(import.meta.dirname, '../docs/self-host/backup.md');
+
+describe('BACKUP_STEPS', () => {
+  // The page of the guide has the same commands in the same order, so the stack
+  // test proves the page. This part starts when the guide is in the repository.
+  it.skipIf(!existsSync(PAGE))('has exactly the commands of the guide', () => {
+    const blocks = readFileSync(PAGE, 'utf8').matchAll(/^ *```bash\n([^]*?)^ *```/gm);
+    const lines = [...blocks].flatMap(([, block]) =>
+      block
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    );
+    expect(Object.values(BACKUP_STEPS).flat()).toEqual(lines);
   });
 });
 

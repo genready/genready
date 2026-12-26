@@ -129,3 +129,52 @@ export const ATTACKS = [
   '; cat /etc/passwd',
   '<!DOCTYPE a SYSTEM "file:///etc/passwd">',
 ];
+
+/** The states in the output of `doctor`, by the name of the part or service. */
+export function doctorStates(output) {
+  const lines = output.matchAll(/^ {2}(OK|missing|wrong|not checked) +([^:,\n]+)/gm);
+  return Object.fromEntries([...lines].map(([, state, name]) => [name, state]));
+}
+
+/**
+ * The commands of docs/self-host/backup.md for macOS and Linux, in its order.
+ * A test compares them with the page.
+ */
+export const BACKUP_STEPS = {
+  dump: ['docker compose exec db pg_dump -U genready -Fc -f /tmp/genready.dump genready'],
+  folder: ['NOW=$(date +%Y-%m-%d-%H%M)', 'mkdir "backup-$NOW"'],
+  copy: [
+    'docker compose cp db:/tmp/genready.dump "backup-$NOW/genready.dump"',
+    'docker compose cp app:/app/secrets "backup-$NOW/secrets"',
+    'docker compose cp app:/app/data "backup-$NOW/data"',
+    'docker compose cp app:/app/uploads "backup-$NOW/uploads"',
+    'docker compose cp app:/app/attached_assets/uploads "backup-$NOW/pictures"',
+    'cp docker-compose*.yml "backup-$NOW"',
+    'cp .env "backup-$NOW"',
+  ],
+  look: [
+    'docker compose cp "backup-$NOW/genready.dump" db:/tmp/check.dump',
+    'docker compose exec db pg_restore -l /tmp/check.dump',
+  ],
+  version: [`docker compose exec app node -p "require('./package.json').version"`],
+  lookAgain: [
+    'docker compose cp backup/genready.dump db:/tmp/check.dump',
+    'docker compose exec db pg_restore -l /tmp/check.dump',
+  ],
+  remove: ['docker compose down -v'],
+  setup: ['cp backup/docker-compose*.yml .', 'cp backup/.env .'],
+  database: [
+    'docker compose up -d --wait db',
+    'docker compose cp backup/genready.dump db:/tmp/genready.dump',
+    'docker compose exec db pg_restore -U genready -d genready --exit-on-error /tmp/genready.dump',
+  ],
+  files: [
+    'docker compose create',
+    'docker compose cp backup/secrets/. app:/app/secrets',
+    'docker compose cp backup/data/. app:/app/data',
+    'docker compose cp backup/uploads/. app:/app/uploads',
+    'docker compose cp backup/pictures/. app:/app/attached_assets/uploads',
+    'docker compose run --rm --no-deps --user root app chown -R node:node secrets data uploads attached_assets/uploads',
+  ],
+  start: ['docker compose up -d --wait --wait-timeout 300'],
+};

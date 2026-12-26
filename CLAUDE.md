@@ -25,7 +25,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - `npm run build:image`: the same without prerender, for the Docker image of a self-hosted copy (`Dockerfile`, `docker-compose.yml`). The cloud does not use Docker. It writes to `dist/` too, so the next rule also counts for it
 - **`npm run build` writes to the same `dist/` the live PM2 process serves from.** A local verification build replaces production's client bundle, and a watchdog restart would then load it. Build to a scratch `--outDir` on this host, or rebuild from `origin/main` afterwards. The build does not empty `dist/public` (`emptyOutDir: false`): the running process keeps pointing at the previous build's hashed files until PM2 restarts, so they must stay. `scripts/prune-assets.cjs` deletes unused asset files after 7 days. Prerender stops the build only when more than half of the pages fail.
 
-- `node scripts/stack-test.mjs`: tests a complete self-hosted copy in Docker (start, first account, scan, restart, wrong settings, upgrade). It needs Docker, so it does not run on the production host. `.github/workflows/stack-test.yml` runs it on `main`, for a release and for pull requests that touch Docker, the schema or the server start. It is not a required check
+- `node scripts/stack-test.mjs`: tests a complete self-hosted copy in Docker (start, first account, scan, restart, wrong settings, `doctor`, backup and restore, upgrade). It needs Docker, so it does not run on the production host. `.github/workflows/stack-test.yml` runs it on `main`, for a release and for pull requests that touch Docker, the schema or the server start. It is not a required check
 
 ## Quality gates
 
