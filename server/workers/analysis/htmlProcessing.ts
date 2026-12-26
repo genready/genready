@@ -1,7 +1,8 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { capWhitespaceRuns, capWhitespaceRunsIn } from '../../utils/boundedText';
-import { loadHtml, parseBounded } from '../../utils/htmlDepth';
+import { loadHtml } from '../../utils/htmlDepth';
+import { copyPage, pageCut, readPage } from '../../utils/pageTree';
 import { giveTurn } from '../../utils/eventLoopTurns';
 import { markupCost, widestNode } from '../../utils/linearDom';
 import TurndownService from 'turndown';
@@ -53,21 +54,19 @@ sharedTurndownService.addRule('images', {
   },
 });
 
+/** Scripts and styles never contain quotes or stats, and nobody sees a hidden element. */
+const NO_QUOTES_SELECTOR = [
+  'script, style, noscript, iframe, svg, canvas',
+  '[style*="display:none"], [style*="display: none"], [hidden]',
+].join(', ');
+
 /**
  * Sanitize raw HTML for quote/stat extraction.
  * Removes scripts, styles, and navigation but preserves content structure.
  * Returns a CheerioAPI instance for downstream reuse (avoids re-parsing).
  */
 export function sanitizeRawHtmlForExtractionAsCheerio(html: string): CheerioAPI {
-  const $ = loadHtml(html);
-
-  // Remove script and style elements (they never contain quotes/stats)
-  $('script, style, noscript, iframe, svg, canvas').remove();
-
-  // Remove hidden elements
-  $('[style*="display:none"], [style*="display: none"], [hidden]').remove();
-
-  return $;
+  return copyPage(html, NO_QUOTES_SELECTOR);
 }
 
 /**
@@ -382,9 +381,9 @@ export async function extractReadableContent(
   try {
     // JSDOM has no limits: a page the bounded parser cuts gets its main text only.
     // So does a very wide one: JSDOM and Readability are quadratic in the width.
-    const { document: parsed, cut } = parseBounded(html);
+    const parsed = readPage(html).root()[0];
     if (
-      cut ||
+      pageCut(html) ||
       widestNode(parsed) > MAX_READABILITY_CHILDREN ||
       markupCost(parsed) > MAX_READABILITY_COST
     )

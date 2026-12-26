@@ -25,7 +25,8 @@
  */
 import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from './config';
 import { firstElementBody, firstOpenTags, stripBlocks } from './htmlStrip';
-import { MAX_HTML_DEPTH, parseBounded } from '../../utils/htmlDepth';
+import { MAX_HTML_DEPTH } from '../../utils/htmlDepth';
+import { pageCut } from '../../utils/pageTree';
 
 export interface ErrorDetectionResult {
   shouldFail: boolean;
@@ -334,7 +335,7 @@ export function detectPageErrors(
 
   // The HTML parser costs about depth x tags, so every parse of such a page
   // stopped at the cut. A clear reason beats a report built on part of it.
-  if (parseBounded(pageHtml).cut === 'depth') return TOO_DEEP;
+  if (pageCut(pageHtml) === 'depth') return TOO_DEEP;
 
   // ── 3. HTML heuristics, for soft errors ───────────────────────────────────
   const htmlLower = stripBlocks(stripBlocks(pageHtml, 'script'), 'style').toLowerCase();

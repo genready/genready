@@ -4,7 +4,7 @@ import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
 import { crawlerName } from '@shared/crawlerName';
 import { crawlabilitySummary } from '@shared/scoreBands';
 import * as cheerio from 'cheerio';
-import { loadHtml } from '../utils/htmlDepth';
+import { readPage } from '../utils/pageTree';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
@@ -191,7 +191,7 @@ export async function analyzeCrawlability(
     const httpsAnalysis = checkHttps(url, new URL(finalUrl || targetUrl));
 
     // Compute HTML-based signals synchronously (cheerio is already loaded)
-    const $ = loadHtml(htmlContent);
+    const $ = readPage(htmlContent);
     const aiDirectives = analyzeAiDirectives($, extraData?.responseHeaders);
     const htmlSizeAnalysis = analyzeHtmlSize(htmlContent, $);
     await giveTurn();

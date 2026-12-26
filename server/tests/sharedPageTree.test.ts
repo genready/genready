@@ -1,0 +1,175 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { CheerioAPI } from 'cheerio';
+import type * as PageTreeModule from '../utils/pageTree';
+import { RENDERED_APP, SCAN_PAGES } from './fixtures/scanPages';
+
+// The steps of a scan share one tree of the page. A step that changes this
+// tree changes what the later steps report. So this file runs whole scans, with
+// the real steps, and only the network, the database and the models replaced:
+// - with a shared tree the report is the same as with a new parse for each step;
+// - after the scan the shared tree is still what a new parse gives.
+
+type Report = Record<string, unknown> & { status?: string };
+
+const state = vi.hoisted(() => ({
+  html: '',
+  extractor: 'full' as 'full' | 'part' | 'down',
+  isShared: true,
+  /** The shared trees that the steps got, with the page of each. */
+  trees: new Map<unknown, string>(),
+  steps: 0,
+  prompts: [] as string[],
+  reports: {} as Record<string, Record<string, unknown>>,
+}));
+
+vi.mock('../utils/pageTree', async (importOriginal) => {
+  const real = await importOriginal<typeof PageTreeModule>();
+  const seen = (html: string) => {
+    state.steps++;
+    const $ = real.readPage(html);
+    state.trees.set($, html);
+    return $;
+  };
+  return {
+    ...real,
+    // Without a scan around it, each step gets a new parse.
+    withPageTree: <T>(scan: () => Promise<T>) =>
+      state.isShared ? real.withPageTree(scan) : scan(),
+    readPage: seen,
+    copyPage: (html: string, without?: string) => {
+      seen(html);
+      return real.copyPage(html, without);
+    },
+  } satisfies typeof PageTreeModule;
+});
+
+vi.mock('../db', () => {
+  const query: Record<string, unknown> = {};
+  for (const step of ['set', 'from', 'where', 'orderBy', 'leftJoin']) query[step] = () => query;
+  query.limit = async () => [];
+  query.returning = async () => [];
+  const start = () => query;
+  return { db: { update: start, select: start, insert: start }, pool: {} };
+});
+vi.mock('../storage', () => ({
+  storage: {
+    getAnalysisReport: async (id: string) => state.reports[id],
+    updateAnalysisReport: async (id: string, patch: object) =>
+      Object.assign(state.reports[id], patch),
+    getAIPrompts: async () => [
+      { id: 1, name: 'page_description', description: 'd', isActive: true },
+    ],
+  },
+}));
+vi.mock('../services/ai', () => ({
+  aiService: {
+    ensureInitialized: async () => undefined,
+    getCurrentProviderName: () => 'groq',
+    performSemanticAnalysis: async (text: string, name: string) => {
+      state.prompts.push(`${name}: ${text}`);
+      if (name === 'page_type_detection') throw new Error('No answer');
+      return 'An answer';
+    },
+  },
+}));
+vi.mock('../services/webhookService', () => ({
+  notifyReportCompleted: async () => undefined,
+  notifyReportFailed: async () => undefined,
+}));
+vi.mock('../services/findings/reconcileReport', () => ({
+  reconcileReportFindings: async () => undefined,
+}));
+vi.mock('../services/embeddingService', () => ({
+  calculateVectorConsensus: async (...texts: string[]) => texts,
+}));
+vi.mock('../utils/crawlFetchers', () => ({
+  fetchRobotsTxt: async () => ({ status: 'success', content: 'User-agent: *\nAllow: /' }),
+  fetchSitemap: async () => ({ status: 'not_found', content: null }),
+}));
+vi.mock('../utils/fetchWithTimeout', () => {
+  const answer = (body: string, status: number, url: string) =>
+    Object.defineProperty(new Response(body, { status }), 'url', { value: url });
+  return {
+    UnsafeRedirectError: class extends Error {},
+    fetchWithTimeout: async (url: string) => answer('Not here', 404, url),
+    fetchWithTiming: async (url: string) => ({
+      response: answer(state.html, 200, url),
+      timing: { serverResponseMs: 5, dnsMs: 1, redirectCount: 0, totalMs: 6 },
+    }),
+  };
+});
+vi.mock('../services/extractorService', () => ({
+  extractContent: async (html: string) => {
+    if (state.extractor === 'down') return { success: false, error: 'It is down' };
+    const { loadHtml } = await import('../utils/htmlDepth');
+    const main = loadHtml(html)('main, body').first();
+    const part = state.extractor === 'part' ? main.find('p').first() : main;
+    return {
+      success: true,
+      result: {
+        ...{ title: 'T', author: null, publishedDate: null, lastUpdatedDate: null },
+        html: part.html() ?? '',
+        text: part.text(),
+        extractionMethod: 'trafilatura',
+      },
+    };
+  },
+}));
+vi.mock('../services/browserRenderer', () => ({
+  closeBrowser: async () => undefined,
+  renderWithBrowser: async () => ({
+    html: RENDERED_APP,
+    visibleText: RENDERED_APP.replace(/<[^>]*>/g, ' '),
+    status: 200,
+  }),
+}));
+
+const TIMES = new Set(['timestamp', '_stageTiming', '_analysisStartTime', '_analysisEndTime']);
+const withoutTimes = (report: Report) =>
+  JSON.parse(JSON.stringify(report, (key, value) => (TIMES.has(key) ? undefined : value)));
+
+let scan: (id: string) => Promise<void>;
+beforeAll(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { runAnalysisJobAndWait } = await import('../workers/analysisWorker');
+  scan = (id) => runAnalysisJobAndWait(id, { skipScreenshot: true });
+}, 60_000);
+
+async function reportOf(isShared: boolean) {
+  Object.assign(state, { isShared, trees: new Map(), steps: 0, prompts: [] });
+  state.reports.scan = { id: 'scan', url: 'https://page.test/blog/post' };
+  await scan('scan');
+  return { report: withoutTimes(state.reports.scan), prompts: state.prompts };
+}
+
+/** The whole tree as text: the order, the names, the attributes and the texts. */
+const contentOf = ($: CheerioAPI) => $.root().html();
+
+describe.each(Object.entries(SCAN_PAGES))('a scan of the page: %s', (name, html) => {
+  it.each(['full', 'part', 'down'] as const)(
+    'gives the same report with one shared tree (extractor: %s)',
+    async (extractor) => {
+      Object.assign(state, { html, extractor });
+      const separate = await reportOf(false);
+      const parses = state.trees.size;
+      const shared = await reportOf(true);
+      expect(shared).toEqual(separate);
+
+      const versions = name === 'app' ? 2 : 1;
+      expect(state.trees.size).toBeLessThanOrEqual(versions);
+      expect(parses).toBeGreaterThanOrEqual(state.trees.size);
+      const { loadHtml } = await import('../utils/htmlDepth');
+      for (const [$, page] of state.trees)
+        expect(contentOf($ as CheerioAPI)).toBe(contentOf(loadHtml(page)));
+    },
+  );
+});
+
+it('covers all the steps: a complete scan reads the page more than 10 times', async () => {
+  Object.assign(state, { html: SCAN_PAGES.article, extractor: 'full' });
+  const { report } = await reportOf(true);
+  expect(report.status).toBe('complete');
+  expect(state.steps).toBeGreaterThan(10);
+  expect(state.trees.size).toBe(1);
+});

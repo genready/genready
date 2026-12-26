@@ -13,7 +13,7 @@
  * manifests, and most of the web has never carried one.
  */
 
-import { loadHtml } from '../utils/htmlDepth';
+import { readPage } from '../utils/pageTree';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export type C2paContainer = 'png' | 'jpeg' | 'webp' | 'svg' | 'unknown';
@@ -257,7 +257,7 @@ interface ImageCandidates {
 
 /** Collect distinct, absolute, manifest-capable image URLs in document order. */
 function collectImageUrls(html: string, baseUrl: string, limit: number): ImageCandidates {
-  const $ = loadHtml(html || '');
+  const $ = readPage(html || '');
   const eligible: string[] = [];
   const seen = new Set<string>();
   let skipped = 0;

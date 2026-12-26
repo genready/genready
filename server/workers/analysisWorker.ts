@@ -56,6 +56,7 @@ import {
 import { extractQuotesFromHTML } from './analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
+import { withPageTree } from '../utils/pageTree';
 import { firstElementBody, markupText } from './analysis/htmlStrip';
 import { computeContentSignals } from './analysis/contentSignals';
 import { startPageC2paScan } from '../services/c2paService';
@@ -540,7 +541,12 @@ export async function runAnalysisJobAndWait(
   await awaitReconcile(jobId);
 }
 
-async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) {
+/** The steps of a scan share one tree of the page (server/utils/pageTree.ts). */
+function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}): Promise<void> {
+  return withPageTree(() => analyzePage(jobId, opts));
+}
+
+async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
   const startTime = Date.now();
   const stages: Record<string, number> = {};
   // Hoisted above the try block so the failure-webhook notify in `catch` can

@@ -22,7 +22,7 @@
  * gets accused of hiding a watermark.
  */
 
-import { loadHtml } from '../utils/htmlDepth';
+import { copyPage } from '../utils/pageTree';
 
 export type InvisibleCharCategory = 'suspicious' | 'contextual';
 
@@ -124,10 +124,9 @@ export function analyzeInvisibleChars(html: string): InvisibleCharAnalysis {
   // can be mistaken for a mid-document U+FEFF.
   const source = (html || '').replace(/^\uFEFF/, '');
 
-  const $ = loadHtml(source);
   // Script, style and template bodies are code, not prose. Odd characters in
   // there say nothing about who wrote the copy.
-  $('script, style, noscript, template').remove();
+  const $ = copyPage(source, 'script, style, noscript, template');
 
   // No second BOM strip here. Only a file-level BOM is legitimate, and that one
   // is already gone. A U+FEFF at the head of the body copy is exactly where a
