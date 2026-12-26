@@ -3,6 +3,7 @@
  * not finish. A finding of such a rule is not fixed when the scan does not
  * show it, so its stored row stays as it is.
  */
+import { BASIC_FALLBACK } from '@shared/extractableContent';
 import { AI_ACCESS_RULE, AI_TRAINING_RULE } from '@shared/findings/rules';
 import { isCheckError, robotsAccessUnverified, type SiteChecks } from '@shared/siteChecks';
 import {
@@ -14,6 +15,8 @@ import {
   MD_KEY,
 } from '../siteChecks/agentStandards';
 import { fingerprint, siteTarget } from './fingerprint';
+
+const EXTRACTABLE_CONTENT_RULE = 'crawl.extractable_content.low';
 
 type SiteCheckKey = Exclude<keyof SiteChecks, 'version' | 'computedAt'>;
 
@@ -81,10 +84,15 @@ export function undecidedSiteFindings(
 
 /** The same for the scan of one page, from the stored data of its report. */
 export function uncheckedReportRules(deterministicData: unknown): Set<string> {
-  const crawl = (
-    deterministicData as {
-      crawlability_analysis?: { robotsAnalysis?: Parameters<typeof robotsAccessUnverified>[0] };
-    } | null
-  )?.crawlability_analysis;
-  return new Set(robotsAccessUnverified(crawl?.robotsAnalysis) ? [AI_ACCESS_RULE] : []);
+  const data = deterministicData as {
+    crawlability_analysis?: { robotsAnalysis?: Parameters<typeof robotsAccessUnverified>[0] };
+    extraction_method?: string | null;
+    extractableContent?: unknown;
+  } | null;
+  const rules = new Set<string>();
+  if (robotsAccessUnverified(data?.crawlability_analysis?.robotsAnalysis))
+    rules.add(AI_ACCESS_RULE);
+  if (data?.extraction_method === BASIC_FALLBACK || data?.extractableContent === null)
+    rules.add(EXTRACTABLE_CONTENT_RULE);
+  return rules;
 }

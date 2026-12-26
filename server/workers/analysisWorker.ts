@@ -33,8 +33,10 @@ import {
   type BotRefusal,
 } from '../services/crawlabilityAnalysis';
 import {
+  BASIC_FALLBACK,
   EXTRACTABLE_CONTENT_MIN_PERCENT,
   extractableContentPercent,
+  measuredExtractableContent,
   type ExtractableContent,
 } from '@shared/extractableContent';
 import { extractMainText, type MainText } from './analysis/mainText';
@@ -82,7 +84,6 @@ import {
   convertHtmlToMarkdown,
   removeCSSFromHTML,
   extractReadableContent,
-  extractBasicContent,
   cleanTextContent,
 } from './analysis/htmlProcessing';
 import {
@@ -101,13 +102,7 @@ import {
 } from '../utils/crawlerIdentity';
 
 // ── Re-exports for external consumers ─────────────────────────────────────
-export {
-  extractReadableContent,
-  extractBasicContent,
-  cleanTextContent,
-  convertHtmlToMarkdown,
-  removeCSSFromHTML,
-};
+export { extractReadableContent, cleanTextContent, convertHtmlToMarkdown, removeCSSFromHTML };
 
 // In-memory tracking of jobs THIS INSTANCE is actively working on
 const activeJobs = new Map<string, boolean>();
@@ -646,9 +641,6 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         try {
           const clonedReport = await storage.getAnalysisReport(jobId);
           if (clonedReport) {
-            const clonedData = clonedReport.deterministicData as {
-              extractableContent?: ExtractableContent;
-            } | null;
             const freshCrawlability = await analyzeCrawlability(report.url, staticHtml, {
               finalUrl: response.url,
               ttfbMs,
@@ -660,7 +652,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
                 ?.link_analysis?.internal_links,
               jsVisibilityGapPercent:
                 (clonedReport.deterministicData as any)?.jsVisibilityGap?.missingPercent ?? null,
-              extractableContentPercent: clonedData?.extractableContent?.percent ?? null,
+              extractableContentPercent:
+                measuredExtractableContent(clonedReport.deterministicData)?.percent ?? null,
             });
             workerLogger.info(
               `[cache] Fresh crawlability score: ${freshCrawlability.overallScore} (was ${(clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore || 'unknown'})`,
@@ -935,7 +928,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
 
     const extractedText = extractedContent.text;
     // Which engine actually read the page. The pipeline silently falls back from
-    // the trafilatura sidecar to Readability (and then to a tag-strip) when the
+    // the trafilatura sidecar to Readability (and then to the main text) when the
     // sidecar times out or its circuit breaker opens, and the three produce
     // materially different text. Recording it is what makes a surprising score
     // traceable after the fact.
@@ -1036,19 +1029,22 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         }`,
       );
     }
-    const extractablePercent = mainText
-      ? extractableContentPercent(wordCount, mainText.wordCount)
-      : null;
+    // After the basic fallback the text is the main text itself, and no
+    // extractor read the page: there is nothing to compare.
+    const measured = extractionMethod !== BASIC_FALLBACK;
+    const extractablePercent =
+      mainText && measured ? extractableContentPercent(wordCount, mainText.wordCount) : null;
     const scoreOnMainText =
       extractablePercent != null && extractablePercent < EXTRACTABLE_CONTENT_MIN_PERCENT;
-    const extractableContent: ExtractableContent | null = mainText
-      ? {
-          percent: extractablePercent,
-          extractorWords: wordCount,
-          mainTextWords: mainText.wordCount,
-          scoredOn: scoreOnMainText ? 'main-text' : 'extractor',
-        }
-      : null;
+    const extractableContent: ExtractableContent | null =
+      mainText && measured
+        ? {
+            percent: extractablePercent,
+            extractorWords: wordCount,
+            mainTextWords: mainText.wordCount,
+            scoredOn: scoreOnMainText ? 'main-text' : 'extractor',
+          }
+        : null;
     const scoringText = scoreOnMainText && mainText ? mainText.text : safeExtractedText;
     const scoringWordCount = scoreOnMainText && mainText ? mainText.wordCount : wordCount;
     if (scoreOnMainText && mainText) {

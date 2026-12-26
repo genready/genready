@@ -25,7 +25,7 @@
 import { recommendedPropsFor, schemaTypeFor } from './schemaTypes';
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
-import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
+import { EXTRACTABLE_CONTENT_MIN_PERCENT, measuredExtractableContent } from './extractableContent';
 import { AI_SEARCH_BOTS, aiAgentsChecked, isTrainingBot } from './siteChecks';
 import { BOT_REFUSAL_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
@@ -767,7 +767,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
   }
 
   // Extractable Content: AI text extractors keep too little of the main text
-  const extractable = det?.extractableContent as ExtractableContent | null | undefined;
+  const extractable = measuredExtractableContent(det);
   if (extractable?.percent != null && extractable.percent < EXTRACTABLE_CONTENT_MIN_PERCENT) {
     const kept = extractable.extractorWords.toLocaleString('en-US');
     const total = extractable.mainTextWords.toLocaleString('en-US');

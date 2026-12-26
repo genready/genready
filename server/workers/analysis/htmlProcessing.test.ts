@@ -26,4 +26,38 @@ describe('extractReadableContent fallback', () => {
     expect(performance.now() - start).toBeLessThan(30_000);
     expect(result._extractionMethod).toBe('basic-fallback');
   }, 60_000);
+
+  describe('on a page that is too large for Readability', () => {
+    // More child elements in one element than Readability can read.
+    const tooWide = (body: string) =>
+      `<html><body><nav>Menu words</nav>${body}<div>${'<br>'.repeat(5_001)}</div></body></html>`;
+    const read = async (body: string) => {
+      const result = await extractReadableContent(tooWide(body), 'https://example.test/');
+      expect(result._extractionMethod).toBe('basic-fallback');
+      return result;
+    };
+    const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean).length;
+    const TEN_WORDS = 'one two three four five six seven eight nine ten ';
+
+    it('reads the text of articles inside the main element once', async () => {
+      const post = (_: unknown, i: number) =>
+        `<article>Post ${i} ${TEN_WORDS.repeat(20)}</article>`;
+      const { text } = await read(`<main>${Array.from({ length: 40 }, post).join('')}</main>`);
+      expect(wordsOf(text)).toBe(40 * 202);
+    });
+
+    it('reads text that is not in paragraphs', async () => {
+      const { text } = await read(
+        `<p>${TEN_WORDS.repeat(2)}</p><dl><dt>Term</dt><dd>${TEN_WORDS.repeat(20)}</dd></dl>`,
+      );
+      expect(wordsOf(text)).toBe(221);
+      expect(text).not.toContain('Menu words');
+    });
+
+    it('gives the HTML of the same text, so the report has its Markdown', async () => {
+      const { cleanedHtml } = await read(`<h2>Parts</h2><p>${TEN_WORDS.repeat(10)}</p>`);
+      expect(cleanedHtml).toContain('<h2>Parts</h2>');
+      expect(cleanedHtml).not.toContain('Menu words');
+    });
+  });
 });

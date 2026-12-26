@@ -5,7 +5,6 @@ import { analyzeInvisibleChars } from '../services/invisibleCharService';
 import { loadHtml } from '../utils/htmlDepth';
 import { computeContentSignals } from '../workers/analysis/contentSignals';
 import {
-  extractBasicContent,
   extractReadableContent,
   sanitizeRawHtmlForExtractionAsCheerio,
 } from '../workers/analysis/htmlProcessing';
@@ -35,7 +34,6 @@ describe('wide pages stay fast', () => {
     ['classifyByHtml', script, (html) => classifyByHtml(html, URL, 'a.test')],
     ['analyzeInvisibleChars', script, (html) => analyzeInvisibleChars(html)],
     ['extractMainText', nav, (html) => extractMainText(html)],
-    ['extractBasicContent', nav, (html) => extractBasicContent(html)],
     ['sanitizeRawHtml', script, (html) => sanitizeRawHtmlForExtractionAsCheerio(html)],
   ])('%s', (_name, part, read) =>
     expectLinearGrowth((n) => page(`<main>${many(n, part)}</main>${many(n, part)}`), read),
@@ -60,7 +58,7 @@ describe('the Readability fallback', () => {
   const article = (n: number) =>
     page(`<article><h1>Title</h1>${many(n, (i) => `<p>Paragraph ${i} of a page, with text.</p>`)}`);
 
-  it('reads a normal page and strips the tags of a very wide one', async () => {
+  it('reads a normal page, and takes the main text of a very wide one', async () => {
     const normal = await extractReadableContent(article(50), URL);
     expect(normal._extractionMethod).toBe('readability-emergency');
     const wide = await extractReadableContent(article(5_001), URL);

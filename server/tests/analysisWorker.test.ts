@@ -189,7 +189,6 @@ vi.mock('../workers/analysis/htmlProcessing', () => ({
     lastUpdatedDate: null,
     _extractionMethod: 'trafilatura',
   }),
-  extractBasicContent: vi.fn().mockResolvedValue('basic content'),
   cleanTextContent: vi.fn((text: string) => text),
 }));
 
@@ -1146,6 +1145,30 @@ describe('analysisWorker', () => {
       expect(snapshot.contentBreakdown).toEqual({ overall: 6.5 });
     });
 
+    it.each([
+      ['trafilatura', 5],
+      ['basic-fallback', null],
+    ])('scores the extractable content of a stored %s report as %s', async (method, percent) => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
+      mStorage.getAnalysisReport.mockResolvedValue(
+        makeReport({
+          deterministicData: {
+            crawlability_analysis: { overallScore: 80 },
+            extraction_method: method,
+            extractableContent: { percent: 5, extractorWords: 50, mainTextWords: 1000 },
+          },
+          aiPromptResults: {},
+        }),
+      );
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mAnalyzeCrawlability.mock.calls[0][2]).toMatchObject({
+        extractableContentPercent: percent,
+      });
+    });
+
     it('should persist fromCache and snapshot on the fallback path when crawlability refresh fails', async () => {
       mFindCachedAnalysis.mockResolvedValue('cached-report-id');
       mCloneCachedResult.mockResolvedValue(true);
@@ -1553,6 +1576,25 @@ describe('analysisWorker', () => {
         mainTextWords: 200,
         scoredOn: 'extractor',
       });
+    });
+
+    it('does not measure it when no AI extractor read the page', async () => {
+      mExtractReadableContent.mockReset().mockResolvedValue({
+        text: EXTRACTOR_TEXT,
+        cleanedHtml: '<p>kept</p>',
+        author: null,
+        publishedDate: null,
+        lastUpdatedDate: null,
+        _extractionMethod: 'basic-fallback',
+      });
+      mExtractMainText.mockReturnValue(mostlyDropped);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const { deterministicData } = completeUpdate();
+      expect(deterministicData.extraction_method).toBe('basic-fallback');
+      expect(deterministicData.extractableContent).toBeNull();
+      expect(mRecalculateCrawlabilityWithExtractableContent).not.toHaveBeenCalled();
+      expect(mComputeContentSignals.mock.calls[0][0]).toBe(EXTRACTOR_TEXT);
     });
 
     it("scores the extractor's text when the main text can't be read", async () => {

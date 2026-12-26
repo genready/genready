@@ -185,6 +185,11 @@ describe('extractable content', () => {
     expect(item(null)).toBeUndefined();
     expect(metrics({})).not.toContain('Extractable Content');
   });
+
+  it('raises nothing for a stored report that no AI extractor read', () => {
+    const found = items({}, { ...extractable(9), extraction_method: 'basic-fallback' });
+    expect(found.map((i) => i.metric)).not.toContain('Extractable Content');
+  });
 });
 
 // ── How bad a robots.txt block is ───────────────────────────────────────────

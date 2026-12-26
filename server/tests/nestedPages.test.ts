@@ -7,11 +7,7 @@ import { analyzeSchemaMarkup } from '../services/schemaService';
 import { calculateReadabilityMetrics } from '../services/analysisService';
 import { tokenizeWords } from '../services/textRepetitionService';
 import { computeContentSignals } from '../workers/analysis/contentSignals';
-import {
-  convertHtmlToMarkdown,
-  extractBasicContent,
-  extractReadableContent,
-} from '../workers/analysis/htmlProcessing';
+import { convertHtmlToMarkdown, extractReadableContent } from '../workers/analysis/htmlProcessing';
 import { extractQuotesFromHTML } from '../workers/analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from '../workers/analysis/statisticsExtractor';
 import { countChecksPerTurn } from './helpers/eventLoopBlock';
@@ -101,9 +97,11 @@ describe('nested pages stay fast', () => {
       (html) => analyzeSchemaMarkup(URL, html),
     ));
 
-  it('basic text: the length of the result has a limit', () => {
-    const text = extractBasicContent(nested('<main>', 400, WORDS));
-    expect(text.length).toBeLessThanOrEqual(5_100_000);
+  it('fallback text: nested main elements give their text once', async () => {
+    const html = nested('<main>', 400, WORDS);
+    const { text, _extractionMethod } = await extractReadableContent(html, URL);
+    expect(_extractionMethod).toBe('basic-fallback');
+    expect(text.length).toBeLessThanOrEqual(html.length);
     expect(text).toContain('Acme sells red bikes.');
   });
 
@@ -212,7 +210,7 @@ describe('the Readability fallback', () => {
   it.each([
     ['very wide', article(5_001)],
     ['very deep', article(1).replace('<p>', `${'<div>'.repeat(400)}${WORDS.repeat(5)}<p>`)],
-  ])('strips the tags of a %s page and keeps its dates', async (_name, html) => {
+  ])('takes the main text of a %s page and keeps its dates', async (_name, html) => {
     const result = await extractReadableContent(html, URL);
     expect(result).toMatchObject({ ...DATES, _extractionMethod: 'basic-fallback' });
   });
