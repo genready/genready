@@ -36,7 +36,7 @@ const contentArticles: SeedArticle[] = [
     excerpt: 'How many names, numbers and dates your text has, and why that helps.',
     content: `
 <h2>What it measures</h2>
-<p>Facts &amp; Details (technically, the entity-to-token ratio) counts how many <strong>named entities</strong> — people, places, brands, organizations, numbers, and dates — appear relative to your total word count. A higher ratio means more specific information and fewer vague statements.</p>
+<p>Facts &amp; Details (technically, the entity-to-token ratio) counts how many <strong>named entities</strong> - people, places, brands, organizations, numbers, and dates - appear relative to your total word count. A higher ratio means more specific information and fewer vague statements.</p>
 
 <h2>Why it matters for AI</h2>
 <p>An AI answer needs something concrete to quote. In <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, adding statistics raised the visibility in AI answers. The exact share that we ask for is our own choice.</p>
@@ -81,9 +81,9 @@ const contentArticles: SeedArticle[] = [
 <table>
 <thead><tr><th>Filler words</th><th>Score</th><th>What it signals</th></tr></thead>
 <tbody>
-<tr><td>Up to 10% of words</td><td>7–10 (Good)</td><td>Clean, focused writing</td></tr>
-<tr><td>10–20%</td><td>3–7 (Average)</td><td>Moderate bloat — could be tighter</td></tr>
-<tr><td>Over 20%</td><td>1–3 (Poor)</td><td>Many words that add nothing</td></tr>
+<tr><td>Up to 10% of words</td><td>7–10</td><td>Clean, focused writing</td></tr>
+<tr><td>10–20%</td><td>3–7</td><td>Moderate bloat - could be tighter</td></tr>
+<tr><td>Over 20%</td><td>1–3</td><td>Many words that add nothing</td></tr>
 </tbody>
 </table>
 
@@ -118,9 +118,9 @@ const contentArticles: SeedArticle[] = [
 <table>
 <thead><tr><th>Links per 1,000 words (articles)</th><th>Score</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td>Under 0.5</td><td>1–3 (Poor)</td><td>A reader cannot check most claims</td></tr>
-<tr><td>0.5–2</td><td>3–7 (Average)</td><td>Some evidence, but could be stronger</td></tr>
-<tr><td>2 or more</td><td>7–10 (Good)</td><td>A reader can check the claims</td></tr>
+<tr><td>Under 0.5</td><td>1–3</td><td>A reader cannot check most claims</td></tr>
+<tr><td>0.5–2</td><td>3–7</td><td>Some evidence, but could be stronger</td></tr>
+<tr><td>2 or more</td><td>7–10</td><td>A reader can check the claims</td></tr>
 </tbody>
 </table>
 <p>Pages that are not articles, such as product and landing pages, are held to a lower bar: no links scores 3, and about 5 per 1,000 words scores 7.</p>
@@ -150,7 +150,7 @@ const contentArticles: SeedArticle[] = [
 <p>Topic Focus (technically, semantic cohesion) measures the <strong>alignment between your page title/headings and the actual body content</strong>. It uses vector similarity to check whether the content delivers on what the title promises.</p>
 
 <h2>Why it matters for AI</h2>
-<p>If the title says "10 Tips for Better SEO" and the text is about something else, a reader does not get what the title says. This is our own measure. AI search engines do not publish one.</p>
+<p>If the title says "10 Tips for Better SEO" and the text is about something else, a reader does not get what the title says. This is our own measure. We know of no AI search engine that publishes one.</p>
 
 <table>
 <thead><tr><th>Score</th><th>Rating</th><th>Meaning</th></tr></thead>
@@ -202,7 +202,7 @@ const contentArticles: SeedArticle[] = [
 <ol>
 <li><strong>Use one main heading (H1)</strong> - the title of the page</li>
 <li><strong>Follow H1→H2→H3 order</strong> — Never skip from H1 directly to H3</li>
-<li><strong>Make each heading unique</strong> — A reader can then tell the parts from each other</li>
+<li><strong>Make each heading unique</strong> - A reader can then tell the parts from each other</li>
 <li><strong>Use headings for structure, not styling</strong> — Don't use H3 for visual size; use CSS instead</li>
 </ol>
 
@@ -239,7 +239,7 @@ const contentArticles: SeedArticle[] = [
 <ol>
 <li><strong>Convert comparisons into HTML tables</strong> — Any "X vs Y" content benefits from a table</li>
 <li><strong>Use ordered lists for processes</strong> — Step-by-step instructions should be &lt;ol&gt; lists</li>
-<li><strong>Add summary tables</strong> — Where a part has many numbers, add a table</li>
+<li><strong>Add summary tables</strong> - Where a part has many numbers, add a table</li>
 <li><strong>Use unordered lists for features/benefits</strong> — Key points and feature lists should be &lt;ul&gt; lists</li>
 </ol>
 
@@ -258,7 +258,7 @@ const contentArticles: SeedArticle[] = [
     excerpt: 'What structured data is good for, and what the studies say about AI citations.',
     content: `
 <h2>What it measures</h2>
-<p>This metric checks whether your page includes <strong>JSON-LD structured data</strong> — a block for machines that says what the page is (Article, Product, etc.), who wrote it and when it was published.</p>
+<p>This metric checks whether your page includes <strong>JSON-LD structured data</strong> - a block for machines that says what the page is (Article, Product, etc.), who wrote it and when it was published.</p>
 
 <h2>Why it matters for AI</h2>
 <p>Schema markup states facts such as author and date in a form for machines. Google uses it for rich results. <a href="https://ahrefs.com/blog/schema-ai-citations/">A study by Ahrefs</a> (May 2026) looked at 1,885 pages that added JSON-LD and did not find more AI citations after it. So add it for search results, not as a way to be cited.</p>
@@ -268,7 +268,7 @@ const contentArticles: SeedArticle[] = [
 <tbody>
 <tr><td>"Jane Smith": a person, a brand or a product?</td><td>Person, name: "Jane Smith", jobTitle: "CEO"</td></tr>
 <tr><td>Date ambiguous: US or EU format?</td><td>ISO 8601: "2024-03-01T10:00:00Z"</td></tr>
-<tr><td>Page type unknown</td><td>@type: "Article" — the type of the page is written down</td></tr>
+<tr><td>Page type unknown</td><td>@type: "Article" - the type of the page is written down</td></tr>
 </tbody>
 </table>
 
@@ -282,7 +282,7 @@ const contentArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Add a basic Article schema with headline, author, datePublished, and dateModified — these are the facts that readers and search engines use most.</p>
+<p>Add a basic Article schema with headline, author, datePublished, and dateModified - these are the facts that readers and search engines use most.</p>
 </div>`,
   },
 
@@ -298,7 +298,7 @@ const contentArticles: SeedArticle[] = [
 <p>This metric evaluates the completeness of your page's <strong>metadata</strong> — meta description, Open Graph tags (og:title, og:description, og:image), Twitter cards, canonical URL, and semantic HTML5 elements.</p>
 
 <h2>Why it matters for AI</h2>
-<p>Search engines and social networks can show these tags as the title, the summary and the picture of your page. AI companies do not say how they use them.</p>
+<p>Search engines and social networks can show these tags as the title, the summary and the picture of your page. We know of no AI company that says how it uses them.</p>
 
 <table>
 <thead><tr><th>Tag</th><th>Purpose</th><th>Impact if missing</th></tr></thead>
@@ -352,7 +352,7 @@ const contentArticles: SeedArticle[] = [
 <ol>
 <li><strong>Add article:published_time OG meta tag</strong> — &lt;meta property="article:published_time" content="2024-03-01T10:00:00Z" /&gt;</li>
 <li><strong>Add article:modified_time OG meta tag</strong> - change it when you change the content</li>
-<li><strong>Include datePublished and dateModified in JSON-LD</strong> — A form of the date that machines can read</li>
+<li><strong>Include datePublished and dateModified in JSON-LD</strong> - A form of the date that machines can read</li>
 <li><strong>Check the facts on the page</strong> - correct what is old, and change dateModified only after a real change. <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content">Google names a new date without a real change</a> as a warning sign</li>
 </ol>
 
@@ -412,7 +412,7 @@ const contentArticles: SeedArticle[] = [
 <p>On top of that, sentences repeated near-verbatim elsewhere on the page subtract from the score, up to 4 points. Pages under 100 words are too short for a rolling window, so they are compared against the unique-word share pages of that length normally reach; under 40 words the metric stays neutral.</p>
 
 <h2>Why it matters for AI</h2>
-<p>A repeated paragraph gives a reader and an AI nothing new to quote. Different words alone do not help: in <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, adding unusual words did not raise the visibility in AI answers.</p>
+<p>A repeated paragraph gives a reader and an AI nothing new to quote. Different words alone do not help: in <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, adding unusual words made almost no difference to the visibility in AI answers.</p>
 
 <table>
 <thead><tr><th>Varied wording</th><th>Score</th><th>What it signals</th></tr></thead>
@@ -485,9 +485,9 @@ const categoryArticles: SeedArticle[] = [
 <h2>How to improve</h2>
 <ol>
 <li><strong>Replace filler phrases with concrete facts</strong> — Every sentence should earn its place</li>
-<li><strong>Add statistics with sources</strong> — A reader can check a number that has a source</li>
-<li><strong>Name specific people, companies, and products</strong> — A name says more than "a company"</li>
-<li><strong>Include dates and numbers wherever relevant</strong> — They tell a reader when a statement was true</li>
+<li><strong>Add statistics with sources</strong> - A reader can check a number that has a source</li>
+<li><strong>Name specific people, companies, and products</strong> - A name says more than "a company"</li>
+<li><strong>Include dates and numbers wherever relevant</strong> - They tell a reader when a statement was true</li>
 </ol>
 
 <div class="tip">
@@ -513,8 +513,8 @@ const categoryArticles: SeedArticle[] = [
 <h2>How to improve</h2>
 <ol>
 <li><strong>Add links to your sources</strong> — Every statistic should link to its origin</li>
-<li><strong>Include specific statistics with attribution</strong> — "According to [source] ([year])..." with a link</li>
-<li><strong>Use blockquotes for expert quotes</strong> — Say who said it, and link to the place</li>
+<li><strong>Include specific statistics with attribution</strong> - "According to [source] ([year])..." with a link</li>
+<li><strong>Use blockquotes for expert quotes</strong> - Say who said it, and link to the place</li>
 <li><strong>Reference published studies or reports</strong> — Primary sources beat secondary coverage</li>
 </ol>
 
@@ -541,7 +541,7 @@ const categoryArticles: SeedArticle[] = [
 <ol>
 <li><strong>Ensure a clean heading hierarchy</strong> — H1→H2→H3 without skips</li>
 <li><strong>Add structured data (JSON-LD)</strong> — Article schema with author, dates, and headline</li>
-<li><strong>Use tables for comparative data</strong> — A reader sees the difference at once</li>
+<li><strong>Use tables for comparative data</strong> - A reader sees the difference at once</li>
 <li><strong>Include lists for step-by-step content</strong> — Ordered lists for processes, unordered for features</li>
 </ol>
 
@@ -604,13 +604,13 @@ const categoryArticles: SeedArticle[] = [
 <p>This check compares the page <strong>only with itself</strong>. It counts repeated words and sentences, and patterns that are common in AI-generated writing. It does not compare your page with other websites.</p>
 
 <h2>Why it matters for AI</h2>
-<p>A page that says something of its own gives a reader a reason to choose it. Google recommends <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content">original information, reporting, research or analysis</a>. AI companies do not say how much this counts for them.</p>
+<p>A page that says something of its own gives a reader a reason to choose it. Google recommends <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content">original information, reporting, research or analysis</a>. We know of no AI company that says how much this counts.</p>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Add original research findings</strong> — Your own numbers exist only on your site</li>
+<li><strong>Add original research findings</strong> - Your own numbers exist only on your site</li>
 <li><strong>Include first-party case studies</strong> — Real examples from your work are unique by definition</li>
-<li><strong>Share unique perspectives</strong> — Say what you think and why</li>
+<li><strong>Share unique perspectives</strong> - Say what you think and why</li>
 <li><strong>Avoid paraphrasing existing content</strong> — Create, don't regurgitate</li>
 </ol>
 
@@ -636,7 +636,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>JavaScript Rendering Gap checks whether your content is available in the <strong>raw HTML</strong> that AI crawlers download, or whether it requires JavaScript to render. A bot that does not run JavaScript reads only what the server sends.</p>
 
 <h2>Why it matters for AI</h2>
-<p>In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity <strong>did not run JavaScript</strong>. Googlebot and Bingbot can run it. Most of these companies do not document this and can change it. Text in the raw HTML is safe in every case. A site with React, Vue or Angular and no server-side rendering often has little text in the raw HTML.</p>
+<p>In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity <strong>did not run JavaScript</strong>. Googlebot and Bingbot can run it. OpenAI, Anthropic and Perplexity do not document this and can change it. Text in the raw HTML is safe in every case. A site with React, Vue or Angular and no server-side rendering often has little text in the raw HTML.</p>
 
 <table>
 <thead><tr><th>Crawler</th><th>Used by</th><th>Reads JS?</th></tr></thead>
@@ -653,7 +653,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <ol>
 <li><strong>Enable Server-Side Rendering (SSR)</strong> — Your framework (Next.js, Nuxt, SvelteKit) likely supports this out of the box</li>
 <li><strong>Use pre-rendering services</strong> — Services like Prerender.io generate static HTML snapshots for crawlers</li>
-<li><strong>Test without JavaScript</strong> — Turn off JavaScript in your browser to see what is in the raw HTML</li>
+<li><strong>Test without JavaScript</strong> - Turn off JavaScript in your browser to see what is in the raw HTML</li>
 <li><strong>Consider static site generation (SSG)</strong> — For content that doesn't change often, SSG is the most crawler-friendly option</li>
 </ol>
 
@@ -674,7 +674,7 @@ const crawlabilityArticles: SeedArticle[] = [
     content: `
 <h2>What it measures</h2>
 <p>Many tools that read web pages first use a text extractor. It keeps what it thinks is the main content. Navigation, footers and ads go. Sometimes the content goes with them.</p>
-<p>This check runs such an extractor on your page: Trafilatura, the tool behind the <a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb">FineWeb</a> training data. AI search engines do not say what they use. The check then compares what the extractor keeps with your page's main text: everything on the page except the header, navigation, footer, sidebars, forms and cookie banners. The result is the share of your main text that survives.</p>
+<p>This check runs such an extractor on your page: Trafilatura, the tool behind the <a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb">FineWeb</a> training data. We know of no AI search engine that says what it uses. The check then compares what the extractor keeps with your page's main text: everything on the page except the header, navigation, footer, sidebars, forms and cookie banners. The result is the share of your main text that survives.</p>
 
 <h2>Why it matters for AI</h2>
 <p>Extractors are tuned for articles. They look for paragraphs inside a recognizable content container, and they often skip layouts built from repeated blocks: topic and product cards, listicle entries, image captions. On one top-10 list we tested, the extractor kept the 115-word introduction and dropped all ten reviews, about 1,200 words. A system that reads the web in this way never gets the text that the extractor drops.</p>
@@ -706,7 +706,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>This check verifies whether your site has a <strong>valid, accessible XML sitemap</strong> — either at the default /sitemap.xml location or declared in your robots.txt file.</p>
 
 <h2>Why it matters for AI</h2>
-<p>A sitemap lists your pages. It helps Google and Bing find them. AI companies do not say if their bots read it. <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview">Google says</a> that a small site with good links may not need one.</p>
+<p>A sitemap lists your pages. It helps Google and Bing find them. OpenAI, Anthropic and Perplexity do not say if their bots read it. <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview">Google says</a> that a small site with good links may not need one.</p>
 
 <h2>How to improve</h2>
 <ol>
@@ -849,7 +849,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>This check verifies whether your site uses <strong>HTTPS</strong> (secure HTTP) with a valid SSL/TLS certificate.</p>
 
 <h2>Why it matters for AI</h2>
-<p>HTTPS protects your visitors, and browsers warn about a site without it. Google uses it as <a href="https://developers.google.com/search/blog/2014/08/https-as-ranking-signal">a small ranking signal</a>. No AI company says that its bots skip HTTP pages. A page without HTTPS has a limit of 30 crawlability points. This limit is our own choice.</p>
+<p>HTTPS protects your visitors, and browsers warn about a site without it. Google uses it as <a href="https://developers.google.com/search/blog/2014/08/https-as-ranking-signal">a small ranking signal</a>. We know of no AI company that says its bots skip HTTP pages. A page without HTTPS has a limit of 30 crawlability points. This limit is our own choice.</p>
 
 <h2>How to improve</h2>
 <ol>
@@ -861,7 +861,7 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>If you're not on HTTPS yet, most hosting providers offer one-click SSL setup — it takes minutes.</p>
+<p>If you're not on HTTPS yet, most hosting providers offer one-click SSL setup - it takes minutes.</p>
 </div>`,
   },
 
@@ -875,7 +875,7 @@ const crawlabilityArticles: SeedArticle[] = [
       'How Web Application Firewalls can accidentally block AI bots from reading your content.',
     content: `
 <h2>What it measures</h2>
-<p>This check looks for signs that a <strong>Web Application Firewall (WAF)</strong> — Cloudflare, Sucuri, AWS WAF, Akamai — is blocking AI crawlers from accessing your content. WAFs protect against attacks but can accidentally block legitimate AI bots.</p>
+<p>This check looks for signs that a <strong>Web Application Firewall (WAF)</strong> - Cloudflare, Sucuri, AWS WAF, Akamai - is blocking AI crawlers from accessing your content. WAFs protect against attacks but can accidentally block legitimate AI bots.</p>
 
 <h2>Why it matters for AI</h2>
 <p>When a WAF blocks an AI crawler, it typically serves a CAPTCHA challenge or 403 Forbidden response. A bot does not get the page then, also when robots.txt allows it. We test from our own server. If your site refuses our own bot, we count a block. If it refuses the name of an AI bot, we only warn, because the real bot can still get in.</p>
@@ -919,7 +919,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>Time to First Byte (TTFB) measures how long it takes your server to respond with the <strong>first byte of data</strong> after receiving a request. This is the time AI crawlers wait before they start receiving your content.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI companies do not publish their time limits. A fast answer is safer, because some bots fetch the page while a person waits. Our limits (0.5, 1 and 1.5 seconds) are our own choice.</p>
+<p>OpenAI, Anthropic and Perplexity do not publish their time limits. A fast answer is safer, because some bots fetch the page while a person waits. Our limits (0.5, 1 and 1.5 seconds) are our own choice.</p>
 
 <table>
 <thead><tr><th>TTFB</th><th>Rating</th><th>Points</th></tr></thead>
@@ -933,7 +933,7 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Use a CDN</strong> — It answers from a server near the visitor or the bot</li>
+<li><strong>Use a CDN</strong> - It answers from a server near the visitor or the bot</li>
 <li><strong>Optimise server-side rendering</strong> — Reduce database queries and computation per request</li>
 <li><strong>Enable HTTP/2 or HTTP/3</strong> — Faster protocol negotiation reduces overhead</li>
 <li><strong>Implement caching</strong> — Cache pages at the CDN or reverse proxy level</li>
@@ -978,7 +978,7 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>View your page source and search for "noai" or "noindex" — if you find one that you did not want, remove it.</p>
+<p>View your page source and search for "noai" or "noindex" - if you find one that you did not want, remove it.</p>
 </div>`,
   },
 
@@ -994,7 +994,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>This check measures the total size of your page's <strong>HTML response</strong> (in KB) and DOM element count. A large page takes longer to download.</p>
 
 <h2>Why it matters for AI</h2>
-<p><a href="https://developers.google.com/search/docs/crawling-indexing/googlebot">Googlebot reads the first 2 MB</a> for Search. AI companies do not publish a limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.</p>
+<p><a href="https://developers.google.com/search/docs/crawling-indexing/googlebot">Googlebot reads the first 2 MB</a> for Search. We know of no other published limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.</p>
 
 <table>
 <thead><tr><th>HTML Size</th><th>Rating</th><th>Points</th></tr></thead>
@@ -1010,7 +1010,8 @@ const crawlabilityArticles: SeedArticle[] = [
 <li><strong>Remove inline CSS and JS</strong> — Move styles and scripts to external files</li>
 <li><strong>Reduce DOM complexity</strong> — Simplify nested div structures</li>
 <li><strong>Remove HTML comments and whitespace</strong> — Enable HTML minification</li>
-<li><strong>Lazy-load non-critical content</strong> — Below-the-fold content can be deferred</li>
+<li><strong>Move inline images to files</strong> - An image inside the HTML makes it much larger</li>
+<li><strong>Keep your text in the HTML</strong> - Many AI bots miss text that JavaScript loads later</li>
 </ol>
 
 <div class="tip">
@@ -1036,8 +1037,8 @@ const crawlabilityArticles: SeedArticle[] = [
 <h2>How to improve</h2>
 <ol>
 <li><strong>Put a clear summary in the free part</strong> - it says what the full text answers</li>
-<li><strong>Use isAccessibleForFree schema</strong> — It tells Google which part is paid</li>
-<li><strong>Consider metered access</strong> — Allow some free articles per month</li>
+<li><strong>Use isAccessibleForFree schema</strong> - It tells Google which part is paid</li>
+<li><strong>Consider metered access</strong> - Allow some free articles per month</li>
 <li><strong>Create free companion content</strong> — Publish summaries or previews that AI can cite, linking to the full paywalled version</li>
 </ol>
 

@@ -40,12 +40,12 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 
 <h3>Timeout error</h3>
 <p>The page took too long to respond. GenReady waits up to 30 seconds for a response. If your server is slow or the page is extremely large, it may time out.</p>
-<p><strong>Fix:</strong> Check your server's response time. If it is often slow, a bot can give up too. AI companies do not publish their time limits.</p>
+<p><strong>Fix:</strong> Check your server's response time. If it is often slow, a bot can give up too. OpenAI, Anthropic and Perplexity do not publish their time limits.</p>
 
 <h3>No content extracted</h3>
 <p>GenReady received an HTML response but couldn't find any meaningful content. This usually means:</p>
 <ul>
-<li><strong>Client-side rendering</strong> — The page builds its text with JavaScript, and our browser did not get the text in time.</li>
+<li><strong>Client-side rendering</strong> - The page builds its text with JavaScript, and our browser did not get the text in time.</li>
 <li><strong>Login wall</strong> — The content is behind authentication.</li>
 <li><strong>Redirect loop</strong> — The URL redirects multiple times and never reaches actual content.</li>
 </ul>
@@ -113,7 +113,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <li><strong>Review quarterly</strong> — Set a reminder to check your top 20 pages for outdated statistics, broken links, or stale references</li>
 <li><strong>Check the years in the text</strong> - look up the number again, then correct the number and the year together</li>
 <li><strong>Add new data</strong> — When fresh industry reports come out, update your articles with the latest numbers</li>
-<li><strong>Use <code>dateModified</code></strong> in your Article schema — this is the date in a form for machines</li>
+<li><strong>Use <code>dateModified</code></strong> in your Article schema - this is the date in a form for machines</li>
 </ol>
 
 <h2>What GenReady checks</h2>
@@ -136,7 +136,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <p>Make your content appear in the raw HTML response so that a bot can read it without JavaScript. Here are the practical approaches, ordered from most to least recommended.</p>
 
 <h2>Option 1: Server-Side Rendering (SSR)</h2>
-<p>This is the safest way. Your server executes the JavaScript and sends fully-rendered HTML to every visitor — human or bot.</p>
+<p>This is the safest way. Your server executes the JavaScript and sends fully-rendered HTML to every visitor - human or bot.</p>
 
 <h3>Next.js (React)</h3>
 <p>If you're using React, Next.js is the most straightforward path to SSR:</p>
@@ -158,7 +158,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <li><strong>Next.js</strong> — Use <code>getStaticProps</code> + <code>getStaticPaths</code></li>
 <li><strong>Gatsby</strong> — SSG by design</li>
 <li><strong>Astro</strong> — Static-first with optional islands of interactivity</li>
-<li><strong>Hugo / Jekyll / 11ty</strong> — Pure static generators, so the text is always in the HTML</li>
+<li><strong>Hugo / Jekyll / 11ty</strong> - Pure static generators, so the text is always in the HTML</li>
 </ul>
 
 <h2>Option 3: Pre-rendering services</h2>
@@ -186,7 +186,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Priority order</h3>
-<p>Fix your most important pages first — homepage, key product/service pages, and top blog posts. Use GenReady to identify which pages need attention.</p>
+<p>Fix your most important pages first - homepage, key product/service pages, and top blog posts. Use GenReady to identify which pages need attention.</p>
 </div>`,
   },
   {
@@ -215,20 +215,20 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 
 <h2>How they work — step by step</h2>
 <ol>
-<li><strong>Discovery</strong> — The crawler finds your URL through sitemaps, internal links, or external backlinks. A sitemap helps Google and Bing. AI companies do not say if their bots read it.</li>
+<li><strong>Discovery</strong> - The crawler finds your URL through sitemaps, internal links, or external backlinks. A sitemap helps Google and Bing. OpenAI, Anthropic and Perplexity do not say if their bots read it.</li>
 <li><strong>Robots.txt check</strong> — The bot reads your <code>robots.txt</code> to see whether it's allowed to crawl. Each AI bot has its own user-agent string, so you can allow or block them individually.</li>
-<li><strong>Fetch</strong> — The bot asks your server for the page. In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic and Perplexity did not run JavaScript.</li>
-<li><strong>Parse &amp; extract</strong> — Many tools remove navigation and ads and keep the main text. AI companies do not say how they do it.</li>
-<li><strong>Index / embed</strong> — The text goes into a search index or into training data.</li>
+<li><strong>Fetch</strong> - The bot asks your server for the page. In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic and Perplexity did not run JavaScript.</li>
+<li><strong>Parse &amp; extract</strong> - Many tools remove navigation and ads and keep the main text. We know of no AI company that says how it does this.</li>
+<li><strong>Index / embed</strong> - The text goes into a search index or into training data.</li>
 </ol>
 
 <h2>What makes a page easy to use</h2>
 <p>These points help a reader and a tool that reads the page:</p>
 <ul>
-<li><strong>Clearly structured</strong> — Headings (<code>&lt;h1&gt;</code>–<code>&lt;h3&gt;</code>), lists and tables make the parts of a page easy to find.</li>
-<li><strong>Fact-rich</strong> — Names, numbers, dates and quotes give an answer something concrete to use.</li>
+<li><strong>Clearly structured</strong> - Headings (<code>&lt;h1&gt;</code>–<code>&lt;h3&gt;</code>), lists and tables make the parts of a page easy to find.</li>
+<li><strong>Fact-rich</strong> - Names, numbers, dates and quotes give an answer something concrete to use.</li>
 <li><strong>Self-contained</strong> — Pages that answer a question completely are more useful than pages that require clicking through multiple links.</li>
-<li><strong>Accessible in raw HTML</strong> — A bot can miss text that needs JavaScript, a login or a scroll.</li>
+<li><strong>Accessible in raw HTML</strong> - A bot can miss text that needs JavaScript, a login or a scroll.</li>
 </ul>
 
 <div class="tip">
@@ -237,7 +237,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 </div>
 
 <h2>How GenReady helps</h2>
-<p>GenReady's AI Readiness report analyses your page from an AI crawler's perspective — checking whether your content is visible in raw HTML, well structured, and specific enough to quote. The Crawlability section specifically flags issues that would prevent AI bots from accessing your content.</p>`,
+<p>GenReady's AI Readiness report analyses your page from an AI crawler's perspective - checking whether your content is visible in raw HTML, well structured, and specific enough to quote. The Crawlability section specifically flags issues that would prevent AI bots from accessing your content.</p>`,
   },
   {
     title: 'JavaScript Rendering Explained: SSR, SSG and Client-Side',
@@ -248,9 +248,9 @@ export const cmsAuthoredArticles: SeedArticle[] = [
     excerpt:
       'What a bot without JavaScript gets from your site, and which ways of rendering (SSR, SSG, ISR) put your text in the HTML.',
     content: `<h2>The JavaScript problem</h2>
-<p>Modern web development loves JavaScript frameworks — React, Next.js, Vue, Nuxt, Angular, Svelte. They create fast, interactive user experiences. But many AI bots do not run JavaScript. In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity <strong>read only the raw HTML</strong>. Googlebot and Bingbot can run JavaScript.</p>
+<p>Modern web development loves JavaScript frameworks - React, Next.js, Vue, Nuxt, Angular, Svelte. They create fast, interactive user experiences. But many AI bots do not run JavaScript. In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity <strong>read only the raw HTML</strong>. Googlebot and Bingbot can run JavaScript.</p>
 
-<p>Most of these companies do not document this and can change it. Text in the raw HTML is safe in every case. If your HTML has only a <code>&lt;script&gt;</code> tag, a bot without JavaScript gets an empty page.</p>
+<p>OpenAI, Anthropic and Perplexity do not document this and can change it. Text in the raw HTML is safe in every case. If your HTML has only a <code>&lt;script&gt;</code> tag, a bot without JavaScript gets an empty page.</p>
 
 <h2>Rendering strategies explained</h2>
 
@@ -269,19 +269,19 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <ol>
 <li><strong>View Page Source</strong> (not Inspect Element) — <code>Ctrl+U</code> or <code>Cmd+Option+U</code>. If you see your actual content in the HTML, you're server-rendered. If you see an empty <code>&lt;div&gt;</code> and script tags, you're client-rendered.</li>
 <li><strong>Disable JavaScript</strong> in your browser's DevTools and reload. If the page goes blank, it's CSR.</li>
-<li><strong>Use GenReady</strong> — our report loads the raw HTML, opens the page in a browser, and shows the difference.</li>
+<li><strong>Use GenReady</strong> - our report loads the raw HTML, opens the page in a browser, and shows the difference.</li>
 </ol>
 
 <h2>Common framework defaults</h2>
 <ul>
-<li><strong>Create React App</strong> — CSR only (❌ no text in the raw HTML)</li>
+<li><strong>Create React App</strong> - CSR only (❌ no text in the raw HTML)</li>
 <li><strong>Next.js</strong> — SSR/SSG by default (✅ but check each route)</li>
-<li><strong>Gatsby</strong> — SSG (✅)</li>
-<li><strong>Nuxt</strong> — SSR by default (✅)</li>
-<li><strong>Angular (standard)</strong> — CSR only (❌ no text in the raw HTML)</li>
-<li><strong>Angular Universal</strong> — SSR (✅)</li>
-<li><strong>SvelteKit</strong> — SSR by default (✅)</li>
-<li><strong>WordPress</strong> — Server-rendered PHP (✅, but a theme with much JavaScript can break it)</li>
+<li><strong>Gatsby</strong> - SSG (✅)</li>
+<li><strong>Nuxt</strong> - SSR by default (✅)</li>
+<li><strong>Angular (standard)</strong> - CSR only (❌ no text in the raw HTML)</li>
+<li><strong>Angular Universal</strong> - SSR (✅)</li>
+<li><strong>SvelteKit</strong> - SSR by default (✅)</li>
+<li><strong>WordPress</strong> - Server-rendered PHP (✅, but a theme with much JavaScript can break it)</li>
 </ul>
 
 <div class="tip">
@@ -298,7 +298,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
     excerpt:
       'What a research paper found about sources, quotes and statistics, and how to add real ones.',
     content: `<h2>What is known</h2>
-<p>In <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, pages with added sources, quotes and statistics got 30 to 40% more visibility in AI answers. It was a test, and the effect depends on the topic. The paper did not test our own checks.</p>
+<p>In <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, pages with added sources, quotes and statistics got 15 to 40% more visibility in AI answers, depending on the measure. It was a test, and the effect depends on the topic. The paper did not test our own checks.</p>
 <p>Only use real numbers and real quotes, and link to the source.</p>
 
 <h2>Why it helps a reader</h2>
@@ -324,9 +324,9 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <h2>How to add more data to your content</h2>
 <ol>
 <li><strong>Find industry reports</strong> — Gartner, McKinsey, Forrester, Statista, and government agencies publish data you can cite</li>
-<li><strong>Interview experts</strong> — Ask a person who knows the topic for one sentence, and ask if you may print it</li>
-<li><strong>Use your own data</strong> — Internal metrics, survey results, and case study numbers exist only on your site</li>
-<li><strong>Add dates to statistics</strong> — The year tells a reader how old the number is</li>
+<li><strong>Interview experts</strong> - Ask a person who knows the topic for one sentence, and ask if you may print it</li>
+<li><strong>Use your own data</strong> - Internal metrics, survey results, and case study numbers exist only on your site</li>
+<li><strong>Add dates to statistics</strong> - The year tells a reader how old the number is</li>
 <li><strong>Attribute everything</strong> — Name the source, person, or organization behind every data point</li>
 </ol>
 
@@ -357,9 +357,9 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <h3>Report shows partial results</h3>
 <p>If some sections of your report are empty or show "N/A":</p>
 <ul>
-<li><strong>Content sections empty</strong> — We found no text to measure, also after we opened the page in a browser. A login, a consent window or a very slow page can be the cause.</li>
+<li><strong>Content sections empty</strong> - We found no text to measure, also after we opened the page in a browser. A login, a consent window or a very slow page can be the cause.</li>
 <li><strong>Structured data section empty</strong> — Your page doesn't have any JSON-LD, Open Graph, or meta tag structured data. This is an area to improve, not an error.</li>
-<li><strong>Crawlability section has warnings</strong> — These are real findings, not errors. Each one says what to do.</li>
+<li><strong>Crawlability section has warnings</strong> - These are real findings, not errors. Each one says what to do.</li>
 </ul>
 
 <h3>Report page is blank or shows an error</h3>
@@ -382,7 +382,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <thead><tr><th>Symptom</th><th>Likely cause</th><th>Solution</th></tr></thead>
 <tbody>
 <tr><td>Stuck on "Analysing..."</td><td>Slow target server or dropped connection</td><td>Wait 60s, then refresh</td></tr>
-<tr><td>Partial results</td><td>No text found, or no structured data</td><td>Not an error — improve your page</td></tr>
+<tr><td>Partial results</td><td>No text found, or no structured data</td><td>Not an error - improve your page</td></tr>
 <tr><td>Blank page</td><td>Cache or extension issue</td><td>Clear cache, try incognito</td></tr>
 <tr><td>Report not found</td><td>Invalid or lost report URL</td><td>Re-run the analysis</td></tr>
 </tbody>
@@ -452,7 +452,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <thead><tr><th>Score</th><th>Status</th><th>What it means</th></tr></thead>
 <tbody>
 <tr><td>8-10</td><td><strong>Pass</strong></td><td>This area is in good shape</td></tr>
-<tr><td>4-7</td><td><strong>Average</strong></td><td>There is room for improvement</td></tr>
+<tr><td>4-7</td><td><strong>Warn</strong></td><td>There is room for improvement</td></tr>
 <tr><td>0-3</td><td><strong>Fail</strong></td><td>This area needs attention</td></tr>
 </tbody>
 </table>
@@ -469,7 +469,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <h2>Score calculations</h2>
 <p>We load the raw HTML, and we open the page in a browser. The content score uses the full text. The crawlability score goes down if a bot without JavaScript gets less text.</p>
 
-<p>The score is a checklist with numbers. It does not predict if an AI cites your page. Use it to compare your page with itself after a change. <a href="/how-the-score-works">How the score works</a> lists every weight.</p>
+<p>The score is a checklist with numbers. It does not predict if an AI cites your page. Use it to compare your page with itself after a change. <a href="/how-the-score-works">How the score works</a> shows the points of each access check and the weight of each content group.</p>
 
 <div class="tip">
 <h3>💡 Focus on impact</h3>
@@ -484,17 +484,17 @@ export const cmsAuthoredArticles: SeedArticle[] = [
     metricKey: 'why-authorship-matters-for-ai-visibility',
     excerpt: 'Why a real author name helps your readers, and what is known about AI search.',
     content: `<h2>Why it matters</h2>
-<p>A real name gives a reader a reason to trust the page. <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content">Google recommends</a> to show who made the content. It <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide">also says</a> that E-E-A-T (experience, expertise, authoritativeness, trustworthiness) is not a ranking factor. AI companies do not say how they use an author name.</p>
-<p>In GenReady, an author can add up to 0.5 of 10 points to the content score. A page without one loses nothing.</p>
+<p>A real name gives a reader a reason to trust the page. <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content">Google recommends</a> to show who made the content. It <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide">also says</a> that E-E-A-T (experience, expertise, authoritativeness, trustworthiness) is not a ranking factor. We know of no AI company that says how it uses an author name.</p>
+<p>In GenReady, the name of an author, with a bio, contact details and a social link, can add up to 0.5 of 10 points to the content score. The name alone adds 0.15. A page without one loses nothing.</p>
 
 <h2>What helps a reader</h2>
 
 <ul>
-<li><strong>Author name</strong> — A real name says more than "Admin"</li>
-<li><strong>Credentials and expertise</strong> — On a health article, a reader wants to know if a doctor wrote it</li>
-<li><strong>Author bio / about page</strong> — A linked page shows what else the person did</li>
-<li><strong>Structured data</strong> — JSON-LD <code>author</code> markup in <code>Article</code> schema states the author in a form for machines</li>
-<li><strong>Consistent identity</strong> — Write the name in the same way everywhere</li>
+<li><strong>Author name</strong> - A real name says more than "Admin"</li>
+<li><strong>Credentials and expertise</strong> - On a health article, a reader wants to know if a doctor wrote it</li>
+<li><strong>Author bio / about page</strong> - A linked page shows what else the person did</li>
+<li><strong>Structured data</strong> - JSON-LD <code>author</code> markup in <code>Article</code> schema states the author in a form for machines</li>
+<li><strong>Consistent identity</strong> - Write the name in the same way everywhere</li>
 </ul>
 
 <table>
@@ -583,7 +583,7 @@ Disallow: /</code></pre>
     metricKey: 'why-word-count-affects-ai-readiness',
     excerpt: 'Why there is no ideal number of words, and what to check on a short page.',
     content: `<h2>There is no ideal length</h2>
-<p>Google says that <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide">there is no magical word count target</a>, and that <a href="https://developers.google.com/search/docs/appearance/ai-features">there is no ideal page length</a> for its AI features. We found no number from another AI company.</p>
+<p>Google says that <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide">there is no magical word count target</a>, and that <a href="https://developers.google.com/search/docs/appearance/ai-features">there is no ideal page length</a> for its AI features. We know of no other AI company that names a number.</p>
 
 <h2>What GenReady does with the number</h2>
 <p>We count the words of the main text. If a page has few words, the report shows a reminder. The reminder does not change your score. Our limit is our own choice.</p>
