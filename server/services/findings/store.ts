@@ -73,6 +73,7 @@ function toStoredRow(row: FindingRow): StoredFindingRow {
     ruleId: row.ruleId,
     targetKey: row.targetKey,
     status: row.status as FindingStatus,
+    severity: row.severity,
     ignoredUntil: row.ignoredUntil,
     reason: row.reason,
     verifiedRuleVersion: row.verifiedRuleVersion,
@@ -154,8 +155,21 @@ export interface RecordScanInput {
   scope: ScanScope;
   /** See uncheckedRules.ts. */
   uncheckedRules?: ReadonlySet<string>;
+  undecided?: ReadonlySet<string>;
   reportId?: string;
   now?: Date;
+}
+
+function groupFingerprints<T extends { fingerprint: string }, K>(
+  items: readonly T[],
+  keyOf: (item: T) => K,
+): Map<K, string[]> {
+  const groups = new Map<K, string[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    groups.set(key, [...(groups.get(key) ?? []), item.fingerprint]);
+  }
+  return groups;
 }
 
 /**
@@ -174,6 +188,7 @@ export async function recordScan(input: RecordScanInput): Promise<ReconcileResul
     targetKey: tk,
     now,
     uncheckedRules: input.uncheckedRules,
+    undecided: input.undecided,
   });
 
   const seenStamp = {
@@ -183,8 +198,18 @@ export async function recordScan(input: RecordScanInput): Promise<ReconcileResul
   };
 
   const hasWork =
-    result.inserts.length > 0 || result.touched.length > 0 || result.statusChanges.length > 0;
+    result.inserts.length > 0 ||
+    result.touched.length > 0 ||
+    result.statusChanges.length > 0 ||
+    result.versionUpdates.length > 0;
   if (!hasWork) return result;
+
+  const rowsOf = (fingerprints: string[]) =>
+    and(
+      eq(findings.userId, input.userId),
+      eq(findings.ownerKey, input.ownerKey),
+      inArray(findings.fingerprint, fingerprints),
+    );
 
   await db.transaction(async (tx) => {
     if (result.inserts.length > 0) {
@@ -217,28 +242,13 @@ export async function recordScan(input: RecordScanInput): Promise<ReconcileResul
     }
 
     if (result.touched.length > 0) {
-      await tx
-        .update(findings)
-        .set(seenStamp)
-        .where(
-          and(
-            eq(findings.userId, input.userId),
-            eq(findings.ownerKey, input.ownerKey),
-            inArray(findings.fingerprint, result.touched),
-          ),
-        );
+      await tx.update(findings).set(seenStamp).where(rowsOf(result.touched));
     }
 
     // Statuses come in a handful of kinds, so group them: one statement per
     // status rather than one per finding.
-    const byStatus = new Map<FindingStatus, string[]>();
-    for (const change of result.statusChanges) {
-      const list = byStatus.get(change.status) ?? [];
-      list.push(change.fingerprint);
-      byStatus.set(change.status, list);
-    }
-
-    for (const [status, fingerprints] of Array.from(byStatus)) {
+    const byStatus = groupFingerprints(result.statusChanges, (c) => c.status);
+    for (const [status, fingerprints] of byStatus) {
       await tx
         .update(findings)
         .set({
@@ -249,36 +259,19 @@ export async function recordScan(input: RecordScanInput): Promise<ReconcileResul
             : {}),
           ...(status === 'regressed' ? { regressedAt: now } : {}),
         })
-        .where(
-          and(
-            eq(findings.userId, input.userId),
-            eq(findings.ownerKey, input.ownerKey),
-            inArray(findings.fingerprint, fingerprints),
-          ),
-        );
+        .where(rowsOf(fingerprints));
     }
 
-    // Severity is written on insert only, so without this a regression would be
-    // judged by how bad it was when first seen. The regression email filters
-    // site runs on the stored severity, so it must be what we see now.
-    const bySeverity = new Map<Finding['severity'], string[]>();
-    for (const finding of result.regressed) {
-      const list = bySeverity.get(finding.severity) ?? [];
-      list.push(finding.fingerprint);
-      bySeverity.set(finding.severity, list);
+    // The regression email filters site runs on the stored severity, and the
+    // portal lists it, so it must be what we see now.
+    const bySeverity = groupFingerprints(result.severityChanges, (c) => c.severity);
+    for (const [severity, fingerprints] of bySeverity) {
+      await tx.update(findings).set({ severity }).where(rowsOf(fingerprints));
     }
 
-    for (const [severity, fingerprints] of Array.from(bySeverity)) {
-      await tx
-        .update(findings)
-        .set({ severity })
-        .where(
-          and(
-            eq(findings.userId, input.userId),
-            eq(findings.ownerKey, input.ownerKey),
-            inArray(findings.fingerprint, fingerprints),
-          ),
-        );
+    const byVersion = groupFingerprints(result.versionUpdates, (u) => u.version);
+    for (const [verifiedRuleVersion, fingerprints] of byVersion) {
+      await tx.update(findings).set({ verifiedRuleVersion }).where(rowsOf(fingerprints));
     }
   });
 

@@ -25,6 +25,7 @@
 import { hostCache } from './hostCache';
 import { fetchWithTimeout } from './fetchWithTimeout';
 import { readBoundedBody } from './boundedBody';
+import { CHALLENGE_READ_BYTES, isBotProtectionAnswer } from './botProtection';
 
 export interface FetchResult {
   content: string | null;
@@ -35,6 +36,11 @@ export interface FetchResult {
   truncated?: boolean;
   /** Only from fetchTextResource. */
   contentType?: string;
+  /**
+   * A firewall or bot protection answered in place of the site, so we do not
+   * know if the file exists. The caller decides what to do with it.
+   */
+  botProtection?: true;
 }
 
 /**
@@ -86,11 +92,31 @@ export async function fetchTextResource(url: string, maxBytes: number): Promise<
         unavailableStatus = response.status;
         continue;
       }
-      if (!response.ok) return { content: null, status: 'not_found' };
+      const { status, headers } = response;
+      if (!response.ok) {
+        const refusal = await readBoundedBody(response, CHALLENGE_READ_BYTES, deadline).catch(
+          () => ({ body: '' }),
+        );
+        return {
+          content: null,
+          status: 'not_found',
+          ...(isBotProtectionAnswer({ status, headers, body: refusal.body })
+            ? { httpStatus: status, botProtection: true as const }
+            : {}),
+        };
+      }
       const { body, truncated } = await readBoundedBody(response, maxBytes, deadline);
       if (truncated) console.warn(`Read only the first ${maxBytes} bytes of ${url}`);
-      const contentType = response.headers.get('content-type') ?? '';
-      return { content: body, status: 'success', truncated, contentType };
+      const contentType = headers.get('content-type') ?? '';
+      return {
+        content: body,
+        status: 'success',
+        truncated,
+        contentType,
+        ...(isBotProtectionAnswer({ status, headers, body })
+          ? { botProtection: true as const }
+          : {}),
+      };
     } catch (error) {
       lastError = error;
     }
@@ -124,6 +150,10 @@ export async function fetchRobotsTxt(hostname: string, baseUrl: string): Promise
   }
 
   const fetched = await fetchTextResource(robotsUrl, ROBOTS_MAX_BYTES);
+  if (fetched.botProtection) {
+    console.warn(`Bot protection answered for ${robotsUrl}`);
+    return { content: null, status: 'error', botProtection: true };
+  }
   // Past 500 KiB we keep what Google keeps, minus the cut line: a partial
   // `Disallow: /tmp/` could otherwise read as `Disallow: /`.
   // With no line break at all there is no whole line to keep, and an empty

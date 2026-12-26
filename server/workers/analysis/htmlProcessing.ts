@@ -1,11 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import {
-  capWhitespaceRuns,
-  capWhitespaceRunsIn,
-  TextBudget,
-  textUpTo,
-} from '../../utils/boundedText';
+import { capWhitespaceRuns, capWhitespaceRunsIn } from '../../utils/boundedText';
 import { loadHtml, parseBounded } from '../../utils/htmlDepth';
 import { giveTurn } from '../../utils/eventLoopTurns';
 import { markupCost, widestNode } from '../../utils/linearDom';
@@ -15,7 +10,9 @@ import { JSDOM } from 'jsdom';
 import { Readability } from '@mozilla/readability';
 import { extractContent } from '../../services/extractorService';
 import { workerLogger } from '../../utils/logger';
+import { BASIC_FALLBACK } from '@shared/extractableContent';
 import { findPageDates } from './pageDates';
+import { extractFallbackText } from './mainText';
 
 /** Most child elements of one element that the Readability fallback reads. Real pages have far fewer. */
 const MAX_READABILITY_CHILDREN = 5000;
@@ -28,9 +25,6 @@ const MAX_READABILITY_CHILDREN = 5000;
  */
 const MAX_MARKDOWN_COST = 400_000_000;
 const MAX_READABILITY_COST = 40_000_000;
-
-/** Most text that the basic extraction collects. */
-const MAX_BASIC_TEXT = 5_000_000;
 
 /** The attributes that the Turndown rules read. */
 const MARKDOWN_ATTRIBUTES = new Set(['href', 'title', 'src', 'alt', 'class', 'start']);
@@ -291,18 +285,19 @@ export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<str
   }
 }
 
-/** The text without the tags, and the dates that the page itself declares. */
+/** The main text of the page, and the dates that the page itself declares. */
 async function basicFallback(html: string) {
   await giveTurn();
   const declared = findPageDates(html);
   await giveTurn();
+  const main = extractFallbackText(html);
   return {
-    text: extractBasicContent(html),
-    cleanedHtml: null,
+    text: cleanTextContent(main.text),
+    cleanedHtml: main.html || null,
     author: null,
     publishedDate: declared.published,
     lastUpdatedDate: declared.modified,
-    _extractionMethod: 'basic-fallback',
+    _extractionMethod: BASIC_FALLBACK,
   };
 }
 
@@ -385,7 +380,7 @@ export async function extractReadableContent(
   );
 
   try {
-    // JSDOM has no limits: a page the bounded parser cuts gets the tag strip.
+    // JSDOM has no limits: a page the bounded parser cuts gets its main text only.
     // So does a very wide one: JSDOM and Readability are quadratic in the width.
     const { document: parsed, cut } = parseBounded(html);
     if (
@@ -464,91 +459,10 @@ export async function extractReadableContent(
       };
     }
 
-    // Last resort: basic tag-strip
+    // Last resort: the main text of the page
     return await basicFallback(html);
   } catch (err) {
     workerLogger.warn({ err }, 'Readability fallback also failed');
     return await basicFallback(html);
   }
-}
-
-/**
- * Fallback basic content extraction when Readability fails
- * Uses cheerio for lightweight HTML parsing
- */
-export function extractBasicContent(html: string): string {
-  const $ = loadHtml(html);
-
-  // Remove scripts, styles, and other non-content elements
-  $('script, style, noscript, nav, header, footer, aside').remove();
-  $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
-  $('.advertisement, .ads, .social-share, .comments').remove();
-
-  // Collect all content from semantic HTML5 elements. One can hold the text of
-  // others, so all of them together get the length of the largest page.
-  const budget = new TextBudget(MAX_BASIC_TEXT);
-  const contentParts: string[] = [];
-
-  // Get ALL main elements
-  $('main').each((_: number, elem: any) => {
-    const text = budget.read(elem).trim();
-    if (text.length > 100) {
-      contentParts.push(text);
-    }
-  });
-
-  // Get ALL article elements
-  $('article').each((_: number, elem: any) => {
-    const text = budget.read(elem).trim();
-    if (text.length > 100) {
-      contentParts.push(text);
-    }
-  });
-
-  // If we don't have enough content, try common content selectors
-  if (contentParts.join(' ').length < 500) {
-    const contentSelectors = [
-      '.content',
-      '.main-content',
-      '.post-content',
-      '.entry-content',
-      '.page-content',
-      '.article-content',
-      '.story-content',
-      '.blog-content',
-      '#content',
-      '#main',
-      '[role="main"]',
-      'section.content',
-    ];
-
-    for (const selector of contentSelectors) {
-      $(selector).each((_: number, elem: any) => {
-        const text = budget.read(elem).trim();
-        if (text.length > 100) {
-          contentParts.push(text);
-        }
-      });
-    }
-  }
-
-  // If we have collected content, combine and return it
-  if (contentParts.length > 0) {
-    // Remove duplicates and combine
-    const uniqueContent = Array.from(new Set(contentParts));
-    return cleanTextContent(uniqueContent.join(' '));
-  }
-
-  // Extract paragraphs as last resort
-  const paragraphs = $('p')
-    .map((_: any, el: any) => budget.read(el).trim())
-    .get();
-  const validParagraphs = paragraphs.filter((p: string) => p.length > 30);
-
-  if (validParagraphs.length > 0) {
-    return cleanTextContent(validParagraphs.join(' '));
-  }
-
-  // Very last resort
-  return cleanTextContent(textUpTo($('body').toArray(), MAX_BASIC_TEXT));
 }

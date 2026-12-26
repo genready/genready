@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../db', () => ({ db: {}, pool: {} }));
 
-import { auditRef, reachOf, summarizeAudit, type AuditRow } from './auditSummary';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import { auditRef, clientFindings, reachOf, summarizeAudit, type AuditRow } from './auditSummary';
 
 const NOW = new Date('2026-12-23T12:00:00Z');
 const DAY = 86_400_000;
@@ -529,5 +530,13 @@ describe('pages and site-wide', () => {
       count: 0,
       pages: 0,
     });
+  });
+});
+
+describe('the findings that a client sees', () => {
+  it('leave out the block of AI training crawlers, which is a choice of the owner', () => {
+    const { sql, params } = new PgDialect().sqlToQuery(clientFindings('u1', ['d1'])!);
+    expect(sql).toContain('"findings"."rule_id" <> ');
+    expect(params).toContain('crawl.robots.training_blocked');
   });
 });

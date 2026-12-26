@@ -6,12 +6,25 @@
 import type { AggregatedIssue } from './domainIssuesAggregator';
 import { PAGE_TYPE_WEIGHTS } from './siteAnalysisService';
 import type { PageType } from './pageTypeDetector';
-import { isCheckError, type AgentStandardEntry, type SiteChecks } from '@shared/siteChecks';
+import {
+  isCheckError,
+  robotsBlocks,
+  type AgentStandardEntry,
+  type AiAccessMapResult,
+  type SiteChecks,
+} from '@shared/siteChecks';
 import { mdSiteFix } from '@shared/content/markdownForAgents';
 import { AI_USAGE_PROBLEMS_METRIC, combinedProblems } from '@shared/aiUsagePreferences';
 import type { Confidence, SectionSnapshot } from '@shared/sections';
 import type { FixPlanCategory, Severity } from '@shared/fixChecklist';
 import { pageTypeLabel } from '@shared/siteGrades';
+import {
+  AI_USAGE_KEY,
+  agentStandardActionId,
+  aiUsageUnread,
+  markdownUndecided,
+  MD_KEY,
+} from './siteChecks/agentStandards';
 import { setBounded } from '../utils/setBounded';
 
 /** "1 page" / "12 pages". */
@@ -255,28 +268,55 @@ function markdownCoverageActions(standard: AgentStandardEntry): RankedAction[] {
   return actions;
 }
 
-function checkActions(checks: SiteChecks): RankedAction[] {
+/** One action for the bots of AI search, and one for the training crawlers, which are a choice. */
+function aiAccessActions(access: AiAccessMapResult): RankedAction[] {
+  const { search, training } = robotsBlocks(access);
+  const names = (kind: typeof search) => kind.bots.map((b) => b.bot).join(', ');
+  const base = {
+    source: 'site_check' as const,
+    // Same metric string the page-scoped checklist uses for this check.
+    metric: 'AI Access Rules',
+    category: 'crawlability' as const,
+    confidence: 'exact' as const,
+    verifyUrls: [],
+  };
   const actions: RankedAction[] = [];
-
-  if (!isCheckError(checks.aiAccess) && checks.aiAccess.status === 'fail') {
-    const bots = checks.aiAccess.bots.map((b) => b.bot).join(', ');
+  if (search.bots.length > 0) {
     actions.push({
+      ...base,
       id: 'check-ai-access',
-      source: 'site_check',
-      title: `Unblock AI crawlers in robots.txt (${pageCount(checks.aiAccess.totalBlockedPages)})`,
-      // Same metric string the page-scoped checklist uses for this check.
-      metric: 'AI Access Rules',
+      title: `Unblock AI search bots in robots.txt (${pageCount(search.pages)})`,
       severity: 'critical',
       impactTier: 'high',
-      category: 'crawlability',
-      affectedPageCount: checks.aiAccess.totalBlockedPages,
-      confidence: 'exact',
-      problem: `robots.txt blocks ${bots} from parts of the site, making those pages invisible to AI search.`,
-      fix: 'Remove or narrow the Disallow rules for AI crawlers in robots.txt so AI search engines can read and cite these pages.',
-      verifyUrls: [],
+      affectedPageCount: search.pages,
+      problem: `robots.txt blocks ${names(search)} from parts of the site, making those pages invisible to AI search.`,
+      fix: `Remove or narrow the Disallow rules for ${names(search)} in robots.txt so AI search engines can read and cite these pages.`,
       weightedImpact: Number.MAX_SAFE_INTEGER,
     });
   }
+  if (training.bots.length > 0) {
+    actions.push({
+      ...base,
+      id: 'check-ai-training-access',
+      title: `robots.txt keeps AI training crawlers out (${pageCount(training.pages)})`,
+      severity: 'low',
+      impactTier: 'low',
+      affectedPageCount: training.pages,
+      problem: `robots.txt blocks ${names(training)} from parts of the site. That is a choice about AI training. It does not stop AI search from reading or citing your pages.`,
+      fix: 'Nothing to fix. Keep these rules if this is your choice.',
+      weightedImpact: 0,
+    });
+  }
+  return actions;
+}
+
+function checkActions(checks: SiteChecks): RankedAction[] {
+  const actions: RankedAction[] = [];
+
+  // Only what robots.txt blocks. The status is also 'fail' for a firewall block,
+  // which has its own action from the pages (the Firewall issue): robots.txt
+  // cannot correct it.
+  if (!isCheckError(checks.aiAccess)) actions.push(...aiAccessActions(checks.aiAccess));
 
   if (!isCheckError(checks.llmsTxt)) {
     if (!checks.llmsTxt.present) {
@@ -376,8 +416,12 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         actions.push(...markdownCoverageActions(standard));
         continue;
       }
+      const { checkedPages = 0, unknownPages = 0 } = standard.coverage ?? {};
+      // Too many pages gave no answer, so we do not know if the site has it.
+      if (standard.key === MD_KEY && markdownUndecided(checks)) continue;
+      if (standard.key === AI_USAGE_KEY && aiUsageUnread(checks)) continue;
       actions.push({
-        id: `check-agent-${slugify(standard.key)}`,
+        id: agentStandardActionId(standard.key),
         metric: standard.label,
         source: 'site_check',
         title: `Adopt ${standard.label}`,
@@ -386,7 +430,10 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         category: 'agent_readiness',
         affectedPageCount: 0,
         confidence: 'exact',
-        problem: `${standard.label} not detected on this site.`,
+        problem:
+          unknownPages > 0
+            ? `The ${pageCount(checkedPages)} that we could check ${checkedPages === 1 ? 'does' : 'do'} not send a markdown version.`
+            : `${standard.label} not detected on this site.`,
         fix: standard.fix,
         verifyUrls: [],
         weightedImpact: 0,

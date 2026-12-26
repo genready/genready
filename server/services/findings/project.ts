@@ -9,9 +9,9 @@
  * than from the raw analysis:
  *   - `evidence.measured` is left empty. The numbers exist in the report, but
  *     parsing them back out of prose would be guessing.
- *   - assertions use the default bots and paths for a rule. Per-finding detail
- *     (which bot, which schema type) arrives when findings are projected from
- *     the checks themselves.
+ *   - assertions use the default bots and paths for a rule. More detail per
+ *     finding (which schema type) arrives when findings are projected from the
+ *     checks themselves.
  *
  * The item's own `problem` string can quote the scanned page, so it is carried
  * as an untrusted excerpt and never as our prose. `fix` is our instruction
@@ -26,12 +26,15 @@ import {
   type Locator,
   type VerifySpec,
 } from '@shared/findings/contract';
-import { ruleForChecklistItem, ruleForFixPlanAction, type Rule } from '@shared/findings/rules';
+import {
+  AI_TRAINING_RULE,
+  ruleForChecklistItem,
+  ruleForFixPlanAction,
+  type Rule,
+} from '@shared/findings/rules';
+import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import type { FixPlanAction } from '../fixPlanService';
 import { fingerprint, findingId, normalizeTarget, siteTarget } from './fingerprint';
-
-/** Crawlers the analyzer checks for in robots.txt. */
-const AI_BOTS = ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'OAI-SearchBot', 'Google-Extended'];
 
 const MAX_EXCERPT_LENGTH = 160;
 const MAX_ASSERTION_URLS = 3;
@@ -59,22 +62,30 @@ function originOf(url: string): string {
   }
 }
 
-/** Assertions that can be built from the rule and the URL alone. */
+/** Path and query: crawlers match robots.txt rules against both. */
+function robotsPath(url: string): string {
+  try {
+    const { pathname, search } = new URL(url);
+    return pathname + search;
+  } catch {
+    return '/';
+  }
+}
+
+/** Assertions that can be built from the rule and the URLs alone. */
 function defaultAssertions(rule: Rule, urls: string[]): Assertion[] {
   const [primary] = urls;
   if (!primary) return [];
   const origin = originOf(primary);
-  const path = (() => {
-    try {
-      return new URL(primary).pathname;
-    } catch {
-      return '/';
-    }
-  })();
 
   switch (rule.id) {
     case 'crawl.robots.ai_blocked':
-      return AI_BOTS.map((bot) => ({ check: 'robots_allows' as const, bot, path }));
+      return urls
+        .slice(0, MAX_ASSERTION_URLS)
+        .map(robotsPath)
+        .flatMap((path) =>
+          AI_SEARCH_BOTS.map((bot) => ({ check: 'robots_allows' as const, bot, path })),
+        );
     case 'crawl.meta.restrictive':
       return (['noai', 'noimageai', 'noindex'] as const).map((token) => ({
         check: 'meta_robots_lacks' as const,
@@ -115,7 +126,11 @@ function verifyFor(rule: Rule, urls: string[]): VerifySpec {
   if (rule.verifyMode === 'rescore') {
     return { mode: 'rescore', metricKey: rule.metricKey ?? rule.metric, passAt: RESCORE_PASS_AT };
   }
-  return { mode: 'manual', guidance: `Re-check ${rule.metric} on the affected pages.` };
+  const guidance =
+    rule.id === AI_TRAINING_RULE
+      ? 'Blocking AI training crawlers is a choice of the site owner. There is nothing to fix or to check.'
+      : `Re-check ${rule.metric} on the affected pages.`;
+  return { mode: 'manual', guidance };
 }
 
 function locatorsFor(rule: Rule, urls: string[]): Locator[] {

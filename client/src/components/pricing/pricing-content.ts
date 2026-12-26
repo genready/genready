@@ -301,7 +301,7 @@ export const faqs = [
   },
   {
     q: 'What are fix files?',
-    a: "Files you can commit as they are: a robots.txt that lets AI crawlers in and leaves your other rules alone, JSON-LD for the page you scanned, and an llms.txt built from your site analysis. We only fill in what we measured. Anything we couldn't check, like an author's name, is marked for you to fill in. Every scan shows what the files would change; downloading them is part of every paid plan.",
+    a: "Files you can commit as they are: a robots.txt that lets the AI search bots in and leaves your other rules alone, JSON-LD for the page you scanned, and an llms.txt built from your site analysis. We only fill in what we measured. Anything we couldn't check, like an author's name, is marked for you to fill in. Every scan shows what the files would change; downloading them is part of every paid plan.",
   },
   {
     q: 'What is Agent Readiness and which plan includes it?',

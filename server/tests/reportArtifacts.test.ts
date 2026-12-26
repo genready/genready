@@ -1,3 +1,4 @@
+import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { mockFetcher } = vi.hoisted(() => ({ mockFetcher: vi.fn() }));
@@ -272,7 +273,7 @@ describe('buildRobotsArtifact', () => {
 });
 
 describe('botsForReport', () => {
-  it('adds every crawler the scan flagged to the default list, once', () => {
+  it('never opens the site to a training crawler that an old report names as blocked', () => {
     const bots = botsForReport({
       deterministicData: {
         crawlability_analysis: {
@@ -280,8 +281,7 @@ describe('botsForReport', () => {
         },
       },
     });
-    expect(bots.filter((b) => b.toLowerCase() === 'anthropic-ai')).toHaveLength(1);
-    expect(bots.filter((b) => b === 'GPTBot')).toHaveLength(1);
+    expect(bots).toEqual(AI_SEARCH_BOTS);
   });
 
   it('drops names that are not safe robots.txt tokens', () => {
@@ -309,17 +309,18 @@ describe('flaggedBotsForReport', () => {
           crawlability_analysis: {
             robotsAnalysis: {
               blockedGenerativeAgents: [
-                ' GPTBot ',
-                'gptbot',
+                ' PerplexityBot ',
+                'perplexitybot',
+                'GPTBot',
                 'Evil\nDisallow: /',
                 42,
-                'anthropic-ai',
+                'Claude-User',
               ],
             },
           },
         },
       }),
-    ).toEqual(['GPTBot', 'anthropic-ai']);
+    ).toEqual(['PerplexityBot', 'Claude-User']);
     expect(flaggedBotsForReport({})).toEqual([]);
   });
 });
@@ -329,13 +330,13 @@ describe('buildReportArtifacts', () => {
     mockFetcher.mockResolvedValue({
       status: 200,
       finalUrl: '',
-      body: `User-agent: GPTBot\nDisallow: /blog/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
+      body: `User-agent: PerplexityBot\nDisallow: /blog/\n\nSitemap: ${ORIGIN}/sitemap.xml`,
     });
     const { robots } = await buildReportArtifacts(
       {
         url: `${ORIGIN}/blog/post?ref=nav`,
         deterministicData: {
-          crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['GPTBot'] } },
+          crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['PerplexityBot'] } },
         },
       },
       'web',
@@ -344,7 +345,7 @@ describe('buildReportArtifacts', () => {
     // Crawlers match path plus query, so the rule must too.
     expect(robots.content).toContain('Allow: /blog/post?ref=nav$');
     expect(robots.summary).toContain(
-      'Lets GPTBot read this page. Their other blocked paths stay blocked.',
+      'Lets PerplexityBot read this page. Their other blocked paths stay blocked.',
     );
   });
 
@@ -358,13 +359,15 @@ describe('buildReportArtifacts', () => {
       {
         url: `${ORIGIN}/blog/post`,
         deterministicData: {
-          crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['GPTBot'] } },
+          crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['PerplexityBot'] } },
         },
       },
       'web',
     );
     expect(robots.accessChanged).toBe(false);
-    expect(robots.summary.join(' ')).toContain('Some rules still keep GPTBot off this page.');
+    expect(robots.summary.join(' ')).toContain(
+      'Some rules still keep PerplexityBot off this page.',
+    );
   });
 });
 

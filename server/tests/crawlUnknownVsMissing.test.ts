@@ -99,7 +99,8 @@ describe('a failed check is not cached as a finding', () => {
 describe('an unverified check sits between present and absent', () => {
   it('scores an unreachable sitemap above an absent one and below a valid one', async () => {
     vi.resetModules();
-    vi.doMock('../utils/crawlFetchers', () => ({
+    vi.doMock('../utils/crawlFetchers', async (original) => ({
+      ...(await original<typeof import('../utils/crawlFetchers')>()),
       fetchRobotsTxt: vi.fn(),
       fetchSitemap: vi.fn(),
     }));
@@ -160,7 +161,8 @@ describe('an unverified check sits between present and absent', () => {
 
   it('does not tell a site to publish an llms.txt it could not check', async () => {
     vi.resetModules();
-    vi.doMock('../utils/crawlFetchers', () => ({
+    vi.doMock('../utils/crawlFetchers', async (original) => ({
+      ...(await original<typeof import('../utils/crawlFetchers')>()),
       fetchRobotsTxt: vi.fn().mockResolvedValue({ content: null, status: 'not_found' }),
       fetchSitemap: vi.fn().mockResolvedValue({ content: null, status: 'not_found' }),
     }));

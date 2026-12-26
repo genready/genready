@@ -13,12 +13,6 @@
 import * as cheerio from 'cheerio';
 import { loadHtml } from '../../utils/htmlDepth';
 import type { Assertion } from '@shared/findings/contract';
-import {
-  RobotsLimitError,
-  parseRobots,
-  pathCheck,
-  type RobotsRules,
-} from '../siteChecks/robotsEval';
 import { evaluateConformance, parseLlmsTxt } from '../siteChecks/llmsTxtParser';
 
 export interface PageResource {
@@ -31,11 +25,15 @@ export interface PageResource {
 export interface TextResource {
   status: number;
   text: string;
+  /** A firewall or bot protection answered in place of the site. */
+  botProtection?: boolean;
 }
+
+/** The robots.txt checks are in robotsVerify.ts: one file answers for many pages. */
+export type FileOrPageAssertion = Exclude<Assertion, { check: 'robots_allows' }>;
 
 export interface VerifyResources {
   pages: Record<string, PageResource>;
-  robotsTxt?: TextResource | null;
   llmsTxt?: TextResource | null;
   sitemaps?: Record<string, TextResource>;
 }
@@ -49,23 +47,18 @@ export interface AssertionOutcome {
 
 export interface ResourceRequests {
   pageUrls: string[];
-  robotsTxt: boolean;
   llmsTxtUrl: string | null;
   sitemapUrls: string[];
 }
 
 /** What has to be fetched to evaluate this set of assertions, each thing once. */
-export function resourceRequests(assertions: Assertion[]): ResourceRequests {
+export function resourceRequests(assertions: FileOrPageAssertion[]): ResourceRequests {
   const pageUrls = new Set<string>();
   const sitemapUrls = new Set<string>();
-  let robotsTxt = false;
   let llmsTxtUrl: string | null = null;
 
   for (const assertion of assertions) {
     switch (assertion.check) {
-      case 'robots_allows':
-        robotsTxt = true;
-        break;
       case 'llms_txt_present':
       case 'llms_txt_conformance':
         llmsTxtUrl = assertion.url;
@@ -80,7 +73,6 @@ export function resourceRequests(assertions: Assertion[]): ResourceRequests {
 
   return {
     pageUrls: Array.from(pageUrls),
-    robotsTxt,
     llmsTxtUrl,
     sitemapUrls: Array.from(sitemapUrls),
   };
@@ -88,45 +80,16 @@ export function resourceRequests(assertions: Assertion[]): ResourceRequests {
 
 const CONFORMANCE_RANK: Record<string, number> = { malformed: 0, conformant: 1, exemplary: 2 };
 
-function outcome(check: Assertion['check'], passed: boolean, detail: string): AssertionOutcome {
+export function outcome(
+  check: Assertion['check'],
+  passed: boolean,
+  detail: string,
+): AssertionOutcome {
   return { check, passed, detail };
 }
 
-function unavailable(check: Assertion['check'], what: string): AssertionOutcome {
+export function unavailable(check: Assertion['check'], what: string): AssertionOutcome {
   return outcome(check, false, `Could not fetch ${what}, so this check is unproven.`);
-}
-
-interface RobotsCheck {
-  rules: RobotsRules;
-  /** The page of the last check. The bots of a page share its work and its budget. */
-  path: string | null;
-  mayRead: (bot: string) => boolean;
-}
-
-/** A file is parsed once for all checks against it. */
-const robotsChecks = new WeakMap<object, RobotsCheck>();
-
-function robotsCheckFor(robots: { text: string }): RobotsCheck {
-  const known = robotsChecks.get(robots);
-  if (known) return known;
-  const check = { rules: parseRobots(robots.text), path: null, mayRead: () => true };
-  robotsChecks.set(robots, check);
-  return check;
-}
-
-/** Null when the rules take too long to check. */
-function robotsAllows(robots: { text: string }, bot: string, path: string): boolean | null {
-  let check = robotsCheckFor(robots);
-  if (check.path !== path) {
-    check = { rules: check.rules, path, mayRead: pathCheck(check.rules, path) };
-    robotsChecks.set(robots, check);
-  }
-  try {
-    return check.mayRead(bot);
-  } catch (error) {
-    if (error instanceof RobotsLimitError) return null;
-    throw error;
-  }
 }
 
 function metaRobotsTokens($: cheerio.CheerioAPI): string[] {
@@ -172,38 +135,19 @@ function hasType(node: Record<string, unknown>, type: string): boolean {
 }
 
 export function evaluateAssertion(
-  assertion: Assertion,
+  assertion: FileOrPageAssertion,
   resources: VerifyResources,
 ): AssertionOutcome {
-  if (assertion.check === 'robots_allows') {
-    const robots = resources.robotsTxt;
-    if (robots === null || robots === undefined) return unavailable(assertion.check, 'robots.txt');
-    // No robots.txt means nothing is disallowed.
-    if (robots.status === 404) {
-      return outcome(assertion.check, true, 'No robots.txt, so nothing is blocked.');
-    }
-    if (robots.status >= 400) return unavailable(assertion.check, 'robots.txt');
-
-    const allowed = robotsAllows(robots, assertion.bot, assertion.path);
-    if (allowed === null) {
-      return outcome(
-        assertion.check,
-        false,
-        'Could not check robots.txt: its rules take too long to check, so this check is unproven.',
-      );
-    }
-    return outcome(
-      assertion.check,
-      allowed,
-      allowed
-        ? `robots.txt allows ${assertion.bot} on ${assertion.path}.`
-        : `robots.txt still blocks ${assertion.bot} on ${assertion.path}.`,
-    );
-  }
-
   if (assertion.check === 'llms_txt_present' || assertion.check === 'llms_txt_conformance') {
     const file = resources.llmsTxt;
     if (file === null || file === undefined) return unavailable(assertion.check, 'llms.txt');
+    // As in the scan: these are no answer about the file.
+    if (file.botProtection) {
+      return unavailable(assertion.check, 'llms.txt: bot protection answered instead');
+    }
+    if (file.status >= 500 || file.status === 429) {
+      return unavailable(assertion.check, 'llms.txt');
+    }
     if (file.status >= 400 || !file.text.trim()) {
       return outcome(assertion.check, false, `No llms.txt served at ${assertion.url}.`);
     }

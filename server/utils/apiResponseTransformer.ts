@@ -3,6 +3,7 @@ import {
   calculateTotalAIReadinessScore,
   type ContentScoreResult,
 } from '@shared/scoring';
+import { robotsAccessUnverified } from '@shared/siteChecks';
 import type { AnalysisReport } from '@shared/schemas/reports';
 import { getMetric } from '../config/metricRegistry';
 import { generateFixChecklist } from '../services/fixChecklistService';
@@ -54,6 +55,31 @@ function crawlabilityVerdict(status: string | undefined): string {
   if (status === 'Pass' || status === 'Good') return 'pass';
   if (status === 'Fail' || status === 'Bad') return 'fail';
   return 'warn';
+}
+
+/** The API gave this value for every report before the AI rating was read. */
+const FIXED_TONE_SCORE = 5;
+const MAX_TONE_LENGTH = 60;
+
+/** The tone of the page and how well it fits its readers, from the stored AI answer. */
+function readToneAnalysis(report: any): { tone?: string; suitability?: string } {
+  const result = report.aiPromptResults?.tone_analysis?.result;
+  let parsed: any;
+  try {
+    parsed = typeof result === 'string' ? JSON.parse(result) : result;
+  } catch {
+    return {}; // The AI did not answer with JSON, so there is no tone to give.
+  }
+  const data = parsed?.audience_tone_analysis ?? parsed;
+  // Older prompts gave a list of tones.
+  const tone = data?.detected_tone || data?.detected_tones?.[0];
+  const rating = /^\s*(excellent|good|fair|poor)\b/i.exec(
+    String(data?.suitability_assessment ?? ''),
+  );
+  return {
+    tone: typeof tone === 'string' ? tone.trim().slice(0, MAX_TONE_LENGTH) || undefined : undefined,
+    suitability: rating?.[1].toLowerCase(),
+  };
 }
 
 /**
@@ -192,26 +218,14 @@ function transformContentDetails(
     };
   }
 
-  // Writing Style Match (tone alignment)
-  const toneMetricScore = contentScore.breakdown?.['Tone Alignment'] ?? 5;
-  const toneAnalysis = (report.aiPromptResults as any)?.tone_analysis;
-  let dominantTone = 'informational';
-  if (toneAnalysis?.result) {
-    try {
-      const parsed =
-        typeof toneAnalysis.result === 'string'
-          ? JSON.parse(toneAnalysis.result)
-          : toneAnalysis.result;
-      dominantTone =
-        parsed?.audience_tone_analysis?.dominant_tone || parsed?.dominant_tone || 'informational';
-    } catch {
-      /* ignore */
-    }
-  }
+  // Writing Style Match. The AI gives a tone and a rating in words, and no
+  // number, so the score stays the fixed value that this field always had.
+  const { tone, suitability } = readToneAnalysis(report);
   details.tone_alignment = {
-    score: toneMetricScore,
-    dominantTone,
-    verdict: verdict(toneMetricScore),
+    score: FIXED_TONE_SCORE,
+    dominantTone: tone ?? 'informational',
+    ...(suitability ? { suitability } : {}),
+    verdict: verdict(FIXED_TONE_SCORE),
   };
 
   return details;
@@ -237,6 +251,8 @@ function transformCrawlabilityDetails(report: any): Record<string, MetricDetail>
     score: ca.robotsAnalysis?.status === 'Pass' ? 18 : ca.robotsAnalysis?.status === 'Warn' ? 6 : 0,
     aiCrawlersAllowed: !(ca.robotsAnalysis?.blockedGenerativeAgents?.length > 0),
     blockedBots: ca.robotsAnalysis?.blockedGenerativeAgents || [],
+    // Only when there is no answer: aiCrawlersAllowed is then true for "not known".
+    ...(robotsAccessUnverified(ca.robotsAnalysis) ? { accessUnverified: true } : {}),
     verdict: crawlabilityVerdict(ca.robotsAnalysis?.status),
   };
 
@@ -307,6 +323,8 @@ function transformCrawlabilityDetails(report: any): Record<string, MetricDetail>
     isPresent: ca.llmTxtAnalysis?.isPresent ?? false,
     blocksLLMs: ca.llmTxtAnalysis?.blocksLLMs ?? false,
     conformance: ca.llmTxtAnalysis?.conformance ?? null,
+    // Only when there is no answer: isPresent is then false for "not known".
+    ...(ca.llmTxtAnalysis?.checked === false ? { accessUnverified: true } : {}),
     verdict: crawlabilityVerdict(ca.llmTxtAnalysis?.status),
   };
 
