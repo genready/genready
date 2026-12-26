@@ -11,6 +11,7 @@
  */
 import { pageTypeGroupName } from '../sectionClusterer';
 import { schemaTypeFor } from '@shared/schemaTypes';
+import { isTrainingBot } from '@shared/siteChecks';
 import { DEFAULT_CONTENT_SIGNAL } from '@shared/aiUsagePreferences';
 import {
   FIX_CRAWLERS,
@@ -272,7 +273,7 @@ export function pagePathFor(report: any): string | undefined {
   }
 }
 
-/** The crawlers this scan found blocked, limited to safe robots.txt tokens, once each. */
+/** The search bots this scan found blocked, limited to safe robots.txt tokens, once each. */
 export function flaggedBotsForReport(report: any): string[] {
   const raw =
     report?.deterministicData?.crawlability_analysis?.robotsAnalysis?.blockedGenerativeAgents;
@@ -283,6 +284,8 @@ export function flaggedBotsForReport(report: any): string[] {
     if (typeof name !== 'string') continue;
     const token = name.trim();
     if (!BOT_TOKEN.test(token) || seen.has(token.toLowerCase())) continue;
+    // An old report names these too. To block one is a choice of the owner.
+    if (isTrainingBot(token)) continue;
     seen.add(token.toLowerCase());
     flagged.push(token);
   }

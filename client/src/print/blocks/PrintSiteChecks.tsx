@@ -5,7 +5,7 @@
  * `checks` is null on runs stored before the site-checks migration; that is
  * not an error, so it gets an explanatory line rather than an empty table.
  */
-import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+import { isCheckError, NO_ROBOTS_TXT, robotsBlocks, type SiteChecks } from '@shared/siteChecks';
 import { mdCoverageSummary } from '@shared/content/markdownForAgents';
 import { usePrintBranding } from '../branding-context';
 
@@ -17,6 +17,7 @@ const STATUS_LABEL: Record<string, string> = {
   pass: 'Pass',
   warn: 'Warn',
   fail: 'Fail',
+  info: 'Info',
   error: 'Error',
   skipped: 'Skipped',
 };
@@ -25,6 +26,7 @@ const STATUS_COLOR: Record<string, string> = {
   pass: '#10b981',
   warn: '#f59e0b',
   fail: '#ef4444',
+  info: '#64748b',
   error: '#94a3b8',
   skipped: '#94a3b8',
 };
@@ -52,11 +54,23 @@ export function buildRows(checks: SiteChecks): CheckRow[] {
     });
   } else {
     const a = checks.aiAccess;
+    const { search, training } = robotsBlocks(a);
+    const pages = (n: number) => `${n} page${n === 1 ? '' : 's'}`;
     const finding =
-      a.totalBlockedPages === 0
-        ? 'robots.txt permits every AI crawler checked.'
-        : `robots.txt blocks ${a.totalBlockedPages} page${a.totalBlockedPages === 1 ? '' : 's'} from at least one AI crawler.`;
-    rows.push({ label: 'AI access', status: a.status, finding: finding + firewallNote });
+      search.bots.length > 0
+        ? `robots.txt blocks ${pages(search.pages)} from at least one AI search bot.`
+        : training.bots.length > 0
+          ? `robots.txt lets every AI search bot in. It keeps AI training crawlers out of ${pages(training.pages)}, which is a choice of the site owner.`
+          : a.robotsFound
+            ? 'robots.txt permits every AI crawler checked.'
+            : NO_ROBOTS_TXT;
+    // An old run stored "fail" for a block of training crawlers only.
+    const choice = training.bots.length > 0 && search.bots.length === 0 && firewallPages === 0;
+    rows.push({
+      label: 'AI access',
+      status: choice ? 'info' : a.status,
+      finding: finding + firewallNote,
+    });
   }
 
   if (isCheckError(checks.llmsTxt)) {

@@ -12,7 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
-import { aiAgentsChecked } from '@shared/siteChecks';
+import { AI_SEARCH_BOTS, aiAgentsChecked, robotsAccessUnverified } from '@shared/siteChecks';
 import { firewallCheckView } from '@shared/firewallCheck';
 import {
   EXTRACTABLE_CONTENT_MIN_PERCENT,
@@ -31,6 +31,8 @@ interface AnalysisResult {
 interface LLMTxtAnalysisResult extends AnalysisResult {
   isPresent: boolean;
   blocksLLMs: boolean;
+  /** False when we got no answer. `isPresent: false` then means "not known". */
+  checked?: boolean;
 }
 
 interface RobotsAnalysisResult extends AnalysisResult {
@@ -39,6 +41,8 @@ interface RobotsAnalysisResult extends AnalysisResult {
   /** Training crawlers that are blocked. Present on reports scored on search and assistant bots only. */
   blockedTrainingAgents?: string[];
   robotsUrl: string;
+  /** Bot protection answered in place of the file. */
+  unverified?: boolean;
 }
 
 interface SitemapAnalysisResult extends AnalysisResult {
@@ -169,8 +173,9 @@ const SubCheckLabel = ({
 };
 
 /** Short note after the AI Access Rules value when llms.txt is what lowers the row. */
-function llmsTxtNote(llms: { status: 'Pass' | 'Warn' | 'Fail'; isPresent?: boolean }) {
+function llmsTxtNote(llms: LLMTxtAnalysisResult) {
   if (llms.status === 'Pass') return undefined;
+  if (llms.checked === false) return 'llms.txt not checked';
   return llms.isPresent ? 'llms.txt has issues' : 'No llms.txt';
 }
 
@@ -347,10 +352,15 @@ export function CrawlabilityAnalysis({
   const trainingBlocked = Array.isArray(report.robotsAnalysis.blockedTrainingAgents)
     ? report.robotsAnalysis.blockedTrainingAgents
     : [];
+  const robotsUnverified = robotsAccessUnverified(report.robotsAnalysis);
+  const robotsStatus =
+    robotsUnverified && report.robotsAnalysis.status === 'Pass'
+      ? 'Warn'
+      : report.robotsAnalysis.status;
   const botAccessStatus = toBadge(
-    report.robotsAnalysis.status === 'Fail' || report.llmTxtAnalysis.status === 'Fail'
+    robotsStatus === 'Fail' || report.llmTxtAnalysis.status === 'Fail'
       ? 'Fail'
-      : report.robotsAnalysis.status === 'Warn' || report.llmTxtAnalysis.status === 'Warn'
+      : robotsStatus === 'Warn' || report.llmTxtAnalysis.status === 'Warn'
         ? 'Warn'
         : 'Pass',
   );
@@ -679,11 +689,13 @@ export function CrawlabilityAnalysis({
                   ? `${report.robotsAnalysis.blockedGenerativeAgents.length} of ${aiAgentsChecked(report.robotsAnalysis)} blocked`
                   : trainingBlocked.length > 0
                     ? `Search bots allowed, ${trainingBlocked.length} training crawler${trainingBlocked.length === 1 ? '' : 's'} blocked`
-                    : 'All allowed'
+                    : robotsUnverified
+                      ? 'Not verified'
+                      : 'All allowed'
               }
               rawValueNote={llmsTxtNote(report.llmTxtAnalysis)}
             >
-              <SubCheckLabel status={report.robotsAnalysis.status}>robots.txt</SubCheckLabel>
+              <SubCheckLabel status={robotsStatus}>robots.txt</SubCheckLabel>
               <p className="text-xs text-slate-600">{report.robotsAnalysis.message}</p>
               {report.robotsAnalysis.recommendation && (
                 <Recommendation>{report.robotsAnalysis.recommendation}</Recommendation>
@@ -712,10 +724,7 @@ export function CrawlabilityAnalysis({
 
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
-                <Tip>
-                  Ensure robots.txt allows the AI search bots: OAI-SearchBot, ChatGPT-User,
-                  Claude-SearchBot and PerplexityBot
-                </Tip>
+                <Tip>Ensure robots.txt allows the AI search bots: {AI_SEARCH_BOTS.join(', ')}</Tip>
                 <Tip>Consider adding an llms.txt file to guide AI agents</Tip>
                 <Tip>Review blocked user agents regularly as new AI crawlers emerge</Tip>
               </ul>
@@ -773,13 +782,15 @@ export function CrawlabilityAnalysis({
               )}
               {(report.wafAnalysis?.status === 'Fail' || isWafGate) && (
                 <Recommendation>
-                  Configure your WAF to whitelist AI crawler user agents (GPTBot, ClaudeBot,
-                  PerplexityBot, Google-Extended).
+                  Allow the AI search bots in your firewall: {AI_SEARCH_BOTS.join(', ')}. Blocking
+                  training bots such as GPTBot is your choice.
                 </Recommendation>
               )}
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
-                <Tip>Whitelist known AI crawler user agents in your WAF rules</Tip>
+                <Tip>
+                  Allow the AI search bots in your firewall rules. Training bots are your choice.
+                </Tip>
                 <Tip>Test your pages with different bot user-agent strings</Tip>
                 <Tip>Monitor WAF logs for blocked legitimate crawlers</Tip>
               </ul>

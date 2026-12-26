@@ -67,16 +67,16 @@ const REPORT = {
     enhanced_schema_analysis: { likelyPageType: 'Article' },
     structural_signals: { heading_details: [{ level: 1, text: SITE_HEADLINE }] },
     crawlability_analysis: {
-      robotsAnalysis: { blockedGenerativeAgents: ['GPTBot', 'anthropic-ai'] },
+      robotsAnalysis: { blockedGenerativeAgents: ['PerplexityBot', 'Claude-User'] },
     },
   },
 };
 
 const ROBOTS = [
-  'User-agent: GPTBot',
+  'User-agent: PerplexityBot',
   'Disallow: /',
   '',
-  'User-agent: anthropic-ai',
+  'User-agent: Claude-User',
   'Disallow: /',
   '',
   'User-agent: *',
@@ -113,7 +113,7 @@ describe('GET /api/report/:jobId/fix-files', () => {
       expect(file.notes).toBeNull();
       expect(file.summary.length).toBeGreaterThan(0);
     }
-    expect(res.body.files[0].summary[0]).toBe('Unblocks GPTBot, anthropic-ai');
+    expect(res.body.files[0].summary[0]).toBe('Unblocks PerplexityBot, Claude-User');
     expect(res.body.llms).toEqual({ available: false, reason: 'site_analysis', domainId: null });
 
     const body = JSON.stringify(res.body);
@@ -151,7 +151,7 @@ describe('GET /api/report/:jobId/fix-files', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.llms.domainId).toBeNull();
-    expect(res.body.files[0].content).toContain('User-agent: anthropic-ai');
+    expect(res.body.files[0].content).toContain('User-agent: Claude-User');
     expect(errors).toHaveBeenCalledWith('Error matching fix-files domain:', expect.any(Error));
     errors.mockRestore();
   });
@@ -162,7 +162,7 @@ describe('GET /api/report/:jobId/fix-files', () => {
 
     expect(res.body.locked).toBe(false);
     const [robots, jsonld] = res.body.files;
-    expect(robots.content).toContain('User-agent: anthropic-ai');
+    expect(robots.content).toContain('User-agent: Claude-User');
     expect(robots.content).toContain(`Disallow: ${SITE_RULE}`);
     expect(robots.notes.length).toBeGreaterThan(0);
     expect(jsonld.content).toContain(SITE_HEADLINE);
