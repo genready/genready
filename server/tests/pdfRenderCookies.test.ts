@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedBranding } from '../utils/pdfBranding';
 
 const h = vi.hoisted(() => ({
@@ -21,6 +21,12 @@ const branding = {
   footerLabel: 'F',
 } as unknown as ResolvedBranding;
 
+beforeEach(() => {
+  vi.stubEnv('HOST', undefined);
+  vi.stubEnv('PORT', undefined);
+});
+afterEach(() => vi.unstubAllEnvs());
+
 describe('cookiesFor', () => {
   it('gives the login cookie the path / and an extra cookie its own path', () => {
     const cookies = cookiesFor({
@@ -38,7 +44,7 @@ describe('cookiesFor', () => {
     });
     expect(byName.other.path).toBe('/');
     for (const c of cookies) {
-      expect(c).toMatchObject({ domain: 'localhost', httpOnly: true, sameSite: 'Lax' });
+      expect(c).toMatchObject({ domain: '127.0.0.1', httpOnly: true, sameSite: 'Lax' });
     }
   });
 
@@ -89,6 +95,18 @@ describe('renderPdf cookies and timeout', () => {
     expect(set.every((c) => c.httpOnly)).toBe(true);
     expect(String(h.goto.mock.calls[0][0])).not.toContain('print-value');
     expect(String(h.goto.mock.calls[0][0])).not.toContain('session-value');
+  });
+
+  // The browser sends a cookie only to the host it was set for.
+  it.each([
+    ['', '127.0.0.1'],
+    ['0.0.0.0', '127.0.0.1'],
+    ['::1', 'localhost'],
+  ])('opens this server for HOST=%j at %s, with the cookies for it', async (host, own) => {
+    vi.stubEnv('HOST', host);
+    await renderPdf({ ...options, authToken: 'session-value' });
+    expect(h.goto.mock.calls[0][0]).toBe(`http://${own}:5000/print/client-report/x`);
+    expect(h.addCookies.mock.calls[0][0]).toMatchObject([{ domain: own }]);
   });
 
   it('adds no cookie when there is none, and waits 25 s for the page unless told otherwise', async () => {

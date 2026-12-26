@@ -9,6 +9,7 @@
  */
 import { API_SCOPES } from '@shared/apiScopes';
 import { ownText } from '@shared/planSentences';
+import { loopbackHost } from '../utils/loopbackHost';
 import { ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
 
@@ -46,14 +47,9 @@ export function isPrivateHost(hostname: string): boolean {
   return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
-/**
- * This server, at the address and port it listens on (server/index.ts). By
- * default that is only IPv4, and `localhost` can mean ::1.
- */
+/** This server, on the port it listens on (server/index.ts). */
 function ownLoopbackApiUrl(): string {
-  const ipv4 = ['127.0.0.1', '0.0.0.0'].includes(process.env.HOST || '127.0.0.1');
-  const port = parseInt(process.env.PORT || '5000', 10);
-  return `http://${ipv4 ? '127.0.0.1' : 'localhost'}:${port}/api/v1`;
+  return `http://${loopbackHost()}:${parseInt(process.env.PORT || '5000', 10)}/api/v1`;
 }
 
 /**
