@@ -201,3 +201,31 @@ describe('the cloud', () => {
     expect(await statuses(12, () => register(app, '203.0.113.1'))).not.toContain(429);
   });
 });
+
+describe.each([
+  ['the cloud', '0'],
+  ['a self-hosted copy', '1'],
+])('the reset email of %s', (_name, mode) => {
+  it('does not delay the answer, so its time does not show that the account exists', async () => {
+    const app = await makeApp(mode);
+    h.sendReset.mockImplementation(() => new Promise(() => {}));
+    for (const email of ['a@known.example', 'nobody@example.com']) {
+      const { status, body } = await reset(app, '203.0.113.1', email);
+      expect([status, body]).toEqual([200, { message: DONE }]);
+    }
+    expect(h.sendReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts an error of the email service into the log, without the address', async () => {
+    const app = await makeApp(mode);
+    h.sendReset.mockImplementation(
+      async () => new Response('{"message":"cannot send to a@known.example"}', { status: 422 }),
+    );
+    expect((await reset(app, '203.0.113.1', 'a@known.example')).status).toBe(200);
+    const logged = () => vi.mocked(console.error).mock.calls.map((args) => args.map(String).join());
+    await vi.waitFor(() =>
+      expect(logged()).toContainEqual(expect.stringContaining('Resend API error (422)')),
+    );
+    expect(logged().join()).not.toContain('known.example');
+  });
+});

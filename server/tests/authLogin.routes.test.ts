@@ -826,14 +826,13 @@ describe('a self-hosted copy', () => {
       return before;
     }
 
-    it('does not hold the answer, whose time would show that the account exists', async () => {
-      expect(await answersBeforeTheSend()).toBe(true);
-    });
-
-    it('in the cloud is sent before the answer, as before', async () => {
-      vi.stubEnv('SELF_HOSTED', '0');
-      expect(await answersBeforeTheSend()).toBe(false);
-    });
+    it.each(['1', '0'])(
+      'with SELF_HOSTED=%s does not hold the answer, whose time would show that the account exists',
+      async (mode) => {
+        vi.stubEnv('SELF_HOSTED', mode);
+        expect(await answersBeforeTheSend()).toBe(true);
+      },
+    );
 
     it('that fails goes to the log', async () => {
       log();
@@ -848,7 +847,7 @@ describe('a self-hosted copy', () => {
       await vi.waitFor(() =>
         expect(error).toHaveBeenCalledWith(
           'Failed to send password reset email:',
-          expect.objectContaining({ message: 'no route to the mail server' }),
+          expect.stringContaining('no route to the mail server'),
         ),
       );
     });
