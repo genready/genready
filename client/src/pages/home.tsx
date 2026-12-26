@@ -62,7 +62,7 @@ function HomeJsonLd() {
           name: 'How do I get cited as a source in Perplexity or ChatGPT?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'No single trick gets you cited. Recent research points to four things that matter. Let the AI search bots reach your pages: allow OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot and Claude-User in robots.txt, avoid bot walls, and put your content in the HTML. Blocking training bots such as GPTBot is your choice. Answer the question directly: pages are cited more often when the title and a paragraph match the question people ask. Be findable: AI assistants search the web first and cite from what they find. Keep time-sensitive pages current, with a visible date.',
+            text: 'No single trick gets you cited. These four things make sense. Let the AI search bots reach your pages: allow OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot and Claude-User in robots.txt, avoid bot walls, and put your content in the HTML. Blocking training bots such as GPTBot is your choice. Answer the question directly: it helps when the title and a paragraph match the question people ask. Be findable: an AI search tool looks for pages first and cites from what it finds. Keep time-sensitive pages current, with a visible date.',
           },
         },
         {
@@ -70,7 +70,7 @@ function HomeJsonLd() {
           name: 'Does Schema Markup actually help AI understand my site?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'It helps machines read your page, but it is not a shortcut to AI citations. Schema states key facts explicitly, such as content type, author, dates, and product prices. Google uses it for rich results, and AI agents can read product data without guessing. In 2026 studies, adding JSON-LD or FAQ markup did not make AI search tools cite a page more often. Use schema for accurate, machine-readable facts, and focus on access and direct answers for citations.',
+            text: 'It helps machines read your page, but it is not a shortcut to AI citations. Schema states key facts explicitly, such as content type, author, dates, and product prices. Google uses it for rich results, and a program can read product data from it. A study by Ahrefs (May 2026) looked at 1,885 pages that added JSON-LD. AI search tools did not cite them more often after that. Use schema for accurate, machine-readable facts, and focus on access and direct answers for citations.',
           },
         },
         {
@@ -102,7 +102,7 @@ function HomeJsonLd() {
           name: 'Which AI search engines are supported?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Our analysis helps you optimize for all major AI search platforms including ChatGPT Search, Perplexity AI, Google AI Overviews, Claude by Anthropic, and Microsoft Copilot. While each platform has slight differences, the core principles of good content, technical accessibility, and authority signals apply across all of them.',
+            text: 'The checks are about what ChatGPT Search, Perplexity AI, Google AI Overviews, Claude by Anthropic, and Microsoft Copilot have in common: a bot must reach the page and get its text. Each tool chooses its sources in its own way, and none of them publishes how.',
           },
         },
         {
@@ -110,7 +110,7 @@ function HomeJsonLd() {
           name: 'Can AI bots index websites that rely mostly on JavaScript rendering?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: "Most AI crawlers don't have JavaScript rendering capabilities. Server-side rendered content is typically indexed well, but client-side only content (React, Vue, Angular SPAs without SSR) may be partially or completely invisible to AI crawlers. We recommend using Server-Side Rendering (SSR) or Static Site Generation (SSG) to ensure your content is AI-readable.",
+            text: 'Some can, and many do not. Tests by Vercel and MERJ (December 2024) showed that the bots of OpenAI, Anthropic and Perplexity read only the raw HTML. Googlebot and Bingbot can run JavaScript. The companies do not document this and can change it. We recommend Server-Side Rendering (SSR) or Static Site Generation (SSG), so that your text is in the raw HTML.',
           },
         },
         {
@@ -118,7 +118,7 @@ function HomeJsonLd() {
           name: 'I built my site with Lovable, v0, Bolt or Cursor. Is it AI-ready?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Often not, and the reason is the rendering mode rather than the code. These tools default to React, and a React app without server rendering serves crawlers an empty container plus a bundle. GPTBot, ClaudeBot and PerplexityBot do not run that bundle. Googlebot does render, so the site can rank normally in Google while AI crawlers receive nothing. GenReady reports the gap as a percentage and names the detected framework.',
+            text: 'It depends on how the site makes its pages, not on your text. A React app without server rendering sends an empty page and a bundle. In tests, the bots of OpenAI, Anthropic and Perplexity did not run that bundle. Googlebot does, so the site can rank normally in Google while other bots get an empty page. GenReady reports the gap as a percentage and names the detected framework.',
           },
         },
         {
@@ -126,7 +126,7 @@ function HomeJsonLd() {
           name: 'Can you analyze my whole site, not just one page?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Yes. The Site Health Report discovers a domain from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A domain run also covers checks a single page cannot answer: which of eight AI crawlers robots.txt admits, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. On paid plans you can rerun it once a week per site, and each run is diffed against the previous one.',
+            text: 'Yes. The Site Health Report discovers a domain from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A domain run also covers checks a single page cannot answer: which of 11 AI bots robots.txt lets in, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. On paid plans you can rerun it once a week per site, and each run is diffed against the previous one.',
           },
         },
         {
@@ -134,7 +134,7 @@ function HomeJsonLd() {
           name: 'Can your tool detect if my page uses JavaScript rendering?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: "Yes. We compare the raw HTML response a basic crawler or AI bot sees without executing JavaScript to the fully rendered page a browser sees after JavaScript runs. If there's a significant difference, we flag it and explain what content might be invisible to AI crawlers, so you know whether you need SSR or other changes.",
+            text: 'Yes. We compare the raw HTML that a bot without JavaScript gets with the page that a browser shows after JavaScript runs. If the difference is large, the report shows it and says how much text such a bot would miss.',
           },
         },
         {

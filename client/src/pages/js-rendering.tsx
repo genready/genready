@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { UrlInputForm } from '@/components/url-input-form';
+import { SourceLink } from '@/components/source-link';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import { UpgradePromptDialog } from '@/components/upgrade-prompt-dialog';
 import { useScanLauncher } from '@/hooks/use-scan-launcher';
@@ -10,6 +11,7 @@ import { setPageSEO } from '@/lib/seo';
 import { trackEvent } from '@/lib/analytics';
 import { m } from 'framer-motion';
 import { JsonLd } from '@/components/json-ld';
+import { PLANS } from '@shared/plans';
 
 /* ─── Data ─── */
 
@@ -17,16 +19,17 @@ interface CrawlerRow {
   bot: string;
   feeds: string;
   rendersJs: boolean;
+  note?: string;
 }
 
-/** Source: client/src/lib/metric-help.ts, 'JavaScript Rendering Gap'. */
+/** Sources: the Vercel and MERJ tests, and the pages of Google and Bing. */
 const CRAWLERS: CrawlerRow[] = [
-  { bot: 'GPTBot', feeds: 'ChatGPT', rendersJs: false },
+  { bot: 'GPTBot', feeds: 'Training of OpenAI models', rendersJs: false },
   { bot: 'OAI-SearchBot', feeds: 'ChatGPT Search', rendersJs: false },
-  { bot: 'ClaudeBot', feeds: 'Claude', rendersJs: false },
+  { bot: 'ClaudeBot', feeds: 'Training of Claude models', rendersJs: false },
   { bot: 'PerplexityBot', feeds: 'Perplexity', rendersJs: false },
   { bot: 'Googlebot', feeds: 'Google AI Overviews, Gemini', rendersJs: true },
-  { bot: 'Bingbot', feeds: 'Microsoft Copilot', rendersJs: true },
+  { bot: 'Bingbot', feeds: 'Microsoft Copilot', rendersJs: true, note: 'Yes, with limits' },
 ];
 
 /**
@@ -47,8 +50,8 @@ const FRAMEWORK_FIXES = [
     accent: 'sky',
     verdict: 'The common problem case',
     detail:
-      'A plain Vite SPA serves one <div id="root"></div> and a bundle. Crawlers that skip JavaScript get an empty page, whatever is on screen for a human.',
-    fix: 'Prerender the routes you want cited with vite-plugin-ssr, react-snap, or move the marketing pages to a static build.',
+      'A plain Vite SPA serves one <div id="root"></div> and a bundle. A bot that skips JavaScript gets an empty page, whatever a person sees on the screen.',
+    fix: 'Build the HTML of the pages you want cited on the server or in advance, for example with Vike, or move the marketing pages to a static build.',
   },
   {
     name: 'Vue / Nuxt',
@@ -96,7 +99,7 @@ const ACCENTS: Record<string, { bar: string; chip: string; text: string }> = {
 const FAQS = [
   {
     q: 'How do you measure the gap?',
-    a: 'We fetch your page twice. Once the way GPTBot does, taking the raw HTML your server returns and nothing else. Once in a headless Chromium instance that runs your JavaScript to completion. Both versions go through the same main-content extractor, and we report the difference in words as a percentage. A reading of 62% means roughly six words in ten exist only after your bundle runs.',
+    a: 'We load your page twice. Once we take only the raw HTML that your server returns. Once we open it in a real browser that runs your JavaScript. We compare the words that are visible in both versions and report the difference as a percentage. A result of 62% means that about six words in ten exist only after your JavaScript runs.',
   },
   {
     q: 'Which frameworks do you detect?',
@@ -104,7 +107,7 @@ const FAQS = [
   },
   {
     q: 'My site ranks fine on Google. Am I safe?',
-    a: 'Not necessarily, and this is why the problem stays hidden. Googlebot runs a headless browser, so a client-rendered site can rank normally in Google while GPTBot, ClaudeBot and PerplexityBot receive an empty shell. Search traffic looks healthy right up until you check what the AI crawlers got.',
+    a: 'Not always. Googlebot runs JavaScript, so a site that builds its text in the browser can rank normally in Google. In tests, the bots of OpenAI, Anthropic and Perplexity did not run it. They got only the raw HTML of such a site, and that can be an empty page.',
   },
   {
     q: 'Does every page need server rendering?',
@@ -112,7 +115,7 @@ const FAQS = [
   },
   {
     q: 'Can I check this without a tool?',
-    a: 'Yes, roughly. Disable JavaScript in your browser and reload the page. Whatever vanishes is what the non-rendering crawlers get. View-source works too: search the raw HTML for a sentence from the middle of your page, and if it is missing, it was rendered client-side. We do the same comparison, but we count it and tell you which pages are worst.',
+    a: 'Yes, roughly. Disable JavaScript in your browser and reload the page. The text that is gone is the text that a bot without JavaScript does not get. View-source works too: search the raw HTML for a sentence from the middle of your page, and if it is missing, it was rendered client-side. We do the same comparison, but we count it and tell you which pages are worst.',
   },
 ];
 
@@ -156,7 +159,7 @@ export default function JsRendering() {
     setPageSEO({
       title: 'Does ChatGPT See Your React Site? | JavaScript Rendering & AI Crawlers',
       description:
-        'GPTBot, ClaudeBot and PerplexityBot do not run JavaScript. Measure exactly how much of your React, Next.js, Vue or Angular site they never receive, and how to fix it.',
+        'In tests, the bots of OpenAI, Anthropic and Perplexity did not run JavaScript. Measure how much of your React, Next.js, Vue or Angular site they can miss, and how to fix it.',
       path: '/js-rendering',
     });
   }, []);
@@ -187,9 +190,9 @@ export default function JsRendering() {
                 Does ChatGPT see your React site?
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
-                GPTBot, ClaudeBot and PerplexityBot read the HTML your server returns and stop
-                there. They never run your bundle. If you shipped a single-page app, some of your
-                content never reaches them, and nothing in your analytics will tell you.
+                In tests, the bots of OpenAI, Anthropic and Perplexity read only the HTML that your
+                server returns. They did not run JavaScript. If your site is a single-page app, they
+                can miss a part of your text.
               </p>
             </m.div>
 
@@ -207,8 +210,8 @@ export default function JsRendering() {
                 autoFocus
               />
               <p className="mt-3 text-sm text-slate-500">
-                Free, unlimited, no card. We report the gap as a percentage and name the framework
-                behind it.
+                Free, up to {PLANS.free.scansPerDayPerUser} checks a day, no card. We report the gap
+                as a percentage and name the framework behind it.
               </p>
             </m.div>
           </div>
@@ -221,8 +224,10 @@ export default function JsRendering() {
               Which AI crawlers run JavaScript
             </h2>
             <p className="text-slate-600 mb-8 max-w-2xl leading-relaxed">
-              This is the whole problem in one table. The bots feeding the answer engines people
-              actually ask are the ones that do not render.
+              The "no" comes from{' '}
+              <SourceLink source="vercelCrawlers">tests by Vercel and MERJ</SourceLink> (December
+              2024). OpenAI, Anthropic and Perplexity do not document this and can change it. Text
+              in the raw HTML is safe in every case.
             </p>
 
             <div
@@ -259,12 +264,12 @@ export default function JsRendering() {
                         {c.rendersJs ? (
                           <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            Yes
+                            {c.note ?? 'Yes'}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 text-sm font-medium text-red-700">
                             <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                            No
+                            No, in tests
                           </span>
                         )}
                       </td>
@@ -291,17 +296,17 @@ export default function JsRendering() {
                 {
                   n: '01',
                   t: 'Fetch it the way a bot does',
-                  d: 'We take the raw HTML your server returns, run nothing, and extract the main content from it.',
+                  d: 'We take the raw HTML that your server returns, run no JavaScript, and count the words that are visible in it.',
                 },
                 {
                   n: '02',
                   t: 'Fetch it again in a real browser',
-                  d: 'Headless Chromium loads the same URL and waits for your JavaScript to finish. Same extractor, second reading.',
+                  d: 'A browser loads the same address and runs your JavaScript. We count the visible words again.',
                 },
                 {
                   n: '03',
                   t: 'Diff the two and name the framework',
-                  d: 'The difference in main-content words becomes your gap percentage. Fingerprints in the HTML tell us whether it was Next.js, Vue, Angular or something else, and the fix text matches.',
+                  d: 'The difference in words becomes your gap percentage. Fingerprints in the HTML tell us whether it was Next.js, Vue, Angular or something else, and the fix text matches.',
                 },
               ].map((step) => (
                 <li
@@ -323,8 +328,8 @@ export default function JsRendering() {
               <p className="text-sm text-slate-600 leading-relaxed">
                 <span className="font-semibold text-slate-900">How it is scored: </span>
                 anything at or above 10% is flagged. Past 30% it counts as a high-severity finding,
-                and past 50% it is critical, because at that point most of your page is missing for
-                most of the AI crawlers reading it.
+                and past 50% it is critical, because then a bot without JavaScript misses more than
+                half of the words. These limits are our own choice.
               </p>
             </div>
           </div>
@@ -410,7 +415,7 @@ export default function JsRendering() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(251,191,36,0.14),_transparent_60%)]" />
           <div className="relative max-w-2xl mx-auto px-4 sm:px-6 text-center">
             <h2 className="text-2xl md:text-3xl font-bold text-white mb-3">
-              Find out what the bots actually got
+              Find out what a bot without JavaScript gets
             </h2>
             <p className="text-slate-300 mb-8">
               One URL, about thirty seconds, and you will know the number.

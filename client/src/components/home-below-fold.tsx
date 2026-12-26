@@ -14,6 +14,7 @@ import {
 } from '@/components/homepage-previews';
 import { TrustSection } from '@/components/trust-section';
 import { BuiltWithAiSection, ClientWorkSection } from '@/components/audience-sections';
+import { SourceLink } from '@/components/source-link';
 
 const fadeInUp = {
   initial: { y: 20 },
@@ -49,8 +50,8 @@ export function HomeBelowFold() {
           >
             <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">How it works?</h2>
             <p className="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
-              We crawl your site the way AI bots like Perplexity and ChatGPT do, then check it
-              against the 8 agentic standards that decide whether AI agents can find and use it.
+              We load your page as raw HTML, like many AI bots do, and in a browser. We also look
+              for 8 new standards for AI agents. Very few sites have them today.
             </p>
           </m.div>
 
@@ -113,12 +114,12 @@ export function HomeBelowFold() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-lg font-bold text-slate-900 mb-1">
-                    The exact percentage AI crawlers never see
+                    How much text needs JavaScript
                   </h3>
                   <p className="text-slate-500 text-[15px] leading-relaxed">
-                    We load your page twice, once as raw HTML and once in a real headless browser,
-                    and report the difference. GPTBot, ClaudeBot and PerplexityBot only ever get the
-                    first version. We name the framework too, so the fix matches whether you shipped
+                    We load your page twice, once as raw HTML and once in a real browser, and report
+                    the difference. In tests, the bots of OpenAI, Anthropic and Perplexity read only
+                    the raw HTML. We name the framework too, so the fix matches whether you shipped
                     Next.js, Vue, Angular or a plain Vite app.
                   </p>
                 </div>
@@ -147,8 +148,8 @@ export function HomeBelowFold() {
                   </h3>
                   <p className="text-slate-500 text-[15px] leading-relaxed">
                     Information density, source citations, bot access, structured data, heading
-                    hierarchy, freshness signals, and eight agent standards - everything that
-                    decides whether an AI cites your page or skips it.
+                    hierarchy, freshness signals, and eight agent standards. The checks find things
+                    that can stop an AI from reading or quoting your page.
                   </p>
                 </div>
               </div>
@@ -309,8 +310,7 @@ export function HomeBelowFold() {
                 </AccordionTrigger>
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-1">
                   <p className="mb-3" data-testid="faq-answer-intro-1">
-                    No single trick gets you cited. Recent research on AI search points to four
-                    things that matter:
+                    No single trick gets you cited. These four things make sense:
                   </p>
                   <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-1">
                     <li>
@@ -321,14 +321,12 @@ export function HomeBelowFold() {
                       GPTBot is your choice.
                     </li>
                     <li>
-                      <strong>Answer the question directly</strong> - Pages are cited more often
-                      when the title and a paragraph match the question people ask. Put the answer
-                      first, in plain words.
+                      <strong>Answer the question directly</strong> - It helps when the title and a
+                      paragraph match the question people ask. Put the answer first, in plain words.
                     </li>
                     <li>
-                      <strong>Be findable</strong> - AI assistants search the web first and cite
-                      from what they find. Being found for the question matters more than any single
-                      on-page tweak.
+                      <strong>Be findable</strong> - An AI search tool looks for pages first and
+                      cites from what it finds. So work on your normal search results too.
                     </li>
                     <li>
                       <strong>Keep it current</strong> - For time-sensitive topics, show a visible
@@ -361,11 +359,13 @@ export function HomeBelowFold() {
                     <li>
                       <strong>What it does well</strong> - Schema states key facts explicitly:
                       content type, author, dates, and product prices. Google uses it for rich
-                      results, and AI agents can read product data without guessing.
+                      results, and a program can read product data from it.
                     </li>
                     <li>
-                      <strong>What it does not do</strong> - In 2026 studies, adding JSON-LD or FAQ
-                      markup did not make AI search tools cite a page more often.
+                      <strong>What it does not do</strong> -{' '}
+                      <SourceLink source="ahrefsSchema">A study by Ahrefs</SourceLink> (May 2026)
+                      looked at 1,885 pages that added JSON-LD. AI search tools did not cite them
+                      more often after that.
                     </li>
                     <li>
                       <strong>Where to focus</strong> - Use schema for accurate, machine-readable
@@ -509,7 +509,8 @@ export function HomeBelowFold() {
                 </AccordionTrigger>
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-8">
                   <p className="mb-3" data-testid="faq-answer-intro-8">
-                    Our analysis helps you optimize for all major AI search platforms, including:
+                    The checks are about what these tools have in common: a bot must reach the page
+                    and get its text.
                   </p>
                   <ul className="list-disc pl-5 space-y-1 mb-3" data-testid="faq-answer-list-8">
                     <li>
@@ -529,10 +530,9 @@ export function HomeBelowFold() {
                     </li>
                   </ul>
                   <p data-testid="faq-answer-summary-8">
-                    While each platform has slight differences, the core principles of good content,
-                    technical accessibility, and authority signals apply across all of them.
-                    Optimizing for one generally improves your visibility across all AI search
-                    tools.
+                    Each tool chooses its sources in its own way, and none of them publishes how. A
+                    page that a bot can read, with clear facts and sources, is a good start for all
+                    of them.
                   </p>
                 </AccordionContent>
               </AccordionItem>
@@ -550,28 +550,27 @@ export function HomeBelowFold() {
                 </AccordionTrigger>
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-9">
                   <p className="mb-3" data-testid="faq-answer-intro-9">
-                    This is a critical consideration. Most AI crawlers don't have{' '}
-                    <strong> JavaScript rendering capabilities</strong>. Only Google, which means:
+                    Some can, and many do not.{' '}
+                    <SourceLink source="vercelCrawlers">Tests by Vercel and MERJ</SourceLink>{' '}
+                    (December 2024) showed that the bots of OpenAI, Anthropic and Perplexity read
+                    only the raw HTML. Googlebot and Bingbot can run JavaScript. This means:
                   </p>
                   <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-9">
                     <li>
-                      <strong>Server-side rendered content</strong> is typically indexed well
+                      <strong>Text that the server sends</strong> is safe in every case
                     </li>
                     <li>
                       <strong>Client-side only content</strong> (React, Vue, Angular SPAs without
-                      SSR) may be partially or completely invisible to AI crawlers
+                      SSR) may be missing, in part or completely, for a bot without JavaScript
                     </li>
                     <li>
                       <strong>Dynamic content</strong> loaded after page load might not be captured
                     </li>
                   </ul>
                   <p className="mt-3" data-testid="faq-answer-summary-9">
-                    While Google and Bing have the resources to render JavaScript, many AI-specific
-                    crawlers (like those from OpenAI and Anthropic) prefer "Raw HTML." If your site
-                    relies on JS to display text, you risk being invisible to the LLMs that power AI
-                    search results. We recommend using Server-Side Rendering (SSR) or Static Site
-                    Generation (SSG) to ensure your content is "AI-readable" from the millisecond a
-                    bot lands on your page.
+                    The companies do not document this and can change it. We recommend Server-Side
+                    Rendering (SSR) or Static Site Generation (SSG), so that your text is in the raw
+                    HTML.
                   </p>
                 </AccordionContent>
               </AccordionItem>
@@ -593,8 +592,7 @@ export function HomeBelowFold() {
                   </p>
                   <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-10">
                     <li>
-                      <strong>Raw HTML response</strong> - What a basic crawler (or AI bot) sees
-                      without executing JavaScript
+                      <strong>Raw HTML response</strong> - What a bot without JavaScript gets
                     </li>
                     <li>
                       <strong>Fully rendered page</strong> - What a browser sees after JavaScript
@@ -602,9 +600,8 @@ export function HomeBelowFold() {
                     </li>
                   </ul>
                   <p className="mt-3" data-testid="faq-answer-summary-10">
-                    If there's a significant difference, we'll flag it and explain what content
-                    might be invisible to AI crawlers. This helps you understand if you need to
-                    implement SSR or make other changes to improve AI visibility.
+                    If the difference is large, the report shows it and says how much text a bot
+                    without JavaScript would miss. Then you know if you need SSR or another change.
                   </p>
                 </AccordionContent>
               </AccordionItem>
@@ -622,14 +619,14 @@ export function HomeBelowFold() {
                 </AccordionTrigger>
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-11">
                   <p className="mb-3" data-testid="faq-answer-intro-11">
-                    AI search engines read your site to cite it. AI agents go further - they query
-                    it, book through it, and buy from it. Agent Readiness measures whether your site
-                    supports the standards that make that possible.
+                    AI search engines read your site to cite it. An AI agent can also do things on a
+                    site, like book or buy. Agent Readiness looks for eight new standards that are
+                    made for this. We do not know which ones will stay.
                   </p>
                   <ul className="list-disc pl-5 space-y-2" data-testid="faq-answer-list-11">
                     <li>
                       <strong>Discovery:</strong> MCP Server Cards, A2A Agent Cards, and Agent
-                      Skills tell agents what your site can do.
+                      Skills are files that say what your site can do.
                     </li>
                     <li>
                       <strong>Interfaces:</strong> webMCP and NLWeb let agents call your site
@@ -660,14 +657,13 @@ export function HomeBelowFold() {
                 </AccordionTrigger>
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-12">
                   <p className="mb-3" data-testid="faq-answer-intro-12">
-                    Often not, and the reason is the rendering mode rather than anything you wrote.
-                    These tools default to React, and a React app without server rendering serves
-                    crawlers an empty container plus a bundle. GPTBot, ClaudeBot and PerplexityBot
-                    do not run that bundle.
+                    It depends on how the site makes its pages, not on your text. A React app
+                    without server rendering sends an empty page and a bundle. In tests, the bots of
+                    OpenAI, Anthropic and Perplexity did not run that bundle.
                   </p>
                   <p className="mb-3" data-testid="faq-answer-body-12">
                     The catch is that Googlebot does render, so the site can rank normally in Google
-                    while the AI crawlers receive nothing. Your analytics will not show this.
+                    while other bots get an empty page.
                   </p>
                   <p data-testid="faq-answer-summary-12">
                     A scan reports the gap as a percentage and names the framework it detected, so
@@ -694,9 +690,9 @@ export function HomeBelowFold() {
                     grade the site section by section.
                   </p>
                   <p className="mb-3" data-testid="faq-answer-body-13">
-                    A domain run also answers questions a single page cannot: which of eight AI
-                    crawlers your robots.txt admits, whether llms.txt lists the pages worth quoting,
-                    and which page templates are missing their structured data.
+                    A domain run also answers questions a single page cannot: which of 11 AI bots
+                    your robots.txt lets in, whether llms.txt lists the pages worth quoting, and
+                    which page templates are missing their structured data.
                   </p>
                   <p data-testid="faq-answer-summary-13">
                     On paid plans you can rerun it once a week per site, and each run is diffed

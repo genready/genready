@@ -313,7 +313,7 @@ export const faqs = [
   },
   {
     q: 'What is the Site Health Report?',
-    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of eight AI crawlers your robots.txt admits and where structured data is missing by page template. It's part of every paid plan, not Free. You start a check from the site's dashboard or ask your AI agent to start it, once a week per site. The plan limits table above shows how many pages a check reads on each plan. Each check is compared with the previous one, so you can see what changed. After a fix, re-scan just the pages behind an issue: up to ${RESCANS_PER_SITE_PER_DAY} times a day per site, without using the weekly run.`,
+    a: `A whole-site analysis instead of a single URL. We discover your pages, cluster the site into sections, and grade each one separately - including checks a single page can't answer, like which of 11 AI bots your robots.txt lets in and where structured data is missing by page template. It's part of every paid plan, not Free. You start a check from the site's dashboard or ask your AI agent to start it, once a week per site. The plan limits table above shows how many pages a check reads on each plan. Each check is compared with the previous one, so you can see what changed. After a fix, re-scan just the pages behind an issue: up to ${RESCANS_PER_SITE_PER_DAY} times a day per site, without using the weekly run.`,
   },
   {
     q: 'How does my AI agent use GenReady, and what are the limits?',
