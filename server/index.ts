@@ -215,11 +215,12 @@ app.use((req, res, next) => {
   }
 });
 
-// Gzip/deflate compression for all responses
-import compression from 'compression';
+// The files of the build go out here, before the sessions and the routers. Every
+// other response is compressed.
+import { useAssets } from './assets';
 import { bodyParseErrorHandler, jsonBodyParser } from './middleware/bodyParseError';
 import { createRequestLogger } from './middleware/requestLogger';
-app.use(compression());
+useAssets(app, import.meta.dirname);
 
 // Skips the Polar webhook (needs the raw body); the robots merge path has a larger limit.
 app.use(jsonBodyParser);
