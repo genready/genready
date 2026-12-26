@@ -32,20 +32,21 @@ docker compose cp app:/app/secrets "backup-$NOW/secrets"
 docker compose cp app:/app/data "backup-$NOW/data"
 docker compose cp app:/app/uploads "backup-$NOW/uploads"
 docker compose cp app:/app/attached_assets/uploads "backup-$NOW/pictures"
-cp docker-compose*.yml "backup-$NOW"
-cp .env "backup-$NOW"
+cp docker-compose*.yml "backup-$NOW/"
+cp .env "backup-$NOW/"
 ```
 
-Without a file `.env`, the last command shows an error, and you can ignore it.
+Without a file `.env`, the last command shows an error, and you can ignore it. In a new terminal, begin again with step 1.
 
 **4. Check the file of the database:**
 
 ```bash
+docker compose exec db rm -f /tmp/check.dump
 docker compose cp "backup-$NOW/genready.dump" db:/tmp/check.dump
 docker compose exec db pg_restore -l /tmp/check.dump
 ```
 
-You see a long list. Near the top is "Archive created at" with the time of this backup. Further down are names such as `users` and `domains`. If you see an error, the backup is not good: begin again with step 1.
+You see a long list. Near the top is "Archive created at" with the time of this backup. The time is in UTC. Further down are names such as `users` and `domains`. If you see an error, the backup is not good: begin again with step 1.
 
 The folder now has these parts:
 
@@ -81,11 +82,13 @@ A restore needs an empty database. The steps are the same on the old computer an
 **2. Only on the old computer: check the backup, then remove the current data.**
 
 ```bash
+ls backup/secrets
+docker compose exec db rm -f /tmp/check.dump
 docker compose cp backup/genready.dump db:/tmp/check.dump
 docker compose exec db pg_restore -l /tmp/check.dump
 ```
 
-You see "Archive created at" with the time of your backup, and a long list. Go on only if you see it.
+You must see `secrets.json`, then "Archive created at" with the time of your backup and a long list. Go on only if you see all of it.
 
 > **Warning:** the next command deletes all accounts and reports that are in GenReady now. Make a backup of them first if you can need them.
 
