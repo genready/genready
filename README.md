@@ -175,7 +175,7 @@ See [`deploy/README.md`](./deploy/README.md) for the full deployment guide, incl
 Build and start your own copy from this folder: the app, PostgreSQL 16 and the text extractor. You need Docker Compose 2.24 or newer. A `.env` file is optional.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --wait
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --wait --wait-timeout 300
 ```
 
 Open `http://localhost:3030` and create the first account, which becomes the admin. Only your own computer can open this address. The app makes its tables at the start.

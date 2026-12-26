@@ -1,10 +1,17 @@
 # GenReady on your own computer or server. Start it, or update it after a change, with:
-#   docker compose up -d --wait
+#   docker compose up -d --wait --wait-timeout 300
 # This is the only file that you need. Docker Compose must be version 2.24 or newer.
 #
 # To change a value, write it in a file named .env next to this one, for example
 # GENREADY_PORT=3031, then run the command again. An upgrade can replace this file.
 name: genready
+
+# At most 30 MB for each service.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
 
 services:
   app:
@@ -36,6 +43,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-1}
       # The password is not in the address, so it can have every character.
       DATABASE_URL: postgresql://genready@db:5432/genready
+      DATABASE_DRIVER: pg
       PGPASSWORD: ${POSTGRES_PASSWORD:-genready}
     volumes:
       # secrets.json: without it everyone must sign in again, and stored tokens are lost.
@@ -57,6 +65,7 @@ services:
     # The app waits up to 30 seconds for running scans before it stops.
     stop_grace_period: 40s
     restart: unless-stopped
+    logging: *logging
 
   db:
     image: postgres:16-alpine
@@ -79,12 +88,14 @@ services:
       retries: 5
       start_period: 120s
     restart: unless-stopped
+    logging: *logging
 
   # Reads the main text of a page. The health checks of this image and of the app
   # are in the images.
   extractor:
     image: ghcr.io/genready/extractor:${GENREADY_VERSION:-latest}
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   pgdata:

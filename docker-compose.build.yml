@@ -1,5 +1,5 @@
 # For contributors: builds both images from this folder instead of downloading them.
-#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --wait
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --wait --wait-timeout 300
 # The other name gives it its own database and volumes, so it does not touch a copy
 # that you already use. If that copy runs, set another GENREADY_PORT.
 name: genready-dev

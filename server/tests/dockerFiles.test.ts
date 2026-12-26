@@ -22,6 +22,7 @@ interface Service {
   healthcheck?: { test: string[]; start_period: string };
   depends_on?: Record<string, { condition: string }>;
   restart?: string;
+  logging?: { driver: string; options: Record<string, string> };
   stop_grace_period?: string;
 }
 interface ComposeFile {
@@ -97,6 +98,22 @@ describe('docker-compose.yml', () => {
     expect(interpolate(app.image!, { GENREADY_VERSION: '0.1.0' })).toMatch(/:0\.1\.0$/);
   });
 
+  it('names the start command that ends when the app cannot start', () => {
+    const files = ['docker-compose.yml', 'docker-compose.build.yml', 'README.md'];
+    const commands = files.flatMap((file) => read(file).match(/docker compose .*up -d.*/g) ?? []);
+    expect(commands).toHaveLength(3);
+    for (const command of commands) expect(command).toMatch(/ up -d --wait --wait-timeout 300$/);
+  });
+
+  it('keeps the logs small', () => {
+    for (const service of Object.values(compose.services)) {
+      expect(service.logging).toEqual({
+        driver: 'json-file',
+        options: { 'max-size': '10m', 'max-file': '3' },
+      });
+    }
+  });
+
   it('starts without a .env file, and gives the app the values of one', () => {
     expect(app.env_file).toEqual([{ path: '.env', required: false }]);
     // `${NAME:?text}` and `${NAME}` would need a value.
@@ -135,9 +152,11 @@ describe('docker-compose.yml', () => {
     'signs in to the database with the password %j',
     async (own) => {
       const env = own ? { POSTGRES_PASSWORD: own } : undefined;
-      const { DATABASE_URL, PGPASSWORD } = environment(env);
+      const { DATABASE_URL, DATABASE_DRIVER, PGPASSWORD } = environment(env);
+      // A DATABASE_DRIVER in .env is for another database.
+      expect(DATABASE_DRIVER).toBe('pg');
       vi.stubEnv('DATABASE_URL', DATABASE_URL);
-      vi.stubEnv('DATABASE_DRIVER', undefined);
+      vi.stubEnv('DATABASE_DRIVER', DATABASE_DRIVER);
       vi.stubEnv('PGPASSWORD', PGPASSWORD);
       vi.resetModules();
       const { databaseDriver, pool } = await import('../db');
