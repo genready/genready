@@ -82,7 +82,7 @@ export interface CrawlabilityReport {
     blockedTrainingAgents?: string[];
     /**
      * Bot protection answered in place of robots.txt. The status stays Pass, so
-     * the score is the one that such a page always got, but nothing was checked.
+     * no rule is reported as a block, but nothing was checked: half of the points.
      */
     unverified?: true;
   };
@@ -1353,11 +1353,12 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   // scores in the middle: we withhold the benefit of the doubt, but we do not
   // treat it as evidence of blocking.
   const robotsUnverified =
-    report.robotsAnalysis.status === 'Warn' &&
-    report.robotsAnalysis.blockedGenerativeAgents.length === 0;
+    report.robotsAnalysis.unverified === true ||
+    (report.robotsAnalysis.status === 'Warn' &&
+      report.robotsAnalysis.blockedGenerativeAgents.length === 0);
 
-  if (report.robotsAnalysis.status === 'Pass') score += 18;
-  else if (robotsUnverified) score += 9;
+  if (robotsUnverified) score += 9;
+  else if (report.robotsAnalysis.status === 'Pass') score += 18;
   else if (report.robotsAnalysis.status === 'Warn') score += 6;
 
   // WAF / Bot Blocking - 15 pts. None when the site refused our own crawler.

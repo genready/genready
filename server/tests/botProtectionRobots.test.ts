@@ -108,7 +108,7 @@ describe('robots.txt behind bot protection', () => {
     expect(answer(40_000, 403)).toBe(true);
   });
 
-  it('tells the page report, and keeps the score of the page as it was', async () => {
+  it('tells the page report, and gives half of the points', async () => {
     site(html(403, '<h1>403 Forbidden</h1>'));
     const plain = await page();
     hostCache.clear();
@@ -119,7 +119,7 @@ describe('robots.txt behind bot protection', () => {
       'Bot protection answered instead of your robots.txt, so AI crawler access could not be verified.',
     );
     expect(unread.robotsAnalysis.recommendation).toContain('/robots.txt');
-    expect(unread.overallScore).toBe(plain.overallScore);
+    expect(plain.rawScore! - unread.rawScore!).toBe(9);
     expect([...uncheckedReportRules({ crawlability_analysis: unread })]).toEqual([
       'crawl.robots.ai_blocked',
     ]);

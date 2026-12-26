@@ -33,8 +33,10 @@
  *      bot protection, a rate limit or a server error refuses gets the 2 points
  *      of an unverified file, not the 0 of an absent one. A page that no text
  *      extractor could read has no deduction for extractable content.
+ *   8  A robots.txt that bot protection refuses gets the 9 points of an
+ *      unverified file, not the 18 of an open one.
  */
-export const CRAWLABILITY_SCORING_VERSION = 7;
+export const CRAWLABILITY_SCORING_VERSION = 8;
 
 /** The version a stored report was scored under. Reports without one predate it: version 1. */
 export function crawlabilityScoringVersionOf(report: unknown): number {
