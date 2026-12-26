@@ -48,6 +48,7 @@ function makeRun(more: Record<string, unknown> = {}) {
         blocks: [{ from: 5, to: 25, ms: 640 }],
         ...{ rss: 700 * MB, heapUsed: 100 * MB, heapTotal: 150 * MB, external: 400 * MB },
         arrayBuffers: 5 * MB,
+        allocated: 2048 * MB,
         open: { answers: 90, br: 80, gzip: 0 },
       },
     ],
@@ -171,11 +172,30 @@ describe('compare', () => {
     );
   });
 
+  it('separates the page views by the scans that ran', () => {
+    const scan = (kind: string, start: number, end: number) =>
+      row(kind, { started: from + start, ended: from + end });
+    const run = makeRun({
+      rows: [scan('large', 0, 10_000), scan('small', 5000, 30_000)],
+      views: [5000, 9000, 20_000, 50_000].map((at) => ({
+        at: from + at,
+        ms: at < 6000 ? 3000 : 5,
+      })),
+    });
+    const [title, text] = shortResult(run).parts[0];
+    expect(title).toBe('Page views within 1 second');
+    expect(text.split('\n')).toEqual([
+      '- 50.0% of 2 while a big page is scanned',
+      '- 100.0% of 1 while other scans run',
+      '- 100.0% of 1 while no scan runs',
+    ]);
+  });
+
   it('says when the server ended', () => {
     const run = makeRun({ restarts: ['the server ended: exit code 137'] });
     expect(shortResult(run).row.slice(0, 3)).toEqual(['test', 'FAIL', 'after 59.0 s']);
     expect(
       shortResult(makeRun({ loop: [], samples: [], profiles: [], memories: [] })).row,
-    ).toHaveLength(15);
+    ).toHaveLength(SHORT_HEAD.length);
   });
 });

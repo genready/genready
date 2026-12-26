@@ -28,6 +28,16 @@ describe('siteHosts', () => {
     expect(large.at(-1) - large[0]).toBeGreaterThan(50);
   });
 
+  it('can use only the named kinds, in the same mix', () => {
+    const hosts: string[] = siteHosts(120, ['small', 'large']);
+    expect(new Set(hosts).size).toBe(120);
+    const large = hosts.filter((host) => kindOf(host) === 'large');
+    expect(hosts.every((host) => ['small', 'large'].includes(kindOf(host) ?? ''))).toBe(true);
+    expect(large.length).toBeGreaterThan(15);
+    expect(large.length).toBeLessThan(35);
+    expect(() => siteHosts(1, ['huge'])).toThrow(/no page kind huge/);
+  });
+
   it('has a page for each kind', () => {
     expect(Object.keys(pages).sort()).toEqual(Object.keys(MIX).sort());
   });

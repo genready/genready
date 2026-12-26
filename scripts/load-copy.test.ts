@@ -89,9 +89,14 @@ describe('loadOverride', () => {
     const { command, environment } = override().services.app;
     expect(command).toContain('--max-old-space-size=2048');
     expect(environment).not.toHaveProperty('MALLOC_ARENA_MAX');
-    const { app } = override({ heapMb: 700, arenas: '2', listHeap: true }).services;
+    expect(environment).not.toHaveProperty('MAX_CONCURRENT_JOBS');
+    const { app } = override({ heapMb: 700, arenas: '2', jobs: '1', listHeap: true }).services;
     expect(app.command).toContain('--max-old-space-size=700');
-    expect(app.environment).toMatchObject({ MALLOC_ARENA_MAX: '2', LOAD_PROBE_HEAP: '1' });
+    expect(app.environment).toMatchObject({
+      MALLOC_ARENA_MAX: '2',
+      MAX_CONCURRENT_JOBS: '1',
+      LOAD_PROBE_HEAP: '1',
+    });
   });
 
   it('gives the pages a network without a way out, and opens ports only on this computer', () => {

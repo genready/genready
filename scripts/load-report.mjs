@@ -4,6 +4,7 @@ import { busiest, explainBlock, readProfiles } from './load-profile.mjs';
 import {
   answerTable,
   countTexts,
+  LIMITS,
   megabytes,
   memoryTable,
   milliseconds,
@@ -12,6 +13,7 @@ import {
   percentile,
   scanTable,
   seconds,
+  shareInTime,
   summarize,
   table,
 } from './load-tools.mjs';
@@ -237,13 +239,35 @@ export function shortResult(run) {
       highest(open, 'answers'),
       highest(open, 'br'),
       mb(loop.at(-1)?.rss),
+      loop.length ? ((loop.at(-1).allocated - loop[0].allocated) / 2 ** 30).toFixed(1) : '-',
     ],
     parts: [
+      ['Page views within 1 second', bullets(viewsByScans(run))],
       ['What the memory of the server consists of', memoryTable(loop, from, 14)],
       ...(fullest ? heapSections({ from, memories: [fullest] }, 6) : []),
       ...(profiles.length ? [topFunctions(profiles)] : []),
     ],
   };
+}
+
+const BIG_PAGES = ['large', 'elements'];
+
+/** Are the page views slow all the time, or only while a big page is scanned? */
+function viewsByScans({ views, rows }) {
+  const scans = rows.filter(({ started }) => started);
+  const big = scans.filter(({ url }) => BIG_PAGES.includes(kindOf(new URL(url).hostname)));
+  const during = (list, at) => list.some((scan) => scan.started <= at && at <= (scan.ended ?? at));
+  const groups = Map.groupBy(views, ({ at }) =>
+    during(big, at)
+      ? 'a big page is scanned'
+      : during(scans, at)
+        ? 'other scans run'
+        : 'no scan runs',
+  );
+  return [...groups].map(
+    ([when, list]) =>
+      `${shareInTime(list, LIMITS.viewMs).toFixed(1)}% of ${list.length} while ${when}`,
+  );
 }
 
 function topFunctions(profiles) {
@@ -268,4 +292,5 @@ export const SHORT_HEAD = [
   'open answers',
   'open brotli',
   'MB at the end',
+  'GB made',
 ];

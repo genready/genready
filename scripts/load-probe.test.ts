@@ -55,6 +55,7 @@ describe('the probe', () => {
       .split('\n')
       .map((line) => JSON.parse(line));
     const last = lines.at(-1);
+    expect(last.allocated).toBeGreaterThan(last.heapUsed);
     for (const part of ['rss', 'heapUsed', 'heapTotal', 'external', 'arrayBuffers']) {
       expect(last[part]).toBeGreaterThan(0);
     }

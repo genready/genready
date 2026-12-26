@@ -40,7 +40,7 @@ export const cpuSets = (cpus) => {
  * JSON, because Docker Compose reads it too.
  */
 export function loadOverride({ hosts, cpus, memoryMb, out, image, ...parts }) {
-  const { heapMb = HEAP_MB, arenas, listHeap = false } = parts;
+  const { heapMb = HEAP_MB, arenas, jobs, listHeap = false } = parts;
   const { app, rest } = cpuSets(cpus);
   const secret = () => randomBytes(32).toString('hex');
   const logging = { driver: 'json-file', options: { 'max-size': '200m', 'max-file': '2' } };
@@ -57,6 +57,7 @@ export function loadOverride({ hosts, cpus, memoryMb, out, image, ...parts }) {
           LOAD_PROBE_FOLDER: '/load/out',
           LOAD_PROBE_WRITE_AT_MB: writeAt(memoryMb).join(','),
           ...(listHeap && { LOAD_PROBE_HEAP: '1' }),
+          ...(jobs && { MAX_CONCURRENT_JOBS: String(jobs) }),
           ...(arenas && { MALLOC_ARENA_MAX: String(arenas) }),
         },
         command: [

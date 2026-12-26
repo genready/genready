@@ -20,11 +20,17 @@ const DOMAIN = 'load-check.test';
 export const hostOf = (name, kind) => `${name}-${kind}.${DOMAIN}`;
 export const kindOf = (host) => /-([a-z]+)\.load-check\.test$/.exec(host)?.[1] ?? null;
 
-/** `count` hosts. The kinds are mixed, so the large pages do not come together. */
-export function siteHosts(count) {
+/**
+ * `count` hosts. The kinds are mixed, so the large pages do not come together.
+ * `only`: the names of the kinds to use, for a run that looks for a cause.
+ */
+export function siteHosts(count, only = Object.keys(MIX)) {
+  const unknown = only.filter((kind) => !(kind in MIX));
+  if (unknown.length) throw new Error(`There is no page kind ${unknown.join(', ')}.`);
   const kinds = Object.entries(MIX).flatMap(([kind, share]) => Array(share).fill(kind));
   // 37 and 100 have no common divisor, so the steps reach every place once.
-  return Array.from({ length: count }, (_, i) => hostOf(`site${i + 1}`, kinds[(i * 37) % 100]));
+  const mixed = kinds.map((_, i) => kinds[(i * 37) % 100]).filter((kind) => only.includes(kind));
+  return Array.from({ length: count }, (_, i) => hostOf(`site${i + 1}`, mixed[i % mixed.length]));
 }
 
 // ── The text ───────────────────────────────────────────────────────────────

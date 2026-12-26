@@ -82,6 +82,9 @@ const { values: options } = parseArgs({
     'list-heap': { type: 'boolean', default: false },
     'heap-limit': { type: 'string', default: String(HEAP_MB) },
     arenas: { type: 'string' },
+    // How many scans run at the same time, and which kinds of pages they read.
+    jobs: { type: 'string' },
+    kinds: { type: 'string' },
     // Only prints how fast one CPU of this computer is, to compare computers.
     speed: { type: 'boolean', default: false },
   },
@@ -167,6 +170,7 @@ function makeCopy(hosts) {
     memoryMb: Number(options.memory),
     heapMb: Number(options['heap-limit']),
     arenas: options.arenas,
+    jobs: options.jobs,
     listHeap: options['list-heap'],
   };
   copy.write('docker-compose.override.yml', loadOverride({ hosts, ...limits, out, image }));
@@ -365,7 +369,7 @@ async function finish(copy, computer, { watch, readers, ...run }) {
 async function main() {
   const computer = await checkComputer();
   console.log(`== Computer\n${table(['What', 'Value'], computer)}`);
-  const hosts = siteHosts(Number(options.scans));
+  const hosts = siteHosts(Number(options.scans), options.kinds?.split(','));
   const copy = makeCopy([...hosts, hostOf('first', 'normal'), hostOf('first', 'javascript')]);
   const client = new Client(copy.url('127.0.0.1'));
   const control = new Client(`http://127.0.0.1:${copy.env.GENREADY_CONTROL_PORT}`);

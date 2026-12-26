@@ -12,6 +12,7 @@ import { subscribe } from 'node:diagnostics_channel';
 import { Session } from 'node:inspector';
 import path from 'node:path';
 import { isMainThread } from 'node:worker_threads';
+import v8 from 'node:v8';
 import zlib from 'node:zlib';
 
 const FOLDER = process.env.LOAD_PROBE_FOLDER;
@@ -34,7 +35,9 @@ let longest = 0;
 let blocks = [];
 
 function takeLine() {
-  const line = { at: Date.now(), longest, blocks, ...process.memoryUsage(), open };
+  // Everything that JavaScript ever made, also what is gone again.
+  const allocated = v8.getHeapStatistics().total_allocated_bytes;
+  const line = { at: Date.now(), longest, blocks, ...process.memoryUsage(), allocated, open };
   const text = `${JSON.stringify(line)}\n`;
   longest = 0;
   blocks = [];
