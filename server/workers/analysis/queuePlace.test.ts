@@ -4,6 +4,7 @@ import { db } from '../../db';
 import {
   estimateStartSeconds,
   nextQueuedReport,
+  placeInLine,
   queueOrder,
   queueOwner,
   staleQueued,
@@ -87,6 +88,48 @@ describe('queue order', () => {
     expect(sql).toContain('"analysis_reports"."status" = $1');
     expect(sql).toContain('make_interval(mins => $2)');
     expect(params).toEqual(['queued', MAX_QUEUED_MINUTES]);
+  });
+});
+
+describe('the line while a very large page is scanned', () => {
+  const line = (...ids: string[]) => ids.map((id) => ({ id }));
+  const place = (id: string, ids: string[], isTaken: boolean) =>
+    placeInLine(id, line(...ids), {
+      isLarge: (scan) => scan.startsWith('large'),
+      isTaken,
+      capacity: 3,
+    });
+
+  it('is the queue order when no large page waits', () => {
+    expect(place('b', ['a', 'b', 'c'], true)).toEqual({ position: 2, largeAhead: 0 });
+    expect(place('gone', ['a'], false)).toEqual({ position: 1, largeAhead: 0 });
+  });
+
+  it('lets normal scans pass a large page that cannot start yet', () => {
+    // The two other places start two scans while the large page is scanned.
+    const ids = ['large2', 'a', 'b', 'c'];
+    expect(place('a', ids, true).position).toBe(1);
+    expect(place('b', ids, true).position).toBe(2);
+    expect(place('large2', ids, true)).toEqual({ position: 3, largeAhead: 1 });
+    expect(place('c', ids, true).position).toBe(4);
+  });
+
+  it('keeps the turn of a large page that can start', () => {
+    const ids = ['large1', 'a', 'large2'];
+    expect(place('large1', ids, false)).toEqual({ position: 1, largeAhead: 0 });
+    expect(place('a', ids, false).position).toBe(2);
+    expect(place('large2', ids, false)).toEqual({ position: 3, largeAhead: 1 });
+  });
+
+  it('does not move a large page before the scans ahead of it', () => {
+    const ids = ['a', 'b', 'c', 'd', 'large2'];
+    expect(place('large2', ids, true).position).toBe(5);
+  });
+
+  it('expects one scan time for each large page ahead', () => {
+    expect(estimateStartSeconds(1, 3, 18, 1)).toBe(18);
+    expect(estimateStartSeconds(2, 3, 18, 2)).toBe(36);
+    expect(estimateStartSeconds(9, 3, 18, 1)).toBe(54);
   });
 });
 
