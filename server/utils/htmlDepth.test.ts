@@ -229,9 +229,9 @@ describe('scanned HTML parsing', () => {
       (path) =>
         !path.endsWith('htmlDepth.ts') &&
         (/cheerio\.load\(/.test(readFileSync(path, 'utf8')) ||
-          // JSDOM has no limits: the caller must check parseBounded first.
+          // JSDOM has no limits: the caller must check the cut of parseBounded first.
           (/new JSDOM\(/.test(readFileSync(path, 'utf8')) &&
-            !/parseBounded\(/.test(readFileSync(path, 'utf8')))),
+            !/parseBounded\(|pageCut\(/.test(readFileSync(path, 'utf8')))),
     );
     expect(offenders).toEqual([]);
   });

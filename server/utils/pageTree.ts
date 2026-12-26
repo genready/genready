@@ -10,7 +10,7 @@
  * - `copyPage` is for a step that removes or changes elements.
  */
 import { AsyncLocalStorage } from 'async_hooks';
-import * as cheerio from 'cheerio';
+import type { CheerioAPI } from 'cheerio';
 import {
   cloneNode,
   hasChildren,
@@ -21,12 +21,11 @@ import {
   type Document,
   type ParentNode,
 } from 'domhandler';
-import { parseBounded, type BoundedParse } from './htmlDepth';
-import { useLinearDom } from './linearDom';
+import { loadHtml, parseBounded, type BoundedParse } from './htmlDepth';
 
 interface PageTree extends Pick<BoundedParse, 'cut'> {
   html: string;
-  $: cheerio.CheerioAPI;
+  $: CheerioAPI;
 }
 
 /**
@@ -39,13 +38,11 @@ interface Store {
 }
 const scans = new AsyncLocalStorage<Store>();
 
-const pageOf = (document: Document) => useLinearDom(cheerio.load(document));
-
 function treeOf(html: string): PageTree {
   const store = scans.getStore();
   if (store?.tree?.html === html) return store.tree;
   const { document, cut } = parseBounded(html);
-  const tree = { html, cut, $: pageOf(document) };
+  const tree = { html, cut, $: loadHtml(document) };
   if (store && !store.isOver) store.tree = tree;
   return tree;
 }
@@ -63,7 +60,7 @@ export async function withPageTree<T>(scan: () => Promise<T>): Promise<T> {
 }
 
 /** The page for a step that only reads: do not change it. Outside a scan it is a new parse. */
-export function readPage(html: string): cheerio.CheerioAPI {
+export function readPage(html: string): CheerioAPI {
   return treeOf(html).$;
 }
 
@@ -106,8 +103,8 @@ function copyTree(root: Document, leftOut: Set<AnyNode>): Document {
  * A copy of the page, for a step that changes it. `without` is a selector of
  * the elements to leave out: the result of `remove()` on them, for less work.
  */
-export function copyPage(html: string, without?: string): cheerio.CheerioAPI {
+export function copyPage(html: string, without?: string): CheerioAPI {
   const $ = readPage(html);
   const leftOut = new Set<AnyNode>(without ? $(without).toArray() : []);
-  return pageOf(copyTree($.root()[0] as unknown as Document, leftOut));
+  return loadHtml(copyTree($.root()[0] as unknown as Document, leftOut));
 }
