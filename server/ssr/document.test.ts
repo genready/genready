@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { buildDocument } from './document';
 import { NONCE_PLACEHOLDER } from './htmlCache';
 import type { PageMeta } from '@shared/pageMeta';
@@ -12,7 +12,22 @@ const meta: PageMeta = {
   ogUrl: 'https://genready.ai/pricing',
 };
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe('buildDocument', () => {
+  it.each([
+    [undefined, 'development', false],
+    ['1', 'development', false],
+    ['1', 'production', false],
+    [undefined, 'production', true],
+  ])('with SELF_HOSTED=%s and %s has our statistics: %s', (mode, nodeEnv, has) => {
+    vi.stubEnv('SELF_HOSTED', mode);
+    vi.stubEnv('NODE_ENV', nodeEnv);
+    vi.stubEnv('APP_BASE_URL', 'http://localhost:3030');
+    const doc = buildDocument({ appHtml: '', meta, dehydratedState: {}, assetTags: '' });
+    expect(doc.includes('analytics.hdrobots.com')).toBe(has);
+  });
+
   it('emits exactly one canonical, and it is the page canonical', () => {
     const doc = buildDocument({
       appHtml: '<h1>Pricing</h1>',

@@ -1,7 +1,9 @@
 /**
- * The parts that GenReady needs, for the setup check (doctor.ts). Every check
- * only reads. The database, the extractor and the browser are loaded inside
- * their check: a wrong setting stops only this one.
+ * The parts of GenReady, for the setup check (doctor.ts). A clone can do
+ * without the text extractor and the browser. In Docker they belong to the
+ * app, so there it is a mistake when they do not work. Every check only
+ * reads. The database, the extractor and the browser are loaded inside their
+ * check: a wrong setting stops only this one.
  */
 import type { Pool } from '../dbTypes';
 import { checkDatabaseUrl } from './databaseUrl';
@@ -11,6 +13,8 @@ import { codeOf, connectProblem, StartError } from './startErrors';
 
 export interface PartResult extends CheckResult {
   name: string;
+  /** Never `wrong`: GenReady works without it. */
+  optional: boolean;
 }
 
 const TIME_LIMIT_MS = 20_000;
@@ -19,24 +23,31 @@ const missing = (message: string): CheckResult => ({ state: 'missing', message }
 const wrong = (message: string): CheckResult => ({ state: 'wrong', message });
 
 /** An error that nobody expected gives only its code: its text can hold the address of the database. */
-async function check(name: string, run: () => Promise<CheckResult>): Promise<PartResult> {
+async function resultOf(run: () => Promise<CheckResult>): Promise<CheckResult> {
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<CheckResult>((resolve) => {
     const text = `It did not answer in ${TIME_LIMIT_MS / 1000} seconds. Start GenReady again, then run the check again.`;
     timer = setTimeout(() => resolve(wrong(text)), TIME_LIMIT_MS);
   });
   try {
-    return { name, ...(await Promise.race([run(), limit])) };
+    return await Promise.race([run(), limit]);
   } catch (err) {
-    if (err instanceof StartError) return { name, ...wrong(err.message) };
+    if (err instanceof StartError) return wrong(err.message);
     const code = codeOf(err);
-    return {
-      name,
-      ...wrong(`The check failed${code && ` (${code})`}. Look at the messages of GenReady.`),
-    };
+    return wrong(`The check failed${code && ` (${code})`}. Look at the messages of GenReady.`);
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function check(
+  name: string,
+  run: () => Promise<CheckResult>,
+  optional = false,
+): Promise<PartResult> {
+  const result = await resultOf(run);
+  const state = optional && result.state === 'wrong' ? 'missing' : result.state;
+  return { ...result, name, optional, state };
 }
 
 async function checkConnection(pool: Pool): Promise<CheckResult> {
@@ -72,6 +83,7 @@ async function checkDatabase(): Promise<PartResult[]> {
       ? await check('Tables', () => checkTables(pool!))
       : {
           name: 'Tables',
+          optional: false,
           state: 'not checked',
           message: 'First correct the database, then run the check again.',
         };
@@ -89,7 +101,7 @@ async function checkExtractor(): Promise<CheckResult> {
   const { checkExtractorHealth } = await import('../services/extractorService');
   if (await checkExtractorHealth()) return OK;
   return wrong(
-    `It does not answer. Scans still work, but they read the text of a page in a simpler way. ${
+    `It does not answer. Without it, scans read the text of a page in a simpler way. ${
       inDocker()
         ? 'Look at its messages with: docker compose logs extractor'
         : 'Install the packages in requirements-extractor.txt, start it with "uvicorn scripts.extractor:app --port 5001", and check EXTRACTOR_URL.'
@@ -117,12 +129,13 @@ async function checkBrowser(): Promise<CheckResult> {
 }
 
 /** In this order. Each one has a result, also when another one fails. */
-export async function checkNeededParts(): Promise<PartResult[]> {
+export async function checkParts(): Promise<PartResult[]> {
+  const inClone = !inDocker();
   const [database, ...others] = await Promise.all([
     checkDatabase(),
     check('Secrets', checkSecrets),
-    check('Text extractor', checkExtractor),
-    check('Browser', checkBrowser),
+    check('Text extractor', checkExtractor, inClone),
+    check('Browser', checkBrowser, inClone),
   ]);
   return [...database, ...others];
 }

@@ -1,7 +1,7 @@
 import type { PageMeta } from '@shared/pageMeta';
 import { isSelfHosted } from '../selfHost/mode';
 import { NO_INDEX } from '../selfHost/noIndex';
-import { selfHostTag } from '../utils/ownAddress';
+import { countsVisits, selfHostTag } from '../utils/ownAddress';
 import { serializeState } from './serializeState';
 import { NONCE_PLACEHOLDER } from './htmlCache';
 
@@ -13,7 +13,7 @@ function escapeAttr(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
-/** Counts the visits of genready.ai. A self-hosted copy sends nothing to us. */
+/** Counts the visits of genready.ai. A self-hosted copy and a development server send nothing to us. */
 const ANALYTICS_TAG =
   '<script defer src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf"></script>';
 
@@ -49,7 +49,7 @@ export function buildDocument(opts: {
     <meta name="twitter:title" content="${escapeAttr(meta.title)}">
     <meta name="twitter:description" content="${escapeAttr(meta.description)}">
     ${jsonLd}
-    ${selfHosted ? '' : ANALYTICS_TAG}
+    ${countsVisits() ? ANALYTICS_TAG : ''}
     ${selfHostTag()}${assetTags}
   </head>
   <body>

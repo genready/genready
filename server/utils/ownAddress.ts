@@ -78,11 +78,16 @@ export function selfHostTag(): string {
 /** The script in client/index.html that counts the visits of genready.ai. */
 const ANALYTICS_SCRIPT = /\s*<script[^>]*analytics\.hdrobots\.com[^>]*><\/script>/g;
 
+/** Only genready.ai counts visits: not a self-hosted copy, and not a development server. */
+export function countsVisits(): boolean {
+  return !isSelfHosted() && process.env.NODE_ENV !== 'development';
+}
+
 /** client/index.html for this copy: the file has the address and the script of the cloud. */
 export function shellWithOwnAddress(html: string): string {
-  if (!isSelfHosted()) return html;
-  return html
+  const shell = countsVisits() ? html : html.replace(ANALYTICS_SCRIPT, '');
+  if (!isSelfHosted()) return shell;
+  return shell
     .replaceAll(CLOUD_ADDRESS, ownAddress())
-    .replace(ANALYTICS_SCRIPT, '')
     .replace('</head>', () => `<meta name="robots" content="${NO_INDEX}">${selfHostTag()}</head>`);
 }

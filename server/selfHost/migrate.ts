@@ -114,6 +114,8 @@ export async function countMissingUpdates(
 ): Promise<number> {
   const updates = readUpdates(folder);
   const client = await pool.connect();
+  // As in connect(): the query that runs gets the same error.
+  client.on('error', () => {});
   try {
     const { missing, isNew } = await findMissing(client, updates);
     if (missing.length === 0) await checkSearchPath(client);

@@ -7,8 +7,8 @@
     "node": "^26"
   },
   "scripts": {
-    "dev": "NODE_ENV=development tsx --env-file-if-exists=.env server/index.ts",
-    "doctor": "tsx --env-file-if-exists=.env server/cli.ts doctor",
+    "dev": "NODE_ENV=development tsx --import ./server/selfHost/loadEnv.ts server/index.ts",
+    "doctor": "tsx --import ./server/selfHost/loadEnv.ts server/cli.ts doctor",
     "build": "vite build && node scripts/prune-assets.cjs && vite build --ssr src/entry-server.tsx --outDir ../dist/server && node build-server.js && node scripts/prerender.cjs",
     "build:image": "vite build --sourcemap false && vite build --ssr src/entry-server.tsx --outDir ../dist/server --sourcemap false && node build-server.js",
     "start": "NODE_ENV=production node dist/index.js",

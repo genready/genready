@@ -93,8 +93,9 @@ export function askGemini(): Promise<CheckResult> {
     init: { headers: { 'x-goog-api-key': value('GEMINI_API_KEY') } },
     read: (status, body) => {
       if (status === 200) return OK;
-      // Google answers a wrong key with 400, and a blocked one with 403.
-      if (status === 403 || (status === 400 && /API_KEY_INVALID|API key expired/i.test(body))) {
+      // Google answers a wrong key with 400, and a blocked one with 403. A proxy also sends 403.
+      const blocked = status === 403 && body.includes('PERMISSION_DENIED');
+      if (blocked || (status === 400 && /API_KEY_INVALID|API key expired/i.test(body))) {
         return refused('Google', 'GEMINI_API_KEY');
       }
       if (status !== 404) return null;

@@ -119,7 +119,7 @@ describe('doctor', () => {
     vi.stubEnv('GROQ_API_KEY', `${SECRET}GENREADY_PORT=3031`);
     const { code, text } = await doctor();
     expect(code).toBe(1);
-    expect(text.match(/second NAME=value/g)).toHaveLength(1);
+    expect(text.match(/GROQ_API_KEY also has GENREADY_PORT/g)).toHaveLength(1);
   });
 
   it.each([
@@ -182,15 +182,37 @@ describe('doctor', () => {
     }
   });
 
-  it('names commands without Docker in a clone', async () => {
-    h.docker = false;
-    vi.stubEnv('TRUST_PROXY', undefined);
-    h.extractor.mockResolvedValue(false);
-    h.launch.mockRejectedValue(new Error('no browser'));
-    const { text } = await doctor();
-    expect(text).not.toContain('docker');
-    expect(text).toContain('npx playwright install');
-    expect(text).toContain('After a change in .env, start GenReady again.');
+  describe('in a clone', () => {
+    beforeEach(() => {
+      h.docker = false;
+      vi.stubEnv('TRUST_PROXY', undefined);
+      h.extractor.mockResolvedValue(false);
+    });
+
+    it.each([
+      ['off', undefined, /Set PLAYWRIGHT_ENABLED=true/],
+      ['not there', 'true', /npx playwright install/],
+    ])('needs no text extractor and no browser (%s)', async (_case, enabled, step) => {
+      vi.stubEnv('PLAYWRIGHT_ENABLED', enabled);
+      h.launch.mockRejectedValue(new Error('no browser'));
+      const { code, text } = await doctor();
+      expect(code).toBe(0);
+      expect(text).toMatch(/missing +Text extractor\n.*uvicorn scripts\.extractor:app/s);
+      expect(text).toMatch(/missing +Browser\n/);
+      expect(text).toMatch(step);
+      expect(text).not.toMatch(/docker/i);
+      expect(text).toContain('GenReady has everything that it needs.');
+      expect(text).toContain('After a change in .env, start GenReady again.');
+      // Not among the parts that it needs.
+      const needed = text.slice(0, text.indexOf('\n\n'));
+      expect(needed).toMatch(/Secrets/);
+      expect(needed).not.toMatch(/extractor|Browser/);
+    });
+
+    it('still ends with 1 when the database is missing', async () => {
+      vi.stubEnv('DATABASE_URL', '');
+      expect((await doctor()).code).toBe(1);
+    });
   });
 
   it('shows the notes about the settings without a change of the exit code', async () => {

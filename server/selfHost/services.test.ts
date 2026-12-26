@@ -191,6 +191,13 @@ describe('special answers', () => {
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/v1beta\/models\/nope$/);
   });
 
+  it('says wrong for a key that Google blocked, but not for a proxy that answers 403', async () => {
+    answer([403, { error: { status: 'PERMISSION_DENIED', message: KEY } }]);
+    expect((await check('gemini')).state).toBe('wrong');
+    answer([403, { error: 'Blocked by the company network' }]);
+    expect((await check('gemini')).state).toBe('not checked');
+  });
+
   it('accepts a key of Resend that may only send', async () => {
     answer([401, { name: 'restricted_api_key', message: 'restricted to only send emails' }]);
     expect((await check('email')).state).toBe('OK');

@@ -2,10 +2,10 @@
  * Mistakes in the settings of a self-hosted copy that no start message shows.
  * Settings are read, never changed, and no text repeats a value.
  */
-import { readFileSync } from 'node:fs';
 import { checkAddress } from '../utils/ownAddress';
 import { checkTrustProxy } from '../utils/trustProxy';
-import { hasSecondName, secondNameText } from './envValues';
+import { readEnvFile } from './envFile';
+import { isKnownSetting, lineProblem } from './envValues';
 
 export interface SettingNote {
   /** `wrong` stops a feature or the start. A `note` is only good to know. */
@@ -23,31 +23,32 @@ interface Settings {
 const wrong = (message: string): SettingNote => ({ state: 'wrong', message });
 const note = (message: string): SettingNote => ({ state: 'note', message });
 
-/** Only names in capital letters: a line can also be a key that someone put there without a name. */
-const LINE = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=(.*)$/gm;
+/** After a value with or without quotes. Node cuts it off too. */
+const COMMENT = /^(\s*(?:"[^"]*"|'[^']*'|`[^`]*`|(?!["'`]))[^#]*)#.*$/;
 
-function readLines(file: string): [name: string, value: string][] | null {
-  try {
-    return [...readFileSync(file, 'utf8').matchAll(LINE)].map(([, name, value]) => [name, value]);
-  } catch {
-    return null;
-  }
+/** The NAME=value lines, without comments. */
+function readLines(text: string): [name: string, value: string][] {
+  return text.split(/\r?\n/).flatMap((line) => {
+    const at = line.indexOf('=');
+    if (at < 0 || line.trimStart().startsWith('#')) return [];
+    const name = line.slice(0, at).trim();
+    return [[name.replace(/^export\s+/, ''), line.slice(at + 1).replace(COMMENT, '$1')]];
+  });
 }
 
+/** Without a file, as in a container, the environment shows what Docker made of the lines. */
 function fileNotes({ env, docker, file }: Settings): SettingNote[] {
-  const lines = readLines(file);
-  // The environment of a container has little besides .env. The one of a person has much more.
-  const inContainer = docker ? Object.entries(env) : [];
-  const values = lines ?? inContainer.map(([name, value = '']) => [name, value] as const);
-  const merged = new Set(values.filter(([, value]) => hasSecondName(value)).map(([name]) => name));
-  const names = (lines ?? []).map(([name]) => name);
+  const lines = docker ? [] : readLines(readEnvFile(file)?.text ?? '');
+  const names = lines.map(([name]) => name).filter(isKnownSetting);
   const repeated = [...new Set(names)].flatMap((name) => {
     const times = names.filter((one) => one === name).length;
     return times > 1
       ? [note(`${name} is ${times} times in .env. Only the last one counts. Delete the others.`)]
       : [];
   });
-  return [...repeated, ...[...merged].map((name) => wrong(secondNameText(name)))];
+  const values = docker ? Object.entries(env) : lines;
+  const problems = values.flatMap(([name, value = '']) => lineProblem(name, value) ?? []);
+  return [...repeated, ...[...new Set(problems)].map(wrong)];
 }
 
 /** The text of the start error, or null. */

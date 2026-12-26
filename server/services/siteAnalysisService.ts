@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { isSelfHosted } from '../selfHost/mode';
 import { and, desc, eq } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
@@ -81,7 +82,8 @@ const MAX_SAMPLE_FETCHES = 20;
 const SAMPLE_FETCH_TIMEOUT_MS = 6000;
 const MAX_DISCOVERED_URLS = 20_000;
 
-// Section-scoped analysis rollout (ecosystem.config.cjs, 'off' by default).
+// Section-scoped analysis. The cloud switches it on (ecosystem.config.cjs). In
+// a self-hosted copy it is on, and SECTION_ANALYSIS=off switches it off.
 // Gates every write of `sections`/`sectionId` -- discovery and targeted
 // re-scans alike -- so a disabled rollout keeps producing sections = null
 // and every analysis renders through the legacy byType path.
@@ -90,8 +92,9 @@ const MAX_DISCOVERED_URLS = 20_000;
 // (server/tests/siteAnalysisSections.test.ts) needs to flip this per-test
 // via process.env, and a module-scope const captured once at import would
 // not observe that.
-function isSectionAnalysisEnabled(): boolean {
-  return process.env.SECTION_ANALYSIS === 'on';
+export function isSectionAnalysisEnabled(): boolean {
+  const value = process.env.SECTION_ANALYSIS;
+  return isSelfHosted() ? value?.trim() !== 'off' : value === 'on';
 }
 
 const EXAMPLE_URLS_PER_SECTION = 3;

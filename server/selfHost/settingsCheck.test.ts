@@ -14,11 +14,14 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+/** Also with a key of capital letters only: it looks like a name. */
+const CAPITALS = 'MADEUPKEY4711';
+
 /** Fails when a sentence repeats a value. */
 function check(env: Record<string, string>, { docker = false, text = '' } = {}) {
-  if (text) writeFileSync(file, text);
+  if (text) writeFileSync(file, `SELF_HOSTED=1\n${text}`);
   const notes = checkSettings({ env, docker, file });
-  expect(JSON.stringify(notes)).not.toContain(SECRET);
+  expect(JSON.stringify(notes)).not.toMatch(/made-up|4711|MADEUP/);
   return notes;
 }
 const texts = (...args: Parameters<typeof check>) => check(...args).map(({ message }) => message);
@@ -41,10 +44,53 @@ describe('checkSettings', () => {
     expect(others).toEqual([]);
   });
 
-  it('does not repeat a line that is only a key', () => {
-    expect(texts({}, { text: `${SECRET}=\n${SECRET}=\nAIzaSyMadeUp=\nAIzaSyMadeUp=\n` })).toEqual(
-      [],
-    );
+  it.each([SECRET, CAPITALS])('does not repeat a line that is only a key: %s', (key) => {
+    expect(texts({}, { text: `${key}=\n${key}=\n${key}\n` })).toEqual([]);
+  });
+
+  describe.each([SECRET, CAPITALS, `${CAPITALS}/x+y==`])('a lost line break after %s', (key) => {
+    const line = `${key}GENREADY_PORT`;
+
+    it.each([
+      ['in .env', {}, { text: `${line}=3031\n${line}=3031\n` }],
+      ['in the container', { [line]: '3031' }, { docker: true }],
+    ])('names only the setting that it knows, %s', (_where, env, options) => {
+      const notes = check(env as Record<string, string>, options);
+      expect(notes).toHaveLength(1);
+      expect(notes[0].state).toBe('wrong');
+      expect(notes[0].message).toMatch(/GENREADY_PORT.*its own line/);
+    });
+
+    it.each([
+      ['in .env', {}, { text: `GEMINI_API_KEY=${line}=3031\n` }],
+      ['in the container', { GEMINI_API_KEY: `${line}=3031` }, { docker: true }],
+    ])('names both settings, %s', (_where, env, options) => {
+      const notes = texts(env as Record<string, string>, options);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatch(/^GEMINI_API_KEY .*GENREADY_PORT.*its own line/);
+    });
+  });
+
+  it('says nothing about names of other programs', () => {
+    const text = 'E2E_DATABASE_URL=a\nE2E_DATABASE_URL=b\nMYPORT=1\nPGHOST=x\nQ=QUJD_A==\n';
+    expect(texts({}, { text })).toEqual([]);
+    const env = { E2E_DATABASE_URL: 'a', PGHOST: 'x', PGPASSWORD: SECRET };
+    expect(texts(env, { docker: true })).toEqual([]);
+  });
+
+  it.each([
+    'GEMINI_API_KEY=abc # was GENREADY_PORT=3031',
+    'GEMINI_API_KEY="abc" # was GENREADY_PORT=3031',
+    "GEMINI_API_KEY='a#c' # was GENREADY_PORT=3031",
+    'GEMINI_API_KEY= # GENREADY_PORT=3031',
+    '  # GEMINI_API_KEY=abcGENREADY_PORT=3031',
+  ])('ignores a comment: %s', (line) => {
+    expect(texts({}, { text: `${line}\r\n` })).toEqual([]);
+  });
+
+  it('does not look at a file that GenReady does not use', () => {
+    writeFileSync(file, 'GEMINI_API_KEY=a\nGEMINI_API_KEY=b\n');
+    expect(checkSettings({ env: {}, docker: false, file })).toEqual([]);
   });
 
   it('finds two values on one line of .env', () => {
@@ -52,7 +98,7 @@ describe('checkSettings', () => {
     const notes = check({}, { text });
     expect(notes).toHaveLength(1);
     expect(notes[0].state).toBe('wrong');
-    expect(notes[0].message).toContain('GEMINI_API_KEY');
+    expect(notes[0].message).toMatch(/^GEMINI_API_KEY .*GENREADY_PORT/);
   });
 
   it('finds two values in one variable of the container, where it cannot see the file', () => {
