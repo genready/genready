@@ -1,211 +1,101 @@
-# GenReady — AI Readiness Analyzer
+# GenReady
 
-GenReady analyzes websites for their readiness to be cited by AI search engines (Perplexity, ChatGPT, Google AI Overviews) and used by AI agents. It evaluates structured data, crawlability, content quality, and rendering behavior to produce an actionable AI readiness score.
+GenReady scans a web page and shows how well AI search engines like ChatGPT and Perplexity can read and cite it. The report tells you what to fix.
 
-**Live:** [genready.ai](https://genready.ai)
+## Quick start
 
-## Features
-
-- **AI Readiness Scoring** — Overall score with category breakdowns and actionable recommendations
-- **Schema.org Analysis** — Detects and validates structured data (JSON-LD, Microdata, RDFa)
-- **Crawlability Analysis** — Checks robots.txt, meta robots, canonical tags, sitemap presence
-- **Content Density Analysis** — Evaluates content-to-noise ratio, readability, and extraction quality
-- **JS Rendering Gap Detection** — Compares raw HTML vs. Playwright-rendered DOM to detect content hidden behind JavaScript
-- **MCP Server** — [Model Context Protocol](https://modelcontextprotocol.io/) server for AI agents to interact with GenReady programmatically
-- **REST API v1** — Full API with API key authentication, rate limiting, and webhook delivery
-- **Webhook System** — Real-time notifications when analyses complete, with encrypted secrets and retry logic
-
-## Architecture
-
-```
-Client (React SPA)
-    ↓
-Express API Server (:5000)
-    ├── Analysis Engine
-    │     ├── Content Extraction (trafilatura sidecar)
-    │     ├── Schema.org Parser
-    │     ├── Crawlability Checker
-    │     └── JS Renderer (Playwright)
-    ├── AI Scoring (Claude / Gemini / Groq)
-    ├── REST API v1 + Webhooks
-    └── PostgreSQL (Neon)
-
-MCP Server (standalone, stdio transport)
-    └── Connects to REST API v1
-```
-
-## Tech Stack
-
-| Layer      | Technologies                                                   |
-| ---------- | -------------------------------------------------------------- |
-| Frontend   | React, Vite, TypeScript, TailwindCSS, Radix UI, TanStack Query |
-| Backend    | Express.js, TypeScript, Drizzle ORM                            |
-| Database   | PostgreSQL (Neon serverless)                                   |
-| AI         | Anthropic Claude, Google Gemini, Groq                          |
-| Browser    | Playwright (headless Chromium for JS rendering analysis)       |
-| Extraction | Python trafilatura sidecar service                             |
-| Auth       | JWT, Google OAuth, Cloudflare Turnstile                        |
-| Deployment | PM2 (cluster mode), Caddy (auto-HTTPS), GitHub Actions CI/CD   |
-
-## Prerequisites
-
-- **Node.js** 26
-- **PostgreSQL** (or a [Neon](https://neon.tech) serverless database)
-- **Python 3** with `trafilatura` — for the content extraction sidecar
-- **Playwright system dependencies**, for JS rendering analysis (see [Playwright](#optional-playwright-js-rendering))
-
-## Getting Started
+You need [Docker](https://docs.docker.com/get-docker/), installed and running. You do not need an API key. Open a terminal and run:
 
 ```bash
-# Clone
-git clone https://github.com/AISyLab/genready-ai.git
-cd genready-ai
-
-# Install dependencies
-npm install
-
-# Set up environment variables
-cp .env.example .env
-# Edit .env: set DATABASE_URL to an empty database, and APP_BASE_URL=http://localhost:5000
-
-# Start the development server. It creates the tables.
-npm run dev
-
-# In a second terminal: see what works and what is missing
-npm run doctor
+mkdir genready
+cd genready
+curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
+docker compose up -d --wait --wait-timeout 300
 ```
 
-Both commands use `.env` only when it has the line `SELF_HOSTED=1`, as `.env.example` does.
+On Windows, use PowerShell and type `curl.exe` instead of `curl`. On Linux, put `sudo` before `docker` if you see "permission denied".
 
-The dev server runs at `http://localhost:5000` with hot reload for both client and server.
+The first start downloads about 900 MB and takes some minutes. When the command is finished, open http://localhost:3030, create your account, and scan a public page.
 
-### Optional: Playwright (JS rendering)
+Next: [add a free Gemini key](docs/self-host/install.md#add-a-free-gemini-key), [stop or remove GenReady](docs/self-host/install.md#stop-or-remove-genready), or [fix a problem](docs/self-host/install.md#if-something-does-not-work).
+
+<img src="docs/images/report.png" width="600" alt="A GenReady report of the page genready.ai. The AI Readiness Score is 98 of 100, with 95 for content, 99 for crawlability and 1 of 8 agent checks. Below is the list of content checks, each with its result.">
+
+This is a report of our own home page, made on GenReady Cloud. In your copy, some parts need a key, for example the picture of the page.
+
+The report answers these questions:
+
+- Can AI bots reach the page, or does `robots.txt` or a firewall stop them?
+- Which text do they get? Many bots do not run JavaScript, so a part of the page can be missing for them.
+- Is the content easy to cite? GenReady looks at the sources, the structure, the dates and the author.
+- Can AI agents use the site? There are 8 checks for this, for example MCP and Markdown.
+
+At the end is a list of what to change, sorted from "Critical" to "Low".
+
+## What you can do next
+
+- [Read your first report](docs/self-host/first-steps.md#read-the-report) and fix the "Critical" items first.
+- [Scan a whole site](docs/self-host/first-steps.md#scan-a-whole-site) and see the problems that repeat on many pages.
+- [Check a page every week](docs/self-host/first-steps.md#check-a-page-every-week).
+- [Put GenReady on a server](docs/self-host/server.md) with your own domain, so other people can use it too.
+- [Back up your data](docs/self-host/backup.md) and [get a new version](docs/self-host/upgrade.md).
+
+All pages are in the [self-host guide](docs/self-host/README.md).
+
+Version 0.1 is our first public release. Things can still change between versions, so make a backup before you upgrade.
+
+## Your own copy or GenReady Cloud
+
+[GenReady Cloud](https://genready.ai) is the same app, and we run it for you.
+
+|          | Your own copy                                                                                 | GenReady Cloud                                                                                    |
+| -------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Start    | Install Docker, then run the commands above                                                   | Nothing to install                                                                                |
+| Features | All features of the Pro plan. Some need a key                                                 | By plan. Agency adds team seats, client logins, client reports and PDF reports with your own logo |
+| Limits   | No plan limits. One site scan can have up to 5,000 pages                                      | By plan, see [the limits](https://genready.ai/pricing#fair-use)                                   |
+| Data     | Stays with you. [What your copy sends out](docs/self-host/README.md#what-your-copy-sends-out) | On our servers. See the [privacy policy](https://genready.ai/privacy)                             |
+| Keys     | Your own, and all are optional                                                                | Not needed                                                                                        |
+| Updates  | You [run three commands](docs/self-host/upgrade.md)                                           | We do them                                                                                        |
+| Help     | [GitHub Discussions](https://github.com/genready/genready/discussions) and issues             | Email, on the paid plans                                                                          |
+
+To see a report before you install anything, scan a page on [genready.ai](https://genready.ai). You need no account for that. The list of fixes needs a free account.
+
+## Keys
+
+GenReady works without a key. Each key adds one feature. These three are a good start:
+
+| Key                                                            | Cost                                      | What it adds                                                     |
+| -------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| [Google Gemini](docs/self-host/keys.md#gemini)                 | Free plan                                 | A description of each page, written by AI, and better page types |
+| [Google Search Console](docs/self-host/keys.md#search-console) | Free                                      | The clicks and impressions of your sites in Google Search        |
+| [cloro](docs/self-host/keys.md#ai-visibility)                  | Free plan with a monthly limit, then paid | Checks if ChatGPT, Gemini and Google AI name your site           |
+
+[Keys](docs/self-host/keys.md) has the steps for these and all other services. With a key, GenReady sends data to that service. For example, Google gets text from the pages you scan.
+
+## Connect your AI agent
+
+Your AI agent can scan pages, read the reports and check its own fixes. It uses MCP, a standard way for agents to use other programs. Make a key at http://localhost:3030/api-keys, then run this command for Claude Code:
 
 ```bash
-# Install system dependencies (Ubuntu/Debian)
-sudo apt-get install -y libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 \
-  libatspi2.0-0t64 libxcomposite1 libxdamage1 libxext6 libxfixes3 \
-  libxrandr2 libgbm1 libasound2t64 libnspr4 libpango-1.0-0 libcairo2 \
-  libxcb1 libx11-6 libxcursor1 libxi6 libxtst6 libxss1 libxkbcommon0 \
-  fonts-liberation
-
-# Install Chromium
-npx playwright install chromium
-
-# Enable in .env
-PLAYWRIGHT_ENABLED=true
+claude mcp add --transport http genready http://localhost:3030/mcp --header "Authorization: Bearer gr_live_YOUR_API_KEY"
 ```
 
-### Optional: Trafilatura Sidecar
+[Connect your agent](docs/self-host/connect-your-agent.md) has the settings for Cursor and Claude Desktop, and says what we tested.
 
-The Python extraction service runs separately (managed by PM2 in production). See the extractor configuration in `.env.example`.
+## Contribute
 
-## Scripts
+Found a bug or have an idea? [Open an issue](https://github.com/genready/genready/issues). For a security problem, follow [SECURITY.md](./SECURITY.md) and do not open an issue.
 
-| Command           | Description                                                    |
-| ----------------- | -------------------------------------------------------------- |
-| `npm run dev`     | Start development server with hot reload                       |
-| `npm run build`   | Build for production (Vite client + server bundle + prerender) |
-| `npm run start`   | Start production server                                        |
-| `npm run doctor`  | Check the setup of a self-hosted copy                          |
-| `npm run check`   | TypeScript type checking                                       |
-| `npm run db:push` | Push Drizzle schema changes to database                        |
-
-## Project Structure
-
-```
-├── client/              # React frontend (Vite)
-│   ├── src/
-│   │   ├── components/  # UI components
-│   │   ├── hooks/       # Custom React hooks
-│   │   ├── pages/       # Route pages
-│   │   └── lib/         # Utilities
-│   └── public/          # Static assets
-├── server/              # Express backend
-│   ├── routes/          # API route handlers
-│   ├── services/        # Business logic (analysis, AI scoring)
-│   ├── middleware/       # Auth, rate limiting, security
-│   ├── workers/         # Background job processing
-│   ├── config/          # Configuration
-│   ├── lib/             # Shared libraries
-│   └── utils/           # Utility functions
-├── shared/              # Shared types and schemas (client + server)
-├── mcp-server/          # MCP server (standalone package)
-│   └── src/             # Tools, API client, formatter
-├── deploy/              # Deployment scripts and docs
-├── migrations/          # Drizzle database migrations
-└── scripts/             # Build and utility scripts
-```
-
-## API Documentation
-
-- **Interactive docs:** [`/api-docs`](https://genready.ai/api-docs) — REST API v1 reference
-- **MCP docs:** [`/mcp-docs`](https://genready.ai/mcp-docs) — MCP server setup and usage
-- **Spec:** See [`API-MCP-SPEC.md`](./API-MCP-SPEC.md) for the full API and MCP specification
-
-## Environment Variables
-
-See [`.env.example`](./.env.example) for all settings. None is needed for a start with Docker. Key categories:
-
-| Category         | Variables                                                                  |
-| ---------------- | -------------------------------------------------------------------------- |
-| **Database**     | `DATABASE_URL`                                                             |
-| **Auth**         | `JWT_SECRET`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| **AI Providers** | `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`                      |
-| **Email**        | `RESEND_API_KEY`, `MAIL_FROM`, `APP_BASE_URL`                              |
-| **Extraction**   | `EXTRACTOR_URL`, `EXTRACTOR_TIMEOUT_MS`                                    |
-| **Playwright**   | `PLAYWRIGHT_ENABLED`, `PLAYWRIGHT_MAX_PAGES`, `PLAYWRIGHT_TIMEOUT_MS`      |
-| **Security**     | IP blocking, threat scoring, CORS, Turnstile                               |
-| **Webhooks**     | `WEBHOOK_ENCRYPTION_KEY`                                                   |
-
-## Deployment
-
-Production runs on PM2 (fork mode, one instance) behind Caddy (auto-HTTPS). Do not use cluster mode: the startup jobs are not cluster-safe.
-
-```
-Internet → Caddy (HTTPS) → PM2 (one process) → Node.js :5000 → Neon Postgres
-```
-
-See [`deploy/README.md`](./deploy/README.md) for the full deployment guide, including:
-
-- First-time server setup (`deploy/setup-server.sh`)
-- Deploys through GitHub Actions (`.github/workflows/deploy.yml`)
-- Database backup (`deploy/backup-db.sh`)
-
-## Docker
-
-Build and start your own copy from this folder: the app, PostgreSQL 16 and the text extractor. You need Docker Compose 2.24 or newer. A `.env` file is optional.
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --wait --wait-timeout 300
-```
-
-Open `http://localhost:3030` and create the first account, which becomes the admin. Only your own computer can open this address. The app makes its tables at the start.
-
-```bash
-# Read the messages of the app
-docker compose -p genready-dev logs -f app
-
-# Check the setup: what works, what is missing, and what to do next
-docker compose -p genready-dev exec app node dist/cli.js doctor
-
-# Stop it and keep the data
-docker compose -p genready-dev down
-```
-
-To use another port, put `GENREADY_PORT=3031` in `.env` and run the first command again. The comments in `docker-compose.yml` explain the other values.
-
-## Contributing
-
-Read [CONTRIBUTING.md](./CONTRIBUTING.md). Report security problems as described in [SECURITY.md](./SECURITY.md), not in public issues.
+To work on the code, read [CONTRIBUTING.md](./CONTRIBUTING.md) first. [Development](docs/development.md) shows how the parts fit together. Before we merge your first pull request, you sign the [CLA](./CLA.md).
 
 ## License
 
-- Server and web app, except the agency features: [GNU AGPL-3.0](./LICENSE). If you run a changed version as a network service, you must offer its source code to the users of that service.
-- Agency features (team seats, clients, client logins and client reports), which we publish in `server/ee/`, `client/src/ee/` and `shared/ee/`: [GenReady Agency Features License](./server/ee/LICENSE). You can read, change and test this code. To use the features in production you need a written agreement with us: kris@genready.ai.
-- MCP server (`mcp-server/`) and integrations (`integrations/`): MIT. See the `LICENSE` file in each directory.
-- Contributions: under the [CLA](./CLA.md).
+- The app: [GNU AGPL-3.0](./LICENSE), version 3 only. If you run a changed version as a network service, you must offer its source code to the users of that service.
+- The clients in `mcp-server/` and `integrations/`: MIT.
+- The agency features in `server/ee/`, `client/src/ee/` and `shared/ee/` (team seats, clients, client logins and client reports): [GenReady Agency Features License](./server/ee/LICENSE). You can read, change and test that code, but it is not open source. Production use needs a written agreement with us: kris@genready.ai.
 
-With the agency features off, you can run GenReady in production and for paid work without an agreement with us. The AGPL still applies, and a service or fork that you offer to others needs its own name (see [TRADEMARK.md](./TRADEMARK.md)). The details are in [LICENSING.md](./LICENSING.md).
+The agency features are off in your own copy. With them off, you may always change and run GenReady, also in production and also commercially. [LICENSING.md](./LICENSING.md) has the details.
 
-Copyright (c) 2026 Super Easy EOOD (Супер Изи ЕООД), Bulgaria. The GenReady name and logo are trademarks. See [TRADEMARK.md](./TRADEMARK.md).
+These licenses do not cover the GenReady name and logo, so a fork or a service that you offer to others needs its own name. See [TRADEMARK.md](./TRADEMARK.md).
+
+Copyright (c) 2026 Super Easy EOOD (Супер Изи ЕООД), Bulgaria.
