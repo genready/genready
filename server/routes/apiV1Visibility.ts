@@ -14,7 +14,8 @@
  * The order of the checks: the scope, the id, the switch (404), the binding
  * (404), the owner (404), the plan (403). Another site, another user's site and
  * a missing site all answer the same 404, so an id is never confirmed. A plan
- * uses 1 of the 4 plans of the site in the month, so `content:write` is a scope
+ * uses 1 of the 4 plans of the site in the month (a self-hosted copy has no
+ * limit, and its owner pays for the model), so `content:write` is a scope
  * that keys and old OAuth grants do not carry unless they were given it.
  * Log lines hold ids and error labels only.
  */

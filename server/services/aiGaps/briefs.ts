@@ -4,6 +4,7 @@
  *
  * The limit is 4 briefs per site per UTC calendar month. Every status counts,
  * a dismissed brief too. A failed write inserts nothing, so it does not count.
+ * A self-hosted copy has no limit: its owner pays for the model with an own key.
  * `ai_gap_places` is a table that all sites share: nothing here reads it.
  */
 import type { PoolClient } from '../../dbTypes';
@@ -28,6 +29,7 @@ import type {
   GapList,
   GapPlace,
 } from '../../../shared/aiGapTypes';
+import { isSelfHosted } from '../../selfHost/mode';
 import { weekStartOf } from '../aiTracking/analysis';
 import { errorLabel } from '../aiTracking/queue';
 import { addDays, todayUtc } from '../aiTracking/schedule';
@@ -116,8 +118,12 @@ async function briefsUsed(db: Pick<Queryable, 'query'>, domainId: string, now: D
   return Number((rows[0] as { used: number } | undefined)?.used ?? 0);
 }
 
-/** The briefs of the UTC calendar month of `now` that the site can still make. Every status counts. */
-export async function briefsLeft(domainId: string, now: Date): Promise<number> {
+/**
+ * The briefs of the UTC calendar month of `now` that the site can still make.
+ * Every status counts. Null means no limit.
+ */
+export async function briefsLeft(domainId: string, now: Date): Promise<number | null> {
+  if (isSelfHosted()) return null;
   return Math.max(0, BRIEFS_PER_MONTH - (await briefsUsed(pool, domainId, now)));
 }
 
@@ -542,7 +548,7 @@ export async function storeBrief(brief: NewBrief, now: Date): Promise<BriefView>
       `SELECT pg_advisory_xact_lock(hashtextextended('ai-brief:' || $1::text, 0))`,
       [brief.domainId],
     );
-    if ((await briefsUsed(client, brief.domainId, now)) >= BRIEFS_PER_MONTH) {
+    if (!isSelfHosted() && (await briefsUsed(client, brief.domainId, now)) >= BRIEFS_PER_MONTH) {
       throw new BriefError('LIMIT');
     }
     const { rows } = await client.query<BriefRow>(
@@ -583,7 +589,7 @@ export async function createBrief(
   const row = await readGapRow(domainId, placeKey, now);
   if (!row) throw new BriefError('NOT_IN_LIST');
   if (await hasLiveBrief(domainId, placeKey)) throw new BriefError('OPEN_BRIEF');
-  if ((await briefsLeft(domainId, now)) <= 0) throw new BriefError('LIMIT');
+  if ((await briefsLeft(domainId, now)) === 0) throw new BriefError('LIMIT');
   // No await between the check and the add.
   if (writing.has(domainId)) throw new BriefError('BUSY');
   writing.add(domainId);

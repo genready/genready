@@ -106,7 +106,8 @@ export interface GapList {
   weekStart: string | null;
   builtAt: string | null;
   places: GapPlace[];
-  briefsLeft: number;
+  /** Null means no limit: a self-hosted copy. */
+  briefsLeft: number | null;
   monthLabel: string;
   /** The briefs of the site, newest first, at most 20. They stay when the place leaves the list. */
   briefs: BriefSummary[];

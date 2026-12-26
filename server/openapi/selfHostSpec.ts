@@ -43,7 +43,7 @@ const creditHeaders = ['200', '202'].flatMap((status) =>
   ]),
 );
 
-type CopyText = readonly [place: readonly string[], text: string];
+type CopyText = readonly [place: readonly string[], value: string];
 
 /** The place of a text in the document, and the text that a copy has there. */
 export const COPY_TEXTS: readonly CopyText[] = [
@@ -84,6 +84,11 @@ calls. See \`GET /api/v1/usage\` for the number of calls this month.`,
     field('AiBotVisits', 'paused'),
     'True when the site is paused. GenReady then loads no new visits for it.',
   ],
+  [
+    field('VisibilityList', 'briefsLeft'),
+    'Always null on this server, because it has no monthly limit for plans.',
+  ],
+  [['components', 'schemas', 'VisibilityList', 'properties', 'briefsLeft', 'type'], 'null'],
   ...creditHeaders,
   [operation('/api/v1/usage', 'get', 'summary'), 'Usage of the current month'],
   [

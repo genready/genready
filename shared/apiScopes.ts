@@ -72,6 +72,8 @@ export const API_SCOPES: ApiScope[] = [
     label: 'Make content plans',
     description:
       'Make plans from the AI visibility list of a site and mark them done or dismissed. Each plan uses one of the 4 plans of the site this month. Off unless you ask for it.',
+    copyDescription:
+      'Make plans from the AI visibility list of a site and mark them done or dismissed. Off unless you ask for it.',
     default: false,
   },
 ];
