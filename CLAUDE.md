@@ -24,6 +24,8 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - `npm run build:image`: the same without prerender, for the Docker image of a self-hosted copy (`Dockerfile`, `docker-compose.yml`). The cloud does not use Docker. It writes to `dist/` too, so the next rule also counts for it
 - **`npm run build` writes to the same `dist/` the live PM2 process serves from.** A local verification build replaces production's client bundle, and a watchdog restart would then load it. Build to a scratch `--outDir` on this host, or rebuild from `origin/main` afterwards. The build does not empty `dist/public` (`emptyOutDir: false`): the running process keeps pointing at the previous build's hashed files until PM2 restarts, so they must stay. `scripts/prune-assets.cjs` deletes unused asset files after 7 days. Prerender stops the build only when more than half of the pages fail.
 
+- `node scripts/stack-test.mjs`: tests a complete self-hosted copy in Docker (start, first account, scan, restart, wrong settings, upgrade). It needs Docker, so it does not run on the production host. `.github/workflows/stack-test.yml` runs it on `main`, for a release and for pull requests that touch Docker, the schema or the server start. It is not a required check
+
 ## Quality gates
 
 - **Pre-commit** (husky, `core.hooksPath=.husky`): em-dash fix → `lint-staged` (eslint `--fix --quiet` on staged files) → `tsc`. Non-fixable ESLint _errors_ in staged files block the commit.
@@ -38,6 +40,13 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - Health check is **`/health`** (real JSON route; `/api/health` is an alias). Unknown paths return **404**: an unknown `/api/*` path gets a JSON `NOT_FOUND` envelope, and any other path the client router has no page for gets the SPA shell with status 404. The list of client routes lives in `server/appRoutes.ts`; `server/appRoutes.test.ts` fails if it drifts from `App.tsx` or `dashboard-layout.tsx`. A missing or unpublished article also answers 404 (SSR sets `res.locals.ssrNotFound`).
 - A per-minute watchdog cron (petko's crontab, not in repo) curls `/health` and restarts PM2 on failure. `wait_ready: true` in ecosystem guards against silent boot hangs.
 - Article publication check: the slug must appear in `GET /api/articles`. The den blog repo (`~/den`) is a separate content store — publishing there does NOT reach production.
+
+## Releases for self-hosting
+
+- A tag `vX.Y.Z` on `main` starts `.github/workflows/release.yml`: all tests, both images on amd64 and arm64, the stack test, then the images on `ghcr.io/genready` and a GitHub Release. It never deploys the cloud.
+- `X.Y.Z` must be the version in `package.json`. The example on `/bot` shows the same version, and a test compares them. After a release, a change that needs a new one also raises both.
+- `vX.Y.Z-rc.N` is a release candidate: a pre-release that never becomes `latest`. The version in `package.json` stays `X.Y.Z`.
+- `.github/release-notes.md` is the upgrade text of every release. GitHub adds the list of pull requests.
 
 ## Server-side rendering
 
