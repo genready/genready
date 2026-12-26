@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { Router } from 'wouter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { registerUserSchema } from '@shared/schemas/auth';
 
 vi.mock('@marsidev/react-turnstile', () => ({ Turnstile: () => null }));
 
@@ -37,5 +38,18 @@ describe('register page marketing consent box', () => {
 
   it('appears once, so one choice covers both sign-up options', () => {
     expect(html.split('data-testid="checkbox-marketing-consent"').length - 1).toBe(1);
+  });
+});
+
+describe('register page password hint', () => {
+  it('names each part of the rule', () => {
+    const hint = html.match(/<p[^>]*>(Must be at least 8[^<]*)<\/p>/)?.[1] ?? '';
+    const { error } = registerUserSchema.shape.password.safeParse('');
+    // "Password must contain at least one number" gives "number".
+    const parts = error!.issues.map(({ message }) =>
+      message.replace(/^Password must (be|contain at least one) /, ''),
+    );
+    expect(parts).toHaveLength(5);
+    for (const part of parts) expect(hint).toContain(part);
   });
 });

@@ -3,6 +3,7 @@ import { QueryClientProvider, HydrationBoundary, type QueryClient } from '@tanst
 import { queryClient as browserQueryClient } from './lib/queryClient';
 import { Toaster } from '@/components/ui/toaster';
 import { SkipLink } from '@/components/skip-link';
+import { PageViews } from '@/components/page-views';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
 import NotFound from '@/pages/not-found';
@@ -257,6 +258,7 @@ function App({ queryClient, dehydratedState }: AppProps = {}) {
             <div className="flex flex-col min-h-screen">
               <SkipLink />
               <Toaster />
+              <PageViews />
               <ErrorBoundary>
                 <AccountGate>
                   <Routes />

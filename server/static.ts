@@ -1,7 +1,7 @@
 import express, { type Express } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { isKnownAppPath } from './appRoutes';
+import { isKnownAppPath } from '@shared/appRoutes';
 import { preloadTags, readManifest } from './ssr/assetManifest';
 import { isSelfHosted } from './selfHost/mode';
 import { shellWithOwnAddress } from './utils/ownAddress';
