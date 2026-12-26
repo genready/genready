@@ -1,5 +1,9 @@
 import nlp from 'compromise';
-import { pickQuickWinExamples, type QuickWinExamples } from './quickWinExamples';
+import {
+  CALL_TO_ACTION_SUGGESTION,
+  pickQuickWinExamples,
+  type QuickWinExamples,
+} from './quickWinExamples';
 import { capNumberRuns } from '../utils/pageText';
 import { MAX_NLP_TEXT, nlpChunksInTurns } from '../utils/nlpText';
 
@@ -827,8 +831,7 @@ function analyzeSingleSentence(
 
   let suggestion: string | undefined;
   if (isQuestion) suggestion = 'Convert to a direct statement with the answer';
-  else if (isImperative)
-    suggestion = 'This is a call to action. Add a sentence with a fact next to it';
+  else if (isImperative) suggestion = CALL_TO_ACTION_SUGGESTION;
   else if (cls === 'low' && entityItems.size === 0 && sentFillers.length >= 2)
     suggestion = `Remove "${sentFillers[0]}" and "${sentFillers[1]}", nothing specific to cite`;
   else if (cls === 'low' && entityItems.size === 0 && sentFillers.length === 0)
