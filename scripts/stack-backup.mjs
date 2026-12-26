@@ -41,16 +41,17 @@ async function makeBackup(copy) {
   need('the folder has the date and the time in its name', 'string', typeof folder);
   const variables = { NOW: folder.replace('backup-', '') };
   await follow(copy, BACKUP_STEPS.copy, variables);
-  const [, list] = await follow(copy, BACKUP_STEPS.look, variables);
-  check('the file of the database has its time and the tables', CONTENTS, list);
+  const looked = await follow(copy, BACKUP_STEPS.look, variables);
+  check('the file of the database has its time and the tables', CONTENTS, looked.at(-1));
   const [version] = await follow(copy, BACKUP_STEPS.version);
   check('the guide: the version of the copy', /^\d+\.\d+\.\d+/, version);
   return path.join(copy.folder, folder);
 }
 
 async function restore(copy) {
-  const [, list] = await follow(copy, BACKUP_STEPS.lookAgain);
-  check('the backup has its time and the tables', CONTENTS, list);
+  const looked = await follow(copy, BACKUP_STEPS.lookAgain);
+  check('the backup has secrets.json', 'secrets.json', looked[0]);
+  check('the backup has its time and the tables', CONTENTS, looked.at(-1));
   await follow(copy, BACKUP_STEPS.remove);
   const label = `label=com.docker.compose.project=${copy.name}`;
   need('no data is left', '', await docker('volume', 'ls', '-q', '--filter', label));
