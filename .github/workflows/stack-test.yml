@@ -1,0 +1,180 @@
+name: Stack test
+
+# Builds the two images of a self-hosted copy and tests a complete copy in
+# Docker, on amd64 and arm64. All the work is in scripts/stack-test.mjs, which
+# also runs by hand on any computer with Docker.
+#
+# It is its own workflow file, so a red run never makes the run of the deploy
+# red (see plain-postgres.yml). It is not a required check: it needs Docker Hub
+# and example.com, and both can be down.
+#
+# release.yml calls it with the tag of a release. The images then have the
+# version of the tag, and release.yml publishes exactly the ones tested here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      # The images and the Compose file
+      - Dockerfile
+      - Dockerfile.extractor
+      - .dockerignore
+      - docker-compose*.yml
+      - requirements-extractor.txt
+      - scripts/extractor.py
+      - package.json
+      - package-lock.json
+      - build-server.js
+      # The schema
+      - shared/schemas/**
+      - migrations/selfhost/**
+      # The server start
+      - server/index.ts
+      - server/routes.ts
+      - server/static.ts
+      - server/cli.ts
+      - server/db*.ts
+      - server/selfHost/**
+      # The test itself
+      - scripts/stack-*.mjs
+      - scripts/release-version.mjs
+      - e2e/self-host.spec.ts
+      - playwright.config.ts
+      - .env.example
+      - .github/workflows/stack-test.yml
+      - .github/workflows/release.yml
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'The tag of a release. Empty: a test without images to publish.'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only an older run of the same pull request is cancelled.
+  group: ${{ github.event_name == 'pull_request' && format('stack-test-{0}', github.ref) || format('stack-test-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  stack:
+    name: Stack test (${{ matrix.arch }})
+    strategy:
+      # The other platform still gives its result.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      VERSION: stack-test
+      IMAGES: ${{ github.workspace }}/.images
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      # The app sends its version with each request to a website.
+      - name: Put the version of the tag into package.json
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          node scripts/release-version.mjs "$TAG" --write > "$RUNNER_TEMP/version"
+          sed -n 's/^version=/VERSION=/p' "$RUNNER_TEMP/version" >> "$GITHUB_ENV"
+
+      - name: Make the folder for the image files
+        run: mkdir -p "$IMAGES"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # One build gives the image for the test and the file to publish.
+      #
+      # The cache lets a new release keep the layers that did not change, so an
+      # upgrade downloads little. `inline` puts it into the published image, and
+      # `latest` gives it back months later. The GitHub cache is faster, but it
+      # goes after 7 days without a run. Only main writes it.
+      - name: Build the app
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: ghcr.io/genready/genready:${{ env.VERSION }}
+          provenance: false
+          outputs: |
+            type=docker
+            type=oci,dest=${{ env.IMAGES }}/genready.tar
+          cache-from: |
+            type=gha,scope=genready-${{ matrix.arch }}
+            type=registry,ref=ghcr.io/genready/genready:latest
+          cache-to: |
+            type=inline
+            ${{ github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope=genready-{0}', matrix.arch) || '' }}
+
+      - name: Build the extractor
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.extractor
+          tags: ghcr.io/genready/extractor:${{ env.VERSION }}
+          provenance: false
+          outputs: |
+            type=docker
+            type=oci,dest=${{ env.IMAGES }}/extractor.tar
+          cache-from: |
+            type=gha,scope=extractor-${{ matrix.arch }}
+            type=registry,ref=ghcr.io/genready/extractor:latest
+          cache-to: |
+            type=inline
+            ${{ github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope=extractor-{0}', matrix.arch) || '' }}
+
+      - name: Write the download sizes into the summary
+        run: |
+          for image in genready extractor; do
+            size=$(stat -c %s "$IMAGES/$image.tar")
+            echo "- Download of $image (${{ matrix.arch }}): $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Stack test
+        env:
+          # Reads the last release for the upgrade test. It cannot write.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/stack-test.mjs --version "$VERSION"
+
+      - name: Keep the screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.arch }}
+          path: test-results/
+          retention-days: 7
+
+      - name: Keep the images for the release
+        if: inputs.tag != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: images-${{ matrix.arch }}
+          path: ${{ env.IMAGES }}/*.tar
+          if-no-files-found: error
+          # The layers are already compressed.
+          compression-level: 0
+          retention-days: 3

@@ -6,7 +6,9 @@ WORKDIR /app
 # ── The packages that the server needs at run time ─────────────────────────
 FROM base AS modules
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts
+# npm writes the version of GenReady into that file. Without it, the packages are the
+# same as in the last release, and an upgrade does not download them again.
+RUN npm ci --omit=dev --ignore-scripts && rm node_modules/.package-lock.json
 
 # ── Build ──────────────────────────────────────────────────────────────────
 FROM base AS build
