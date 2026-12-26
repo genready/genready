@@ -12,7 +12,7 @@ name: Stack test
 # version of the tag, and release.yml publishes exactly the ones tested here.
 on:
   push:
-    branches: [main]
+    branches: [main, spike/docker-stack]
   pull_request:
     paths:
       # The images and the Compose file
