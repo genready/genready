@@ -127,16 +127,26 @@ describe('the links of the documents', () => {
     expect(PAGES.filter((file) => file.startsWith('docs/')).length).toBeGreaterThan(9);
   });
 
+  /** False when a file or a heading of this repository is not there. */
+  const leadsSomewhere = (page: string, link: string) => {
+    const target = targetOf(page, link);
+    if (!target) return true;
+    if (!PATHS.has(target.file)) return false;
+    if (!target.anchor || !target.file.endsWith('.md')) return true;
+    return anchorsIn(read(target.file)).includes(target.anchor);
+  };
+
   it.each(PAGES)('%s: each link to a file or a heading leads somewhere', (page) => {
-    const broken = linksIn(read(page)).filter((link) => {
-      const target = targetOf(page, link);
-      if (!target) return false;
-      if (!PATHS.has(target.file)) return true;
-      return target.anchor && target.file.endsWith('.md')
-        ? !anchorsIn(read(target.file)).includes(target.anchor)
-        : false;
-    });
-    expect(broken).toEqual([]);
+    expect(linksIn(read(page)).filter((link) => !leadsSomewhere(page, link))).toEqual([]);
+  });
+
+  it('covers the addresses in the settings, the issue forms and the code too', () => {
+    const address =
+      'https://github.com/genready/genready/(blob|tree)/main/[a-zA-Z0-9_./#-]+[a-zA-Z0-9]';
+    const found = execFileSync('git', ['grep', '-hoE', address], { cwd: ROOT, encoding: 'utf8' });
+    const links = [...new Set(found.trim().split('\n'))];
+    expect(links.length).toBeGreaterThan(4);
+    expect(links.filter((link) => !leadsSomewhere('.', link))).toEqual([]);
   });
 });
 

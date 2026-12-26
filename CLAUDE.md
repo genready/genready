@@ -26,6 +26,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - **`npm run build` writes to the same `dist/` the live PM2 process serves from.** A local verification build replaces production's client bundle, and a watchdog restart would then load it. Build to a scratch `--outDir` on this host, or rebuild from `origin/main` afterwards. The build does not empty `dist/public` (`emptyOutDir: false`): the running process keeps pointing at the previous build's hashed files until PM2 restarts, so they must stay. `scripts/prune-assets.cjs` deletes unused asset files after 7 days. Prerender stops the build only when more than half of the pages fail.
 
 - `node scripts/stack-test.mjs`: tests a complete self-hosted copy in Docker (start, first account, scan, restart, wrong settings, `doctor`, backup and restore, upgrade). It needs Docker, so it does not run on the production host. `.github/workflows/stack-test.yml` runs it on `main`, for a release and for pull requests that touch Docker, the schema or the server start. It is not a required check
+- `<!-- test: name -->` above a code block in `README.md`, `docs/self-host/` or `docs/development.md`: CI runs these commands. `scripts/docs-test.mjs` reads them, `scripts/stack-docs.mjs` and `scripts/stack-backup.mjs` run them. For a pull request that changes only these pages, `.github/workflows/docs-test.yml` does it. `scripts/docs-test.test.ts` checks the links and headings of all Markdown files
 
 ## Quality gates
 
