@@ -46,9 +46,14 @@ export function isPrivateHost(hostname: string): boolean {
   return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
-/** This server, on the port it listens on (server/index.ts). */
+/**
+ * This server, at the address and port it listens on (server/index.ts). By
+ * default that is only IPv4, and `localhost` can mean ::1.
+ */
 function ownLoopbackApiUrl(): string {
-  return `http://localhost:${parseInt(process.env.PORT || '5000', 10)}/api/v1`;
+  const ipv4 = ['127.0.0.1', '0.0.0.0'].includes(process.env.HOST || '127.0.0.1');
+  const port = parseInt(process.env.PORT || '5000', 10);
+  return `http://${ipv4 ? '127.0.0.1' : 'localhost'}:${port}/api/v1`;
 }
 
 /**
@@ -61,13 +66,13 @@ export function resolveLoopbackApiUrl(raw: string | undefined = process.env.MCP_
     const { hostname } = new URL(url);
     if (!isPrivateHost(hostname)) {
       console.error(
-        `[MCP] FATAL: MCP_API_URL points to non-private host: ${hostname}. This would forward API keys externally. Falling back to localhost.`,
+        `[MCP] FATAL: MCP_API_URL points to non-private host: ${hostname}. This would forward API keys externally. Falling back to this server.`,
       );
       return ownLoopbackApiUrl();
     }
     return url.replace(/\/+$/, '');
   } catch {
-    console.error(`[MCP] FATAL: Invalid MCP_API_URL: ${url}. Falling back to localhost.`);
+    console.error(`[MCP] FATAL: Invalid MCP_API_URL: ${url}. Falling back to this server.`);
     return ownLoopbackApiUrl();
   }
 }
