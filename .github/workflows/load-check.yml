@@ -25,48 +25,29 @@ jobs:
       # The other runs still give their results.
       fail-fast: false
       matrix:
-        # Only the first run decides. The others change settings, to see what brings
-        # the app under the limit. The files cost the server what files cost that
+        # Only the first run decides. The files cost the server what files cost that
         # are compressed already.
         include:
           - name: as in the cloud
             args: ''
-          - name: 1 scan at a time
-            args: --jobs 1
-            extra: true
-          - name: 2 scans at a time
-            args: --jobs 2
-            extra: true
           - name: files + arenas
             args: --accept-files identity --arenas 2
             extra: true
-          - name: files + arenas, 2 scans
-            args: --accept-files identity --arenas 2 --jobs 2
+          - name: files + arenas + heap 1000
+            args: --accept-files identity --arenas 2 --heap-limit 1000
             extra: true
-          - name: files + arenas, 1 scan
-            args: --accept-files identity --arenas 2 --jobs 1
+          # The same again: how much does a result change between two runners?
+          - name: files + arenas + heap 1000, again
+            args: --accept-files identity --arenas 2 --heap-limit 1000
             extra: true
-          - name: files + arenas, heap limit 700 MB
-            args: --accept-files identity --arenas 2 --heap-limit 700
+          - name: files + arenas + heap 1000, 2 scans
+            args: --accept-files identity --arenas 2 --heap-limit 1000 --jobs 2
             extra: true
-          - name: no big pages
-            args: --kinds small,normal,javascript,slow
+          - name: files + arenas + heap 1000, only scans
+            args: --accept-files identity --arenas 2 --heap-limit 1000 --views 0
             extra: true
-          - name: no big pages, files + arenas
-            args: --kinds small,normal,javascript,slow --accept-files identity --arenas 2
-            extra: true
-          # One kind of page alone, with more memory, so that the server lives.
-          - name: only large
-            args: --memory 6000 --minutes 4 --views 0 --list-heap --kinds large --scans 12
-            extra: true
-          - name: only elements
-            args: --memory 6000 --minutes 4 --views 0 --list-heap --kinds elements --scans 12
-            extra: true
-          - name: only normal
-            args: --memory 6000 --minutes 4 --views 0 --list-heap --kinds normal --scans 60
-            extra: true
-          - name: only javascript
-            args: --memory 6000 --minutes 4 --views 0 --list-heap --kinds javascript --scans 40
+          - name: files + arenas + heap 1000, many big pages
+            args: --accept-files identity --arenas 2 --heap-limit 1000 --mix big
             extra: true
     # 4 CPUs: 2 for the app, and 2 for the database, the pages and the visitors.
     runs-on: ubuntu-24.04
