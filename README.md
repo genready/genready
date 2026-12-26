@@ -71,9 +71,11 @@ cp .env.example .env
 # Start the development server. It creates the tables.
 npm run dev
 
-# See what works and what is missing
+# In a second terminal: see what works and what is missing
 npm run doctor
 ```
+
+Both commands use `.env` only when it has the line `SELF_HOSTED=1`, as `.env.example` does.
 
 The dev server runs at `http://localhost:5000` with hot reload for both client and server.
 

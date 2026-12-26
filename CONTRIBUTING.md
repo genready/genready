@@ -31,11 +31,23 @@ empty database, npm. Python 3 is optional (the content extractor sidecar).
    `APP_BASE_URL=http://localhost:5000`. No key is needed.
 4. `npm run dev` creates the tables and starts the app on
    http://localhost:5000. This is a self-hosted copy.
-5. `npm run doctor` shows what works, what is missing and what to do next.
+5. In a second terminal, `npm run doctor` shows what works, what is missing
+   and what to do next. The text extractor and the browser are optional here.
 
-To work on the cloud version (pricing, billing, the blog), set
-`SELF_HOSTED=0`, use another empty database and run `npm run db:push` before
-the start. Do not mix the two in one database.
+`npm run dev` and `npm run doctor` use the file `.env` only when it has the
+line `SELF_HOSTED=1`, as `.env.example` does. So a `.env` with the settings of
+a cloud server never starts a second server on its database.
+
+To work on the cloud version (pricing, billing, the blog), use another empty
+database, and give the settings in the terminal:
+
+```bash
+export DATABASE_URL=postgresql://user:password@localhost:5432/genready_cloud
+npm run db:push
+SELF_HOSTED=0 npm run dev
+```
+
+Do not mix the two versions in one database.
 
 See [README.md](./README.md) for the architecture and the full list of
 environment variables.
