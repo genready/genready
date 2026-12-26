@@ -25,26 +25,18 @@ jobs:
       # The other runs still give their results.
       fail-fast: false
       matrix:
-        # Only the first run decides. The files cost the server what files cost that
-        # are compressed already. The same settings run more than once, because the
-        # runners have different CPUs.
+        # The settings of the cloud, more than once: the runners differ.
         include:
-          - name: as in the cloud
-            args: ''
-          - name: as in the cloud, 2
-            args: ''
-            extra: true
-          - name: files + arenas + heap 1000
-            args: --accept-files identity --arenas 2 --heap-limit 1000
-            extra: true
-          - name: files + arenas + heap 1000, 2
-            args: --accept-files identity --arenas 2 --heap-limit 1000
-            extra: true
-          - name: files + arenas + heap 1000, 3
-            args: --accept-files identity --arenas 2 --heap-limit 1000
-            extra: true
-          - name: files + arenas + heap 1000, 4
-            args: --accept-files identity --arenas 2 --heap-limit 1000
+          - name: new cloud
+            args: --arenas 2 --heap-limit 1000
+          - name: new cloud, 2
+            args: --arenas 2 --heap-limit 1000
+          - name: new cloud, 3
+            args: --arenas 2 --heap-limit 1000
+          - name: new cloud, 4
+            args: --arenas 2 --heap-limit 1000
+          - name: new cloud, many big pages
+            args: --arenas 2 --heap-limit 1000 --mix big
             extra: true
     # 4 CPUs: 2 for the app, and 2 for the database, the pages and the visitors.
     runs-on: ubuntu-24.04
