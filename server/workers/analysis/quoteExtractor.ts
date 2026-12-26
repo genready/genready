@@ -10,7 +10,7 @@ import { workerLogger } from '../../utils/logger';
  * the total counts a text again for each element around it: 2 MB of text at 15
  * levels stay below. A page above a limit gives the quotes of the part read.
  */
-const MAX_QUOTE_TEXT = 100_000;
+const MAX_QUOTE_TEXT = 500_000;
 const MAX_ALL_QUOTES_TEXT = 20_000_000;
 const MAX_ALL_PARAGRAPHS_TEXT = 50_000_000;
 const MAX_ATTRIBUTION = 5_000;
@@ -63,7 +63,8 @@ export async function extractQuotesFromHTML(
     const parentText = (elem: Element): string => {
       const known = parentTexts.get(elem.parent);
       if (known !== undefined) return known;
-      const text = elem.parent ? textUpTo(elem.parent, 10_000).trim().slice(0, 200) : '';
+      const { parent } = elem;
+      const text = parent && isTag(parent) ? textUpTo(parent, 10_000).trim().slice(0, 200) : '';
       parentTexts.set(elem.parent, text);
       return text;
     };

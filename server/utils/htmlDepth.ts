@@ -75,6 +75,9 @@ function readAttributesOnce(tokenizer: AttributeReader): void {
   };
 }
 
+/** Shared by the elements without attributes: the two objects take a third of the memory of a page. */
+const NO_NAMESPACES: Record<string, string> = Object.freeze(Object.create(null));
+
 const LONG_STRING = 1_000;
 
 /**
@@ -147,7 +150,11 @@ export function parseBounded(
     createElement(tagName, namespace, attrs) {
       attributes += attrs.length;
       if (attributes > maxAttributes) throw new Stop('work');
-      return adapter.createElement(tagName, namespace, attrs);
+      const element = adapter.createElement(tagName, namespace, attrs);
+      // A second <html> or <body> tag adds its attributes to the first one.
+      if (attrs.length === 0 && tagName !== 'html' && tagName !== 'body')
+        element['x-attribsNamespace'] = element['x-attribsPrefix'] = NO_NAMESPACES;
+      return element;
     },
     appendChild(parent: ParentNode, child: ChildNode) {
       check(parent, child);

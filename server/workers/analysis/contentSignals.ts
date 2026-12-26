@@ -44,7 +44,7 @@ export interface ContentSignals {
  * the text of many others. A heading is a line, and a section a chapter: past
  * these lengths only the start of it counts.
  */
-const MAX_HEADING_TEXT = 5_000;
+const MAX_HEADING_TEXT = 50_000;
 const MAX_ALL_HEADINGS_TEXT = 5_000_000;
 const MAX_SECTION_TEXT = 1_000_000;
 const MAX_ALL_SECTIONS_TEXT = 10_000_000;
@@ -109,11 +109,13 @@ export async function computeContentSignals(
     const headingDetails: { level: number; text: string; issue?: string }[] = [];
     for (const h of headings) {
       const level = parseInt(h.tagName.charAt(1));
-      const hText = headingBudget.read(h, MAX_HEADING_TEXT).trim();
+      const start = headingBudget.read(h, MAX_HEADING_TEXT);
+      const hText = start.trim();
       const issue = prevLevel > 0 && level > prevLevel + 1 ? 'hierarchy_skip' : undefined;
       if (prevLevel > 0 && level > prevLevel + 1) violations++;
       prevLevel = level;
-      headingTexts.push(hText.toLowerCase());
+      // Two headings with the same start are not the same heading.
+      if (start.length < MAX_HEADING_TEXT) headingTexts.push(hText.toLowerCase());
       headingDetails.push({ level, text: hText.substring(0, 80), issue });
     }
     const textCount = new Map<string, number>();

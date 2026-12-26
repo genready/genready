@@ -207,6 +207,15 @@ describe('the memory of a parsed page', () => {
   });
 });
 
+describe('attributes of a second <html> or <body> tag', () => {
+  it('go to the first one', () => {
+    const $ = loadHtml('<p>a</p><html lang="en"><body class="b">');
+    expect([$('html').attr('lang'), $('body').attr('class')]).toEqual(['en', 'b']);
+    $('p').attr('id', 'c');
+    expect($('body').html()).toBe('<p id="c">a</p>');
+  });
+});
+
 describe('scanned HTML parsing', () => {
   const files = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {

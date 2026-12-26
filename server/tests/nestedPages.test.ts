@@ -138,7 +138,7 @@ describe('nested pages stay fast', () => {
 
   it('sections: other work runs between them, and the text read has a limit', async () => {
     const page = nested('<h2>x</h2><div>', 300, 'x'.repeat(200_000));
-    const { characters, mostPerTurn } = await countReads(() => signals(page), 5_000);
+    const { characters, mostPerTurn } = await countReads(() => signals(page), 50_000);
     expect(characters).toBeLessThan(11_000_000); // 60,000,000 without the limit
     expect(mostPerTurn).toBe(1);
   });
@@ -182,6 +182,12 @@ describe('computeContentSignals on nested lists', () => {
     );
     expect(structuralSignals.heading_hierarchy_violations).toBe(1);
     expect(structuralSignals.duplicate_headings).toEqual(['red']);
+  });
+
+  it('does not call two headings the same because they start the same', async () => {
+    const start = 'Red bikes '.repeat(5_001);
+    const { structuralSignals } = await signals(`<h2>${start}one</h2><h2>${start}two</h2>`);
+    expect(structuralSignals.duplicate_heading_count).toBe(0);
   });
 });
 
