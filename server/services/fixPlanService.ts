@@ -289,7 +289,7 @@ function aiAccessActions(access: AiAccessMapResult): RankedAction[] {
       severity: 'critical',
       impactTier: 'high',
       affectedPageCount: search.pages,
-      problem: `robots.txt blocks ${names(search)} from parts of the site, making those pages invisible to AI search.`,
+      problem: `robots.txt blocks ${names(search)} from parts of the site. A bot that follows robots.txt does not read those pages.`,
       fix: `Remove or narrow the Disallow rules for ${names(search)} in robots.txt so AI search engines can read and cite these pages.`,
       weightedImpact: Number.MAX_SAFE_INTEGER,
     });
@@ -330,7 +330,8 @@ function checkActions(checks: SiteChecks): RankedAction[] {
         category: 'discovery',
         affectedPageCount: 0,
         confidence: 'exact',
-        problem: 'No llms.txt found. AI agents have no curated map of your most important content.',
+        problem:
+          'No llms.txt found. Some coding agents and tools read this file. Google Search ignores it, so do this last.',
         fix: 'Publish /llms.txt: an H1 with your site name, a blockquote summary, then H2 sections listing key pages as [name](url): description. Point links at markdown versions of those pages where you have them.',
         verifyUrls: [],
         weightedImpact: 0,

@@ -95,7 +95,7 @@ export function firewallCheckView(
   if (waf.status === 'Pass') {
     return {
       label: 'No blocks',
-      text: 'No WAF or bot blocking detected - AI crawlers can reach your content.',
+      text: 'No WAF or bot blocking detected.',
       namesLabel: null,
       claimsBlock: false,
       recommendation: null,

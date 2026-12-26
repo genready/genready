@@ -28,7 +28,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     value: `${r(entityRatio)}% entity density`,
     summary:
       entityRatio >= 10
-        ? 'Rich in citable facts - good density.'
+        ? 'Many specific names, numbers and dates.'
         : entityRatio >= 5
           ? 'Average density - adding more specific entities would help.'
           : 'Low density - add more names, numbers, and facts.',
@@ -38,11 +38,11 @@ export function buildHelpReportData(report: any): HelpReportData {
   data['Filler Words'] = {
     value: `${r(fluff)}% filler content`,
     summary:
-      fluff <= 35
+      fluff <= 6
         ? 'Clean, focused writing.'
-        : fluff <= 50
-          ? 'Moderate bloat - trimming filler would help.'
-          : 'High bloat - too much filler diluting key messages.',
+        : fluff <= 15
+          ? 'Some filler words - cut the ones that add nothing.'
+          : 'Many filler words - they make the text longer and add nothing.',
   };
 
   const citations = det?.factuality_signals?.body_external_links ?? 0;
@@ -71,7 +71,7 @@ export function buildHelpReportData(report: any): HelpReportData {
         : cohesion >= 4
           ? 'Moderate - some sections may drift from the main topic.'
           : cohesion > 0
-            ? 'Low cohesion - content may not match what the title promises.'
+            ? 'Low cohesion - the text may not match the title.'
             : 'Could not calculate - embedding service unavailable.',
   };
 
@@ -81,7 +81,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     value: `${headingViolations} violation${headingViolations !== 1 ? 's' : ''}, ${h1Count} H1 tag${h1Count !== 1 ? 's' : ''}`,
     summary:
       headingViolations === 0 && h1Count === 1
-        ? 'Clean heading hierarchy.'
+        ? 'Clean heading order.'
         : 'Issues detected - check heading structure.',
   };
 
@@ -92,7 +92,7 @@ export function buildHelpReportData(report: any): HelpReportData {
       tld >= 10
         ? 'Good use of tables and lists.'
         : tld >= 5
-          ? 'Some structured content - adding more would help.'
+          ? 'Some lists or tables.'
           : 'Very little structured content.',
   };
 
@@ -101,9 +101,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     det?.schema_analysis?.structured_data_present;
   data['Schema Markup'] = {
     value: hasSchema ? 'Schema present' : 'No schema found',
-    summary: hasSchema
-      ? 'Structured data helps AI understand your content.'
-      : 'No structured data - AI has to guess your content type.',
+    summary: hasSchema ? 'Google can use it for rich results.' : 'No structured data on this page.',
   };
 
   const publishedDate =
@@ -115,7 +113,7 @@ export function buildHelpReportData(report: any): HelpReportData {
     value: mostRecent || 'No date found',
     summary: mostRecent
       ? `Last known date: ${mostRecent}`
-      : 'AI cannot assess how fresh your content is.',
+      : 'We found no date, so we cannot tell the age.',
   };
 
   const usUnique = det?.uniqueness_signals;
@@ -174,14 +172,14 @@ export function buildHelpReportData(report: any): HelpReportData {
     data['crawl-ai-content-visibility'] = {
       value:
         gap?.missingPercent != null
-          ? `${100 - gap.missingPercent}% visible to AI`
+          ? `${100 - gap.missingPercent}% visible without JavaScript`
           : 'Fully visible (no JS dependency)',
       summary: !gap
         ? 'Content served directly in HTML.'
         : isListingType && gapIsSmall
-          ? 'Listing page served in the initial HTML - AI crawlers can read it.'
+          ? 'Listing page served in the initial HTML - a bot does not need JavaScript to read it.'
           : gap.missingPercent >= 30
-            ? `${gap.missingPercent}% of content is invisible to AI crawlers.`
+            ? `A bot without JavaScript does not get ${gap.missingPercent}% of the content.`
             : 'Most content visible.',
     };
 
@@ -242,7 +240,7 @@ export function buildHelpReportData(report: any): HelpReportData {
           ? 'Fast response.'
           : ttfb < 1500
             ? 'Acceptable but could be faster.'
-            : 'Very slow - AI crawlers may timeout.',
+            : 'Slow. AI companies do not publish their time limits, so a fast answer is safer.',
     };
 
     const dirs = crawl.aiDirectives;
@@ -250,21 +248,21 @@ export function buildHelpReportData(report: any): HelpReportData {
       value:
         dirs?.noai || dirs?.noindex ? 'Restrictive directives found' : 'No restrictive directives',
       summary: dirs?.noai
-        ? 'noai directive blocks AI usage.'
+        ? 'The noai tag asks AI systems not to use this page.'
         : dirs?.noindex
-          ? 'noindex blocks search indexing.'
-          : 'AI systems are free to use your content.',
+          ? 'noindex keeps this page out of Google.'
+          : 'We found no tag that asks AI systems to stay away.',
     };
 
     const kb = crawl.htmlSizeAnalysis ? Math.round(crawl.htmlSizeAnalysis.bytes / 1024) : 0;
     data['crawl-html-payload-size'] = {
       value: kb > 0 ? `${kb} KB HTML` : 'Unknown',
       summary:
-        kb < 100
-          ? 'Lightweight and efficient.'
-          : kb < 200
+        kb < 150
+          ? 'Small page, full points.'
+          : kb < 300
             ? 'Moderate size.'
-            : 'Large payload - may be truncated by AI crawlers.',
+            : 'Large page. Googlebot reads the first 2 MB. AI companies do not publish a limit.',
     };
 
     data['crawl-paywall-detection'] = {

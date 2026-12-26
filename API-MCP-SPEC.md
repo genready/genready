@@ -434,7 +434,7 @@ the web report's `meta.locked` manifest (`server/utils/apiResponseGating.ts`); s
         "priority": "high",
         "category": "content",
         "title": "Add more statistics and data points",
-        "description": "Pages with 3+ cited statistics are 2.4x more likely to be referenced by AI."
+        "description": "An AI answer needs something concrete to quote. Add real numbers with a link to the source."
       }
     ],
     "fixChecklist": [
@@ -615,7 +615,7 @@ grant, removes the corresponding entries from `locked` on subsequent calls.
         "priority": "high",
         "category": "content",
         "title": "Add more statistics and data points",
-        "description": "Pages with 3+ cited statistics are 2.4x more likely to be referenced by AI."
+        "description": "An AI answer needs something concrete to quote. Add real numbers with a link to the source."
       }
     ]
   }
@@ -714,7 +714,7 @@ grant, removes the corresponding entries from `locked` on subsequent calls.
         "priority": "medium",
         "category": "crawlability",
         "title": "Update sitemap lastmod dates",
-        "description": "Stale lastmod dates reduce crawl priority for AI bots."
+        "description": "Google uses lastmod only if it is correct."
       }
     ],
     "fixChecklist": [
@@ -955,7 +955,7 @@ Tool responses return structured content that agents can reason about:
   "content": [
     {
       "type": "text",
-      "text": "## AI Readiness Report: example.com\n\n**Overall Score: 78/100**\n\n### Content: 71/100\n- Facts & Details (7.2) ✅\n- Filler Words (9.0) ✅\n- Detail Per Sentence: 32% high-density (6.5) ⚠️\n- Links to Sources: 3 external links (6.5) ⚠️\n- Topic Focus (8.0) ✅\n- Heading Structure: H1×1, H2×5 (7.5) ✅\n\n### Crawlability: 85/100\n- HTTPS Security ✅\n- AI Access Rules: AI crawlers allowed ✅\n- Site Map: Found & valid ⚠️\n- Firewall: No blocking ✅\n\n### Top Recommendations:\n1. **Add more data points** — pages with 3+ statistics are cited 2.4x more\n2. **Update sitemap lastmod dates** — stale dates reduce crawl priority\n3. **Add FAQ schema** — direct answer markup improves AI citation rate"
+      "text": "## AI Readiness Report: example.com\n\n**Overall Score: 78/100**\n\n### Content: 71/100\n- Facts & Details (7.2) ✅\n- Filler Words (9.0) ✅\n- Detail Per Sentence: 32% high-density (6.5) ⚠️\n- Links to Sources: 3 external links (6.5) ⚠️\n- Topic Focus (8.0) ✅\n- Heading Structure: H1×1, H2×5 (7.5) ✅\n\n### Crawlability: 85/100\n- HTTPS Security ✅\n- AI Access Rules: AI crawlers allowed ✅\n- Site Map: Found & valid ⚠️\n- Firewall: No blocking ✅\n\n### Top Recommendations:\n1. **Add more data points**\n2. **Update sitemap lastmod dates** — Google uses them only if they are correct\n3. **Fix the heading order** — a section jumps from H1 to H3"
     }
   ]
 }
@@ -1145,31 +1145,26 @@ All metric names exposed in the API are derived from a **single metric registry*
 - No hardcoded metric names in API response serializers
 - Deprecating a metric = flagging it in the registry → it stops appearing in API responses
 
-### Content Metrics (15 sub-metrics + 2 modifiers)
+### Content Metrics (10 sub-metrics + 2 modifiers)
 
-| Registry Key           | Display Name        | Category          | Weight in Category |
-| ---------------------- | ------------------- | ----------------- | ------------------ |
-| `entity_ratio`         | Facts & Details     | Density (32%)     | 30%                |
-| `fluff_penalty`        | Filler Words        | Density (32%)     | 25%                |
-| `sentence_density`     | Detail Per Sentence | Density (32%)     | 25%                |
-| `front_loaded_density` | Key Facts First     | Density (32%)     | 20%                |
-| `outbound_citations`   | Links to Sources    | Factuality (25%)  | 35%                |
-| `semantic_cohesion`    | Topic Focus         | Factuality (25%)  | 35%                |
-| `pronoun_entity_ratio` | Clear Subjects      | Factuality (25%)  | 30%                |
-| `heading_cleanliness`  | Heading Structure   | Structure (20%)   | 35%                |
-| `table_list_density`   | Tables and Lists    | Structure (20%)   | 30%                |
-| `json_ld_schema`       | Schema Markup       | Structure (20%)   | 20%                |
-| `metadata_quality`     | Meta Tags           | Structure (20%)   | 15%                |
-| `metadata_freshness`   | Freshness           | Freshness (13%)*  | 67%                |
-| `temporal_density`     | Recent References   | Freshness (13%)*  | 33%                |
-| `content_repetition`   | Content Repetition  | Originality (13%) | 50%                |
-| `ai_text`              | AI Text             | Originality (13%) | 50%                |
-| `author_bonus`         | Author Info         | Modifier          | +0 to +0.5         |
-| `tone_alignment`       | Writing Style Match | Modifier          | ×0.99 to ×1.01     |
+| Registry Key          | Display Name        | Category          | Weight in Category |
+| --------------------- | ------------------- | ----------------- | ------------------ |
+| `entity_ratio`        | Facts & Details     | Density (33%)     | 55%                |
+| `fluff_penalty`       | Filler Words        | Density (33%)     | 45%                |
+| `outbound_citations`  | Links to Sources    | Factuality (25%)* | 50%                |
+| `semantic_cohesion`   | Topic Focus         | Factuality (25%)* | 50%                |
+| `heading_cleanliness` | Heading Structure   | Structure (20%)   | 40%                |
+| `table_list_density`  | Tables and Lists    | Structure (20%)   | 35%                |
+| `json_ld_schema`      | Schema Markup       | Structure (20%)   | 25%                |
+| `metadata_freshness`  | Freshness           | Freshness (9%)*   | 100%               |
+| `content_repetition`  | Content Repetition  | Originality (13%) | 50%                |
+| `ai_text`             | AI Text             | Originality (13%) | 50%                |
+| `author_bonus`        | Author Info         | Modifier          | +0 to +0.5         |
+| `tone_alignment`      | Writing Style Match | Modifier          | ×0.99 to ×1.01     |
 
 The AI rates the tone in words (`suitability`: excellent, good, fair or poor) and gives no number, so the `score` of `tone_alignment` is always 5 and its `verdict` is always `warn`.
 
-*Freshness is excluded for homepages and non-article page types (Product, FAQ, etc.)
+\*Factuality and Freshness are excluded for homepages and some page types, and their weight goes to the other categories.
 
 ### Crawlability Metrics (11 scored sub-metrics)
 
@@ -1189,7 +1184,7 @@ The AI rates the tone in words (`suitability`: excellent, good, fair or poor) an
 | `alt_text`           | Image Descriptions     | 3          |
 | `internal_links`     | Internal Links         | 2          |
 
-Gate system: Fatal (WAF/robots block all) → cap 10, Severe (noai/paywall/no HTTPS) → cap 30, Major (partial bot blocking) → cap 50.
+Gate system: Fatal (site refuses crawlers, or robots.txt blocks every AI search bot) → cap 10, Fatal (90% or more of the text needs JavaScript) → cap 15, Severe (noai/noindex, paywall, no HTTPS) → cap 30, Severe (50-89% needs JavaScript) → cap 35, Major (robots.txt blocks some AI search bots) → cap 50, Major (30-49% needs JavaScript) → cap 55.
 
 ### Overall Score
 

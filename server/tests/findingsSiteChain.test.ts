@@ -459,7 +459,7 @@ describe('a robots.txt that blocks training crawlers', () => {
       affectedPageCount: 1,
       title: 'Unblock AI search bots in robots.txt (1 page)',
       problem:
-        'robots.txt blocks OAI-SearchBot from parts of the site, making those pages invisible to AI search.',
+        'robots.txt blocks OAI-SearchBot from parts of the site. A bot that follows robots.txt does not read those pages.',
       fix: 'Remove or narrow the Disallow rules for OAI-SearchBot in robots.txt so AI search engines can read and cite these pages.',
     });
     expect(find('check-ai-training-access')?.affectedPageCount).toBe(3);

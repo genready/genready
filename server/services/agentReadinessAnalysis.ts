@@ -161,7 +161,7 @@ async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
     );
     return {
       status: 'detected',
-      message: `MCP server card found at ${path}. AI clients can auto-discover this MCP server.`,
+      message: `MCP server card found at ${path}. The standard now uses /.well-known/ai-catalog.json, so publish that file too.`,
       details: { path, name: outcome.json.name, oauthDiscovery: oauth.kind === 'valid' },
     };
   }
@@ -171,7 +171,7 @@ async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
   return {
     status: 'not_detected',
     message:
-      'No MCP server card found. Publishing one at /.well-known/mcp/server-card.json lets AI clients auto-discover your MCP server.',
+      'No MCP server card found. We look for this file at the older address, /.well-known/mcp/server-card.json. The standard now uses /.well-known/ai-catalog.json. We do not know of an AI assistant that looks for it on its own.',
   };
 }
 
@@ -233,7 +233,7 @@ async function detectAgentSkillsIndex(base: URL): Promise<AgentDetectorResult> {
   return {
     status: 'not_detected',
     message:
-      'No Agent Skills index found. Publishing skills at /.well-known/skills/index.json teaches AI agents how to use your site.',
+      'No Agent Skills index found. We look for it at the older address, /.well-known/skills/index.json. The draft of the standard now uses /.well-known/agent-skills/index.json.',
   };
 }
 
@@ -249,7 +249,7 @@ async function detectUcp(base: URL): Promise<AgentDetectorResult> {
     return {
       status: 'detected',
       message:
-        'UCP manifest found at /.well-known/ucp. AI shopping agents can discover and transact with this site.',
+        'UCP manifest found at /.well-known/ucp. AI shopping agents that support UCP can read it.',
       details: { version: outcome.json.version },
     };
   }
@@ -259,7 +259,7 @@ async function detectUcp(base: URL): Promise<AgentDetectorResult> {
   return {
     status: 'not_detected',
     message:
-      'No UCP manifest found. For commerce sites, /.well-known/ucp lets AI shopping agents discover your products and checkout.',
+      'No UCP manifest found. UCP is for shops: an open standard for buying through AI agents. Google uses it for AI Mode and Gemini. Without it, your products can still appear in AI answers.',
   };
 }
 
@@ -289,7 +289,7 @@ async function detectX402(base: URL): Promise<AgentDetectorResult> {
   return {
     status: 'not_detected',
     message:
-      'No x402 manifest found. Sites with paid APIs/content can advertise them to paying AI agents at /.well-known/x402.json.',
+      'No x402 manifest found. We look for /.well-known/x402.json. The x402 documentation does not name this file, so a site can use x402 without it.',
   };
 }
 
@@ -334,14 +334,14 @@ function detectWebmcp(html: string): AgentDetectorResult {
       return {
         status: 'detected',
         message:
-          'webMCP integration found in the page. Browser-based AI agents can call tools on this site directly.',
+          'webMCP integration found in the page. An AI agent in a browser that supports WebMCP can call these tools.',
         details: { scriptTypeMatch, apiCallMatch },
       };
     }
     return {
       status: 'not_detected',
       message:
-        'No webMCP tool declarations found. webMCP lets browser-based AI agents interact with your page as a tool.',
+        'No webMCP tool declarations found. WebMCP is an experiment in Chrome and Edge. We look for the older name navigator.modelContext, so a page with the names of today can be missed.',
     };
   } catch {
     return { status: 'unknown', message: 'Could not check for webMCP integration.' };
@@ -469,7 +469,7 @@ function buildReport(
   const bonusPoints = Math.min(4, detectedCount);
   const summary =
     detectedCount === 0
-      ? 'No agent interfaces detected — like most of the web today. Adding one puts you ahead.'
+      ? 'No agent interfaces detected, like almost every site today. You lose no points without them.'
       : `${detectedCount} of 8 agent standards detected (+${bonusPoints} bonus applied to your total score).`;
   return { ...results, detectedCount, bonusPoints, summary };
 }

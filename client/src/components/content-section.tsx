@@ -388,8 +388,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI systems extract named entities (people, places, numbers) to build knowledge. A higher
-            entity ratio means more citable facts per word.
+            Counts names, numbers and dates in your text. An AI answer needs something concrete to
+            quote. In one research paper (GEO, 2023), adding statistics raised the visibility in AI
+            answers. The exact share that we ask for is our own choice.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -405,7 +406,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           />
           <YourResult>
             {entityStatus === 'good'
-              ? 'Rich in real information - your content is packed with specific, citable entities.'
+              ? 'Many specific names, numbers and dates.'
               : entityStatus === 'warn'
                 ? 'Average information density - adding more specific names, numbers and dates would help.'
                 : 'Low on facts - your content needs more specific entities, names, and data points.'}
@@ -422,8 +423,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
             <Tip>Replace vague phrases like "experts say" with named sources</Tip>
-            <Tip>Add specific statistics, percentages, and dates</Tip>
-            <Tip>Mention real people, companies, and locations</Tip>
+            <Tip>Add real numbers and dates, with a link to the source</Tip>
+            <Tip>Name the people, companies and places that you write about</Tip>
           </ul>
         </>
       ),
@@ -441,8 +442,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            Filler words and padding phrases dilute your key messages. AI extracts information more
-            efficiently from lean, focused content.
+            Counts words that add nothing, like "very" and "in order to". Shorter sentences are
+            easier to read and to quote. This is a writing rule, not a known ranking factor.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -461,7 +462,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
               ? 'Clean, concise writing with minimal filler words.'
               : fluffStatus === 'warn'
                 ? 'Some filler detected - trimming padding phrases would sharpen your content.'
-                : 'Too many filler words - padding phrases are diluting your key messages.'}
+                : 'Too many filler words - they make the text longer and add nothing.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -585,8 +586,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            Outbound links to credible sources signal well-researched content. AI trusts pages that
-            cite their sources.
+            Counts links to other sites. A link to the source lets a reader check your claim. In one
+            research paper (GEO, 2023), pages with added sources were used more in AI answers.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -604,8 +605,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
             {citationStatus === 'good'
               ? 'Good citation practice - your content links to external sources.'
               : citationStatus === 'warn'
-                ? 'Few citations - adding more source links would boost credibility.'
-                : 'No outbound citations - AI may see your claims as unsupported.'}
+                ? 'Few source links - add a link where you make a claim or give a number.'
+                : 'No links to sources - a reader cannot check your claims.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -643,8 +644,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI checks whether your body content delivers on what the title promises. High cohesion
-            means confident topic matching.
+            Compares the title with the text of the page. If they do not match, a reader does not
+            get what the title says. This is our own measure. AI search engines do not publish one.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -727,8 +728,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI uses heading hierarchy to understand your content's structure. Clean H1→H2→H3 order
-            helps AI parse and cite specific sections.
+            Checks that headings follow an order. Clear headings help people, screen readers and
+            tools that cut a page into parts. Google says that the order does not matter for its
+            ranking.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -744,7 +746,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           />
           <YourResult>
             {headingIssues.length === 0
-              ? 'Clean heading hierarchy - well-structured for AI parsing.'
+              ? 'The headings follow a clean order.'
               : `Found ${headingIssues.length} issue${headingIssues.length > 1 ? 's' : ''} with your heading structure.`}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
@@ -815,7 +817,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           })()}
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
-            <Tip>Use exactly one H1 tag for the page title</Tip>
+            <Tip>Use one main heading (H1). That is the usual form</Tip>
             <Tip>Follow H1→H2→H3 order without skipping levels</Tip>
             <Tip>Remove duplicate headings - each should be unique</Tip>
           </ul>
@@ -835,8 +837,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            Tables and lists are easy for AI to parse and extract into direct answers. Structured
-            content gets cited more often.
+            Lists and tables make steps and comparisons easy to find, for people and for software.
+            We found no proof that a table alone brings more citations.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -852,10 +854,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           />
           <YourResult>
             {tableListStatus === 'good'
-              ? 'Good use of structured elements - tables and lists help AI extract your content.'
+              ? 'Good use of tables and lists.'
               : tableListStatus === 'warn'
-                ? 'Some structured content - adding more lists or tables would help.'
-                : 'Very little structured content - AI struggles to extract specific data from plain paragraphs.'}
+                ? 'Some lists or tables. Add one where the text compares things or lists steps.'
+                : 'Very few lists or tables. Check if some paragraphs compare things or list steps.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -886,8 +888,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            JSON-LD structured data tells AI exactly what your content is about, who wrote it, and
-            when - without guessing.
+            Schema markup states facts such as author and date in a form for machines. Google uses
+            it for rich results. A study by Ahrefs (2026) did not find more AI citations after a
+            page added it.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -903,10 +906,10 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           />
           <YourResult>
             {jsonLdStatus === 'good'
-              ? 'Valid structured data found - AI can parse your content metadata with confidence.'
+              ? 'Valid structured data found.'
               : jsonLdStatus === 'warn'
-                ? 'Schema found but has validation errors that may confuse AI parsers.'
-                : 'No structured data - AI has to guess your content type, author, and dates.'}
+                ? 'Schema found, but it has validation errors.'
+                : 'No structured data found.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -950,8 +953,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI systems prefer recent content. Clear publication and update dates help AI assess
-            whether your information is current.
+            Checks the date of the page. A study by Ahrefs (2025) found that AI assistants cite
+            somewhat newer pages than Google does. The average cited page was still almost 3 years
+            old. The date matters most for topics that change.
           </p>
           <SectionLabel>Your score</SectionLabel>
           {daysSinceUpdate != null ? (
@@ -973,12 +977,12 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           )}
           <YourResult>
             {freshnessStatus === 'good'
-              ? 'Recently updated - AI will treat this as current content.'
+              ? 'Recently updated.'
               : freshnessStatus === 'warn'
-                ? 'Getting stale - consider updating to signal freshness to AI.'
+                ? 'Not updated for a while - check if the facts are still right.'
                 : daysSinceUpdate == null
-                  ? 'No date found - AI cannot assess how fresh your content is.'
-                  : 'Outdated - AI may skip this in favor of newer sources.'}
+                  ? 'No date found, so we cannot tell the age. This check then gets 5 of 10.'
+                  : 'Old date - check the facts and correct what is old.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -1005,7 +1009,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <ul className="list-disc list-inside space-y-1">
             <Tip>Add article:published_time and article:modified_time OG meta tags</Tip>
             <Tip>Include datePublished and dateModified in JSON-LD schema</Tip>
-            <Tip>Regularly review and update content to keep dates current</Tip>
+            <Tip>Check the facts on the page. Change the date only after a real change</Tip>
           </ul>
         </>
       ),
@@ -1036,9 +1040,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI systems deprioritize content that circles the same wording instead of adding
-            something new. The score measures how much fresh vocabulary each stretch of the page
-            brings
+            Counts how often the page repeats the same words and sentences. A repeated paragraph
+            gives a reader and an AI nothing new to quote. The score measures how many different
+            words each part of the page has
             {hasMattr
               ? ' (measured over rolling 100-word windows, so length does not skew it)'
               : ''}
@@ -1081,8 +1085,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
                 : duplicateDominates
                   ? `Repeated sentences are what cost this page - ${r(duplicatePct)}% of them restate another sentence, and merging those is worth more here than changing vocabulary.`
                   : originalityStatus === 'warn'
-                    ? 'Some recycled wording - vary phrasing and merge sentences that make the same point.'
-                    : 'The page reuses the same words and phrasing heavily, which reads as templated to AI systems.'}
+                    ? 'Some repeated wording - merge sentences that make the same point.'
+                    : 'The page uses the same words and phrases many times.'}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
@@ -1141,7 +1145,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
             <Tip>Each sentence should introduce new information</Tip>
-            <Tip>Use synonyms instead of repeating the same terms</Tip>
+            <Tip>
+              Delete a repeated paragraph or add a new fact. Do not swap words only for the score
+            </Tip>
             <Tip>Merge or remove sentences that say the same thing</Tip>
           </ul>
         </>
@@ -1178,9 +1184,9 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI search engines quote pages that say something clear and specific. Stock phrases and
-            uniform sentences say little per word, so they give an engine fewer reasons to cite the
-            page. This check looks for writing patterns. It cannot tell who or what wrote the text.
+            Stock phrases say little per word, so there is less to quote. This check looks for
+            writing patterns. It cannot tell who or what wrote the text, and we know of no proof
+            that AI search ranks human text higher.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -1253,7 +1259,7 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
 
           <SectionLabel>How to improve</SectionLabel>
           <ul className="list-disc list-inside space-y-1">
-            <Tip>Replace AI-typical phrases with your own natural voice</Tip>
+            <Tip>Replace AI-typical phrases with your own words</Tip>
             <Tip>Add personal experience, anecdotes, and original insights</Tip>
             <Tip>Use varied sentence structure and conversational tone</Tip>
             <Tip>Include specific examples from your own expertise</Tip>
@@ -1301,9 +1307,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI systems quote passages, so a page has to contain enough extractable text to have
-            something quotable in it. Below a few hundred words there is rarely enough context for
-            an engine to answer a question from your page rather than someone else's.
+            Counts the words that we can extract from the page. A page with few words can be right.
+            Our limit is only a reminder, and it does not change the score.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
@@ -1319,17 +1324,14 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           />
           <YourResult>
             {!isThin
-              ? `Enough substance to work with - ${extractedWords.toLocaleString()} words clears the ${thinThreshold}-word bar for this page type.`
-              : `Only ${extractedWords.toLocaleString()} words of extractable content. A ${String(
-                  thinPageType,
-                ).toLowerCase()} page typically needs at least ${thinThreshold} for reliable citation context, so this one is about ${thinGap} short.`}
+              ? `${extractedWords.toLocaleString()} words. That is above our reminder limit of ${thinThreshold} words for this page type.`
+              : `This page has few words (${extractedWords.toLocaleString()}). That can be right. Check if it answers the question of the reader.`}
           </YourResult>
           <SectionLabel>Details</SectionLabel>
           <div className="space-y-0.5">
             <Detail label="Extractable words" value={extractedWords.toLocaleString()} />
             <Detail label="Page type" value={String(thinPageType)} />
-            <Detail label="Expected for this type" value={`${thinThreshold}+ words`} />
-            {isThin && <Detail label="Shortfall" value={`${thinGap} words`} />}
+            <Detail label="Reminder limit for this type" value={`${thinThreshold}+ words`} />
           </div>
 
           <SectionLabel>How to improve</SectionLabel>
@@ -1379,8 +1381,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
         <>
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
-            AI evaluates whether your writing tone matches your target audience. Mismatched tone
-            reduces citation confidence.
+            An AI model reads the text and says if the tone fits the type of page. It is an opinion
+            and moves the score by 1% at most.
           </p>
           <CompactToneAnalysis data={toneInfo.raw} />
         </>

@@ -408,7 +408,7 @@ function checkHttps(typed: URL, final: URL): AnalysisResult {
       status: 'Fail',
       message: 'Site is not secure (does not use HTTPS).',
       recommendation:
-        'Migrate to HTTPS by installing an SSL certificate on your server. This is a critical trust signal for both users and AI agents.',
+        'Migrate to HTTPS by installing an SSL certificate on your server. HTTPS protects your visitors, and Google uses it as a small ranking signal.',
     };
   }
 }
@@ -474,8 +474,7 @@ function uncheckedLlmsTxtAdvice(answer: { botProtection?: boolean; httpStatus?: 
   }
   return {
     message: 'Could not reach /llms.txt to check it, so this result is unverified.',
-    recommendation:
-      'Check that /llms.txt responds quickly and reliably, so AI agents reading it do not time out either.',
+    recommendation: 'Check that /llms.txt responds quickly and reliably.',
   };
 }
 
@@ -510,7 +509,8 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
   if (!llmTxtResult.isPresent || llmTxtResult.content === null) {
     return {
       status: 'Warn',
-      message: 'No llms.txt file found, so AI agents have no curated map of your content.',
+      message:
+        'No llms.txt file found. Some coding agents and tools read this file. Google Search ignores it, so do this last.',
       recommendation:
         'Publish /llms.txt: an H1 with your site name, a blockquote summary, then H2 sections listing your key pages as [name](url): description. Point the links at markdown versions of those pages where you can.',
       isPresent: false,
@@ -538,7 +538,7 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
       ...base,
       status: 'Warn',
       message:
-        'llms.txt is present but does not follow the spec, so agents may not be able to read it.',
+        'llms.txt is present but does not follow the spec, so a tool that reads it may not find your pages.',
       recommendation: messages[0] ?? 'Restructure the file to follow the llms.txt spec.',
     };
   }
@@ -547,7 +547,8 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
     return {
       ...base,
       status: 'Pass',
-      message: 'llms.txt is present and follows the spec — a curated content index for LLMs.',
+      message:
+        'llms.txt is present and follows the spec. It is a short index of your site for AI agents.',
       recommendation: messages[0] ?? null,
     };
   }
@@ -790,8 +791,8 @@ async function analyzeRobotsTxt(
       return {
         analysis: {
           status: 'Fail',
-          message: `${total} of ${total} AI search and assistant agents are blocked${where}. Search engines can still crawl this page, but no AI search or assistant bot we check can read it.`,
-          recommendation: `Your robots.txt blocks every AI search and assistant agent we check${where}: ${blockedSearch.join(', ')}. To be cited by AI search and assistants, remove or narrow the "Disallow" rules for at least the agents you want to reach you, such as OAI-SearchBot, PerplexityBot and Claude-SearchBot.`,
+          message: `${total} of ${total} AI search and assistant agents are blocked${where}. Search engines can still crawl this page.`,
+          recommendation: `Your robots.txt blocks every AI search and assistant agent we check${where}: ${blockedSearch.join(', ')}. OpenAI says that a site that blocks OAI-SearchBot is not shown in ChatGPT search answers. Bots that open a page because a user asks (ChatGPT-User, Perplexity-User) may not follow robots.txt. Remove or narrow the "Disallow" rules for at least the agents you want to reach you, such as OAI-SearchBot, PerplexityBot and Claude-SearchBot.`,
           isAccessible: true,
           blockedGenerativeAgents: blockedSearch,
           blockedTrainingAgents: blockedTraining,
@@ -807,7 +808,7 @@ async function analyzeRobotsTxt(
         analysis: {
           status: 'Warn',
           message: `${blockedSearch.length} of ${total} AI search and assistant agents ${blockedSearch.length === 1 ? 'is' : 'are'} blocked${where}.`,
-          recommendation: `Your robots.txt file is blocking AI search and assistant agents${atRoot ? '' : ` from ${analysedPath}`}. These agents read a page to answer a question or to cite it. To improve readiness, review the "Disallow" directives for these user agents: ${blockedSearch.join(', ')}.`,
+          recommendation: `Your robots.txt file is blocking AI search and assistant agents${atRoot ? '' : ` from ${analysedPath}`}. These agents read a page to answer a question or to cite it. Review the "Disallow" directives for these user agents: ${blockedSearch.join(', ')}. ChatGPT-User and Perplexity-User open a page because a user asks, and may not follow robots.txt.`,
           isAccessible: true,
           blockedGenerativeAgents: blockedSearch,
           blockedTrainingAgents: blockedTraining,
@@ -823,7 +824,7 @@ async function analyzeRobotsTxt(
       return {
         analysis: {
           status: 'Pass',
-          message: `AI search and assistant agents can read ${atRoot ? 'this site' : analysedPath}. robots.txt blocks ${blockedTraining.length} training ${blockedTraining.length === 1 ? 'crawler' : 'crawlers'}${where}: ${blockedTraining.join(', ')}. That limits use of the page for model training and does not stop it from being cited.`,
+          message: `AI search and assistant agents can read ${atRoot ? 'this site' : analysedPath}. robots.txt blocks ${blockedTraining.length} training ${blockedTraining.length === 1 ? 'crawler' : 'crawlers'}${where}: ${blockedTraining.join(', ')}. That asks these bots not to use the page for model training. It does not stop AI search from citing it.`,
           recommendation: null,
           isAccessible: true,
           blockedGenerativeAgents: [],
@@ -950,7 +951,7 @@ async function analyzeSitemapAt(
         status: 'Warn',
         message: 'Could not reach your sitemap to check it, so this result is unverified.',
         recommendation:
-          'Check that your sitemap responds quickly and reliably. Large sitemaps that are slow to generate can time out for crawlers too.',
+          'Check that your sitemap responds quickly and reliably. A large sitemap can be slow to generate.',
         sitemapUrl,
         isAccessibleAndValid: false,
       };
@@ -1474,7 +1475,7 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
     if (lowestCap > 15) {
       lowestCap = 15;
       gateLevel = 'fatal';
-      gateReason = `${Math.round(jsGap)}% of content invisible to AI crawlers (JavaScript rendering required)`;
+      gateReason = `${Math.round(jsGap)}% of content is missing from the raw HTML (JavaScript rendering required)`;
     }
   }
 
@@ -1508,7 +1509,7 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
     if (lowestCap > 35) {
       lowestCap = 35;
       gateLevel = 'severe';
-      gateReason = `${Math.round(jsGap)}% of content invisible to AI crawlers (JavaScript rendering required)`;
+      gateReason = `${Math.round(jsGap)}% of content is missing from the raw HTML (JavaScript rendering required)`;
     }
   }
 
@@ -1530,7 +1531,7 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
     if (lowestCap > 55) {
       lowestCap = 55;
       gateLevel = 'major';
-      gateReason = `${Math.round(jsGap)}% of content invisible to AI crawlers (JavaScript rendering required)`;
+      gateReason = `${Math.round(jsGap)}% of content is missing from the raw HTML (JavaScript rendering required)`;
     }
   }
 

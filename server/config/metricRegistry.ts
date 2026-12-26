@@ -11,6 +11,7 @@ export interface MetricDefinition {
   description: string;
   category: 'content' | 'crawlability' | 'agent_readiness';
   subcategory?: string;
+  /** Share of the subcategory score, the same number as in shared/scoring.ts. Modifiers have none. */
   weight?: number;
   maxPoints?: number;
   deprecated?: boolean;
@@ -23,45 +24,45 @@ const METRICS: MetricDefinition[] = [
     key: 'entity_ratio',
     displayName: 'Facts & Details',
     description:
-      'Measures the ratio of named entities (people, companies, numbers, dates) to total words. Higher density means more citable facts for AI search engines.',
+      'Counts names, numbers and dates and compares them with the number of words. An AI answer needs something concrete to quote. In one research paper (GEO, 2023), adding statistics raised the visibility in AI answers. The share that we ask for is our own choice.',
     category: 'content',
     subcategory: 'Density',
-    weight: 0.6,
+    weight: 0.55,
   },
   {
     key: 'fluff_penalty',
     displayName: 'Filler Words',
     description:
-      'Detects filler words and vague phrases that dilute content value. Lower filler percentage signals concise, information-dense writing that AI systems prefer to cite.',
+      'Counts words that add nothing, like "very" and "in order to". Shorter sentences are easier to read and to quote. This is a writing rule, not a known ranking factor.',
     category: 'content',
     subcategory: 'Density',
-    weight: 0.4,
+    weight: 0.45,
   },
   // Factuality
   {
     key: 'outbound_citations',
     displayName: 'Links to Sources',
     description:
-      'Counts outbound links to external authoritative sources. Pages that cite evidence are more likely to be referenced by AI as trustworthy and well-researched.',
+      'Counts links to other sites. A link to the source lets a reader check your claim. In one research paper (GEO, 2023), pages with added sources were used more in AI answers.',
     category: 'content',
     subcategory: 'Factuality',
-    weight: 0.55,
+    weight: 0.5,
   },
   {
     key: 'semantic_cohesion',
     displayName: 'Topic Focus',
     description:
-      'Evaluates how tightly the content stays on topic across all sections. High cohesion helps AI systems understand and accurately summarize your page.',
+      'Compares the title with the text of the page. If they do not match, a reader does not get what the title says. This is our own measure. AI search engines do not publish one.',
     category: 'content',
     subcategory: 'Factuality',
-    weight: 0.45,
+    weight: 0.5,
   },
   // Structure
   {
     key: 'heading_cleanliness',
     displayName: 'Heading Structure',
     description:
-      'Checks heading hierarchy (H1→H2→H3) for proper nesting and uniqueness. Clean structure helps AI parse content sections and extract key points.',
+      'Checks that the headings follow an order (H1, H2, H3) and that none repeats. Clear headings help people, screen readers and tools that cut a page into parts. Google says that the order does not matter for its ranking.',
     category: 'content',
     subcategory: 'Structure',
     weight: 0.4,
@@ -70,7 +71,7 @@ const METRICS: MetricDefinition[] = [
     key: 'table_list_density',
     displayName: 'Tables and Lists',
     description:
-      'Measures the presence of structured elements like bullet lists and tables. These formats are easier for AI to parse and more likely to appear in featured answers.',
+      'Measures how much of the content is in lists and tables. They make steps and comparisons easy to find, for people and for software. We found no proof that a table alone brings more citations.',
     category: 'content',
     subcategory: 'Structure',
     weight: 0.35,
@@ -79,7 +80,7 @@ const METRICS: MetricDefinition[] = [
     key: 'json_ld_schema',
     displayName: 'Schema Markup',
     description:
-      'Checks for JSON-LD structured data (Article, WebPage, etc.). Schema markup gives AI systems explicit metadata about content type, author, and dates.',
+      'Checks for JSON-LD structured data (Article, WebPage, etc.). It states facts such as author and date in a form for machines. Google uses it for rich results. In a 2026 study by Ahrefs, pages that added it did not get more AI citations.',
     category: 'content',
     subcategory: 'Structure',
     weight: 0.25,
@@ -89,7 +90,7 @@ const METRICS: MetricDefinition[] = [
     key: 'metadata_freshness',
     displayName: 'Freshness',
     description:
-      'Evaluates how recently the page was published or updated based on metadata dates. AI systems strongly prefer recent content and may skip outdated pages.',
+      'Checks the date of the page. A study by Ahrefs (2025) found that AI assistants cite somewhat newer pages than Google does. The average cited page was still almost 3 years old. The date matters most for topics that change.',
     category: 'content',
     subcategory: 'Freshness',
     weight: 1.0,
@@ -99,7 +100,7 @@ const METRICS: MetricDefinition[] = [
     key: 'content_repetition',
     displayName: 'Content Repetition',
     description:
-      'Measures how much varied wording the page brings, using a moving-average type-token ratio over rolling 100-word windows, then penalizes sentences repeated near-verbatim elsewhere on the page. AI systems deprioritize repetitive or templated content.',
+      'Counts how often the page repeats the same words (a moving-average type-token ratio over windows of 100 words) and the same sentences. A repeated paragraph gives a reader and an AI nothing new to quote.',
     category: 'content',
     subcategory: 'Originality',
     weight: 0.5,
@@ -136,19 +137,17 @@ const METRICS: MetricDefinition[] = [
     key: 'author_bonus',
     displayName: 'Author Info',
     description:
-      'Detects author name, bio, contact info, and social links. Attributed content signals expertise and trustworthiness to AI ranking systems.',
+      'Looks for an author name, a bio, contact details and social links. A real name gives a reader a reason to trust the page. AI companies do not say how they use an author name. It adds up to 0.5 of 10 points to the content score.',
     category: 'content',
     subcategory: 'Factuality',
-    weight: 0.2,
   },
   {
     key: 'tone_alignment',
     displayName: 'Writing Style Match',
     description:
-      'Analyzes whether the writing tone matches the content type (e.g., informational for guides, professional for business pages). Consistent tone improves AI comprehension.',
+      'An AI model reads the text and says if the tone fits the type of page. It is an opinion and moves the content score by 1% at most.',
     category: 'content',
     subcategory: 'Content Repetition',
-    weight: 0.25,
   },
 
   // ── Crawlability Metrics ──────────────────────────────────────────────
@@ -156,7 +155,7 @@ const METRICS: MetricDefinition[] = [
     key: 'https',
     displayName: 'HTTPS Security',
     description:
-      'Verifies the site is served over HTTPS with a valid certificate. AI crawlers require secure connections and will skip insecure pages.',
+      'Checks that the page is served over HTTPS. HTTPS protects your visitors, and Google uses it as a small ranking signal. No AI company says that its bots skip HTTP pages.',
     category: 'crawlability',
     maxPoints: 18,
   },
@@ -164,7 +163,7 @@ const METRICS: MetricDefinition[] = [
     key: 'robots_txt',
     displayName: 'AI Access Rules',
     description:
-      'Checks robots.txt for rules that block the bots of AI search and assistants, like OAI-SearchBot and PerplexityBot. A page that these bots cannot read cannot be cited.',
+      'Checks if robots.txt blocks the bots of AI search and assistants. OpenAI says that a site that blocks OAI-SearchBot is not shown in ChatGPT search answers. Bots that open a page because a user asks (ChatGPT-User, Perplexity-User) may not follow robots.txt.',
     category: 'crawlability',
     maxPoints: 18,
   },
@@ -172,7 +171,7 @@ const METRICS: MetricDefinition[] = [
     key: 'waf_detection',
     displayName: 'Firewall',
     description:
-      'Detects if a Web Application Firewall (WAF) is blocking AI crawler user agents. Even if robots.txt allows access, a WAF can silently block crawlers.',
+      'Checks if a firewall (WAF) or bot protection turns bots away. It can do that when robots.txt allows them. If your site refuses our own bot, we count a block. If it refuses the name of an AI bot that we send from our server, we only warn: the real bot can still get in.',
     category: 'crawlability',
     maxPoints: 15,
   },
@@ -180,7 +179,7 @@ const METRICS: MetricDefinition[] = [
     key: 'ttfb',
     displayName: 'Loading Speed',
     description:
-      'Measures Time to First Byte (TTFB) — how fast the server responds. Slow responses cause AI crawlers to timeout or deprioritize your pages.',
+      'Measures how long your server needs to answer. AI companies do not publish their time limits. A fast answer is safer, because some bots fetch the page while a person waits. Our limits (0.5, 1 and 1.5 seconds) are our own choice.',
     category: 'crawlability',
     maxPoints: 10,
   },
@@ -188,7 +187,7 @@ const METRICS: MetricDefinition[] = [
     key: 'xml_sitemap',
     displayName: 'Site Map',
     description:
-      'Checks for a valid, accessible XML sitemap. Sitemaps help AI crawlers discover and prioritize your pages for indexing.',
+      'Checks for a valid XML sitemap. A sitemap lists your pages and helps Google and Bing find them. AI companies do not say if their bots read it. A small site with good links may not need one.',
     category: 'crawlability',
     maxPoints: 10,
   },
@@ -196,7 +195,7 @@ const METRICS: MetricDefinition[] = [
     key: 'ai_meta_directives',
     displayName: 'Meta Tags',
     description:
-      'Scans for meta tags like noai, noindex, and noimageai that restrict AI access. These directives tell AI systems not to use your content.',
+      'Looks for the meta tags noindex, noai and noimageai. noindex keeps a page out of Google. noai and noimageai ask AI systems not to use the page. We know of no large AI company that says it follows them.',
     category: 'crawlability',
     maxPoints: 8,
   },
@@ -204,7 +203,7 @@ const METRICS: MetricDefinition[] = [
     key: 'html_size',
     displayName: 'Page Size',
     description:
-      'Evaluates the HTML payload size and DOM complexity. Oversized pages are harder for AI crawlers to process and may be partially indexed.',
+      'Measures the size of the HTML. Googlebot reads the first 2 MB for Search. AI companies do not publish a limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.',
     category: 'crawlability',
     maxPoints: 7,
   },
@@ -212,7 +211,7 @@ const METRICS: MetricDefinition[] = [
     key: 'paywall',
     displayName: 'Paywall Block',
     description:
-      'Detects if content is behind a paywall or login gate. AI crawlers cannot access gated content and will skip paywalled pages entirely.',
+      'Looks for signs of a paywall or a login. A bot without a login gets only the free part of the page.',
     category: 'crawlability',
     maxPoints: 5,
   },
@@ -220,7 +219,7 @@ const METRICS: MetricDefinition[] = [
     key: 'llm_txt',
     displayName: 'LLM File',
     description:
-      'Checks your llms.txt against the spec at llmstxt.org: an H1 site name, a blockquote summary, and H2 sections listing key pages as annotated markdown links. Graded, not pass/fail - a file agents cannot parse scores near zero, and links pointing at markdown versions of your pages score highest.',
+      'Checks your llms.txt against the spec at llmstxt.org: an H1 site name, a blockquote summary, and H2 sections listing key pages as annotated markdown links. Graded, not pass/fail - a file that tools cannot parse scores near zero, and links to markdown versions of your pages score highest. Some coding agents and tools read this file. Google Search ignores it, and we know of no large AI search engine that says it uses it.',
     category: 'crawlability',
     maxPoints: 4,
   },
@@ -228,7 +227,7 @@ const METRICS: MetricDefinition[] = [
     key: 'alt_text',
     displayName: 'Image Descriptions',
     description:
-      'Measures alt text coverage across images. Descriptive alt text helps AI systems understand visual content and improves multimodal indexing.',
+      'Measures how many images have an alt text. It tells people who cannot see the image, and software that reads only text, what the image shows.',
     category: 'crawlability',
     maxPoints: 3,
   },
@@ -236,7 +235,7 @@ const METRICS: MetricDefinition[] = [
     key: 'internal_links',
     displayName: 'Internal Links',
     description:
-      'Counts internal links that help AI crawlers discover related pages on your site. Well-connected pages are more likely to be fully indexed.',
+      'Counts links to other pages of your site. People and bots follow these links to find more pages.',
     category: 'crawlability',
     maxPoints: 2,
   },
@@ -246,7 +245,7 @@ const METRICS: MetricDefinition[] = [
     key: 'mcp_server_card',
     displayName: 'MCP Server Card',
     description:
-      'Checks for an MCP server card at /.well-known/mcp/server-card.json (or mcp.json). A server card lets AI clients like Claude auto-discover and connect to your MCP server. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Checks for an MCP server card at /.well-known/mcp/server-card.json (or mcp.json). This is the older address: the standard now uses /.well-known/ai-catalog.json, which links to the card. We do not know of an AI assistant that looks for this file on its own. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {
@@ -260,7 +259,7 @@ const METRICS: MetricDefinition[] = [
     key: 'webmcp',
     displayName: 'webMCP',
     description:
-      'Detects webMCP tool declarations in your page — script-level integrations that let browser-based AI agents call functions on your site directly. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Detects webMCP tool declarations in your page — script-level integrations that let AI agents in a browser call functions on your site. WebMCP is an experiment in Chrome and Edge, and we look for the older name navigator.modelContext. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {
@@ -280,21 +279,21 @@ const METRICS: MetricDefinition[] = [
     key: 'agent_skills_index',
     displayName: 'Agent Skills',
     description:
-      'Checks for an Agent Skills index at /.well-known/skills/index.json — packaged instructions AI agents can load to work with your site or product. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Checks for an Agent Skills index at /.well-known/skills/index.json: instructions that AI agents can load to work with your site or product. This is the older address: the draft now uses /.well-known/agent-skills/index.json. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {
     key: 'ucp',
     displayName: 'UCP Commerce',
     description:
-      'Checks for a Universal Commerce Protocol manifest at /.well-known/ucp. UCP tells AI shopping agents what you sell and how to transact with your store. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Checks for a Universal Commerce Protocol manifest at /.well-known/ucp. UCP is an open standard for buying through AI agents. Google uses it for AI Mode and Gemini. ChatGPT has its own way: a product feed. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {
     key: 'x402',
     displayName: 'x402 Payments',
     description:
-      'Checks for an x402 discovery manifest at /.well-known/x402.json, which advertises pay-per-use resources AI agents can purchase via HTTP 402 micropayments. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Checks for an x402 discovery manifest at /.well-known/x402.json, which lists resources that AI agents can pay for over HTTP 402. The x402 documentation does not name this file. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {

@@ -370,7 +370,7 @@ describe('a page that replaces its content with JavaScript', () => {
       (i) => i.metric === 'JavaScript Rendering Gap',
     );
 
-    expect(item.problem).toContain('84% of content is invisible to AI crawlers');
+    expect(item.problem).toContain('84% of content is missing from the raw HTML');
     expect(item.problem).not.toContain('replaces');
   });
 });

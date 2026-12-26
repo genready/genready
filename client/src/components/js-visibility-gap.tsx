@@ -56,7 +56,7 @@ function Tier1StaticPage() {
         <div>
           <span className="font-semibold text-slate-900">AI Crawler Compatibility</span>
           <p className="text-sm text-slate-700 mt-1">
-            Your content is fully accessible to all AI bots. No JavaScript rendering required.
+            Your content is in the raw HTML. A bot does not need JavaScript to read it.
           </p>
         </div>
       </div>
@@ -76,7 +76,7 @@ function Tier2GoodSSR({ gap, frameworkName }: { gap: JsVisibilityGapData; framew
           <span className="font-semibold text-slate-900">AI Crawler Compatibility</span>
           <p className="text-sm text-slate-700 mt-1">
             Your site uses <strong>{frameworkName}</strong> but serves content correctly via
-            server-side rendering. All AI bots can access your content.
+            server-side rendering. A bot does not need JavaScript to read it.
           </p>
           {gap.renderedWordCount != null && (
             <p className="text-xs text-slate-500 mt-2">
@@ -108,13 +108,14 @@ function CriticalBanner({ gap }: { gap: JsVisibilityGapData }) {
         {gap.contentReplaced ? (
           <p className="text-sm text-slate-900 flex-1">
             <strong>AI crawlers see different content than your visitors.</strong> Your page
-            replaces its content with JavaScript: AI crawlers read{' '}
+            replaces its content with JavaScript: a bot that reads only the raw HTML gets{' '}
             {gap.contentReplaced.hiddenWords.toLocaleString()} words that visitors never see, and
             miss <strong>{missingPercent}%</strong> of what visitors see.
           </p>
         ) : (
           <p className="text-sm text-slate-900 flex-1">
-            <strong>{missingPercent}%</strong> of your content is invisible to AI crawlers.
+            <strong>{missingPercent}%</strong> of your content is missing from the raw HTML. In
+            tests, most AI crawlers read only the raw HTML.
           </p>
         )}
         <button
@@ -181,8 +182,8 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
           <p className="text-sm text-slate-700">
             {isCritical ? (
               <>
-                <strong>{missingPercent}%</strong> of your content is only accessible via Deep
-                Crawlers. Fast AI crawlers like GPTBot and ClaudeBot cannot see it.
+                <strong>{missingPercent}%</strong> of your content appears only after JavaScript
+                runs. In tests, GPTBot and ClaudeBot do not run it.
               </>
             ) : (
               <>
@@ -204,7 +205,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 <strong>{gap.renderedWordCount.toLocaleString()} words</strong> of your content.
               </p>
               <p className="font-semibold">
-                {missingPercent}% of your content is invisible to Fast Crawlers.
+                {missingPercent}% of your content is missing from the raw HTML.
               </p>
             </div>
           )}
@@ -260,9 +261,7 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 }}
               >
                 {missingPercent >= 20 && (
-                  <span className="text-xs font-bold text-red-400">
-                    {missingPercent}% invisible
-                  </span>
+                  <span className="text-xs font-bold text-red-400">{missingPercent}% missing</span>
                 )}
               </div>
               <span className="absolute left-2 inset-y-0 flex items-center text-xs font-bold text-white">
@@ -278,11 +277,10 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
             <TrendingDown className={`h-5 w-5 flex-shrink-0 ${sev.icon}`} />
             <div>
               <span className="font-bold text-slate-900 text-base">
-                {missingPercent}% of your content is invisible to AI
+                {missingPercent}% of your content is missing from the raw HTML
               </span>
               <p className="text-sm text-slate-600 mt-0.5">
-                Most AI crawlers can only see{' '}
-                <strong>{gap.staticWordCount.toLocaleString()}</strong> of your{' '}
+                The raw HTML has <strong>{gap.staticWordCount.toLocaleString()}</strong> of your{' '}
                 <strong>{gap.renderedWordCount.toLocaleString()}</strong> words.
               </p>
             </div>
@@ -314,20 +312,16 @@ function Tier3Gap({ gap }: { gap: JsVisibilityGapData }) {
                 <span className="text-xs text-blue-600">GPTBot, ClaudeBot, PerplexityBot</span>
               </div>
               <p className="text-sm text-blue-800">
-                Fetch HTML like a traditional bot - no JavaScript execution. Cheap and fast, used
-                for most AI indexing and citation.
+                Read the raw HTML. In tests, they run no JavaScript.
               </p>
             </div>
             <div className="rounded-lg border border-purple-100 bg-purple-50 p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Search className="h-4 w-4 text-purple-600" />
                 <span className="text-sm font-semibold text-purple-900">Deep Crawlers</span>
-                <span className="text-xs text-purple-600">Googlebot, some research bots</span>
+                <span className="text-xs text-purple-600">Googlebot, Bingbot</span>
               </div>
-              <p className="text-sm text-purple-800">
-                Render JavaScript with a headless browser. Slower, more expensive - not all AI
-                companies do this.
-              </p>
+              <p className="text-sm text-purple-800">Can run JavaScript, like a browser.</p>
             </div>
             <p className="text-sm text-slate-600 bg-slate-50 rounded-lg px-4 py-3 border border-slate-200">
               Your content is currently only fully accessible to deep crawlers. Fast crawlers miss{' '}
@@ -480,8 +474,8 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
           <p className="text-sm text-slate-700 mt-1">
             {isCritical ? (
               <>
-                <strong>{missingPercent}%</strong> of your content is only accessible via Deep
-                Crawlers. Fast AI crawlers like GPTBot and ClaudeBot cannot see it.
+                <strong>{missingPercent}%</strong> of your content appears only after JavaScript
+                runs. In tests, GPTBot and ClaudeBot do not run it.
               </>
             ) : (
               <>
@@ -553,9 +547,7 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
                 }}
               >
                 {missingPercent >= 20 && (
-                  <span className="text-xs font-bold text-red-400">
-                    {missingPercent}% invisible
-                  </span>
+                  <span className="text-xs font-bold text-red-400">{missingPercent}% missing</span>
                 )}
               </div>
               <span className="absolute left-2 inset-y-0 flex items-center text-xs font-bold text-white">
@@ -590,14 +582,14 @@ export function JsVisibilityDetail({ gap }: { gap: JsVisibilityGapData }) {
                 <span className="text-xs text-blue-600">GPTBot, ClaudeBot, PerplexityBot</span>
               </div>
               <p className="text-sm text-blue-800">
-                Fetch HTML like a traditional bot - no JavaScript execution.
+                Read the raw HTML. In tests, they run no JavaScript.
               </p>
             </div>
             <div className="rounded-lg border border-purple-100 bg-purple-50 p-3">
               <div className="flex items-center gap-2 mb-1">
                 <Search className="h-4 w-4 text-purple-600" />
                 <span className="text-sm font-semibold text-purple-900">Deep Crawlers</span>
-                <span className="text-xs text-purple-600">Googlebot, some research bots</span>
+                <span className="text-xs text-purple-600">Googlebot, Bingbot</span>
               </div>
               <p className="text-sm text-purple-800">
                 Render JavaScript with a headless browser. Slower, more expensive.

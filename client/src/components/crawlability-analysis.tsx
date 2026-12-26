@@ -318,10 +318,10 @@ export function CrawlabilityAnalysis({
   if (!isJsRendered || !jsVisibilityGap) {
     visibilityStatus = 'pass';
     visibilityMessage =
-      'Your content is delivered directly in HTML. All AI bots can read it without needing to run JavaScript.';
+      'Your content is delivered directly in HTML. A bot does not need JavaScript to read it.';
   } else if (missingPercent == null) {
     visibilityStatus = 'average';
-    visibilityMessage = `Your site appears to be built with ${framework}. JavaScript-rendered sites are often problematic for AI crawlers because most of them (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript - they only read the raw HTML your server sends. We couldn't fully measure how much of your content is visible without JavaScript.`;
+    visibilityMessage = `Your site appears to be built with ${framework}. In tests, most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) read only the raw HTML. We couldn't fully measure how much of your content is visible without JavaScript.`;
     visibilityRecommendation =
       'Re-run the analysis or ensure your site responds to our test crawler.';
   } else if (isListingPage && missingPercent != null && missingPercent < 10) {
@@ -329,22 +329,22 @@ export function CrawlabilityAnalysis({
     visibilityMessage = `Your site is built with ${framework} and serves this listing page through server-side rendering, so its content is in the initial HTML and AI crawlers can read it without running JavaScript.`;
   } else if (missingPercent < 10) {
     visibilityStatus = 'pass';
-    visibilityMessage = `Your site is built with ${framework}, which typically poses a risk for AI visibility - most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript and can only read the raw HTML. However, your site handles this well. ${visiblePercent}% of your content is available in the initial HTML, meaning AI crawlers can see virtually all of it without needing to run JavaScript. This is likely thanks to server-side rendering (SSR) or static generation.`;
+    visibilityMessage = `Your site is built with ${framework}, and ${visiblePercent}% of your content is in the initial HTML. A bot does not need JavaScript to read it. This is probably thanks to server-side rendering (SSR) or static generation.`;
   } else if (jsVisibilityGap?.contentReplaced) {
     visibilityStatus = 'fail';
-    visibilityMessage = `Your page replaces its content with JavaScript, so AI crawlers read a different page than your visitors. The raw HTML your server sends holds ${jsVisibilityGap.contentReplaced.hiddenWords.toLocaleString('en-US')} words that visitors never see, and ${missingPercent}% of what visitors see only appears after JavaScript runs. Most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) read only the raw HTML, so they describe and cite only that text.`;
+    visibilityMessage = `Your page replaces its content with JavaScript, so AI crawlers read a different page than your visitors. The raw HTML your server sends holds ${jsVisibilityGap.contentReplaced.hiddenWords.toLocaleString('en-US')} words that visitors never see, and ${missingPercent}% of what visitors see only appears after JavaScript runs. In tests, most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) read only the raw HTML, so they get only that text.`;
     visibilityRecommendation =
       'Serve the content visitors see in the raw HTML (server-side rendering or static generation). Until then, check that the text in the raw HTML is current and says what the page says.';
   } else if (isCritical) {
     visibilityStatus = 'fail';
-    visibilityMessage = `Your site is built with ${framework}. This is a significant issue: most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript - they only read the raw HTML your server sends. Currently, ${missingPercent}% of your content is invisible to these crawlers because it only loads after JavaScript runs in a browser. Only deep crawlers like Googlebot that run a headless browser can see your full content.`;
+    visibilityMessage = `Your site is built with ${framework}. ${missingPercent}% of your content only loads after JavaScript runs in a browser. In tests, most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) read only the raw HTML, so they do not get this part. Googlebot and Bingbot can run JavaScript.`;
     visibilityRecommendation =
-      'Enable server-side rendering (SSR) or pre-render pages so AI bots receive the full content in the initial HTML response.';
+      'Enable server-side rendering (SSR) or pre-render pages, so that the initial HTML has the full content.';
   } else {
     visibilityStatus = 'average';
-    visibilityMessage = `Your site is built with ${framework}. Most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript - they only read the raw HTML. Currently, ${missingPercent}% of your content requires JavaScript to appear, which means fast AI crawlers miss that portion. Only deep crawlers like Googlebot that run a headless browser can see everything.`;
+    visibilityMessage = `Your site is built with ${framework}. ${missingPercent}% of your content needs JavaScript to appear. In tests, most AI crawlers (GPTBot, ClaudeBot, PerplexityBot) read only the raw HTML, so they do not get this part. Googlebot and Bingbot can run JavaScript.`;
     visibilityRecommendation =
-      'Consider improving your server-side rendering to ensure all AI bots get your full content in the initial HTML.';
+      'Improve your server-side rendering, so that the initial HTML has the full content.';
   }
 
   // 2. Bot Access Rules (robots.txt + llm.txt combined)
@@ -422,7 +422,7 @@ export function CrawlabilityAnalysis({
   } else if (extractableFails) {
     extractableMessage = `AI text extractors keep only ${extractablePercent}% of this page's main text: ${keptWords} of ${mainTextWords} words. They skip the rest, usually because it sits in card grids or inside links, so AI systems that collect pages this way never see it. We scored your content on the full main text.`;
   } else {
-    extractableMessage = `AI text extractors keep ${extractablePercent}% of this page's main text (${keptWords} of ${mainTextWords} words), enough for AI systems to see what the page says.`;
+    extractableMessage = `AI text extractors keep ${extractablePercent}% of this page's main text (${keptWords} of ${mainTextWords} words). That is enough of the page.`;
   }
 
   // ── Render ──────────────────────────────────────────────────────────────
@@ -528,7 +528,7 @@ export function CrawlabilityAnalysis({
                       percent={visiblePercent}
                       tone={isCritical ? 'critical' : hasAnyGap ? 'warn' : 'ok'}
                       remainderLabel="hidden"
-                      caption="Read HTML directly - no JavaScript execution"
+                      caption="Read the raw HTML and, in tests, run no JavaScript"
                     />
                     {jsVisibilityGap.renderedWordCount != null && (
                       <ShareBar
@@ -538,7 +538,7 @@ export function CrawlabilityAnalysis({
                         value={`${jsVisibilityGap.renderedWordCount.toLocaleString()} words`}
                         percent={100}
                         tone="ok"
-                        caption="Run JavaScript in a headless browser - slower, more expensive"
+                        caption="Can run JavaScript"
                       />
                     )}
                   </div>
@@ -551,7 +551,7 @@ export function CrawlabilityAnalysis({
                   <ul className="list-disc list-inside space-y-1">
                     <Tip>Enable server-side rendering (SSR) or static site generation (SSG)</Tip>
                     <Tip>Use pre-rendering services to generate static HTML for crawlers</Tip>
-                    <Tip>Test what AI bots see by disabling JavaScript in your browser</Tip>
+                    <Tip>Turn off JavaScript in your browser to see what is in the raw HTML</Tip>
                     {isCritical && (
                       <Tip>
                         <a
@@ -674,7 +674,10 @@ export function CrawlabilityAnalysis({
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
                 <Tip>Create an XML sitemap listing all important pages</Tip>
-                <Tip>Submit your sitemap to Google Search Console</Tip>
+                <Tip>
+                  Submit your sitemap to Google Search Console and Bing Webmaster Tools. AI
+                  companies do not say if their bots read it
+                </Tip>
                 <Tip>Keep the sitemap updated when adding or removing pages</Tip>
               </ul>
               <LearnMore metricKey="crawl-xml-sitemap" />
@@ -709,8 +712,8 @@ export function CrawlabilityAnalysis({
               {trainingBlocked.length > 0 && (
                 <p className="text-xs text-slate-600 mt-1">
                   <strong>Blocked training crawlers:</strong> {trainingBlocked.join(', ')}. This
-                  keeps your content out of model training. It does not stop AI search from citing
-                  this page.
+                  asks these bots not to use your content for training. It does not stop AI search
+                  from citing this page.
                   {trainingBlocked.some((bot) => bot.toLowerCase() === 'google-extended') &&
                     ' Google-Extended also controls whether Gemini apps can use the page to ground their answers.'}
                 </p>
@@ -725,7 +728,9 @@ export function CrawlabilityAnalysis({
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
                 <Tip>Ensure robots.txt allows the AI search bots: {AI_SEARCH_BOTS.join(', ')}</Tip>
-                <Tip>Consider adding an llms.txt file to guide AI agents</Tip>
+                <Tip>
+                  Do llms.txt last: some coding agents read it, but Google Search ignores it
+                </Tip>
                 <Tip>Review blocked user agents regularly as new AI crawlers emerge</Tip>
               </ul>
               <LearnMore metricKey="crawl-bot-access-rules" />
@@ -807,7 +812,7 @@ export function CrawlabilityAnalysis({
               <SectionLabel>What we found</SectionLabel>
               <p className="text-xs text-slate-600">
                 {ttfb && ttfb > 0
-                  ? `${ttfb}ms - ${ttfb < 500 ? 'Fast response. AI crawlers will index quickly.' : ttfb < 1000 ? 'Acceptable speed. Some AI crawlers may timeout on slower connections.' : ttfb < 1500 ? 'Slow response. AI crawlers with tight timeouts may fail to fetch your page.' : 'Very slow. Most AI crawlers will likely timeout before receiving your content.'}`
+                  ? `${ttfb}ms - ${ttfb < 500 ? 'Fast response.' : ttfb < 1000 ? 'Acceptable speed. Under 500ms gets full points.' : ttfb < 1500 ? 'Slow response. Some bots fetch the page while a person waits.' : 'Very slow. AI companies do not publish their time limits, so a fast answer is safer.'}`
                   : 'Could not measure the server response time for this page.'}
               </p>
               {ttfb && ttfb > 0 && (
@@ -844,30 +849,33 @@ export function CrawlabilityAnalysis({
                   <div className="space-y-1">
                     {report.aiDirectives!.noai && (
                       <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">
-                        ⚠️ <code>noai</code> - AI systems are asked not to use this content
+                        ⚠️ <code>noai</code> - asks AI systems not to use this content. We know of
+                        no large AI company that says it follows this tag
                       </p>
                     )}
                     {report.aiDirectives!.noimageai && (
                       <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">
-                        ⚠️ <code>noimageai</code> - AI image training restricted
+                        ⚠️ <code>noimageai</code> - asks AI systems not to use the images
                       </p>
                     )}
                     {report.aiDirectives!.noindex && (
                       <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">
-                        ⚠️ <code>noindex</code> - Page requests no search indexing
+                        ⚠️ <code>noindex</code> - keeps this page out of Google
                       </p>
                     )}
                   </div>
                 </>
               ) : (
                 <p className="text-xs text-slate-600">
-                  No restrictive AI meta directives detected. AI systems are free to use your
-                  content.
+                  We found no tag that asks AI systems to stay away.
                 </p>
               )}
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
-                <Tip>Remove noai/noimageai tags if you want AI systems to cite your content</Tip>
+                <Tip>
+                  Remove noindex if you want this page in search, and noai if you do not want to ask
+                  AI systems to stay away
+                </Tip>
                 <Tip>Use robots meta tags strategically - block only what you need to protect</Tip>
               </ul>
               <LearnMore metricKey="crawl-ai-meta-directives" />
@@ -886,7 +894,7 @@ export function CrawlabilityAnalysis({
               <SectionLabel>What we found</SectionLabel>
               <p className="text-xs text-slate-600">
                 {report.htmlSizeAnalysis
-                  ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) - ${report.htmlSizeAnalysis.status === 'Pass' ? 'Lightweight and efficient for AI crawlers.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Moderately large. Some AI crawlers may truncate the response.' : 'Very large payload. AI crawlers are likely to truncate or skip this page.'}`
+                  ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) - ${report.htmlSizeAnalysis.status === 'Pass' ? 'Under 150 KB, so it gets full points.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Larger than our limit of 150 KB. A smaller page is faster, and an AI agent pays for every word it reads.' : 'Very large. Googlebot reads the first 2 MB for Search. AI companies do not publish a limit.'}`
                   : 'HTML size data not available.'}
               </p>
               {report.htmlSizeAnalysis && (
@@ -922,8 +930,8 @@ export function CrawlabilityAnalysis({
               <SectionLabel>What we found</SectionLabel>
               <p className="text-xs text-slate-600">
                 {report.paywallDetection?.detected
-                  ? 'Paywall detected - AI crawlers may not be able to access your full content.'
-                  : 'No paywall detected. AI crawlers can access your full content.'}
+                  ? 'We found signs of a paywall. A bot without a login gets only the free part.'
+                  : 'We found no sign of a paywall.'}
               </p>
               {report.paywallDetection?.signals && report.paywallDetection.signals.length > 0 && (
                 <>
@@ -935,9 +943,9 @@ export function CrawlabilityAnalysis({
               )}
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
-                <Tip>Provide free access to at least a meaningful excerpt</Tip>
+                <Tip>Put a clear summary in the free part</Tip>
                 <Tip>Use structured data to indicate paywalled content (isAccessibleForFree)</Tip>
-                <Tip>Consider a "first click free" or metered approach for AI crawlers</Tip>
+                <Tip>Google recommends a free lead-in or some free articles per month</Tip>
               </ul>
               <LearnMore metricKey="crawl-paywall-detection" />
             </CollapsibleMetric>
@@ -951,8 +959,8 @@ export function CrawlabilityAnalysis({
               <SectionLabel>What we found</SectionLabel>
               <p className="text-xs text-slate-600">
                 {linkScore >= 2
-                  ? 'Good internal linking - helps AI crawlers discover and understand related content on your site.'
-                  : 'Few or no internal links. AI crawlers benefit from internal links to understand your site structure.'}
+                  ? 'Good internal linking. People and bots follow these links to find more pages.'
+                  : 'Few or no internal links. People and bots follow links to find more pages.'}
               </p>
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
