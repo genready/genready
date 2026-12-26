@@ -3,6 +3,8 @@ import { ipBlockService } from '../services/ipBlockService';
 import { securityLogger } from '../services/securityLogger';
 import { attackDetector } from '../services/attackDetector';
 import { alertService } from '../services/alertService';
+import { isSelfHosted } from '../selfHost/mode';
+import { isPrivateIP } from '../utils/ipSafety';
 import { securityLog } from '../utils/logger';
 
 // Static asset extensions and path prefixes that should bypass attack detection
@@ -113,6 +115,17 @@ export const getClientIp = (req: Request): string => {
   return ip;
 };
 
+/**
+ * True for a visitor of a self-hosted copy whose private address is the one of
+ * the connection itself, not one that a proxy names. Through a published port
+ * of Docker that is the gateway, the same for everyone, so a block of it would
+ * lock out the owner too. A proxy that TRUST_PROXY does not name is the same case.
+ */
+const isNeverBlocked = (req: Request): boolean => {
+  const peer = req.socket?.remoteAddress;
+  return isSelfHosted() && !!peer && req.ip === peer && isPrivateIP(peer);
+};
+
 // IP blocking middleware
 export const ipBlockingMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -125,6 +138,9 @@ export const ipBlockingMiddleware = async (req: Request, res: Response, next: Ne
     if (shouldBypassSecurity(req)) {
       return next();
     }
+
+    // Also an old block of such an address does not count.
+    if (isNeverBlocked(req)) return next();
 
     const clientIp = getClientIp(req);
 
@@ -205,6 +221,7 @@ export const attackDetectionMiddleware = async (
         userAgent: req.headers['user-agent'] as string,
         requestMethod: req.method,
         requestPath: req.path,
+        neverBlock: isNeverBlocked(req),
       });
 
       // Take action based on recommendation
@@ -303,12 +320,23 @@ export const securityLoggingMiddleware = async (
   next();
 };
 
+/** Counts for a block of the address of this visitor, if it can be blocked. */
+const recordViolation = async (
+  req: Request,
+  type: string,
+  severity: 'low' | 'medium' | 'high' | 'critical',
+  details: object,
+): Promise<void> => {
+  if (isNeverBlocked(req)) return;
+  await ipBlockService.recordViolation(getClientIp(req), type, severity, details);
+};
+
 // Rate limiting violation handler
 export const handleRateLimitViolation = async (req: Request) => {
   const clientIp = getClientIp(req);
 
   // Record violation
-  await ipBlockService.recordViolation(clientIp, 'rate_limit_exceeded', 'medium', {
+  await recordViolation(req, 'rate_limit_exceeded', 'medium', {
     path: req.path,
     method: req.method,
   });
@@ -330,7 +358,7 @@ export const handleAuthFailure = async (req: Request, reason: string = 'Invalid 
   const clientIp = getClientIp(req);
 
   // Record violation
-  await ipBlockService.recordViolation(clientIp, 'authentication_failure', 'low', {
+  await recordViolation(req, 'authentication_failure', 'low', {
     reason,
     username: req.body?.username,
   });
@@ -371,7 +399,7 @@ export const reportSuspiciousActivity = async (
   const clientIp = getClientIp(req);
 
   // Record violation based on severity
-  await ipBlockService.recordViolation(clientIp, 'suspicious_activity', severity, { reason });
+  await recordViolation(req, 'suspicious_activity', severity, { reason });
 
   // Log suspicious activity
   await securityLogger.logSuspiciousActivity({
