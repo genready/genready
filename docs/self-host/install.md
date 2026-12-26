@@ -2,12 +2,12 @@
 
 GenReady runs in Docker, a program that downloads apps and runs them separately from the rest of your computer. Each part of GenReady runs in its own "container". You do not need git, Node.js or an API key.
 
-Your copy has the features of the paid Pro plan, without the plan limits. Limits that protect your computer stay, for example 5,000 pages in one site scan. Team seats, client logins, client reports and PDF reports with your own logo (white-label) are only in GenReady Cloud.
+Your copy has the features of the paid Pro plan, without the plan limits. The limits that protect your computer stay, for example 5,000 pages in one site scan, 10 re-scans of a site in a day, and 10 PDF files in an hour. Team seats, client logins, client reports and PDF reports with your own logo (white-label) are only in GenReady Cloud.
 
 ## What you need
 
 - 2 GB of free memory.
-- 5 GB of free disk space. The images, which are the downloaded parts of GenReady, use about 4.2 GB on disk.
+- 5 GB of free disk space. The images, which are the downloaded parts of GenReady, use about 2.5 GB on disk. An upgrade needs space for the old and the new version.
 - Docker. On Windows and macOS you use Docker Desktop, which needs a computer with at least 8 GB of memory on Windows, or 4 GB on a Mac:
   - macOS and Windows: [install Docker Desktop](https://docs.docker.com/get-docker/desktop/), open it, and accept the agreement. Docker Desktop can ask you to sign in. You can skip this. On Windows, restart the computer if the installer asks for it. If Docker says that WSL is missing or too old, follow [these steps](https://docs.docker.com/desktop/setup/install/windows-install/#wsl-verification-and-setup).
   - Linux: [install Docker Engine](https://docs.docker.com/engine/install/).
@@ -63,7 +63,7 @@ Run all the next commands in this folder. If you open a new terminal later, go b
 docker compose up -d --wait --wait-timeout 300
 ```
 
-The first time, Docker downloads about 900 MB, so this takes some minutes. The command waits until GenReady is ready. When you can type again and see no error, it runs in the background.
+The first time, Docker downloads about 630 MB. With a slow connection, this takes some minutes. After the download, GenReady starts in less than a minute. The command waits until GenReady is ready. When you can type again and see no error, it runs in the background.
 
 **3. Create your account.**
 
@@ -182,7 +182,7 @@ To remove GenReady and its data:
 docker compose down -v
 ```
 
-The images stay on your disk and use about 4.2 GB. To remove everything, with the images:
+The images stay on your disk and use about 2.5 GB. To remove everything, with the images:
 
 > **Warning:** the next command also deletes your account and all your reports.
 

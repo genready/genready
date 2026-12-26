@@ -74,7 +74,7 @@ With a file `.env`, `npm run dev` alone is enough:
 cp .env.example .env
 ```
 
-In `.env`, set `DATABASE_URL` and `APP_BASE_URL` to the values of the third command. Keep the line `SELF_HOSTED=1`: without it, GenReady does not use this file. So a `.env` with the settings of a cloud server never starts a second server on its database.
+In `.env`, set `DATABASE_URL` and `APP_BASE_URL` to the values of the third command. If you added `PORT=5050`, write it there too. Keep the line `SELF_HOSTED=1`: without it, GenReady does not use this file. So a `.env` with the settings of a cloud server never starts a second server on its database.
 
 In a second terminal, see what works and what is missing. This command needs the file `.env`:
 
@@ -104,7 +104,7 @@ Both are off after the three commands. Accounts, sites, scans, scores, the API a
 
 ### Optional: the browser
 
-Write `PLAYWRIGHT_ENABLED=true` into `.env` and start GenReady again. `npm ci` already downloaded Chromium. On Linux it also needs packages of the system, and this command installs them (it can ask for your password):
+Write `PLAYWRIGHT_ENABLED=true` into `.env` and start GenReady again. `npm ci` already downloaded Chromium. On Linux it also needs packages of the system. On Debian and Ubuntu, this command installs them (it can ask for your password):
 
 ```bash
 npx playwright install --with-deps --only-shell chromium
@@ -152,7 +152,7 @@ docker compose -p genready-dev down
 | What                                                              | Where it runs                                                          |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Links and headings of all Markdown files                          | `npm test`. It does not open links to other sites                      |
-| Commands of the README, install, upgrade and backup               | The workflow "Docs test" for a change of these pages, and "Stack test" |
+| Commands with a marker in the README, install, upgrade and backup | The workflow "Docs test" for a change of these pages, and "Stack test" |
 | The three commands in [Run it from a clone](#run-it-from-a-clone) | The workflow "Docs test" for a change of these pages                   |
 
 With Docker and Node.js 26, you can run the commands of the guide on your own computer. The test uses its own names, port and volumes:
@@ -167,17 +167,18 @@ The Compose file and the images of a change are not published yet. So the test t
 
 This part is for maintainers. GitHub's macOS and Windows computers do not have Docker Desktop, so a person does this check by hand, on one Mac and one Windows computer. Use a release candidate, and computers that never had GenReady.
 
-1. Follow [Install GenReady](self-host/install.md) from the top, with the commands for your system. Copy each command from the page. For a release candidate, two things are different:
+1. After the first release candidate, make the packages `genready` and `extractor` public in the package settings on GitHub. A new package is private.
+2. Follow [Install GenReady](self-host/install.md) from the top, with the commands for your system. Copy each command from the page. For a release candidate, two things are different:
    - In the download address, write `releases/download/v0.1.0-rc.1` in place of `releases/latest/download`.
    - Before the start command, write `GENREADY_VERSION=0.1.0-rc.1` into `.env`. On Windows, use the `Add-Content` command of the page, because a file made with `>` can have the wrong encoding.
-2. Write down the size of the download and the time of the first start. Compare them with the page.
-3. Create the account and scan a public page. Check that the report opens.
-4. Run the `doctor` command of the page. The parts under "What GenReady needs" must be OK.
-5. Change the port with the command of the page, start again, and open the new address.
-6. Make a backup and restore it with [Back up and restore](self-host/backup.md). On Windows, use the two PowerShell commands for the folder.
-7. Run `docker compose pull` and the start command from [Upgrade GenReady](self-host/upgrade.md). Your account and report must still be there.
-8. Restart the computer, open Docker Desktop, and open GenReady again.
-9. Remove GenReady with the last commands of the install page.
+3. Write down the size of the download and the time of the first start. Compare them with the page.
+4. Create the account and scan a public page. Check that the report opens.
+5. Run the `doctor` command of the page. The parts under "What GenReady needs" must be OK.
+6. Change the port with the command of the page, start again, and open the new address.
+7. Make a backup and restore it with [Back up and restore](self-host/backup.md). On Windows, use the two PowerShell commands for the folder.
+8. Run `docker compose pull` and the start command from [Upgrade GenReady](self-host/upgrade.md). Your account and report must still be there.
+9. Restart the computer, open Docker Desktop, and open GenReady again.
+10. Remove GenReady with the last commands of the install page.
 
 After a full release, start the workflow "Docs test" by hand on GitHub. It then downloads the released file and images, and runs each command word for word.
 

@@ -36,7 +36,7 @@ folders and the optional parts. [.env.example](./.env.example) lists all
 settings.
 
 To work on the cloud version (pricing, billing, the blog), use another empty
-database, and give the settings in the terminal:
+database and a new terminal, and give the settings there:
 
 ```bash
 docker exec genready-dev-db createdb -U postgres genready_cloud

@@ -43,7 +43,7 @@ Do you run GenReady from a clone of the source code, without Docker? Then `.env`
 
 **Free plan.** Adds a description of each page, written by AI, and better page types.
 
-With this key, GenReady sends text from the pages you scan to Google. On the free tier, Google may use that text to improve its products. Do not use a free key for pages with private content.
+With this key, GenReady sends text from the pages you scan to Google. On the free tier, Google may use that text to improve its products. Do not use a free key for pages with private content. If other people in the EU, the EEA, Switzerland or the United Kingdom use your copy, [Google's terms](https://aistudio.google.com/docs/terms) ask for a paid key.
 
 1. Open [Google AI Studio](https://aistudio.google.com/apikey) and sign in with a Google account.
 2. Click "Create API key" and copy the key.
@@ -180,10 +180,12 @@ Start GenReady again and open the page of a site. In the part "AI visibility", c
 
 Without an [OpenRouter](#openrouter) key, click "Add prompts by hand" and write your own prompts. GenReady then does not suggest prompts, make content plans or show the AI snapshot.
 
-**Set your own limit.** GenReady counts what the checks cost and stops at 100 USD in a month. If you use the free plan or want to pay less, set a lower number:
+The [free plan](https://cloro.com/pricing) has 3,000 credits in a month. That is enough for about 12 prompts on one site. With 20 prompts it ends after about 19 days.
+
+**Set your own limit.** GenReady counts what the checks cost and stops at 100 USD in a month. For a lower limit, add this line. With the free plan, use `1.2`:
 
 ```bash
-CLORO_MONTHLY_CAP_USD=10
+CLORO_MONTHLY_CAP_USD=1.2
 ```
 
 At 85% of the limit, no new site can start. At 100%, all checks stop until the next month. GenReady calculates with a price for 1,000 credits, which can be different from yours. Set your own price with `CLORO_USD_PER_1K_CREDITS`, and the first day of your month at cloro with `CLORO_BILLING_DAY`.

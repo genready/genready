@@ -17,17 +17,17 @@ docker compose up -d --wait --wait-timeout 300
 
 On Windows, use PowerShell and type `curl.exe` instead of `curl`. On Linux, put `sudo` before `docker` if you see "permission denied".
 
-The first start downloads about 900 MB and takes some minutes. When the command is finished, open http://localhost:3030, create your account, and scan a public page.
+The first start downloads about 630 MB, so it can take some minutes. When the command is finished, open http://localhost:3030, create your account, and scan a public page.
 
 Next: [add a free Gemini key](docs/self-host/install.md#add-a-free-gemini-key), [stop or remove GenReady](docs/self-host/install.md#stop-or-remove-genready), or [fix a problem](docs/self-host/install.md#if-something-does-not-work).
 
-<img src="docs/images/report.png" width="600" alt="A GenReady report of the page genready.ai. The AI Readiness Score is 98 of 100, with 95 for content, 99 for crawlability and 1 of 8 agent checks. Below is the list of content checks, each with its result.">
+<img src="docs/images/report.png" width="600" alt="A GenReady report of the page genready.ai. The AI Readiness Score is 98 of 100, with 96 for content, 99 for crawlability and 1 of 8 agent checks. Below is the list of content checks, each with its result.">
 
 This is a report of our own home page, made on GenReady Cloud. In your copy, some parts need a key, for example the picture of the page.
 
 The report answers these questions:
 
-- Can AI bots reach the page, or does `robots.txt` or a firewall stop them?
+- Can AI search bots reach the page, or does `robots.txt` or a firewall stop them?
 - Which text do they get? Many bots do not run JavaScript, so a part of the page can be missing for them.
 - Is the content easy to cite? GenReady looks at the sources, the structure, the dates and the author.
 - Can AI agents use the site? There are 8 checks for this, for example MCP and Markdown.
@@ -39,7 +39,7 @@ At the end is a list of what to change, sorted from "Critical" to "Low".
 - [Read your first report](docs/self-host/first-steps.md#read-the-report) and fix the "Critical" items first.
 - [Scan a whole site](docs/self-host/first-steps.md#scan-a-whole-site) and see the problems that repeat on many pages.
 - [Check a page every week](docs/self-host/first-steps.md#check-a-page-every-week).
-- [Put GenReady on a server](docs/self-host/server.md) with your own domain, so other people can use it too.
+- [Put GenReady on a server](docs/self-host/server.md) with your own domain, so other people can use it too. Each person has their own sites and reports.
 - [Back up your data](docs/self-host/backup.md) and [get a new version](docs/self-host/upgrade.md).
 
 All pages are in the [self-host guide](docs/self-host/README.md).
@@ -50,27 +50,27 @@ Version 0.1 is our first public release. Things can still change between version
 
 [GenReady Cloud](https://genready.ai) is the same app, and we run it for you.
 
-|          | Your own copy                                                                                 | GenReady Cloud                                                                                    |
-| -------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Start    | Install Docker, then run the commands above                                                   | Nothing to install                                                                                |
-| Features | All features of the Pro plan. Some need a key                                                 | By plan. Agency adds team seats, client logins, client reports and PDF reports with your own logo |
-| Limits   | No plan limits. One site scan can have up to 5,000 pages                                      | By plan, see [the limits](https://genready.ai/pricing#fair-use)                                   |
-| Data     | Stays with you. [What your copy sends out](docs/self-host/README.md#what-your-copy-sends-out) | On our servers. See the [privacy policy](https://genready.ai/privacy)                             |
-| Keys     | Your own, and all are optional                                                                | Not needed                                                                                        |
-| Updates  | You [run three commands](docs/self-host/upgrade.md)                                           | We do them                                                                                        |
-| Help     | [GitHub Discussions](https://github.com/genready/genready/discussions) and issues             | Email, on the paid plans                                                                          |
+|          | Your own copy                                                                                                                         | GenReady Cloud                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Start    | Install Docker, then run the commands above                                                                                           | Nothing to install                                                                                |
+| Features | All features of the Pro plan. Some need a key                                                                                         | By plan. Agency adds team seats, client logins, client reports and PDF reports with your own logo |
+| Limits   | No limit for sites, scans or API calls. [Some fixed limits](docs/self-host/install.md) stay, for example 5,000 pages in one site scan | By plan, see [the limits](https://genready.ai/pricing#fair-use)                                   |
+| Data     | Stays with you. [What your copy sends out](docs/self-host/README.md#what-your-copy-sends-out)                                         | On our servers. See the [privacy policy](https://genready.ai/privacy)                             |
+| Keys     | Your own, and all are optional                                                                                                        | Not needed                                                                                        |
+| Updates  | You [run three commands](docs/self-host/upgrade.md)                                                                                   | We do them                                                                                        |
+| Help     | [GitHub Discussions](https://github.com/genready/genready/discussions) and issues                                                     | Email, on the paid plans                                                                          |
 
 To see a report before you install anything, scan a page on [genready.ai](https://genready.ai). You need no account for that. The list of fixes needs a free account.
 
 ## Keys
 
-GenReady works without a key. Each key adds one feature. These three are a good start:
+GenReady works without a key. A key adds more features. These three are a good start:
 
-| Key                                                            | Cost                                      | What it adds                                                     |
-| -------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
-| [Google Gemini](docs/self-host/keys.md#gemini)                 | Free plan                                 | A description of each page, written by AI, and better page types |
-| [Google Search Console](docs/self-host/keys.md#search-console) | Free                                      | The clicks and impressions of your sites in Google Search        |
-| [cloro](docs/self-host/keys.md#ai-visibility)                  | Free plan with a monthly limit, then paid | Checks if ChatGPT, Gemini and Google AI name your site           |
+| Key                                                            | Cost                                 | What it adds                                                     |
+| -------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------- |
+| [Google Gemini](docs/self-host/keys.md#gemini)                 | Free plan                            | A description of each page, written by AI, and better page types |
+| [Google Search Console](docs/self-host/keys.md#search-console) | Free                                 | The clicks and impressions of your sites in Google Search        |
+| [cloro](docs/self-host/keys.md#ai-visibility)                  | Free for about 12 prompts, then paid | Checks if ChatGPT, Gemini and Google AI name your site           |
 
 [Keys](docs/self-host/keys.md) has the steps for these and all other services. With a key, GenReady sends data to that service. For example, Google gets text from the pages you scan.
 

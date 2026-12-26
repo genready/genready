@@ -13,16 +13,16 @@ You do not need an API key. A scan without a key gives you a real report.
 
 ## Pages of this guide
 
-| Your question                              | Page                                        |
-| ------------------------------------------ | ------------------------------------------- |
-| How do I install GenReady on my computer?  | [Install](install.md)                       |
-| It runs. What do I do first?               | [First steps](first-steps.md)               |
-| Which keys can I add, and what do they do? | [Keys](keys.md)                             |
-| How does my AI agent use my copy?          | [Connect your agent](connect-your-agent.md) |
-| How do I put it on a server, for my team?  | [Server](server.md)                         |
-| How do I get a new version?                | [Upgrade](upgrade.md)                       |
-| How do I save my data and get it back?     | [Backup](backup.md)                         |
-| Something does not work.                   | [Fix a problem](problems.md)                |
+| Your question                                            | Page                                        |
+| -------------------------------------------------------- | ------------------------------------------- |
+| How do I install GenReady on my computer?                | [Install](install.md)                       |
+| It runs. What do I do first?                             | [First steps](first-steps.md)               |
+| Which keys can I add, and what do they do?               | [Keys](keys.md)                             |
+| How does my AI agent use my copy?                        | [Connect your agent](connect-your-agent.md) |
+| How do I put it on a server, so other people can use it? | [Server](server.md)                         |
+| How do I get a new version?                              | [Upgrade](upgrade.md)                       |
+| How do I save my data and get it back?                   | [Backup](backup.md)                         |
+| Something does not work.                                 | [Fix a problem](problems.md)                |
 
 ## What your copy sends out
 
