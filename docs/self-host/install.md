@@ -61,7 +61,7 @@ The first time, Docker downloads about 900 MB, so this takes some minutes. The c
 
 **3. Create your account.**
 
-Open http://localhost:3030 in your browser. Only your own computer can open this address. You see a form for the first account, with a username, an email address and a password. The password needs at least 8 characters, with a capital letter, a small letter, a number and a special character such as `!`.
+Open http://localhost:3030 in your browser. Only your own computer can open this address. (With Docker older than 28.0.0 on Linux, other computers in your local network can open it too.) You see a form for the first account, with a username, an email address and a password. The password needs at least 8 characters, with a capital letter, a small letter, a number and a special character such as `!`.
 
 Keep the password in a safe place, because your copy cannot send you an email to reset it. This first account is the admin. After it, sign-up closes and nobody else can create an account.
 

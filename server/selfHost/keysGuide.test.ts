@@ -1,7 +1,9 @@
 /** docs/self-host, the guide for people who run their own copy, compared with the code. */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { spendLimits } from '../services/aiTracking/config';
+import { listenLimits } from '../services/listen/config';
 import { INSTALL_HELP_URL, KEYS_GUIDE_ANCHORS, SERVICES } from './services';
 
 const FOLDER = path.resolve('docs/self-host');
@@ -45,6 +47,40 @@ describe('docs/self-host/keys.md', () => {
       expect(text).toMatch(/\]\(https:\/\//);
     },
   );
+
+  it.each([
+    ['ai-visibility', spendLimits({}).capUsd],
+    ['listen', listenLimits({}).capUsd],
+  ])('%s: the default limit is that of the code', (id, limit) => {
+    const text = sections.find(({ anchor }) => anchor === id)?.text;
+    expect(text).toContain(` ${limit} USD in a month`);
+  });
+
+  describe('AI providers', () => {
+    const KEYS = { Groq: 'GROQ', OpenAI: 'OPENAI', Anthropic: 'ANTHROPIC', Gemini: 'GEMINI' };
+    const page = read(path.join(FOLDER, 'keys.md'));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it('are in the order in which GenReady uses their keys', async () => {
+      const names = /the first one of this list: ([^.]+)\./.exec(page)?.[1].split(', ') ?? [];
+      expect([...names].sort()).toEqual(Object.keys(KEYS).sort());
+      for (const key of Object.values(KEYS)) vi.stubEnv(`${key}_API_KEY`, 'placeholder');
+      for (const name of names) {
+        // The factory reads the keys when it is made.
+        vi.resetModules();
+        const { AIProviderFactory } = await import('../services/ai/factory');
+        const used = AIProviderFactory.getInstance().autoConfigureBestProvider();
+        expect(used).toBe(name.toLowerCase());
+        vi.stubEnv(`${KEYS[name as keyof typeof KEYS]}_API_KEY`, undefined);
+      }
+    });
+
+    it('names the default model of Gemini', async () => {
+      vi.stubEnv('GEMINI_MODEL', undefined);
+      const { geminiModel } = await import('../services/ai/providers/gemini');
+      expect(page).toContain(`GenReady uses the model \`${geminiModel()}\``);
+    });
+  });
 });
 
 describe('the links of docs/self-host', () => {

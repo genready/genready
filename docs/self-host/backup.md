@@ -1,22 +1,53 @@
 # Back up and restore GenReady
 
-Run these commands in the `genready` folder. GenReady can stay on:
+Run these commands in the `genready` folder, all in the same terminal. GenReady can stay on.
+
+**1. Write the database into one file.** The command shows nothing when it works:
 
 ```bash
-mkdir backup
 docker compose exec db pg_dump -U genready -Fc -f /tmp/genready.dump genready
-docker compose cp db:/tmp/genready.dump backup/genready.dump
-docker compose cp app:/app/secrets backup/secrets
-docker compose cp app:/app/data backup/data
-docker compose cp app:/app/uploads backup/uploads
-docker compose cp app:/app/attached_assets/uploads backup/pictures
-cp docker-compose.yml backup/
-cp .env backup/
 ```
 
-Without a file `.env`, the last command shows an error, and you can ignore it. If you have a `docker-compose.override.yml`, copy it too.
+**2. Make a new folder.** Its name has the date and the time, so two backups never mix.
 
-The folder `backup` now has these parts:
+macOS and Linux:
+
+```bash
+NOW=$(date +%Y-%m-%d-%H%M)
+mkdir "backup-$NOW"
+```
+
+Windows (PowerShell):
+
+```powershell
+$NOW = Get-Date -Format "yyyy-MM-dd-HHmm"
+mkdir "backup-$NOW"
+```
+
+**3. Copy everything into it:**
+
+```bash
+docker compose cp db:/tmp/genready.dump "backup-$NOW/genready.dump"
+docker compose cp app:/app/secrets "backup-$NOW/secrets"
+docker compose cp app:/app/data "backup-$NOW/data"
+docker compose cp app:/app/uploads "backup-$NOW/uploads"
+docker compose cp app:/app/attached_assets/uploads "backup-$NOW/pictures"
+cp docker-compose*.yml "backup-$NOW"
+cp .env "backup-$NOW"
+```
+
+Without a file `.env`, the last command shows an error, and you can ignore it.
+
+**4. Check the file of the database:**
+
+```bash
+docker compose cp "backup-$NOW/genready.dump" db:/tmp/check.dump
+docker compose exec db pg_restore -l /tmp/check.dump
+```
+
+You see a long list. Near the top is "Archive created at" with the time of this backup. Further down are names such as `users` and `domains`. If you see an error, the backup is not good: begin again with step 1.
+
+The folder now has these parts:
 
 | Part                         | What it is                                                                                                       |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -35,7 +66,7 @@ Now do these two things:
    docker compose exec app node -p "require('./package.json').version"
    ```
 
-2. Give the folder a name with the date, and copy it to another computer or disk. On Linux you can need `sudo` for this, because some files belong to another user. The commands above need a new folder `backup` each time.
+2. Copy the folder to another computer or disk. On Linux you can need `sudo` for this, because some files belong to another user.
 
 > **Warning:** the backup has your keys, secrets and accounts. Keep it in a private place.
 
@@ -45,11 +76,16 @@ Now do these two things:
 
 A restore needs an empty database. The steps are the same on the old computer and on a new one.
 
-**1. Make an empty place.**
+**1. Copy your backup into the `genready` folder and name it `backup`.** On a new computer, first install Docker and make the folder `genready`. Open a terminal in it. If a folder `backup` is there already, rename that one first.
 
-On a new computer, install Docker, make a folder `genready` and open a terminal in it.
+**2. Only on the old computer: check the backup, then remove the current data.**
 
-On the old computer, use the `genready` folder and remove the current data:
+```bash
+docker compose cp backup/genready.dump db:/tmp/check.dump
+docker compose exec db pg_restore -l /tmp/check.dump
+```
+
+You see "Archive created at" with the time of your backup, and a long list. Go on only if you see it.
 
 > **Warning:** the next command deletes all accounts and reports that are in GenReady now. Make a backup of them first if you can need them.
 
@@ -57,16 +93,16 @@ On the old computer, use the `genready` folder and remove the current data:
 docker compose down -v
 ```
 
-**2. Copy the folder `backup` into the `genready` folder. Then put your setup back:**
+**3. Put your setup back:**
 
 ```bash
-cp backup/docker-compose.yml .
+cp backup/docker-compose*.yml .
 cp backup/.env .
 ```
 
-**3. Set the version.** Write the version of the backup into `.env`, for example `GENREADY_VERSION=1.2.3`. A newer version works too. An older one does not.
+**4. Set the version.** Write the version of the backup into `.env`, for example `GENREADY_VERSION=1.2.3`. A newer version works too. An older one does not.
 
-**4. Start only the database, and put the data in:**
+**5. Start only the database, and put the data in:**
 
 ```bash
 docker compose up -d --wait db
@@ -76,7 +112,7 @@ docker compose exec db pg_restore -U genready -d genready --exit-on-error /tmp/g
 
 The last command shows nothing when it works. Do not start the app before this step. The app makes its own tables, and then the restore fails.
 
-**5. Put the files back:**
+**6. Put the files back:**
 
 ```bash
 docker compose create
@@ -89,7 +125,7 @@ docker compose run --rm --no-deps --user root app chown -R node:node secrets dat
 
 The last command gives the files to the user that runs GenReady. Without it, GenReady cannot read them.
 
-**6. Start GenReady:**
+**7. Start GenReady:**
 
 ```bash
 docker compose up -d --wait --wait-timeout 300

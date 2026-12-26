@@ -1,6 +1,6 @@
 # Upgrade GenReady
 
-First [make a backup](backup.md). An older version cannot open the data of a newer one, so the backup is your only way back.
+First [make a backup](backup.md). If the new version changes the database, the backup is your only way back.
 
 Then run these commands in the `genready` folder. On Windows, type `curl.exe` instead of `curl`:
 
@@ -22,24 +22,25 @@ If you changed `docker-compose.yml` yourself, the first command deletes your cha
 
 ## Stay on one version
 
-Without a setting, `docker compose pull` gets the newest release. To choose a version, write its number into `.env`, without a `v`:
+Without a setting, `docker compose pull` gets the newest release. To choose a version, find its number on the [page with all releases](https://github.com/genready/genready/releases) and write it into `.env`, without a `v`:
 
 ```bash
 GENREADY_VERSION=1.2.3
 ```
 
-You find the numbers on the [page with all releases](https://github.com/genready/genready/releases). To upgrade later, change the number, or delete the line, and run the commands from the top of this page.
+Then get the `docker-compose.yml` of the same version and start it. Put your number into the address, with the `v`:
+
+```bash
+curl -fLO https://github.com/genready/genready/releases/download/v1.2.3/docker-compose.yml
+docker compose pull
+docker compose up -d --wait --wait-timeout 300
+```
+
+To go back to the newest release, delete the line in `.env` and run the commands from the top of this page.
 
 ## Go back to an older version
 
-1. Write the old number into `.env`, for example `GENREADY_VERSION=1.2.3`.
-2. Run the start command:
-
-   ```bash
-   docker compose up -d --wait --wait-timeout 300
-   ```
-
-3. If it ends without an error, you are done. The new version did not change the database.
+Do the steps of [Stay on one version](#stay-on-one-version) with the old number. If the last command ends without an error, you are done: the new version did not change the database.
 
 If it ends with an error, look at the reason:
 
@@ -49,7 +50,7 @@ docker compose logs app
 
 With the line "The database was updated by a newer version of GenReady. Nothing was changed.", the old version refuses to work with the newer data. You have two ways:
 
-- Go forward again: put the newer number into `.env` and run the start command. You lose nothing.
+- Go forward again: do the same steps with the newer number. You lose nothing.
 - Go back to the backup from before the upgrade: [restore it](backup.md#restore-a-backup). You lose what you did after that backup.
 
 ## Free disk space

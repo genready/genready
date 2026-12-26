@@ -150,7 +150,15 @@ Delete the line with `TRUST_PROXY` in `.env`. Docker Compose then uses `1`, whic
 
 ### with the secrets of this copy is damaged
 
-Put the file `secrets.json` from your [backup](backup.md) back. If you have no backup, delete the damaged file:
+Copy your [backup](backup.md) into the `genready` folder and name it `backup`. Then put the file back and start GenReady again:
+
+```bash
+docker compose cp backup/secrets/secrets.json app:/app/secrets/secrets.json
+docker compose run --rm --no-deps --user root app chown node:node secrets/secrets.json
+docker compose up -d --wait --wait-timeout 300
+```
+
+If you have no backup, delete the damaged file:
 
 ```bash
 docker compose run --rm --no-deps app rm /app/secrets/secrets.json

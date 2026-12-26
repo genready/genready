@@ -71,7 +71,7 @@ GROQ_API_KEY=your-key
 
 **Paid.** Adds the same AI text as Gemini.
 
-Make a key at [OpenAI](https://platform.openai.com/api-keys), then write this line into `.env`:
+Make a key at [OpenAI](https://platform.openai.com/api-keys). GenReady does not limit what you spend, so set a limit there too. Then write this line into `.env`:
 
 ```bash
 OPENAI_API_KEY=your-key
@@ -81,7 +81,7 @@ OPENAI_API_KEY=your-key
 
 **Paid.** Adds the same AI text as Gemini.
 
-Make a key in the [Claude Console](https://platform.claude.com/keys/api-keys), then write this line into `.env`:
+Make a key in the [Claude Console](https://platform.claude.com/keys/api-keys). GenReady does not limit what you spend, so set a limit there too. Then write this line into `.env`:
 
 ```bash
 ANTHROPIC_API_KEY=your-key
@@ -91,7 +91,7 @@ ANTHROPIC_API_KEY=your-key
 
 **Paid.** Adds the check if a page stays on its topic. It also writes the AI texts of [AI visibility](#ai-visibility) and chooses the posts of [Listen](#listen).
 
-Make a key at [OpenRouter](https://openrouter.ai/settings/keys), then write this line into `.env`:
+Make a key at [OpenRouter](https://openrouter.ai/settings/keys). GenReady does not limit what you spend, so set a limit there too. Then write this line into `.env`:
 
 ```bash
 OPENROUTER_API_KEY=your-key

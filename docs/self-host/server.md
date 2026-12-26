@@ -2,7 +2,11 @@
 
 **Create your account before you open GenReady to the internet.** The first person who signs up becomes the admin.
 
-You need a server with Linux and Docker, 2 GB of free memory, and a domain name such as `genready.example.com`.
+You need a server with Linux, 2 GB of free memory, a domain name such as `genready.example.com`, and Docker 28 or newer. With an older Docker, other computers in the network of the server can open port 3030. This command shows the version:
+
+```bash
+docker version --format '{{.Server.Version}}'
+```
 
 ## 1. Start GenReady
 
@@ -78,11 +82,7 @@ GenReady limits how often one IP address can sign in or send requests. For that 
 
 - **Do not set a higher number than you have.** A visitor could then send a false address and get around the limits.
 - **With a CDN in front of Caddy** there are two proxies. Set `TRUST_PROXY=2` in `.env`. Also tell Caddy to trust the addresses of the CDN, with [`trusted_proxies`](https://caddyserver.com/docs/caddyfile/options#trusted-proxies). Without that, all visitors seem to come from the CDN.
-- **If your proxy cannot send the address of the visitor,** everyone has the same address for GenReady. One attacker can then lock out all of you. Turn off the block in `.env`:
-
-  ```bash
-  DISABLE_IP_BLOCKING=true
-  ```
+- **With another proxy than Caddy,** set it up to send the address of the visitor in the header `X-Forwarded-For`. Without this header, all visitors share one address and its limits. One attacker can then lock out all of you. If your proxy cannot send it, write `DISABLE_IP_BLOCKING=true` into `.env`. This stops only the block after an attack. You still share the limits for requests and sign-ins.
 
 After a change in `.env`, run the start command again:
 
