@@ -785,7 +785,9 @@ export default function ApiDocs() {
                         When we cannot read or check robots.txt, <InlineCode>robots_txt</InlineCode>{' '}
                         has <InlineCode>accessUnverified: true</InlineCode>. Then{' '}
                         <InlineCode>aiCrawlersAllowed: true</InlineCode> is not a result: the access
-                        is not known. The field is left out when the access was checked.
+                        is not known. <InlineCode>llm_txt</InlineCode> has the same field when we
+                        cannot check /llms.txt. Then <InlineCode>isPresent: false</InlineCode> is
+                        not a result. The field is left out when the file was checked.
                       </p>
                     </TabsContent>
                   </Tabs>

@@ -323,6 +323,8 @@ function transformCrawlabilityDetails(report: any): Record<string, MetricDetail>
     isPresent: ca.llmTxtAnalysis?.isPresent ?? false,
     blocksLLMs: ca.llmTxtAnalysis?.blocksLLMs ?? false,
     conformance: ca.llmTxtAnalysis?.conformance ?? null,
+    // Only when there is no answer: isPresent is then false for "not known".
+    ...(ca.llmTxtAnalysis?.checked === false ? { accessUnverified: true } : {}),
     verdict: crawlabilityVerdict(ca.llmTxtAnalysis?.status),
   };
 

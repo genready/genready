@@ -29,7 +29,10 @@
  *   7  HTTPS is read from the address after redirects, not from the typed one:
  *      an http address that redirects to https gets the 18 points and no cap
  *      of 30, and an https address that redirects to http fails. Links to the
- *      host that a redirect ends on count as internal links.
+ *      host that a redirect ends on count as internal links. An llms.txt that
+ *      bot protection, a rate limit or a server error refuses gets the 2 points
+ *      of an unverified file, not the 0 of an absent one. A page that no text
+ *      extractor could read has no deduction for extractable content.
  */
 export const CRAWLABILITY_SCORING_VERSION = 7;
 

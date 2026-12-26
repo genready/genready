@@ -9,7 +9,7 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
 import { hostCache } from '../utils/hostCache';
-import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
+import { fetchRobotsTxt, fetchSitemap, fetchTextResource } from '../utils/crawlFetchers';
 import { boundedSitemapXml } from './sitemapParser';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
 import { RobotsLimitError, blockedBots, parseRobots } from './siteChecks/robotsEval';
@@ -433,8 +433,6 @@ function checkHttps(typed: URL, final: URL): AnalysisResult {
  * direction, `Disallow: /blog/` scoped to GPTBot leaves the root open, so a
  * page that genuinely was blocked got reported as fully accessible.
  */
-/** Fetch budget for /llms.txt, matching the other host-level resources. */
-const LLMS_TXT_TIMEOUT_MS = 8000;
 // Real llms.txt files are a few KB to a few hundred KB.
 const LLMS_TXT_MAX_BYTES = 1024 * 1024;
 
@@ -458,6 +456,29 @@ export async function evaluateBlockedAiBots(
   };
 }
 
+/** Why we could not check llms.txt, and what the owner can do. */
+function uncheckedLlmsTxtAdvice(answer: { botProtection?: boolean; httpStatus?: number }) {
+  if (answer.botProtection) {
+    return {
+      message: 'Bot protection answered instead of your llms.txt, so we could not check it.',
+      recommendation:
+        'Let every visitor read /llms.txt in the bot settings of your firewall or CDN, then scan again.',
+    };
+  }
+  if (answer.httpStatus) {
+    return {
+      message: `llms.txt answered HTTP ${answer.httpStatus}, so we could not check it.`,
+      recommendation:
+        'Make /llms.txt answer 200 with your file, or 404 if you have no file, then scan again.',
+    };
+  }
+  return {
+    message: 'Could not reach /llms.txt to check it, so this result is unverified.',
+    recommendation:
+      'Check that /llms.txt responds quickly and reliably, so AI agents reading it do not time out either.',
+  };
+}
+
 // Helper function to create llm.txt analysis result
 //
 // Graded against the llms.txt v2 spec (https://llmstxt.org/): presence alone
@@ -469,6 +490,8 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
   llmTxtUrl: string;
   content: string | null;
   checked?: boolean;
+  botProtection?: boolean;
+  httpStatus?: number;
 }): CrawlabilityReport['llmTxtAnalysis'] {
   // The probe never got an answer. Report that, rather than asserting the
   // file is missing — sites that publish a perfectly good llms.txt were being
@@ -476,9 +499,7 @@ function createLlmTxtAnalysisResult(llmTxtResult: {
   if (llmTxtResult.checked === false) {
     return {
       status: 'Warn',
-      message: 'Could not reach /llms.txt to check it, so this result is unverified.',
-      recommendation:
-        'Check that /llms.txt responds quickly and reliably, so AI agents reading it do not time out either.',
+      ...uncheckedLlmsTxtAdvice(llmTxtResult),
       isPresent: false,
       blocksLLMs: false,
       llmTxtUrl: llmTxtResult.llmTxtUrl,
@@ -570,6 +591,8 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
   llmTxtUrl: string;
   content: string | null;
   checked: boolean;
+  botProtection?: boolean;
+  httpStatus?: number;
 }> {
   const llmTxtUrl = `${domainUrl.protocol}//${domainUrl.host}/llms.txt`;
   const hostname = domainUrl.hostname;
@@ -607,38 +630,35 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
       }
       llmTxtContent = cachedContent;
     } else {
-      // Same budget as the other host-level files: 3s left nothing for the
-      // server once DNS, TLS and any redirect hop had been paid for.
-      const response = await fetchWithTimeout(llmTxtUrl, {}, LLMS_TXT_TIMEOUT_MS);
+      const { content, status, contentType, httpStatus, botProtection } = await fetchTextResource(
+        llmTxtUrl,
+        LLMS_TXT_MAX_BYTES,
+      );
 
-      if (!response.ok) {
+      // A refused or failed probe is not an absent file, and it is not cached:
+      // that would repeat this unverified result for every page on the host.
+      if (botProtection) return { ...unknown, botProtection };
+      if (status === 'error') return { ...unknown, httpStatus };
+
+      if (status !== 'success' || !content) {
         hostCache.set(hostname, 'llms.txt', null, 'not_found');
         return absent;
       }
 
-      const contentType = response.headers.get('content-type') || '';
-      if (contentType.includes('text/html')) {
+      if (contentType?.includes('text/html')) {
         console.log(`llm.txt for ${hostname} returned HTML content-type, treating as not found`);
         hostCache.set(hostname, 'llms.txt', null, 'not_found');
         return absent;
       }
 
-      // Bounded in bytes and time, and so is the copy kept in hostCache: a site
-      // could serve a small gzip that expands to gigabytes (security audit run-2).
-      const { body: rawContent } = await readBoundedBody(
-        response,
-        LLMS_TXT_MAX_BYTES,
-        Date.now() + LLMS_TXT_TIMEOUT_MS,
-      );
-
       // Catches a wrong or missing content-type header.
-      if (looksLikeHtml(rawContent)) {
+      if (looksLikeHtml(content)) {
         console.log(`llm.txt for ${hostname} contains HTML content, treating as not found`);
         hostCache.set(hostname, 'llms.txt', null, 'not_found');
         return absent;
       }
 
-      llmTxtContent = rawContent;
+      llmTxtContent = content;
       hostCache.set(hostname, 'llms.txt', llmTxtContent, 'success');
     }
 
@@ -648,8 +668,6 @@ async function analyzeLlmTxt(domainUrl: URL): Promise<{
     // no blocking directives in either spec version.
     return { isPresent: true, blocksLLMs: false, llmTxtUrl, content: llmTxtContent, checked: true };
   } catch (error) {
-    // A failed probe is not an absent file, and it is not cached: caching it
-    // would repeat this unverified result for every page on the host.
     console.warn('Error checking llm.txt:', error);
     return unknown;
   }

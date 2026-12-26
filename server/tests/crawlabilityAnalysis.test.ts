@@ -4,7 +4,8 @@ import type { CrawlabilityReport, CrawlabilityExtraData } from '../services/craw
 // ── Mock Setup ───────────────────────────────────────────────────────────────
 
 // Mock crawlFetchers (robots.txt + sitemap fetching)
-vi.mock('../utils/crawlFetchers', () => ({
+vi.mock('../utils/crawlFetchers', async (original) => ({
+  ...(await original<typeof import('../utils/crawlFetchers')>()),
   fetchRobotsTxt: vi.fn(),
   fetchSitemap: vi.fn(),
 }));

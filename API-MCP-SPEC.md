@@ -1173,7 +1173,7 @@ The AI rates the tone in words (`suitability`: excellent, good, fair or poor) an
 
 ### Crawlability Metrics (11 scored sub-metrics)
 
-`robots_txt` has `accessUnverified: true` when robots.txt could not be read or checked. `aiCrawlersAllowed` is then `true` for "not known". The field is left out when the access was checked.
+`robots_txt` has `accessUnverified: true` when robots.txt could not be read or checked. `aiCrawlersAllowed` is then `true` for "not known". `llm_txt` has the same field when /llms.txt could not be checked: `isPresent` is then `false` for "not known". The field is left out when the file was checked.
 
 | Registry Key         | Display Name           | Max Points |
 | -------------------- | ---------------------- | ---------- |

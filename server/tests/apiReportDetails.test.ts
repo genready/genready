@@ -40,6 +40,33 @@ describe('robots_txt details', () => {
   });
 });
 
+describe('llm_txt details', () => {
+  const answer = (checked?: boolean) => {
+    const base = report({ robots: { status: 'Pass', blockedGenerativeAgents: [] } });
+    const llmTxtAnalysis = { status: 'Warn', isPresent: false, blocksLLMs: false, checked };
+    const crawl = (base.deterministicData as { crawlability_analysis: object })
+      .crawlability_analysis;
+    return transformReportForApi({
+      ...base,
+      deterministicData: { crawlability_analysis: { ...crawl, llmTxtAnalysis } },
+    } as unknown as AnalysisReport);
+  };
+
+  it('say that the file was not checked, also in the MCP text', () => {
+    expect(answer(false).scores.details.llm_txt).toMatchObject({
+      isPresent: false,
+      accessUnverified: true,
+    });
+    expect(formatReport({ data: answer(false) })).toContain(
+      'not verified: we could not check llms.txt',
+    );
+  });
+
+  it.each([true, undefined])('leave the new field out when checked is %s', (checked) => {
+    expect(answer(checked).scores.details.llm_txt).not.toHaveProperty('accessUnverified');
+  });
+});
+
 describe('tone_alignment details', () => {
   const tone = (audience_tone_analysis: object) => ({ audience_tone_analysis });
 

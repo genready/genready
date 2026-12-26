@@ -137,3 +137,57 @@ describe('robots.txt behind bot protection', () => {
     expect(read.status).toBe('not_found');
   });
 });
+
+describe('llms.txt that gives no answer', () => {
+  const siteWithLlms = (llms: () => Response) =>
+    vi
+      .mocked(fetchWithTimeout)
+      .mockImplementation(async (url) =>
+        String(url).endsWith('/llms.txt') ? llms() : new Response('', { status: 404 }),
+      );
+  const scan = async (llms: () => Response) => {
+    hostCache.clear();
+    siteWithLlms(llms);
+    const report = await page();
+    return { ...report.llmTxtAnalysis, overallScore: report.overallScore };
+  };
+  const timeout = () => {
+    throw new Error('Request timeout after 8000ms');
+  };
+  const NO_ANSWER: Array<[string, () => Response, RegExp]> = [
+    ...PROTECTED.map(([name, answer]): [string, () => Response, RegExp] => [
+      name,
+      answer,
+      /^Bot protection answered instead of your llms\.txt, so we could not check it\.$/,
+    ]),
+    ['a 429', html(429, ''), /^llms\.txt answered HTTP 429, so we could not check it\.$/],
+    ['a 503', html(503, ''), /^llms\.txt answered HTTP 503, so we could not check it\.$/],
+    ['a timeout', timeout, /^Could not reach \/llms\.txt/],
+  ];
+
+  it.each(NO_ANSWER)(
+    'is not checked after %s, and the score is not lower',
+    async (_n, llms, says) => {
+      const absent = await scan(html(404, ''));
+      const unknown = await scan(llms);
+      expect(unknown).toMatchObject({ status: 'Warn', isPresent: false, checked: false });
+      expect(unknown.message).toMatch(says);
+      expect(unknown.recommendation).toContain('/llms.txt');
+      expect(unknown.recommendation).not.toMatch(/publish/i);
+      expect(unknown.overallScore).toBeGreaterThanOrEqual(absent.overallScore);
+      // The next page of the site asks again.
+      expect(hostCache.get('example.com', 'llms.txt')).toBeNull();
+    },
+  );
+
+  it.each(NO_FILE)('is no file after %s', async (_n, llms) => {
+    const absent = await scan(llms);
+    expect(absent).toMatchObject({ checked: true, isPresent: false });
+    expect(absent.message).toMatch(/^No llms\.txt file found/);
+  });
+
+  it('asks a second time after a server error', async () => {
+    const answers = [html(503, ''), () => new Response('# Example\n\n> We sell bikes.')];
+    expect(await scan(() => answers.shift()!())).toMatchObject({ isPresent: true });
+  });
+});

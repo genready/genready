@@ -31,6 +31,8 @@ interface AnalysisResult {
 interface LLMTxtAnalysisResult extends AnalysisResult {
   isPresent: boolean;
   blocksLLMs: boolean;
+  /** False when we got no answer. `isPresent: false` then means "not known". */
+  checked?: boolean;
 }
 
 interface RobotsAnalysisResult extends AnalysisResult {
@@ -171,8 +173,9 @@ const SubCheckLabel = ({
 };
 
 /** Short note after the AI Access Rules value when llms.txt is what lowers the row. */
-function llmsTxtNote(llms: { status: 'Pass' | 'Warn' | 'Fail'; isPresent?: boolean }) {
+function llmsTxtNote(llms: LLMTxtAnalysisResult) {
   if (llms.status === 'Pass') return undefined;
+  if (llms.checked === false) return 'llms.txt not checked';
   return llms.isPresent ? 'llms.txt has issues' : 'No llms.txt';
 }
 

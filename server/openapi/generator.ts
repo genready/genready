@@ -238,7 +238,7 @@ const MetricDetailSchema = z
     }),
     accessUnverified: z.boolean().optional().openapi({
       description:
-        '`robots_txt` only. `true` when robots.txt could not be read or checked, so `aiCrawlersAllowed` is not a result. Left out when the access was checked.',
+        '`robots_txt` and `llm_txt` only. `true` when the file could not be read or checked, so `aiCrawlersAllowed` or `isPresent` is not a result. Left out when the file was checked.',
     }),
     dominantTone: z.string().optional().openapi({
       description:

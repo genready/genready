@@ -194,6 +194,16 @@ describe('AI Access Rules row: which part causes the status', () => {
     expect(html).toContain('No llms.txt');
   });
 
+  it('does not say that an llms.txt is missing when it was not checked', () => {
+    const data = {
+      ...REPORT,
+      llmTxtAnalysis: { ...missingLlms.llmTxtAnalysis, checked: false },
+    } as unknown as Props['data'];
+    const html = render({ data });
+    expect(html).toContain('llms.txt not checked');
+    expect(html).not.toContain('No llms.txt');
+  });
+
   it('marks the llms.txt part as Warn and the robots.txt part as Pass', () => {
     const html = render({ data: missingLlms });
     expect(html).toMatch(/title="Pass"[^>]*>[\s\S]*?robots\.txt/);

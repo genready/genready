@@ -175,8 +175,9 @@ function detailLines(details: Json, keys: string[]): string[] {
           return `- ${name}: ${sanitizeUntrusted(d.dominantTone, 60)} tone, rated ${sanitizeUntrusted(d.suitability, 20)}`;
         }
         const score = typeof d.score === 'number' ? ` (${Math.round(d.score * 10) / 10})` : '';
+        const file = key === 'llm_txt' ? 'llms.txt' : 'robots.txt';
         const unverified =
-          d.accessUnverified === true ? ' not verified: we could not check robots.txt' : '';
+          d.accessUnverified === true ? ` not verified: we could not check ${file}` : '';
         return `- ${name}${score} ${unverified ? '⚠️' : verdictIcon(d.verdict)}${unverified}`;
       })
   );
