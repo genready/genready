@@ -223,6 +223,17 @@ describe('release', () => {
     }
   });
 
+  it('attaches the Compose file and the list of settings, and names both in the notes', () => {
+    const attach = text(publish);
+    // GitHub gives a file that starts with a dot another name.
+    expect(attach).toContain('cp .env.example "$RUNNER_TEMP/env.example"');
+    expect(attach).toContain(
+      'gh release create "$GITHUB_REF_NAME" docker-compose.yml "$RUNNER_TEMP/env.example"',
+    );
+    const notes = read('.github/release-notes.md');
+    for (const file of ['`docker-compose.yml`', '`env.example`']) expect(notes).toContain(file);
+  });
+
   it('tells people the start command of the Compose file for the upgrade', () => {
     const command = /docker compose up -d .*/.exec(read('docker-compose.yml'))?.[0];
     const notes = read('.github/release-notes.md');

@@ -175,6 +175,8 @@ jobs:
           KIND: ${{ needs.check.outputs.prerelease == 'true' && '--prerelease' || format('--latest={0}', steps.latest.outputs.latest) }}
         run: |
           sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
-          gh release create "$GITHUB_REF_NAME" docker-compose.yml \
+          # GitHub gives a file that starts with a dot another name.
+          cp .env.example "$RUNNER_TEMP/env.example"
+          gh release create "$GITHUB_REF_NAME" docker-compose.yml "$RUNNER_TEMP/env.example" \
             --verify-tag "$KIND" --title "GenReady $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
