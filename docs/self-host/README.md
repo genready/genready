@@ -30,7 +30,7 @@ Your reports, accounts and keys stay in your copy. It sends nothing to us: no st
 
 It makes requests to these places only:
 
-- **The sites that you scan.** GenReady opens the page in a browser, so files that the page loads from other sites are loaded too. The name of the crawler is `GenReadyBot-SelfHosted`, and it follows the `robots.txt` of the site.
+- **The sites that you scan.** GenReady opens the page in a browser, so files that the page loads from other sites are loaded too. The name of the crawler is `GenReadyBot-SelfHosted`. When it scans a whole site, it follows the `robots.txt` of that site.
 - **The services that you set up with a key.** For example, with a Gemini key, text from the pages you scan goes to Google. [Keys](keys.md) lists all services.
 
 Docker downloads the images from GitHub and Docker Hub when you install or upgrade.
