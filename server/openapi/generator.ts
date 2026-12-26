@@ -226,9 +226,28 @@ const MetricDetailSchema = z
   .object({
     key: z.string().openapi({ example: 'entity_ratio' }),
     name: z.string().openapi({ example: 'Entity-to-Token Ratio' }),
-    score: z.number(),
+    score: z.number().openapi({
+      description:
+        'The score of the metric. For `tone_alignment` it is always 5, and so is its verdict (`warn`): the AI rates the tone in words, see `suitability`.',
+    }),
     verdict: z.enum(['pass', 'warn', 'fail', 'optimal']),
     value: z.unknown().openapi({ description: 'Raw metric value (type varies by metric)' }),
+    aiCrawlersAllowed: z.boolean().optional().openapi({
+      description:
+        '`robots_txt` only. `false` when robots.txt blocks an AI search or assistant bot. Also `true` when the access is not known: read `accessUnverified`.',
+    }),
+    accessUnverified: z.boolean().optional().openapi({
+      description:
+        '`robots_txt` and `llm_txt` only. `true` when the file could not be read or checked, so `aiCrawlersAllowed` or `isPresent` is not a result. Left out when the file was checked.',
+    }),
+    dominantTone: z.string().optional().openapi({
+      description:
+        '`tone_alignment` only. The tone that the AI found, such as `formal` or `technical`. `informational` when the report has no AI tone result.',
+    }),
+    suitability: z.enum(['excellent', 'good', 'fair', 'poor']).optional().openapi({
+      description:
+        '`tone_alignment` only. How well the tone fits the readers of the page, as the AI rates it. Left out when the report has no rating.',
+    }),
   })
   .passthrough()
   .openapi('MetricDetail');

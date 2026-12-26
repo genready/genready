@@ -35,6 +35,20 @@ describe('help drawer context for Extractable Content', () => {
 
     expect(data['crawl-extractable-content'].value).toBe('Not measured');
   });
+
+  it('says so when no AI extractor read the page', () => {
+    const data = buildHelpReportData(
+      report({
+        extraction_method: 'basic-fallback',
+        extractableContent: { percent: 9, extractorWords: 115, mainTextWords: 1303 },
+      }),
+    );
+
+    expect(data['crawl-extractable-content']).toEqual({
+      value: 'Not measured',
+      summary: 'We could not measure this page in this scan, or it has too little main text.',
+    });
+  });
 });
 
 describe('help drawer context for the JavaScript Rendering Gap', () => {

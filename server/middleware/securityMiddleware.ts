@@ -268,6 +268,8 @@ export const securityLoggingMiddleware = async (
 ) => {
   const startTime = Date.now();
   const clientIp = getClientIp(req);
+  // Read now: when the answer goes out, Express can have cut it to a part.
+  const { path } = req;
 
   // Log response after it's sent
   const originalSend = res.send;
@@ -279,12 +281,12 @@ export const securityLoggingMiddleware = async (
     // Log suspicious status codes (skip expected auth check 401s and static asset 404s)
     if (res.statusCode >= 400) {
       // Skip 401 on auth check endpoints — this is normal "not logged in" behavior
-      if (res.statusCode === 401 && AUTH_CHECK_PATHS.includes(req.path)) {
+      if (res.statusCode === 401 && AUTH_CHECK_PATHS.includes(path)) {
         return originalSend.call(this, data);
       }
 
       // Skip 404 on static assets — missing images/files are not security events
-      if (res.statusCode === 404 && isStaticAssetPath(req.path)) {
+      if (res.statusCode === 404 && isStaticAssetPath(path)) {
         return originalSend.call(this, data);
       }
 
@@ -304,7 +306,7 @@ export const securityLoggingMiddleware = async (
           ipAddress: clientIp,
           userAgent: req.headers['user-agent'] as string,
           requestMethod: req.method,
-          requestPath: req.path,
+          requestPath: path,
           responseStatus: res.statusCode,
           metadata: {
             responseTime,
@@ -319,6 +321,9 @@ export const securityLoggingMiddleware = async (
 
   next();
 };
+
+/** For a handler inside a router: there, req.path has no mount path. */
+const wholePath = (req: Request): string => `${req.baseUrl ?? ''}${req.path}`;
 
 /** Counts for a block of the address of this visitor, if it can be blocked. */
 const recordViolation = async (
@@ -337,7 +342,7 @@ export const handleRateLimitViolation = async (req: Request) => {
 
   // Record violation
   await recordViolation(req, 'rate_limit_exceeded', 'medium', {
-    path: req.path,
+    path: wholePath(req),
     method: req.method,
   });
 
@@ -346,7 +351,7 @@ export const handleRateLimitViolation = async (req: Request) => {
     ipAddress: clientIp,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
-    requestPath: req.path,
+    requestPath: wholePath(req),
     metadata: {
       userId: (req as any).account?.actorId,
     },
@@ -368,7 +373,7 @@ export const handleAuthFailure = async (req: Request, reason: string = 'Invalid 
     ipAddress: clientIp,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
-    requestPath: req.path,
+    requestPath: wholePath(req),
     errorMessage: reason,
     metadata: {
       username: req.body?.username,
@@ -386,7 +391,7 @@ export const handleAuthSuccess = async (req: Request, userId: string) => {
     userId,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
-    requestPath: req.path,
+    requestPath: wholePath(req),
   });
 };
 
@@ -407,7 +412,7 @@ export const reportSuspiciousActivity = async (
     userId: (req as any).account?.actorId,
     userAgent: req.headers['user-agent'] as string,
     requestMethod: req.method,
-    requestPath: req.path,
+    requestPath: wholePath(req),
     reason,
   });
 };

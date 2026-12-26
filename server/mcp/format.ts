@@ -163,14 +163,24 @@ const CRAWL_DETAIL_KEYS = [
 ];
 
 function detailLines(details: Json, keys: string[]): string[] {
-  return keys
-    .filter((key) => details[key])
-    .map((key) => {
-      const d = details[key] as Json;
-      const name = sanitizeUntrusted(d.name, 80) || key;
-      const score = typeof d.score === 'number' ? ` (${Math.round(d.score * 10) / 10})` : '';
-      return `- ${name}${score} ${verdictIcon(d.verdict)}`;
-    });
+  return (
+    keys
+      .filter((key) => details[key])
+      // Its score is a fixed value, so without a rating there is nothing to show.
+      .filter((key) => key !== 'tone_alignment' || details[key].suitability)
+      .map((key) => {
+        const d = details[key] as Json;
+        const name = sanitizeUntrusted(d.name, 80) || key;
+        if (key === 'tone_alignment') {
+          return `- ${name}: ${sanitizeUntrusted(d.dominantTone, 60)} tone, rated ${sanitizeUntrusted(d.suitability, 20)}`;
+        }
+        const score = typeof d.score === 'number' ? ` (${Math.round(d.score * 10) / 10})` : '';
+        const file = key === 'llm_txt' ? 'llms.txt' : 'robots.txt';
+        const unverified =
+          d.accessUnverified === true ? ` not verified: we could not check ${file}` : '';
+        return `- ${name}${score} ${unverified ? '⚠️' : verdictIcon(d.verdict)}${unverified}`;
+      })
+  );
 }
 
 // ── Page reports ───────────────────────────────────────────────────────────

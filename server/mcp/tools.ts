@@ -457,7 +457,7 @@ export function registerGenReadyTools(
     {
       title: 'Get a file to commit',
       description:
-        "Generate a file that fixes a deterministic finding: 'robots_txt' (unblocks AI crawlers while leaving other rules alone), 'llms_txt' (lists the site's real pages) or 'jsonld' (a script block for one page). Anything we did not measure comes back as TODO rather than a guess, so check needsHumanInput before committing. Pass exactly one of report_id or domain_id. Free: does not use a credit.",
+        "Generate a file that fixes a deterministic finding: 'robots_txt' (lets the AI search bots in and leaves other rules alone), 'llms_txt' (lists the site's real pages) or 'jsonld' (a script block for one page). Anything we did not measure comes back as TODO rather than a guess, so check needsHumanInput before committing. Pass exactly one of report_id or domain_id. Free: does not use a credit.",
       inputSchema: {
         kind: z.enum(['robots_txt', 'llms_txt', 'jsonld']).describe('Which file to generate'),
         report_id: z.string().uuid().optional().describe('Report ID, for a page-scoped artifact'),

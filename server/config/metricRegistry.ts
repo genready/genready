@@ -164,7 +164,7 @@ const METRICS: MetricDefinition[] = [
     key: 'robots_txt',
     displayName: 'AI Access Rules',
     description:
-      'Checks robots.txt for rules that block AI crawlers like GPTBot, ClaudeBot, and others. Blocked crawlers cannot index or cite your content.',
+      'Checks robots.txt for rules that block the bots of AI search and assistants, like OAI-SearchBot and PerplexityBot. A page that these bots cannot read cannot be cited.',
     category: 'crawlability',
     maxPoints: 18,
   },

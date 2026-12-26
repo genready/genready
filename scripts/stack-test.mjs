@@ -44,6 +44,7 @@ import {
   forbiddenHosts,
   isInside,
   mcpToolError,
+  OUTSIDE_DNS,
   pickUpgrade,
   setEnvLine,
   sizeText,
@@ -55,6 +56,7 @@ const REPOSITORY = 'genready/genready';
 const IMAGES = ['ghcr.io/genready/genready', 'ghcr.io/genready/extractor'];
 const OLDEST_COMPOSE = 'docker/compose-bin:v2.24.0';
 const WRONG_START_SECONDS = 45;
+const OVERRIDE = 'docker-compose.override.yml';
 
 const composeText = read('docker-compose.yml');
 
@@ -291,6 +293,7 @@ async function checkWrongStart(copy, what, envText, sentence) {
 }
 
 async function newCopy(copy) {
+  copy.write(OVERRIDE, OUTSIDE_DNS);
   // Makes the network and the containers, so the recorder is there before the first start.
   await copy.must('create');
   const recording = await recordNetwork(copy);
@@ -334,6 +337,8 @@ async function newCopy(copy) {
 
   const lastScan = await stopDuringScan(copy, visitor);
   await copy.must('down');
+  // From here on with the name server of the computer, as people have it.
+  copy.delete(OVERRIDE);
   await start(copy, 'a start with new containers and the old volumes works');
   await checkData(copy, visitor, account, data);
   const finished = await visitor.api(`/api/report/${lastScan}/status`);

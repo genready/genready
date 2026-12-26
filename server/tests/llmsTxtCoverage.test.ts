@@ -43,6 +43,7 @@ describe('computeLlmsTxtCoverage', () => {
       hostname: 'x.com',
       discovered,
       fetchText: fetcher({}),
+      fetchPage: async () => ({ text: '<h1>Home</h1>', headers: {} }),
     });
     expect(result.status).toBe('fail');
     expect(result.present).toBe(false);
@@ -254,7 +255,20 @@ describe('computeLlmsTxtCoverage', () => {
     });
   });
 
-  it('never throws when the homepage fetch fails', async () => {
+  it.each([
+    ['fails', async () => Promise.reject(new Error('Request timeout'))],
+    ['has no answer', async () => null],
+  ])('gives no answer when there is no file at the root and the homepage %s', async (_n, page) => {
+    const run = computeLlmsTxtCoverage({
+      hostname: 'x.com',
+      discovered,
+      fetchText: fetcher({}),
+      fetchPage: page,
+    });
+    await expect(run).rejects.toThrow('homepage');
+  });
+
+  it('still reads a file at the root when the homepage fetch fails', async () => {
     const result = await computeLlmsTxtCoverage({
       hostname: 'x.com',
       discovered,
@@ -303,10 +317,11 @@ const withEntries = (...urls: string[]) =>
 
 describe('an llms.txt that could not be read', () => {
   type Answer = number | string | Error;
-  /** Answers by path. Any other path gives 404. */
+  /** Answers by path. The homepage is there, and any other path gives 404. */
   const answer = (byPath: Record<string, Answer>) =>
     vi.mocked(fetchWithTimeout).mockImplementation(async (url) => {
-      const a = byPath[new URL(String(url)).pathname] ?? 404;
+      const answers: Record<string, Answer> = { '/': '<h1>Home</h1>', ...byPath };
+      const a = answers[new URL(String(url)).pathname] ?? 404;
       if (a instanceof Error) throw a;
       return typeof a === 'number'
         ? new Response('', { status: a })
@@ -334,6 +349,14 @@ describe('an llms.txt that could not be read', () => {
     answer({ '/llms.txt': status });
     expect(await check()).toMatchObject({ status: 'fail', present: false });
   });
+
+  it.each([403, 503, new Error('Request timeout'), '<html><title>Just a moment...</title></html>'])(
+    'gives no answer when there is no file at the root and the homepage gives %s',
+    async (homepage) => {
+      answer({ '/': homepage });
+      expect(await check()).toEqual({ status: 'error' });
+    },
+  );
 
   it('is missing when the site answers with a web page', async () => {
     vi.mocked(fetchWithTimeout).mockImplementation(

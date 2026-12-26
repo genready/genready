@@ -2,7 +2,7 @@
 
 Checks every pull request for changes that stop AI search engines and agents reading your site.
 
-ChatGPT, Perplexity, Claude and the agents people now build all have to fetch and parse your pages before they can cite them. A routine change can quietly break that: a `robots.txt` rule that blocks GPTBot, a removed canonical, structured data that stops validating. Nothing looks wrong in a browser, so nobody notices until the traffic does.
+ChatGPT, Perplexity, Claude and the agents people now build all have to fetch and parse your pages before they can cite them. A routine change can quietly break that: a `robots.txt` rule that blocks PerplexityBot, a removed canonical, structured data that stops validating. Nothing looks wrong in a browser, so nobody notices until the traffic does.
 
 This runs on your pull requests and tells you.
 
@@ -18,11 +18,11 @@ That third point is the design, and it is worth being clear about.
 
 A finding has to be all three of these before it will fail anything:
 
-|                                                  |                                                                                                                                                 |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Deterministic** (`determinism: deterministic`) | Something with a definite answer, like whether GPTBot is allowed in `robots.txt`. Never a judgement call such as "this reads like AI wrote it". |
-| **High or critical**                             | Not cosmetic.                                                                                                                                   |
-| **Already fixed once**                           | A previous check confirmed it working, and this change undid it.                                                                                |
+|                                                  |                                                                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Deterministic** (`determinism: deterministic`) | Something with a definite answer, like whether PerplexityBot is allowed in `robots.txt`. Never a judgement call such as "this reads like AI wrote it". |
+| **High or critical**                             | Not cosmetic.                                                                                                                                          |
+| **Already fixed once**                           | A previous check confirmed it working, and this change undid it.                                                                                       |
 
 So on your first run, nothing can fail. Nothing has been confirmed yet. The check earns the right to block you by first proving it was right.
 

@@ -70,6 +70,20 @@ export async function loadRunPages(
   });
 }
 
+/** The pages that the site checks of a run looked at. */
+export async function loadRunPageUrls(siteAnalysisId: string): Promise<string[]> {
+  const rows = await db
+    .select({ url: siteAnalysisPages.url })
+    .from(siteAnalysisPages)
+    .where(
+      and(
+        eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId),
+        eq(siteAnalysisPages.status, 'complete'),
+      ),
+    );
+  return rows.map((row) => row.url);
+}
+
 /** Pages of a run, each joined to its analysis report where one exists. */
 async function loadEnrichedPages(siteAnalysisId: string) {
   const pages = await db
