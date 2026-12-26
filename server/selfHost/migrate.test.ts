@@ -347,6 +347,8 @@ describe('countMissingUpdates, for the setup check', () => {
       return await countMissingUpdates(fakePool(async () => client));
     } finally {
       expect(client.release).toHaveBeenCalledOnce();
+      // Without it, a connection that breaks ends the command with a stack trace.
+      expect(client.on).toHaveBeenCalledWith('error', expect.any(Function));
       // Only reads.
       for (const sql of client.sent) expect(sql).toMatch(/^SELECT /);
     }

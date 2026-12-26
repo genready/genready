@@ -5,7 +5,7 @@
  */
 import path from 'node:path';
 import { INSTALL_HELP_URL, SERVICES, type Service } from './services';
-import { checkNeededParts, type PartResult } from './neededParts';
+import { checkParts, type PartResult } from './parts';
 import { inDocker } from './secrets';
 import type { CheckResult, ServiceState } from './serviceRequests';
 import { checkSettings, type SettingNote } from './settingsCheck';
@@ -61,14 +61,16 @@ function summary(broken: number, gaps: number, unclear: boolean, docker: boolean
   return lines;
 }
 
-const settingLines = (notes: SettingNote[]) =>
-  notes.length ? ['', 'Settings', ...notes.map(({ state, message }) => row(state, message))] : [];
+/** With an empty line before it. Nothing when it has no lines. */
+const section = (title: string, lines: string[]) => (lines.length ? ['', title, ...lines] : []);
+
+const settingLine = ({ state, message }: SettingNote) => row(state, message);
 
 /** Prints the result. Returns the exit code: 0 when only optional services are missing. */
 export async function runDoctor(out: (line: string) => void): Promise<number> {
   const docker = inDocker();
   const [parts, services] = await Promise.all([
-    checkNeededParts(),
+    checkParts(),
     Promise.all(SERVICES.map(async (service) => ({ service, ...(await service.check()) }))),
   ]);
   const settings = checkSettings({
@@ -82,18 +84,22 @@ export async function runDoctor(out: (line: string) => void): Promise<number> {
   );
   const gaps = services.filter((one) => isGap(one, hasAi)).length;
   const unclear = services.some(({ state }) => state === 'not checked');
+  const needed = parts.filter(({ optional }) => !optional);
+  const others = parts.filter(({ optional }) => optional);
   const broken =
-    parts.filter(({ state }) => state === 'missing' || state === 'wrong').length +
+    needed.filter(({ state }) => state === 'missing' || state === 'wrong').length +
     [...services, ...settings].filter(({ state }) => state === 'wrong').length;
 
   out(
     [
       'What GenReady needs',
-      ...parts.flatMap(partLines),
-      ...settingLines(settings),
-      '',
-      'Optional services (set the names in the file .env)',
-      ...services.flatMap((service) => serviceLines(service, hasAi)),
+      ...needed.flatMap(partLines),
+      ...section('Parts that you can add', others.flatMap(partLines)),
+      ...section('Settings', settings.map(settingLine)),
+      ...section(
+        'Optional services (set the names in the file .env)',
+        services.flatMap((service) => serviceLines(service, hasAi)),
+      ),
       '',
       ...summary(broken, gaps, unclear, docker),
     ].join('\n'),

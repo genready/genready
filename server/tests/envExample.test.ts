@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { SETTING_NAMES } from '../selfHost/settingNames';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const lines = (file: string) => readFileSync(path.join(ROOT, file), 'utf8').split('\n');
@@ -17,6 +18,10 @@ describe('.env.example', () => {
     const active = lines('.env.example').filter((line) => line && !line.startsWith('#'));
     // docker-compose.yml sets the same value.
     expect(active).toEqual(['SELF_HOSTED=1']);
+  });
+
+  it('has the same names as the list of the setup check', () => {
+    expect([...SETTING_NAMES].sort()).toEqual([...own].sort());
   });
 
   it('starts with the key that helps most', () => {
@@ -45,7 +50,10 @@ describe('both example files', () => {
       encoding: 'utf8',
     })
       .split('\n')
-      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$|^server\/tests\//.test(file));
+      .filter(
+        (file) =>
+          /\.tsx?$/.test(file) && !/\.test\.tsx?$|^server\/tests\/|\/settingNames\.ts$/.test(file),
+      );
     const code = [...files, 'docker-compose.yml']
       .map((file) => readFileSync(path.join(ROOT, file), 'utf8'))
       .join('\n');
