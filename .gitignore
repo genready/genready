@@ -42,6 +42,9 @@ e2e/screenshots/
 # Playwright run output (last-run status, traces of failed tests)
 test-results/
 
+# Image files of the stack test (.github/workflows/stack-test.yml)
+/images/
+
 # Playwright session state captured for e2e (a live session, never commit)
 .auth/
 

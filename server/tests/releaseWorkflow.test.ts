@@ -9,6 +9,7 @@ const ROOT = path.resolve(import.meta.dirname, '../..');
 const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
 
 interface Step {
+  id?: string;
   name?: string;
   if?: string;
   run?: string;
@@ -74,12 +75,35 @@ describe.each([
     expect(read(file)).not.toContain('continue-on-error');
   });
 
+  it('has no job with the name of a required check on main', () => {
+    const names = Object.entries(workflow.jobs).map(([id, job]) => job.name ?? id);
+    for (const required of ['Test', 'gitleaks']) expect(names).not.toContain(required);
+  });
+
   it('has a name that starts no other workflow', () => {
     for (const other of readdirSync(path.join(ROOT, '.github/workflows'))) {
       const { on } = parse(read(`.github/workflows/${other}`)) as {
         on: { workflow_run?: { workflows: string[] } };
       };
       expect(on.workflow_run?.workflows ?? [], other).not.toContain(workflow.name);
+    }
+  });
+});
+
+describe('the artifacts of all workflows', () => {
+  const files = readdirSync(path.join(ROOT, '.github/workflows'));
+  const uploads = files.flatMap((file) =>
+    steps(parse(read(`.github/workflows/${file}`)) as Workflow)
+      .filter((step) => step.uses?.startsWith('actions/upload-artifact'))
+      .map((step) => [file, step.with ?? {}] as const),
+  );
+
+  it('have no hidden path, because the action skips those', () => {
+    expect(uploads.length).toBeGreaterThan(2);
+    for (const [file, input] of uploads) {
+      if (input['include-hidden-files'] === true) continue;
+      // An expression could hide a dot from this test.
+      expect(input.path, file).not.toMatch(/(^|[/\n])\s*\.[^./]|\$\{\{/);
     }
   });
 });
@@ -120,6 +144,17 @@ describe('stack test', () => {
         .filter((line) => line && line !== 'type=inline');
       expect(shared).toHaveLength(1);
       expect(shared[0]).toContain("github.ref == 'refs/heads/main' &&");
+    }
+  });
+
+  it('keeps the images in every run except for a pull request', () => {
+    // Else only a release shows that the upload is broken.
+    const upload = steps(stack).find((step) => String(step.with?.name).startsWith('images-'));
+    expect(upload?.if).toBe("github.event_name != 'pull_request'");
+    expect(upload?.with).toMatchObject({ path: 'images/*.tar', 'if-no-files-found': 'error' });
+    expect(read('.gitignore')).toContain('\n/images/\n');
+    for (const image of ['genready', 'extractor']) {
+      expect(read(STACK)).toContain(`type=oci,dest=images/${image}.tar`);
     }
   });
 
@@ -166,13 +201,26 @@ describe('release', () => {
     expect(text(publish)).not.toMatch(/docker build |buildx build|npm /);
   });
 
-  it('never makes a release candidate the latest', () => {
+  // `latest` comes from isLatest in scripts/release-version.mjs, which has its own test.
+  it('makes only the highest full release the latest', () => {
+    const decide = (publish.steps ?? []).find((step) => step.id === 'latest');
+    expect(decide?.run).toContain('release-version.mjs "$GITHUB_REF_NAME" --published ');
     const latest = (publish.steps ?? []).filter((step) => step.run?.includes(':latest'));
     expect(latest).toHaveLength(1);
-    expect(latest[0].if).toBe("needs.check.outputs.prerelease == 'false'");
+    expect(latest[0].if).toBe("steps.latest.outputs.latest == 'true'");
     expect(read(RELEASE)).toContain(
-      "KIND: ${{ needs.check.outputs.prerelease == 'false' && '--latest' || '--prerelease' }}",
+      "KIND: ${{ needs.check.outputs.prerelease == 'true' && '--prerelease' || format('--latest={0}', steps.latest.outputs.latest) }}",
     );
+  });
+
+  it('stops when GitHub does not say which versions are published', () => {
+    const lists = steps(release).filter((step) => step.run?.includes('/releases'));
+    expect(lists).toHaveLength(2);
+    // A failed command ends the step, because nothing catches its error.
+    for (const { run } of lists) {
+      expect(run).toMatch(/^gh api --paginate .* > "\$RUNNER_TEMP\/published"$/m);
+      expect(run).not.toMatch(/\|\| |if gh|2>/);
+    }
   });
 
   it('tells people the start command of the Compose file for the upgrade', () => {

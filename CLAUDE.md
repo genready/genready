@@ -45,7 +45,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 
 - A tag `vX.Y.Z` on `main` starts `.github/workflows/release.yml`: all tests, both images on amd64 and arm64, the stack test, then the images on `ghcr.io/genready` and a GitHub Release. It never deploys the cloud.
 - `X.Y.Z` must be the version in `package.json`. The example on `/bot` shows the same version, and a test compares them. After a release, a change that needs a new one also raises both.
-- `vX.Y.Z-rc.N` is a release candidate: a pre-release that never becomes `latest`. The version in `package.json` stays `X.Y.Z`.
+- `vX.Y.Z-rc.N` is a release candidate: a pre-release that never becomes `latest`. A patch of an older line does not become `latest` either. The version in `package.json` stays `X.Y.Z`.
 - `.github/release-notes.md` is the upgrade text of every release. GitHub adds the list of pull requests.
 
 ## Server-side rendering

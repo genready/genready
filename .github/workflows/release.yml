@@ -49,19 +49,23 @@ jobs:
         id: version
         run: node scripts/release-version.mjs "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
 
-      # People already use the images of a published version.
+      # People already use the images of a published version. The step reads the
+      # whole list, so an error of the API stops the release and never counts as
+      # "not published".
       - name: The version is not published yet
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not) | .tag_name' > "$RUNNER_TEMP/published"
+          if grep -qxF -- "$GITHUB_REF_NAME" "$RUNNER_TEMP/published"; then
             echo "::error::The release $GITHUB_REF_NAME exists. Use the next version."
             exit 1
           fi
 
-  # The same steps as the job Test of deploy.yml.
+  # The same steps as the job Test of deploy.yml. It has another name, because
+  # Test is a required check on main.
   test:
-    name: Test
+    name: Release tests
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -117,6 +121,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      # Again here and not in the first job: somebody can start only this job
+      # again, days later and after another release.
+      - name: Is it the highest version
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft | not) | .tag_name' > "$RUNNER_TEMP/published"
+          node scripts/release-version.mjs "$GITHUB_REF_NAME" --published "$RUNNER_TEMP/published" >> "$GITHUB_OUTPUT"
+
       - name: Download the tested images
         uses: actions/download-artifact@v4
         with:
@@ -141,9 +160,10 @@ jobs:
             docker buildx imagetools create --tag "$name" "$name-amd64" "$name-arm64"
           done
 
-      # After both images have their version, and never for a release candidate.
+      # After both images have their version. Never for a release candidate or for
+      # a patch of an older line.
       - name: Make this release the latest
-        if: needs.check.outputs.prerelease == 'false'
+        if: steps.latest.outputs.latest == 'true'
         run: |
           for image in genready extractor; do
             docker buildx imagetools create --tag "ghcr.io/genready/$image:latest" "ghcr.io/genready/$image:$VERSION"
@@ -152,7 +172,7 @@ jobs:
       - name: Publish the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          KIND: ${{ needs.check.outputs.prerelease == 'false' && '--latest' || '--prerelease' }}
+          KIND: ${{ needs.check.outputs.prerelease == 'true' && '--prerelease' || format('--latest={0}', steps.latest.outputs.latest) }}
         run: |
           sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" docker-compose.yml \

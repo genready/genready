@@ -90,7 +90,7 @@ export function forbiddenHosts(hosts, allowed) {
 }
 
 /** Below 0 when `a` is older. An -rc is older than its release. */
-function compareVersions(a, b) {
+export function compareVersions(a, b) {
   const numbers = (version) => version.split('-')[0].split('.').map(Number);
   const [left, right] = [numbers(a), numbers(b)];
   const at = left.findIndex((value, i) => value !== right[i]);

@@ -75,7 +75,6 @@ jobs:
     timeout-minutes: 60
     env:
       VERSION: stack-test
-      IMAGES: ${{ github.workspace }}/.images
 
     steps:
       - name: Checkout
@@ -96,8 +95,10 @@ jobs:
           node scripts/release-version.mjs "$TAG" --write > "$RUNNER_TEMP/version"
           sed -n 's/^version=/VERSION=/p' "$RUNNER_TEMP/version" >> "$GITHUB_ENV"
 
+      # Not a hidden folder: upload-artifact skips those. .dockerignore and
+      # .gitignore leave it out.
       - name: Make the folder for the image files
-        run: mkdir -p "$IMAGES"
+        run: mkdir -p images
 
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -116,7 +117,7 @@ jobs:
           provenance: false
           outputs: |
             type=docker
-            type=oci,dest=${{ env.IMAGES }}/genready.tar
+            type=oci,dest=images/genready.tar
           cache-from: |
             type=gha,scope=genready-${{ matrix.arch }}
             type=registry,ref=ghcr.io/genready/genready:latest
@@ -133,7 +134,7 @@ jobs:
           provenance: false
           outputs: |
             type=docker
-            type=oci,dest=${{ env.IMAGES }}/extractor.tar
+            type=oci,dest=images/extractor.tar
           cache-from: |
             type=gha,scope=extractor-${{ matrix.arch }}
             type=registry,ref=ghcr.io/genready/extractor:latest
@@ -144,7 +145,7 @@ jobs:
       - name: Write the download sizes into the summary
         run: |
           for image in genready extractor; do
-            size=$(stat -c %s "$IMAGES/$image.tar")
+            size=$(stat -c %s "images/$image.tar")
             echo "- Download of $image (${{ matrix.arch }}): $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
           done
 
@@ -168,13 +169,14 @@ jobs:
           path: test-results/
           retention-days: 7
 
+      # Also without a release, so a broken upload shows before the next one.
       - name: Keep the images for the release
-        if: inputs.tag != ''
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: images-${{ matrix.arch }}
-          path: ${{ env.IMAGES }}/*.tar
+          path: images/*.tar
           if-no-files-found: error
           # The layers are already compressed.
           compression-level: 0
-          retention-days: 3
+          retention-days: ${{ inputs.tag != '' && 3 || 1 }}
