@@ -228,6 +228,7 @@ export async function performDeterministicAnalysis(
       external_authority_links: countAuthorityLinks($),
     };
 
+    await giveTurn();
     // Helpful content signals
     const contentSignals = {
       word_count: textContent.split(/\s+/).filter((w: string) => w.length > 0).length,

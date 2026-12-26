@@ -39,6 +39,8 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 - Runs on this host under **PM2, fork mode, single instance**, behind Caddy → `localhost:5000`. Config: `ecosystem.config.cjs`.
 - **Never scale to cluster/multiple instances**: startup jobs (scheduled scans, cleanup, verification recheck) are not cluster-safe and would double-execute.
 - Health check is **`/health`** (real JSON route; `/api/health` is an alias). Unknown paths return **404**: an unknown `/api/*` path gets a JSON `NOT_FOUND` envelope, and any other path the client router has no page for gets the SPA shell with status 404. The list of client routes lives in `shared/appRoutes.ts`; `shared/appRoutes.test.ts` fails if it drifts from `App.tsx` or `dashboard-layout.tsx`. A missing or unpublished article also answers 404 (SSR sets `res.locals.ssrNotFound`).
+- `/assets` is served before the routers, from the `.br` and `.gz` files that the build writes (`server/assets.ts`).
+- The heap limit (`node_args`) in `ecosystem.config.cjs` must stay well below `max_memory_restart`.
 - A per-minute watchdog cron (petko's crontab, not in repo) curls `/health` and restarts PM2 on failure. `wait_ready: true` in ecosystem guards against silent boot hangs.
 - Article publication check: the slug must appear in `GET /api/articles`. The den blog repo (`~/den`) is a separate content store — publishing there does NOT reach production.
 
@@ -84,4 +86,6 @@ curl -s https://genready.ai/pricing | grep -o 'rel="canonical" href="[^"]*"'
 
 - No em dashes in client/shared copy (pre-commit auto-replaces with hyphens).
 - Validation with Zod at boundaries; Drizzle for all DB access (no raw SQL in routes).
+- A step of a scan that reads the page uses `readPage(html)` and must not change the tree: all steps share it. A step that removes or changes elements uses `copyPage(html, selector)` (`server/utils/pageTree.ts`). `server/tests/sharedPageTree.test.ts` checks both, and that long steps have `await giveTurn()` between them.
+- Scans of very large pages run one at a time (`server/workers/largePages.ts`). A normal scan never waits for one.
 - Secrets via `.env` (gitignored; see `.env.example` for the variables, and `.env.cloud.example` for the ones that only the cloud uses). Never hardcode keys.

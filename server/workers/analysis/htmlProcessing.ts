@@ -89,6 +89,7 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
   }
 
   try {
+    await giveTurn();
     const $ = loadHtml(html);
 
     // Just ensure any remaining non-content elements are removed
@@ -108,6 +109,7 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
     $("[role='contentinfo'], [role='navigation'], [role='banner']").remove();
     $('.footer, .site-footer, .page-footer').remove();
 
+    await giveTurn();
     if (markupCost($.root()[0]) > MAX_MARKDOWN_COST)
       throw new Error('page too deep and too large for Markdown');
     capWhitespaceRunsIn($.root()[0]);
@@ -227,6 +229,7 @@ export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<str
   try {
     const $: CheerioAPI = typeof input === 'string' ? loadHtml(input, { xmlMode: false }) : input;
 
+    await giveTurn();
     // Remove style and link elements first (most efficient)
     $('style, link[rel="stylesheet"]').remove();
 
@@ -361,6 +364,7 @@ export async function extractReadableContent(
 
     // trafilatura gives one date and never an update date; the page's own
     // JSON-LD and meta tags fill the gaps (see pageDates.ts).
+    await giveTurn();
     const declared = findPageDates(html);
     return {
       text: cleanTextContent(plainText),

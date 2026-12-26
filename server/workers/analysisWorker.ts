@@ -56,6 +56,7 @@ import {
 import { extractQuotesFromHTML } from './analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
+import { giveTurn } from '../utils/eventLoopTurns';
 import { withPageTree } from '../utils/pageTree';
 import { firstElementBody, markupText } from './analysis/htmlStrip';
 import { computeContentSignals } from './analysis/contentSignals';
@@ -836,6 +837,8 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
       );
     }
 
+    // The steps below read the whole page, and most of them do not wait for
+    // anything. giveTurn lets the web server answer between them.
     // ── Raw static text extraction ────────────────────────────────────────
     const rawStaticText = markupText(staticHtml);
     const rawStaticWordCount = rawStaticText.split(' ').filter((w: string) => w.length > 1).length;
@@ -849,6 +852,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
       .filter((w: string) => w.length > 0).length;
 
     // Framework detection
+    await giveTurn();
     const frameworkDetection = detectFramework(staticHtml);
     const hasSPAMarkers = frameworkDetection.hasSPAMarkers;
     const detectedFramework = frameworkDetection.detectedFramework;
@@ -981,6 +985,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     // adding its own network round trips to the end of the critical path.
     // startPageC2paScan never rejects, which is what makes it safe to hold an
     // unawaited promise across all of that work.
+    await giveTurn();
     const c2paStartedAt = Date.now();
     let c2paElapsedMs = 0;
     const c2paScan = startPageC2paScan(pageHtml, report.url).then((result) => {
@@ -1027,6 +1032,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     // `effectiveStatus` prefers the headless-browser navigation's status over
     // the plain fetch's when a render was attempted — a blocked PASS-1 fetch
     // shouldn't fail the whole analysis if the browser got past it.
+    await giveTurn();
     const errorResult = detectPageErrors(
       effectiveStatus,
       pageHtml,
@@ -1090,6 +1096,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     // little, the content is scored on the main text instead; the stored AI
     // view (extractedText, readabilityMarkdown) still shows what it kept.
     let mainText: MainText | null = null;
+    await giveTurn();
     try {
       mainText = extractMainText(pageHtml);
     } catch (err) {
@@ -1124,6 +1131,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     }
 
     // Stage 1: Deterministic Analysis
+    await giveTurn();
     await checkCancelled(jobId);
     await storage.updateAnalysisReport(jobId, {
       status: 'processing',
@@ -1145,6 +1153,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     stages['Deterministic Analysis'] = Date.now() - startDeterministic;
 
     // Remove CSS + convert to markdown
+    await giveTurn();
     const startCssRemoval = Date.now();
     if (cleanedHtml) {
       cleanedHtml = await removeCSSFromHTML(cleanedHtml);
@@ -1195,6 +1204,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
       workerLogger.info('Extracting quotes and statistics from rendered HTML (single pass)...');
 
       // ── Issue #6 + #8: Parse rendered HTML once, extract once, classify by text-matching ──
+      await giveTurn();
       const $rendered = sanitizeRawHtmlForExtractionAsCheerio(pageHtml);
       const renderedQuotes = await extractQuotesFromHTML($rendered);
       const renderedStats = await extractStatisticsFromHTML($rendered);
@@ -1388,6 +1398,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     });
 
     // ── Content signals ───────────────────────────────────────────────────
+    await giveTurn();
     const contentSignalsStart = Date.now();
     const {
       densitySignals,

@@ -20,7 +20,39 @@ const state = vi.hoisted(() => ({
   steps: 0,
   prompts: [] as string[],
   reports: {} as Record<string, Record<string, unknown>>,
+  /** The long steps of the scan, and the turns that other work gets, in order. */
+  order: null as string[] | null,
 }));
+
+/** The real functions of a module, each of them a long step while `state.order` is set. */
+const asLongSteps = vi.hoisted(() => async (load: () => Promise<object>, ...names: string[]) => {
+  const real = (await load()) as Record<string, (...args: unknown[]) => unknown>;
+  const slow = (name: string) => [
+    name,
+    (...args: unknown[]) => {
+      if (state.order) {
+        state.order.push(name);
+        for (const start = Date.now(); Date.now() - start < 60;);
+      }
+      return real[name](...args);
+    },
+  ];
+  return { ...real, ...Object.fromEntries(names.map(slow)) };
+});
+vi.mock('../workers/analysis/mainText', (load) => asLongSteps(load, 'extractMainText'));
+vi.mock('../workers/analysis/errorDetection', (load) => asLongSteps(load, 'detectPageErrors'));
+vi.mock('../workers/analysis/pageDates', (load) => asLongSteps(load, 'findPageDates'));
+vi.mock('../services/c2paService', (load) => asLongSteps(load, 'startPageC2paScan'));
+vi.mock('../services/analysisService', (load) => asLongSteps(load, 'performDeterministicAnalysis'));
+vi.mock('../workers/analysis/contentSignals', (load) => asLongSteps(load, 'computeContentSignals'));
+vi.mock('../workers/analysis/htmlProcessing', (load) =>
+  asLongSteps(
+    load,
+    'removeCSSFromHTML',
+    'convertHtmlToMarkdown',
+    'sanitizeRawHtmlForExtractionAsCheerio',
+  ),
+);
 
 vi.mock('../utils/pageTree', async (importOriginal) => {
   const real = await importOriginal<typeof PageTreeModule>();
@@ -172,4 +204,22 @@ it('covers all the steps: a complete scan reads the page more than 10 times', as
   expect(report.status).toBe('complete');
   expect(state.steps).toBeGreaterThan(10);
   expect(state.trees.size).toBe(1);
+});
+
+it('gives other work a turn between the long steps', async () => {
+  Object.assign(state, { html: SCAN_PAGES.article, extractor: 'full' });
+  const order: string[] = (state.order = []);
+  const turn = () => {
+    if (state.order !== order) return;
+    if (order.at(-1) !== 'turn') order.push('turn');
+    setImmediate(turn);
+  };
+  setImmediate(turn);
+  await reportOf(true).finally(() => (state.order = null));
+  const steps = order.filter((step) => step !== 'turn');
+  expect(new Set(steps).size).toBe(9);
+  const withoutTurn = order.filter(
+    (step, i) => step !== 'turn' && (order[i - 1] ?? 'turn') !== 'turn',
+  );
+  expect(withoutTurn).toEqual([]);
 });

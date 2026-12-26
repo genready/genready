@@ -306,7 +306,7 @@ export async function computeContentSignals(
   await giveTurn();
 
   // 7. Anaphora resolution analysis
-  const anaphoraResolution = analyzeAnaphora(safeExtractedText);
+  const anaphoraResolution = await analyzeAnaphora(safeExtractedText);
 
   await giveTurn();
 
