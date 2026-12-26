@@ -17,10 +17,24 @@ interface Command {
   /** The names of its arguments. All are required. */
   args: string[];
   help: string;
-  run(args: string[], output: Output): Promise<void>;
+  /** Gives back the exit code. */
+  run(args: string[], output: Output): Promise<number>;
 }
 
 const COMMANDS = new Map<string, Command>([
+  [
+    'doctor',
+    {
+      args: [],
+      help: 'checks the setup: what works, what is missing, and what to do next',
+      run: async (_args, { out }) => {
+        // The messages of the server would stand between the lines of the result.
+        process.env.LOG_LEVEL = 'silent';
+        const { runDoctor } = await import('./selfHost/doctor');
+        return runDoctor(out);
+      },
+    },
+  ],
   [
     'reset-password',
     {
@@ -32,6 +46,7 @@ const COMMANDS = new Map<string, Command>([
           const link = await resetPassword(email);
           out('Open this link to set a new password. It works once and ends after 1 hour.');
           out(link);
+          return 0;
         }),
     },
   ],
@@ -44,7 +59,7 @@ function usage(): string {
   return ['Commands:', ...lines].join('\n');
 }
 
-async function withDatabase(work: () => Promise<void>): Promise<void> {
+async function withDatabase(work: () => Promise<number>): Promise<number> {
   if (!process.env.DATABASE_URL?.trim()) {
     throw new StartError('DATABASE_URL is not set. Run this command where GenReady itself runs.');
   }
@@ -55,7 +70,7 @@ async function withDatabase(work: () => Promise<void>): Promise<void> {
     await pool.query('SELECT 1').catch((err: unknown) => {
       throw connectProblem(err).error;
     });
-    await work();
+    return await work();
   } finally {
     await pool.end();
   }
@@ -72,6 +87,9 @@ function explain(err: unknown): string {
 export async function runCli(argv: string[], output: Output): Promise<number> {
   if (!isSelfHosted()) {
     output.err('This command works only in a self-hosted copy of GenReady (SELF_HOSTED=1).');
+    if (!['', '0'].includes(process.env.SELF_HOSTED?.trim() ?? '')) {
+      output.err('SELF_HOSTED has a value that is not 1. Set SELF_HOSTED=1.');
+    }
     return 1;
   }
   const [name = '', ...args] = argv;
@@ -81,8 +99,7 @@ export async function runCli(argv: string[], output: Output): Promise<number> {
     return 1;
   }
   try {
-    await command.run(args, output);
-    return 0;
+    return await command.run(args, output);
   } catch (err) {
     output.err(explain(err));
     return 1;
@@ -92,4 +109,6 @@ export async function runCli(argv: string[], output: Output): Promise<number> {
 // Not when a test imports this file.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = await runCli(process.argv.slice(2), { out: console.log, err: console.error });
+  // A connection that hangs must not keep the command open.
+  setTimeout(() => process.exit(), 3_000).unref();
 }
