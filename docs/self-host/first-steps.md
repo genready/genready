@@ -50,8 +50,8 @@ What to do with the report:
 ## Scan a whole site
 
 1. On the dashboard, find "Your sites" and click "Analyze a full site".
-2. Enter the name of your site, for example `example.com`, and click "Analyze site". GenReady looks for the pages of the site.
-3. Choose how many pages to scan and click "Start analysis". One scan can have up to 5,000 pages. Start with a small number: a scan of a large site takes a long time.
+2. Enter the name of your site, for example `example.com`, and click "Analyze site". GenReady looks for the pages of the site and groups them into sections, such as `/blog`.
+3. Choose how many pages to scan in each section and click "Start analysis". One scan can have up to 5,000 pages. Start with a small number: a scan of a large site takes a long time.
 
 You see one page for the site, with the problems that repeat on many pages. To scan the site again later, click "Run site analysis". GenReady does not repeat a scan of a whole site by itself.
 
