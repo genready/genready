@@ -4,7 +4,7 @@ GenReady scans a web page and shows how well AI search engines like ChatGPT and 
 
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/), installed and running. You do not need an API key. Open a terminal and run:
+You need [Docker](https://docs.docker.com/get-docker/), installed and running, with Docker Compose 2.24 or newer (`docker compose version` shows it). You do not need an API key. Open a terminal and run:
 
 <!-- test: quick-start -->
 
@@ -17,7 +17,7 @@ docker compose up -d --wait --wait-timeout 300
 
 On Windows, use PowerShell and type `curl.exe` instead of `curl`. On Linux, put `sudo` before `docker` if you see "permission denied".
 
-The first start downloads about 630 MB, so it can take some minutes. When the command is finished, open http://localhost:3030, create your account, and scan a public page.
+The first start downloads about 630 MB, so it can take some minutes. When the command is finished, open http://localhost:3030, create your account (it exists only in your copy), and scan a public page.
 
 Next: [add a free Gemini key](docs/self-host/install.md#add-a-free-gemini-key), [stop or remove GenReady](docs/self-host/install.md#stop-or-remove-genready), or [fix a problem](docs/self-host/install.md#if-something-does-not-work).
 
