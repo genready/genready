@@ -172,32 +172,23 @@ See [`deploy/README.md`](./deploy/README.md) for the full deployment guide, incl
 
 ## Docker
 
-Run the full stack locally with Docker:
+Build and start your own copy from this folder: the app, PostgreSQL 16 and the text extractor. You need Docker Compose 2.24 or newer. A `.env` file is optional.
 
 ```bash
-# Copy and configure environment
-cp .env.example .env
-# Edit .env — set JWT_SECRET, SESSION_SECRET, POSTGRES_PASSWORD, and at least one AI provider key
-
-# Start all services (app + PostgreSQL + extractor)
-docker compose up -d
-
-# Push database schema
-docker compose exec app npx drizzle-kit push
-
-# View logs
-docker compose logs -f app
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --wait
 ```
 
-Services:
+Open `http://localhost:3030` and create the first account, which becomes the admin. Only your own computer can open this address. The app makes its tables at the start.
 
-- **app** — Node.js application at `http://localhost:5000`
-- **db** — PostgreSQL 16 at `localhost:5432` (loopback only, password from `POSTGRES_PASSWORD`)
-- **extractor** — Python trafilatura sidecar at `localhost:5001` (loopback only)
+```bash
+# Read the messages of the app
+docker compose -p genready-dev logs -f app
 
-If you started the stack before `POSTGRES_PASSWORD` existed, the `pgdata` volume still has the old password `genready`. Set the new one with `docker compose exec db psql -U genready -c "ALTER USER genready PASSWORD '<new>'"`, or remove the volume (this deletes the data).
+# Stop it and keep the data
+docker compose -p genready-dev down
+```
 
-See `docker-compose.yml` for full configuration.
+To use another port, put `GENREADY_PORT=3031` in `.env` and run the first command again. The comments in `docker-compose.yml` explain the other values.
 
 ## Contributing
 
