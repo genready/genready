@@ -1,63 +1,94 @@
+# GenReady on your own computer or server. Start it, or update it after a change, with:
+#   docker compose up -d --wait
+# This is the only file that you need. Docker Compose must be version 2.24 or newer.
+#
+# To change a value, write it in a file named .env next to this one, for example
+# GENREADY_PORT=3031, then run the command again. An upgrade can replace this file.
+name: genready
+
 services:
   app:
-    build: .
+    image: ghcr.io/genready/genready:${GENREADY_VERSION:-latest}
     ports:
-      - '${PORT:-5000}:5000'
-    env_file: .env
+      # Only this computer can open the port. Keep 127.0.0.1: the first person who
+      # signs up becomes the admin, and Docker opens a port past firewalls such as
+      # ufw. On a server, put a reverse proxy with HTTPS in front of it.
+      - '127.0.0.1:${GENREADY_PORT:-3030}:5000'
+    env_file:
+      - path: .env
+        required: false
     environment:
-      DATABASE_URL: postgresql://genready:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/genready
-      # The container must accept connections from the published port.
+      # A value here wins over the same name in .env.
+      SELF_HOSTED: '1'
+      NODE_ENV: production
       HOST: 0.0.0.0
-      EXTRACTOR_URL: http://extractor:5001
+      PORT: '5000'
+      SSR_ROUTES: '*'
       PLAYWRIGHT_ENABLED: 'true'
+      EXTRACTOR_URL: http://extractor:5001
+      # The address where people open GenReady. Links and sign-in use it.
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:${GENREADY_PORT:-3030}}
+      # Every request comes from an address of Docker, not from the one of the
+      # visitor. 1 means: a reverse proxy on this computer adds the address of the
+      # visitor as the last entry of X-Forwarded-For, and only that entry counts, so
+      # a visitor cannot fake it. Without a proxy this changes nothing. It is safe
+      # only while nobody else can open the port above.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      # The password is not in the address, so it can have every character.
+      DATABASE_URL: postgresql://genready@db:5432/genready
+      PGPASSWORD: ${POSTGRES_PASSWORD:-genready}
+    volumes:
+      # secrets.json: without it everyone must sign in again, and stored tokens are lost.
+      - secrets:/app/secrets
+      # The settings of the admin.
+      - data:/app/data
+      # Screenshots of scanned pages.
+      - uploads:/app/uploads
+      # Profile pictures and logos.
+      - pictures:/app/attached_assets/uploads
     depends_on:
       db:
         condition: service_healthy
+      # Without it, scans read the text of a page in a simpler way.
       extractor:
-        condition: service_healthy
+        condition: service_started
+    # Removes the processes that the browser leaves behind.
+    init: true
+    # The app waits up to 30 seconds for running scans before it stops.
+    stop_grace_period: 40s
     restart: unless-stopped
-    networks:
-      - genready
 
   db:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: genready
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: genready
+      # No other computer can reach the database, so a fixed password is enough. For
+      # your own, set POSTGRES_PASSWORD in .env before the first start. The database
+      # keeps the password of its first start: with a new value in .env alone,
+      # GenReady cannot sign in. To change it later, first run
+      #   docker compose exec db psql -U genready -c "ALTER USER genready PASSWORD 'new-password'"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-genready}
     volumes:
       - pgdata:/var/lib/postgresql/data
-    ports:
-      # Loopback only: Docker-published ports pass host firewalls such as ufw.
-      - '127.0.0.1:${DB_PORT:-5432}:5432'
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U genready']
+      # With -h: during its first start, Postgres answers only on its socket file.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'genready', '-d', 'genready']
       interval: 5s
-      timeout: 3s
+      timeout: 5s
       retries: 5
+      start_period: 120s
     restart: unless-stopped
-    networks:
-      - genready
 
+  # Reads the main text of a page. The health checks of this image and of the app
+  # are in the images.
   extractor:
-    build:
-      context: .
-      dockerfile: Dockerfile.extractor
-    ports:
-      - '127.0.0.1:${EXTRACTOR_PORT:-5001}:5001'
-    healthcheck:
-      test: ['CMD', 'curl', '-f', 'http://localhost:5001/health']
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
+    image: ghcr.io/genready/extractor:${GENREADY_VERSION:-latest}
     restart: unless-stopped
-    networks:
-      - genready
 
 volumes:
   pgdata:
-
-networks:
-  genready:
-    driver: bridge
+  secrets:
+  data:
+  uploads:
+  pictures:
