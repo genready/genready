@@ -114,7 +114,7 @@ const DEFINITIONS: Definition[] = [
     id: 'openrouter',
     name: 'OpenRouter',
     env: ['OPENROUTER_API_KEY'],
-    unlocks: 'the check if a page stays on its topic, and the AI texts of AI visibility',
+    unlocks: 'the check if a page stays on its topic, the AI texts of AI visibility, and Listen',
     free: false,
     ask: () => askWithKey('OpenRouter', 'OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1/key'),
   },
@@ -146,9 +146,16 @@ const DEFINITIONS: Definition[] = [
   {
     id: 'listen',
     name: 'Listen (Bright Data)',
-    env: [...AI_VISIBILITY, 'BRIGHTDATA_API_KEY', 'BRIGHTDATA_SERP_ZONE', 'LISTEN_ENABLED'],
-    unlocks: 'posts from Reddit as ideas for content. It needs AI visibility too',
-    free: true,
+    env: [
+      ...AI_VISIBILITY,
+      'OPENROUTER_API_KEY',
+      'BRIGHTDATA_API_KEY',
+      'BRIGHTDATA_SERP_ZONE',
+      'LISTEN_ENABLED',
+    ],
+    unlocks: 'posts from Reddit as ideas for content. It needs AI visibility and OpenRouter too',
+    // Bright Data has a free plan, but OpenRouter is paid.
+    free: false,
     ask: askBrightData,
   },
   {

@@ -240,12 +240,13 @@ describe('the sign-up page of a self-hosted copy', () => {
 describe('a self-hosted copy without email', () => {
   const NO_EMAIL = settings({ firstAccount: false, signupOpen: false, emailConfigured: false });
   const EMAIL = settings({ firstAccount: false, signupOpen: false, emailConfigured: true });
-  const COMMAND = 'node dist/cli.js reset-password <email>';
+  const COMMAND = 'docker compose exec app node dist/cli.js reset-password <email>';
 
   it('"Forgot password" shows the command, and never the form', async () => {
     await open('/forgot-password', { '/api/auth/user': NOBODY, '/api/public-settings': NO_EMAIL });
     await vi.waitFor(() => expect(pageText()).toContain(COMMAND));
     expect(pageText()).toContain('This server cannot send email.');
+    expect(pageText()).toContain('Without Docker, run node dist/cli.js reset-password <email>');
     expect(document.querySelector('form')).toBeNull();
     expect(seen.filter((text) => /send you instructions|Send Reset/.test(text))).toEqual([]);
   }, 60_000);
