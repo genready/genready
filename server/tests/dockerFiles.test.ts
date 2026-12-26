@@ -286,6 +286,7 @@ describe('.dockerignore', () => {
   it.each([
     '.env',
     '.env.example',
+    '.env.cloud.example',
     '.env.production',
     'server/.env',
     'client/.env.local',
