@@ -37,6 +37,8 @@ It makes requests to these places only:
 - **Your webhooks,** if you make some.
 - **The web address of an AI app** that connects to your copy without an API key (OAuth).
 
+Docker downloads the images from GitHub and Docker Hub when you install or upgrade.
+
 ### What a scanned site sees
 
 The requests come from your own IP address. The name of the crawler is `GenReadyBot-SelfHosted`. A check of a page also does this:
@@ -45,8 +47,6 @@ The requests come from your own IP address. The name of the crawler is `GenReady
 - If the site refuses GenReady, it asks one more time with the name of a desktop browser.
 
 A scan of a whole site follows the `robots.txt` of the site. A check of one page does not. [About the GenReady crawler](https://genready.ai/bot) has all details, in the part "Copies that other people run".
-
-Docker downloads the images from GitHub and Docker Hub when you install or upgrade.
 
 ## Questions and errors
 

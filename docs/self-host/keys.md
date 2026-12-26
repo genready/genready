@@ -35,6 +35,8 @@ In the part "Optional services", each service has one of these words:
 
 The output never shows a key. Keep the file `.env` private, because the keys are in it.
 
+Do you run GenReady from a clone of the source code, without Docker? Then `.env` counts only when it has the line `SELF_HOSTED=1`, and the check is `npm run doctor`.
+
 **More than one AI key:** Gemini, Groq, OpenAI and Anthropic all write the same AI text, so one is enough. With more than one, GenReady uses the first one of this list: Groq, OpenAI, Anthropic, Gemini. To choose another one, open the account menu, click "Admin Panel", then "AI Settings", and change "AI Provider".
 
 ## Gemini
@@ -176,7 +178,7 @@ AI_TRACKING_ENABLED=1
 
 Start GenReady again and open the page of a site. In the part "AI visibility", click "Set up tracking". GenReady then asks your prompts 3 times a week.
 
-Without an [OpenRouter](#openrouter) key, GenReady cannot suggest prompts. Click "Add prompts by hand" and write your own.
+Without an [OpenRouter](#openrouter) key, click "Add prompts by hand" and write your own prompts. GenReady then does not suggest prompts, make content plans or show the AI snapshot.
 
 **Set your own limit.** GenReady counts what the checks cost and stops at 100 USD in a month. If you use the free plan or want to pay less, set a lower number:
 
@@ -188,9 +190,9 @@ At 85% of the limit, no new site can start. At 100%, all checks stop until the n
 
 ## Listen
 
-**Free plan with a monthly limit, then paid.** Adds posts from Reddit as ideas for content. The posts come from a service named Bright Data.
+**Paid.** Adds posts from Reddit as ideas for content. The posts come from a service named Bright Data.
 
-Listen needs three things: this key, [AI visibility](#ai-visibility) for the site, and an [OpenRouter](#openrouter) key. Without OpenRouter, nothing chooses the posts and you see none.
+Listen also needs [AI visibility](#ai-visibility) for the site and an [OpenRouter](#openrouter) key. Bright Data has a free plan with a monthly limit, but OpenRouter is paid. OpenRouter chooses the posts. If it refuses your key, you see no posts but still pay Bright Data, so check the key with `doctor`.
 
 1. Make an account at [Bright Data](https://brightdata.com), make an API key, and make a zone of the type "SERP API".
 2. Write these lines into `.env`:
@@ -198,6 +200,7 @@ Listen needs three things: this key, [AI visibility](#ai-visibility) for the sit
    ```bash
    CLORO_API_KEY=your-cloro-key
    AI_TRACKING_ENABLED=1
+   OPENROUTER_API_KEY=your-openrouter-key
    BRIGHTDATA_API_KEY=your-key
    BRIGHTDATA_SERP_ZONE=the-name-of-your-zone
    LISTEN_ENABLED=1
