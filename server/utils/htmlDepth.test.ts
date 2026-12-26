@@ -1,16 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import * as cheerio from 'cheerio';
 import type { AnyNode } from 'domhandler';
+import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { loadHtml, MAX_HTML_DEPTH, parseBounded } from './htmlDepth';
 
 // Security audit run-3 follow-up: the HTML parser behind cheerio.load and
 // JSDOM is quadratic in nesting depth (20,000 nested divs took 1.7 s, and a
 // 5 MB page allows about a million). Real pages nest fewer than 100 levels.
 const deep = (n: number, open = '<div>', close = '') => (open + close).repeat(n);
-const many = (n: number, part: (i: number) => string) =>
-  Array.from({ length: n }, (_, i) => part(i)).join('');
 
 /** Element depth of a parsed tree, html and body included (template content too). */
 function treeDepth(root: AnyNode): number {
@@ -129,6 +130,43 @@ describe('parseBounded', () => {
   });
 });
 
+describe('wide pages stay fast', () => {
+  const wide: [string, (n: number) => string][] = [
+    ['many attributes', (n) => `<p ${many(n, (i) => ` a${i}=1`)}>x</p>`],
+    ['a wide element in a misnested tag', (n) => `<b><div>${deep(n, '<i></i>')}</b></div>`],
+    ['tags that a table moves out', (n) => `<table>${deep(n, '<i></i>')}</table>`],
+    ['text that a table moves out', (n) => `<table>${deep(n, 'x<tr>')}</table>`],
+  ];
+  it.each(wide)('%s', (_name, page) =>
+    expectLinearGrowth(page, (html) => parseBounded(html), 16_000),
+  );
+  it.each(wide)('%s: the same tree as cheerio.load', (_name, page) => {
+    const html = page(300);
+    expect(loadHtml(html).html()).toBe(cheerio.load(html).html());
+  });
+
+  it('a wide fragment', () =>
+    expectLinearGrowth(
+      (n) => deep(n, '<i></i>'),
+      (html) => loadHtml(html, null, false),
+      16_000,
+    ));
+
+  it('keeps the first of two attributes with one name', () => {
+    const html = `<p ${many(200, (i) => ` a${i % 120}=${i}`)}>x</p>`;
+    const { attribs } = loadHtml(html)('p')[0];
+    expect(attribs).toEqual(cheerio.load(html)('p')[0].attribs);
+    expect(Object.keys(attribs)).toHaveLength(120);
+    expect(attribs.a79).toBe('79');
+  });
+
+  it('stops when reopened tags copy too many attributes', () => {
+    const html = `<p><b ${many(100, (i) => ` a${i}`)}></p>${deep(100, '<p>x</p>')}`;
+    expect(parseBounded(html).cut).toBeNull();
+    expect(parseBounded(html, { maxAttributes: 5_000 }).cut).toBe('work');
+  });
+});
+
 describe('loadHtml', () => {
   it('parses a deeply nested page in bounded time, up to the cut', () => {
     const html = `<p id="first">x</p>${deep(20_000)}<p id="last">y</p>`;
@@ -150,6 +188,31 @@ describe('loadHtml', () => {
     expect(timed(() => ($ = loadHtml(html, null, false)))).toBeLessThan(5_000); // before the fix: minutes, or out of memory
     expect($.root().text()).toBe(''); // cut before the text
     expect(loadHtml('  a &amp; b', null, false).root().text()).toBe('  a & b');
+  });
+});
+
+describe('the memory of a parsed page', () => {
+  it('is near the length of its text and attributes', () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const heap = () => {
+      collect();
+      return process.memoryUsage().heapUsed;
+    };
+    const html = `<p title="${'x'.repeat(1_000_000)}">${'y'.repeat(1_000_000)}</p>`;
+    const before = heap();
+    const $ = loadHtml(html);
+    expect(heap() - before).toBeLessThan(20_000_000); // 64 MB with one object for each character
+    expect($('p').attr('title')).toHaveLength(1_000_000);
+  });
+});
+
+describe('attributes of a second <html> or <body> tag', () => {
+  it('go to the first one', () => {
+    const $ = loadHtml('<p>a</p><html lang="en"><body class="b">');
+    expect([$('html').attr('lang'), $('body').attr('class')]).toEqual(['en', 'b']);
+    $('p').attr('id', 'c');
+    expect($('body').html()).toBe('<p id="c">a</p>');
   });
 });
 

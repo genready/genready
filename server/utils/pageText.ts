@@ -24,8 +24,20 @@ export const CONSENT_AND_DIALOG_SELECTORS = [
   '[class*="gdpr" i]',
 ];
 
+/** Any other entity, a tag, or a character that the parser changes. */
+const NEEDS_PARSER = /[<\0\r]|&(?!(?:amp|lt|gt|nbsp|quot);)/;
+
 /** Decodes every HTML entity in a run of text, named and numeric, the way a browser does. */
 export function decodeHtmlEntities(text: string): string {
+  // The parser makes a token for each entity: slow for the HTML of a parsed
+  // page, which can have millions of the simple ones and has no others.
+  if (!NEEDS_PARSER.test(text))
+    return text
+      .replaceAll('&nbsp;', '\u00a0')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&amp;', '&');
   return loadHtml(text, null, false).root().text();
 }
 

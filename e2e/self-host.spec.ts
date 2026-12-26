@@ -11,7 +11,7 @@ test.describe.configure({ mode: 'serial' });
 
 const CLOUD_TEXT = /pricing|\bupgrade\b|paid plan|free account|sign up/i;
 const HIDDEN = ['/pricing', '/blog', '/help', '/support', '/privacy', '/terms', '/bot'];
-const ACCOUNT = { username: 'owner', email: 'owner@example.com', password: 'a-long-pass-1!' };
+const ACCOUNT = { username: 'owner', email: 'owner@example.com', password: 'A-long-pass-1!' };
 
 /** The hosts of ours that the page asked for. */
 function watchOurHosts(page: Page): string[] {

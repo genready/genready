@@ -499,7 +499,7 @@ async function renderInSlot(
       // a script can build a DOM far larger than the 5 MiB static cap, and
       // every text pass after this runs on the shared event loop.
       const content = await page.content();
-      const tooLarge = content.length > PAGE_TEXT_MAX_BYTES;
+      const tooLarge = Buffer.byteLength(content) > PAGE_TEXT_MAX_BYTES;
       const html = tooLarge ? '' : content;
       const visibleText = tooLarge ? '' : await readPageVisibleText(page);
       const wordCount = extractWordCount(visibleText);

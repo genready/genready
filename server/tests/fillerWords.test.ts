@@ -11,54 +11,63 @@ import { analyzeDensity } from '../services/densityService';
  * in the sentence, not because its letters appear.
  */
 
-const counted = (text: string): string[] => analyzeDensity(text).fluffWords.map((f) => f.word);
+const counted = async (text: string): Promise<string[]> =>
+  (await analyzeDensity(text)).fluffWords.map((f) => f.word);
 
-const countOf = (text: string, word: string): number =>
-  analyzeDensity(text).fluffWords.find((f) => f.word === word)?.count ?? 0;
+const countOf = async (text: string, word: string): Promise<number> =>
+  (await analyzeDensity(text)).fluffWords.find((f) => f.word === word)?.count ?? 0;
 
 describe('"rather than" is a comparison, not a hedge', () => {
-  it('does not count the "rather" in "rather than"', () => {
+  it('does not count the "rather" in "rather than"', async () => {
     const text =
       'The parser walks the token stream rather than building a full syntax tree. We chose that rather than the tree approach because the only consumer needs a streaming interface, rather than a document.';
-    expect(countOf(text, 'rather')).toBe(0);
+    expect(await countOf(text, 'rather')).toBe(0);
   });
 
-  it('still counts "rather" used as a hedge', () => {
-    expect(countOf('The change is rather more involved than it first appears.', 'rather')).toBe(1);
+  it('still counts "rather" used as a hedge', async () => {
+    expect(
+      await countOf('The change is rather more involved than it first appears.', 'rather'),
+    ).toBe(1);
   });
 
-  it('counts only the hedge when both uses appear', () => {
+  it('counts only the hedge when both uses appear', async () => {
     const text = 'It is rather slow. We batch rather than stream, which helps.';
-    expect(countOf(text, 'rather')).toBe(1);
+    expect(await countOf(text, 'rather')).toBe(1);
   });
 });
 
 describe('"just" in a compound term is not a hedge', () => {
-  it('does not count just-in-time', () => {
-    expect(countOf('The runtime uses just-in-time compilation for hot paths.', 'just')).toBe(0);
+  it('does not count just-in-time', async () => {
+    expect(await countOf('The runtime uses just-in-time compilation for hot paths.', 'just')).toBe(
+      0,
+    );
   });
 
-  it('does not count "just in case"', () => {
-    expect(countOf('We keep a copy just in case the migration fails.', 'just')).toBe(0);
+  it('does not count "just in case"', async () => {
+    expect(await countOf('We keep a copy just in case the migration fails.', 'just')).toBe(0);
   });
 
-  it('still counts "just" used as a minimiser', () => {
-    expect(countOf('This is just a small configuration change.', 'just')).toBe(1);
+  it('still counts "just" used as a minimiser', async () => {
+    expect(await countOf('This is just a small configuration change.', 'just')).toBe(1);
   });
 });
 
 describe('technical register is not filler', () => {
-  it('does not count "with respect to"', () => {
+  it('does not count "with respect to"', async () => {
     // Standard in mathematics and engineering: "the derivative with respect
     // to x" has no shorter equivalent that keeps the meaning.
     const text =
       'Memory stays flat with respect to input size, and we measure latency with respect to payload.';
-    expect(counted(text)).not.toContain('with respect to');
+    expect(await counted(text)).not.toContain('with respect to');
   });
 
-  it('still counts the genuinely wordy variants', () => {
-    expect(counted('With regard to the migration, we will proceed.')).toContain('with regard to');
-    expect(counted('In order to validate a document we need the schema.')).toContain('in order to');
+  it('still counts the genuinely wordy variants', async () => {
+    expect(await counted('With regard to the migration, we will proceed.')).toContain(
+      'with regard to',
+    );
+    expect(await counted('In order to validate a document we need the schema.')).toContain(
+      'in order to',
+    );
   });
 });
 
@@ -75,37 +84,39 @@ Errors are completely deterministic. Given the same input the parser produces th
 The result is probably not the fastest possible implementation. It is, however, one we can reason about, and it is fast enough that parsing has not appeared in a profile since we shipped it.
 `.trim();
 
-  it('scores careful engineering prose well', () => {
+  it('scores careful engineering prose well', async () => {
     // Measured before the fix: 9.42% filler, 7.14/10, with "rather" x3 and
     // "with respect to" x2 named as the top offenders to remove.
-    const d = analyzeDensity(TECHNICAL);
+    const d = await analyzeDensity(TECHNICAL);
     expect(d.fluffScore).toBeGreaterThan(8.5);
     expect(d.fluffWords.map((f) => f.word)).not.toContain('rather');
     expect(d.fluffWords.map((f) => f.word)).not.toContain('with respect to');
   });
 
-  it('still penalises genuinely padded prose', () => {
+  it('still penalises genuinely padded prose', async () => {
     const padded =
       'It is important to note that, at this point in time, due to the fact that the vast majority ' +
       'of users are basically just very simply looking for what is essentially a really quite ' +
       'straightforward solution, it goes without saying that we should, needless to say, actually ' +
       'literally focus on what is important here.';
-    const d = analyzeDensity(padded);
+    const d = await analyzeDensity(padded);
     expect(d.fluffScore).toBeLessThan(7);
   });
 });
 
 describe('the sentence view follows the same exceptions', () => {
-  const sentenceFillers = (text: string) =>
-    (analyzeDensity(text).examples?.weakSentences ?? []).flatMap((s) => s.fillerWords);
+  const sentenceFillers = async (text: string) =>
+    ((await analyzeDensity(text)).examples?.weakSentences ?? []).flatMap((s) => s.fillerWords);
 
-  it('does not name "rather" in "rather than" as a word to remove', () => {
+  it('does not name "rather" in "rather than" as a word to remove', async () => {
     expect(
-      sentenceFillers('The team picked a plan rather than a vague idea for this.'),
+      await sentenceFillers('The team picked a plan rather than a vague idea for this.'),
     ).not.toContain('rather');
   });
 
-  it('still names "rather" when it hedges', () => {
-    expect(sentenceFillers('Acme is rather slow on product pages for buyers.')).toContain('rather');
+  it('still names "rather" when it hedges', async () => {
+    expect(await sentenceFillers('Acme is rather slow on product pages for buyers.')).toContain(
+      'rather',
+    );
   });
 });

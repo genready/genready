@@ -1324,7 +1324,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       anaphoraResolution,
       aiTextSignals,
       invisibleCharSignals,
-    } = computeContentSignals(
+    } = await computeContentSignals(
       scoringText,
       pageHtml,
       report.url,

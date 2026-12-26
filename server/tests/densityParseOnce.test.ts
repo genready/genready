@@ -12,17 +12,17 @@ import nlp from 'compromise';
 import { analyzeDensity } from '../services/densityService';
 
 describe('analyzeDensity', () => {
-  it('parses the text once, not once more for every sentence', () => {
+  it('parses the text once, not once more for every sentence', async () => {
     vi.mocked(nlp).mockClear();
-    analyzeDensity(
+    await analyzeDensity(
       'GPTBot reads HTML. Perplexity cites 35% of pages. Acme shipped 3 fixes in 2025. It works.',
     );
     expect(vi.mocked(nlp)).toHaveBeenCalledTimes(1);
   });
 
-  it('reads a page with a contraction (compromise adds an empty "us" term)', () => {
-    expect(() =>
+  it('reads a page with a contraction (compromise adds an empty "us" term)', async () => {
+    await expect(
       analyzeDensity("Let's break down all of the options. Acme sells mattresses in Texas."),
-    ).not.toThrow();
+    ).resolves.toBeDefined();
   });
 });

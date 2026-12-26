@@ -1,11 +1,13 @@
 import * as cheerio from 'cheerio';
 import { loadHtml } from '../utils/htmlDepth';
+import { giveTurn } from '../utils/eventLoopTurns';
 import {
   getExpectedSchemaTypesForPageType,
   checkSchemaPageTypeMatch,
   LOCAL_BUSINESS_SUBTYPES,
   RecommendationPriority,
 } from './googleRichResultRequirements';
+import { schemaOrgTypeOf } from './rdfaType';
 import { PageType, PageTypeDetectionResult } from './pageTypeDetection';
 
 export type { PageType };
@@ -172,6 +174,9 @@ const INVALID_JSON_LD: SchemaMarkup = {
   formatScore: 0,
 };
 
+/** Most JSON-LD items that are validated on one page. Each one gives a full entry in the report. */
+const MAX_JSON_LD_ITEMS = 2_000;
+
 /**
  * Typed JSON-LD nodes from every script block, null for a block that is not
  * JSON. A @graph may hold one object instead of an array, and a type may be a
@@ -197,6 +202,7 @@ function readJsonLd($: cheerio.CheerioAPI): Array<{ type: string; data: any } | 
         const local = types.find((t) => t === 'LocalBusiness' || LOCAL_BUSINESS_SUBTYPES.has(t));
         const type = types[0] === 'Organization' && local ? local : types[0];
         if (type) out.push({ type, data: item });
+        if (out.length >= MAX_JSON_LD_ITEMS) return false;
       }
     }
   });
@@ -440,7 +446,7 @@ const ITEM_ATTRS = {
 function itemType($: cheerio.CheerioAPI, element: any, format: ItemFormat): string | null {
   if (format === 'rdfa') {
     const typeofAttr = $(element).attr('typeof');
-    return typeofAttr ? schemaOrgTypeOf($, element, typeofAttr) : null;
+    return typeofAttr ? schemaOrgTypeOf(element, typeofAttr) : null;
   }
   const itemtype = $(element).attr('itemtype');
   return itemtype ? itemtype.split('/').pop() || itemtype : null;
@@ -576,25 +582,6 @@ function validateItem(
   };
 }
 
-/**
- * The schema.org type an RDFa `typeof` names, or null when it names another
- * vocabulary. MediaWiki marks up templates as typeof="mw:Transclusion", and
- * those were reported as schema types ("Found: Article, Transclusion, ...").
- * Accepted: schema:Type, a full schema.org URL, or a bare Type under a
- * schema.org `vocab`.
- */
-function schemaOrgTypeOf($: cheerio.CheerioAPI, element: any, typeofAttr: string): string | null {
-  const underSchemaVocab = /schema\.org/i.test($(element).closest('[vocab]').attr('vocab') ?? '');
-  for (const token of typeofAttr.trim().split(/\s+/)) {
-    const url = token.match(/^https?:\/\/schema\.org\/([A-Za-z]+)$/);
-    if (url) return url[1];
-    const prefixed = token.match(/^schema:([A-Za-z]+)$/);
-    if (prefixed) return prefixed[1];
-    if (!token.includes(':') && /^[A-Z][A-Za-z]+$/.test(token) && underSchemaVocab) return token;
-  }
-  return null;
-}
-
 function generateValidationSummary(schemas: SchemaMarkup[], averageScore: number): string {
   if (schemas.length === 0) {
     return 'No schema markup found';
@@ -631,6 +618,7 @@ export async function performEnhancedSchemaAnalysis(
 
   let pageTypeResult: PageTypeDetectionResult;
 
+  await giveTurn();
   if (useAI) {
     try {
       const aiResult = await detectPageType(html, url, textContent);
@@ -672,6 +660,7 @@ export async function performEnhancedSchemaAnalysis(
     };
   }
 
+  await giveTurn();
   const jsonLdData = readJsonLd($).map((item) =>
     item
       ? { ...item, format: 'json-ld' as const, isValidSyntax: true }
@@ -700,6 +689,7 @@ export async function performEnhancedSchemaAnalysis(
   };
 
   for (const schemaItem of allSchemaData) {
+    await giveTurn();
     const { score, detailedAnalysis } = calculateSchemaScore(
       schemaItem.type,
       schemaItem.data,

@@ -85,6 +85,8 @@ describe('the cloud', () => {
     expect(text).toContain('Copies that other people run');
     expect(text).toContain('GenReadyBot-SelfHosted');
     expect(text).toContain('User-agent: GenReadyBot-SelfHosted Disallow: /');
+    // The example has the version of this repository (package.json).
+    expect(text).toContain(SELF_HOSTED_UA);
     // analysisWorker.ts asks again as a browser after a refusal, in a copy too.
     expect(text).toContain('can ask again with the name of a desktop browser');
     expect(text).toContain('a block by name does not stop every request of a copy');

@@ -9,7 +9,7 @@ const RESEARCH_UA = 'GenReadyBot/1.0 (+https://genready.ai/bot)';
 const VERIFIER_UA = 'GenReady-Verifier/1.0 (+https://genready.ai/docs/api)';
 // A copy sends the version it has (server/utils/crawlerIdentity.ts).
 const SELF_HOSTED_UA =
-  'Mozilla/5.0 (compatible; GenReadyBot-SelfHosted/1.0.0; +https://genready.ai/bot)';
+  'Mozilla/5.0 (compatible; GenReadyBot-SelfHosted/0.1.0; +https://genready.ai/bot)';
 // The same string as BROWSER_USER_AGENT in server/utils/crawlerIdentity.ts.
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
