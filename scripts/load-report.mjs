@@ -96,6 +96,9 @@ function scanSections({ from, runMs, scans, rows }) {
   ];
 }
 
+const queueFullTimes = (samples) =>
+  samples.length ? samples.at(-1).queueFull - samples[0].queueFull : '-';
+
 function machineSection({ samples, memoryMb }) {
   const [first, last] = [samples[0], samples.at(-1)];
   return [
@@ -107,6 +110,7 @@ function machineSection({ samples, memoryMb }) {
       ],
       ['Highest memory of the server alone', megabytes(highest(samples, 'server'))],
       ['Processes that the kernel ended for memory', last?.killed ?? '-'],
+      ['Times that a new connection found the queue of the server full', queueFullTimes(samples)],
       [
         'Time held back by the CPU limit',
         last ? `${(last.heldBackSeconds - first.heldBackSeconds).toFixed(1)} s` : '-',
@@ -240,6 +244,7 @@ export function shortResult(run) {
       highest(open, 'br'),
       mb(loop.at(-1)?.rss),
       loop.length ? ((loop.at(-1).allocated - loop[0].allocated) / 2 ** 30).toFixed(1) : '-',
+      queueFullTimes(samples),
     ],
     parts: [
       ['Page views within 1 second', bullets(viewsByScans(run))],
@@ -291,4 +296,5 @@ export const SHORT_HEAD = [
   'open brotli',
   'MB at the end',
   'GB made',
+  'queue full',
 ];

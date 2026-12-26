@@ -72,6 +72,21 @@ describe('Client', () => {
     const nobody = new Client('http://127.0.0.1:1');
     expect((await nobody.ask('/')).error).toBe('ECONNREFUSED');
   });
+
+  it('uses a connection again, or a new one each time, as the watchdog does', async () => {
+    const ports: (number | undefined)[] = [];
+    const count = (req: http.IncomingMessage) => ports.push(req.socket.remotePort);
+    server.on('request', count);
+    const { base } = client;
+    for (const keepAlive of [true, false]) {
+      const own = new Client(base, { keepAlive });
+      for (let i = 0; i < 3; i++) await own.ask('/');
+      own.close();
+    }
+    server.off('request', count);
+    expect(new Set(ports.slice(0, 3)).size).toBe(1);
+    expect(new Set(ports.slice(3)).size).toBe(3);
+  });
 });
 
 describe('problemOf', () => {
@@ -167,6 +182,16 @@ describe('Readers', () => {
     expect(readers.answers['  file (js, css)'].length).toBeGreaterThan(10);
     expect(seen.filter(({ url }) => url === '/api/report/r1')).toHaveLength(4);
     expect(readers.views.some(({ error }: { error?: string }) => error)).toBe(false);
+  });
+
+  it('asks for /health with its own client', async () => {
+    const health = new Client(client.base, { keepAlive: false });
+    const readers = new Readers({ client, health, reportId: 'r1', files, runMs: 200 });
+    await readers.run({ perSecond: 100, runMs: 200, stop: never });
+    const closes = (path: string) =>
+      seen.filter(({ url }) => url === path).map(({ headers }) => headers.connection);
+    expect(closes('/health')).toEqual(['close']);
+    expect(new Set(closes('/'))).toEqual(new Set(['keep-alive']));
   });
 
   it('does not wait for a slow server', async () => {

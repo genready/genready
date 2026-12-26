@@ -165,7 +165,7 @@ function makeCopy(hosts) {
     version: options.version,
     composeText: readFileSync(path.join(ROOT, 'docker-compose.yml'), 'utf8'),
   });
-  copy.env.GENREADY_CONTROL_PORT = String(Number(options.port) + 1);
+  copy.env.GENREADY_PROXY_PORT = String(Number(options.port) + 1);
   const image = `${IMAGE}:${options.version}`;
   const limits = {
     cpus,
@@ -244,7 +244,7 @@ async function whyEnded(copy) {
   return `the server ended: ${await copy.inspect('app', format).catch((err) => err.message)}`;
 }
 
-async function load({ copy, client, control, hosts, reportId, files }) {
+async function load({ copy, client, control, health, hosts, reportId, files }) {
   const pid = await copy.inspect('app', '{{.State.Pid}}');
   const watch = new Watch(pid);
   const end = new AbortController();
@@ -254,7 +254,7 @@ async function load({ copy, client, control, hosts, reportId, files }) {
   const perSecond = Number(options.views) || 1;
   const plan = Number(options.views) ? undefined : ['health'];
   const how = { plan, accept, acceptFiles, atOnce: Number(atOnce) };
-  const readers = new Readers({ client, reportId, files, runMs, ...how });
+  const readers = new Readers({ client, health, reportId, files, runMs, ...how });
   const own = monitorEventLoopDelay({ resolution: 10 });
   own.enable();
   const cpuBefore = process.cpuUsage();
@@ -376,8 +376,11 @@ async function main() {
     only: options.kinds?.split(','),
   });
   const copy = makeCopy([...hosts, hostOf('first', 'normal'), hostOf('first', 'javascript')]);
-  const client = new Client(copy.url('127.0.0.1'));
-  const control = new Client(`http://127.0.0.1:${copy.env.GENREADY_CONTROL_PORT}`);
+  const proxy = `http://127.0.0.1:${copy.env.GENREADY_PROXY_PORT}`;
+  const client = new Client(proxy);
+  const control = new Client(proxy);
+  // The watchdog of the cloud asks the app itself, each time with a new connection.
+  const health = new Client(copy.url('127.0.0.1'), { keepAlive: false });
   try {
     // A run that was stopped by hand leaves its containers and volumes.
     await copy.down();
@@ -388,11 +391,11 @@ async function main() {
     const reportId = await firstScans(copy, client);
     const files = await firstPages(client, reportId);
     console.log(`\n== The load, ${options.minutes} minutes`);
-    const result = await load({ copy, client, control, hosts, reportId, files });
+    const result = await load({ copy, client, control, health, hosts, reportId, files });
     return await finish(copy, computer, result);
   } catch (err) {
     print('The run did not work', `${err.stack}\n\n${(await copy.compose('ps', '-a')).text}`);
-    for (const service of ['app', 'pages', 'db', 'extractor']) {
+    for (const service of ['app', 'proxy', 'pages', 'db', 'extractor']) {
       console.log(`-- ${service}\n${await copy.logs('--tail', '150', service)}`);
     }
     return 2;
@@ -406,6 +409,7 @@ async function main() {
     );
     client.close();
     control.close();
+    health.close();
     await copy.remove();
   }
 }

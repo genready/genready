@@ -7,7 +7,9 @@ import {
   cpuSets,
   isServer,
   loadOverride,
+  PAGES_SUBNET,
   processSeconds,
+  queueFull,
   readFields,
   SCAN_ROWS,
   seedArticles,
@@ -57,7 +59,7 @@ describe('loadOverride', () => {
 
   it('changes the services of docker-compose.yml and adds the scanned pages', () => {
     const names = Object.keys(override().services);
-    expect(names.filter((name) => !(name in base.services))).toEqual(['pages']);
+    expect(names.filter((name) => !(name in base.services))).toEqual(['pages', 'proxy']);
   });
 
   it('limits only the app', () => {
@@ -103,9 +105,19 @@ describe('loadOverride', () => {
     const { networks, services } = override();
     expect(networks.pages.internal).toBe(true);
     expect(services.pages.networks.pages.aliases).toEqual(['site1-small.load-check.test']);
-    for (const port of [...services.pages.ports, ...base.services.app.ports]) {
+    for (const port of [...services.proxy.ports, ...base.services.app.ports]) {
       expect(port).toMatch(/^127\.0\.0\.1:/);
     }
+  });
+
+  it('puts the proxy of the cloud in front of the app, at a fixed address', () => {
+    const { app, proxy } = override().services;
+    const address = app.networks.pages.ipv4_address;
+    expect(address.startsWith(PAGES_SUBNET.replace(/0\/24$/, ''))).toBe(true);
+    expect(proxy.environment.APP_ADDRESS).toBe(`${address}:5000`);
+    expect(proxy.image).toMatch(/^caddy:[\d.]+-alpine@sha256:[0-9a-f]{64}$/);
+    const [file] = proxy.volumes[0].split(':');
+    expect(readFileSync(file, 'utf8')).toContain('reverse_proxy {$APP_ADDRESS}');
   });
 });
 
@@ -151,6 +163,13 @@ describe('the SQL', () => {
 describe('the files of the kernel', () => {
   it('reads the fields of a control group', () => {
     expect(readFields('anon 4096\nfile 12\nshmem 0\n')).toEqual({ anon: 4096, file: 12, shmem: 0 });
+  });
+
+  it('reads how often the queue for new connections was full', () => {
+    const file =
+      'TcpExt: SyncookiesSent ListenOverflows ListenDrops\nTcpExt: 3 41 57\nIpExt: InNoRoutes\nIpExt: 9\n';
+    expect(queueFull(file)).toBe(41);
+    expect(queueFull(readFileSync('/proc/self/net/netstat', 'utf8'))).toBeGreaterThanOrEqual(0);
   });
 
   it('reads the CPU time of a process whose name has spaces', () => {

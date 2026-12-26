@@ -12,6 +12,10 @@ const ROOT = path.resolve(import.meta.dirname, '..');
  * network has no way out: the addresses lead only to the container of the pages.
  */
 export const PAGES_SUBNET = '192.52.193.0/24';
+/** Fixed, so that the proxy asks no name server, as in the cloud. */
+const APP_ADDRESS = '192.52.193.250';
+const PROXY_IMAGE =
+  'caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5';
 
 /** What ecosystem.config.cjs sets for the cloud. A test compares both. */
 export const CLOUD = { SELF_HOSTED: '0', SSR_ROUTES: '*', SECTION_ANALYSIS: 'on' };
@@ -72,7 +76,7 @@ export function loadOverride({ hosts, cpus, memoryMb, out, image, ...parts }) {
         mem_limit: `${memoryMb}m`,
         // The same number: no swap.
         memswap_limit: `${memoryMb}m`,
-        networks: ['default', 'pages'],
+        networks: { default: {}, pages: { ipv4_address: APP_ADDRESS } },
         // A crash must stay visible.
         restart: 'no',
         logging,
@@ -90,8 +94,6 @@ export function loadOverride({ hosts, cpus, memoryMb, out, image, ...parts }) {
         user: '0:0',
         volumes: [`${ROOT}/scripts/load-pages.mjs:/load/pages.mjs:ro`],
         cpuset: rest,
-        // For the control page of the generator.
-        ports: ['127.0.0.1:${GENREADY_CONTROL_PORT}:80'],
         networks: { default: {}, pages: { aliases: hosts } },
         healthcheck: {
           test: ['CMD', 'curl', '-fsS', '-o', '/dev/null', 'http://127.0.0.1/control'],
@@ -99,6 +101,15 @@ export function loadOverride({ hosts, cpus, memoryMb, out, image, ...parts }) {
           timeout: '5s',
           retries: 10,
         },
+        logging,
+      },
+      proxy: {
+        image: PROXY_IMAGE,
+        environment: { APP_ADDRESS: `${APP_ADDRESS}:5000` },
+        volumes: [`${ROOT}/scripts/load-Caddyfile:/etc/caddy/Caddyfile:ro`],
+        cpuset: rest,
+        ports: ['127.0.0.1:${GENREADY_PROXY_PORT}:80'],
+        networks: ['default', 'pages'],
         logging,
       },
     },
@@ -163,6 +174,18 @@ export function isServer(commandLine) {
 }
 
 /**
+ * How often a new connection found the queue of a server full. The kernel drops
+ * it without a word, and the other side tries again after 1, 2, 4 seconds.
+ */
+export function queueFull(netstat) {
+  const [names, numbers] = netstat
+    .split('\n')
+    .filter((line) => line.startsWith('TcpExt:'))
+    .map((line) => line.split(' '));
+  return Number(numbers[names.indexOf('ListenOverflows')]);
+}
+
+/**
  * Reads the files of the kernel about the container, so it takes nothing from
  * the CPUs of the app. `pid` is the first process of the container.
  */
@@ -200,6 +223,7 @@ export class Watch {
         heldBackSeconds: (cpu.throttled_usec ?? 0) / 1e6,
         killed: events.oom_kill,
         processes: readdirSync(`/proc/${this.server}/task`).length,
+        queueFull: queueFull(read(`/proc/${this.server}/net/netstat`)),
       };
       this.samples.push(sample);
       return sample;

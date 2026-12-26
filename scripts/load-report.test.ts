@@ -26,6 +26,7 @@ const sample = (at: number, more = {}) => ({
   serverSeconds: at / 2000,
   heldBackSeconds: at / 1000,
   killed: 0,
+  queueFull: 7 + at / 1000,
   ...more,
 });
 
@@ -166,6 +167,7 @@ describe('compare', () => {
     ]);
     expect(text).toMatch(/\| test +\| pass +\| no +\| 137 ms +\| 0 +\| 1 of 1 +\| 640 ms/);
     expect(text).toMatch(/\| 700 +\| 100 +\| 400 +\| 150 +\| 90 +\| 80 +\| 700 /);
+    expect(short.row.at(-1)).toBe(59);
     expect(text).toMatch(/load-check b: no result/);
     expect(text).toMatch(
       /## test[^]*What the memory[^]*In the heap after 30\.0 s: 100 MB, without garbage 40 MB[^]*countWords/,

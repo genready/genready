@@ -1,0 +1,18 @@
+# The proxy in front of the copy that scripts/load-check.mjs starts. It connects to
+# the app as in the cloud: Caddy with its own defaults for the connections.
+:80 {
+	# Costs nothing, so it shows when the proxy or the visitors are the slow part.
+	handle /control {
+		reverse_proxy pages:80
+	}
+
+	handle {
+		reverse_proxy {$APP_ADDRESS} {
+			# All visitors of the load come from one address, so they say who they are.
+			header_up X-Forwarded-For {header.X-Forwarded-For}
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	encode gzip zstd
+}

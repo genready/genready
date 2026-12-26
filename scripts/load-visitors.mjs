@@ -16,12 +16,12 @@ const ENDED = ['complete', 'failed', 'cancelled'];
 
 // ── One request ────────────────────────────────────────────────────────────
 
-/** Keeps its connections, as the proxy in front of the cloud does. */
+/** Keeps its connections, as browsers do. */
 export class Client {
-  constructor(base) {
+  constructor(base, { keepAlive = true } = {}) {
     refusePublicHost(base);
     this.base = base;
-    this.agent = new http.Agent({ keepAlive: true, maxFreeSockets: 512 });
+    this.agent = new http.Agent({ keepAlive, maxFreeSockets: 512 });
   }
 
   /** Never throws. `error` says why there is no answer. */
@@ -186,9 +186,11 @@ export class Readers {
    * To find out what costs memory, a run can leave parts out. `plan`: the pages of
    * a second. `accept`: the compressions for pages and data. `acceptFiles`: the
    * same for files. `atOnce`: how many files a visitor loads at the same time.
+   * `health`: another client for /health, as the watchdog does not use the proxy.
    */
   constructor({ client, reportId, files, runMs, ...parts }) {
     this.client = client;
+    this.health = parts.health ?? client;
     this.plan = parts.plan ?? SECOND;
     this.accept = parts.accept ?? BROWSER_ACCEPTS;
     this.acceptFiles = parts.acceptFiles ?? this.accept;
@@ -224,7 +226,7 @@ export class Readers {
   /** `planned` is the moment when the visitor clicked: a late start counts as waiting. */
   async view(i, kind, planned, elapsedMs) {
     const { path, name } = this.pick(kind, elapsedMs);
-    const visitor = this.visitor(i);
+    const visitor = kind === 'health' ? new Visitor(this.health) : this.visitor(i);
     const at = Date.now();
     this.late.push(performance.now() - planned);
     const page = await visitor.get(path, this.accept);
