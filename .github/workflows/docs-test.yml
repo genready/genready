@@ -103,6 +103,8 @@ jobs:
           node scripts/docs-test.mjs docs/development.md dev > "$RUNNER_TEMP/dev.sh"
           cat "$RUNNER_TEMP/dev.sh"
           bash -e "$RUNNER_TEMP/dev.sh" > "$RUNNER_TEMP/dev.log" 2>&1 &
+          # The step ends at the first command that fails. The log then has the reason.
+          trap 'cat "$RUNNER_TEMP/dev.log"' ERR
           # The last command does not end, so a job that ended is a failure.
           for _ in $(seq 300); do
             page=$(curl -fs http://localhost:5000/ || true)
