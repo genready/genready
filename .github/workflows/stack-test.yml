@@ -37,6 +37,7 @@ on:
       - server/selfHost/**
       # The test itself
       - scripts/stack-*.mjs
+      - scripts/docs-test.mjs
       - scripts/release-version.mjs
       - e2e/self-host.spec.ts
       - playwright.config.ts

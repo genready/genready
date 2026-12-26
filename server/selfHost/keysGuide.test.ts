@@ -1,26 +1,14 @@
 /** docs/self-host, the guide for people who run their own copy, compared with the code. */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { anchorOf, anchorsIn } from '../../scripts/docs-test.mjs';
 import { spendLimits } from '../services/aiTracking/config';
 import { listenLimits } from '../services/listen/config';
 import { INSTALL_HELP_URL, KEYS_GUIDE_ANCHORS, SERVICES } from './services';
 
 const FOLDER = path.resolve('docs/self-host');
-const PAGES = readdirSync(FOLDER).filter((name) => name.endsWith('.md'));
 const read = (file: string) => readFileSync(file, 'utf8');
-const withoutCode = (text: string) => text.replace(/^\s*```[\s\S]*?^\s*```$/gm, '');
-
-/** The anchor that GitHub makes from a heading. */
-const anchorOf = (heading: string) =>
-  heading
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/\s/g, '-');
-
-const anchorsIn = (file: string) =>
-  [...withoutCode(read(file)).matchAll(/^#{1,6} (.+)$/gm)].map(([, heading]) => anchorOf(heading));
 
 describe('docs/self-host/keys.md', () => {
   const sections = read(path.join(FOLDER, 'keys.md'))
@@ -83,22 +71,11 @@ describe('docs/self-host/keys.md', () => {
   });
 });
 
-describe('the links of docs/self-host', () => {
-  it.each(PAGES)('%s: each link to a file or a heading leads somewhere', (page) => {
-    const targets = [...withoutCode(read(path.join(FOLDER, page))).matchAll(/\]\(([^)\s]+)\)/g)]
-      .map(([, target]) => target)
-      .filter((target) => !/^https?:/.test(target));
-    const broken = targets.filter((target) => {
-      const [name, anchor] = target.split('#');
-      const file = name ? path.join(FOLDER, name) : path.join(FOLDER, page);
-      return !existsSync(file) || (anchor !== undefined && !anchorsIn(file).includes(anchor));
-    });
-    expect(broken).toEqual([]);
-  });
-
+// scripts/docs-test.test.ts checks the links of all pages.
+describe('docs/self-host/install.md', () => {
   it('has the heading that the setup check links to', () => {
     const [, page, anchor] = /self-host\/(.+)#(.+)$/.exec(INSTALL_HELP_URL) ?? [];
-    expect(anchorsIn(path.join(FOLDER, page))).toContain(anchor);
+    expect(anchorsIn(read(path.join(FOLDER, page)))).toContain(anchor);
   });
 });
 

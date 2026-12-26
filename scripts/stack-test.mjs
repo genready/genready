@@ -6,10 +6,14 @@
  *
  *   node scripts/stack-test.mjs                  builds the images from this folder
  *   node scripts/stack-test.mjs --version 0.1.0  uses images that exist
+ *   node scripts/stack-test.mjs --docs           only the commands of the README
+ *                                                and of docs/self-host
+ *   node scripts/stack-test.mjs --published      the same with the last release,
+ *                                                so each command runs word for word
  *
  * It needs Docker with Compose, the Node version of package.json, `npm ci` and
  * `npx playwright install --with-deps chromium firefox webkit`. Without the
- * browsers: --skip-browsers. All options are below. After Ctrl+C, the next run
+ * browsers: --skip-browsers. --docs and --published need only Docker and Node. All options are below. After Ctrl+C, the next run
  * removes what is left.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -19,6 +23,7 @@ import path from 'node:path';
 import { backupAndRestore } from './stack-backup.mjs';
 import { checkBrowsers } from './stack-browsers.mjs';
 import { Copy, docker, mustRun, recordNetwork, run, Visitor } from './stack-copy.mjs';
+import { followGuide } from './stack-docs.mjs';
 import { checkDoctor, checkDoctorHidesValues, checkDoctorWithoutStart } from './stack-doctor.mjs';
 import {
   addData,
@@ -56,7 +61,9 @@ const IMAGES = ['ghcr.io/genready/genready', 'ghcr.io/genready/extractor'];
 const OLDEST_COMPOSE = 'docker/compose-bin:v2.24.0';
 const WRONG_START_SECONDS = 45;
 
-const composeText = read('docker-compose.yml');
+const DOCS_ONLY = options.docs || options.published;
+
+let composeText = read('docker-compose.yml');
 
 /** Runs one part with its own copies, and always removes them. */
 async function scenario(title, name, steps, settings = {}) {
@@ -445,7 +452,11 @@ async function prepare() {
   console.log('== Docker, the images and the Compose file');
   note('Docker', await docker('version', '--format', '{{.Server.Version}} on {{.Server.Arch}}'));
   note('Docker Compose', await docker('compose', 'version', '--short'));
-  if (!options.version) {
+  if (options.published) {
+    const file = `https://github.com/${REPOSITORY}/releases/latest/download/docker-compose.yml`;
+    composeText = await getFromGitHub(file);
+    if (!composeText) throw new Error(`${file} does not exist. Is there a full release?`);
+  } else if (!options.version) {
     const files = ['Dockerfile', 'Dockerfile.extractor'];
     for (const [i, file] of files.entries()) {
       console.log(`      building ${IMAGES[i]} from ${file}`);
@@ -487,11 +498,14 @@ function summary() {
 
 try {
   await prepare();
-  await scenario('A new copy without a .env file', 'new', newCopy);
-  await noteImages();
-  await scenario('A copy with .env.example as its .env file', 'env', copyWithEnvFile);
+  if (!DOCS_ONLY) {
+    await scenario('A new copy without a .env file', 'new', newCopy);
+    await noteImages();
+    await scenario('A copy with .env.example as its .env file', 'env', copyWithEnvFile);
+  }
+  await scenario('The commands of the README and of the guide', 'docs', followGuide);
   await scenario('Backup and restore with the commands of the guide', 'backup', backupAndRestore);
-  await upgradeScenario();
+  if (!DOCS_ONLY) await upgradeScenario();
 } catch (err) {
   console.log(`FAIL  ${err.message}`);
   failures.push(err.message.split('\n')[0]);

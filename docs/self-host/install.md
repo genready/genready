@@ -14,6 +14,8 @@ Your copy has the features of the paid Pro plan, without the plan limits. Limits
 
 Now open a terminal: the app "Terminal" on macOS, or "PowerShell" from the Start menu on Windows. Check that Docker runs:
 
+<!-- test: check-docker -->
+
 ```bash
 docker version
 docker compose version
@@ -32,6 +34,8 @@ The first command shows a part named `Client` and a part named `Server`. The sec
 **1. Make a folder and download one file.**
 
 macOS and Linux:
+
+<!-- test: download -->
 
 ```bash
 mkdir genready
@@ -52,6 +56,8 @@ You see a short progress table. The folder `genready` now has the file `docker-c
 Run all the next commands in this folder. If you open a new terminal later, go back to the folder first. In most cases that is `cd ~/genready`. If you made it in another place, use that path.
 
 **2. Start it.**
+
+<!-- test: start -->
 
 ```bash
 docker compose up -d --wait --wait-timeout 300
@@ -77,11 +83,15 @@ Open the same address (3030, or 3031 if you changed the port) and sign in. If th
 
 Look at the containers:
 
+<!-- test: status -->
+
 ```bash
 docker compose ps -a
 ```
 
 In the table, the column `SERVICE` has the names `app`, `db` and `extractor`, and the column `STATUS` shows how each one is doing. GenReady is ready when `app` is `healthy`. If it is not, read its messages:
+
+<!-- test: messages -->
 
 ```bash
 docker compose logs app
@@ -107,6 +117,8 @@ Add-Content -Path .env -Value "GENREADY_PORT=3031" -Encoding ascii
 ```
 
 When `app` runs, GenReady can also check its own setup:
+
+<!-- test: doctor -->
 
 ```bash
 docker compose exec app node dist/cli.js doctor
@@ -152,6 +164,8 @@ Run these commands in the `genready` folder.
 
 To stop GenReady and keep your data:
 
+<!-- test: stop -->
+
 ```bash
 docker compose down
 ```
@@ -161,6 +175,8 @@ Your account and reports are safe. To start again, run `docker compose up -d --w
 To remove GenReady and its data:
 
 > **Warning:** the next command deletes your account and all your reports. You cannot get them back.
+
+<!-- test: remove -->
 
 ```bash
 docker compose down -v

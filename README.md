@@ -6,6 +6,8 @@ GenReady scans a web page and shows how well AI search engines like ChatGPT and 
 
 You need [Docker](https://docs.docker.com/get-docker/), installed and running. You do not need an API key. Open a terminal and run:
 
+<!-- test: quick-start -->
+
 ```bash
 mkdir genready
 cd genready

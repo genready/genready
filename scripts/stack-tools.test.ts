@@ -1,9 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import {
   ATTACKS,
-  BACKUP_STEPS,
   cleanEnvironment,
   doctorStates,
   forbiddenHosts,
@@ -173,23 +171,6 @@ Optional services (set the names in the file .env)
 
   it('is empty when the command did not run', () => {
     expect(doctorStates('service "app" is not running')).toEqual({});
-  });
-});
-
-const PAGE = path.resolve(import.meta.dirname, '../docs/self-host/backup.md');
-
-describe('BACKUP_STEPS', () => {
-  // The page of the guide has the same commands in the same order, so the stack
-  // test proves the page. This part starts when the guide is in the repository.
-  it.skipIf(!existsSync(PAGE))('has exactly the commands of the guide', () => {
-    const blocks = readFileSync(PAGE, 'utf8').matchAll(/^ *```bash\n([^]*?)^ *```/gm);
-    const lines = [...blocks].flatMap(([, block]) =>
-      block
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean),
-    );
-    expect(Object.values(BACKUP_STEPS).flat()).toEqual(lines);
   });
 });
 

@@ -4,6 +4,8 @@ First [make a backup](backup.md). If the new version changes the database, the b
 
 Then run these commands in the `genready` folder. On Windows, type `curl.exe` instead of `curl`:
 
+<!-- test: upgrade -->
+
 ```bash
 curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml
 docker compose pull
@@ -13,6 +15,8 @@ docker compose up -d --wait --wait-timeout 300
 The first command replaces `docker-compose.yml`. Your file `.env` stays. The second one downloads the new images, and the third one starts them. Your accounts, reports and settings stay, because they are in Docker volumes.
 
 When the last command ends without an error, the new version runs. To see its number:
+
+<!-- test: version -->
 
 ```bash
 docker compose exec app node -p "require('./package.json').version"

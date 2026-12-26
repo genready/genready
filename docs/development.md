@@ -38,40 +38,83 @@ The package in `mcp-server/` is for programs that can only start a local command
 
 ## Run it from a clone
 
-You need Node.js 26 and an empty PostgreSQL database.
+You need git, Docker and Node.js 26. The scripts do not run in PowerShell or `cmd`, so on Windows use [WSL](https://learn.microsoft.com/windows/wsl/install) for git, Node.js and all commands here.
+
+First get the code:
 
 ```bash
 git clone https://github.com/genready/genready.git
 cd genready
-npm install
+```
+
+Then three commands start GenReady:
+
+<!-- test: dev -->
+
+```bash
+docker run --name genready-dev-db -d -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=genready postgres:16-alpine
+npm ci
+SELF_HOSTED=1 APP_BASE_URL=http://localhost:5000 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/genready npm run dev
+```
+
+The first command starts an empty PostgreSQL that only your computer can reach. `npm ci` installs the packages and downloads Chromium. The last command makes the tables and starts the server with hot reload.
+
+Open http://localhost:5000 and create the first account, which becomes the admin. You need no API key.
+
+If something does not work:
+
+- An error names port 5432: another PostgreSQL uses it. Run `docker rm -f -v genready-dev-db`, then write `127.0.0.1:5433:5432` in the first command and `localhost:5433` in the third one.
+- On a Mac, the page does not open or shows an error 403: AirPlay Receiver can use port 5000. Add `PORT=5050` to the third command and change the address to `http://localhost:5050`.
+
+### Keep the settings in a file
+
+With a file `.env`, `npm run dev` alone is enough:
+
+```bash
 cp .env.example .env
 ```
 
-In `.env`, set `DATABASE_URL` to the address of your database, and `APP_BASE_URL=http://localhost:5000`. Keep the line `SELF_HOSTED=1`: without it, the commands below do not use this file. Then start the server:
+In `.env`, set `DATABASE_URL` and `APP_BASE_URL` to the values of the third command. Keep the line `SELF_HOSTED=1`: without it, GenReady does not use this file. So a `.env` with the settings of a cloud server never starts a second server on its database.
 
-```bash
-npm run dev
-```
-
-It makes the tables and runs at http://localhost:5000, with hot reload. In a second terminal, see what works and what is missing:
+In a second terminal, see what works and what is missing. This command needs the file `.env`:
 
 ```bash
 npm run doctor
 ```
 
+### The database
+
+It keeps its data when you stop it.
+
+```bash
+# Stop it, and start it again
+docker stop genready-dev-db
+docker start genready-dev-db
+
+# Delete it with all data
+docker rm -f -v genready-dev-db
+```
+
+### What works without the browser and without Python
+
+Both are off after the three commands. Accounts, sites, scans, scores, the API and MCP work without them. Two things are different:
+
+- Without the browser, scans do not see what JavaScript adds to a page.
+- Without Python, GenReady reads the text of a page in a simpler way (with Readability), so a score can differ.
+
 ### Optional: the browser
 
-GenReady uses a browser to see what JavaScript adds to a page. Install Chromium with the system packages that it needs:
+Write `PLAYWRIGHT_ENABLED=true` into `.env` and start GenReady again. `npm ci` already downloaded Chromium. On Linux it also needs packages of the system, and this command installs them (it can ask for your password):
 
 ```bash
 npx playwright install --with-deps --only-shell chromium
 ```
 
-Then write `PLAYWRIGHT_ENABLED=true` into `.env`.
+The same browser makes the PDF file of a report, also when the setting is off.
 
 ### Optional: the text extractor
 
-Without this service, GenReady reads the text of a page in a simpler way. You need Python 3. In the folder of the repository:
+You need Python 3.10 or newer. On Debian and Ubuntu, also install the package `python3-venv`. In the folder of the repository:
 
 ```bash
 python3 -m venv ../genready-extractor
@@ -101,6 +144,42 @@ docker compose -p genready-dev exec app node dist/cli.js doctor
 # Stop it and keep the data
 docker compose -p genready-dev down
 ```
+
+## Tests of the documents
+
+`<!-- test: name -->` above a code block means that GitHub runs these commands. `scripts/docs-test.mjs` reads them from the page, so there is no second list to change.
+
+| What                                                              | Where it runs                                                          |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Links and headings of all Markdown files                          | `npm test`. It does not open links to other sites                      |
+| Commands of the README, install, upgrade and backup               | The workflow "Docs test" for a change of these pages, and "Stack test" |
+| The three commands in [Run it from a clone](#run-it-from-a-clone) | The workflow "Docs test" for a change of these pages                   |
+
+With Docker and Node.js 26, you can run the commands of the guide on your own computer. The test uses its own names, port and volumes:
+
+```bash
+node scripts/stack-test.mjs --docs
+```
+
+The Compose file and the images of a change are not published yet. So the test takes both from the repository, and its output says which commands it changed.
+
+### Before a release
+
+This part is for maintainers. GitHub's macOS and Windows computers do not have Docker Desktop, so a person does this check by hand, on one Mac and one Windows computer. Use a release candidate, and computers that never had GenReady.
+
+1. Follow [Install GenReady](self-host/install.md) from the top, with the commands for your system. Copy each command from the page. For a release candidate, two things are different:
+   - In the download address, write `releases/download/v0.1.0-rc.1` in place of `releases/latest/download`.
+   - Before the start command, write `GENREADY_VERSION=0.1.0-rc.1` into `.env`. On Windows, use the `Add-Content` command of the page, because a file made with `>` can have the wrong encoding.
+2. Write down the size of the download and the time of the first start. Compare them with the page.
+3. Create the account and scan a public page. Check that the report opens.
+4. Run the `doctor` command of the page. The parts under "What GenReady needs" must be OK.
+5. Change the port with the command of the page, start again, and open the new address.
+6. Make a backup and restore it with [Back up and restore](self-host/backup.md). On Windows, use the two PowerShell commands for the folder.
+7. Run `docker compose pull` and the start command from [Upgrade GenReady](self-host/upgrade.md). Your account and report must still be there.
+8. Restart the computer, open Docker Desktop, and open GenReady again.
+9. Remove GenReady with the last commands of the install page.
+
+After a full release, start the workflow "Docs test" by hand on GitHub. It then downloads the released file and images, and runs each command word for word.
 
 ## Scripts
 

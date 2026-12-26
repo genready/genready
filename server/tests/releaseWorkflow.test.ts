@@ -37,8 +37,10 @@ interface Workflow {
 
 const STACK = '.github/workflows/stack-test.yml';
 const RELEASE = '.github/workflows/release.yml';
+const DOCS = '.github/workflows/docs-test.yml';
 const stack = parse(read(STACK)) as Workflow;
 const release = parse(read(RELEASE)) as Workflow;
+const docs = parse(read(DOCS)) as Workflow;
 const publish = release.jobs.publish;
 const steps = (workflow: Workflow) => Object.values(workflow.jobs).flatMap((j) => j.steps ?? []);
 const text = (job: Job) => (job.steps ?? []).map((step) => step.run ?? '').join('\n');
@@ -46,6 +48,7 @@ const text = (job: Job) => (job.steps ?? []).map((step) => step.run ?? '').join(
 describe.each([
   [STACK, stack],
   [RELEASE, release],
+  [DOCS, docs],
 ])('%s', (file, workflow) => {
   it('may only read, except the job that publishes', () => {
     expect(workflow.permissions).toEqual({ contents: 'read' });
@@ -161,6 +164,26 @@ describe('stack test', () => {
   it('tests the images that it built', () => {
     const tested = steps(stack).find((step) => step.run?.includes('stack-test.mjs'))?.run;
     expect(tested).toBe('node scripts/stack-test.mjs --version "$VERSION"');
+  });
+});
+
+describe('docs test', () => {
+  it('runs for a pull request that changes a page with commands, and by hand', () => {
+    expect(Object.keys(docs.on).sort()).toEqual(['pull_request', 'workflow_dispatch']);
+    const paths = docs.on.pull_request?.paths ?? [];
+    for (const page of ['README.md', 'docs/development.md', 'docs/self-host/**']) {
+      expect(paths).toContain(page);
+    }
+    const plain = paths.filter((file) => !file.includes('*'));
+    expect(plain.filter((file) => !existsSync(path.join(ROOT, file)))).toEqual([]);
+  });
+
+  it('pins every action to a commit, builds without publishing and writes no cache', () => {
+    for (const { uses, with: input } of steps(docs)) {
+      if (uses) expect(uses).toMatch(/@[0-9a-f]{40}$/);
+      expect(input ?? {}).not.toHaveProperty('push');
+      expect(input ?? {}).not.toHaveProperty('cache-to');
+    }
   });
 });
 
