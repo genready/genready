@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bundleTo } from '../tests/helpers/bundle';
-import { loadOrCreateSecrets, SECRET_NAMES } from './secrets';
+import { hasSecrets, loadOrCreateSecrets, SECRET_NAMES } from './secrets';
 import { StartError } from './startErrors';
 
 const HEX_KEYS = ['WEBHOOK_ENCRYPTION_KEY', 'SEARCH_CONSOLE_TOKEN_KEY', 'CLOUDFLARE_TOKEN_KEY'];
@@ -311,5 +311,38 @@ describe('the readers of the secrets', () => {
     const { cloudflareState } = await import('../services/aiBots/cloudflareClient');
     expect(isSearchConsoleConfigured()).toBe(false);
     expect(cloudflareState()).toBe('not_configured');
+  });
+});
+
+describe('hasSecrets, for the setup check', () => {
+  it('says no before the first start, and makes nothing', () => {
+    expect(hasSecrets(dir)).toBe(false);
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('says yes after it, and gives no value to the environment', () => {
+    loadOrCreateSecrets(dir);
+    clearEnvironment();
+    expect(hasSecrets(dir)).toBe(true);
+    expect(inEnvironment()).toEqual(Object.fromEntries(SECRET_NAMES.map((n) => [n, undefined])));
+  });
+
+  it('says yes without a file when the environment has every value', () => {
+    for (const name of SECRET_NAMES) vi.stubEnv(name, 'a'.repeat(64));
+    expect(hasSecrets(dir)).toBe(true);
+  });
+
+  it('says what is wrong with a damaged file', () => {
+    mkdirSync(dir);
+    writeFileSync(file, '{"JWT_SECRET":"hidden-word"');
+    const message = problem(() => hasSecrets(dir));
+    expect(message).toContain('is damaged');
+    expect(message).not.toContain('hidden-word');
+  });
+
+  it.skipIf(process.getuid?.() === 0)('says that it cannot write in the folder', () => {
+    mkdirSync(dir);
+    chmodSync(dir, 0o500);
+    expect(problem(() => hasSecrets(dir))).toMatch(/cannot write there \(EACCES\)/);
   });
 });

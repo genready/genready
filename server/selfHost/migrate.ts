@@ -83,7 +83,11 @@ async function appliedUpdates(client: PoolClient): Promise<Set<number>> {
   return new Set(record.rows.map((row: { created_at: unknown }) => Number(row.created_at)));
 }
 
-async function applyMissing(client: PoolClient, updates: Update[]): Promise<number> {
+/** The updates that the database does not have. Throws when the record is not ours or is newer. */
+async function findMissing(
+  client: PoolClient,
+  updates: Update[],
+): Promise<{ missing: Update[]; isNew: boolean }> {
   const applied = await appliedUpdates(client);
   const known = new Set(updates.map((update) => update.folderMillis));
   if (applied.size > 0) {
@@ -92,6 +96,41 @@ async function applyMissing(client: PoolClient, updates: Update[]): Promise<numb
     if ([...applied].some((time) => !known.has(time))) throw new StartError(NEWER_VERSION);
   }
   const missing = updates.filter((update) => !applied.has(update.folderMillis));
+  return { missing, isNew: applied.size === 0 };
+}
+
+/** With the search_path that every other query of GenReady has. */
+async function checkSearchPath(client: PoolClient): Promise<void> {
+  const { rows } = await client.query(
+    `SELECT to_regclass('users') = to_regclass('public.users') AS ours`,
+  );
+  if (!rows[0]?.ours) throw new StartError(OTHER_SEARCH_PATH);
+}
+
+/** For the setup check: how many updates the next start makes. Changes nothing. */
+export async function countMissingUpdates(
+  pool: Pool,
+  { folder = findFolder() } = {},
+): Promise<number> {
+  const updates = readUpdates(folder);
+  const client = await pool.connect();
+  try {
+    const { missing, isNew } = await findMissing(client, updates);
+    if (missing.length === 0) await checkSearchPath(client);
+    if (isNew) {
+      const { rows } = await client.query(
+        `SELECT to_regclass('public.users') IS NOT NULL AS found`,
+      );
+      if (rows[0]?.found) throw new StartError(EXISTING_TABLES);
+    }
+    return missing.length;
+  } finally {
+    client.release();
+  }
+}
+
+async function applyMissing(client: PoolClient, updates: Update[]): Promise<number> {
+  const { missing, isNew } = await findMissing(client, updates);
   if (missing.length === 0) return 0;
 
   await client.query('CREATE SCHEMA IF NOT EXISTS drizzle');
@@ -104,7 +143,7 @@ async function applyMissing(client: PoolClient, updates: Update[]): Promise<numb
         await client.query(statement);
       } catch (err) {
         // "already exists" in a database without a record: the tables are not ours.
-        if (applied.size === 0 && ['42P07', '42710'].includes(codeOf(err))) {
+        if (isNew && ['42P07', '42710'].includes(codeOf(err))) {
           throw new StartError(EXISTING_TABLES);
         }
         throw new StatementError(update.name, i + 1, err);
@@ -138,11 +177,7 @@ export async function migrateSelfHost(pool: Pool, { folder = findFolder() } = {}
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('genready_selfhost_migrate'))`);
     const count = await applyMissing(client, updates);
     await client.query('COMMIT');
-    // Now with the search_path that every other query of GenReady has.
-    const { rows } = await client.query(
-      `SELECT to_regclass('users') = to_regclass('public.users') AS ours`,
-    );
-    if (!rows[0]?.ours) throw new StartError(OTHER_SEARCH_PATH);
+    await checkSearchPath(client);
     console.log(`The database is ready (new updates: ${count}).`);
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
