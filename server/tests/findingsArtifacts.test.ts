@@ -494,7 +494,7 @@ describe('generateRobotsTxt with a content signal', () => {
   it('declares the signal in a new file', () => {
     const a = generateRobotsTxt({ current: null, contentSignal: DEFAULT_CONTENT_SIGNAL });
     expect(a.content).toBe(
-      `# Allow AI crawlers to read the site.\nUser-agent: *\n${LINE}\nAllow: /\n`,
+      `# Every crawler may read the site.\nUser-agent: *\n${LINE}\nAllow: /\n`,
     );
     expect(a.summary).toContain('Declares AI usage preferences (Content-Signal)');
   });

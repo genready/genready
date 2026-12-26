@@ -134,8 +134,7 @@ export function UrlInputForm({
         setValidation({
           isValid: true,
           warning:
-            'This site uses HTTP instead of HTTPS. The analysis will proceed, but the site may have security limitations.',
-          info: 'We recommend analyzing sites that use HTTPS for better security.',
+            'This address starts with http://. We scan the page that it leads to, also when that is an https:// page.',
         });
         return;
       }

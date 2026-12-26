@@ -2,6 +2,7 @@ import { nextTurn, turnIsOver } from '../../utils/eventLoopTurns';
 import { RobotsLimitError, blockedBots, parseRobots } from './robotsEval';
 import {
   AI_BOTS,
+  isTrainingBot,
   type AiAccessMapResult,
   type BotAccess,
   type CheckError,
@@ -72,6 +73,7 @@ export async function computeAiAccessMap(
     return noAnswer(firewallBlockedPages);
   }
   const blockedAnywhere = new Set<number>();
+  const blockedForSearch = new Set<number>();
   const bots: BotAccess[] = [];
 
   for (const bot of AI_BOTS) {
@@ -81,6 +83,7 @@ export async function computeAiAccessMap(
       if (!blockedByPage[i].includes(bot)) return;
       blockedCount++;
       blockedAnywhere.add(i);
+      if (!isTrainingBot(bot)) blockedForSearch.add(i);
       const section = sectionOf(path);
       blockedBySection.set(section, (blockedBySection.get(section) ?? 0) + 1);
     });
@@ -92,10 +95,12 @@ export async function computeAiAccessMap(
   }
 
   return {
-    status: blockedAnywhere.size > 0 || firewallBlockedPages > 0 ? 'fail' : 'pass',
+    // A block of training crawlers is a choice of the owner, and no failure.
+    status: blockedForSearch.size > 0 || firewallBlockedPages > 0 ? 'fail' : 'pass',
     robotsFound: true,
     bots,
     totalBlockedPages: blockedAnywhere.size,
+    searchBlockedPages: blockedForSearch.size,
     firewallBlockedPages,
   };
 }

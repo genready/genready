@@ -266,6 +266,9 @@ components:
           example: Entity-to-Token Ratio
         score:
           type: number
+          description: 'The score of the metric. For `tone_alignment` it is always 5, and
+            so is its verdict (`warn`): the AI rates the tone in words, see
+            `suitability`.'
         verdict:
           type: string
           enum:
@@ -275,6 +278,30 @@ components:
             - optimal
         value:
           description: Raw metric value (type varies by metric)
+        aiCrawlersAllowed:
+          type: boolean
+          description: '`robots_txt` only. `false` when robots.txt blocks an AI search or
+            assistant bot. Also `true` when the access is not known: read
+            `accessUnverified`.'
+        accessUnverified:
+          type: boolean
+          description: '`robots_txt` and `llm_txt` only. `true` when the file could not
+            be read or checked, so `aiCrawlersAllowed` or `isPresent` is not a
+            result. Left out when the file was checked.'
+        dominantTone:
+          type: string
+          description: '`tone_alignment` only. The tone that the AI found, such as
+            `formal` or `technical`. `informational` when the report has no AI
+            tone result.'
+        suitability:
+          type: string
+          enum:
+            - excellent
+            - good
+            - fair
+            - poor
+          description: '`tone_alignment` only. How well the tone fits the readers of the
+            page, as the AI rates it. Left out when the report has no rating.'
       required:
         - key
         - name

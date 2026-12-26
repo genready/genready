@@ -6,6 +6,7 @@ import {
 } from '../services/findings/lifecycle';
 import { projectChecklist } from '../services/findings/project';
 import { normalizeTarget, targetKey } from '../services/findings/fingerprint';
+import { ruleVersion } from '@shared/findings/alertable';
 import type { ChecklistItem } from '@shared/fixChecklist';
 import type { Finding } from '@shared/findings/contract';
 
@@ -166,7 +167,7 @@ describe('reconcileFindings', () => {
     }
 
     it('marks a high-severity regression as email-worthy', () => {
-      const result = reconcileVerified(robotsFinding, 1);
+      const result = reconcileVerified(robotsFinding, ruleVersion(robotsFinding.ruleId));
 
       expect(result.regressed).toHaveLength(1);
       expect(result.alertable).toHaveLength(1);
@@ -180,9 +181,18 @@ describe('reconcileFindings', () => {
     });
 
     it('treats a row with no stored rule version as version 1', () => {
-      const result = reconcileVerified(robotsFinding, null);
+      expect(ruleVersion('crawl.meta.restrictive')).toBe(1);
+      const [metaFinding] = observe([{ ...robotsItem, metric: 'Meta Tag Restrictions' }]);
+      expect(reconcileVerified(metaFinding, null).alertable).toHaveLength(1);
+    });
 
-      expect(result.alertable).toHaveLength(1);
+    // The robots.txt rule is at version 2. A finding from before it can come
+    // back without a change on the site, so it must not send an email.
+    it.each([null, 1])('sends no email for a robots.txt fix verified at version %s', (version) => {
+      const result = reconcileVerified(robotsFinding, version);
+
+      expect(result.regressed).toHaveLength(1);
+      expect(result.alertable).toHaveLength(0);
     });
 
     it('keeps a regression out of the email when the rule changed after the fix was verified', () => {

@@ -166,13 +166,13 @@ describe('GET /artifacts/:kind', () => {
       userId: 'user-1',
       url: 'https://example.com/blog/post',
       deterministicData: {
-        crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['GPTBot'] } },
+        crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['PerplexityBot'] } },
       },
     });
     mockFetcher.mockResolvedValue({
       status: 200,
       finalUrl: 'https://example.com/robots.txt',
-      body: 'User-agent: GPTBot\nDisallow: /blog/',
+      body: 'User-agent: PerplexityBot\nDisallow: /blog/',
     });
 
     const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
@@ -187,20 +187,20 @@ describe('GET /artifacts/:kind', () => {
       userId: 'user-1',
       url: 'https://example.com/post',
       deterministicData: {
-        crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['anthropic-ai'] } },
+        crawlability_analysis: { robotsAnalysis: { blockedGenerativeAgents: ['Claude-User'] } },
       },
     });
     mockFetcher.mockResolvedValue({
       status: 200,
       finalUrl: 'https://example.com/robots.txt',
-      body: 'User-agent: anthropic-ai\nDisallow: /',
+      body: 'User-agent: Claude-User\nDisallow: /',
     });
 
     const res = await request(makeApp()).get(`/artifacts/robots_txt?reportId=${REPORT_ID}`);
 
     expect(res.status).toBe(200);
     expect(res.body.data.summary).toEqual([
-      'Unblocks anthropic-ai',
+      'Unblocks Claude-User',
       'Adds your sitemap',
       'Adds AI usage preferences (Content-Signal) to 2 groups',
       'Your other rules stay exactly as written',

@@ -123,7 +123,7 @@ export const MCP_TOOL_DOCS: ToolDoc[] = [
   {
     name: 'get_artifact',
     description:
-      'Generate a file to commit: robots.txt (unblocks AI crawlers while leaving your other rules alone), llms.txt (lists your real pages) or a JSON-LD block for one page. Anything we did not measure comes back as TODO rather than a guess. Free.',
+      'Generate a file to commit: robots.txt (lets the AI search bots in and leaves your other rules alone), llms.txt (lists your real pages) or a JSON-LD block for one page. Anything we did not measure comes back as TODO rather than a guess. Free.',
     params: [
       {
         name: 'kind',

@@ -88,6 +88,22 @@ describe('computeAiAccessMap', () => {
     expect(pplx.fullyBlocked).toBe(true);
     expect(result.totalBlockedPages).toBe(3); // every page blocked for at least one bot
   });
+  it('counts the pages that search bots cannot read apart from the training crawlers', async () => {
+    const both = 'User-agent: OAI-SearchBot\nDisallow: /b\n\nUser-agent: GPTBot\nDisallow: /';
+    const urls = ['/a', '/b', '/c'].map((path) => ({ url: `https://x.com${path}` }));
+    expect(await accessMap({ robotsTxt: both, pages: urls })).toMatchObject({
+      status: 'fail',
+      totalBlockedPages: 3,
+      searchBlockedPages: 1,
+    });
+    const training = 'User-agent: GPTBot\nDisallow: /';
+    expect(await accessMap({ robotsTxt: training, pages: urls })).toMatchObject({
+      status: 'pass',
+      totalBlockedPages: 3,
+      searchBlockedPages: 0,
+    });
+  });
+
   it('passes with no robots.txt (default allow)', async () => {
     const result = await accessMap({ robotsTxt: null, pages });
     expect(result.status).toBe('pass');

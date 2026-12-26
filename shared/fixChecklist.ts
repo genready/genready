@@ -25,8 +25,8 @@
 import { recommendedPropsFor, schemaTypeFor } from './schemaTypes';
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
-import { EXTRACTABLE_CONTENT_MIN_PERCENT, type ExtractableContent } from './extractableContent';
-import { aiAgentsChecked } from './siteChecks';
+import { EXTRACTABLE_CONTENT_MIN_PERCENT, measuredExtractableContent } from './extractableContent';
+import { AI_SEARCH_BOTS, aiAgentsChecked, isTrainingBot } from './siteChecks';
 import { BOT_REFUSAL_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
@@ -646,20 +646,23 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
         blocked.length > 0
           ? `Your firewall is turning away ${blocked.join(', ')}.`
           : 'Your firewall is turning AI crawlers away.',
-      fix: 'Whitelist AI crawler user agents in your firewall/WAF configuration.',
+      fix: `Allow the AI search bots in your firewall: ${AI_SEARCH_BOTS.join(', ')}. Blocking training bots such as GPTBot is your choice.`,
     });
   }
 
   // AI Access Rules (robots.txt). A Fail (every AI agent blocked, or every
   // crawler) caps the page at 10, so it is critical like the other gates at 10.
+  // An old report also names training crawlers. To block those is a choice of the
+  // owner, so they are no problem on their own and in no fix.
   const blockedAgents: string[] = crawl.robotsAnalysis?.blockedGenerativeAgents ?? [];
-  if (blockedAgents.length > 0) {
+  const blockedSearch = blockedAgents.filter((bot) => !isTrainingBot(bot));
+  if (blockedSearch.length > 0) {
     items.push({
       severity: crawl.robotsAnalysis?.status === 'Fail' ? 'critical' : 'high',
       category: 'crawlability',
       metric: 'AI Access Rules',
       problem: `${blockedAgents.length} of ${aiAgentsChecked(crawl.robotsAnalysis)} AI agents we check ${blockedAgents.length === 1 ? 'is' : 'are'} blocked in robots.txt: ${blockedAgents.join(', ')}.`,
-      fix: 'Review your robots.txt and consider allowing AI crawlers access to your content.',
+      fix: `Allow these AI search bots in robots.txt: ${blockedSearch.join(', ')}.`,
     });
   }
 
@@ -681,7 +684,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       category: 'crawlability',
       metric: 'HTTPS',
       problem: crawl.httpsAnalysis.message || 'Site is not served over HTTPS.',
-      fix: "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt.",
+      fix: "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt. Then redirect http:// to https://, never the other way.",
     });
   }
 
@@ -764,7 +767,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
   }
 
   // Extractable Content: AI text extractors keep too little of the main text
-  const extractable = det?.extractableContent as ExtractableContent | null | undefined;
+  const extractable = measuredExtractableContent(det);
   if (extractable?.percent != null && extractable.percent < EXTRACTABLE_CONTENT_MIN_PERCENT) {
     const kept = extractable.extractorWords.toLocaleString('en-US');
     const total = extractable.mainTextWords.toLocaleString('en-US');

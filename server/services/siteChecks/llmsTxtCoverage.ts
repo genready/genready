@@ -1,6 +1,7 @@
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { fetchTextResource } from '../../utils/crawlFetchers';
 import { readBoundedBody } from '../../utils/boundedBody';
+import { isBotProtectionAnswer } from '../../utils/botProtection';
 import { PAGE_TEXT_MAX_BYTES } from '../siteAnalysis/fetchPageText';
 import type { LlmsTxtCoverageResult } from '@shared/siteChecks';
 import { parseLlmsTxt, evaluateConformance } from './llmsTxtParser';
@@ -33,7 +34,7 @@ export interface LlmsTxtCoverageInput {
   discovered: Array<{ url: string; pageType: string }>;
   /** Null means there is no such file. Throwing means "could not tell", and the check gives no answer. */
   fetchText?: (url: string) => Promise<string | null>;
-  /** Fetches the homepage so v2 link relations can be read. */
+  /** Fetches the homepage so v2 link relations can be read. Null means it could not be read. */
   fetchPage?: (url: string) => Promise<FetchedResource | null>;
   /**
    * Does this URL resolve? Used to verify a candidate stale entry before
@@ -43,8 +44,11 @@ export interface LlmsTxtCoverageInput {
 }
 
 async function defaultFetchText(url: string): Promise<string | null> {
-  const { content, status, contentType } = await fetchTextResource(url, LLMS_TXT_MAX_BYTES);
-  if (status === 'error') throw new Error(`Could not read ${url}`);
+  const { content, status, contentType, botProtection } = await fetchTextResource(
+    url,
+    LLMS_TXT_MAX_BYTES,
+  );
+  if (status === 'error' || botProtection) throw new Error(`Could not read ${url}`);
   // SPA catch-all defense: an HTML 200 for llms.txt is not an llms.txt.
   return contentType?.includes('text/html') ? null : content;
 }
@@ -79,6 +83,8 @@ async function defaultFetchPage(url: string): Promise<FetchedResource | null> {
     });
     // Bounded: the fetch timer stops at the headers (security audit run-2).
     const { body } = await readBoundedBody(resp, PAGE_TEXT_MAX_BYTES, deadline);
+    const { status } = resp;
+    if (isBotProtectionAnswer({ status, headers: resp.headers, body })) return null;
     return { text: body, headers };
   } catch {
     return null;
@@ -154,9 +160,11 @@ export async function computeLlmsTxtCoverage(
   // the only reliable way to find one published at a subpath.
   let describedByUrl: string | null = null;
   let discovery = { ...NO_DISCOVERY };
+  let homepageRead = false;
   try {
     const home = await fetchPage(`${base}/`);
     if (home) {
+      homepageRead = true;
       const found = detectLlmsTxtDiscovery({
         html: home.text || null,
         linkHeader: home.headers['link'] ?? null,
@@ -169,7 +177,7 @@ export async function computeLlmsTxtCoverage(
       };
     }
   } catch {
-    // Discovery is a bonus signal; a broken homepage must not fail the check.
+    // A file at the root is an answer without the homepage. Without one, see below.
   }
 
   const rootUrl = `${base}/llms.txt`;
@@ -184,6 +192,12 @@ export async function computeLlmsTxtCoverage(
   if (content === null && describedByUrl && describedByUrl !== rootUrl) {
     content = await fetchText(describedByUrl);
     if (content !== null) sourceUrl = describedByUrl;
+  }
+
+  // The homepage can name another address for the file, so without it "not at
+  // /llms.txt" is not a full answer.
+  if (content === null && !homepageRead) {
+    throw new Error(`No llms.txt at ${rootUrl}, and the homepage could not be read`);
   }
 
   if (content === null) {

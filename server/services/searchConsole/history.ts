@@ -9,8 +9,9 @@
  * getFixImpact does not throw for anything Google or the database can do
  * once the finding is found. The two not-found errors are for the route.
  */
-import { and, eq, gte, isNotNull } from 'drizzle-orm';
+import { and, eq, gte, isNotNull, ne } from 'drizzle-orm';
 import { db } from '../../db';
+import { AI_TRAINING_RULE } from '@shared/findings/rules';
 import { findings } from '@shared/schemas/findings';
 import { searchConsoleDaily, searchConsoleDomainLinks } from '@shared/schemas/searchConsole';
 import { ownerKeyForDomain } from '../findings/store';
@@ -256,6 +257,7 @@ export async function getDailyHistory(
 /**
  * The days a fix of this domain was verified, ascending. A finding counts
  * whatever its status is now: a regressed fix still marks its verification day.
+ * A block of training crawlers is a choice, so its end is no fix.
  */
 export async function getFixMarkers(domainId: string, from: string): Promise<FixMarker[]> {
   const rows = await db
@@ -269,6 +271,7 @@ export async function getFixMarkers(domainId: string, from: string): Promise<Fix
     .where(
       and(
         eq(findings.ownerKey, ownerKeyForDomain(domainId)),
+        ne(findings.ruleId, AI_TRAINING_RULE),
         isNotNull(findings.lastVerifiedAt),
         gte(findings.lastVerifiedAt, new Date(`${from}T00:00:00Z`)),
       ),

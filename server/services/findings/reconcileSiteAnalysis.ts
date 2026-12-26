@@ -22,7 +22,8 @@ import { projectFixPlan } from './project';
 import { siteTarget } from './fingerprint';
 import { ownerKeyForDomain, recordScan } from './store';
 import type { SiteChecks } from '@shared/siteChecks';
-import { uncheckedSiteRules } from './uncheckedRules';
+import { moveTrainingRow } from './trainingRow';
+import { undecidedSiteFindings, uncheckedSiteRules } from './uncheckedRules';
 import type { ReconcileResult } from './lifecycle';
 
 export async function reconcileSiteAnalysisFindings(
@@ -41,13 +42,16 @@ export async function reconcileSiteAnalysisFindings(
   // A site run looks at every category, so silence here is real evidence and
   // an absent finding may close, except where a check gave no answer. Page
   // findings are a different target and are untouched by this.
+  const checks = run.siteChecks as SiteChecks | null;
+  await moveTrainingRow({ userId: run.userId, domainId: run.domainId, runId: run.id, origin });
   const result = await recordScan({
     userId: run.userId,
     ownerKey: ownerKeyForDomain(run.domainId),
     target: siteTarget(origin),
     observed,
     scope: 'site',
-    uncheckedRules: uncheckedSiteRules(run.siteChecks as SiteChecks | null),
+    uncheckedRules: uncheckedSiteRules(checks),
+    undecided: undecidedSiteFindings(checks, origin),
   });
 
   // Only a run the API started has a key to deliver against. One a person

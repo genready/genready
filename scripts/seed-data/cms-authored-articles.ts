@@ -206,7 +206,8 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <table>
 <thead><tr><th>Crawler</th><th>Operator</th><th>Purpose</th></tr></thead>
 <tbody>
-<tr><td>GPTBot</td><td>OpenAI</td><td>Training data &amp; ChatGPT Browse</td></tr>
+<tr><td>GPTBot</td><td>OpenAI</td><td>Training data for OpenAI models</td></tr>
+<tr><td>OAI-SearchBot</td><td>OpenAI</td><td>Search results and citations in ChatGPT</td></tr>
 <tr><td>ClaudeBot</td><td>Anthropic</td><td>Training data for Claude models</td></tr>
 <tr><td>PerplexityBot</td><td>Perplexity AI</td><td>Real-time answer engine citations</td></tr>
 <tr><td>Google-Extended</td><td>Google</td><td>Gemini model training (separate from Googlebot)</td></tr>
@@ -549,13 +550,13 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <p>Human visitors see the full page because their browser executes the JavaScript. AI crawlers see… nothing. GPTBot, ClaudeBot, and PerplexityBot do <strong>not</strong> execute JavaScript. They read only the server-returned HTML.</p>
 
 <h3>2. Robots.txt blocking</h3>
-<p>Many sites inadvertently block AI crawlers. Check your <code>robots.txt</code> for rules like:</p>
-<pre><code>User-agent: GPTBot
+<p>Many sites block AI search bots by accident. Check your <code>robots.txt</code> for rules like:</p>
+<pre><code>User-agent: OAI-SearchBot
 Disallow: /
 
-User-agent: ClaudeBot
+User-agent: PerplexityBot
 Disallow: /</code></pre>
-<p>If you want AI visibility, you need to explicitly allow these bots — or at least not block them.</p>
+<p>If you want AI visibility, remove the rules that block the AI search bots: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot and Claude-User. A block of training bots such as GPTBot and ClaudeBot is your choice. You can keep it and still be cited.</p>
 
 <h3>3. Content behind authentication or paywalls</h3>
 <p>Login-gated content, paywalled articles, and cookie-consent interstitials can all prevent crawlers from reaching your content. AI bots don't log in, accept cookies, or click "Continue reading".</p>

@@ -5,11 +5,10 @@ import { analyzeInvisibleChars } from '../services/invisibleCharService';
 import { loadHtml } from '../utils/htmlDepth';
 import { computeContentSignals } from '../workers/analysis/contentSignals';
 import {
-  extractBasicContent,
   extractReadableContent,
   sanitizeRawHtmlForExtractionAsCheerio,
 } from '../workers/analysis/htmlProcessing';
-import { extractMainText } from '../workers/analysis/mainText';
+import { extractFallbackText, extractMainText } from '../workers/analysis/mainText';
 import { extractQuotesFromHTML } from '../workers/analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from '../workers/analysis/statisticsExtractor';
 import { expectLinearGrowth, many } from './helpers/growth';
@@ -20,11 +19,15 @@ vi.mock('../services/extractorService', () => ({
   extractContent: vi.fn(async () => ({ success: false, error: 'not running' })),
 }));
 
+// These tests compare run times and repeat each run. A slow machine needs more than the usual 10 s.
+vi.setConfig({ testTimeout: 60_000 });
+
 const URL = 'https://a.test/page';
 const page = (body: string) => `<!doctype html><html><body>${body}</body></html>`;
 const text = (i: number) => `A quote text that is unique, number ${i}`;
 
 const link = (i: number) => `<a href="https://b.test/${i}"></a>`;
+const form = () => '<form><header>x</header></form>';
 const nav = () => '<nav>x</nav>';
 const script = () => '<script type="application/ld+json">{}</script>';
 
@@ -35,7 +38,7 @@ describe('wide pages stay fast', () => {
     ['classifyByHtml', script, (html) => classifyByHtml(html, URL, 'a.test')],
     ['analyzeInvisibleChars', script, (html) => analyzeInvisibleChars(html)],
     ['extractMainText', nav, (html) => extractMainText(html)],
-    ['extractBasicContent', nav, (html) => extractBasicContent(html)],
+    ['extractFallbackText', form, (html) => extractFallbackText(html)],
     ['sanitizeRawHtml', script, (html) => sanitizeRawHtmlForExtractionAsCheerio(html)],
   ])('%s', (_name, part, read) =>
     expectLinearGrowth((n) => page(`<main>${many(n, part)}</main>${many(n, part)}`), read),
@@ -60,7 +63,7 @@ describe('the Readability fallback', () => {
   const article = (n: number) =>
     page(`<article><h1>Title</h1>${many(n, (i) => `<p>Paragraph ${i} of a page, with text.</p>`)}`);
 
-  it('reads a normal page and strips the tags of a very wide one', async () => {
+  it('reads a normal page, and takes the main text of a very wide one', async () => {
     const normal = await extractReadableContent(article(50), URL);
     expect(normal._extractionMethod).toBe('readability-emergency');
     const wide = await extractReadableContent(article(5_001), URL);

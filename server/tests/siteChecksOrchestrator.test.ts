@@ -8,13 +8,15 @@ vi.mock('../utils/fetchWithTimeout', () => ({
     throw new Error('no network in tests');
   }),
 }));
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { computeSiteChecks } from '../services/siteChecks';
 
 describe('computeSiteChecks', () => {
   it('computes all four checks and stamps version/computedAt', async () => {
+    vi.mocked(fetchWithTimeout).mockImplementationOnce(async () => new Response('<h1>Home</h1>'));
     const result = await computeSiteChecks({
       hostname: 'x.com',
-      robotsTxt: 'User-agent: GPTBot\nDisallow: /',
+      robotsTxt: 'User-agent: OAI-SearchBot\nDisallow: /',
       discovered: [{ url: 'https://x.com/', pageType: 'homepage' }],
       pages: [
         {

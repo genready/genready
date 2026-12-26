@@ -1,6 +1,6 @@
 # GenReady API & MCP Technical Specification
 
-> This is the first design, from March 2026. It is here for the history, and parts of it are out of date. For the API and the MCP server of today, read the [REST API reference](https://genready.ai/docs/api) and the [MCP page](https://genready.ai/docs/mcp).
+> This started as the first design, from March 2026. Parts of it are corrected, others are out of date. For the API and the MCP server of today, read the [REST API reference](https://genready.ai/docs/api) and the [MCP page](https://genready.ai/docs/mcp).
 
 **Version:** 1.0  
 **Date:** 2026-03-17  
@@ -605,9 +605,10 @@ grant, removes the corresponding entries from `locked` on subsequent calls.
         "tone_alignment": {
           "key": "tone_alignment",
           "name": "Writing Style Match",
-          "score": 8.0,
-          "dominantTone": "informational",
-          "verdict": "pass"
+          "score": 5,
+          "dominantTone": "technical",
+          "suitability": "good",
+          "verdict": "warn"
         }
       }
     },
@@ -1168,9 +1169,13 @@ All metric names exposed in the API are derived from a **single metric registry*
 | `author_bonus`         | Author Info         | Modifier          | +0 to +0.5         |
 | `tone_alignment`       | Writing Style Match | Modifier          | ×0.99 to ×1.01     |
 
+The AI rates the tone in words (`suitability`: excellent, good, fair or poor) and gives no number, so the `score` of `tone_alignment` is always 5 and its `verdict` is always `warn`.
+
 *Freshness is excluded for homepages and non-article page types (Product, FAQ, etc.)
 
 ### Crawlability Metrics (11 scored sub-metrics)
+
+`robots_txt` has `accessUnverified: true` when robots.txt could not be read or checked. `aiCrawlersAllowed` is then `true` for "not known". `llm_txt` has the same field when /llms.txt could not be checked: `isPresent` is then `false` for "not known". The field is left out when the file was checked.
 
 | Registry Key         | Display Name           | Max Points |
 | -------------------- | ---------------------- | ---------- |

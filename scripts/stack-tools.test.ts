@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { parse } from 'yaml';
 import {
   ATTACKS,
   cleanEnvironment,
@@ -8,10 +10,13 @@ import {
   hostsInCapture,
   isInside,
   mcpToolError,
+  OUTSIDE_DNS,
   pickUpgrade,
   setEnvLine,
   sizeText,
 } from './stack-tools.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
 
 vi.mock('../server/services/securityLogger', () => ({ securityLogger: {} }));
 vi.mock('../server/services/ipBlockService', () => ({ ipBlockService: {} }));
@@ -103,6 +108,19 @@ describe('isInside', () => {
     expect(isInside('172.18.0.1', '172.18.0.0/16')).toBe(true);
     expect(isInside('172.19.0.1', '172.18.0.0/16')).toBe(false);
     expect(isInside('', '172.18.0.0/16')).toBe(false);
+  });
+});
+
+describe('OUTSIDE_DNS', () => {
+  it('is for every service of the Compose file', () => {
+    const { services } = parse(readFileSync(path.join(ROOT, 'docker-compose.yml'), 'utf8'));
+    const override = parse(OUTSIDE_DNS).services;
+    expect(Object.keys(override).sort()).toEqual(Object.keys(services).sort());
+    for (const { dns } of Object.values<{ dns: string[] }>(override)) {
+      expect(dns.length).toBeGreaterThan(0);
+      // An address of the computer itself would hide the questions again.
+      for (const server of dns) expect(server).not.toMatch(/^(127|10|172|192)\./);
+    }
   });
 });
 

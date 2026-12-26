@@ -2,10 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   evaluateAssertion,
   resourceRequests,
+  type FileOrPageAssertion,
   type VerifyResources,
 } from '../services/findings/assertions';
-import type { Assertion } from '@shared/findings/contract';
-import { largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
 
 const PAGE = 'https://example.com/pricing';
 
@@ -22,20 +21,18 @@ function resources(overrides: Partial<VerifyResources> = {}): VerifyResources {
   };
 }
 
-function run(assertion: Assertion, res: VerifyResources = resources()) {
+function run(assertion: FileOrPageAssertion, res: VerifyResources = resources()) {
   return evaluateAssertion(assertion, res);
 }
 
 describe('resourceRequests', () => {
   it('asks only for what the assertions need', () => {
     const needs = resourceRequests([
-      { check: 'robots_allows', bot: 'GPTBot', path: '/pricing' },
       { check: 'h1_count', url: PAGE, eq: 1 },
       { check: 'llms_txt_present', url: 'https://example.com/llms.txt' },
       { check: 'sitemap_valid', url: 'https://example.com/sitemap.xml' },
     ]);
 
-    expect(needs.robotsTxt).toBe(true);
     expect(needs.pageUrls).toEqual([PAGE]);
     expect(needs.llmsTxtUrl).toBe('https://example.com/llms.txt');
     expect(needs.sitemapUrls).toEqual(['https://example.com/sitemap.xml']);
@@ -47,38 +44,6 @@ describe('resourceRequests', () => {
       { check: 'jsonld_present', url: PAGE },
     ]);
     expect(needs.pageUrls).toEqual([PAGE]);
-  });
-});
-
-describe('robots_allows', () => {
-  const robots = (text: string) => resources({ robotsTxt: { status: 200, text } });
-  const assertion: Assertion = { check: 'robots_allows', bot: 'GPTBot', path: '/pricing' };
-
-  it('passes when the bot may fetch the path', () => {
-    expect(run(assertion, robots('User-agent: GPTBot\nAllow: /')).passed).toBe(true);
-  });
-
-  it('fails when the bot is disallowed', () => {
-    const result = run(assertion, robots('User-agent: GPTBot\nDisallow: /'));
-    expect(result.passed).toBe(false);
-    expect(result.detail).toContain('GPTBot');
-  });
-
-  it('passes when there is no robots.txt at all', () => {
-    expect(run(assertion, resources({ robotsTxt: { status: 404, text: '' } })).passed).toBe(true);
-  });
-
-  it('cannot pass when robots.txt could not be fetched', () => {
-    const result = run(assertion, resources({ robotsTxt: null }));
-    expect(result.passed).toBe(false);
-    expect(result.detail).toMatch(/could not/i);
-  });
-
-  it('is unproven when the rules take too long to check', () => {
-    const result = run({ ...assertion, path: longPaths(1)[0] }, robots(largeRobotsTxt(12_000)));
-    expect(result.passed).toBe(false);
-    expect(result.detail).toMatch(/could not check/i);
-    expect(result.detail).not.toContain('blocks');
   });
 });
 
@@ -238,7 +203,11 @@ describe('llms.txt assertions', () => {
   });
 
   it('llms_txt_conformance holds the file to the spec', () => {
-    const assertion: Assertion = { check: 'llms_txt_conformance', url, minLevel: 'conformant' };
+    const assertion: FileOrPageAssertion = {
+      check: 'llms_txt_conformance',
+      url,
+      minLevel: 'conformant',
+    };
 
     expect(run(assertion, resources({ llmsTxt: { status: 200, text: good } })).passed).toBe(true);
     expect(

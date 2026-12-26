@@ -142,4 +142,14 @@ describe('uncheckedReportRules', () => {
   ])('names no rule when the access is %s', (_name, robots) => {
     expect([...uncheckedReportRules(report(robots))]).toEqual([]);
   });
+
+  it.each([
+    ['no AI extractor read the page', { extraction_method: 'basic-fallback' }],
+    ['the main text could not be read', { extractableContent: null }],
+  ])('names the extractable content rule when %s', (_name, data) => {
+    const robots = report({ status: 'Pass', blockedGenerativeAgents: [] });
+    expect([...uncheckedReportRules({ ...robots, ...data })]).toEqual([
+      'crawl.extractable_content.low',
+    ]);
+  });
 });

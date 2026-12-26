@@ -135,7 +135,7 @@ describe('Firewall row', () => {
     const html = render({ data });
 
     expect(html).not.toContain('Blocking detected');
-    expect(html).not.toContain('Configure your WAF');
+    expect(html).not.toContain('Allow the AI search bots in your firewall:');
     expect(html).toContain('No WAF or bot blocking detected');
   });
 
@@ -154,7 +154,7 @@ describe('Firewall row', () => {
 
     expect(html).toContain('Blocking detected');
     expect(html).toContain('WAF blocks all tested AI bots');
-    expect(html).toContain('Configure your WAF');
+    expect(html).toContain('Allow the AI search bots in your firewall:');
   });
 });
 
@@ -192,6 +192,16 @@ describe('AI Access Rules row: which part causes the status', () => {
     const html = render({ data: missingLlms });
     expect(html).toContain('All allowed');
     expect(html).toContain('No llms.txt');
+  });
+
+  it('does not say that an llms.txt is missing when it was not checked', () => {
+    const data = {
+      ...REPORT,
+      llmTxtAnalysis: { ...missingLlms.llmTxtAnalysis, checked: false },
+    } as unknown as Props['data'];
+    const html = render({ data });
+    expect(html).toContain('llms.txt not checked');
+    expect(html).not.toContain('No llms.txt');
   });
 
   it('marks the llms.txt part as Warn and the robots.txt part as Pass', () => {
@@ -247,5 +257,17 @@ describe('AI Access Rules row: training crawlers blocked, search bots allowed', 
     const html = render({ data: trainingBlocked });
     expect(html).toContain('GPTBot, ClaudeBot');
     expect(html).not.toContain('Ensure robots.txt allows GPTBot');
+  });
+});
+
+describe('AI Access Rules row: bot protection answered for robots.txt', () => {
+  it('says that the access was not verified, and not that all are allowed', () => {
+    const data = {
+      ...REPORT,
+      robotsAnalysis: { ...(REPORT as any).robotsAnalysis, unverified: true },
+    } as unknown as Props['data'];
+    const html = render({ data });
+    expect(html).toContain('Not verified');
+    expect(html).not.toContain('All allowed');
   });
 });

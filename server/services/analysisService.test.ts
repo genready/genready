@@ -53,6 +53,35 @@ describe('performDeterministicAnalysis', () => {
     expect(result.structural_analysis.link_analysis.external_links).toBe(2);
   });
 
+  it.each([
+    ['http://example.com/', 'https://example.com/', true],
+    ['https://example.com/', 'http://example.com/', false],
+    ['http://example.com/', undefined, false],
+    ['https://example.com/', undefined, true],
+  ])('reads https of %s from the final address %s', async (typed, finalUrl, secure) => {
+    const result = await performDeterministicAnalysis(typed, page('<p>Text.</p>'), TEXT, {
+      finalUrl,
+    });
+    expect(result.technical_trust_signals.https_enabled).toBe(secure);
+    expect(analyzeCrawlability.mock.calls[0][2]).toMatchObject({ finalUrl });
+  });
+
+  it('counts links to the host that a redirect ended on as internal', async () => {
+    const html = page(`
+      <a href="https://www.example.com/about">About</a>
+      <a href="https://example.com/blog">Blog</a>
+      <a href="/contact">Contact</a>
+      <a href="https://other.org/">Other</a>
+    `);
+    const result = await performDeterministicAnalysis('https://example.com/', html, TEXT, {
+      finalUrl: 'https://www.example.com/',
+    });
+    expect(result.structural_analysis.link_analysis).toMatchObject({
+      internal_links: 3,
+      external_links: 1,
+    });
+  });
+
   it('gives a page without images full alt text coverage', async () => {
     const result = await performDeterministicAnalysis(URL, page('<p>Text only.</p>'), TEXT);
     expect(result.structural_analysis.multimedia_analysis.image_count).toBe(0);

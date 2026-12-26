@@ -94,17 +94,24 @@ describe('recordScan', () => {
     expect(state.sets).toContainEqual({ severity: 'critical' });
   });
 
-  it('leaves severity alone when nothing regressed', async () => {
+  // The portal and the client report list the stored severity of an open finding.
+  it('stores the severity of the last scan when nothing regressed', async () => {
     state.rows = [storedRow({ status: 'open' })];
+    const scan = () =>
+      recordScan({
+        userId: 'user-1',
+        ownerKey: OWNER,
+        target: normalizeTarget(PAGE),
+        observed: [observed],
+        scope: 'full',
+      });
 
-    await recordScan({
-      userId: 'user-1',
-      ownerKey: OWNER,
-      target: normalizeTarget(PAGE),
-      observed: [observed],
-      scope: 'full',
-    });
+    await scan();
+    expect(state.sets).toContainEqual({ severity: 'critical' });
 
+    state.rows = [storedRow({ status: 'open', severity: 'critical' })];
+    state.sets = [];
+    await scan();
     expect(state.sets.some((s) => 'severity' in s)).toBe(false);
   });
 });

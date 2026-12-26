@@ -13,6 +13,7 @@ const {
   mockApplyVerification,
   mockSetFindingStatus,
   mockFindRunById,
+  mockLoadRunPageUrls,
   apiUser,
   credential,
 } = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ const {
   mockApplyVerification: vi.fn(),
   mockSetFindingStatus: vi.fn(),
   mockFindRunById: vi.fn(),
+  mockLoadRunPageUrls: vi.fn(async () => ['https://example.com/a']),
   apiUser: { id: 'user-1', role: 'user', plan: 'pro' },
   /** `domainId` set means a one-site credential. */
   credential: {
@@ -55,6 +57,7 @@ vi.mock('../services/siteFixPlanLoader', () => ({
   findLatestCompleteRun: mockFindLatestCompleteRun,
   findRunById: mockFindRunById,
   loadFixPlanForRun: mockLoadFixPlanForRun,
+  loadRunPageUrls: mockLoadRunPageUrls,
 }));
 vi.mock('../services/usageService', () => ({
   countVerifyChecksToday: mockCountVerifyChecksToday,
@@ -234,6 +237,48 @@ describe('POST /findings/verify', () => {
     expect(mockLoadFixPlanForRun).toHaveBeenCalled();
     expect(res.body.data.summary).toEqual({ verified: 0, stillFailing: 0, unverifiable: 0 });
   });
+
+  it.each([
+    ['verified', 'verified', { verified: ['fp'], stillFailing: [] }],
+    ['verified', 'still_failing', { verified: [], stillFailing: ['fp'] }],
+    ['unverifiable', 'verified', { verified: [], stillFailing: [] }],
+  ])(
+    'stores one status for the two results of a site block: %s and %s',
+    async (first, second, stored) => {
+      mockGetDomain.mockResolvedValue({ id: DOMAIN_ID, userId: 'user-1', hostname: 'example.com' });
+      mockFindLatestCompleteRun.mockResolvedValue({ id: 'run-1', domainId: DOMAIN_ID });
+      const action = {
+        source: 'issue',
+        metric: 'AI Access Rules',
+        severity: 'high',
+        verifyUrls: [],
+        problem: 'ChatGPT-User is blocked.',
+        fix: 'Allow it.',
+      };
+      mockLoadFixPlanForRun.mockResolvedValue({
+        actions: [
+          { ...action, id: 'check-ai-access' },
+          { ...action, id: 'issue-ai-access-rules' },
+        ],
+      });
+      let fingerprint = '';
+      mockVerifyFindings.mockImplementation(async (items: any[]) => {
+        fingerprint = items[0].fingerprint;
+        return items.map((f, i) => ({ findingId: f.id, status: [first, second][i] }));
+      });
+
+      const res = await request(makeApp()).post('/findings/verify').send({ domainId: DOMAIN_ID });
+
+      expect(res.status).toBe(200);
+      expect(mockVerifyFindings.mock.calls[0][1].sitePages).toEqual(['https://example.com/a']);
+      const real = (list: string[]) => list.map(() => fingerprint);
+      expect(mockApplyVerification).toHaveBeenCalledWith({
+        userId: 'user-1',
+        verified: real(stored.verified),
+        stillFailing: real(stored.stillFailing),
+      });
+    },
+  );
 
   it('says so when the report has no findings to check', async () => {
     mockTransform.mockReturnValue({ findings: [] });

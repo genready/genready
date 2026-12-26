@@ -20,6 +20,9 @@ vi.mock('../services/findings/store', () => ({
   ownerKeyForDomain: (id: string) => `domain:${id}`,
 }));
 
+const { mockMoveTrainingRow } = vi.hoisted(() => ({ mockMoveTrainingRow: vi.fn() }));
+vi.mock('../services/findings/trainingRow', () => ({ moveTrainingRow: mockMoveTrainingRow }));
+
 import { reconcileSiteAnalysisFindings } from '../services/findings/reconcileSiteAnalysis';
 import { targetKey, siteTarget, normalizeTarget } from '../services/findings/fingerprint';
 
@@ -56,6 +59,19 @@ describe('reconcileSiteAnalysisFindings', () => {
     );
   });
 
+  it('moves an old row about training crawlers before it folds in the run', async () => {
+    await reconcileSiteAnalysisFindings(RUN_ID);
+    expect(mockMoveTrainingRow).toHaveBeenCalledWith({
+      userId: 'user-1',
+      domainId: DOMAIN_ID,
+      runId: RUN_ID,
+      origin: 'https://example.com',
+    });
+    expect(mockMoveTrainingRow.mock.invocationCallOrder[0]).toBeLessThan(
+      mockRecordScan.mock.invocationCallOrder[0],
+    );
+  });
+
   it('names the rules of the checks that gave no answer', async () => {
     mockFindRunById.mockResolvedValue({
       id: RUN_ID,
@@ -71,7 +87,9 @@ describe('reconcileSiteAnalysisFindings', () => {
 
     await reconcileSiteAnalysisFindings(RUN_ID);
 
-    const { uncheckedRules } = mockRecordScan.mock.calls[0][0];
+    const { uncheckedRules, undecided } = mockRecordScan.mock.calls[0][0];
+    // robots.txt was not read, so its AI usage preferences are not known either.
+    expect(undecided.size).toBe(1);
     expect(uncheckedRules).toContain('crawl.robots.ai_blocked');
     expect(uncheckedRules).not.toContain('content.schema.template_gap');
   });

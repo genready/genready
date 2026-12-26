@@ -100,21 +100,21 @@ exports[`fix checklist golden output > fixture: crawlability-failing page > serv
 [
   {
     "category": "crawlability",
-    "fix": "Whitelist AI crawler user agents in your firewall/WAF configuration.",
+    "fix": "Allow the AI search bots in your firewall: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Blocking training bots such as GPTBot is your choice.",
     "metric": "Firewall",
     "problem": "Your firewall is turning away GPTBot, ClaudeBot.",
     "severity": "critical",
   },
   {
     "category": "crawlability",
-    "fix": "Review your robots.txt and consider allowing AI crawlers access to your content.",
+    "fix": "Allow these AI search bots in robots.txt: PerplexityBot.",
     "metric": "AI Access Rules",
     "problem": "1 of 8 AI agents we check is blocked in robots.txt: PerplexityBot.",
     "severity": "critical",
   },
   {
     "category": "crawlability",
-    "fix": "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt.",
+    "fix": "Enable HTTPS with a valid SSL certificate. Most hosting providers offer free certificates via Let's Encrypt. Then redirect http:// to https://, never the other way.",
     "metric": "HTTPS",
     "problem": "No SSL certificate detected.",
     "severity": "critical",

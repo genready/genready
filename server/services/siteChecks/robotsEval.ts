@@ -213,27 +213,6 @@ export function isAllowed(
   return best === null ? true : best.allow;
 }
 
-/** The answers for one path. Bots that share rules share the work and the budget. */
-export function pathCheck(
-  rules: RobotsRules,
-  path: string,
-  budget = checkBudget(),
-): (bot: string) => boolean {
-  const tried = new Map<RobotsRule, boolean>();
-  const matches = (rule: RobotsRule): boolean => {
-    const known = tried.get(rule);
-    if (known !== undefined) return known;
-    const answer = ruleMatches(rule.path, path, budget);
-    tried.set(rule, answer);
-    return answer;
-  };
-  return (bot) => {
-    let best: RobotsRule | null = null;
-    for (const rule of groupFor(rules, bot)) if (matches(rule)) best = better(best, rule);
-    return best === null ? true : best.allow;
-  };
-}
-
 /** Each rule once, with the places of the groups that hold it. */
 function groupsOfRules(groups: ReadonlyArray<readonly RobotsRule[]>): Map<RobotsRule, number[]> {
   const groupsOf = new Map<RobotsRule, number[]>();

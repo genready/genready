@@ -13,19 +13,23 @@
  *
  * A finding is never reported fixed because a fetch failed.
  */
-import type { Assertion, Finding } from '@shared/findings/contract';
+import type { Finding } from '@shared/findings/contract';
 import { ownText } from '@shared/planSentences';
 import { fetchWithTimeout } from '../../utils/fetchWithTimeout';
 import { VERIFIER_USER_AGENT } from '../../utils/verifierUserAgent';
 import { nextTurn, turnIsOver } from '../../utils/eventLoopTurns';
 import { readBoundedBody } from '../../utils/boundedBody';
+import { isBotProtectionAnswer } from '../../utils/botProtection';
 import { computeContentHash } from '../../workers/analysis/contentHash';
 import {
   evaluateAssertion,
   resourceRequests,
   type AssertionOutcome,
+  type FileOrPageAssertion,
+  type TextResource,
   type VerifyResources,
 } from './assertions';
+import { checkRobots, robotsQuestion } from './robotsVerify';
 
 export interface FetchedResource {
   status: number;
@@ -33,6 +37,8 @@ export interface FetchedResource {
   body: string;
   /** True when the body was cut off at the size cap. Missing means false. */
   truncated?: boolean;
+  /** True when a firewall or bot protection answered in place of the site. */
+  botProtection?: boolean;
 }
 
 export type ResourceFetcher = (url: string) => Promise<FetchedResource>;
@@ -49,6 +55,8 @@ export interface FindingVerification {
 
 export interface VerifyOptions {
   fetchResource?: ResourceFetcher;
+  /** Every page of the site run. A robots.txt finding of a site is about all of them. */
+  sitePages?: readonly string[];
   /** Hard ceiling on fetches per call, so one request cannot crawl a site. */
   maxResources?: number;
   timeoutMs?: number;
@@ -95,16 +103,21 @@ export const defaultFetcher: ResourceFetcher = async (url) => {
     DEFAULT_TIMEOUT_MS,
   );
   const { body, truncated } = await readBoundedBody(response, MAX_BODY_BYTES, deadline);
+  const { status, headers } = response;
   return {
-    status: response.status,
+    status,
     finalUrl: response.url || url,
     body,
     truncated,
+    ...(isBotProtectionAnswer({ status, headers, body }) ? { botProtection: true } : {}),
   };
 };
 
-function assertionsOf(finding: Finding): Assertion[] {
-  return finding.verify.mode === 'assert' ? finding.verify.assertions : [];
+function assertionsOf(finding: Finding): FileOrPageAssertion[] {
+  if (finding.verify.mode !== 'assert') return [];
+  return finding.verify.assertions.filter(
+    (a): a is FileOrPageAssertion => a.check !== 'robots_allows',
+  );
 }
 
 /** The page a rescore finding is about, when it names exactly one. */
@@ -180,27 +193,19 @@ function unverifiableReason(finding: Finding): string {
   return 'Nothing could be checked for this finding.';
 }
 
-const ROBOTS_OVER_LIMIT = /^could not check robots\.txt/i;
+const COULD_NOT_FETCH = /could not fetch/i;
+const ROBOTS_OVER_LIMIT = /^could not check .*robots\.txt/i;
 
 function statusOf(checks: AssertionOutcome[]): FindingVerification['status'] {
   if (checks.length === 0) return 'unverifiable';
-  if (checks.every((c) => c.passed)) return 'verified';
-  // "Could not fetch" is not evidence of failure, so a finding whose checks all
-  // went unproven stays unverifiable rather than looking broken.
-  const allUnproven = checks.every((c) => !c.passed && /could not fetch/i.test(c.detail));
-  // Our own limit stopped a check. The checks that passed do not make it a failure.
   const failed = checks.filter((c) => !c.passed);
-  const onlyOverLimit = failed.every((c) => ROBOTS_OVER_LIMIT.test(c.detail));
-  return allUnproven || onlyOverLimit ? 'unverifiable' : 'still_failing';
-}
-
-function originOf(url: string | undefined): string | null {
-  if (!url) return null;
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
+  if (failed.length === 0) return 'verified';
+  // "Could not fetch" and our own limit are not evidence of failure. The checks
+  // that passed do not make them a failure either.
+  const unproven = failed.every(
+    ({ detail }) => COULD_NOT_FETCH.test(detail) || ROBOTS_OVER_LIMIT.test(detail),
+  );
+  return unproven ? 'unverifiable' : 'still_failing';
 }
 
 export async function verifyFindings(
@@ -210,19 +215,16 @@ export async function verifyFindings(
   const fetchResource = options.fetchResource ?? defaultFetcher;
   const maxResources = options.maxResources ?? DEFAULT_MAX_RESOURCES;
 
-  const checkable = findings.filter((f) => assertionsOf(f).length > 0);
-  const allAssertions = checkable.flatMap(assertionsOf);
-  const needs = resourceRequests(allAssertions);
+  const robotsQuestions = findings.map((f) => robotsQuestion(f, options.sitePages));
+  const robotsFiles = new Map<string, TextResource>();
+  const needs = resourceRequests(findings.flatMap(assertionsOf));
 
   // One budget across the whole call, spent in priority order: the shared
   // files first, then pages, so a long page list cannot starve robots.txt.
   const wanted: Array<{ kind: 'robots' | 'llms' | 'sitemap' | 'page'; url: string }> = [];
-  if (needs.robotsTxt) {
-    const robotsOrigin =
-      originOf(needs.pageUrls[0]) ??
-      originOf(needs.sitemapUrls[0]) ??
-      originOf(checkable[0]?.scope.urls[0]);
-    if (robotsOrigin) wanted.push({ kind: 'robots', url: `${robotsOrigin}/robots.txt` });
+  const robotsOrigins = robotsQuestions.flatMap((q) => [...(q?.pathsByOrigin.keys() ?? [])]);
+  for (const origin of new Set(robotsOrigins)) {
+    wanted.push({ kind: 'robots', url: `${origin}/robots.txt` });
   }
   if (needs.llmsTxtUrl) wanted.push({ kind: 'llms', url: needs.llmsTxtUrl });
   for (const url of needs.sitemapUrls) wanted.push({ kind: 'sitemap', url });
@@ -251,8 +253,9 @@ export async function verifyFindings(
       if (Date.now() >= budgetEnds) return;
       try {
         const fetched = await fetchResource(request.url);
-        const text = { status: fetched.status, text: fetched.body };
-        if (request.kind === 'robots') resources.robotsTxt = text;
+        const { status, body, botProtection } = fetched;
+        const text: TextResource = { status, text: body, botProtection };
+        if (request.kind === 'robots') robotsFiles.set(new URL(request.url).origin, text);
         else if (request.kind === 'llms') resources.llmsTxt = text;
         else if (request.kind === 'sitemap') resources.sitemaps![request.url] = text;
         else {
@@ -274,9 +277,10 @@ export async function verifyFindings(
   const verifiedAt = new Date().toISOString();
 
   return Promise.all(
-    findings.map(async (finding) => {
+    findings.map(async (finding, i) => {
       const assertions = assertionsOf(finding);
-      if (assertions.length === 0) {
+      const robots = robotsQuestions[i];
+      if (assertions.length === 0 && !robots) {
         const url = rescoreUrl(finding);
         if (url) {
           const { status, reason } = await verifyByRescore(finding, resources.pages[url], options);
@@ -300,7 +304,9 @@ export async function verifyFindings(
       }
 
       while (turnIsOver()) await nextTurn();
-      const checks = assertions.map((assertion) => evaluateAssertion(assertion, resources));
+      const checks = robots
+        ? await checkRobots(robots, robotsFiles)
+        : assertions.map((assertion) => evaluateAssertion(assertion, resources));
       const status = statusOf(checks);
       return {
         findingId: finding.id,

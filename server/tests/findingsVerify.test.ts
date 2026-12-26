@@ -8,12 +8,13 @@ import {
   verifyFindings,
   type ResourceFetcher,
 } from '../services/findings/verifyService';
-import { projectChecklist } from '../services/findings/project';
+import { projectChecklist, projectFixPlan } from '../services/findings/project';
+import { AI_SEARCH_BOTS, AI_TRAINING_BOTS } from '@shared/siteChecks';
 import { evaluateBlockedAiBots } from '../services/crawlabilityAnalysis';
 import { computeContentHash } from '../workers/analysis/contentHash';
 import type { ChecklistItem } from '@shared/fixChecklist';
 import type { Finding } from '@shared/findings/contract';
-import { largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
+import { COSTLY_RULE, largeRobotsTxt, longPaths } from './helpers/eventLoopBlock';
 
 const PAGE = 'https://example.com/pricing';
 
@@ -25,7 +26,7 @@ const robotsItem: ChecklistItem = {
   severity: 'high',
   category: 'crawlability',
   metric: 'AI Access Rules',
-  problem: 'GPTBot is blocked in robots.txt.',
+  problem: 'OAI-SearchBot is blocked in robots.txt.',
   fix: 'Allow AI crawlers.',
 };
 
@@ -87,10 +88,180 @@ describe('verifyFindings', () => {
     expect(result.checks.every((c) => c.detail.includes('still blocks'))).toBe(true);
   });
 
+  describe('checks the bots that the finding is about', () => {
+    const verifyWith = async (findings: Finding[], robots: string) => {
+      const fetchResource = fetcher({ 'https://example.com/robots.txt': { body: robots } });
+      return (await verifyFindings(findings, { fetchResource }))[0].status;
+    };
+    const pageItem = (names: string) => ({
+      ...robotsItem,
+      problem: `1 of 6 AI agents we check is blocked in robots.txt: ${names}.`,
+    });
+    const siteAction = {
+      id: 'issue-ai-access-rules',
+      source: 'issue' as const,
+      title: 'Fix AI Access Rules (4 pages)',
+      metric: 'AI Access Rules',
+      severity: 'high' as const,
+      impactTier: 'medium' as const,
+      category: 'crawlability' as const,
+      affectedPageCount: 4,
+      confidence: 'exact' as const,
+      problem: '1 of 6 AI agents we check is blocked in robots.txt: ChatGPT-User.',
+      fix: 'Allow AI crawlers.',
+      verifyUrls: [PAGE, 'https://example.com/docs/a'],
+    };
+    const site = () => projectFixPlan([siteAction], { origin: 'https://example.com' });
+    const block = (bot: string, path = '/') => `User-agent: ${bot}\nDisallow: ${path}`;
+
+    it.each([...AI_SEARCH_BOTS])(
+      'a page that still blocks only %s is not verified',
+      async (bot) => {
+        expect(await verifyWith(findingsFrom([pageItem(bot)]), block(bot))).toBe('still_failing');
+      },
+    );
+
+    it('a page that blocks a training crawler only is verified, as the report passes it', async () => {
+      const findings = findingsFrom([pageItem('ChatGPT-User')]);
+      expect(await verifyWith(findings, block('GPTBot'))).toBe('verified');
+    });
+
+    it.each([...AI_SEARCH_BOTS])(
+      'a site that still blocks only %s is not verified',
+      async (bot) => {
+        expect(await verifyWith(site(), block(bot))).toBe('still_failing');
+      },
+    );
+
+    // The owner blocks GPTBot on purpose and OAI-SearchBot by mistake. After the
+    // correct fix, no check may ask an agent to remove the training block.
+    it.each([...AI_TRAINING_BOTS])('a site that blocks only %s is verified', async (bot) => {
+      const fetchResource = fetcher({ 'https://example.com/robots.txt': { body: block(bot) } });
+      const [result] = await verifyFindings(site(), { fetchResource });
+      expect(result.status).toBe('verified');
+      expect(result.checks.map((c) => c.detail).join()).not.toContain(bot);
+      const [{ verify }] = site();
+      expect(JSON.stringify(verify)).not.toContain(bot);
+    });
+
+    it('a site that still blocks its second page is not verified', async () => {
+      expect(await verifyWith(site(), block('ChatGPT-User', '/docs/'))).toBe('still_failing');
+      expect(await verifyWith(site(), 'User-agent: *\nAllow: /')).toBe('verified');
+    });
+  });
+
+  describe('a robots.txt finding of a site', () => {
+    const action = (id: string, paths: string[]) => ({
+      id,
+      source: 'issue' as const,
+      title: 'Fix AI Access Rules',
+      metric: 'AI Access Rules',
+      severity: 'high' as const,
+      impactTier: 'medium' as const,
+      category: 'crawlability' as const,
+      affectedPageCount: paths.length,
+      confidence: 'exact' as const,
+      problem: 'ChatGPT-User is blocked in robots.txt.',
+      fix: 'Allow it.',
+      verifyUrls: paths.map((path) => new URL(path, 'https://example.com').href),
+    });
+    const project = (...actions: ReturnType<typeof action>[]) =>
+      projectFixPlan(actions, { origin: 'https://example.com' });
+    const PATHS = ['/a', '/b', '/c', '/d'];
+    const robots = (body: string, host = 'example.com') => ({
+      [`https://${host}/robots.txt`]: { body },
+    });
+
+    it('is not verified when 3 of its 4 pages are fixed', async () => {
+      const fetchResource = fetcher(robots('User-agent: *\nDisallow: /d'));
+      const [result] = await verifyFindings(project(action('issue-ai-access-rules', PATHS)), {
+        fetchResource,
+      });
+      expect(result.status).toBe('still_failing');
+      expect(result.checks.find((c) => c.detail.includes('ChatGPT-User'))?.detail).toBe(
+        'robots.txt still blocks ChatGPT-User on 1 of 4 pages, for example /d.',
+      );
+      expect(fetchResource.calls).toEqual(['https://example.com/robots.txt']);
+    });
+
+    it('checks all pages of the run, also for the finding that names no page', async () => {
+      const both = project(action('issue-ai-access-rules', ['/a']), action('check-ai-access', []));
+      const sitePages = ['https://example.com/a', 'https://example.com/private'];
+      const verify = async (body: string) =>
+        (await verifyFindings(both, { fetchResource: fetcher(robots(body)), sitePages })).map(
+          (r) => r.status,
+        );
+      expect(await verify('User-agent: PerplexityBot\nDisallow: /private')).toEqual([
+        'still_failing',
+        'still_failing',
+      ]);
+      expect(await verify('User-agent: *\nAllow: /')).toEqual(['verified', 'verified']);
+    });
+
+    it('reads one file for each host, and one host without an answer proves nothing', async () => {
+      const [finding] = project(
+        action('issue-ai-access-rules', ['/a', '/b', 'https://shop.example.com/c']),
+      );
+      const open = robots('User-agent: *\nAllow: /');
+      const shop = 'https://shop.example.com/robots.txt';
+      const verify = async (bodies: Parameters<typeof fetcher>[0]) => {
+        const fetchResource = fetcher({ ...open, ...bodies });
+        const [result] = await verifyFindings([finding], { fetchResource });
+        expect(fetchResource.calls.sort()).toEqual(['https://example.com/robots.txt', shop]);
+        return result.status;
+      };
+      expect(await verify(robots('User-agent: *\nAllow: /', 'shop.example.com'))).toBe('verified');
+      expect(await verify(robots('User-agent: *\nDisallow: /', 'shop.example.com'))).toBe(
+        'still_failing',
+      );
+      expect(await verify({ [shop]: { status: 503, body: '' } })).toBe('unverifiable');
+    });
+
+    it('asks the host of the finding, not the host of another finding', async () => {
+      const fetchResource = fetcher(robots('User-agent: *\nAllow: /'));
+      const other = projectChecklist([headingsItem], { url: 'https://other.com/x', scope: 'full' });
+      await verifyFindings([...other, ...findingsFrom([robotsItem])], { fetchResource });
+      expect(fetchResource.calls).toContain('https://example.com/robots.txt');
+    });
+  });
+
+  describe('an llms.txt finding', () => {
+    const finding = () =>
+      projectFixPlan(
+        [
+          {
+            id: 'check-llms-txt-conformance',
+            source: 'site_check',
+            title: 'Fix the structure of your llms.txt',
+            metric: 'LLMs.txt',
+            severity: 'high',
+            impactTier: 'high',
+            category: 'discovery',
+            affectedPageCount: 0,
+            confidence: 'exact',
+            problem: 'No title.',
+            fix: 'Add a title.',
+            verifyUrls: ['https://example.com/llms.txt'],
+          },
+        ],
+        { origin: 'https://example.com' },
+      );
+
+    it.each([
+      ['unverifiable', 'bot protection', { status: 403, botProtection: true }],
+      ['unverifiable', 'a server error', { status: 503 }],
+      ['unverifiable', 'a rate limit', { status: 429 }],
+      ['still_failing', 'no file', { status: 404 }],
+    ])('is %s after %s, as in the scan', async (status, _name, answer) => {
+      const fetchResource = async (url: string) => ({ finalUrl: url, body: 'x', ...answer });
+      expect((await verifyFindings(finding(), { fetchResource }))[0].status).toBe(status);
+    });
+  });
+
   it('says that it cannot tell when the robots.txt rules take too long to check', async () => {
-    const body = `${largeRobotsTxt(12_000)}\n\nUser-agent: GPTBot\nAllow: /`;
+    const body = `${COSTLY_RULE.robotsTxt}\n\nUser-agent: GPTBot\nAllow: /`;
     const fetchResource = fetcher({ 'https://example.com/robots.txt': { body } });
-    const url = `https://example.com${longPaths(1)[0]}`;
+    const url = `https://example.com${COSTLY_RULE.path}`;
     const findings = projectChecklist([robotsItem], { url, scope: 'full' });
 
     const [result] = await verifyFindings(findings, { fetchResource });
@@ -101,13 +272,13 @@ describe('verifyFindings', () => {
 
   it('marks a finding still failing and says which check failed', async () => {
     const fetchResource = fetcher({
-      'https://example.com/robots.txt': { body: 'User-agent: GPTBot\nDisallow: /' },
+      'https://example.com/robots.txt': { body: 'User-agent: OAI-SearchBot\nDisallow: /' },
     });
 
     const [result] = await verifyFindings(findingsFrom([robotsItem]), { fetchResource });
 
     expect(result.status).toBe('still_failing');
-    expect(result.checks.some((c) => !c.passed && c.detail.includes('GPTBot'))).toBe(true);
+    expect(result.checks.some((c) => !c.passed && c.detail.includes('OAI-SearchBot'))).toBe(true);
   });
 
   it('fetches each resource once even when several findings need it', async () => {

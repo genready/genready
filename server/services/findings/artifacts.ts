@@ -367,7 +367,7 @@ function buildRobotsTxt(input: RobotsInput): GeneratedArtifact {
   const current = input.current === null ? null : input.current.replace(/^\uFEFF/, '');
   if (current === null || current.trim() === '') {
     const lines = [
-      '# Allow AI crawlers to read the site.',
+      '# Every crawler may read the site.',
       'User-agent: *',
       ...(input.contentSignal ? [`Content-Signal: ${input.contentSignal}`] : []),
       'Allow: /',
@@ -435,9 +435,9 @@ function buildRobotsTxt(input: RobotsInput): GeneratedArtifact {
     // Editing the wildcard group would open the site to every scraper, which
     // is not what was asked for. Give the AI crawlers their own groups.
     const groups = bots.map((bot) => `User-agent: ${bot}\nAllow: /`).join('\n\n');
-    content = `${content.trimEnd()}\n\n# Allow AI crawlers, while the rules above still apply to everyone else.\n${groups}\n`;
+    content = `${content.trimEnd()}\n\n# Allow the AI search bots, while the rules above still apply to everyone else.\n${groups}\n`;
     notes.push(
-      'robots.txt disallowed everything for all user agents. Rather than changing that rule, this adds explicit groups for the AI crawlers, so no other crawler gains access.',
+      'robots.txt disallowed everything for all user agents. Rather than changing that rule, this adds explicit groups for the AI search bots, so no other crawler gains access.',
     );
     for (const bot of bots) {
       if (!unblocked.includes(bot)) unblocked.push(bot);

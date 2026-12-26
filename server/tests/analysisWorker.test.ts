@@ -189,7 +189,6 @@ vi.mock('../workers/analysis/htmlProcessing', () => ({
     lastUpdatedDate: null,
     _extractionMethod: 'trafilatura',
   }),
-  extractBasicContent: vi.fn().mockResolvedValue('basic content'),
   cleanTextContent: vi.fn((text: string) => text),
 }));
 
@@ -547,6 +546,14 @@ describe('analysisWorker', () => {
       const call = mPerformDeterministicAnalysis.mock.calls[0];
       expect(call[0]).toBe('https://example.com/article/test');
       expect(call[1]).toContain('Hello World');
+    });
+
+    it('hands on the address that the redirects ended on', async () => {
+      const finalUrl = 'https://www.example.com/article/test';
+      mFetch.mockResolvedValue({ ...makeFetchResponse(VALID_HTML), url: finalUrl });
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mPerformDeterministicAnalysis.mock.calls[0][3]).toMatchObject({ finalUrl });
     });
 
     it('should enter analyzing_ai stage for full scope reports', async () => {
@@ -996,6 +1003,32 @@ describe('analysisWorker', () => {
       expect(cacheWrite[1].finalScores.overall).toBe(72);
     });
 
+    it('checks https again on a cache hit, in both places that store it', async () => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
+      const finalUrl = 'https://example.com/article/test';
+      mFetch.mockResolvedValue({ ...makeFetchResponse(VALID_HTML), url: finalUrl });
+      const technical_trust_signals = { https_enabled: false, title_tag_present: true };
+      mStorage.getAnalysisReport
+        .mockResolvedValueOnce(makeReport({ url: 'http://example.com/article/test' }))
+        .mockResolvedValue(
+          makeReport({ deterministicData: { technical_trust_signals }, aiPromptResults: {} }),
+        );
+
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+
+      expect(mAnalyzeCrawlability.mock.calls[0][2]).toMatchObject({ finalUrl });
+      const write = mStorage.updateAnalysisReport.mock.calls.find(
+        (c: any) => c[1]?.finalScores?._fromCache === true,
+      );
+      expect(write[1].deterministicData.technical_trust_signals).toEqual({
+        https_enabled: true,
+        title_tag_present: true,
+      });
+    });
+
     // The metadata was kept, but nothing read it: the cache path returned
     // before the webhook and the findings memory. An API client waiting on
     // report.completed for a re-scan of an unchanged page waited forever, and
@@ -1110,6 +1143,30 @@ describe('analysisWorker', () => {
       expect(snapshot.crawlabilityScore).toBe(75);
       expect(snapshot.criticalIssueCount).toBe(0);
       expect(snapshot.contentBreakdown).toEqual({ overall: 6.5 });
+    });
+
+    it.each([
+      ['trafilatura', 5],
+      ['basic-fallback', null],
+    ])('scores the extractable content of a stored %s report as %s', async (method, percent) => {
+      mFindCachedAnalysis.mockResolvedValue('cached-report-id');
+      mCloneCachedResult.mockResolvedValue(true);
+      mAnalyzeCrawlability.mockResolvedValue({ overallScore: 75 });
+      mStorage.getAnalysisReport.mockResolvedValue(
+        makeReport({
+          deterministicData: {
+            crawlability_analysis: { overallScore: 80 },
+            extraction_method: method,
+            extractableContent: { percent: 5, extractorWords: 50, mainTextWords: 1000 },
+          },
+          aiPromptResults: {},
+        }),
+      );
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      expect(mAnalyzeCrawlability.mock.calls[0][2]).toMatchObject({
+        extractableContentPercent: percent,
+      });
     });
 
     it('should persist fromCache and snapshot on the fallback path when crawlability refresh fails', async () => {
@@ -1519,6 +1576,25 @@ describe('analysisWorker', () => {
         mainTextWords: 200,
         scoredOn: 'extractor',
       });
+    });
+
+    it('does not measure it when no AI extractor read the page', async () => {
+      mExtractReadableContent.mockReset().mockResolvedValue({
+        text: EXTRACTOR_TEXT,
+        cleanedHtml: '<p>kept</p>',
+        author: null,
+        publishedDate: null,
+        lastUpdatedDate: null,
+        _extractionMethod: 'basic-fallback',
+      });
+      mExtractMainText.mockReturnValue(mostlyDropped);
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      const { deterministicData } = completeUpdate();
+      expect(deterministicData.extraction_method).toBe('basic-fallback');
+      expect(deterministicData.extractableContent).toBeNull();
+      expect(mRecalculateCrawlabilityWithExtractableContent).not.toHaveBeenCalled();
+      expect(mComputeContentSignals.mock.calls[0][0]).toBe(EXTRACTOR_TEXT);
     });
 
     it("scores the extractor's text when the main text can't be read", async () => {

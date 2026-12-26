@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import request from 'supertest';
@@ -274,6 +275,44 @@ describe('POST /api/v1/analyze', () => {
     await vi.waitFor(() =>
       expect(finishApiUsage).toHaveBeenCalledWith('log-1', 202, expect.any(Number)),
     );
+  });
+
+  // The report is read again in the wait. When the 408 went out during that
+  // read, the route wrote a second answer: an unhandled rejection.
+  it.each([
+    ['a finished report', async () => report('https://other.com/', { status: 'complete' })],
+    ['a deleted report', async () => undefined],
+    ['a failed read', async () => Promise.reject(new Error('read failed'))],
+  ])('answers one time when the timeout comes during the read of %s', async (_name, read) => {
+    const { default: router } = await import('../routes/apiV1');
+    const server = express();
+    server.use(express.json());
+    // Its own id: a request of an earlier test can still poll its report.
+    const id = randomUUID();
+    mockCreateReport.mockResolvedValue({ id });
+    let second: unknown;
+    server.use((_req, res, next) => {
+      mockGetReport.mockImplementation(async (reportId: string) => {
+        if (reportId !== id) return undefined;
+        res.status(408).json({ error: 'timeout' });
+        const setHeader = res.setHeader.bind(res);
+        res.setHeader = (...args) => {
+          second = args;
+          return setHeader(...args);
+        };
+        return read();
+      });
+      next();
+    });
+    server.use('/api/v1', router);
+
+    const res = await request(server)
+      .post('/api/v1/analyze')
+      .send({ url: 'https://other.com/', options: { waitForCompletion: true } });
+    await new Promise((resolve) => setImmediate(resolve)); // the route is done with the read
+
+    expect(res.status).toBe(408);
+    expect(second).toBeUndefined();
   });
 
   it('writes the final status onto the reserved row, not a second row', async () => {

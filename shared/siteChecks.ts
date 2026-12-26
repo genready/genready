@@ -119,6 +119,11 @@ export const AI_TRAINING_BOTS = [
 
 export const AI_BOTS = [...AI_SEARCH_BOTS, ...AI_TRAINING_BOTS] as const;
 
+/** A block of such a bot is a choice of the owner. Never ask to remove it. */
+export function isTrainingBot(bot: string): boolean {
+  return AI_TRAINING_BOTS.some((name) => name.toLowerCase() === bot.toLowerCase());
+}
+
 /** The bot list had 8 entries, search and training mixed, when version 1 reports were scored. */
 const LEGACY_AI_BOT_COUNT = 8;
 
@@ -136,6 +141,25 @@ export function aiAgentsChecked(
     : LEGACY_AI_BOT_COUNT;
 }
 
+/**
+ * True when a page report has no answer on what robots.txt allows: the file
+ * could not be read or its rules could not be checked. An empty list of
+ * blocked bots then means "not known", and not "all allowed".
+ */
+export function robotsAccessUnverified(
+  robots:
+    | { status?: string; blockedGenerativeAgents?: unknown[]; unverified?: boolean }
+    | null
+    | undefined,
+): boolean {
+  if ((robots?.blockedGenerativeAgents ?? []).length > 0) return false;
+  return robots?.status !== 'Pass' || robots.unverified === true;
+}
+
+/** Not a verified pass: there are no rules to check. The page and the print say the same. */
+export const NO_ROBOTS_TXT =
+  'No robots.txt found, so no rule blocks AI crawlers. Nothing was verified as allowed either.';
+
 export interface BotAccess {
   bot: string;
   fullyBlocked: boolean;
@@ -148,6 +172,8 @@ export interface AiAccessMapResult {
   bots: BotAccess[];
   /** Unique analyzed pages blocked for at least one AI bot by robots.txt. */
   totalBlockedPages: number;
+  /** The same for the bots of AI search only. Absent on runs from before 2026-12-26. */
+  searchBlockedPages?: number;
   /**
    * Pages where a web application firewall turned an AI bot away.
    *
@@ -159,6 +185,33 @@ export interface AiAccessMapResult {
    * this field existed.
    */
   firewallBlockedPages?: number;
+}
+
+interface BlockedKind {
+  bots: BotAccess[];
+  pages: number;
+}
+
+const pagesOf = (bot: BotAccess) =>
+  bot.blockedSections.reduce((sum, section) => sum + section.affectedPages, 0);
+
+/**
+ * What robots.txt blocks, with AI search apart from the training crawlers. A
+ * run that has one count for both kinds takes the bot with the most pages.
+ */
+export function robotsBlocks(
+  access: Pick<AiAccessMapResult, 'bots' | 'totalBlockedPages' | 'searchBlockedPages'>,
+): { search: BlockedKind; training: BlockedKind } {
+  const training = access.bots.filter((b) => isTrainingBot(b.bot));
+  const search = access.bots.filter((b) => !isTrainingBot(b.bot));
+  const count = (kind: BotAccess[]) =>
+    kind.length === access.bots.length
+      ? access.totalBlockedPages
+      : Math.max(0, ...kind.map(pagesOf));
+  return {
+    search: { bots: search, pages: access.searchBlockedPages ?? count(search) },
+    training: { bots: training, pages: training.length > 0 ? count(training) : 0 },
+  };
 }
 
 export interface SchemaGap {
