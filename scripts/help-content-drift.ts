@@ -138,10 +138,6 @@ async function main() {
     console.log(`\n  PUBLISHED BUT NOT TRACKED (${untracked.length}) - no git copy, so nothing`);
     console.log('  to roll back to if one is edited badly or lost:');
     for (const key of untracked) console.log(`    - ${key}`);
-    console.log(
-      '    Note: scripts/seed-missing-help-articles.ts defines articles too. Anything\n' +
-        '    listed here may be tracked there rather than being genuinely untracked.',
-    );
   }
 
   if (uncategorized.length > 0) {
