@@ -10,6 +10,11 @@ const place = ({ functionName, url, lineNumber }) => {
   return `${name} ${file}:${lineNumber + 1}`;
 };
 
+/** One run can have more than one part, because the probe also writes on the way. */
+export const readProfiles = (profiles) => ({
+  samples: profiles.flatMap((profile) => readProfile(profile).samples),
+});
+
 /** The nodes by id, each with its name and its parent, and the time of every sample. */
 export function readProfile(profile) {
   const nodes = new Map(

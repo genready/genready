@@ -20,9 +20,13 @@ export const CLOUD = { SELF_HOSTED: '0', SSR_ROUTES: '*', SECTION_ANALYSIS: 'on'
  * Node gives itself less memory in a container with a limit. The cloud runs on
  * a host with 8 GB, and this is what Node takes there.
  */
-const HEAP_MB = 2048;
-/** One look at the stack every 5 ms costs little, and shows every block of 100 ms. */
-const PROFILE_EVERY_US = 5000;
+export const HEAP_MB = 2048;
+/**
+ * When the server has this much memory, the probe writes what it knows (MB). The
+ * second one is close to the limit, where the kernel can end the server.
+ */
+const writeAt = (memoryMb) =>
+  [0.65, 0.88].map((part) => Math.round(part * Math.min(memoryMb, 1400)));
 
 /** The CPUs of the app, and the ones of everything else. */
 export const cpuSets = (cpus) => {
@@ -32,9 +36,11 @@ export const cpuSets = (cpus) => {
 
 /**
  * Goes over docker-compose.yml. `hosts` are the names of the scanned sites.
+ * `arenas`: how many pools of memory the C library keeps for its threads.
  * JSON, because Docker Compose reads it too.
  */
-export function loadOverride({ hosts, cpus, memoryMb, out, image }) {
+export function loadOverride({ hosts, cpus, memoryMb, out, image, ...parts }) {
+  const { heapMb = HEAP_MB, arenas, listHeap = false } = parts;
   const { app, rest } = cpuSets(cpus);
   const secret = () => randomBytes(32).toString('hex');
   const logging = { driver: 'json-file', options: { 'max-size': '200m', 'max-file': '2' } };
@@ -48,16 +54,15 @@ export function loadOverride({ hosts, cpus, memoryMb, out, image }) {
           SESSION_SECRET: secret(),
           CSRF_SECRET: secret(),
           WEBHOOK_ENCRYPTION_KEY: secret(),
-          LOAD_PROBE_FILE: '/load/out/event-loop.jsonl',
+          LOAD_PROBE_FOLDER: '/load/out',
+          LOAD_PROBE_WRITE_AT_MB: writeAt(memoryMb).join(','),
+          ...(listHeap && { LOAD_PROBE_HEAP: '1' }),
+          ...(arenas && { MALLOC_ARENA_MAX: String(arenas) }),
         },
         command: [
           'node',
-          `--max-old-space-size=${HEAP_MB}`,
+          `--max-old-space-size=${heapMb}`,
           '--import=/load/probe.mjs',
-          '--cpu-prof',
-          `--cpu-prof-interval=${PROFILE_EVERY_US}`,
-          '--cpu-prof-dir=/load/out',
-          '--cpu-prof-name=app.cpuprofile',
           'dist/index.js',
         ],
         volumes: [`${ROOT}/scripts/load-probe.mjs:/load/probe.mjs:ro`, `${out}:/load/out`],

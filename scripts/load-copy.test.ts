@@ -77,11 +77,21 @@ describe('loadOverride', () => {
     expect(own.sort()).toEqual([
       'CSRF_SECRET',
       'JWT_SECRET',
-      'LOAD_PROBE_FILE',
+      'LOAD_PROBE_FOLDER',
+      'LOAD_PROBE_WRITE_AT_MB',
       'SESSION_SECRET',
       'WEBHOOK_ENCRYPTION_KEY',
     ]);
     expect(environment.JWT_SECRET).not.toBe(override().services.app.environment.JWT_SECRET);
+  });
+
+  it('changes the memory of Node only when a run asks for it', () => {
+    const { command, environment } = override().services.app;
+    expect(command).toContain('--max-old-space-size=2048');
+    expect(environment).not.toHaveProperty('MALLOC_ARENA_MAX');
+    const { app } = override({ heapMb: 700, arenas: '2', listHeap: true }).services;
+    expect(app.command).toContain('--max-old-space-size=700');
+    expect(app.environment).toMatchObject({ MALLOC_ARENA_MAX: '2', LOAD_PROBE_HEAP: '1' });
   });
 
   it('gives the pages a network without a way out, and opens ports only on this computer', () => {
@@ -147,7 +157,7 @@ describe('the files of the kernel', () => {
   });
 
   it('knows the server, not the program that starts it', () => {
-    expect(isServer('node\0--cpu-prof\0dist/index.js\0')).toBe(true);
+    expect(isServer('node\0--import=/load/probe.mjs\0dist/index.js\0')).toBe(true);
     expect(isServer('/usr/local/bin/node\0dist/index.js\0')).toBe(true);
     expect(isServer('/sbin/docker-init\0--\0node\0dist/index.js\0')).toBe(false);
     expect(isServer('/ms-playwright/chrome-headless-shell\0--headless\0')).toBe(false);

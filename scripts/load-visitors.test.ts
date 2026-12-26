@@ -193,6 +193,48 @@ describe('Readers', () => {
     expect(answers.report[0].error).toBe('status 500');
   });
 
+  it('can leave out parts of the load, to find a cause', async () => {
+    const run = async (parts: object) => {
+      seen = [];
+      const readers = new Readers({ client, reportId: 'r1', files, runMs: 200, ...parts });
+      await readers.run({ perSecond: 100, runMs: 200, stop: never });
+      const accepted = (file: boolean) => [
+        ...new Set(
+          seen
+            .filter(({ url, method }) => method === 'GET' && url.startsWith('/assets/') === file)
+            .map(({ headers }) => headers['accept-encoding']),
+        ),
+      ];
+      return { files: accepted(true), pages: accepted(false) };
+    };
+    const all = 'gzip, deflate, br';
+    expect(await run({})).toEqual({ files: [all], pages: [all] });
+    expect(await run({ accept: 'gzip' })).toEqual({ files: ['gzip'], pages: ['gzip'] });
+    expect(await run({ acceptFiles: 'identity' })).toEqual({ files: ['identity'], pages: [all] });
+    expect(await run({ atOnce: 0 })).toEqual({ files: [], pages: [all] });
+    await run({ plan: ['health'] });
+    expect(new Set(seen.map(({ url }) => url))).toEqual(new Set(['/health']));
+  });
+
+  it('loads all files of a page, but not more than allowed at the same time', async () => {
+    let now = 0;
+    let most = 0;
+    answer = (req, res) => {
+      const file = req.url.startsWith('/assets/');
+      if (file) most = Math.max(most, ++now);
+      setTimeout(() => {
+        if (file) now--;
+        res.setHeader('link', 'x').end();
+      }, 10);
+    };
+    const many = { home: Array.from({ length: 20 }, (_, i) => `/assets/${i}.js`) };
+    const how = { plan: ['home'], atOnce: 6 };
+    const readers = new Readers({ client, reportId: 'r1', files: many, runMs: 10, ...how });
+    await readers.run({ perSecond: 100, runMs: 10, stop: never });
+    expect(readers.answers['  file (js, css)']).toHaveLength(20);
+    expect(most).toBe(6);
+  });
+
   it('stops when the app has ended', async () => {
     const readers = new Readers({ client, reportId: 'r1', files, runMs: 60_000 });
     await readers.run({ perSecond: 100, runMs: 60_000, stop: AbortSignal.timeout(50) });

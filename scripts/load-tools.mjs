@@ -84,23 +84,29 @@ const tenth = (value) => Math.floor(value * 10) / 10;
 /**
  * The pass rule. `views` are the page views, each with `ms`, `at` and `error`.
  * `scansEnded` is the time when the last scan ended: after it, the page views
- * are easier, so the time before counts on its own too.
+ * are easier, so the time before counts on its own too. A run without scans
+ * (`planned` is 0) has no rule for them.
  */
-export function judge({ views, scans, scansEnded, restarts, control, late }) {
+export function judge({ views, scans, planned = 100, scansEnded, restarts, control, late }) {
   const share = (answers) => tenth(shareInTime(answers, LIMITS.viewMs));
   const during = views.filter(({ at }) => at <= scansEnded);
   const bad = scans.filter(({ status }) => status !== 'complete');
   const rule = `${LIMITS.viewShare}% of the page views answer within ${LIMITS.viewMs} ms`;
-  const pass = [
+  const rules = [
     [rule, share(views) >= LIMITS.viewShare, `${share(views)}%`],
-    [
-      `${rule}, while scans run`,
-      share(during) >= LIMITS.viewShare,
-      `${share(during)}% of ${during.length}`,
-    ],
     ['no restart', restarts.length === 0, restarts[0] ?? 'none'],
-    ['no failed scan', scans.length > 0 && !bad.length, `${bad.length} of ${scans.length}`],
-  ].map(([what, good, value]) => ({ what, good, value }));
+  ];
+  if (planned) {
+    rules.push(
+      [
+        `${rule}, while scans run`,
+        share(during) >= LIMITS.viewShare,
+        `${share(during)}% of ${during.length}`,
+      ],
+      ['no failed scan', scans.length > 0 && !bad.length, `${bad.length} of ${scans.length}`],
+    );
+  }
+  const pass = rules.map(([what, good, value]) => ({ what, good, value }));
   const slowControl = summarize(control);
   const lateBy = percentile(
     [...late].sort((a, b) => a - b),
@@ -191,6 +197,44 @@ export const MINUTE_HEAD = [
   'Memory',
   'of it server',
   'Longest block',
+];
+
+/**
+ * What the memory of the server consists of, at most `most` rows. `Other` is what
+ * Node does not count: free memory that did not go back to the system, threads, code.
+ */
+export function memoryTable(loop, from, most = 24) {
+  const end = loop.at(-1)?.at ?? from;
+  const step = Math.max(5000, (end - from) / most);
+  const rows = [...Map.groupBy(loop, ({ at }) => Math.floor((at - from) / step)).values()].map(
+    (lines) => {
+      // The worst second of the step, with everything from the same moment.
+      const line = lines.reduce((a, b) => (b.rss > a.rss ? b : a));
+      const { rss, heapUsed, heapTotal, external, arrayBuffers, open } = line;
+      return [
+        seconds(line.at - from),
+        ...[rss, heapUsed, heapTotal - heapUsed, external, arrayBuffers],
+        rss - heapTotal - external,
+        open.answers,
+        open.br,
+        open.gzip,
+      ].map((cell, i) => (i > 0 && i < 7 ? Math.round(cell / 2 ** 20) : cell));
+    },
+  );
+  return table(MEMORY_HEAD, rows);
+}
+
+const MEMORY_HEAD = [
+  'After',
+  'Server MB',
+  'Heap used',
+  'Heap free',
+  'External',
+  'of it buffers',
+  'Other',
+  'Open answers',
+  'Open brotli',
+  'Open gzip',
 ];
 
 /** Not steps of their own: they hold the other ones. */

@@ -19,6 +19,7 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -32,13 +33,14 @@ import {
   ARTICLES,
   articleSlug,
   cpuSets,
+  HEAP_MB,
   loadOverride,
   SCAN_ROWS,
   seedArticles,
   Watch,
 } from './load-copy.mjs';
 import { hostOf, siteHosts } from './load-pages.mjs';
-import { sections } from './load-report.mjs';
+import { sections, shortResult } from './load-report.mjs';
 import {
   judge,
   logProblems,
@@ -70,6 +72,16 @@ const { values: options } = parseArgs({
     memory: { type: 'string', default: '1400' },
     port: { type: 'string', default: '3940' },
     out: { type: 'string', default: 'load-check-results' },
+    name: { type: 'string', default: 'as in the cloud' },
+    // To find a cause: --scans 0 or --views 0 leave one part out, and these change
+    // how the visitors load. --at-once 0: they load no files.
+    accept: { type: 'string', default: 'gzip, deflate, br' },
+    'accept-files': { type: 'string' },
+    'at-once': { type: 'string', default: 'Infinity' },
+    // The list of what is in the heap costs a garbage collection on the way.
+    'list-heap': { type: 'boolean', default: false },
+    'heap-limit': { type: 'string', default: String(HEAP_MB) },
+    arenas: { type: 'string' },
     // Only prints how fast one CPU of this computer is, to compare computers.
     speed: { type: 'boolean', default: false },
   },
@@ -80,6 +92,8 @@ const HEALTH_LIMIT_MS = 5000;
 /** The app itself fails a scan that waited 30 minutes. */
 const SCANS_LIMIT_MS = 30 * 60_000;
 const SCANS_A_SECOND = 20;
+/** Does the memory go back when nobody asks for anything? */
+const QUIET_MS = 20_000;
 const IMAGE = 'ghcr.io/genready/genready';
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -87,6 +101,8 @@ const runMs = Number(options.minutes) * 60_000;
 const cpus = Number(options.cpus);
 const out = path.resolve(options.out);
 const outFile = (name) => path.join(out, name);
+/** What scripts/load-probe.mjs writes. */
+const PROBE_FILES = /^(event-loop\.jsonl|app-\d\.cpuprofile|memory-\d\.json)$/;
 const summary = [];
 
 /** For the log and for the summary of the workflow. */
@@ -137,7 +153,7 @@ function makeCopy(hosts) {
   // The app in the container is another user.
   chmodSync(out, 0o777);
   // The app adds to the first one, and the second one would look like a new profile.
-  for (const old of ['event-loop.jsonl', 'app.cpuprofile']) rmSync(outFile(old), { force: true });
+  for (const old of readdirSync(out).filter((name) => PROBE_FILES.test(name))) rmSync(outFile(old));
   const copy = new Copy({
     name: 'load',
     port: options.port,
@@ -146,7 +162,13 @@ function makeCopy(hosts) {
   });
   copy.env.GENREADY_CONTROL_PORT = String(Number(options.port) + 1);
   const image = `${IMAGE}:${options.version}`;
-  const limits = { cpus, memoryMb: Number(options.memory) };
+  const limits = {
+    cpus,
+    memoryMb: Number(options.memory),
+    heapMb: Number(options['heap-limit']),
+    arenas: options.arenas,
+    listHeap: options['list-heap'],
+  };
   copy.write('docker-compose.override.yml', loadOverride({ hosts, ...limits, out, image }));
   return copy;
 }
@@ -221,7 +243,12 @@ async function load({ copy, client, control, hosts, reportId, files }) {
   const watch = new Watch(pid);
   const end = new AbortController();
   const restarts = [];
-  const readers = new Readers({ client, reportId, files, runMs });
+  const { accept, 'accept-files': acceptFiles, 'at-once': atOnce } = options;
+  // Without page views, somebody still has to ask if the app is there.
+  const perSecond = Number(options.views) || 1;
+  const plan = Number(options.views) ? undefined : ['health'];
+  const how = { plan, accept, acceptFiles, atOnce: Number(atOnce) };
+  const readers = new Readers({ client, reportId, files, runMs, ...how });
   const own = monitorEventLoopDelay({ resolution: 10 });
   own.enable();
   const cpuBefore = process.cpuUsage();
@@ -256,7 +283,6 @@ async function load({ copy, client, control, hosts, reportId, files }) {
       return scan;
     }),
   );
-  const perSecond = Number(options.views);
   const [controlAnswers] = await Promise.all([
     runControl({ client: control, runMs, stop: end.signal }),
     readers.run({ perSecond, runMs, stop: end.signal }),
@@ -270,6 +296,7 @@ async function load({ copy, client, control, hosts, reportId, files }) {
   const limit = setTimeout(() => end.abort(), Math.max(0, SCANS_LIMIT_MS - runMs));
   const scans = await scanning;
   clearTimeout(limit);
+  if (!end.signal.aborted) await sleep(QUIET_MS);
   end.abort();
   await watching;
 
@@ -306,18 +333,27 @@ async function finish(copy, computer, { watch, readers, ...run }) {
   const status = new Map(rows.map((row) => [row.id, row.status]));
   const verdict = judge({
     views,
+    planned: Number(options.scans),
     scans: run.scans.map((scan) => ({ ...scan, status: status.get(scan.id) ?? scan.status })),
     scansEnded: Math.max(...ends),
     restarts,
     control: run.controlAnswers,
     late,
   });
-  const file = outFile('app.cpuprofile');
-  const profile = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+  const written = readdirSync(out).sort();
+  const readAll = (pattern) =>
+    written
+      .filter((name) => pattern.test(name))
+      .map((name) => JSON.parse(readFileSync(outFile(name), 'utf8')));
+  const profiles = readAll(/^app-\d\.cpuprofile$/);
+  const memories = readAll(/^memory-\d\.json$/);
   const { samples } = watch;
   const all = { ...run, views, answers, samples, loop, rows, restarts, verdict, computer };
   writeFileSync(outFile('result.json'), JSON.stringify({ options, ...all, late }));
-  const parts = sections({ ...all, profile, runMs, cpus, memoryMb: Number(options.memory) });
+  const about = { runMs, cpus, memoryMb: Number(options.memory), name: options.name };
+  const full = { ...all, ...about, profiles, memories };
+  const parts = sections(full);
+  writeFileSync(outFile('short.json'), JSON.stringify(shortResult(full)));
   for (const [title, text] of parts) print(title, text);
   // The log is read from its end, so the result comes there once more.
   console.log(`\n== ${parts[0][0]}\n${parts[0][1]}`);

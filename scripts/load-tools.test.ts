@@ -4,6 +4,7 @@ import {
   countTexts,
   judge,
   logProblems,
+  memoryTable,
   MINUTE_HEAD,
   minuteRow,
   percentile,
@@ -131,6 +132,12 @@ describe('judge', () => {
     expect(failed({ scans: [] })).toEqual(['no failed scan']);
   });
 
+  it('has no rule for scans in a run without them', () => {
+    const run = { ...good, planned: 0, scans: [], scansEnded: -Infinity };
+    expect(judge(run).code).toBe(0);
+    expect(judge({ ...run, restarts: ['the server ended'] }).code).toBe(1);
+  });
+
   it('says that a run is not valid when the generator was slow, also when all is well', () => {
     expect(judge({ ...good, late: [0, 80] }).code).toBe(2);
     expect(judge({ ...good, control: answers(2, 400) }).code).toBe(2);
@@ -162,6 +169,35 @@ describe('countTexts', () => {
       ['b', 2],
       ['a', 1],
     ]);
+  });
+});
+
+describe('memoryTable', () => {
+  const MB = 2 ** 20;
+  const line = (at: number, rss: number) => ({
+    at,
+    rss: rss * MB,
+    heapUsed: 100 * MB,
+    heapTotal: 150 * MB,
+    external: 200 * MB,
+    arrayBuffers: 20 * MB,
+    open: { answers: 7, br: 5, gzip: 1 },
+  });
+
+  it('splits the memory, and takes the worst second of each step', () => {
+    const rows = memoryTable([line(1000, 500), line(2000, 900), line(7000, 600)], 0).split('\n');
+    expect(rows).toHaveLength(4);
+    expect(rows[2].split('|').map((cell: string) => cell.trim())).toEqual([
+      '',
+      ...['2.0 s', '900', '100', '50', '200', '20', '550', '7', '5', '1'],
+      '',
+    ]);
+  });
+
+  it('stays short for a long run', () => {
+    const lines = Array.from({ length: 1800 }, (_, i) => line(i * 1000, 500));
+    expect(memoryTable(lines, 0, 14).split('\n').length).toBeLessThanOrEqual(17);
+    expect(memoryTable([], 0).split('\n')).toHaveLength(2);
   });
 });
 

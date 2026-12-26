@@ -9,6 +9,7 @@ import { refusePublicHost } from './load-tools.mjs';
 const TIMEOUT_MS = 30_000;
 /** A page of a scan asks again after this time (client/src/lib/report-prefetch.ts). */
 export const POLL_MS = 3000;
+const BROWSER_ACCEPTS = 'gzip, deflate, br';
 /** Only a text in the requests. Nothing goes there. */
 const CLOUD = 'https://genready.ai';
 const ENDED = ['complete', 'failed', 'cancelled'];
@@ -94,9 +95,8 @@ export class Visitor {
   }
 
   /** Most answers go out compressed, and that is work for the server. */
-  get(url, options = {}) {
-    const headers = { ...this.headers, 'accept-encoding': 'gzip, deflate, br' };
-    return this.client.ask(url, { headers, ...options });
+  get(url, accept = BROWSER_ACCEPTS) {
+    return this.client.ask(url, { headers: { ...this.headers, 'accept-encoding': accept } });
   }
 
   plain(url) {
@@ -182,8 +182,17 @@ export class Shelf {
 
 /** Opens pages at fixed times, whether the server is fast or not, as people do. */
 export class Readers {
-  constructor({ client, reportId, files, runMs }) {
+  /**
+   * To find out what costs memory, a run can leave parts out. `plan`: the pages of
+   * a second. `accept`: the compressions for pages and data. `acceptFiles`: the
+   * same for files. `atOnce`: how many files a visitor loads at the same time.
+   */
+  constructor({ client, reportId, files, runMs, ...parts }) {
     this.client = client;
+    this.plan = parts.plan ?? SECOND;
+    this.accept = parts.accept ?? BROWSER_ACCEPTS;
+    this.acceptFiles = parts.acceptFiles ?? this.accept;
+    this.atOnce = parts.atOnce ?? Infinity;
     this.reportId = reportId;
     /** The files of each kind of page, so nobody reads HTML during the run. */
     this.files = files;
@@ -218,7 +227,7 @@ export class Readers {
     const visitor = this.visitor(i);
     const at = Date.now();
     this.late.push(performance.now() - planned);
-    const page = await visitor.get(path);
+    const page = await visitor.get(path, this.accept);
     let error = problemOf(page);
     if (!error && PAGES[kind].rendered && !page.headers.link) {
       error = 'the page came without its text';
@@ -232,28 +241,31 @@ export class Readers {
 
   async report(visitor, at) {
     const url = `/api/report/${this.reportId}`;
-    const answers = await Promise.all([visitor.get(`${url}/status`), visitor.get(url)]);
+    const answers = await Promise.all(
+      [`${url}/status`, url].map((each) => visitor.get(each, this.accept)),
+    );
     this.note('  data of a report', at, answers[1].ms, problemOf(answers[1]));
     return answers.map((answer) => problemOf(answer)).find(Boolean);
   }
 
   async loadFiles(visitor, kind) {
     const missing = this.files[kind].filter((file) => !visitor.files.has(file));
-    await Promise.all(
-      missing.map(async (file) => {
-        visitor.files.add(file);
+    for (const file of missing) visitor.files.add(file);
+    const loadNext = async () => {
+      for (let file = missing.shift(); file; file = missing.shift()) {
         const at = Date.now();
-        const answer = await visitor.get(file);
+        const answer = await visitor.get(file, this.acceptFiles);
         this.note('  file (js, css)', at, answer.ms, problemOf(answer));
-      }),
-    );
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(this.atOnce, missing.length) }, loadNext));
   }
 
   async loadData(visitor, kind) {
     await Promise.all(
       PAGES[kind].data.map(async ({ url, json, allowed }) => {
         const at = Date.now();
-        const answer = await (json ? visitor.post(url, json) : visitor.get(url));
+        const answer = await (json ? visitor.post(url, json) : visitor.get(url, this.accept));
         this.note(`  ${url}`, at, answer.ms, problemOf(answer, allowed ?? [200, 202, 204]));
       }),
     );
@@ -275,7 +287,7 @@ export class Readers {
       const planned = start + i * gap;
       const wait = planned - performance.now();
       if (wait > 0) await sleep(wait);
-      open.push(this.view(i, SECOND[i % SECOND.length], planned, i * gap));
+      open.push(this.view(i, this.plan[i % this.plan.length], planned, i * gap));
     }
     await Promise.all(open);
   }

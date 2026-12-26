@@ -1,16 +1,18 @@
 /** The text of a load check: what was measured, and where to look when it is too slow. */
 import { kindOf } from './load-pages.mjs';
-import { busiest, explainBlock, readProfile } from './load-profile.mjs';
+import { busiest, explainBlock, readProfiles } from './load-profile.mjs';
 import {
   answerTable,
   countTexts,
   megabytes,
+  memoryTable,
   milliseconds,
   MINUTE_HEAD,
   minuteRow,
   percentile,
   scanTable,
   seconds,
+  summarize,
   table,
 } from './load-tools.mjs';
 
@@ -24,13 +26,13 @@ const middleAndEnd = (times) => {
   return `median ${seconds(percentile(times, 50))}, slowest ${seconds(times.at(-1) ?? null)}`;
 };
 
-function resultSection({ verdict, restarts, cpus }) {
+function resultSection({ verdict, restarts, cpus, name }) {
   const lines = verdict.pass.map(
     ({ what, good, value }) => `${good ? 'ok' : 'FAIL'}: ${what} (${value})`,
   );
-  lines.push(...restarts.slice(1, 10).map((why) => `also: ${why}`));
+  lines.push(...restarts.slice(1, 4).map((why) => `also: ${why}`));
   lines.push(...verdict.problems.map((why) => `not valid: ${why}`));
-  return [`Result with ${cpus} CPUs: ${RESULTS[verdict.code]}`, bullets(lines)];
+  return [`Result of "${name}" with ${cpus} CPUs: ${RESULTS[verdict.code]}`, bullets(lines)];
 }
 
 function viewSections({ views, answers }) {
@@ -88,7 +90,7 @@ function scanSections({ from, runMs, scans, rows }) {
       ]),
     ],
     ['Scans by the kind of page', scanTable(rows, kindOf)],
-    ['Scans that did not end well', bullets(bad.slice(0, 30), 'None.')],
+    ['Scans that did not end well', bullets(bad.slice(0, 10), 'None.')],
   ];
 }
 
@@ -123,9 +125,28 @@ function loopSection(loop) {
   ];
 }
 
-function profileSections({ loop, from, profile }) {
-  if (!profile) return [['CPU profile', 'There is none. A server that crashes does not write it.']];
-  const read = readProfile(profile);
+/** Written when the server had much memory, and at its end. Only the JavaScript heap. */
+function heapSections({ memories, from }, most = 10) {
+  return memories.map(({ at, memory, after, places }) => [
+    `In the heap after ${seconds(at - from)}: ${megabytes(memory.heapUsed)}, without garbage ` +
+      `${megabytes(after.heapUsed)} (the server has ${megabytes(memory.rss)})`,
+    table(
+      ['MB', 'Made by (the last name made it)'],
+      places
+        .slice(0, most)
+        .map(({ bytes, way }) => [(bytes / 2 ** 20).toFixed(1), way.map(shortPlace).join(' > ')]),
+    ),
+  ]);
+}
+
+const shortPlace = (name) =>
+  name.replace(/file:\/\/\S*\/(node_modules|dist)\//, (_, folder) =>
+    folder === 'dist' ? 'dist/' : '',
+  );
+
+function profileSections({ loop, from, profiles }) {
+  if (!profiles.length) return [['CPU profile', 'There is none. The server ended too early.']];
+  const read = readProfiles(profiles);
   const { busyPercent, own, total } = busiest(read);
   const functions = (list) =>
     table(
@@ -169,6 +190,8 @@ export function sections(run) {
     ...scanSections(run),
     machineSection(run),
     loopSection(loop),
+    ['What the memory of the server consists of', memoryTable(loop, from)],
+    ...heapSections(run),
     [
       'Minute by minute',
       table(
@@ -184,3 +207,65 @@ export function sections(run) {
     ],
   ];
 }
+
+/** The numbers to compare runs with (scripts/load-compare.mjs), and what explains them. */
+export function shortResult(run) {
+  const { name, verdict, views, rows, scans, loop, samples, restarts, from, profiles, memories } =
+    run;
+  const peak = loop.reduce((a, b) => (b.rss > a.rss ? b : a), loop[0] ?? {});
+  const open = loop.map((line) => line.open);
+  // The one with the most memory, not the one after the quiet time at the end.
+  const [fullest] = [...memories].sort((a, b) => b.memory.rss - a.memory.rss);
+  const mb = (bytes = 0) => Math.round(bytes / 2 ** 20) || '-';
+  const { p95, errors } = summarize(views);
+  const time = samples.length ? (samples.at(-1).at - samples[0].at) / 1000 : 0;
+  const cpu = time ? (samples.at(-1).serverSeconds - samples[0].serverSeconds) / time : 0;
+  const ended = restarts.find((why) => why.startsWith('the server ended'));
+  return {
+    row: [
+      name,
+      ['pass', 'FAIL', 'not valid'][verdict.code],
+      ended ? `after ${seconds(samples.at(-1).at - from)}` : 'no',
+      milliseconds(p95),
+      errors,
+      `${rows.filter(({ status }) => status === 'complete').length} of ${scans.length}`,
+      milliseconds(highest(loop, 'longest')),
+      cpu.toFixed(2),
+      mb(peak.rss),
+      ...['heapUsed', 'external'].map((part) => mb(highest(loop, part))),
+      mb(peak.rss - peak.heapTotal - peak.external),
+      highest(open, 'answers'),
+      highest(open, 'br'),
+      mb(loop.at(-1)?.rss),
+    ],
+    parts: [
+      ['What the memory of the server consists of', memoryTable(loop, from, 14)],
+      ...(fullest ? heapSections({ from, memories: [fullest] }, 6) : []),
+      ...(profiles.length ? [topFunctions(profiles)] : []),
+    ],
+  };
+}
+
+function topFunctions(profiles) {
+  const { own, busyPercent } = busiest(readProfiles(profiles), 8);
+  const list = own.map(({ name, percent }) => `${percent}% ${name}`);
+  return [`Most time in the main thread (busy ${busyPercent}% of the time)`, bullets(list)];
+}
+
+export const SHORT_HEAD = [
+  'Run',
+  'Result',
+  'Server ended',
+  'Views 95%',
+  'Errors',
+  'Scans',
+  'Longest block',
+  'CPUs',
+  'Highest MB',
+  'heap used',
+  'external',
+  'other',
+  'open answers',
+  'open brotli',
+  'MB at the end',
+];

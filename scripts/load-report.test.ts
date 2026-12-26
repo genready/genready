@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { sections } from './load-report.mjs';
+import { compare } from './load-compare.mjs';
+import { sections, SHORT_HEAD, shortResult } from './load-report.mjs';
 import { judge } from './load-tools.mjs';
 
 const from = 1_800_000_000_000;
+const MB = 2 ** 20;
 const views = Array.from({ length: 40 }, (_, i) => ({ at: from + i * 1500, ms: 100 + i }));
 const row = (kind: string, more = {}) => ({
   id: kind,
@@ -27,7 +29,7 @@ const sample = (at: number, more = {}) => ({
   ...more,
 });
 
-function report(more: Record<string, unknown> = {}) {
+function makeRun(more: Record<string, unknown> = {}) {
   const run = {
     from,
     runMs: 60_000,
@@ -39,19 +41,39 @@ function report(more: Record<string, unknown> = {}) {
     rows: [row('small')],
     restarts: [] as string[],
     samples: [sample(0), sample(59_000)],
-    loop: [{ at: from + 30_000, longest: 640, blocks: [{ from: 5, to: 25, ms: 640 }] }],
-    profile: {
-      startTime: 0,
-      nodes: [
-        { id: 1, children: [2], callFrame: { functionName: '(root)', url: '', lineNumber: -1 } },
-        {
-          id: 2,
-          callFrame: { functionName: 'countWords', url: '/app/dist/index.js', lineNumber: 6 },
-        },
-      ],
-      samples: [2, 2],
-      timeDeltas: [10, 10],
-    } as object | null,
+    loop: [
+      {
+        at: from + 30_000,
+        longest: 640,
+        blocks: [{ from: 5, to: 25, ms: 640 }],
+        ...{ rss: 700 * MB, heapUsed: 100 * MB, heapTotal: 150 * MB, external: 400 * MB },
+        arrayBuffers: 5 * MB,
+        open: { answers: 90, br: 80, gzip: 0 },
+      },
+    ],
+    name: 'test',
+    memories: [
+      {
+        at: from + 30_000,
+        memory: { rss: 700 * MB, heapUsed: 100 * MB },
+        after: { rss: 650 * MB, heapUsed: 40 * MB },
+        places: [{ bytes: 3 * MB, way: ['send file:///app/dist/index.js:5', 'toText'] }],
+      },
+    ],
+    profiles: [
+      {
+        startTime: 0,
+        nodes: [
+          { id: 1, children: [2], callFrame: { functionName: '(root)', url: '', lineNumber: -1 } },
+          {
+            id: 2,
+            callFrame: { functionName: 'countWords', url: '/app/dist/index.js', lineNumber: 6 },
+          },
+        ],
+        samples: [2, 2],
+        timeDeltas: [10, 10],
+      },
+    ] as object[],
     generator: { cpus: 0.31, longestBlock: 12 },
     controlAnswers: [{ at: from, ms: 2 }],
     computer: [['Processor', 'Test']],
@@ -65,7 +87,11 @@ function report(more: Record<string, unknown> = {}) {
     control: run.controlAnswers,
     late: [1],
   });
-  const all: [string, string][] = sections({ ...run, verdict });
+  return { ...run, verdict };
+}
+
+function report(more = {}) {
+  const all: [string, string][] = sections(makeRun(more));
   return {
     titles: all.map(([title]) => title),
     text: all.map((part) => part.join('\n')).join('\n'),
@@ -75,7 +101,7 @@ function report(more: Record<string, unknown> = {}) {
 describe('sections', () => {
   it('starts with the result and has every number of the pass rule', () => {
     const { titles, text } = report();
-    expect(titles[0]).toBe('Result with 2 CPUs: PASSED');
+    expect(titles[0]).toBe('Result of "test" with 2 CPUs: PASSED');
     expect(text).toMatch(/ok: 95% of the page views answer within 1000 ms \(100%\)/);
     expect(text).toMatch(/Done after 1 minutes +\| 1 of 1/);
     expect(text).toMatch(/One scan, without waiting +\| median 5\.0 s, slowest 5\.0 s/);
@@ -85,6 +111,8 @@ describe('sections', () => {
     expect(text).toMatch(/Time held back by the CPU limit +\| 59\.0 s/);
     expect(text).toMatch(/640 ms at minute 0\.5 \(2 samples\): countWords dist\/index\.js:7/);
     expect(text).toMatch(/It used 0\.31 CPUs/);
+    expect(text).toMatch(/30\.0 s \| 700 +\| 100 +\| 50 +\| 400 +\| 5 +\| 150 +\| 90 +\| 80 /);
+    expect(text).toMatch(/3\.0 \| send dist\/index\.js:5 > toText/);
   });
 
   it('names what went wrong', () => {
@@ -105,7 +133,7 @@ describe('sections', () => {
       restarts: ['the server ended: exit code 137', '/health: 6000 ms'],
       answers: { home: [{ at: from, ms: 1, error: 'status 502' }] },
     });
-    expect(titles[0]).toBe('Result with 2 CPUs: FAILED');
+    expect(titles[0]).toBe('Result of "test" with 2 CPUs: FAILED');
     expect(text).toMatch(/FAIL: no restart \(the server ended: exit code 137\)/);
     expect(text).toMatch(/also: \/health: 6000 ms/);
     expect(text).toMatch(/1 x home: status 502/);
@@ -117,11 +145,37 @@ describe('sections', () => {
     const { text } = report({
       samples: [],
       loop: [],
-      profile: null,
+      profiles: [],
+      memories: [],
       rows: [],
       answers: {},
       views: [],
     });
-    expect(text).toMatch(/A server that crashes does not write it/);
+    expect(text).toMatch(/The server ended too early/);
+  });
+});
+
+describe('compare', () => {
+  it('puts all runs into one table, also one without a result', () => {
+    const short = JSON.parse(JSON.stringify(shortResult(makeRun())));
+    expect(short.row).toHaveLength(SHORT_HEAD.length);
+    const text = compare([
+      { folder: 'load-check a', short },
+      { folder: 'load-check b', short: null },
+    ]);
+    expect(text).toMatch(/\| test +\| pass +\| no +\| 137 ms +\| 0 +\| 1 of 1 +\| 640 ms/);
+    expect(text).toMatch(/\| 700 +\| 100 +\| 400 +\| 150 +\| 90 +\| 80 +\| 700 /);
+    expect(text).toMatch(/load-check b: no result/);
+    expect(text).toMatch(
+      /## test[^]*What the memory[^]*In the heap after 30\.0 s: 100 MB, without garbage 40 MB[^]*countWords/,
+    );
+  });
+
+  it('says when the server ended', () => {
+    const run = makeRun({ restarts: ['the server ended: exit code 137'] });
+    expect(shortResult(run).row.slice(0, 3)).toEqual(['test', 'FAIL', 'after 59.0 s']);
+    expect(
+      shortResult(makeRun({ loop: [], samples: [], profiles: [], memories: [] })).row,
+    ).toHaveLength(15);
   });
 });
