@@ -1,7 +1,15 @@
 import * as cheerio from 'cheerio';
 import { Parser, type TreeAdapter } from 'parse5';
 import { adapter, type Htmlparser2TreeAdapterMap } from 'parse5-htmlparser2-tree-adapter';
-import { isText, type ChildNode, type Document, type ParentNode } from 'domhandler';
+import {
+  hasChildren,
+  isComment,
+  isTag,
+  isText,
+  type ChildNode,
+  type Document,
+  type ParentNode,
+} from 'domhandler';
 import { useLinearDom } from './linearDom';
 
 /**
@@ -65,6 +73,26 @@ function readAttributesOnce(tokenizer: AttributeReader): void {
     names.add(currentAttr.name);
     attrs.push(currentAttr);
   };
+}
+
+const LONG_STRING = 1_000;
+
+/**
+ * parse5 adds each character to the text before it, and V8 keeps such a string
+ * as a tree of its parts, 32 bytes for a character, until something reads it.
+ * A search reads it, so a page of 5 MB does not hold 160 MB.
+ */
+function joinLongStrings(root: ParentNode): void {
+  const join = (text: string) => text.length > LONG_STRING && text.indexOf('\0');
+  const stack: ParentNode[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (isTag(node)) for (const name in node.attribs) join(node.attribs[name]);
+    for (const child of node.children) {
+      if (hasChildren(child)) stack.push(child);
+      else if (isText(child) || isComment(child)) join(child.data);
+    }
+  }
 }
 
 export interface BoundedParse {
@@ -162,10 +190,11 @@ export function parseBounded(
     }
     if (depth > maxDepth && moved.some((child) => child.type === 'tag')) throw new Stop('depth');
   };
-  const result = (cut: BoundedParse['cut']): BoundedParse => ({
-    document: fragment ? parser.getFragment() : parser.document,
-    cut,
-  });
+  const result = (cut: BoundedParse['cut']): BoundedParse => {
+    const document = fragment ? parser.getFragment() : parser.document;
+    joinLongStrings(document);
+    return { document, cut };
+  };
   let work = 0;
   try {
     // Fed in chunks so the work can be measured between them.

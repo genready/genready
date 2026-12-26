@@ -1,3 +1,4 @@
+import { TextBudget } from '../utils/boundedText';
 import { loadHtml } from '../utils/htmlDepth';
 import { giveTurn } from '../utils/eventLoopTurns';
 import { aiService } from './ai';
@@ -508,6 +509,8 @@ function getSchemaPageType(
   return null;
 }
 
+const MAX_PARAGRAPHS_TEXT = 5_000_000;
+
 /**
  * Compute structural ratios for more accurate classification.
  */
@@ -552,8 +555,10 @@ function getStructuralMetrics(html: string, url: string) {
   // Average paragraph length in words
   let avgParagraphWords = 0;
   if (paragraphCount > 0) {
+    // One paragraph can hold others: past the budget they count as one word.
+    const budget = new TextBudget(MAX_PARAGRAPHS_TEXT);
     const pTexts = $('p')
-      .map((_, el) => $(el).text().trim().split(/\s+/).length)
+      .map((_, el) => budget.read(el).trim().split(/\s+/).length)
       .get();
     avgParagraphWords = pTexts.reduce((a: number, b: number) => a + b, 0) / pTexts.length;
   }

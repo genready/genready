@@ -1,4 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
+import { TextBudget, textUpTo } from '../../utils/boundedText';
+import { giveTurn } from '../../utils/eventLoopTurns';
 import { loadHtml } from '../../utils/htmlDepth';
 import { workerLogger } from '../../utils/logger';
 import { capNumberRuns } from '../../utils/pageText';
@@ -11,6 +13,9 @@ const MAX_TOTAL_TEXT = 500_000;
 const MAX_STATS = 500;
 const MAX_TABLE_ROWS = 5_000;
 const MAX_HEADER_TEXT = 50_000;
+const MAX_CELL_TEXT = 50_000;
+/** An outer table holds the text of the inner ones: 5 MB of tables, read twice, stay below. */
+const MAX_ALL_TABLES_TEXT = 20_000_000;
 
 // Helper function to normalize statistic keys for deduplication
 function normalizeQualifier(qualifier: string): string {
@@ -284,8 +289,9 @@ export async function extractStatisticsFromHTML(
     let textBudget = MAX_TOTAL_TEXT;
     for (const elem of leafElements) {
       if (textBudget <= 0 || statisticsMap.size >= MAX_STATS) break;
+      await giveTurn();
       // Whitespace runs collapse too: each digit start rescanned a long \s* run.
-      const text = capNumberRuns($(elem).text().slice(0, MAX_ELEMENT_TEXT)).replace(/\s{2,}/g, ' ');
+      const text = capNumberRuns(textUpTo(elem, MAX_ELEMENT_TEXT)).replace(/\s{2,}/g, ' ');
       textBudget -= text.length;
       if (!text || text.length < 10) continue;
 
@@ -301,28 +307,31 @@ export async function extractStatisticsFromHTML(
     // Tables with the same headers share a number: it stands for the header
     // text in the key of each cell, which is long on a table with many headers.
     const headerIds = new Map<string, string>();
-    $('table').each((_: number, table: any) => {
-      if (rowBudget <= 0 || statisticsMap.size >= MAX_STATS) return false;
+    const tableBudget = new TextBudget(MAX_ALL_TABLES_TEXT);
+    for (const table of $('table').toArray()) {
+      if (rowBudget <= 0 || tableBudget.isSpent || statisticsMap.size >= MAX_STATS) break;
+      await giveTurn();
       const rows = $(table).find('tr').toArray().slice(0, rowBudget);
       rowBudget -= rows.length;
-      const headers = $(table)
-        .find('th')
-        .map((_: number, th: any) => cleanContext($(th).text()))
-        .get()
-        .join(', ')
-        .slice(0, MAX_HEADER_TEXT);
+      let headers = '';
+      for (const [i, th] of $(table).find('th').toArray().entries()) {
+        if (headers.length >= MAX_HEADER_TEXT) break;
+        headers += (i > 0 ? ', ' : '') + cleanContext(tableBudget.read(th, MAX_CELL_TEXT));
+      }
+      headers = headers.slice(0, MAX_HEADER_TEXT);
       const headerKey = normalizeQualifier(headers);
       const headerId = headerIds.get(headerKey) ?? String(headerIds.size);
       headerIds.set(headerKey, headerId);
 
       for (const row of rows) {
+        await giveTurn();
         // children(), not find(): find() on a row with many cells is quadratic
         // in cheerio (40,000 cells took 4.5 s). Cells are direct children of a row.
         const cells = $(row).children('td, th').toArray();
         let rowText: string | null = null; // read once per row, not once per cell
         for (const cell of cells) {
           if (statisticsMap.size >= MAX_STATS) break;
-          const cellText = cleanContext($(cell).text());
+          const cellText = cleanContext(tableBudget.read(cell, MAX_CELL_TEXT));
           const isJustYear = /^\d{4}$/.test(cellText.trim());
           const isJustSmallNumber = /^\d{1,2}$/.test(cellText.trim());
           const isPagination = /^(page|prev|next|\d+\s*of\s*\d+)$/i.test(cellText.trim());
@@ -333,7 +342,7 @@ export async function extractStatisticsFromHTML(
             !isJustSmallNumber &&
             !isPagination
           ) {
-            rowText ??= cleanContext($(row).text().slice(0, MAX_ELEMENT_TEXT));
+            rowText ??= cleanContext(tableBudget.read(row, MAX_ELEMENT_TEXT));
             if (rowText.length > 10) {
               const key = getStatKey('tabular', cellText, headerId);
               if (!statisticsMap.has(key)) {
@@ -347,7 +356,7 @@ export async function extractStatisticsFromHTML(
           }
         }
       }
-    });
+    }
 
     // Convert map to array and filter
     const typePriority: Record<string, number> = {

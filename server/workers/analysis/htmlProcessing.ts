@@ -1,8 +1,14 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import {
+  capWhitespaceRuns,
+  capWhitespaceRunsIn,
+  TextBudget,
+  textUpTo,
+} from '../../utils/boundedText';
 import { loadHtml, parseBounded } from '../../utils/htmlDepth';
 import { giveTurn } from '../../utils/eventLoopTurns';
-import { nestedSize, widestNode } from '../../utils/linearDom';
+import { markupCost, widestNode } from '../../utils/linearDom';
 import TurndownService from 'turndown';
 import { readWideElementsInGroups, WIDE_CHILDREN } from '../../utils/wideTurndown';
 import { JSDOM } from 'jsdom';
@@ -11,14 +17,20 @@ import { extractContent } from '../../services/extractorService';
 import { workerLogger } from '../../utils/logger';
 import { findPageDates } from './pageDates';
 
-/** Most children of one element that the Readability fallback reads. Real pages have far fewer. */
+/** Most child elements of one element that the Readability fallback reads. Real pages have far fewer. */
 const MAX_READABILITY_CHILDREN = 5000;
 
 /**
- * Most nesting levels of all elements together that Turndown converts: it reads
- * the text of a page again at each level. 100,000 elements at 15 levels are 1.5 million.
+ * Most work for Turndown and for Readability, as markupCost counts it: both read
+ * the text of a page again at each level. 50,000 elements at 15 levels are 375
+ * million. Readability does about ten times as much for each element, and it cannot
+ * stop for other work: 5,000 elements at 15 levels are its limit.
  */
-const MAX_MARKDOWN_NESTING = 2_000_000;
+const MAX_MARKDOWN_COST = 400_000_000;
+const MAX_READABILITY_COST = 40_000_000;
+
+/** Most text that the basic extraction collects. */
+const MAX_BASIC_TEXT = 5_000_000;
 
 /** The attributes that the Turndown rules read. */
 const MARKDOWN_ATTRIBUTES = new Set(['href', 'title', 'src', 'alt', 'class', 'start']);
@@ -103,8 +115,9 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
     $("[role='contentinfo'], [role='navigation'], [role='banner']").remove();
     $('.footer, .site-footer, .page-footer').remove();
 
-    if (nestedSize($.root()[0]) > MAX_MARKDOWN_NESTING)
-      throw new Error('page too deep and too wide for Markdown');
+    if (markupCost($.root()[0]) > MAX_MARKDOWN_COST)
+      throw new Error('page too deep and too large for Markdown');
+    capWhitespaceRunsIn($.root()[0]);
 
     // Turndown's own parser is slow on an element with very many attributes, so
     // such an element keeps only the ones that the Markdown can show.
@@ -177,7 +190,7 @@ export function cleanTextContent(text: string): string {
   if (!text) return '';
 
   return (
-    text
+    capWhitespaceRuns(text)
       // Decode HTML entities
       .replace(/&quot;/g, '"')
       .replace(/&apos;/g, "'")
@@ -278,6 +291,21 @@ export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<str
   }
 }
 
+/** The text without the tags, and the dates that the page itself declares. */
+async function basicFallback(html: string) {
+  await giveTurn();
+  const declared = findPageDates(html);
+  await giveTurn();
+  return {
+    text: extractBasicContent(html),
+    cleanedHtml: null,
+    author: null,
+    publishedDate: declared.published,
+    lastUpdatedDate: declared.modified,
+    _extractionMethod: 'basic-fallback',
+  };
+}
+
 /**
  * Extract readable content using Mozilla Readability
  * This is the single source of truth for all content extraction in the application
@@ -360,10 +388,15 @@ export async function extractReadableContent(
     // JSDOM has no limits: a page the bounded parser cuts gets the tag strip.
     // So does a very wide one: JSDOM and Readability are quadratic in the width.
     const { document: parsed, cut } = parseBounded(html);
-    if (cut || widestNode(parsed) > MAX_READABILITY_CHILDREN)
+    if (
+      cut ||
+      widestNode(parsed) > MAX_READABILITY_CHILDREN ||
+      markupCost(parsed) > MAX_READABILITY_COST
+    )
       throw new Error('page too deep, too wide or too large for Readability');
-    const dom = new JSDOM(html, { url });
+    const dom = new JSDOM(capWhitespaceRuns(html), { url });
     const document = dom.window.document;
+    await giveTurn();
 
     const reader = new Readability(document, {
       debug: false,
@@ -432,24 +465,10 @@ export async function extractReadableContent(
     }
 
     // Last resort: basic tag-strip
-    return {
-      text: extractBasicContent(html),
-      cleanedHtml: null,
-      author: null,
-      publishedDate: null,
-      lastUpdatedDate: null,
-      _extractionMethod: 'basic-fallback',
-    };
+    return await basicFallback(html);
   } catch (err) {
     workerLogger.warn({ err }, 'Readability fallback also failed');
-    return {
-      text: extractBasicContent(html),
-      cleanedHtml: null,
-      author: null,
-      publishedDate: null,
-      lastUpdatedDate: null,
-      _extractionMethod: 'basic-fallback',
-    };
+    return await basicFallback(html);
   }
 }
 
@@ -465,12 +484,14 @@ export function extractBasicContent(html: string): string {
   $('.nav, .navbar, .menu, .sidebar, .footer, .header').remove();
   $('.advertisement, .ads, .social-share, .comments').remove();
 
-  // Collect all content from semantic HTML5 elements
+  // Collect all content from semantic HTML5 elements. One can hold the text of
+  // others, so all of them together get the length of the largest page.
+  const budget = new TextBudget(MAX_BASIC_TEXT);
   const contentParts: string[] = [];
 
   // Get ALL main elements
   $('main').each((_: number, elem: any) => {
-    const text = $(elem).text().trim();
+    const text = budget.read(elem).trim();
     if (text.length > 100) {
       contentParts.push(text);
     }
@@ -478,7 +499,7 @@ export function extractBasicContent(html: string): string {
 
   // Get ALL article elements
   $('article').each((_: number, elem: any) => {
-    const text = $(elem).text().trim();
+    const text = budget.read(elem).trim();
     if (text.length > 100) {
       contentParts.push(text);
     }
@@ -503,7 +524,7 @@ export function extractBasicContent(html: string): string {
 
     for (const selector of contentSelectors) {
       $(selector).each((_: number, elem: any) => {
-        const text = $(elem).text().trim();
+        const text = budget.read(elem).trim();
         if (text.length > 100) {
           contentParts.push(text);
         }
@@ -520,7 +541,7 @@ export function extractBasicContent(html: string): string {
 
   // Extract paragraphs as last resort
   const paragraphs = $('p')
-    .map((_: any, el: any) => $(el).text().trim())
+    .map((_: any, el: any) => budget.read(el).trim())
     .get();
   const validParagraphs = paragraphs.filter((p: string) => p.length > 30);
 
@@ -529,5 +550,5 @@ export function extractBasicContent(html: string): string {
   }
 
   // Very last resort
-  return cleanTextContent($('body').text());
+  return cleanTextContent(textUpTo($('body').toArray(), MAX_BASIC_TEXT));
 }

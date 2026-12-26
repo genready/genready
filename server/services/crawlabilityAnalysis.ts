@@ -1241,7 +1241,7 @@ export function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
     if ($(el).attr('hidden') !== undefined) return;
     if ($(el).attr('aria-hidden') === 'true') return;
     if (/display\s*:\s*none/i.test($(el).attr('style') ?? '')) return;
-    if ($(el).text().trim().length === 0 && $(el).children().length === 0) return;
+    if ($(el).children().length === 0 && $(el).text().trim().length === 0) return;
 
     containerFound = true;
     signals.push(`Paywall container: ${hit}`);

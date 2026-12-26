@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import * as cheerio from 'cheerio';
 import type { AnyNode } from 'domhandler';
 import { expectLinearGrowth, many } from '../tests/helpers/growth';
@@ -186,6 +188,22 @@ describe('loadHtml', () => {
     expect(timed(() => ($ = loadHtml(html, null, false)))).toBeLessThan(5_000); // before the fix: minutes, or out of memory
     expect($.root().text()).toBe(''); // cut before the text
     expect(loadHtml('  a &amp; b', null, false).root().text()).toBe('  a & b');
+  });
+});
+
+describe('the memory of a parsed page', () => {
+  it('is near the length of its text and attributes', () => {
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+    const heap = () => {
+      collect();
+      return process.memoryUsage().heapUsed;
+    };
+    const html = `<p title="${'x'.repeat(1_000_000)}">${'y'.repeat(1_000_000)}</p>`;
+    const before = heap();
+    const $ = loadHtml(html);
+    expect(heap() - before).toBeLessThan(20_000_000); // 64 MB with one object for each character
+    expect($('p').attr('title')).toHaveLength(1_000_000);
   });
 });
 

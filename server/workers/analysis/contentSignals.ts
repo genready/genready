@@ -1,5 +1,6 @@
 import { loadHtml } from '../../utils/htmlDepth';
 import { giveTurn } from '../../utils/eventLoopTurns';
+import { capWhitespaceRuns, countWords, TextBudget } from '../../utils/boundedText';
 import { MAX_NLP_TEXT, nlpChunksInTurns } from '../../utils/nlpText';
 import { analyzeDensity, type DensityAnalysis } from '../../services/densityService';
 import { analyzeAnaphora, type AnaphoraAnalysis } from '../../services/anaphoraService';
@@ -38,6 +39,16 @@ export interface ContentSignals {
   invisibleCharSignals: InvisibleCharAnalysis;
 }
 
+/**
+ * Bounds on the text read from the page itself, where one element can hold
+ * the text of many others. A heading is a line, and a section a chapter: past
+ * these lengths only the start of it counts.
+ */
+const MAX_HEADING_TEXT = 5_000;
+const MAX_ALL_HEADINGS_TEXT = 5_000_000;
+const MAX_SECTION_TEXT = 1_000_000;
+const MAX_ALL_SECTIONS_TEXT = 10_000_000;
+
 export async function computeContentSignals(
   extractedText: string,
   pageHtml: string,
@@ -45,7 +56,7 @@ export async function computeContentSignals(
   readabilityMarkdown?: string,
   pageType?: string,
 ): Promise<ContentSignals> {
-  const safeExtractedText = extractedText || '';
+  const safeExtractedText = capWhitespaceRuns(extractedText || '');
 
   // 1. Density signals (entity ratio + fluff penalty)
   const hasMarkdown = !!readabilityMarkdown && readabilityMarkdown.trim().length > 0;
@@ -86,19 +97,19 @@ export async function computeContentSignals(
   // 3. Structural signals: table/list density + heading hierarchy violations
   const structuralSignals = (() => {
     const $s = loadHtml(pageHtml);
-    const structuredText = $s('table, ul, ol').text();
-    const structuredWords = structuredText.split(/\s+/).filter((w: string) => w.length > 0).length;
+    const structuredWords = countWords($s('table, ul, ol').toArray());
     const totalTokens = densitySignals.totalTokens || 1;
     const tableListDensity = (structuredWords / totalTokens) * 100;
 
     const headings = $s('h1, h2, h3, h4, h5, h6').toArray();
+    const headingBudget = new TextBudget(MAX_ALL_HEADINGS_TEXT);
     let violations = 0;
     let prevLevel = 0;
     const headingTexts: string[] = [];
     const headingDetails: { level: number; text: string; issue?: string }[] = [];
     for (const h of headings) {
       const level = parseInt(h.tagName.charAt(1));
-      const hText = $s(h).text().trim();
+      const hText = headingBudget.read(h, MAX_HEADING_TEXT).trim();
       const issue = prevLevel > 0 && level > prevLevel + 1 ? 'hierarchy_skip' : undefined;
       if (prevLevel > 0 && level > prevLevel + 1) violations++;
       prevLevel = level;
@@ -218,9 +229,13 @@ export async function computeContentSignals(
 
     // All sections together read no more text than one NLP pass (audit run-3 batch 2).
     let nlpBudget = MAX_NLP_TEXT;
+    const headingBudget = new TextBudget(MAX_ALL_HEADINGS_TEXT);
+    const sectionBudget = new TextBudget(MAX_ALL_SECTIONS_TEXT);
 
     for (let i = 0; i < headingEls.length; i++) {
-      const headingText = $fl(headingEls[i]).text().trim();
+      if (sectionBudget.isSpent) break;
+      await giveTurn();
+      const headingText = headingBudget.read(headingEls[i], MAX_HEADING_TEXT).trim();
       if (!headingText) continue;
 
       // Collect text between this heading and the next heading
@@ -229,7 +244,7 @@ export async function computeContentSignals(
       while (el.length > 0) {
         const tagName = (el.prop('tagName') || '').toLowerCase();
         if (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tagName)) break;
-        sectionText += ' ' + el.text();
+        sectionText += ' ' + sectionBudget.read(el[0], MAX_SECTION_TEXT - sectionText.length);
         el = el.next();
       }
 

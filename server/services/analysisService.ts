@@ -274,7 +274,11 @@ export async function performDeterministicAnalysis(
 // Content extraction functions have been moved to analysisWorker.ts
 // to centralize all content processing logic using Mozilla Readability
 
-function calculateReadabilityMetrics(text: string) {
+/** A name such as my-file.html or a-site.com, or a word. Each run of characters is read once. */
+const NAME =
+  /(?:[a-z0-9_]|(?<=[a-z0-9_])-)[a-z0-9_-]*(\.(?:com|org|net|io|ai|dev|app|ts|js|tsx|jsx|py|html|css|json|md)\b)?/gi;
+
+export function calculateReadabilityMetrics(text: string) {
   if (!text || text.trim().length === 0) {
     return {
       flesch_reading_ease: 0,
@@ -294,10 +298,7 @@ function calculateReadabilityMetrics(text: string) {
     .replace(/`[^`\n]+`/g, ' ') // inline code
     .replace(/https?:\/\/[^\s<>"')\]]+/gi, ' ') // full URLs
     .replace(/www\.[a-z0-9-]+\.[a-z]{2,}[^\s]*/gi, ' ') // www URLs
-    .replace(
-      /\b[a-z0-9_-]+\.(com|org|net|io|ai|dev|app|ts|js|tsx|jsx|py|html|css|json|md)\b/gi,
-      ' ',
-    ) // file/domain refs
+    .replace(NAME, (name, extension) => (extension ? ' ' : name)) // file/domain refs
     .replace(/\b\d+(?:\.\d+)+\b/g, ' ') // version numbers / IPs (1.2.3)
     .replace(/\s{2,}/g, ' ')
     .trim();

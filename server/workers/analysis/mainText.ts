@@ -51,8 +51,9 @@ export function extractMainText(html: string): MainText {
   const $ = loadHtml(html);
   $(CHROME_SELECTOR).remove();
   // Headers and footers are chrome, except an article's own: its title, byline and notes.
+  const ofArticle = new Set($('article').find('header, footer').toArray());
   $('header, footer')
-    .filter((_, el) => $(el).parents('article').length === 0)
+    .filter((_, el) => !ofArticle.has(el))
     .remove();
 
   const mainHtml = $('main, [role="main"]').first().html();

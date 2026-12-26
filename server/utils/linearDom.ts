@@ -1,5 +1,12 @@
 import type { Cheerio, CheerioAPI } from 'cheerio';
-import { hasChildren, isTag, type AnyNode, type Element, type ParentNode } from 'domhandler';
+import {
+  hasChildren,
+  isTag,
+  isText,
+  type AnyNode,
+  type Element,
+  type ParentNode,
+} from 'domhandler';
 
 /**
  * cheerio's find(), remove() and map(), with the same result in one pass.
@@ -72,7 +79,11 @@ function descendants(nodes: AnyNode[]): Element[] {
   return found;
 }
 
-/** The most children, or attributes, that one node of the tree has. */
+/**
+ * The most child elements, or attributes, that one node of the tree has. The
+ * texts and comments between the elements do not count, but half of a list
+ * without elements does: a reader still goes through it.
+ */
 export function widestNode(root: ParentNode): number {
   let widest = 0;
   const stack: ParentNode[] = [root];
@@ -80,26 +91,46 @@ export function widestNode(root: ParentNode): number {
     const node = stack.pop()!;
     const { children } = node;
     const attributes = isTag(node) ? Object.keys(node.attribs).length : 0;
-    widest = Math.max(widest, children.length, attributes);
+    const elements = children.reduce((sum, child) => sum + (isTag(child) ? 1 : 0), 0);
+    widest = Math.max(widest, elements, Math.floor(children.length / 2), attributes);
     for (const child of children) if (hasChildren(child)) stack.push(child);
   }
   return widest;
 }
 
-/** The nesting levels of all elements together: what a reader costs that reads the text again at each level. */
-export function nestedSize(root: ParentNode): number {
-  let size = 0;
-  const stack: [ParentNode, number][] = [[root, 0]];
+/** What one element costs at each level, in characters of text. */
+const ELEMENT_COST = 500;
+/** An element with its own lines in Markdown: about two line ends. */
+const LINES_PER_ELEMENT = 2;
+
+/**
+ * The characters that a reader goes through that reads the text of a page again
+ * at each level, as Turndown does. It also counts the marks that Markdown puts
+ * before each line inside a quote or a list item: two or more characters for
+ * each level, and each level copies the marks of the levels inside it.
+ */
+export function markupCost(root: ParentNode): number {
+  let cost = 0;
+  const stack: [node: ParentNode, depth: number, marks: number][] = [[root, 0, 0]];
   while (stack.length > 0) {
-    const [node, depth] = stack.pop()!;
-    size += depth;
-    for (const child of node.children) if (hasChildren(child)) stack.push([child, depth + 1]);
+    const [node, depth, marks] = stack.pop()!;
+    const lineCost = 2 * marks * marks;
+    cost += depth * ELEMENT_COST + LINES_PER_ELEMENT * lineCost;
+    for (const child of node.children) {
+      if (isText(child)) {
+        cost += child.data.length * (depth + 1);
+        if (marks > 0) cost += (child.data.split('\n').length - 1) * lineCost;
+      } else if (hasChildren(child)) {
+        const isMarked = isTag(child) && (child.name === 'blockquote' || child.name === 'li');
+        stack.push([child, depth + 1, marks + (isMarked ? 1 : 0)]);
+      }
+    }
   }
-  return size;
+  return cost;
 }
 
 /** Take the nodes out of the tree: relink the siblings, then compact each list of children once. */
-function detach(nodes: AnyNode[]): void {
+export function detach(nodes: AnyNode[]): void {
   const removed = new Set(nodes);
   const parents = new Set<ParentNode>();
   for (const node of removed) {

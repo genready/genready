@@ -3,7 +3,7 @@ import * as cheerio from 'cheerio';
 import type { AnyNode } from 'domhandler';
 import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { loadHtml } from './htmlDepth';
-import { nestedSize, widestNode } from './linearDom';
+import { markupCost, widestNode } from './linearDom';
 
 // cheerio's find(), map() and remove() compare every sibling with every other
 // one. loadHtml gives pages versions of the three that give the same result in
@@ -188,17 +188,31 @@ describe('wide pages stay fast', () => {
   ])('%s', (_name, part, run) => expectLinearGrowth((n) => loadHtml(many(n, part)), run));
 });
 
-describe('nestedSize', () => {
-  it('adds up the levels of all elements', () => {
-    // html 1, head and body 2, div 3, i 4, b 4
-    expect(nestedSize(loadHtml('<div>a<i></i>b<b></b></div>').root()[0])).toBe(16);
+describe('markupCost', () => {
+  const cost = (body: string) => markupCost(loadHtml(body).root()[0]);
+
+  it('adds up the levels of all elements and of all characters', () => {
+    // html 1, head and body 2, div 3, i 4, b 4. The text is on level 3.
+    expect(cost('<div>abc<i></i>de<b></b></div>')).toBe(500 * 16 + 5 * 4);
+  });
+
+  it('counts the marks that quotes and lists put before each line', () => {
+    const lines = 'a\n'.repeat(100);
+    const marks = (open: string) =>
+      cost(open + lines) - cost(open.replace(/ul|ol|li|bl\w+/g, 'b') + lines);
+    // Two marks before each line. Each element adds two lines of its own.
+    expect(marks('<blockquote><blockquote>')).toBe(100 * 2 * 4 + 2 * 2 * (1 + 4));
+    expect(marks('<ul><li><ol><li>')).toBe(100 * 2 * 4 + 2 * 2 * (1 + 1 + 4));
   });
 });
 
 describe('widestNode', () => {
-  it('gives the most children or attributes of one node', () => {
+  it('gives the most child elements or attributes of one node', () => {
     const widest = (html: string) => widestNode(loadHtml(html).root()[0]);
-    expect(widest('<p>a</p><div><i></i><i></i><i></i>text</div>')).toBe(4);
+    expect(widest('<p>a</p><div><i></i><i></i><i></i>text</div>')).toBe(3);
+    // Texts between the elements do not count, but texts alone do, two for one.
+    expect(widest(`<p>${'<br> '.repeat(9)}</p>`)).toBe(9);
+    expect(widest(`<p>${'a<!-- -->'.repeat(9)}</p>`)).toBe(9);
     expect(widest(`<p ${many(9, (i) => ` a${i}`)}>a</p>`)).toBe(9);
   });
 });
