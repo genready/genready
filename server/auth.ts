@@ -13,6 +13,7 @@ import {
   resetPasswordSchema,
 } from '@shared/schemas/auth';
 import { authLimiter } from './middleware/authLimiter';
+import { mayRequestReset } from './middleware/cloudResetLimit';
 import { mayEmailReset, registerLimiter, resetLimiter } from './middleware/selfHostLimiters';
 import { isTurnstileOn, verifyTurnstileToken } from './turnstile';
 import {
@@ -719,6 +720,11 @@ export function setupAuth(app: Express) {
       // Before the account, so the answer is the same for every address.
       if (isSelfHosted() && !isEmailConfigured()) {
         return res.status(503).json({ message: NO_EMAIL_MESSAGE });
+      }
+
+      // Also before the account. The last link stays valid.
+      if (!(await mayRequestReset(req, resetData.email))) {
+        return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
       }
 
       // Find user by email, in any letter case after the exact look-up misses
