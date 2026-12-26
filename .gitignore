@@ -50,3 +50,6 @@ test-results/
 
 # Claude Code worktrees (local scratch, never committed)
 .claude/worktrees/
+
+# Numbers of the load check (.github/workflows/load-check.yml)
+/load-check-results/
