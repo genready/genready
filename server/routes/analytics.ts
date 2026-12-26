@@ -21,6 +21,7 @@ import {
   checkHelpEventData,
 } from '@shared/helpEvents';
 import { pickUtm } from '@shared/utm';
+import { recordedAddress } from '@shared/pageAddress';
 import { redactSecretPathsDeep } from '@shared/redactSecretPath';
 import { getClientIpKey } from '../utils/clientIpKey';
 
@@ -91,6 +92,8 @@ router.post(
     const eventData = redactSecretPathsDeep(
       helpCheck.kind === 'valid' ? helpCheck.data : capEventData(data),
     );
+    const stored: Record<string, unknown> =
+      typeof eventData === 'object' && eventData ? { ...eventData } : {};
 
     const userAgent = req.headers['user-agent'];
     // The beacon sends the tags of the page address in the body. The query
@@ -101,7 +104,11 @@ router.post(
       userId: authReq.account?.actorId,
       eventType: event,
       eventData: {
-        ...(typeof eventData === 'object' && eventData ? eventData : {}),
+        ...stored,
+        // The page before this one: its address can hold a token too.
+        ...(typeof stored.referrer === 'string'
+          ? { referrer: recordedAddress(stored.referrer, req.headers.host ?? '') }
+          : {}),
         ...(Object.keys(utm).length ? { utm } : {}),
       },
       ipAddress: getClientIp(req),

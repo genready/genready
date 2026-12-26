@@ -1,4 +1,4 @@
-import { MAX_NLP_TEXT, nlpChunks } from '../utils/nlpText';
+import { MAX_NLP_TEXT, nlpChunksInTurns } from '../utils/nlpText';
 
 export interface AnaphoraAnalysis {
   score: number; // 1-10
@@ -33,7 +33,7 @@ const AMBIGUOUS_PRONOUNS = /\b(it|he|she|they|this|these|that|those|its|his|her|
  * Identifies paragraphs where pronouns are used without nearby entity re-statement,
  * making AI chunking ambiguous.
  */
-export function analyzeAnaphora(text: string): AnaphoraAnalysis {
+export async function analyzeAnaphora(text: string): Promise<AnaphoraAnalysis> {
   const empty: AnaphoraAnalysis = {
     score: 5,
     problematicParagraphs: 0,
@@ -48,13 +48,13 @@ export function analyzeAnaphora(text: string): AnaphoraAnalysis {
   text = text.slice(0, MAX_NLP_TEXT);
 
   // Extract the page's main named entities
-  const topics: string[] = nlpChunks(text).flatMap(
-    (doc) => (doc as any).topics?.()?.out?.('array') || [],
-  );
   const entitySet = new Set<string>();
-  for (const t of topics) {
-    const lower = t.toLowerCase().trim();
-    if (lower.length > 1) entitySet.add(lower);
+  for await (const doc of nlpChunksInTurns(text)) {
+    const topics: string[] = (doc as any).topics?.()?.out?.('array') || [];
+    for (const t of topics) {
+      const lower = t.toLowerCase().trim();
+      if (lower.length > 1) entitySet.add(lower);
+    }
   }
 
   // Split into paragraphs

@@ -31,6 +31,26 @@ export function textUpTo(node: AnyNode | AnyNode[], max: number): string {
   return text.length > max ? text.slice(0, max) : text;
 }
 
+/** The text of nodes without the elements of these names inside them. Changes nothing, and needs no copy. */
+export function textWithout(nodes: AnyNode[], names: string[]): string {
+  const leftOut = new Set(names);
+  const parts: string[] = [];
+  const pushChildren = (node: ParentNode) => {
+    for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i]);
+  };
+  const stack: AnyNode[] = [];
+  for (const root of nodes) {
+    if (isText(root)) parts.push(root.data);
+    else if (hasChildren(root)) pushChildren(root);
+    while (stack.length > 0) {
+      const node = stack.pop()!;
+      if (isText(node)) parts.push(node.data);
+      else if (hasChildren(node) && !(isTag(node) && leftOut.has(node.name))) pushChildren(node);
+    }
+  }
+  return parts.join('');
+}
+
 /**
  * A pattern such as \s*x reads a run of whitespace again from each place in it,
  * so a run costs its length squared. A page with more than this in all its runs

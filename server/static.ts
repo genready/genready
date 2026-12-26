@@ -1,7 +1,7 @@
 import express, { type Express } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { isKnownAppPath } from './appRoutes';
+import { isKnownAppPath } from '@shared/appRoutes';
 import { preloadTags, readManifest } from './ssr/assetManifest';
 import { isSelfHosted } from './selfHost/mode';
 import { shellWithOwnAddress } from './utils/ownAddress';
@@ -123,23 +123,6 @@ export function serveStatic(
     'src/pages/report.tsx',
   );
 
-  // Hashed assets (JS, CSS) — immutable, cache forever (filename changes on content change)
-  // Source maps are built ('hidden' in vite.config.ts) for debugging on this
-  // host but never served: they would publish the full client source.
-  app.use('/assets', (req, res, next) => {
-    if (req.path.endsWith('.map')) return res.status(404).end();
-    next();
-  });
-
-  app.use(
-    '/assets',
-    express.static(path.join(distPath, 'assets'), {
-      maxAge: '1y',
-      immutable: true,
-      index: false,
-    }),
-  );
-
   // The next handler would send the file itself, with the address of the cloud,
   // also for another spelling of its path, such as //index.html or /%69ndex.html.
   if (ownShell) {
@@ -149,7 +132,8 @@ export function serveStatic(
     });
   }
 
-  // Other static files (favicon, images) — cache for 1 hour, revalidate
+  // Other static files (favicon, images): cache for 1 hour, revalidate.
+  // server/assets.ts sends /assets.
   app.use(
     express.static(distPath, {
       maxAge: '1h',

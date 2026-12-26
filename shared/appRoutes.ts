@@ -1,4 +1,4 @@
-import { isHiddenPage } from '@shared/selfHostPages';
+import { isHiddenPage } from './selfHostPages';
 
 /**
  * Every path the client router renders a real page for, mirrored from the
@@ -9,7 +9,7 @@ import { isHiddenPage } from '@shared/selfHostPages';
  * (the client still renders its not-found view from the same shell). Without
  * this list every unknown URL was a soft 404: a 200 that crawlers can index.
  *
- * server/appRoutes.test.ts parses both client files and fails when a route is
+ * shared/appRoutes.test.ts parses both client files and fails when a route is
  * added there but not here, so a new page can never ship answering 404.
  *
  * A self-hosted copy answers 404 for some of them: shared/selfHostPages.ts.
@@ -78,10 +78,15 @@ function toMatcher(pattern: string): RegExp {
   return new RegExp(`^/${body}${body ? '/?' : ''}$`, 'i');
 }
 
-const MATCHERS = APP_ROUTE_PATTERNS.map(toMatcher);
+const MATCHERS = APP_ROUTE_PATTERNS.map((pattern) => ({ pattern, matcher: toMatcher(pattern) }));
+
+/** The pattern of the page that the client router renders for `pathname`, such as `/blog/:slug`. */
+export function appRouteOf(pathname: string): string | undefined {
+  return MATCHERS.find(({ matcher }) => matcher.test(pathname))?.pattern;
+}
 
 /** True when the client router of this copy has a real page for `pathname`. */
 export function isKnownAppPath(pathname: string): boolean {
   const clean = pathname.split('?')[0].split('#')[0] || '/';
-  return !isHiddenPage(clean) && MATCHERS.some((matcher) => matcher.test(clean));
+  return !isHiddenPage(clean) && appRouteOf(clean) !== undefined;
 }

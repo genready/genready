@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import type { PageMeta } from '@shared/pageMeta';
+import { buildDocument } from '../../../server/ssr/document';
+
+const TOKEN = 'Zk3-_aB9xyz';
+/** What the script itself would send: the full address. */
+const own = () => ({ website: 'w', url: window.location.href, referrer: document.referrer });
+
+let root: Root;
+let sent: Record<string, unknown>[];
+
+async function open(address: string) {
+  window.history.replaceState(null, '', address);
+  const { PageViews } = await import('./page-views');
+  root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<PageViews />));
+}
+const go = (address: string) => act(async () => window.history.pushState(null, '', address));
+const wait = () => act(async () => vi.advanceTimersByTime(1000));
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+  sent = [];
+  vi.stubGlobal('umami', {
+    track: (change: (payload: object) => Record<string, unknown>) => sent.push(change(own())),
+  });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('page views', () => {
+  it('sends no token, not in the address and not as the referrer of the next page', async () => {
+    await open(`/reset-password?token=${TOKEN}`);
+    await wait();
+    await go(`/invite/${TOKEN}`);
+    await wait();
+    await go('/pricing?utm_source=mail');
+    await wait();
+    const origin = window.location.origin;
+    expect(sent).toEqual([
+      { website: 'w', url: `${origin}/reset-password`, referrer: '' },
+      { website: 'w', url: `${origin}/invite/:token`, referrer: '/reset-password' },
+      { website: 'w', url: `${origin}/pricing?utm_source=mail`, referrer: '/invite/:token' },
+    ]);
+  });
+
+  it('sends no token of the page that a full page load came from', async () => {
+    const { origin } = window.location;
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue(
+      `${origin}/reset-password?token=${TOKEN}`,
+    );
+    await open('/auth/login');
+    await wait();
+    expect(sent).toEqual([
+      { website: 'w', url: `${origin}/auth/login`, referrer: '/reset-password' },
+    ]);
+  });
+
+  it('counts a page that only forwards as nothing', async () => {
+    await open('/dashboard');
+    await go('/auth/login?returnTo=/dashboard');
+    await wait();
+    expect(sent.map(({ url }) => url)).toEqual([`${window.location.origin}/auth/login`]);
+  });
+
+  it('does nothing without the script', async () => {
+    vi.stubGlobal('umami', undefined);
+    await open('/pricing');
+    await expect(wait()).resolves.not.toThrow();
+  });
+});
+
+describe('the tag of the statistics script', () => {
+  const tagOf = (html: string) => html.match(/<script[^>]*analytics\.hdrobots\.com[^>]*>/)?.[0];
+  const shell = () =>
+    tagOf(readFileSync(path.resolve(import.meta.dirname, '../../index.html'), 'utf8'));
+
+  // With auto-track the script sends the full address itself.
+  it('lets only our own code send a page view', () => {
+    expect(shell()).toContain('data-auto-track="false"');
+    expect(shell()).toContain('data-exclude-search="true"');
+    expect(shell()).toContain('data-exclude-hash="true"');
+  });
+
+  it('is the same in both documents', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SELF_HOSTED', undefined);
+    const doc = buildDocument({
+      appHtml: '',
+      meta: {
+        title: '',
+        description: '',
+        canonical: '',
+        robots: '',
+        ogType: '',
+        ogUrl: '',
+      } as PageMeta,
+      dehydratedState: {},
+      assetTags: '',
+    });
+    vi.unstubAllEnvs();
+    expect(tagOf(doc)).toBe(shell());
+  });
+});

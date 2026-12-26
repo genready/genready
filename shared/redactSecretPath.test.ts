@@ -10,6 +10,9 @@ describe('redactSecretPath', () => {
     ['/api/ee/invites/TOKEN/signup', '/api/ee/invites/:token/signup'],
     ['/invite/TOKEN', '/invite/:token'],
     ['/invite/TOKEN/', '/invite/:token/'],
+    ['/invite//TOKEN', '/invite//:token'],
+    ['/invite%2FTOKEN', '/invite%2F:token'],
+    ['/api/ee/invites%2fTOKEN/accept', '/api/ee/invites%2f:token/accept'],
     ['/API/EE/Invites/TOKEN/accept', '/API/EE/Invites/:token/accept'],
   ])('masks the token in %s', (input, expected) => {
     expect(redactSecretPath(input.replace('TOKEN', TOKEN))).toBe(expected);

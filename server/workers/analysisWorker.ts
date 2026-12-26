@@ -6,7 +6,7 @@ import { reconcileReportFindings } from '../services/findings/reconcileReport';
 import { trackReconcile, awaitReconcile } from './pendingReconciles';
 import { db } from '../db';
 import { analysisReports } from '@shared/schemas/reports';
-import { eq, sql, and, notInArray } from 'drizzle-orm';
+import { eq, sql, and, inArray, notInArray } from 'drizzle-orm';
 import {
   nextQueuedReport,
   staleQueued,
@@ -56,6 +56,8 @@ import {
 import { extractQuotesFromHTML } from './analysis/quoteExtractor';
 import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
+import { giveTurn } from '../utils/eventLoopTurns';
+import { withPageTree } from '../utils/pageTree';
 import { firstElementBody, markupText } from './analysis/htmlStrip';
 import { computeContentSignals } from './analysis/contentSignals';
 import { startPageC2paScan } from '../services/c2paService';
@@ -92,6 +94,7 @@ import {
   JS_SHELL_CONFIRMED_GAP_PERCENT,
 } from './analysis/config';
 import { createSlotPool } from './analysisSlots';
+import { isLargePage, largePages, LargePageWait } from './largePages';
 import { createScreenshotGate } from './screenshotGate';
 import { analysisErrorMessage } from './analysisErrorMessage';
 import {
@@ -234,14 +237,22 @@ export async function cleanupStaleReports(): Promise<void> {
 async function claimQueuedSingle(): Promise<boolean> {
   const [row] = await nextQueuedReport();
   if (!row || activeJobs.has(row.id)) return false;
-  const updated = await db
-    .update(analysisReports)
-    .set({ status: 'processing' })
-    .where(and(eq(analysisReports.id, row.id), eq(analysisReports.status, 'queued')))
-    .returning({ id: analysisReports.id });
-  if (updated.length === 0) return false;
-  runSingle(row.id, true);
-  return true;
+  // Another scan took the place for very large pages meanwhile: this one has
+  // to wait, and the next in line can start.
+  if (largePages.isKnown(row.id) && !largePages.tryTake(row.id)) return claimQueuedSingle();
+  let started = false;
+  try {
+    const updated = await db
+      .update(analysisReports)
+      .set({ status: 'processing' })
+      .where(and(eq(analysisReports.id, row.id), eq(analysisReports.status, 'queued')))
+      .returning({ id: analysisReports.id });
+    started = updated.length > 0;
+  } finally {
+    if (!started) largePages.release(row.id);
+  }
+  if (started) runSingle(row.id, true);
+  return started;
 }
 
 // Site pages may hold all places but one, so a single scan always has room.
@@ -254,11 +265,42 @@ const slots = createSlotPool({
 /** Runs a single scan. `counted` is false only when the job could not be queued. */
 function runSingle(jobId: string, counted: boolean): void {
   activeJobs.set(jobId, true);
-  processAnalysisJob(jobId).finally(() => {
-    activeJobs.delete(jobId);
-    workerLogger.info({ jobId, remaining: activeJobs.size }, 'Job finished');
-    if (counted) slots.release('single');
-  });
+  let waitsInMemory = false;
+  processAnalysisJob(jobId)
+    .catch(async (error) => {
+      if (!(error instanceof LargePageWait)) throw error;
+      waitsInMemory = !(await returnToLine(jobId));
+    })
+    .finally(() => {
+      activeJobs.delete(jobId);
+      workerLogger.info({ jobId, remaining: activeJobs.size }, 'Job finished');
+      largePages.release(jobId);
+      if (counted) slots.release('single');
+      if (waitsInMemory) void runAnalysisJobAndWait(jobId);
+    });
+}
+
+/**
+ * Puts a scan that has to wait for another very large page back into the line,
+ * unless it was cancelled. False when the line cannot be written.
+ */
+async function returnToLine(jobId: string): Promise<boolean> {
+  try {
+    await db
+      .update(analysisReports)
+      .set({ status: 'queued', currentStage: null })
+      .where(
+        and(
+          eq(analysisReports.id, jobId),
+          inArray(analysisReports.status, ['processing', 'fetching', 'rendering']),
+        ),
+      );
+    workerLogger.info({ jobId }, 'Very large page: the scan waits until another one ends');
+    return true;
+  } catch (error) {
+    workerLogger.error({ jobId, err: error }, 'Could not queue job, it waits in memory');
+    return false;
+  }
 }
 
 /** Starts single scans that were queued before this process started. */
@@ -522,25 +564,51 @@ export async function runAnalysisJobAndWait(
   jobId: string,
   opts?: AnalysisJobOptions,
 ): Promise<void> {
+  while (!(await runSitePage(jobId, opts))) {
+    // Another very large page was first: wait without a place, and try again.
+  }
+  // After the slot is free: the reconcile does not need it.
+  await awaitReconcile(jobId);
+}
+
+/** Runs a site page in an analysis place. False when it has to wait for another very large page. */
+async function runSitePage(jobId: string, opts?: AnalysisJobOptions): Promise<boolean> {
   // Site pages share the single-scan limit; they used to run outside it.
   waitingJobs.add(jobId);
   try {
+    if (largePages.isKnown(jobId)) await largePages.whenFree();
     await slots.acquireSite();
   } finally {
     waitingJobs.delete(jobId);
   }
   activeJobs.set(jobId, true);
   try {
+    if (largePages.isKnown(jobId) && !largePages.tryTake(jobId)) return false;
     await processAnalysisJob(jobId, opts);
+    return true;
+  } catch (error) {
+    if (error instanceof LargePageWait) return false;
+    throw error;
   } finally {
     activeJobs.delete(jobId);
+    largePages.release(jobId);
     slots.release('site');
   }
-  // After the slot is free: the reconcile does not need it.
-  await awaitReconcile(jobId);
 }
 
-async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) {
+/** Takes the place for very large pages when this page is one. The end of the job gives it back. */
+function takeLargePagePlace(jobId: string, html: string): void {
+  if (!isLargePage(html) || largePages.tryTake(jobId)) return;
+  largePages.waitFor(jobId);
+  throw new LargePageWait();
+}
+
+/** The steps of a scan share one tree of the page (server/utils/pageTree.ts). */
+function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}): Promise<void> {
+  return withPageTree(() => analyzePage(jobId, opts));
+}
+
+async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
   const startTime = Date.now();
   const stages: Record<string, number> = {};
   // Hoisted above the try block so the failure-webhook notify in `catch` can
@@ -612,6 +680,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       `HTML fetched in ${fetchDuration}ms (server ${ttfbMs}ms, dns ${timing.dnsMs}ms, ` +
         `${timing.redirectCount} redirect(s)), size: ${staticHtml.length} bytes`,
     );
+
+    takeLargePagePlace(jobId, staticHtml);
 
     // ── Cache deduplication ───────────────────────────────────────────────
     const contentHash = computeContentHash(staticHtml);
@@ -767,6 +837,8 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       );
     }
 
+    // The steps below read the whole page, and most of them do not wait for
+    // anything. giveTurn lets the web server answer between them.
     // ── Raw static text extraction ────────────────────────────────────────
     const rawStaticText = markupText(staticHtml);
     const rawStaticWordCount = rawStaticText.split(' ').filter((w: string) => w.length > 1).length;
@@ -780,6 +852,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       .filter((w: string) => w.length > 0).length;
 
     // Framework detection
+    await giveTurn();
     const frameworkDetection = detectFramework(staticHtml);
     const hasSPAMarkers = frameworkDetection.hasSPAMarkers;
     const detectedFramework = frameworkDetection.detectedFramework;
@@ -889,6 +962,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
         }
 
         if (rawRenderedWordCount > rawStaticWordCount) {
+          takeLargePagePlace(jobId, renderResult.html);
           pageHtml = renderResult.html;
           renderedWordCount = rawRenderedWordCount;
           renderedWithBrowser = true;
@@ -911,6 +985,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     // adding its own network round trips to the end of the critical path.
     // startPageC2paScan never rejects, which is what makes it safe to hold an
     // unawaited promise across all of that work.
+    await giveTurn();
     const c2paStartedAt = Date.now();
     let c2paElapsedMs = 0;
     const c2paScan = startPageC2paScan(pageHtml, report.url).then((result) => {
@@ -957,6 +1032,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     // `effectiveStatus` prefers the headless-browser navigation's status over
     // the plain fetch's when a render was attempted — a blocked PASS-1 fetch
     // shouldn't fail the whole analysis if the browser got past it.
+    await giveTurn();
     const errorResult = detectPageErrors(
       effectiveStatus,
       pageHtml,
@@ -1020,6 +1096,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     // little, the content is scored on the main text instead; the stored AI
     // view (extractedText, readabilityMarkdown) still shows what it kept.
     let mainText: MainText | null = null;
+    await giveTurn();
     try {
       mainText = extractMainText(pageHtml);
     } catch (err) {
@@ -1054,6 +1131,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     }
 
     // Stage 1: Deterministic Analysis
+    await giveTurn();
     await checkCancelled(jobId);
     await storage.updateAnalysisReport(jobId, {
       status: 'processing',
@@ -1075,6 +1153,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     stages['Deterministic Analysis'] = Date.now() - startDeterministic;
 
     // Remove CSS + convert to markdown
+    await giveTurn();
     const startCssRemoval = Date.now();
     if (cleanedHtml) {
       cleanedHtml = await removeCSSFromHTML(cleanedHtml);
@@ -1125,6 +1204,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       workerLogger.info('Extracting quotes and statistics from rendered HTML (single pass)...');
 
       // ── Issue #6 + #8: Parse rendered HTML once, extract once, classify by text-matching ──
+      await giveTurn();
       const $rendered = sanitizeRawHtmlForExtractionAsCheerio(pageHtml);
       const renderedQuotes = await extractQuotesFromHTML($rendered);
       const renderedStats = await extractStatisticsFromHTML($rendered);
@@ -1318,6 +1398,7 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
     });
 
     // ── Content signals ───────────────────────────────────────────────────
+    await giveTurn();
     const contentSignalsStart = Date.now();
     const {
       densitySignals,
@@ -1516,6 +1597,9 @@ async function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}) 
       );
     });
   } catch (error) {
+    // Not a failure: the caller starts the scan again when its turn comes.
+    if (error instanceof LargePageWait) throw error;
+
     // Don't overwrite cancelled status
     if (error instanceof CancelledError) {
       workerLogger.info({ jobId }, `Analysis ${jobId} cancelled by user`);

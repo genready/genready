@@ -2,6 +2,7 @@ import { type NextFunction, type Response } from 'express';
 import type { AuthenticatedRequest } from '../auth';
 import { getClientIp } from './securityMiddleware';
 import { trackEvent } from '../services/analyticsService';
+import { recordedAddress } from '@shared/pageAddress';
 import { redactSecretPath } from '@shared/redactSecretPath';
 
 const STATIC_EXTENSIONS =
@@ -36,7 +37,8 @@ export function analyticsRequestMiddleware(
   res.on('finish', () => {
     const responseTimeMs = Date.now() - startedAt;
     const userAgent = req.headers['user-agent'];
-    const referer = req.headers.referer;
+    // A page address can hold a token.
+    const referer = recordedAddress(req.headers.referer ?? '', req.headers.host ?? '');
 
     // The x-session-id header some requests carry identifies anonymous report
     // ownership. It is deliberately not recorded here: analytics must not use a
@@ -46,12 +48,11 @@ export function analyticsRequestMiddleware(
       eventType: 'api_request',
       eventData: {
         method: req.method,
-        // The token of an invite link is in the path and in the referer of its page.
+        // The token of an invite link is in the path.
         path: redactSecretPath(req.path),
         statusCode: res.statusCode,
         responseTimeMs,
-        referer:
-          redactSecretPath((Array.isArray(referer) ? referer[0] : referer) ?? '') || undefined,
+        referer: redactSecretPath(referer) || undefined,
       },
       ipAddress: getClientIp(req),
       userAgent: Array.isArray(userAgent) ? userAgent[0] : userAgent,

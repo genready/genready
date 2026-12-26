@@ -37,3 +37,17 @@ describe('analytics middleware', () => {
     );
   });
 });
+
+describe('the stored referer', () => {
+  it.each([
+    [`http://app.test/reset-password?token=${TOKEN}`, 'http://app.test/reset-password'],
+    [`http://app.test/new/${TOKEN}`, 'http://app.test/:unknown'],
+    ['http://app.test/pricing?utm_source=mail', 'http://app.test/pricing?utm_source=mail'],
+    [`https://other.test/page?token=${TOKEN}`, 'https://other.test/page'],
+    ['', undefined],
+  ])('of %s is %s', async (referer, stored) => {
+    await request(app).get('/api/other').set('Host', 'app.test').set('Referer', referer);
+    await vi.waitFor(() => expect(h.trackEvent).toHaveBeenCalledTimes(1));
+    expect(h.trackEvent.mock.calls[0][0].eventData.referer).toBe(stored);
+  });
+});

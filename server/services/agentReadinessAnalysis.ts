@@ -2,7 +2,7 @@
  * Agent Readiness Analysis — detects emerging agent-facing web standards.
  * Bonus-only category: detections add up to +4 to the total score, never subtract.
  */
-import { loadHtml } from '../utils/htmlDepth';
+import { readPage } from '../utils/pageTree';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { hostCache } from '../utils/hostCache';
@@ -319,7 +319,7 @@ function detectWebmcp(html: string): AgentDetectorResult {
     if (!html || html.trim().length === 0) {
       return { status: 'unknown', message: 'No HTML available to check for webMCP.' };
     }
-    const $ = loadHtml(html);
+    const $ = readPage(html);
     let scriptTypeMatch = false;
     let apiCallMatch = false;
     $('script').each((_, el) => {

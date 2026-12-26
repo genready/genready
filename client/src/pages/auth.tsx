@@ -624,7 +624,8 @@ export default function AuthPage() {
                       className={registerErrors.password ? 'border-red-500' : ''}
                     />
                     <p className="text-xs text-slate-500">
-                      Must be at least 8 characters and include a number, and a symbol.
+                      Must be at least 8 characters and include an uppercase letter, a lowercase
+                      letter, a number and a special character.
                     </p>
                     {registerErrors.password && (
                       <p className="text-sm text-red-600">{registerErrors.password}</p>

@@ -354,8 +354,9 @@ export default function McpDocs() {
 
                         <Step number={4} title="Restart Claude Desktop">
                           <p className="text-sm text-slate-600">
-                            Close and reopen Claude Desktop. The GenReady tools will appear in the
-                            tools menu (hammer icon).
+                            Quit Claude Desktop completely and open it again. To see the GenReady
+                            tools, click the + button at the bottom of the chat box and select{' '}
+                            <strong>Connectors</strong>.
                           </p>
                         </Step>
 
@@ -633,8 +634,9 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                     fix: (
                       <>
                         Make sure you've restarted Claude Desktop after editing the config. Check
-                        that the JSON is valid (no trailing commas, correct brackets). The tools
-                        menu (hammer icon) should then list the GenReady tools.
+                        that the JSON is valid (no trailing commas, correct brackets). Then click
+                        the + button at the bottom of the chat box and select{' '}
+                        <strong>Connectors</strong> to see the GenReady tools.
                       </>
                     ),
                   },

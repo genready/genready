@@ -30,6 +30,7 @@ vi.mock('drizzle-orm', () => ({
   ),
   and: vi.fn((...args: any[]) => ({ op: 'and', args })),
   lt: vi.fn((...args: any[]) => ({ op: 'lt', args })),
+  inArray: vi.fn((...args: any[]) => ({ op: 'inArray', args })),
   notInArray: vi.fn((...args: any[]) => ({ op: 'notInArray', args })),
   gt: vi.fn((...args: any[]) => ({ op: 'gt', args })),
   asc: vi.fn((col: any) => col),

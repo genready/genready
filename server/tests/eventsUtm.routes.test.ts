@@ -150,3 +150,17 @@ describe('POST /api/events invite tokens', () => {
     expect(JSON.stringify(mockTrackEvent.mock.calls[0][0])).not.toContain(token);
   });
 });
+
+describe('POST /api/events referrer', () => {
+  it.each([
+    ['http://app.test/reset-password?token=made-up', 'http://app.test/reset-password'],
+    ['https://news.example/post?id=1', 'https://news.example/post'],
+    [null, null],
+  ])('stores %s as %s', async (referrer, stored) => {
+    await request(makeApp())
+      .post('/api/events')
+      .set('Host', 'app.test')
+      .send({ event: 'page_view', data: { path: '/', referrer } });
+    expect(mockTrackEvent.mock.calls[0][0].eventData).toEqual({ path: '/', referrer: stored });
+  });
+});

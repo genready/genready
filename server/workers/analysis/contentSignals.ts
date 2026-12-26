@@ -1,4 +1,4 @@
-import { loadHtml } from '../../utils/htmlDepth';
+import { copyPage, readPage } from '../../utils/pageTree';
 import { giveTurn } from '../../utils/eventLoopTurns';
 import { capWhitespaceRuns, countWords, TextBudget } from '../../utils/boundedText';
 import { MAX_NLP_TEXT, nlpChunksInTurns } from '../../utils/nlpText';
@@ -68,8 +68,7 @@ export async function computeContentSignals(
 
   // 2. Factuality signals: body external link density
   const factualitySignals = (() => {
-    const $f = loadHtml(pageHtml);
-    $f('nav, header, footer, aside').remove();
+    const $f = copyPage(pageHtml, 'nav, header, footer, aside');
     const contentArea = $f('main, article, [role="main"]');
     const searchIn = contentArea.length > 0 ? contentArea : $f('body');
     const baseDomain = (() => {
@@ -96,7 +95,7 @@ export async function computeContentSignals(
 
   // 3. Structural signals: table/list density + heading hierarchy violations
   const structuralSignals = (() => {
-    const $s = loadHtml(pageHtml);
+    const $s = readPage(pageHtml);
     const structuredWords = countWords($s('table, ul, ol').toArray());
     const totalTokens = densitySignals.totalTokens || 1;
     const tableListDensity = (structuredWords / totalTokens) * 100;
@@ -204,8 +203,7 @@ export async function computeContentSignals(
 
   // 6. Front-loaded density (inverted pyramid): Q1 vs rest per section
   const frontLoadedDensity = await (async () => {
-    const $fl = loadHtml(pageHtml);
-    $fl('nav, header, footer, aside, script, style').remove();
+    const $fl = copyPage(pageHtml, 'nav, header, footer, aside, script, style');
 
     // Find content sections under H2/H3 headings
     const headingEls = $fl('h2, h3').toArray();
@@ -308,7 +306,7 @@ export async function computeContentSignals(
   await giveTurn();
 
   // 7. Anaphora resolution analysis
-  const anaphoraResolution = analyzeAnaphora(safeExtractedText);
+  const anaphoraResolution = await analyzeAnaphora(safeExtractedText);
 
   await giveTurn();
 
