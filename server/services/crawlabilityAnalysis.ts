@@ -13,7 +13,7 @@ import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
 import { boundedSitemapXml } from './sitemapParser';
 import { detectWafBlocking, WafDetectionResult } from './wafDetector';
 import { RobotsLimitError, blockedBots, parseRobots } from './siteChecks/robotsEval';
-import { nextTurn, turnIsOver } from '../utils/eventLoopTurns';
+import { giveTurn, nextTurn, turnIsOver } from '../utils/eventLoopTurns';
 import { AI_BOTS } from './siteChecks/aiAccessMap';
 import { AI_SEARCH_BOTS } from '@shared/siteChecks';
 import {
@@ -185,7 +185,9 @@ export async function analyzeCrawlability(
     const $ = loadHtml(htmlContent);
     const aiDirectives = analyzeAiDirectives($, extraData?.responseHeaders);
     const htmlSizeAnalysis = analyzeHtmlSize(htmlContent, $);
+    await giveTurn();
     const paywallDetection = detectPaywall($);
+    await giveTurn();
 
     // Run ALL independent async operations in parallel for better performance
     const [robotsResult, llmTxtResult, sitemapAnalysis, wafAnalysis] = await Promise.all([
@@ -1240,7 +1242,7 @@ export function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
     if ($(el).attr('hidden') !== undefined) return;
     if ($(el).attr('aria-hidden') === 'true') return;
     if (/display\s*:\s*none/i.test($(el).attr('style') ?? '')) return;
-    if ($(el).text().trim().length === 0 && $(el).children().length === 0) return;
+    if ($(el).children().length === 0 && $(el).text().trim().length === 0) return;
 
     containerFound = true;
     signals.push(`Paywall container: ${hit}`);

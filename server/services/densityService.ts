@@ -1,7 +1,7 @@
 import nlp from 'compromise';
 import { pickQuickWinExamples, type QuickWinExamples } from './quickWinExamples';
 import { capNumberRuns } from '../utils/pageText';
-import { MAX_NLP_TEXT, nlpChunks } from '../utils/nlpText';
+import { MAX_NLP_TEXT, nlpChunksInTurns } from '../utils/nlpText';
 
 export interface SentenceDensityItem {
   text: string;
@@ -923,7 +923,7 @@ function createEmptyDensityAnalysis(): DensityAnalysis {
   };
 }
 
-export function analyzeDensity(rawText: string): DensityAnalysis {
+export async function analyzeDensity(rawText: string): Promise<DensityAnalysis> {
   const empty: DensityAnalysis = createEmptyDensityAnalysis();
   // Long digit runs made the unanchored number regexes quadratic (audit run-3).
   // Bounded like every NLP pass (audit run-3 batch 2), so the counts below
@@ -947,7 +947,7 @@ export function analyzeDensity(rawText: string): DensityAnalysis {
   const numbers: string[] = [];
   const dates: string[] = [];
   const sentenceData: SentenceDensityItem[] = [];
-  for (const doc of nlpChunks(text)) {
+  for await (const doc of nlpChunksInTurns(text)) {
     const topicView = (doc as any).topics?.();
     const nounView = doc.nouns();
     topics.push(...(topicView?.out?.('array') || []));

@@ -1,7 +1,16 @@
 import * as cheerio from 'cheerio';
 import { Parser, type TreeAdapter } from 'parse5';
 import { adapter, type Htmlparser2TreeAdapterMap } from 'parse5-htmlparser2-tree-adapter';
-import type { ChildNode, Document, ParentNode } from 'domhandler';
+import {
+  hasChildren,
+  isComment,
+  isTag,
+  isText,
+  type ChildNode,
+  type Document,
+  type ParentNode,
+} from 'domhandler';
+import { useLinearDom } from './linearDom';
 
 /**
  * Deepest element nesting we parse. The HTML parser behind cheerio.load and
@@ -24,6 +33,11 @@ export const MAX_HTML_WORK = 600_000_000;
  * normal 5 MB page has well under 100,000.
  */
 export const MAX_HTML_ELEMENTS = 250_000;
+/**
+ * Most attributes the parser may create. A page of 5 MB has room for fewer
+ * of its own, but each formatting tag that is reopened copies them again.
+ */
+export const MAX_HTML_ATTRIBUTES = 1_000_000;
 const CHUNK = 16384;
 
 const DEPTH = Symbol('depth');
@@ -33,6 +47,54 @@ type Depth = { [DEPTH]?: number; [EPOCH]?: number };
 class Stop extends Error {
   constructor(readonly reason: 'depth' | 'work') {
     super(reason);
+  }
+}
+
+/** The part of the parse5 tokenizer that ends the name of an attribute. */
+interface AttributeReader {
+  currentToken: { attrs: { name: string }[] };
+  currentAttr: { name: string };
+  _leaveAttrName(): void;
+}
+
+/**
+ * parse5 compares each attribute with all earlier ones of its tag, to drop a
+ * repeated name. From the 50th attribute on, this looks in a set of the names.
+ */
+function readAttributesOnce(tokenizer: AttributeReader): void {
+  const leaveAttrName = tokenizer._leaveAttrName;
+  let names = new Set<string>();
+  tokenizer._leaveAttrName = () => {
+    const { currentToken, currentAttr } = tokenizer;
+    const { attrs } = currentToken;
+    if (attrs.length < 50) return leaveAttrName.call(tokenizer);
+    if (attrs.length === 50) names = new Set(attrs.map((attr) => attr.name));
+    if (names.has(currentAttr.name)) return;
+    names.add(currentAttr.name);
+    attrs.push(currentAttr);
+  };
+}
+
+/** Shared by the elements without attributes: the two objects take a third of the memory of a page. */
+const NO_NAMESPACES: Record<string, string> = Object.freeze(Object.create(null));
+
+const LONG_STRING = 1_000;
+
+/**
+ * parse5 adds each character to the text before it, and V8 keeps such a string
+ * as a tree of its parts, 32 bytes for a character, until something reads it.
+ * A search reads it, so a page of 5 MB does not hold 160 MB.
+ */
+function joinLongStrings(root: ParentNode): void {
+  const join = (text: string) => text.length > LONG_STRING && text.indexOf('\0');
+  const stack: ParentNode[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (isTag(node)) for (const name in node.attribs) join(node.attribs[name]);
+    for (const child of node.children) {
+      if (hasChildren(child)) stack.push(child);
+      else if (isText(child) || isComment(child)) join(child.data);
+    }
   }
 }
 
@@ -55,6 +117,7 @@ export function parseBounded(
     maxDepth = MAX_HTML_DEPTH,
     maxWork = MAX_HTML_WORK,
     maxElements = MAX_HTML_ELEMENTS,
+    maxAttributes = MAX_HTML_ATTRIBUTES,
     fragment = false,
   } = {},
 ): BoundedParse {
@@ -71,6 +134,7 @@ export function parseBounded(
     return depth;
   };
   let elements = 0;
+  let attributes = 0;
   const check = (parent: ParentNode, child: ChildNode & Depth) => {
     if (child.type !== 'tag') return;
     if (child[EPOCH] !== undefined)
@@ -83,21 +147,61 @@ export function parseBounded(
   };
   const treeAdapter: TreeAdapter<Htmlparser2TreeAdapterMap> = {
     ...adapter,
+    createElement(tagName, namespace, attrs) {
+      attributes += attrs.length;
+      if (attributes > maxAttributes) throw new Stop('work');
+      const element = adapter.createElement(tagName, namespace, attrs);
+      // A second <html> or <body> tag adds its attributes to the first one.
+      if (attrs.length === 0 && tagName !== 'html' && tagName !== 'body')
+        element['x-attribsNamespace'] = element['x-attribsPrefix'] = NO_NAMESPACES;
+      return element;
+    },
     appendChild(parent: ParentNode, child: ChildNode) {
       check(parent, child);
       adapter.appendChild(parent, child);
     },
+    // The reference is the last child or near it (an open table), so both
+    // look from the end: a wide parent is not read again for each child.
     insertBefore(parent: ParentNode, child: ChildNode, ref: ChildNode) {
       check(parent, child);
-      adapter.insertBefore(parent, child, ref);
+      if (ref.prev) {
+        ref.prev.next = child;
+        child.prev = ref.prev;
+      }
+      ref.prev = child;
+      child.next = ref;
+      parent.children.splice(parent.children.lastIndexOf(ref), 0, child);
+      child.parent = parent;
+    },
+    insertTextBefore(parent: ParentNode, text: string, ref: ChildNode) {
+      const { prev } = ref;
+      if (prev && isText(prev)) prev.data += text;
+      else treeAdapter.insertBefore(parent, adapter.createTextNode(text), ref);
     },
   };
   const options = { treeAdapter, scriptingEnabled: true };
   const parser = fragment ? Parser.getFragmentParser(null, options) : new Parser(options);
-  const result = (cut: BoundedParse['cut']): BoundedParse => ({
-    document: fragment ? parser.getFragment() : parser.document,
-    cut,
-  });
+  readAttributesOnce(parser.tokenizer as unknown as AttributeReader);
+  // parse5 moves the children of an element one at a time from the front of
+  // the list, which is quadratic in their number. This moves them in one pass.
+  parser._adoptNodes = (donor: ParentNode, recipient: ParentNode) => {
+    const moved = donor.children;
+    donor.children = [];
+    epoch++;
+    const depth = depthOf(recipient) + 1;
+    for (const child of moved as (ChildNode & Depth)[]) {
+      child.prev = child.next = null;
+      adapter.appendChild(recipient, child);
+      child[DEPTH] = depth;
+      child[EPOCH] = epoch;
+    }
+    if (depth > maxDepth && moved.some((child) => child.type === 'tag')) throw new Stop('depth');
+  };
+  const result = (cut: BoundedParse['cut']): BoundedParse => {
+    const document = fragment ? parser.getFragment() : parser.document;
+    joinLongStrings(document);
+    return { document, cut };
+  };
   let work = 0;
   try {
     // Fed in chunks so the work can be measured between them.
@@ -122,11 +226,12 @@ export function parseBounded(
 
 /**
  * cheerio.load for scanned pages: a page that nests too deep or makes the
- * parser work too hard is parsed up to the cut. HTML only (no xml option).
+ * parser work too hard is parsed up to the cut, and find(), remove() and map()
+ * read a wide page in one pass. HTML only (no xml option).
  */
 export function loadHtml(...args: Parameters<typeof cheerio.load>): cheerio.CheerioAPI {
   const [content, options, isDocument = true] = args;
-  if (typeof content !== 'string') return cheerio.load(content, options, isDocument);
+  if (typeof content !== 'string') return useLinearDom(cheerio.load(content, options, isDocument));
   const { document } = parseBounded(content, { fragment: !isDocument });
-  return cheerio.load(document, options, isDocument);
+  return useLinearDom(cheerio.load(document, options, isDocument));
 }

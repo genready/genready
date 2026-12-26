@@ -1,6 +1,43 @@
 import type { CheerioAPI } from 'cheerio';
+import { isTag, type AnyNode, type Element, type ParentNode } from 'domhandler';
+import { TextBudget, textUpTo } from '../../utils/boundedText';
+import { giveTurn } from '../../utils/eventLoopTurns';
 import { loadHtml } from '../../utils/htmlDepth';
 import { workerLogger } from '../../utils/logger';
+
+/**
+ * Bounds on the text read. One element can hold the text of many others, so
+ * the total counts a text again for each element around it: 2 MB of text at 15
+ * levels stay below. A page above a limit gives the quotes of the part read.
+ */
+const MAX_QUOTE_TEXT = 500_000;
+const MAX_ALL_QUOTES_TEXT = 20_000_000;
+const MAX_ALL_PARAGRAPHS_TEXT = 50_000_000;
+const MAX_ATTRIBUTION = 5_000;
+
+const CITATION = 'cite, .author, .attribution, [class*="author"], [class*="attribution"]';
+
+/**
+ * From each opening smart quote, the patterns below read up to 500 characters
+ * for its end. A text with more of them than any real page gets straight
+ * quotes, which end at the next one.
+ */
+const MAX_SMART_QUOTES = 50_000;
+
+function straightenQuotes(text: string): string {
+  if (text.length <= MAX_SMART_QUOTES) return text;
+  const { length } = text.match(/\u201c/g) ?? [];
+  return length > MAX_SMART_QUOTES ? text.replace(/[\u201c\u201d]/g, '"') : text;
+}
+
+/** The first citation inside each element that has one, from one pass over the page. */
+function firstCitations($: CheerioAPI): Map<ParentNode, Element> {
+  const first = new Map<ParentNode, Element>();
+  for (const cite of $(CITATION).toArray() as Element[])
+    for (let up = cite.parent; up && isTag(up) && !first.has(up); up = up.parent)
+      first.set(up, cite);
+  return first;
+}
 
 /**
  * Extract quotes from cleaned HTML deterministically.
@@ -17,25 +54,40 @@ export async function extractQuotesFromHTML(
   try {
     const $: CheerioAPI = typeof input === 'string' ? loadHtml(input) : input;
 
+    const budget = new TextBudget(MAX_ALL_QUOTES_TEXT);
+    const paragraphBudget = new TextBudget(MAX_ALL_PARAGRAPHS_TEXT);
+    const textOf = (elem: AnyNode | undefined) => budget.read(elem, MAX_QUOTE_TEXT);
+
+    // The start of the parent's text, read once per parent: many quotes can share one.
+    const parentTexts = new Map<ParentNode | null, string>();
+    const parentText = (elem: Element): string => {
+      const known = parentTexts.get(elem.parent);
+      if (known !== undefined) return known;
+      const { parent } = elem;
+      const text = parent && isTag(parent) ? textUpTo(parent, 10_000).trim().slice(0, 200) : '';
+      parentTexts.set(elem.parent, text);
+      return text;
+    };
+
     // 1. Extract from blockquote elements
-    $('blockquote').each((_: number, elem: any) => {
-      const quoteText = $(elem).text().trim();
+    for (const elem of $('blockquote').toArray()) {
+      if (budget.isSpent) break;
+      await giveTurn();
+      const quoteText = textOf(elem).trim();
       if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
         seen.add(quoteText);
         // Try to find attribution
         const nextElem = $(elem).next();
         let attribution = '';
-        if (nextElem.is('cite, figcaption') || nextElem.text().match(/^[-—–]\s*.+/)) {
-          attribution = nextElem
-            .text()
-            .replace(/^[-—–]\s*/, '')
-            .trim();
+        const nextText = textOf(nextElem[0]);
+        if (nextElem.is('cite, figcaption') || nextText.match(/^[-—–]\s*.+/)) {
+          attribution = nextText.replace(/^[-—–]\s*/, '').trim();
         }
 
         // Get surrounding context
-        const prevText = $(elem).prev().text().trim();
-        const nextText = attribution || $(elem).next().text().trim();
-        const context = `${prevText ? prevText.slice(-100) : ''}...${nextText ? nextText.slice(0, 100) : ''}`;
+        const before = textOf($(elem).prev()[0]).trim().slice(-100);
+        const after = (attribution || nextText.trim()).slice(0, 100);
+        const context = `${before}...${after}`;
 
         quotes.push({
           text: quoteText,
@@ -43,23 +95,25 @@ export async function extractQuotesFromHTML(
           attribution: attribution || undefined,
         });
       }
-    });
+    }
 
     // 2. Extract from q elements
-    $('q').each((_: number, elem: any) => {
-      const quoteText = $(elem).text().trim();
+    for (const elem of $('q').toArray()) {
+      if (budget.isSpent) break;
+      await giveTurn();
+      const quoteText = textOf(elem).trim();
       if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
         seen.add(quoteText);
-        const parent = $(elem).parent();
         quotes.push({
           text: quoteText,
-          context: parent.text().trim().slice(0, 200),
+          context: parentText(elem),
         });
       }
-    });
+    }
 
     // 3. Extract from elements with class or id containing "quote"
-    $('[class*="quote"], [id*="quote"]')
+    const citations = firstCitations($);
+    const named = $('[class*="quote"], [id*="quote"]')
       .filter((_: number, elem: any) => {
         const classes = ($(elem).attr('class') || '').toLowerCase();
         const id = ($(elem).attr('id') || '').toLowerCase();
@@ -67,74 +121,73 @@ export async function extractQuotesFromHTML(
           /(request[_-]?quote|quote[_-]?form|quote[_-]?btn|quote[_-]?button|get[_-]?a?[_-]?quote|insurance[_-]?quote|price[_-]?quote|quote[_-]?request)/;
         return !excludePatterns.test(classes) && !excludePatterns.test(id);
       })
-      .each((_: number, elem: any) => {
-        const quoteText = $(elem).text().trim();
-        if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
-          seen.add(quoteText);
+      .toArray() as Element[];
+    for (const elem of named) {
+      if (budget.isSpent) break;
+      await giveTurn();
+      const quoteText = textOf(elem).trim();
+      if (quoteText && quoteText.length > 20 && !seen.has(quoteText)) {
+        seen.add(quoteText);
 
-          // Try to find attribution within the element or nearby
-          let attribution = '';
+        // Try to find attribution within the element or nearby
+        let attribution = '';
 
-          // Look for attribution within the element (common patterns)
-          const internalCite = $(elem)
-            .find('cite, .author, .attribution, [class*="author"], [class*="attribution"]')
-            .first();
-          if (internalCite.length > 0) {
-            attribution = internalCite.text().trim();
-          }
+        // Look for attribution within the element (common patterns)
+        const internalCite = citations.get(elem);
+        if (internalCite) {
+          attribution = textOf(internalCite).trim();
+        }
 
-          // If no internal attribution, look for patterns in the text itself
-          if (!attribution) {
-            const textLines = quoteText
-              .split('\n')
-              .map((line) => line.trim())
-              .filter((line) => line.length > 0);
-            if (textLines.length > 1) {
-              const lastLine = textLines[textLines.length - 1];
-              // Check if last line looks like attribution (starts with dash or common attribution words)
-              if (lastLine.match(/^[-—–]\s*.+/) || lastLine.match(/^(by|author|source):\s*.+/i)) {
-                attribution = lastLine
-                  .replace(/^[-—–]\s*/, '')
-                  .replace(/^(by|author|source):\s*/i, '')
-                  .trim();
-                // Remove attribution from quote text
-                const quoteWithoutAttribution = textLines.slice(0, -1).join(' ').trim();
-                if (quoteWithoutAttribution.length > 20) {
-                  quotes.push({
-                    text: quoteWithoutAttribution,
-                    context: $(elem).parent().text().trim().slice(0, 200),
-                    attribution: attribution,
-                  });
-                  return; // Skip the full text version below
-                }
+        // If no internal attribution, look for patterns in the text itself
+        if (!attribution) {
+          const textLines = quoteText
+            .split('\n')
+            .map((line) => line.trim())
+            .filter((line) => line.length > 0);
+          if (textLines.length > 1) {
+            const lastLine = textLines[textLines.length - 1];
+            // Check if last line looks like attribution (starts with dash or common attribution words)
+            if (lastLine.match(/^[-—–]\s*.+/) || lastLine.match(/^(by|author|source):\s*.+/i)) {
+              attribution = lastLine
+                .replace(/^[-—–]\s*/, '')
+                .replace(/^(by|author|source):\s*/i, '')
+                .trim();
+              // Remove attribution from quote text
+              const quoteWithoutAttribution = textLines.slice(0, -1).join(' ').trim();
+              if (quoteWithoutAttribution.length > 20) {
+                quotes.push({
+                  text: quoteWithoutAttribution,
+                  context: parentText(elem),
+                  attribution: attribution,
+                });
+                continue; // Skip the full text version below
               }
             }
           }
-
-          // Look for attribution in sibling elements
-          if (!attribution) {
-            const nextElem = $(elem).next();
-            if (
-              nextElem.is('cite, figcaption, .author, .attribution') ||
-              nextElem.text().match(/^[-—–]\s*.+/)
-            ) {
-              attribution = nextElem
-                .text()
-                .replace(/^[-—–]\s*/, '')
-                .trim();
-            }
-          }
-
-          // Get surrounding context from parent
-          const context = $(elem).parent().text().trim().slice(0, 200);
-
-          quotes.push({
-            text: quoteText,
-            context: context,
-            attribution: attribution || undefined,
-          });
         }
-      });
+
+        // Look for attribution in sibling elements
+        if (!attribution) {
+          const nextElem = $(elem).next();
+          const nextText = textOf(nextElem[0]);
+          if (
+            nextElem.is('cite, figcaption, .author, .attribution') ||
+            nextText.match(/^[-—–]\s*.+/)
+          ) {
+            attribution = nextText.replace(/^[-—–]\s*/, '').trim();
+          }
+        }
+
+        // Get surrounding context from parent
+        const context = parentText(elem);
+
+        quotes.push({
+          text: quoteText,
+          context: context,
+          attribution: attribution || undefined,
+        });
+      }
+    }
 
     // 4. Extract quotes from paragraphs using regex patterns
     const paragraphs = $('p').toArray();
@@ -146,7 +199,9 @@ export async function extractQuotesFromHTML(
     ];
 
     for (const elem of paragraphs) {
-      const text = $(elem).text();
+      if (paragraphBudget.isSpent) break;
+      await giveTurn();
+      const text = straightenQuotes(paragraphBudget.read(elem));
 
       for (const pattern of quotePatterns) {
         let match;
@@ -206,8 +261,10 @@ export async function extractQuotesFromHTML(
       /([A-Z][^:]{2,50}):\s*[""\u201c]([^""\u201d]{30,500})[""\u201d]/g,
     ];
 
-    $('p, div').each((_: number, elem: any) => {
-      const text = $(elem).text();
+    for (const elem of $('p, div').toArray()) {
+      if (paragraphBudget.isSpent) break;
+      await giveTurn();
+      const text = straightenQuotes(paragraphBudget.read(elem));
       for (const pattern of testimonialPatterns) {
         let match;
         while ((match = pattern.exec(text)) !== null) {
@@ -234,17 +291,18 @@ export async function extractQuotesFromHTML(
                 Math.max(0, match.index! - 50),
                 Math.min(text.length, match.index! + match[0].length + 50),
               ),
-              attribution: attribution,
+              attribution: attribution.slice(0, MAX_ATTRIBUTION),
             });
           }
         }
       }
-    });
+    }
 
     // Deduplicate and sort by length (longer quotes often more substantial)
+    const kept = new Set<string>();
     return quotes
       .filter((q) => q && q.text && q.text.trim().length > 0)
-      .filter((q, i, arr) => arr.findIndex((x) => x.text === q.text) === i)
+      .filter((q) => !kept.has(q.text) && kept.add(q.text))
       .sort((a, b) => b.text.length - a.text.length)
       .slice(0, 20); // Return top 20 quotes
   } catch (error) {
