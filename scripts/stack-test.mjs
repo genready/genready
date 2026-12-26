@@ -13,8 +13,10 @@
  *
  * It needs Docker with Compose, the Node version of package.json, `npm ci` and
  * `npx playwright install --with-deps chromium firefox webkit`. Without the
- * browsers: --skip-browsers. --docs and --published need only Docker and Node. All options are below. After Ctrl+C, the next run
+ * browsers: --skip-browsers. All options are below. After Ctrl+C, the next run
  * removes what is left.
+ *
+ * --docs and --published need only Docker and Node.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -66,6 +68,8 @@ const OVERRIDE = 'docker-compose.override.yml';
 const DOCS_ONLY = options.docs || options.published;
 
 let composeText = read('docker-compose.yml');
+/** The version of the last release, only with --published. */
+let released;
 
 /** Runs one part with its own copies, and always removes them. */
 async function scenario(title, name, steps, settings = {}) {
@@ -461,6 +465,7 @@ async function prepare() {
     const file = `https://github.com/${REPOSITORY}/releases/latest/download/docker-compose.yml`;
     composeText = await getFromGitHub(file);
     if (!composeText) throw new Error(`${file} does not exist. Is there a full release?`);
+    released = (await lastRelease()).replace(/^v/, '');
   } else if (!options.version) {
     const files = ['Dockerfile', 'Dockerfile.extractor'];
     for (const [i, file] of files.entries()) {
@@ -508,7 +513,9 @@ try {
     await noteImages();
     await scenario('A copy with .env.example as its .env file', 'env', copyWithEnvFile);
   }
-  await scenario('The commands of the README and of the guide', 'docs', followGuide);
+  await scenario('The commands of the README and of the guide', 'docs', (copy) =>
+    followGuide(copy, released),
+  );
   await scenario('Backup and restore with the commands of the guide', 'backup', backupAndRestore);
   if (!DOCS_ONLY) await upgradeScenario();
 } catch (err) {

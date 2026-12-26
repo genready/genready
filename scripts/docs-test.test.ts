@@ -159,6 +159,14 @@ describe('the commands of the documents', () => {
     ]);
   });
 
+  it.each(['docs/self-host/README.md', 'docs/self-host/server.md'])(
+    '%s starts it with the same commands too',
+    (page) => {
+      const quickStart = extractCommands(read('README.md'), 'quick-start').join('\n');
+      expect(read(page)).toContain(`\`\`\`bash\n${quickStart}\n\`\`\``);
+    },
+  );
+
   // Docker runs what has a marker, so a command without one is not tested.
   it.each(['docs/self-host/backup.md'])('%s: each bash block has a marker', (page) => {
     const blocks = read(page).match(/^ *```bash$/gm) ?? [];
@@ -179,7 +187,11 @@ describe('the commands of the documents', () => {
     expect(code).toContain(page);
     // The README has the commands of `download`, see above.
     const used = markers.filter((marker) => marker !== 'download');
-    expect(used.filter((marker) => !new RegExp(`\\b${marker}\\b`).test(code))).toEqual([]);
+    const isCalled = (marker: string) =>
+      [`('${marker}')`, `'${page}', '${marker}'`, `${page} ${marker}`].some((call) =>
+        code.includes(call),
+      );
+    expect(used.filter((marker) => !isCalled(marker))).toEqual([]);
   });
 
   it('gives a marker only to a page whose commands run', () => {

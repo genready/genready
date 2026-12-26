@@ -19,6 +19,12 @@ on:
       - README.md
       - docs/development.md
       - docs/self-host/**
+      # What the three commands for contributors use
+      - package.json
+      - server/selfHost/loadEnv.ts
+      - server/selfHost/envFile.ts
+      # The test itself
+      - scripts/docs-test.mjs
       - .github/workflows/docs-test.yml
   workflow_dispatch:
 
@@ -101,6 +107,9 @@ jobs:
           for _ in $(seq 300); do
             page=$(curl -fs http://localhost:5000/ || true)
             if [[ $page == *genready-self-host* ]]; then
+              # Vite sends this page also when the app itself does not load.
+              curl -fsS http://localhost:5000/src/entry-client.tsx > /dev/null
+              curl -fsS http://localhost:5000/api/public-settings | grep '"firstAccount":true'
               echo "The start page opens."
               exit 0
             fi

@@ -17,6 +17,9 @@ import {
 import { doctorStates } from './stack-tools.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+/** Only this address: a page with a typing error in it must fail. */
+const DOWNLOAD =
+  'curl -fLO https://github.com/genready/genready/releases/latest/download/docker-compose.yml';
 const install = (marker) => commands('docs/self-host/install.md', marker);
 const upgrade = (marker) => commands('docs/self-host/upgrade.md', marker);
 
@@ -28,7 +31,7 @@ function withThisBuild(lines) {
   if (options.published) return lines;
   return lines.map((line) => {
     let other = line;
-    if (/^curl -fLO \S+\/docker-compose\.yml$/.test(line)) {
+    if (line === DOWNLOAD) {
       other = `cp '${ROOT}/docker-compose.yml' .`;
     } else if (line === 'docker compose pull') {
       other = 'docker compose pull db';
@@ -38,7 +41,8 @@ function withThisBuild(lines) {
   });
 }
 
-export async function followGuide(copy) {
+/** `released` is the version of the last release, only with --published. */
+export async function followGuide(copy, released) {
   // A person has neither of them. The port keeps a copy on this computer safe.
   const variables = {
     GENREADY_PORT: String(copy.port),
@@ -70,7 +74,7 @@ export async function followGuide(copy) {
 
   await type(withThisBuild(upgrade('upgrade')));
   const [version] = await type(upgrade('version'));
-  check('the command shows the version', /^\d+\.\d+\.\d+/, version);
+  check('the command shows the version', released ?? /^\d+\.\d+\.\d+/, version);
   await checkData(copy, visitor, account, data);
 
   await type(install('stop'));
