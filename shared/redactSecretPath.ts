@@ -11,7 +11,8 @@
  * header and a log line. The percent-encoded form (`%2Finvite%2F<token>`, as in
  * a `returnTo` value) is masked too. The query string and the rest of the path stay.
  */
-const SECRET_PATH = /(\/api\/ee\/invites\/|\/invite\/)[^/?#\s'"()<>]+/gi;
+// A double or an encoded slash before the token opens no page, but the log has that path too.
+const SECRET_PATH = /(\/(?:api\/ee\/invites|invite)(?:\/|%2F)+)[^/?#\s'"()<>]+/gi;
 // The same paths inside a query value, such as `returnTo=%2Finvite%2F<token>`.
 const SECRET_PATH_ENCODED = /(%2Fapi%2Fee%2Finvites%2F|%2Finvite%2F)[^%/?#&\s'"()<>]+/gi;
 
