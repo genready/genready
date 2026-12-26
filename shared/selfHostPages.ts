@@ -12,6 +12,7 @@ export const CLOUD_ONLY_PAGES: readonly string[] = [
   '/ai-bot-visits',
   '/wordpress',
   '/bot',
+  '/how-the-score-works',
   '/blog',
   '/blog/:slug',
   '/help',

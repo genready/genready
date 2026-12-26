@@ -92,6 +92,11 @@ sitemapRouter.get('/sitemap.xml', async (_req, res) => {
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>${BASE_URL}/how-the-score-works</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>${BASE_URL}/bot</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
@@ -240,6 +245,7 @@ sitemapRouter.get('/llms.txt', (_req, res) => {
 - [AI bot visits](${BASE_URL}/ai-bot-visits): Which AI bots read a site and which ones its firewall refuses, from a read-only Cloudflare connection. Part of the paid plans
 - [Agency guide](${BASE_URL}/help/agency-team-clients-and-client-reports): How to add team members, set up clients and download a client report
 - [WordPress plugin](${BASE_URL}/wordpress): Free AI readiness score inside WordPress, plus robots.txt, llms.txt and JSON-LD fixes
+- [How the score works](${BASE_URL}/how-the-score-works): Every check with its points, what is known about it, and which limits are our own choice
 - [Help center](${BASE_URL}/help): Guides for every metric in a report
 
 ## For developers and agents

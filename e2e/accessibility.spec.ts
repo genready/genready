@@ -20,6 +20,7 @@ const PUBLIC_PAGES = [
   '/pricing',
   '/for-agencies',
   '/wordpress',
+  '/how-the-score-works',
   '/bot',
   '/js-rendering',
   '/ai-bot-visits',

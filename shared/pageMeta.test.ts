@@ -14,6 +14,7 @@ describe('staticPageMeta', () => {
       '/docs/mcp',
       '/wordpress',
       '/ai-bot-visits',
+      '/how-the-score-works',
       '/bot',
       '/blog',
       '/help',
