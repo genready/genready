@@ -52,7 +52,7 @@ const METRICS: MetricDefinition[] = [
     key: 'semantic_cohesion',
     displayName: 'Topic Focus',
     description:
-      'Compares the title with the text of the page. If they do not match, a reader does not get what the title says. This is our own measure. AI search engines do not publish one.',
+      'Compares the title with the text of the page. If they do not match, a reader does not get what the title says. This is our own measure. We know of no AI search engine that publishes one.',
     category: 'content',
     subcategory: 'Factuality',
     weight: 0.5,
@@ -137,7 +137,7 @@ const METRICS: MetricDefinition[] = [
     key: 'author_bonus',
     displayName: 'Author Info',
     description:
-      'Looks for an author name, a bio, contact details and social links. A real name gives a reader a reason to trust the page. AI companies do not say how they use an author name. It adds up to 0.5 of 10 points to the content score.',
+      'Looks for an author name, a bio, contact details and social links. A real name gives a reader a reason to trust the page. We know of no AI company that says how it uses an author name. It adds up to 0.5 of 10 points to the content score.',
     category: 'content',
     subcategory: 'Factuality',
   },
@@ -155,7 +155,7 @@ const METRICS: MetricDefinition[] = [
     key: 'https',
     displayName: 'HTTPS Security',
     description:
-      'Checks that the page is served over HTTPS. HTTPS protects your visitors, and Google uses it as a small ranking signal. No AI company says that its bots skip HTTP pages.',
+      'Checks that the page is served over HTTPS. HTTPS protects your visitors, and Google uses it as a small ranking signal. We know of no AI company that says its bots skip HTTP pages.',
     category: 'crawlability',
     maxPoints: 18,
   },
@@ -179,7 +179,7 @@ const METRICS: MetricDefinition[] = [
     key: 'ttfb',
     displayName: 'Loading Speed',
     description:
-      'Measures how long your server needs to answer. AI companies do not publish their time limits. A fast answer is safer, because some bots fetch the page while a person waits. Our limits (0.5, 1 and 1.5 seconds) are our own choice.',
+      'Measures how long your server needs to answer. OpenAI, Anthropic and Perplexity do not publish their time limits. A fast answer is safer, because some bots fetch the page while a person waits. Our limits (0.5, 1 and 1.5 seconds) are our own choice.',
     category: 'crawlability',
     maxPoints: 10,
   },
@@ -187,7 +187,7 @@ const METRICS: MetricDefinition[] = [
     key: 'xml_sitemap',
     displayName: 'Site Map',
     description:
-      'Checks for a valid XML sitemap. A sitemap lists your pages and helps Google and Bing find them. AI companies do not say if their bots read it. A small site with good links may not need one.',
+      'Checks for a valid XML sitemap. A sitemap lists your pages and helps Google and Bing find them. OpenAI, Anthropic and Perplexity do not say if their bots read it. A small site with good links may not need one.',
     category: 'crawlability',
     maxPoints: 10,
   },
@@ -203,7 +203,7 @@ const METRICS: MetricDefinition[] = [
     key: 'html_size',
     displayName: 'Page Size',
     description:
-      'Measures the size of the HTML. Googlebot reads the first 2 MB for Search. AI companies do not publish a limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.',
+      'Measures the size of the HTML. Googlebot reads the first 2 MB for Search. We know of no other published limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.',
     category: 'crawlability',
     maxPoints: 7,
   },
@@ -259,7 +259,7 @@ const METRICS: MetricDefinition[] = [
     key: 'webmcp',
     displayName: 'webMCP',
     description:
-      'Detects webMCP tool declarations in your page — script-level integrations that let AI agents in a browser call functions on your site. WebMCP is an experiment in Chrome and Edge, and we look for the older name navigator.modelContext. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Detects webMCP tool declarations in your page: script-level integrations that let AI agents in a browser call functions on your site. WebMCP is an experiment in Chrome and Edge, and we look for the older name navigator.modelContext. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {

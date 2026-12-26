@@ -14,7 +14,7 @@ export const CRAWLABILITY_CHECKS = [
     label: 'HTTPS Security',
     points: 18,
     known:
-      'It protects your visitors, and Google uses it as a small ranking signal. No AI company asks for it.',
+      'It protects your visitors, and Google uses it as a small ranking signal. We know of no AI company that asks for it.',
   },
   {
     key: 'robots_txt',
@@ -32,13 +32,15 @@ export const CRAWLABILITY_CHECKS = [
     key: 'ttfb',
     label: 'Loading Speed',
     points: 10,
-    known: 'AI companies do not publish their time limits. The limits are our own choice.',
+    known:
+      'OpenAI, Anthropic and Perplexity do not publish their time limits. The limits are our own choice.',
   },
   {
     key: 'xml_sitemap',
     label: 'Site Map',
     points: 10,
-    known: 'Google and Bing use it. AI companies do not say if their bots read it.',
+    known:
+      'Google and Bing use it. OpenAI, Anthropic and Perplexity do not say if their bots read it.',
   },
   {
     key: 'ai_meta_directives',
@@ -51,7 +53,7 @@ export const CRAWLABILITY_CHECKS = [
     label: 'Page Size',
     points: 7,
     known:
-      'Googlebot reads the first 2 MB. AI companies do not publish a limit. Ours is our own choice.',
+      'Googlebot reads the first 2 MB. We know of no other published limit. Ours is our own choice.',
   },
   {
     key: 'paywall',

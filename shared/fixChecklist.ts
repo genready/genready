@@ -790,7 +790,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       category: 'crawlability',
       metric: 'Page Size',
       problem: `Page is ${kb} KB${domEls ? ` with ${domEls.toLocaleString()} DOM elements` : ''}. Under 150 KB gets full points.`,
-      fix: 'Reduce page size by removing unused code, optimizing images, and simplifying DOM structure.',
+      fix: 'Move inline scripts, styles and images out of the HTML, and remove code that you do not use.',
     });
   }
 

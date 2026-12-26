@@ -530,9 +530,12 @@ export function HomeBelowFold() {
                     </li>
                   </ul>
                   <p data-testid="faq-answer-summary-8">
-                    Each tool chooses its sources in its own way, and none of them publishes how. A
-                    page that a bot can read, with clear facts and sources, is a good start for all
-                    of them.
+                    Each tool chooses its sources in its own way.{' '}
+                    <SourceLink source="googleAiSources">
+                      Google describes the main steps
+                    </SourceLink>
+                    , and we know of no tool that publishes the full rules. A page that a bot can
+                    read, with clear facts and sources, is a good start for all of them.
                   </p>
                 </AccordionContent>
               </AccordionItem>
@@ -568,9 +571,9 @@ export function HomeBelowFold() {
                     </li>
                   </ul>
                   <p className="mt-3" data-testid="faq-answer-summary-9">
-                    The companies do not document this and can change it. We recommend Server-Side
-                    Rendering (SSR) or Static Site Generation (SSG), so that your text is in the raw
-                    HTML.
+                    OpenAI, Anthropic and Perplexity do not document this and can change it. We
+                    recommend Server-Side Rendering (SSR) or Static Site Generation (SSG), so that
+                    your text is in the raw HTML.
                   </p>
                 </AccordionContent>
               </AccordionItem>

@@ -149,7 +149,7 @@ exports[`fix checklist golden output > fixture: crawlability-failing page > serv
   },
   {
     "category": "crawlability",
-    "fix": "Reduce page size by removing unused code, optimizing images, and simplifying DOM structure.",
+    "fix": "Move inline scripts, styles and images out of the HTML, and remove code that you do not use.",
     "metric": "Page Size",
     "problem": "Page is 342 KB with 4,200 DOM elements. Under 150 KB gets full points.",
     "severity": "medium",

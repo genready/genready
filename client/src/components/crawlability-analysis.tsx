@@ -675,8 +675,8 @@ export function CrawlabilityAnalysis({
               <ul className="list-disc list-inside space-y-1">
                 <Tip>Create an XML sitemap listing all important pages</Tip>
                 <Tip>
-                  Submit your sitemap to Google Search Console and Bing Webmaster Tools. AI
-                  companies do not say if their bots read it
+                  Submit your sitemap to Google Search Console and Bing Webmaster Tools. OpenAI,
+                  Anthropic and Perplexity do not say if their bots read it
                 </Tip>
                 <Tip>Keep the sitemap updated when adding or removing pages</Tip>
               </ul>
@@ -812,7 +812,7 @@ export function CrawlabilityAnalysis({
               <SectionLabel>What we found</SectionLabel>
               <p className="text-xs text-slate-600">
                 {ttfb && ttfb > 0
-                  ? `${ttfb}ms - ${ttfb < 500 ? 'Fast response.' : ttfb < 1000 ? 'Acceptable speed. Under 500ms gets full points.' : ttfb < 1500 ? 'Slow response. Some bots fetch the page while a person waits.' : 'Very slow. AI companies do not publish their time limits, so a fast answer is safer.'}`
+                  ? `${ttfb}ms - ${ttfb < 500 ? 'Fast response.' : ttfb < 1000 ? 'Acceptable speed. Under 500ms gets full points.' : ttfb < 1500 ? 'Slow response. Some bots fetch the page while a person waits.' : 'Very slow. OpenAI, Anthropic and Perplexity do not publish their time limits, so a fast answer is safer.'}`
                   : 'Could not measure the server response time for this page.'}
               </p>
               {ttfb && ttfb > 0 && (
@@ -894,7 +894,7 @@ export function CrawlabilityAnalysis({
               <SectionLabel>What we found</SectionLabel>
               <p className="text-xs text-slate-600">
                 {report.htmlSizeAnalysis
-                  ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) - ${report.htmlSizeAnalysis.status === 'Pass' ? 'Under 150 KB, so it gets full points.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Larger than our limit of 150 KB. A smaller page is faster, and an AI agent pays for every word it reads.' : 'Very large. Googlebot reads the first 2 MB for Search. AI companies do not publish a limit.'}`
+                  ? `${(report.htmlSizeAnalysis.bytes / 1024).toFixed(0)} KB (${report.htmlSizeAnalysis.domElements.toLocaleString()} DOM elements) - ${report.htmlSizeAnalysis.status === 'Pass' ? 'Under 150 KB, so it gets full points.' : report.htmlSizeAnalysis.status === 'Warn' ? 'Larger than our limit of 150 KB. A smaller page is faster, and an AI agent pays for every word it reads.' : 'Very large. Googlebot reads the first 2 MB for Search. We know of no other published limit.'}`
                   : 'HTML size data not available.'}
               </p>
               {report.htmlSizeAnalysis && (
@@ -914,8 +914,12 @@ export function CrawlabilityAnalysis({
               )}
               <SectionLabel>How to improve</SectionLabel>
               <ul className="list-disc list-inside space-y-1">
-                <Tip>Remove inline CSS/JS and unnecessary HTML comments</Tip>
-                <Tip>Lazy-load non-critical content below the fold</Tip>
+                <Tip>
+                  Move inline scripts, styles and images out of the HTML, and remove comments
+                </Tip>
+                <Tip>
+                  Keep your text in the HTML: many AI bots miss text that JavaScript loads later
+                </Tip>
                 <Tip>Reduce DOM complexity by simplifying nested layouts</Tip>
               </ul>
               <LearnMore metricKey="crawl-html-payload-size" />

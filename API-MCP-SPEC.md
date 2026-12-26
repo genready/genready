@@ -955,7 +955,7 @@ Tool responses return structured content that agents can reason about:
   "content": [
     {
       "type": "text",
-      "text": "## AI Readiness Report: example.com\n\n**Overall Score: 78/100**\n\n### Content: 71/100\n- Facts & Details (7.2) ✅\n- Filler Words (9.0) ✅\n- Detail Per Sentence: 32% high-density (6.5) ⚠️\n- Links to Sources: 3 external links (6.5) ⚠️\n- Topic Focus (8.0) ✅\n- Heading Structure: H1×1, H2×5 (7.5) ✅\n\n### Crawlability: 85/100\n- HTTPS Security ✅\n- AI Access Rules: AI crawlers allowed ✅\n- Site Map: Found & valid ⚠️\n- Firewall: No blocking ✅\n\n### Top Recommendations:\n1. **Add more data points**\n2. **Update sitemap lastmod dates** — Google uses them only if they are correct\n3. **Fix the heading order** — a section jumps from H1 to H3"
+      "text": "## AI Readiness Report: example.com\n\n**Overall Score: 78/100**\n\n### Content: 71/100\n- Facts & Details (7.2) ✅\n- Filler Words (9.0) ✅\n- Detail Per Sentence: 32% high-density (6.5) ⚠️\n- Links to Sources: 3 external links (6.5) ⚠️\n- Topic Focus (8.0) ✅\n- Heading Structure: H1×1, H2×5 (7.5) ✅\n\n### Crawlability: 85/100\n- HTTPS Security ✅\n- AI Access Rules: AI crawlers allowed ✅\n- Site Map: Found & valid ⚠️\n- Firewall: No blocking ✅\n\n### Top Recommendations:\n1. **Add more data points**\n2. **Update sitemap lastmod dates** - Google uses them only if they are correct\n3. **Fix the heading order** - a section jumps from H1 to H3"
     }
   ]
 }

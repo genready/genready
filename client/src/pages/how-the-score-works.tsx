@@ -202,11 +202,11 @@ function ContentPart() {
         are not articles. The other groups then count more.
       </p>
       <p className={TEXT}>
-        Three more things change the content score. On an article, the name of an author can add up
-        to {MAX_AUTHOR_BONUS} points. An AI model says if the tone fits the type of page, and its
-        opinion moves the score by {MAX_TONE_CHANGE}% at most. A text full of stock phrases loses up
-        to {MAX_STOCK_PHRASE_LOSS}%. This check looks at style. It cannot tell who or what wrote the
-        text.
+        Three more things change the content score. On an article, the name of an author, with a
+        bio, contact details and a social link, can add up to {MAX_AUTHOR_BONUS} points. An AI model
+        says if the tone fits the type of page, and its opinion moves the score by {MAX_TONE_CHANGE}
+        % at most. A text full of stock phrases loses up to {MAX_STOCK_PHRASE_LOSS}%. This check
+        looks at style. It cannot tell who or what wrote the text.
       </p>
     </section>
   );
@@ -239,8 +239,8 @@ export default function HowTheScoreWorks() {
         </p>
         <p className={TEXT}>
           Half of the score is about access: can a bot reach the page, and does it get the text? The
-          other half is about the content. We chose the weights and the limits ourselves. No AI
-          company publishes such numbers.
+          other half is about the content. We chose the weights and the limits ourselves. We know of
+          no AI company that publishes such numbers.
         </p>
 
         <AccessPart />

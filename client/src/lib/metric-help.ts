@@ -143,7 +143,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     whatItMeasures:
       'This metric compares the title with the text of the page. If your title promises "10 Tips for Better SEO" but the content wanders into unrelated topics, cohesion drops.',
     whyItMattersForAI:
-      'If the title and the text do not match, a reader does not get what the title says. This is our own measure. AI search engines do not publish one.',
+      'If the title and the text do not match, a reader does not get what the title says. This is our own measure. We know of no AI search engine that publishes one.',
     howToImprove:
       'Ensure every section relates back to your main topic, remove tangential content, and make sure your title accurately reflects what the article covers.',
     helpSlug: 'semantic-cohesion',
@@ -188,7 +188,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
     whatItMeasures:
       'This check looks for author information on the page: a byline naming who wrote it, and author details in your structured data. It flags pages where it finds neither. It runs as a contributing factor rather than a standalone failure, so it appears when your overall content score is already low, next to the other things pulling that score down.',
     whyItMattersForAI:
-      'A real name gives a reader a reason to trust the page. Google recommends to show who made the content, and it also says that E-E-A-T is not a ranking factor. AI companies do not say how they use an author name.',
+      'A real name gives a reader a reason to trust the page. Google recommends to show who made the content, and it also says that E-E-A-T is not a ranking factor. We know of no AI company that says how it uses an author name.',
     howToImprove:
       'Put a real person\'s name on the page. "Admin" or your company name gives a reader nothing to check. Add a short bio saying why this person knows the subject: what they do, and how long they have done it. Then add the same person to your Article schema through the author property, with a sameAs link to their profile elsewhere if you have one. The visible byline and the structured-data author are two different things, and having one without the other is common. A byline in the design with nothing in the markup leaves machines guessing. An author in your JSON-LD with no visible byline means readers never see it. Pages written by several people can list several authors in the schema. Pages with no individual author, like a pricing page or a policy, are fine left as they are.',
     helpSlug: 'why-authorship-matters-for-ai-visibility',
@@ -224,7 +224,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 
 <div class="tip">
 <h3>💡 Tip</h3>
-<p>Compare the word counts shown for Fast Crawlers and Deep Crawlers. If the Fast Crawler count is much lower, many AI bots probably miss that text. The table comes from ${sourceLink('vercelCrawlers', 'a study by Vercel and MERJ')} (December 2024). The companies do not document it and can change it.</p>
+<p>Compare the word counts shown for Fast Crawlers and Deep Crawlers. If the Fast Crawler count is much lower, many AI bots probably miss that text. The names in the Fast Crawlers column come from ${sourceLink('vercelCrawlers', 'a study by Vercel and MERJ')} (December 2024). OpenAI, Anthropic and Perplexity do not document this and can change it.</p>
 </div>`,
     helpSlug: 'how-ai-crawlers-read-your-website',
   },
@@ -232,7 +232,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'Content Visibility': {
     title: 'Content Visibility: AI-Visible vs Filtered Words',
     description: 'How much of the page is main text, and how much is menu, header and footer',
-    whatItMeasures: `<p>Many tools that read web pages first remove the text around the main content: menus, headers, footers, sidebars and cookie banners. We do the same with a text extractor, and show how many words stay. AI search engines do not say what they use.</p>`,
+    whatItMeasures: `<p>Many tools that read web pages first remove the text around the main content: menus, headers, footers, sidebars and cookie banners. We do the same with a text extractor, and show how many words stay. We know of no AI search engine that says what it uses.</p>`,
     whyItMattersForAI: `<ul>
 <li><strong>Low AI-visible ratio</strong> means that most of the page is menu, header, footer or other text around the content, so there is little to quote</li>
 <li><strong>High AI-visible ratio</strong> means that most of the page is main text</li>
@@ -257,7 +257,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 
 <div class="tip">
 <h3>💡 Tip</h3>
-<p>We use Trafilatura, the tool behind the ${sourceLink('fineweb', 'FineWeb')} training data. AI search engines do not say what they use.</p>
+<p>We use Trafilatura, the tool behind the ${sourceLink('fineweb', 'FineWeb')} training data. We know of no AI search engine that says what it uses.</p>
 </div>`,
     helpSlug: 'why-some-content-is-invisible-to-ai',
   },
@@ -272,7 +272,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
 <p>This is a separate question from Content Visibility, which measures how much of an already-loaded page survives boilerplate filtering. This check asks something earlier: is your content in the file the server sent at all?</p>`,
     whyItMattersForAI: `<p>In ${sourceLink('vercelCrawlers', 'a study by Vercel and MERJ')} (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity did not run JavaScript. Googlebot and Bingbot can run it.</p>
 
-<p>Most of these companies do not document this and can change it. Text in the raw HTML is safe in every case.</p>
+<p>OpenAI, Anthropic and Perplexity do not document this and can change it. Text in the raw HTML is safe in every case.</p>
 
 <p>Sites built on React, Vue or Angular without server-side rendering are the common case. The page looks fine to readers and to Googlebot, which can keep the gap hidden for a long time.</p>`,
     howToImprove: `<ul>

@@ -240,7 +240,7 @@ export function buildHelpReportData(report: any): HelpReportData {
           ? 'Fast response.'
           : ttfb < 1500
             ? 'Acceptable but could be faster.'
-            : 'Slow. AI companies do not publish their time limits, so a fast answer is safer.',
+            : 'Slow. OpenAI, Anthropic and Perplexity do not publish their time limits, so a fast answer is safer.',
     };
 
     const dirs = crawl.aiDirectives;
@@ -262,7 +262,7 @@ export function buildHelpReportData(report: any): HelpReportData {
           ? 'Small page, full points.'
           : kb < 300
             ? 'Moderate size.'
-            : 'Large page. Googlebot reads the first 2 MB. AI companies do not publish a limit.',
+            : 'Large page. Googlebot reads the first 2 MB. We know of no other published limit.',
     };
 
     data['crawl-paywall-detection'] = {

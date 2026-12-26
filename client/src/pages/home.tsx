@@ -102,7 +102,7 @@ function HomeJsonLd() {
           name: 'Which AI search engines are supported?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'The checks are about what ChatGPT Search, Perplexity AI, Google AI Overviews, Claude by Anthropic, and Microsoft Copilot have in common: a bot must reach the page and get its text. Each tool chooses its sources in its own way, and none of them publishes how.',
+            text: 'The checks are about what ChatGPT Search, Perplexity AI, Google AI Overviews, Claude by Anthropic, and Microsoft Copilot have in common: a bot must reach the page and get its text. Each tool chooses its sources in its own way. Google describes the main steps, and we know of no tool that publishes the full rules.',
           },
         },
         {
@@ -110,7 +110,7 @@ function HomeJsonLd() {
           name: 'Can AI bots index websites that rely mostly on JavaScript rendering?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Some can, and many do not. Tests by Vercel and MERJ (December 2024) showed that the bots of OpenAI, Anthropic and Perplexity read only the raw HTML. Googlebot and Bingbot can run JavaScript. The companies do not document this and can change it. We recommend Server-Side Rendering (SSR) or Static Site Generation (SSG), so that your text is in the raw HTML.',
+            text: 'Some can, and many do not. Tests by Vercel and MERJ (December 2024) showed that the bots of OpenAI, Anthropic and Perplexity read only the raw HTML. Googlebot and Bingbot can run JavaScript. OpenAI, Anthropic and Perplexity do not document this and can change it. We recommend Server-Side Rendering (SSR) or Static Site Generation (SSG), so that your text is in the raw HTML.',
           },
         },
         {

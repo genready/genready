@@ -88,7 +88,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
   '/how-the-score-works': {
     title: 'How the Score Works | GenReady',
     description:
-      'Every check, point and limit of the GenReady score. What is known about each one, and which numbers are our own choice.',
+      'The points of each access check, the weight of each content group, what is known about them, and which numbers are our own choice.',
   },
   '/bot': {
     title: 'GenReadyBot | How GenReady visits your site',

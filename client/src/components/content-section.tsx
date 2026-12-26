@@ -645,7 +645,8 @@ export function ContentSection({ report, contentScoreData, contentVerdict }: Con
           <SectionLabel>Why it matters</SectionLabel>
           <p className="text-xs text-slate-600">
             Compares the title with the text of the page. If they do not match, a reader does not
-            get what the title says. This is our own measure. AI search engines do not publish one.
+            get what the title says. This is our own measure. We know of no AI search engine that
+            publishes one.
           </p>
           <SectionLabel>Your score</SectionLabel>
           <ScoreRangeBar
