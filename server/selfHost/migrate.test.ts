@@ -104,7 +104,11 @@ describe('migrateSelfHost without a usable database', () => {
   });
 
   it.each([
-    ['28P01', '', /user name or password.*POSTGRES_PASSWORD.*first password again.*data stays/],
+    [
+      '28P01',
+      '',
+      /user name or password.*POSTGRES_PASSWORD.*first password again.*delete the line.*data stays/,
+    ],
     ['53100', '', /disk of the database is full/],
     ['28000', '', /pg_hba\.conf.*sslmode=verify-full.*sslmode=no-verify.*certificate is then not/],
     ['3D000', '', /database that DATABASE_URL names does not exist/],

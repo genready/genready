@@ -73,7 +73,7 @@ const CONNECT_PROBLEMS: ConnectProblem[] = [
     code: /^28P01$/,
     reason: 'the server refused the user name or password in DATABASE_URL',
     advice:
-      'Correct them, then start GenReady again. With Docker Compose the database keeps the password of its first start, also when you change POSTGRES_PASSWORD in .env later. Set POSTGRES_PASSWORD to the first password again: your data stays.',
+      'Correct them, then start GenReady again. With Docker Compose the database keeps the password of its first start, also when you change POSTGRES_PASSWORD in .env later. Set POSTGRES_PASSWORD to the first password again, or delete the line if you added it after the first start: your data stays.',
   },
   {
     text: /client password must be/i,
