@@ -85,6 +85,8 @@ const { values: options } = parseArgs({
     // How many scans run at the same time, and which kinds of pages they read.
     jobs: { type: 'string' },
     kinds: { type: 'string' },
+    // real: pages as big as those of real websites. big: the hard case.
+    mix: { type: 'string', default: 'real' },
     // Only prints how fast one CPU of this computer is, to compare computers.
     speed: { type: 'boolean', default: false },
   },
@@ -146,7 +148,7 @@ async function checkComputer() {
     ['The app gets', `${cpus} CPUs (${cpuSets(cpus).app}) and ${options.memory} MB`],
     [
       'Load',
-      `${options.scans} scans, ${options.views} page views a second, ${options.minutes} min`,
+      `${options.scans} scans (mix: ${options.mix}), ${options.views} page views a second, ${options.minutes} min`,
     ],
   ];
 }
@@ -369,7 +371,10 @@ async function finish(copy, computer, { watch, readers, ...run }) {
 async function main() {
   const computer = await checkComputer();
   console.log(`== Computer\n${table(['What', 'Value'], computer)}`);
-  const hosts = siteHosts(Number(options.scans), options.kinds?.split(','));
+  const hosts = siteHosts(Number(options.scans), {
+    mix: options.mix,
+    only: options.kinds?.split(','),
+  });
   const copy = makeCopy([...hosts, hostOf('first', 'normal'), hostOf('first', 'javascript')]);
   const client = new Client(copy.url('127.0.0.1'));
   const control = new Client(`http://127.0.0.1:${copy.env.GENREADY_CONTROL_PORT}`);

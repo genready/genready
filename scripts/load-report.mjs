@@ -1,5 +1,5 @@
 /** The text of a load check: what was measured, and where to look when it is too slow. */
-import { kindOf } from './load-pages.mjs';
+import { BIG_KINDS, kindOf } from './load-pages.mjs';
 import { busiest, explainBlock, readProfiles } from './load-profile.mjs';
 import {
   answerTable,
@@ -250,12 +250,10 @@ export function shortResult(run) {
   };
 }
 
-const BIG_PAGES = ['large', 'elements'];
-
 /** Are the page views slow all the time, or only while a big page is scanned? */
 function viewsByScans({ views, rows }) {
   const scans = rows.filter(({ started }) => started);
-  const big = scans.filter(({ url }) => BIG_PAGES.includes(kindOf(new URL(url).hostname)));
+  const big = scans.filter(({ url }) => BIG_KINDS.includes(kindOf(new URL(url).hostname)));
   const during = (list, at) => list.some((scan) => scan.started <= at && at <= (scan.ended ?? at));
   const groups = Map.groupBy(views, ({ at }) =>
     during(big, at)

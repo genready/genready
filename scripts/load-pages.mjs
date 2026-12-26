@@ -11,8 +11,22 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-/** Of 100 scans, how many get each kind. */
-export const MIX = { small: 25, normal: 35, javascript: 25, slow: 8, large: 6, elements: 1 };
+/**
+ * Of 100 scans, how many get each kind. `real` follows the sizes and the words of
+ * real websites: half have more than 190 KB, 15 more than 512 KB and
+ * 3 more than 1 MB, but half have fewer than 320 words. `big` is the hard case.
+ */
+export const MIXES = {
+  real: {
+    ...{ small: 4, javascript: 7, normal: 2, light: 10 },
+    ...{ medium: 15, typical: 10, jstypical: 12, slowtypical: 8 },
+    ...{ long: 7, jslong: 6, guide: 4, heavy: 8, bulky: 4, huge: 3 },
+  },
+  big: { small: 25, normal: 35, javascript: 25, slow: 8, large: 6, elements: 1 },
+};
+/** The pages with more than 512 KB. */
+export const BIG_KINDS = ['heavy', 'bulky', 'huge', 'large', 'elements'];
+const SLOW_KINDS = ['slow', 'slowtypical'];
 /** The scan of the app gives up after 15 seconds without an answer. */
 export const SLOW_ANSWER_MS = 5000;
 const DOMAIN = 'load-check.test';
@@ -24,12 +38,15 @@ export const kindOf = (host) => /-([a-z]+)\.load-check\.test$/.exec(host)?.[1] ?
  * `count` hosts. The kinds are mixed, so the large pages do not come together.
  * `only`: the names of the kinds to use, for a run that looks for a cause.
  */
-export function siteHosts(count, only = Object.keys(MIX)) {
-  const unknown = only.filter((kind) => !(kind in MIX));
-  if (unknown.length) throw new Error(`There is no page kind ${unknown.join(', ')}.`);
-  const kinds = Object.entries(MIX).flatMap(([kind, share]) => Array(share).fill(kind));
+export function siteHosts(count, { mix = 'real', only } = {}) {
+  const shares = MIXES[mix];
+  if (!shares) throw new Error(`There is no mix ${mix}.`);
+  const names = only ?? Object.keys(shares);
+  const unknown = names.filter((kind) => !(kind in shares));
+  if (unknown.length) throw new Error(`The mix ${mix} has no page kind ${unknown.join(', ')}.`);
+  const kinds = Object.entries(shares).flatMap(([kind, share]) => Array(share).fill(kind));
   // 37 and 100 have no common divisor, so the steps reach every place once.
-  const mixed = kinds.map((_, i) => kinds[(i * 37) % 100]).filter((kind) => only.includes(kind));
+  const mixed = kinds.map((_, i) => kinds[(i * 37) % 100]).filter((kind) => names.includes(kind));
   return Array.from({ length: count }, (_, i) => hostOf(`site${i + 1}`, mixed[i % mixed.length]));
 }
 
@@ -65,8 +82,8 @@ function writer(seed) {
     return `${text[0].toUpperCase()}${text.slice(1)}${fact}. `;
   };
   const paragraph = () => `<p>${list(4, sentence)}</p>\n`;
-  const section = (i) =>
-    `<section id="part-${i}"><h2>${words(5)}?</h2>\n${list(3, paragraph)}` +
+  const section = (i, paragraphs = 3) =>
+    `<section id="part-${i}"><h2>${words(5)}?</h2>\n${list(paragraphs, paragraph)}` +
     (i % 3 === 0 ? `<ul>${list(5, () => `<li>${words(9)}</li>`)}</ul>\n` : '') +
     (i % 4 === 1 ? `<blockquote>"${sentence()}" said <cite>Ana Brown</cite></blockquote>\n` : '') +
     (i % 5 === 2 ? table(8) : '') +
@@ -76,7 +93,7 @@ function writer(seed) {
       rows,
       () => `<tr><td>${words(3)}</td><td>${(next() * 900) | 0}</td><td>${words(1)}</td></tr>\n`,
     )}</table>\n`;
-  return { words, paragraph, section, table };
+  return { words, paragraph, section, part: (i) => section(i, 1), table };
 }
 
 // ── The pages ──────────────────────────────────────────────────────────────
@@ -118,6 +135,57 @@ function textPage(title, seed, sections, extra = '') {
   });
 }
 
+const KB = 1024;
+
+const countWords = (html) =>
+  html
+    .replace(/<[^>]*>/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+/** A link to another article, with the classes, the attributes and the icon that sites give it. */
+const card = (words, i) =>
+  `<div class="card card--wide grid-item relative flex shadow-sm rounded-lg p-4 c${i % 150}" ` +
+  `data-id="${i}" data-track="related-card"><a class="card__link focus:ring-2 hover:underline" ` +
+  `href="/article-${i}" aria-label="Article ${i}"><span class="card__media aspect-video">` +
+  `<svg class="icon icon--small" viewBox="0 0 24 24" fill="none" aria-hidden="true">` +
+  `<path d="${list(8, (n) => `M${(i + n) % 9} ${n}l3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5`)}z"/></svg></span>` +
+  `<span class="card__label text-sm font-medium tracking-tight">${words(2)}</span></a></div>\n`;
+
+/**
+ * What a site of today sends: some text, and around it many links with icons and
+ * the data of its framework. `length` is the number of words in the text. With `script`, the
+ * browser adds more text, so the app also reads the page with a browser.
+ */
+function modernPage({ title, seed, kb, length, script = false }) {
+  const { words, part } = writer(seed);
+  let text = '';
+  const left = () => length - countWords(text);
+  for (let i = 0; left() > 130; i++) text += part(i);
+  text += `<p>${words(left())}.</p>`;
+  const build = (cards, data) =>
+    page({
+      title,
+      head: `${article(title)}${styles(600)}${script ? '<script defer src="/app.js"></script>' : ''}`,
+      body:
+        `${MENU}<main><article><h1>${title}</h1>\n${text}</article></main><aside>${cards}</aside>` +
+        `${script ? '<div id="root"></div>' : ''}<footer>${MENU}</footer>` +
+        `<script type="application/json">${JSON.stringify(data)}</script>`,
+    });
+  const missing = kb * KB - build('', []).length;
+  const fill = (bytes, make) => {
+    const made = [];
+    for (let left = bytes, i = 0; left > 0; i++) {
+      made.push(make(i));
+      left -= typeof made[i] === 'string' ? made[i].length : JSON.stringify(made[i]).length + 1;
+    }
+    return made;
+  };
+  const cards = fill(missing / 2, (i) => card(words, i)).join('');
+  const data = fill(missing - cards.length, (id) => ({ id, slug: `item-${id}`, text: words(12) }));
+  return build(cards, data);
+}
+
 /** Most of the text comes from a script, as on a React site. */
 const shellPage = () =>
   page({
@@ -139,9 +207,9 @@ fetch('/data.json').then((answer) => answer.json()).then(({ title, parts }) => {
 });
 `;
 
-function appData() {
+function appData(count) {
   const { words } = writer(5);
-  const parts = Array.from({ length: 25 }, () => ({
+  const parts = Array.from({ length: count }, () => ({
     title: words(5),
     lines: Array.from({ length: 3 }, () => `${words(30)}.`),
   }));
@@ -164,6 +232,8 @@ function elementsPage() {
 
 /** Makes every kind once. The large ones take a moment, so not for each request. */
 export function makePages() {
+  const typical = { title: 'How teams choose a product', seed: 7, kb: 190, length: 312 };
+  const long = { title: 'What customers ask for', seed: 8, kb: 368, length: 510 };
   const normal = textPage('What changed in the market this year', 2, 14);
   return {
     small: page({
@@ -175,6 +245,17 @@ export function makePages() {
     javascript: shellPage(),
     large: largePage(),
     elements: elementsPage(),
+    light: modernPage({ title: 'Our team', seed: 11, kb: 80, length: 202 }),
+    medium: modernPage({ title: 'A product for teams', seed: 12, kb: 110, length: 312 }),
+    typical: modernPage(typical),
+    slowtypical: modernPage(typical),
+    jstypical: modernPage({ ...typical, script: true }),
+    long: modernPage(long),
+    jslong: modernPage({ ...long, script: true }),
+    guide: modernPage({ title: 'A guide in many parts', seed: 13, kb: 368, length: 1509 }),
+    heavy: modernPage({ title: 'All products on one page', seed: 9, kb: 635, length: 686 }),
+    bulky: modernPage({ title: 'All news on one page', seed: 14, kb: 837, length: 686 }),
+    huge: modernPage({ title: 'A home page with everything', seed: 10, kb: 1300, length: 329 }),
   };
 }
 
@@ -192,13 +273,16 @@ export function createPageServer({ slowMs = SLOW_ANSWER_MS } = {}) {
     '/control': ['text/plain', 'ok'.repeat(5000)],
     '/robots.txt': ['text/plain', 'User-agent: *\nAllow: /\n'],
     '/app.js': ['text/javascript', APP_SCRIPT],
-    '/data.json': ['application/json', appData()],
+    '/data.json': ['application/json', appData(25)],
+    // The page has its text already, the script adds a little.
+    '/more.json': ['application/json', appData(2)],
     '/picture.png': ['image/png', PICTURE],
   };
   return http.createServer(async (req, res) => {
     const kind = kindOf((req.headers.host ?? '').replace(/:\d+$/, ''));
-    if (req.url === '/' && kind === 'slow') await sleep(slowMs);
-    const found = req.url === '/' && pages[kind] ? [html, pages[kind]] : files[req.url];
+    if (req.url === '/' && SLOW_KINDS.includes(kind)) await sleep(slowMs);
+    const url = req.url === '/data.json' && kind?.startsWith('js') ? '/more.json' : req.url;
+    const found = url === '/' && pages[kind] ? [html, pages[kind]] : files[url];
     const [type, body] = found ?? ['text/plain', 'Not here'];
     res.writeHead(found ? 200 : 404, { 'content-type': type }).end(body);
   });
