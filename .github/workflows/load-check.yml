@@ -20,22 +20,54 @@ concurrency:
 
 jobs:
   load:
-    name: Load check (${{ matrix.cpus }} CPUs)
+    name: ${{ matrix.name }}
     strategy:
-      # The other run still gives its result.
+      # The other runs still give their results.
       fail-fast: false
       matrix:
+        # Only the first run decides. The others show how much room is left, and
+        # what costs memory: each leaves one part out, or changes one thing. They
+        # have more memory, so that the server lives and the numbers go on.
         include:
-          - cpus: '2'
-            extra: false
-          # In the cloud, other programs share the CPUs with the app. This run
-          # shows how much room is left, and its result does not make the
-          # workflow red.
-          - cpus: '1.5'
+          - name: as in the cloud
+            args: ''
+          - name: less CPU
+            args: --cpus 1.5
+            extra: true
+          - name: more memory
+            args: --memory 6000 --minutes 4 --list-heap
+            extra: true
+          - name: only scans
+            args: --memory 6000 --minutes 4 --list-heap --views 0
+            extra: true
+          - name: only views
+            args: --memory 6000 --minutes 4 --list-heap --scans 0
+            extra: true
+          - name: only views, no files
+            args: --memory 6000 --minutes 4 --list-heap --scans 0 --at-once 0
+            extra: true
+          - name: only views, 6 files at once
+            args: --memory 6000 --minutes 4 --list-heap --scans 0 --at-once 6
+            extra: true
+          - name: only views, gzip
+            args: --memory 6000 --minutes 4 --list-heap --scans 0 --accept gzip
+            extra: true
+          - name: only views, nothing compressed
+            args: --memory 6000 --minutes 4 --list-heap --scans 0 --accept identity
+            extra: true
+          # The files cost the server what files cost that are compressed already.
+          - name: as in the cloud, files not compressed
+            args: --accept-files identity
+            extra: true
+          - name: as in the cloud, heap limit 700 MB
+            args: --heap-limit 700
+            extra: true
+          - name: as in the cloud, 2 memory arenas
+            args: --arenas 2
             extra: true
     # 4 CPUs: 2 for the app, and 2 for the database, the pages and the visitors.
     runs-on: ubuntu-24.04
-    continue-on-error: ${{ matrix.extra }}
+    continue-on-error: ${{ matrix.extra || false }}
     timeout-minutes: 75
     env:
       VERSION: load-check
@@ -75,15 +107,44 @@ jobs:
       # Without `npm ci`: the script uses only what Node itself has.
       - name: Load check
         env:
-          CPUS: ${{ matrix.cpus }}
-        run: node scripts/load-check.mjs --version "$VERSION" --cpus "$CPUS"
+          NAME: ${{ matrix.name }}
+          ARGS: ${{ matrix.args }}
+        run: |
+          read -ra args <<< "$ARGS"
+          node scripts/load-check.mjs --version "$VERSION" --name "$NAME" "${args[@]}"
 
-      # Open the .cpuprofile file in the performance tab of Chrome.
+      # Open a .cpuprofile file in the performance tab of Chrome.
       - name: Keep the CPU profile, the log and all numbers
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: load-check-${{ matrix.cpus }}-cpus
+          name: load-check ${{ matrix.name }}
           path: load-check-results/
           if-no-files-found: warn
           retention-days: 14
+
+  compare:
+    name: Compare the runs
+    needs: load
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '26'
+
+      - name: Get the results
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: results
+
+      # All results in one short log.
+      - name: Compare
+        run: node scripts/load-compare.mjs results
