@@ -16,7 +16,7 @@ TypeScript throughout. Express server + Vite/React SPA + Drizzle ORM on Postgres
 
 ## Commands
 
-- `npm run dev` — dev server (tsx, port 5000)
+- `npm run dev`: dev server (tsx, port 5000). It uses `.env` only when the file has `SELF_HOSTED=1` (`server/selfHost/envFile.ts`), so it never starts a second server on the database of a cloud `.env`. For the cloud version, give the settings in the shell
 - `npm run doctor`: checks the setup of a self-hosted copy (`server/selfHost/doctor.ts`). The optional services are only in `server/selfHost/services.ts`
 - `npm run check` — typecheck (tsc)
 - `npm run lint` — ESLint full output; `npm run lint:ci` — errors only (CI gate)
