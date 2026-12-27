@@ -1,6 +1,6 @@
 # GenReady
 
-GenReady scans a web page and shows how well AI search engines like ChatGPT and Perplexity can read and cite it. The report tells you what to fix.
+GenReady scans a web page and finds things that can stop AI search engines like ChatGPT and Perplexity from reading or quoting it. The report tells you what to fix.
 
 ## Quick start
 

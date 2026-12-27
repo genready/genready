@@ -30,14 +30,14 @@ You see the progress, then the report. If you see "Analysis Could Not Be Complet
 
 Start at the top and work down.
 
-| Part                  | What it tells you                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| AI Readiness Score    | 85 or more is "Pass", 50 to 84 is "Fair", less than 50 is "Fail".                                 |
-| Content               | How useful the text is for an AI answer: sources, structure, dates, author.                       |
-| Crawlability          | If AI bots can reach and read the page.                                                           |
-| Agents                | How many of 8 checks for AI agents the page passes.                                               |
-| How AI sees your site | The text that a bot gets from the page. If an important part is missing here, AI does not see it. |
-| Fix Checklist         | What to change, sorted from "Critical" to "Low".                                                  |
+| Part                  | What it tells you                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| AI Readiness Score    | 85 or more is "Pass", 50 to 84 is "Fair", less than 50 is "Fail".                                                                 |
+| Content               | How useful the text is for an AI answer: sources, structure, dates, author.                                                       |
+| Crawlability          | If AI bots can reach and read the page.                                                                                           |
+| Agents                | How many of 8 checks for AI agents the page passes.                                                                               |
+| How AI sees your site | The text that a bot gets from the page. If an important part is missing here, a bot that does not run JavaScript may miss it too. |
+| Fix Checklist         | What to change, sorted from "Critical" to "Low".                                                                                  |
 
 Without an AI key, one line says "No AI text: this server has no AI key." The score and the checklist are still complete. To add the text, [add a free Gemini key](keys.md#gemini).
 
