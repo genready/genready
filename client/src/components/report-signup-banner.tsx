@@ -21,7 +21,6 @@ export function ReportSignupBanner({ usage }: { usage: Usage }) {
               </p>
             </div>
             <Button
-              variant="primary"
               className="shrink-0 px-6"
               onClick={() => {
                 const returnUrl = encodeURIComponent(
