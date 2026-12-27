@@ -30,6 +30,8 @@ services:
     environment:
       # A value here wins over the same name in .env.
       SELF_HOSTED: '1'
+      # '1' turns the scheduled scans and every other job of the server off.
+      PRERENDER_SERVER: '0'
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: '5000'

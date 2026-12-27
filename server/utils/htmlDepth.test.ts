@@ -171,9 +171,13 @@ describe('the size of a tree', () => {
   // About the memory that each part takes in a scan.
   it.each([
     ['<p>', 5],
-    ['<p>a&amp;b c', 6],
-    ['<p>a<!-- b -->', 7],
-    ['<script>a</script>', 6],
+    ['<p>a&amp;b c', 6.5],
+    ['<p>a<!-- b -->', 7.4],
+    ['<script>a</script>', 6.1],
+    [`<style>${'x'.repeat(100)}</style>`, 16],
+    [`<svg><![CDATA[${'x'.repeat(100)}]]></svg>`, 16],
+    [`<table>${'x'.repeat(100)}`, 16],
+    [`<!--${'x'.repeat(100)}-->`, 11],
     ['<p abcde=fghij>', 7],
     [`<p title="${'x'.repeat(95)}">`, 16],
   ])('counts elements, texts, comments and attributes: %s', (html, size) => {
@@ -190,6 +194,8 @@ describe('the size of a tree', () => {
     ['elements', deep(100, '<p>')],
     ['attributes', deep(1, `<p ${many(400, (i) => ` a${i}`)}>x</p>`) + '<p>b</p>'],
     ['attribute text', deep(5, `<p title="${'x'.repeat(1_000)}">`)],
+    ['the length of a text', deep(5, `<p>${'x '.repeat(1_000)}</p>`)],
+    ['the length of a comment', `<p>a${deep(5, `<!--${'x'.repeat(1_000)}-->`)}`],
     ['a little of each', deep(20, `<p title="${'x'.repeat(100)}">a<!----><i b c>`)],
   ])('has one limit for all parts: %s', (_, html) => {
     const { size, cut } = parseBounded(html);

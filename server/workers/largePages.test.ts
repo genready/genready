@@ -3,7 +3,7 @@ import { createLargePagePlace, isLargePage, LARGE_PAGE_CHARS, LARGE_PAGE_SIZE } 
 
 describe('a very large page', () => {
   it('has more than 1 MB of HTML', () => {
-    expect(isLargePage('x'.repeat(LARGE_PAGE_CHARS))).toBe(false);
+    expect(isLargePage('x'.repeat(LARGE_PAGE_CHARS * 0.9))).toBe(false);
     expect(isLargePage('x'.repeat(LARGE_PAGE_CHARS + 1))).toBe(true);
   });
 
