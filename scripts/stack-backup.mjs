@@ -2,66 +2,56 @@
 import { randomUUID } from 'node:crypto';
 import { readdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
+import { commands } from './docs-test.mjs';
 import { docker, Visitor } from './stack-copy.mjs';
 import {
   addData,
   check,
   checkData,
   createFirstAccount,
+  follow,
   need,
   newAccount,
   scan,
   start,
   VERSION,
 } from './stack-steps.mjs';
-import { BACKUP_STEPS } from './stack-tools.mjs';
 
+const page = (marker) => commands('docs/self-host/backup.md', marker);
 const MARK = 'uploads/stack-test.txt';
 const CONTENTS =
   /^(?=[^]*Archive created at)(?=[^]*TABLE public domains )(?=[^]*TABLE public users )/;
 
-/** One after the other, as a person does. Gives back what each one showed. */
-async function follow(copy, lines, variables) {
-  const shown = [];
-  for (const line of lines) {
-    const { code, text } = await copy.shell(line, variables);
-    if (code) console.log(text);
-    need(`the guide: ${line.replaceAll('\n', '; ')}`, 0, code);
-    shown.push(text);
-  }
-  return shown;
-}
-
 async function makeBackup(copy) {
-  const [dump] = await follow(copy, BACKUP_STEPS.dump);
+  const [dump] = await follow(copy, page('dump'));
   check('the command for the database shows nothing', '', dump);
   // These two lines need the same shell.
-  await follow(copy, [BACKUP_STEPS.folder.join('\n')]);
+  await follow(copy, [page('folder').join('\n')]);
   const folder = readdirSync(copy.folder).find((name) => /^backup-[\d-]{15}$/.test(name));
   need('the folder has the date and the time in its name', 'string', typeof folder);
   const variables = { NOW: folder.replace('backup-', '') };
-  await follow(copy, BACKUP_STEPS.copy, variables);
-  const looked = await follow(copy, BACKUP_STEPS.look, variables);
+  await follow(copy, page('copy'), variables);
+  const looked = await follow(copy, page('look'), variables);
   check('the file of the database has its time and the tables', CONTENTS, looked.at(-1));
-  const [version] = await follow(copy, BACKUP_STEPS.version);
+  const [version] = await follow(copy, page('version'));
   check('the guide: the version of the copy', /^\d+\.\d+\.\d+/, version);
   return path.join(copy.folder, folder);
 }
 
 async function restore(copy) {
-  const looked = await follow(copy, BACKUP_STEPS.lookAgain);
+  const looked = await follow(copy, page('look-again'));
   check('the backup has secrets.json', 'secrets.json', looked[0]);
   check('the backup has its time and the tables', CONTENTS, looked.at(-1));
-  await follow(copy, BACKUP_STEPS.remove);
+  await follow(copy, page('remove'));
   const label = `label=com.docker.compose.project=${copy.name}`;
   need('no data is left', '', await docker('volume', 'ls', '-q', '--filter', label));
   // As on a new computer, where only the backup is there. Its .env has the version.
   for (const file of ['docker-compose.yml', '.env']) copy.delete(file);
-  await follow(copy, BACKUP_STEPS.setup);
-  const shown = await follow(copy, BACKUP_STEPS.database);
+  await follow(copy, page('setup'));
+  const shown = await follow(copy, page('database'));
   check('the command that puts the database back shows nothing', '', shown.at(-1));
-  await follow(copy, BACKUP_STEPS.files);
-  await follow(copy, BACKUP_STEPS.start);
+  await follow(copy, page('files'));
+  await follow(copy, page('start'));
 }
 
 export async function backupAndRestore(copy) {

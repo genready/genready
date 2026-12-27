@@ -155,7 +155,11 @@ describe('withoutPlanSentences', () => {
     const { readFileSync } = await import('node:fs');
     const { PLAN_PHRASES } = await import('@shared/planSentences');
     const files = ['tools', 'visibilityTools', 'aiBotTools'].map((name) => `server/mcp/${name}.ts`);
-    const source = [...files, 'client/src/components/mcp-tool-reference.tsx']
+    const source = [
+      ...files,
+      'server/openapi/generator.ts',
+      'client/src/components/mcp-tool-reference.tsx',
+    ]
       .map((file) => readFileSync(file, 'utf8'))
       .join('\n');
     expect(PLAN_PHRASES.filter(([cloud]) => !source.includes(cloud))).toEqual([]);
@@ -218,6 +222,57 @@ describe('the MCP tools', () => {
     expect(planTexts(texts)).toEqual([]);
     expect(texts.filter(([, text]) => !text.trim())).toEqual([]);
     expect((await tools()).get_content_ideas.description).toMatch(/Needs the domain:read scope\.$/);
+  });
+
+  it('name no monthly limit for content plans in a self-hosted copy', async () => {
+    const limit =
+      /monthly plans|plans? .*this month|counts? for the month|\bplans? left\b|BRIEF_LIMIT/i;
+    expect((await toolTexts()).filter(([, text]) => limit.test(text))).toEqual([]);
+    const { create_content_plan, get_content_ideas } = await tools(async () => ({
+      data: { ...API_ANSWER, briefsLeft: null },
+    }));
+    expect(create_content_plan.description).toMatch(/Reply points are ideas/);
+    const answer = await get_content_ideas.run(TOOL_INPUT);
+    expect(answer.content[0].text).toContain('There is no monthly limit for plans.');
+    expect(answer.content[0].text).not.toMatch(limit);
+
+    const { API_SCOPES, scopeDescription } = await import('@shared/apiScopes');
+    const scope = API_SCOPES.find(({ id }) => id === 'content:write')!;
+    expect(scopeDescription(scope)).toBe(
+      'Make plans from the AI visibility list of a site and mark them done or dismissed. Off unless you ask for it.',
+    );
+    const { MCP_TOOL_DOCS } = await import('../../client/src/components/mcp-tool-reference');
+    const { withoutPlanSentences } = await import('@shared/planSentences');
+    const docs = MCP_TOOL_DOCS.map(
+      ({ description, copy }) => copy?.description ?? withoutPlanSentences(description),
+    );
+    expect(docs.filter((text) => limit.test(text) || !text)).toEqual([]);
+
+    const { generateOpenAPIDocument } = await import('../openapi/generator');
+    const doc = generateOpenAPIDocument();
+    expect(textsOf(doc).filter(([, text]) => limit.test(text))).toEqual([]);
+    expect(doc.components?.schemas?.VisibilityList).toMatchObject({
+      properties: {
+        briefsLeft: { type: 'null', description: expect.stringMatching(/^Always null/) },
+      },
+    });
+  });
+
+  it('keep the limit of content plans in the cloud', async () => {
+    vi.stubEnv('SELF_HOSTED', '0');
+    const found = await tools(async () => ({ data: { ...API_ANSWER, briefsLeft: 3 } }));
+    expect(found.create_content_plan.description).toContain('1 of 4 monthly plans');
+    expect(found.update_content_plan.description).toContain('still counts for the month');
+    const answer = await found.get_content_ideas.run(TOOL_INPUT);
+    expect(answer.content[0].text).toContain('Plans left this month: 3 of 4.');
+    const { generateOpenAPIDocument } = await import('../openapi/generator');
+    const doc = generateOpenAPIDocument();
+    expect(JSON.stringify(doc)).toContain('The month has no plan left (`BRIEF_LIMIT`)');
+    expect(doc.components?.schemas?.VisibilityList).toMatchObject({
+      properties: {
+        briefsLeft: { type: 'integer', description: 'Plans left for this site this month.' },
+      },
+    });
   });
 
   it('say what a site analysis does in a self-hosted copy', async () => {
@@ -354,7 +409,7 @@ describe('the consent page', () => {
       'Scan a page for AI readiness.',
       'See how many reports and API calls your account made this month.',
       'Scan a whole site on its own, as often as it wants, without asking again. One scan reads up to 5,000 pages.',
-      'Make content plans for your sites and mark them done. A site can get 4 new plans a month.',
+      'Make content plans for your sites and mark them done.',
     ]);
   });
 

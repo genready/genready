@@ -7,7 +7,7 @@ files=$(grep -rln '—' client/src/ shared/ --include="*.tsx" --include="*.ts" 2
 if [ -n "$files" ]; then
   echo "⚡ Replacing em dashes with regular hyphens in:"
   echo "$files"
-  echo "$files" | xargs sed -i 's/—/-/g'
+  echo "$files" | xargs perl -CSD -Mutf8 -pi -e 's/—/-/g'
   echo "$files" | xargs git add
 fi
 

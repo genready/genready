@@ -13,9 +13,13 @@ export const { values: options } = parseArgs({
     // Default: the last release on GitHub.
     'upgrade-from': { type: 'string' },
     'skip-browsers': { type: 'boolean', default: false },
+    // Only the commands of the README and of the guide.
+    docs: { type: 'boolean', default: false },
+    // The same, with the files and the images of the last release.
+    published: { type: 'boolean', default: false },
   },
 });
-export const VERSION = options.version ?? 'stack-test';
+export const VERSION = options.published ? 'latest' : (options.version ?? 'stack-test');
 export const SCAN_URL = new URL(options['scan-url']);
 
 // ── Checks ─────────────────────────────────────────────────────────────────
@@ -82,6 +86,18 @@ export async function start(copy, what) {
   if (result.code) console.log(result.text);
   need(what, 0, result.code);
   return result.seconds;
+}
+
+/** Commands of a page, one after the other, as a person types them. Gives back what each one showed. */
+export async function follow(copy, lines, variables) {
+  const shown = [];
+  for (const line of lines) {
+    const { code, text } = await copy.shell(line, variables);
+    if (code) console.log(text);
+    need(`the guide: ${line.replaceAll('\n', '; ')}`, 0, code);
+    shown.push(text);
+  }
+  return shown;
 }
 
 export const signIn = (visitor, { email, password }) =>

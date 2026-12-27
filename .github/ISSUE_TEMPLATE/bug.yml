@@ -1,0 +1,53 @@
+name: Bug
+description: Something in GenReady does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everyone can read this issue. Leave out passwords, keys, and the addresses and names of other people.
+
+        Is it a security problem? Do not open an issue. Follow [SECURITY.md](https://github.com/genready/genready/blob/main/SECURITY.md).
+
+        Does your own copy not start? Use the form "Install problem".
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where do you see it?
+      options:
+        - My own copy
+        - GenReady Cloud (genready.ai)
+        - A clone, with npm run dev
+        - The MCP server or an integration
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: |
+        For your own copy, this command shows it: `docker compose exec app node -p "require('./package.json').version"`. For a clone, `git rev-parse --short HEAD`. Leave it empty for GenReady Cloud.
+      placeholder: 0.1.0
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: The steps, so that we can do the same. If one page causes the problem, add its address if it is public.
+      placeholder: |
+        1. Open ...
+        2. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: Copy the text of an error word for word. A screenshot helps too.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      description: Only if the problem is in the browser.
+      placeholder: Firefox 140 on Windows 11

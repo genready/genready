@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TrackingLlm } from '../aiTracking/llm';
 
 /**
@@ -144,6 +144,8 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 function briefRow(over: Record<string, unknown> = {}) {
   return {
@@ -390,6 +392,31 @@ describe('createBrief', () => {
       return { rows: [], rowCount: 0 };
     });
     expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('OPEN_BRIEF');
+  });
+});
+
+describe('a self-hosted copy', () => {
+  const MANY = 30;
+  beforeEach(() => {
+    vi.stubEnv('SELF_HOSTED', '1');
+    s.created = Array.from({ length: MANY }, () => new Date('2026-12-02T00:00:00Z'));
+  });
+
+  it('has no monthly limit for plans', async () => {
+    expect(await briefsLeft(DOMAIN, NOW)).toBeNull();
+    expect(await getGapList(DOMAIN, NOW)).toMatchObject({ briefsLeft: null });
+    expect(await createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW)).toMatchObject({ id: 'b1' });
+  });
+
+  it('still makes one plan for a place', async () => {
+    s.live = true;
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('OPEN_BRIEF');
+  });
+
+  it.each(['0', 'true', ''])('the cloud keeps the limit (SELF_HOSTED=%j)', async (value) => {
+    vi.stubEnv('SELF_HOSTED', value);
+    expect(await briefsLeft(DOMAIN, NOW)).toBe(0);
+    expect(await code(createBrief('user-1', DOMAIN, ARTICLE, LLM, NOW))).toBe('LIMIT');
   });
 });
 

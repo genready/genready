@@ -46,7 +46,9 @@ export class Copy {
   constructor({ name, port, version, composeText }) {
     this.name = `genready-stack-test-${name}`;
     this.port = port;
-    this.folder = mkdtempSync(path.join(tmpdir(), `${this.name}-`));
+    this.temp = mkdtempSync(path.join(tmpdir(), `${this.name}-`));
+    /** Where the commands run. It moves when a command of the guide makes a folder. */
+    this.folder = this.temp;
     this.use(version, composeText);
   }
 
@@ -130,10 +132,10 @@ export class Copy {
   async remove() {
     await this.down().catch((err) => console.log(err.message));
     try {
-      rmSync(this.folder, { recursive: true, force: true });
+      rmSync(this.temp, { recursive: true, force: true });
     } catch (err) {
       // Files that came out of a container can belong to another user.
-      console.log(`      could not delete ${this.folder}: ${err.message}`);
+      console.log(`      could not delete ${this.temp}: ${err.message}`);
     }
   }
 }

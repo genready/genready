@@ -1,0 +1,9 @@
+# Ideas have no form, so a normal issue stays possible.
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/genready/genready/blob/main/SECURITY.md
+    about: Do not open an issue. This page says how to tell us in private.
+  - name: Question
+    url: https://github.com/genready/genready/discussions
+    about: Ask how to use GenReady, or how to run your own copy.

@@ -93,7 +93,9 @@ function formatList(body: unknown): string {
   const lines = [
     `# AI visibility list${d.weekStart ? `, week of ${s(d.weekStart, 20)}` : ''}`,
     '',
-    `Plans left this month: ${Number(d.briefsLeft ?? 0)} of 4.`,
+    d.briefsLeft === null
+      ? 'There is no monthly limit for plans.'
+      : `Plans left this month: ${Number(d.briefsLeft ?? 0)} of 4.`,
     UNTRUSTED_NOTICE,
     '',
   ];

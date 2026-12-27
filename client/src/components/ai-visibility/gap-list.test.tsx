@@ -280,6 +280,12 @@ describe('GapList: the button', () => {
     expect(pageText()).toContain('0 of 4 plans left in December');
   });
 
+  it('shows no number and stops nothing without a limit (a self-hosted copy)', async () => {
+    await show(gapList({ briefsLeft: null }));
+    expect(buttonByName('Get a pitch email')?.disabled).toBe(false);
+    expect(pageText()).not.toMatch(/plans left|this month|null/);
+  });
+
   it('a place with a plan shows its status and the open button in place of the button', async () => {
     await show(gapList({ places: [gapPlace({ brief: { id: BRIEF_ID, status: 'open' } })] }), {
       [`${BRIEFS}/${BRIEF_ID}`]: ok(briefView()),

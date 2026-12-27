@@ -1,5 +1,7 @@
 # GenReady API & MCP Technical Specification
 
+> This started as the first design, from March 2026. Parts of it are corrected, others are out of date. For the API and the MCP server of today, read the [REST API reference](https://genready.ai/docs/api) and the [MCP page](https://genready.ai/docs/mcp).
+
 **Version:** 1.0  
 **Date:** 2026-03-17  
 **Status:** Draft — architecture and endpoint shapes below reflect what shipped. Plan

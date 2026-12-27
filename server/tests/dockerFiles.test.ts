@@ -99,9 +99,14 @@ describe('docker-compose.yml', () => {
   });
 
   it('names the start command that ends when the app cannot start', () => {
-    const files = ['docker-compose.yml', 'docker-compose.build.yml', 'README.md'];
+    const files = [
+      'docker-compose.yml',
+      'docker-compose.build.yml',
+      'README.md',
+      'docs/development.md',
+    ];
     const commands = files.flatMap((file) => read(file).match(/docker compose .*up -d.*/g) ?? []);
-    expect(commands).toHaveLength(3);
+    expect(commands).toHaveLength(4);
     for (const command of commands) expect(command).toMatch(/ up -d --wait --wait-timeout 300$/);
   });
 
