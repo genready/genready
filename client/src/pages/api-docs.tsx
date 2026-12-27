@@ -1230,6 +1230,8 @@ export default function ApiDocs() {
                     robots.txt is the reason and is <InlineCode>null</InlineCode> otherwise. The
                     domain answer adds <InlineCode>blockedRun</InlineCode> instead: the ID and the
                     reason of a newer run that robots.txt stopped, or <InlineCode>null</InlineCode>.
+                    In both, <InlineCode>failedPages</InlineCode> is the number of pages that could
+                    not be scanned.
                   </p>
                   <CodeBlock
                     language="bash"

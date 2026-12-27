@@ -250,6 +250,12 @@ describe('GET /api/v1/domains/:id/fix-plan', () => {
     expect(res.body.meta.requestId).toBeTruthy();
   });
 
+  it('gives the number of pages that could not be scanned', async () => {
+    mockFindLatestCompleteRun.mockResolvedValue(run({ failedPages: 3 }));
+    const res = await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`);
+    expect(res.body.data.failedPages).toBe(3);
+  });
+
   it('refuses a key without the domain:read scope', async () => {
     currentScopes = ['analyze', 'report:read'];
 
@@ -333,11 +339,12 @@ describe('GET /api/v1/domains/:id/fix-plan', () => {
 describe('GET /api/v1/site-analyses/:id/fix-plan', () => {
   it('returns the plan for that specific run', async () => {
     const { db } = await import('../db');
-    (db.select as any).mockReturnValueOnce(chain([run()]));
+    (db.select as any).mockReturnValueOnce(chain([run({ failedPages: 1 })]));
 
     const res = await request(await app()).get(`/api/v1/site-analyses/${RUN_ID}/fix-plan`);
 
     expect(res.status).toBe(200);
+    expect(res.body.data.failedPages).toBe(1);
     expect(res.body.data.siteAnalysisId).toBe(RUN_ID);
     expect(res.body.data.domainId).toBe(DOMAIN_ID);
   });

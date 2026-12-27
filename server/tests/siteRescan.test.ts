@@ -26,7 +26,7 @@ vi.mock('../services/siteAnalysisService', () => ({
   startTargetedAnalysis: mockStartTargeted,
 }));
 
-import { planRescanPages, startRescan } from '../services/siteRescan';
+import { pageRescanState, planRescanPages, startRescan } from '../services/siteRescan';
 import { canStartRescan, canStartSiteAnalysis } from '../services/usageService';
 
 const dialect = new PgDialect();
@@ -197,7 +197,7 @@ describe('startRescan', () => {
     });
     const inserted = stubDomainAndPages(
       [base('https://x.com/a', 'complete'), base('https://x.com/b', 'complete')],
-      [{ id: 'r-https://x.com/b', finalScores: { overall: 83.6 } }],
+      [{ id: 'r-https://x.com/b', status: 'complete', finalScores: { overall: 83.6 } }],
     );
 
     mockPageIssueItem.mockReturnValue({ metric: 'Schema Markup', problem: 'No Article schema' });
@@ -264,5 +264,20 @@ describe('startRescan', () => {
       }),
     });
     await expect(startRescan('u', 'd', ['https://x.com/b'])).rejects.toThrow('domain not found');
+  });
+});
+
+describe('pageRescanState', () => {
+  it('knows nothing about the issue when the report has no result', () => {
+    mockPageIssueItem.mockReturnValue({ problem: 'p' });
+    expect(pageRescanState({ id: 'r', status: 'failed' }, 'Schema Markup')).toEqual({
+      reportId: 'r',
+      score: null,
+      hasIssue: null,
+      problem: null,
+    });
+    expect(pageRescanState({ id: 'r', status: 'complete' }, 'Schema Markup')).toMatchObject({
+      hasIssue: true,
+    });
   });
 });

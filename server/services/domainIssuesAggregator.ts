@@ -1,6 +1,7 @@
 import { generateFixChecklist, type ChecklistItem } from './fixChecklistService';
 import { AI_USAGE_METRIC, AI_USAGE_PROBLEMS_METRIC } from '@shared/aiUsagePreferences';
 import { calculateDetailedContentScore } from '@shared/scoring';
+import { hasScanResult } from '@shared/scanResult';
 import { estimatePrevalence } from './prevalence';
 import type { Confidence, Prevalence, SectionSnapshot } from '@shared/sections';
 
@@ -12,6 +13,8 @@ export interface PageWithReport {
   sectionId?: string | null;
   report: {
     id: string;
+    /** Only 'complete' has a result. See hasScanResult. */
+    status?: string | null;
     deterministicData?: unknown;
     finalScores?: unknown;
     [key: string]: unknown;
@@ -103,20 +106,24 @@ export function pageIssueItem(
   return worst;
 }
 
+/**
+ * Only pages with a result count. The report of a failed scan is empty, so each
+ * check would read its missing data as a problem of the page.
+ */
 export function computeDomainIssues(
-  pages: PageWithReport[],
+  allPages: PageWithReport[],
   sections?: SectionSnapshot[] | null,
 ): AggregatedIssue[] {
+  const pages = allPages.filter((page) => hasScanResult(page.report));
   const sectionBySig = new Map((sections ?? []).map((s) => [s.signature, s]));
 
   // Pages scanned per section, so prevalence has a denominator. Only pages
-  // that actually produced a report count - a `failed` row (routine; set by
+  // with a result count - a `failed` row (routine; set by
   // the scan worker) never got examined for the issue, and letting it
   // inflate the denominator understates prevalence and can wrongly claim
   // `exact` confidence when part of the section was never scanned.
   const scannedPerSection = new Map<string, number>();
   for (const page of pages) {
-    if (!page.report) continue;
     const key = page.sectionId ?? '__none__';
     scannedPerSection.set(key, (scannedPerSection.get(key) ?? 0) + 1);
   }
@@ -133,8 +140,6 @@ export function computeDomainIssues(
   >();
 
   for (const page of pages) {
-    if (!page.report) continue;
-
     const checklist = pageChecklist(page.report);
     if (!checklist) continue;
 

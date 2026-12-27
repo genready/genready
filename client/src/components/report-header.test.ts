@@ -77,6 +77,12 @@ describe('ReportHeader', () => {
     expect(pdf).toBeLessThan(html.indexOf('button-share-report'));
   });
 
+  it('says how many pages have no result, only when there are some', async () => {
+    expect(await renderHero({ failedPages: 1 })).toContain('1 page could not be scanned.');
+    expect(await renderHero({ failedPages: 3 })).toContain('3 pages could not be scanned.');
+    expect(await renderHero({ failedPages: 0 })).not.toContain('could not be scanned');
+  });
+
   it('renders without reaching for browser globals', async () => {
     expect(typeof window).toBe('undefined');
     await expect(renderHero()).resolves.toBeTypeOf('string');

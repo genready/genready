@@ -2009,6 +2009,11 @@ const FixPlanSchema = z
     domainId: z.string().uuid(),
     siteAnalysisId: z.string().uuid(),
     generatedAt: z.string().datetime(),
+    failedPages: z.number().int().openapi({
+      description:
+        'Pages of the run that could not be scanned. They do not count in the plan or in the score of the site.',
+      example: 0,
+    }),
     actions: z.array(
       z
         .object({

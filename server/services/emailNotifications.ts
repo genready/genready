@@ -1,6 +1,7 @@
 import { sendTransactionalEmail } from '../auth';
 import { publicAppUrl } from '../utils/publicAppUrl';
 import { ownAddress } from '../utils/ownAddress';
+import { NO_PAGE_SCANNED_MESSAGE, unscannedPagesText } from '@shared/scanResult';
 
 /** Escape a value for an HTML email body. */
 export function safe(s: string): string {
@@ -23,6 +24,8 @@ export interface SiteAnalysisCompletedPayload {
   crawlability: number | undefined;
   domainId: string;
   siteAnalysisId: string;
+  /** Pages of the run without a result. The score does not count them. */
+  failedPages?: number;
 }
 
 export async function sendSiteAnalysisCompletedEmail(
@@ -33,6 +36,7 @@ export async function sendSiteAnalysisCompletedEmail(
   const overall = formatScore(payload.overall);
   const content = formatScore(payload.content);
   const crawlability = formatScore(payload.crawlability);
+  const unscanned = unscannedPagesText(payload.failedPages);
 
   const subject = `Your ${hostname} site analysis is ready — overall ${overall}`;
 
@@ -59,7 +63,7 @@ export async function sendSiteAnalysisCompletedEmail(
           </td>
         </tr>
       </table>
-
+${unscanned ? `\n      <p style="margin: 0 0 16px 0; color: #4b5563;">${unscanned}</p>\n` : ''}
       <p style="margin: 0 0 16px 0;">
         <a href="${dashboardUrl}"
            style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
@@ -80,6 +84,7 @@ export async function sendSiteAnalysisCompletedEmail(
     `Content:      ${content}`,
     `Crawlability: ${crawlability}`,
     ``,
+    ...(unscanned ? [unscanned, ``] : []),
     `View the full report: ${dashboardUrl}`,
   ].join('\n');
 
@@ -89,6 +94,42 @@ export async function sendSiteAnalysisCompletedEmail(
     // The email service swallows misconfiguration by default; other errors
     // bubble up so the caller can log them.
     console.warn('[email] sendSiteAnalysisCompletedEmail failed', (err as Error)?.message);
+  }
+}
+
+export interface SiteNotScannedPayload {
+  to: string;
+  hostname: string;
+  domainId: string;
+}
+
+/** Instead of the completion email, when no page of the run gave a result. */
+export async function sendSiteNotScannedEmail(payload: SiteNotScannedPayload): Promise<void> {
+  const { to, hostname } = payload;
+  const dashboardUrl = `${publicAppUrl()}/dashboard/domains/${payload.domainId}`;
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
+      <h2 style="margin-bottom: 8px;">We could not scan ${safe(hostname)}</h2>
+      <p style="margin: 0 0 16px 0; color: #4b5563;">${NO_PAGE_SCANNED_MESSAGE}</p>
+      <p style="margin: 0 0 16px 0;">
+        <a href="${dashboardUrl}"
+           style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 6px; font-weight: 600;">
+          Open the site
+        </a>
+      </p>
+
+      <p style="font-size: 12px; color: #6b7280; margin-top: 24px;">
+        You're receiving this email because you ran a site analysis on GenReady.
+      </p>
+    </div>
+  `;
+  const text = [NO_PAGE_SCANNED_MESSAGE, ``, `Open the site: ${dashboardUrl}`].join('\n');
+
+  try {
+    await sendTransactionalEmail({ to, subject: `We could not scan ${hostname}`, html, text });
+  } catch (err) {
+    console.warn('[email] sendSiteNotScannedEmail failed', (err as Error)?.message);
   }
 }
 

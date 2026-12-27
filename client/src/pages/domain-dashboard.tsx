@@ -324,6 +324,7 @@ export default function DomainDashboardPage() {
             <ReportHeader
               hostname={domain.hostname}
               scores={latest.aggregateScores ?? {}}
+              failedPages={latest.failedPages}
               siteChecks={siteChecks}
               homepageReportId={homepageReportId}
               extraActions={

@@ -542,6 +542,7 @@ router.get(
           domainId: domain.id,
           siteAnalysisId: run.id,
           blockedRun: planIsOlder ? { siteAnalysisId: newest.id, error: block } : null,
+          failedPages: run.failedPages,
           generatedAt: plan.generatedAt,
           actions: plan.actions,
           findings: projectFixPlan(plan.actions, { origin: originOfHostname(domain.hostname) }),
@@ -585,6 +586,7 @@ router.get(
           siteAnalysisId: run.id,
           status: run.status,
           error: robotsBlock(run),
+          failedPages: run.failedPages,
           generatedAt: plan.generatedAt,
           actions: plan.actions,
           findings: domain

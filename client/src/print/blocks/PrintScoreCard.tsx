@@ -12,12 +12,15 @@
  */
 import { usePrintBranding } from '../branding-context';
 import { scoreBand, type ScoreBand } from '@shared/scoreBands';
+import { unscannedPagesText } from '@shared/scanResult';
 
 interface PrintScoreCardProps {
   score: number;
   verdict: string;
   /** Points changed since the previous run; null on a first run. */
   delta: number | null;
+  /** Pages of the run without a result. The score does not count them. */
+  failedPages?: number;
 }
 
 const SCORE_COLOR: Record<ScoreBand, string> = {
@@ -44,9 +47,10 @@ function DeltaChip({ delta }: { delta: number | null }) {
   );
 }
 
-export function PrintScoreCard({ score, verdict, delta }: PrintScoreCardProps) {
+export function PrintScoreCard({ score, verdict, delta, failedPages }: PrintScoreCardProps) {
   const branding = usePrintBranding();
   const color = scoreColor(score);
+  const unscanned = unscannedPagesText(failedPages);
 
   return (
     <section className="print-section-break print-avoid-break" style={{ padding: '40px' }}>
@@ -89,6 +93,9 @@ export function PrintScoreCard({ score, verdict, delta }: PrintScoreCardProps) {
             {verdict}
           </p>
           <DeltaChip delta={delta} />
+          {unscanned && (
+            <p style={{ fontSize: '14px', color: '#475569', margin: '12px 0 0 0' }}>{unscanned}</p>
+          )}
         </div>
       </div>
     </section>

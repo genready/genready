@@ -34,6 +34,7 @@ import { getSiteAnalysisPageCap, hasFeature, RESCAN_PAGE_CAP } from '@shared/pla
 import { db } from '../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
+import { hasScanResult } from '@shared/scanResult';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { subscribe } from '../events/siteAnalysisEvents';
 import { computeDomainIssues } from '../services/domainIssuesAggregator';
@@ -506,19 +507,22 @@ router.get(
 );
 
 // Shared helper: resolve (and cache) per-run issue counts used by both the
-// trend and delta endpoints.
+// trend and delta endpoints. `without` are pages to leave out: the ones that
+// the other run of a comparison could not scan.
 async function issueCountsForRun(
   runId: string,
   runStatus: string,
   sections: SectionSnapshot[] | null,
+  without: readonly string[] = [],
 ): Promise<{ totalIssues: number; byMetric: Record<string, number>; extrapolated: boolean }> {
-  const cached = getCachedIssueCounts(runId);
+  const cacheKey = [runId, ...[...without].sort()].join(' ');
+  const cached = getCachedIssueCounts(cacheKey);
   if (cached) return cached;
 
-  const pages = await db
-    .select()
-    .from(siteAnalysisPages)
-    .where(eq(siteAnalysisPages.siteAnalysisId, runId));
+  const left = new Set(without);
+  const pages = (
+    await db.select().from(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, runId))
+  ).filter((p) => !left.has(p.url));
   const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
   const reports =
     reportIds.length > 0
@@ -542,7 +546,7 @@ async function issueCountsForRun(
     total += issue.affectedPageCount;
   }
   const counts = { totalIssues: total, byMetric, extrapolated: isExtrapolatedRun(sections) };
-  if (runStatus === 'complete') setCachedIssueCounts(runId, counts);
+  if (runStatus === 'complete') setCachedIssueCounts(cacheKey, counts);
   return counts;
 }
 
@@ -555,14 +559,20 @@ async function pageScoresForRun(runId: string): Promise<PageScore[]> {
   const reports =
     reportIds.length > 0
       ? await db
-          .select({ id: analysisReports.id, finalScores: analysisReports.finalScores })
+          .select({
+            id: analysisReports.id,
+            status: analysisReports.status,
+            finalScores: analysisReports.finalScores,
+          })
           .from(analysisReports)
           .where(inArray(analysisReports.id, reportIds))
       : [];
   const reportsById = new Map(reports.map((r) => [r.id, r]));
   return pages.map((p) => {
     const report = p.analysisReportId ? reportsById.get(p.analysisReportId) : null;
-    const scores = (report?.finalScores ?? null) as { overall?: number } | null;
+    const scores = hasScanResult(report)
+      ? (report?.finalScores as { overall?: number } | null)
+      : null;
     return {
       url: p.url,
       reportId: p.analysisReportId ?? undefined,
@@ -592,14 +602,28 @@ router.get(
       return res.json({ delta: null, previousSiteAnalysisId: null });
     }
 
-    const [currentPages, previousPages, currentIssues, previousIssues] = await Promise.all([
+    const [currentPages, previousPages] = await Promise.all([
       pageScoresForRun(sa.id),
       pageScoresForRun(previousRun.id),
-      issueCountsForRun(sa.id, sa.status, (sa.sections as SectionSnapshot[] | null) ?? null),
+    ]);
+    // An issue of a page that one of the runs could not scan is not new and
+    // not fixed, so the page stays out of both counts.
+    const unscanned = (pages: PageScore[], other: PageScore[]) => {
+      const inOther = new Set(other.map((p) => p.url));
+      return pages.filter((p) => p.overall === null && inOther.has(p.url)).map((p) => p.url);
+    };
+    const [currentIssues, previousIssues] = await Promise.all([
+      issueCountsForRun(
+        sa.id,
+        sa.status,
+        (sa.sections as SectionSnapshot[] | null) ?? null,
+        unscanned(previousPages, currentPages),
+      ),
       issueCountsForRun(
         previousRun.id,
         previousRun.status,
         (previousRun.sections as SectionSnapshot[] | null) ?? null,
+        unscanned(currentPages, previousPages),
       ),
     ]);
 

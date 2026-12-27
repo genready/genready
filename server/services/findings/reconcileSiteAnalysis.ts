@@ -24,6 +24,7 @@ import { ownerKeyForDomain, recordScan } from './store';
 import type { SiteChecks } from '@shared/siteChecks';
 import { moveTrainingRow } from './trainingRow';
 import { undecidedSiteFindings, uncheckedSiteRules } from './uncheckedRules';
+import { openRulesOfUnscannedPages } from './unscannedPages';
 import type { ReconcileResult } from './lifecycle';
 
 export async function reconcileSiteAnalysisFindings(
@@ -40,7 +41,7 @@ export async function reconcileSiteAnalysisFindings(
   const observed = projectFixPlan(plan.actions, { origin });
 
   // A site run looks at every category, so silence here is real evidence and
-  // an absent finding may close, except where a check gave no answer. Page
+  // an absent finding may close, except where a check or a page gave no answer. Page
   // findings are a different target and are untouched by this.
   const checks = run.siteChecks as SiteChecks | null;
   await moveTrainingRow({ userId: run.userId, domainId: run.domainId, runId: run.id, origin });
@@ -50,7 +51,10 @@ export async function reconcileSiteAnalysisFindings(
     target: siteTarget(origin),
     observed,
     scope: 'site',
-    uncheckedRules: uncheckedSiteRules(checks),
+    uncheckedRules: new Set([
+      ...uncheckedSiteRules(checks),
+      ...(await openRulesOfUnscannedPages(run)),
+    ]),
     undecided: undecidedSiteFindings(checks, origin),
   });
 

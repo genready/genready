@@ -238,6 +238,16 @@ describe('formatFixPlan', () => {
     expect(failed.status).toBe('failed');
   });
 
+  it('says how many pages could not be scanned, and adds the field only then', () => {
+    const data = { ...plan.data, failedPages: 2 };
+    expect(formatFixPlan({ data })).toContain('2 pages could not be scanned.');
+    expect(fixPlanStructuredContent({ data }).failedPages).toBe(2);
+
+    const none = { ...plan.data, failedPages: 0 };
+    expect(formatFixPlan({ data: none })).not.toContain('could not be scanned');
+    expect(fixPlanStructuredContent({ data: none })).not.toHaveProperty('failedPages');
+  });
+
   it('says so when the plan has no actions', () => {
     const text = formatFixPlan({ data: { ...plan.data, actions: [] } });
     expect(text).toMatch(/no actions/i);

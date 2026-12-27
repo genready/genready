@@ -66,8 +66,8 @@ beforeEach(() => {
 describe('buildRescanView', () => {
   it('lists only the re-scanned pages with a verdict each', async () => {
     stub([
-      { id: 'r-b', finalScores: { overall: 91.2 } },
-      { id: 'r-c', finalScores: { overall: 80 } },
+      { id: 'r-b', status: 'complete', finalScores: { overall: 91.2 } },
+      { id: 'r-c', status: 'complete', finalScores: { overall: 80 } },
     ]);
     mockPageIssueItem.mockImplementation((r: { id: string }) =>
       r.id === 'r-c' ? { metric: 'Schema Markup', problem: 'Still no schema' } : null,
@@ -86,8 +86,8 @@ describe('buildRescanView', () => {
 
   it('reads each finished report once', async () => {
     stub([
-      { id: 'r-b', finalScores: { overall: 91 } },
-      { id: 'r-c', finalScores: { overall: 80 } },
+      { id: 'r-b', status: 'complete', finalScores: { overall: 91 } },
+      { id: 'r-c', status: 'complete', finalScores: { overall: 80 } },
     ]);
     mockPageIssueItem.mockReturnValue(null);
     await buildRescanView(run());
@@ -128,7 +128,8 @@ describe('buildRescanView', () => {
       })
       .mockReturnValueOnce({
         from: () => ({
-          where: () => Promise.resolve([{ id: 'r-b', finalScores: { overall: 90 } }]),
+          where: () =>
+            Promise.resolve([{ id: 'r-b', status: 'complete', finalScores: { overall: 90 } }]),
         }),
       });
 
