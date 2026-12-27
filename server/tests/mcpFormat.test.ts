@@ -204,6 +204,8 @@ describe('formatFixPlan', () => {
     expect(text.indexOf(error)).toBeGreaterThan(-1);
     expect(text.indexOf(error)).toBeLessThan(text.indexOf('id: check-ai-access'));
     expect(text).toContain('older analysis');
+    // The run can also have started, with a failed scan of every page.
+    expect(text).toContain('The newest site analysis has no result.');
     expect(fixPlanStructuredContent({ data }).blockedRun).toEqual({ siteAnalysisId: 'x', error });
   });
 
@@ -236,6 +238,16 @@ describe('formatFixPlan', () => {
     expect(firstShape.safeParse(fixPlanStructuredContent({ data: complete })).success).toBe(true);
     const failed = fixPlanStructuredContent({ data: { ...plan.data, status: 'failed' } });
     expect(failed.status).toBe('failed');
+  });
+
+  it('says how many pages could not be scanned, and adds the field only then', () => {
+    const data = { ...plan.data, failedPages: 2 };
+    expect(formatFixPlan({ data })).toContain('2 pages could not be scanned.');
+    expect(fixPlanStructuredContent({ data }).failedPages).toBe(2);
+
+    const none = { ...plan.data, failedPages: 0 };
+    expect(formatFixPlan({ data: none })).not.toContain('could not be scanned');
+    expect(fixPlanStructuredContent({ data: none })).not.toHaveProperty('failedPages');
   });
 
   it('says so when the plan has no actions', () => {

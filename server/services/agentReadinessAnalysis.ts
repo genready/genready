@@ -10,6 +10,8 @@ import { detectMarkdownForAgents } from './agentChecks/markdownForAgents';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { analyzeAiUsagePreferences, compactForStorage } from './siteChecks/aiUsagePreferences';
 import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
+import { isPrivateIP } from '../utils/ipSafety';
+import { isIP } from 'node:net';
 
 const PROBE_TIMEOUT_MS = 3000;
 // Agent cards and NLWeb answers are small JSON documents.
@@ -120,11 +122,11 @@ async function probeWellKnownJson(
 async function probeFirstValid(
   base: URL,
   paths: string[],
-  validate: (json: any) => boolean,
+  validate: (json: any, path: string) => boolean,
 ): Promise<{ outcome: ProbeOutcome; path?: string }> {
   let sawError = false;
   for (const path of paths) {
-    const outcome = await probeWellKnownJson(base, path, validate);
+    const outcome = await probeWellKnownJson(base, path, (json) => validate(json, path));
     if (outcome.kind === 'valid') return { outcome, path };
     if (outcome.kind === 'error') sawError = true;
   }
@@ -136,22 +138,66 @@ const isObject = (v: any): v is Record<string, unknown> =>
 
 // ── Detectors: well-known JSON manifests ─────────────────────────────────
 
+/**
+ * The address in the final MCP text (SEP-2127, docs/discovery.md): a catalog
+ * with links to the cards. It comes after the older addresses of the card, so
+ * only a site without a card there gets this request.
+ */
+const AI_CATALOG_PATH = '/.well-known/ai-catalog.json';
 const MCP_PATHS = [
   '/.well-known/mcp/server-card.json',
   '/.well-known/mcp.json',
   '/.well-known/mcp',
+  AI_CATALOG_PATH,
 ];
+const MCP_CARD_TYPE = 'application/mcp-server-card+json';
 
 function isValidMcpCard(j: any): boolean {
   return (
     isObject(j) &&
     typeof j.name === 'string' &&
-    !!(j.transport || j.endpoint || j.url || j.protocolVersion || j.capabilities)
+    !!(
+      j.transport ||
+      j.endpoint ||
+      j.url ||
+      j.protocolVersion ||
+      j.capabilities ||
+      (Array.isArray(j.remotes) && j.remotes.length > 0)
+    )
   );
 }
 
+const PRIVATE_NAME = /(^|\.)(localhost|local|internal|lan|home\.arpa)$/;
+
+/** An https address with a public host name, or a path on the site itself. */
+function isPublicCardAddress(url: unknown, base: URL): boolean {
+  if (typeof url !== 'string' || !/^(https:\/\/|\.{0,2}\/)/i.test(url)) return false;
+  if (!URL.canParse(url, base)) return false;
+  const { protocol, hostname } = new URL(url, base);
+  if (protocol !== 'https:') return false;
+  const host = hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host)) return !isPrivateIP(host);
+  return host.includes('.') && !PRIVATE_NAME.test(host);
+}
+
+/** An entry has the card itself in `data`, or its address in `url`. We do not open the link. */
+function isMcpCatalogEntry(entry: any, base: URL): boolean {
+  if (!isObject(entry) || entry.type !== MCP_CARD_TYPE) return false;
+  if (typeof entry.identifier !== 'string') return false;
+  return isObject(entry.data)
+    ? typeof entry.data.name === 'string'
+    : isPublicCardAddress(entry.url, base);
+}
+
+function mcpCatalogEntries(j: any, base: URL): any[] {
+  if (!isObject(j) || typeof j.specVersion !== 'string' || !Array.isArray(j.entries)) return [];
+  return j.entries.filter((entry: any) => isMcpCatalogEntry(entry, base));
+}
+
 async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
-  const { outcome, path } = await probeFirstValid(base, MCP_PATHS, isValidMcpCard);
+  const { outcome, path } = await probeFirstValid(base, MCP_PATHS, (json, probed) =>
+    probed === AI_CATALOG_PATH ? mcpCatalogEntries(json, base).length > 0 : isValidMcpCard(json),
+  );
   if (outcome.kind === 'valid') {
     // Enrichment: RFC 8414 OAuth discovery — detail flag only, never standalone.
     const oauth = await probeWellKnownJson(
@@ -159,10 +205,17 @@ async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
       '/.well-known/oauth-authorization-server',
       (j) => isObject(j) && typeof j.issuer === 'string',
     );
+    const inCatalog = path === AI_CATALOG_PATH;
     return {
       status: 'detected',
-      message: `MCP server card found at ${path}. The standard now uses /.well-known/ai-catalog.json, so publish that file too.`,
-      details: { path, name: outcome.json.name, oauthDiscovery: oauth.kind === 'valid' },
+      message: inCatalog
+        ? `MCP server card listed in ${AI_CATALOG_PATH}, the address in the standard.`
+        : `MCP server card found at ${path}. The standard now uses ${AI_CATALOG_PATH}.`,
+      details: {
+        path,
+        name: inCatalog ? mcpCatalogEntries(outcome.json, base)[0].identifier : outcome.json.name,
+        oauthDiscovery: oauth.kind === 'valid',
+      },
     };
   }
   if (outcome.kind === 'error') {
@@ -170,8 +223,7 @@ async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
   }
   return {
     status: 'not_detected',
-    message:
-      'No MCP server card found. We look for this file at the older address, /.well-known/mcp/server-card.json. The standard now uses /.well-known/ai-catalog.json. We do not know of an AI assistant that looks for it on its own.',
+    message: `No MCP server card found. If you run an MCP server, list its card in ${AI_CATALOG_PATH}, the address in the standard. We do not know of an AI assistant that looks for it on its own.`,
   };
 }
 
@@ -205,6 +257,13 @@ async function detectA2aAgentCard(base: URL): Promise<AgentDetectorResult> {
   };
 }
 
+/**
+ * Version 0.2.0 of the draft moved the index. The older address comes first, so
+ * only a site without an index there gets a second request.
+ */
+const AGENT_SKILLS_PATH = '/.well-known/agent-skills/index.json';
+const SKILLS_PATHS = ['/.well-known/skills/index.json', AGENT_SKILLS_PATH];
+
 function isValidSkillsIndex(j: any): boolean {
   return (
     isObject(j) &&
@@ -215,16 +274,12 @@ function isValidSkillsIndex(j: any): boolean {
 }
 
 async function detectAgentSkillsIndex(base: URL): Promise<AgentDetectorResult> {
-  const outcome = await probeWellKnownJson(
-    base,
-    '/.well-known/skills/index.json',
-    isValidSkillsIndex,
-  );
+  const { outcome, path } = await probeFirstValid(base, SKILLS_PATHS, isValidSkillsIndex);
   if (outcome.kind === 'valid') {
     return {
       status: 'detected',
       message: `Agent Skills index found with ${outcome.json.skills.length} skill(s). AI agents can load these to work with your site.`,
-      details: { skillCount: outcome.json.skills.length },
+      details: { path, skillCount: outcome.json.skills.length },
     };
   }
   if (outcome.kind === 'error') {
@@ -232,8 +287,7 @@ async function detectAgentSkillsIndex(base: URL): Promise<AgentDetectorResult> {
   }
   return {
     status: 'not_detected',
-    message:
-      'No Agent Skills index found. We look for it at the older address, /.well-known/skills/index.json. The draft of the standard now uses /.well-known/agent-skills/index.json.',
+    message: `No Agent Skills index found. The draft of the standard puts it at ${AGENT_SKILLS_PATH}.`,
   };
 }
 
@@ -314,6 +368,15 @@ const EXECUTABLE_SCRIPT_TYPES = new Set([
   'text/jsx',
 ]);
 
+/**
+ * The names that the API had: `window.toolManager` in the draft since December
+ * 2026, `document.modelContext` in the Chrome guide, and before that
+ * `navigator.modelContext`. Sites also call their own objects toolManager, so
+ * that name counts only on `window` and with a method of the draft.
+ */
+const WEBMCP_CALL =
+  /\b(?:(?:navigator|document)\.modelContext\??\.|window\.toolManager\??\.(?:registerTool|waitForToolsUntil)\b)/;
+
 function detectWebmcp(html: string): AgentDetectorResult {
   try {
     if (!html || html.trim().length === 0) {
@@ -327,7 +390,7 @@ function detectWebmcp(html: string): AgentDetectorResult {
       if (type.includes('webmcp')) scriptTypeMatch = true;
       if (!$(el).attr('src') && EXECUTABLE_SCRIPT_TYPES.has(type)) {
         const code = $(el).html() || '';
-        if (code.includes('navigator.modelContext.')) apiCallMatch = true;
+        if (WEBMCP_CALL.test(code)) apiCallMatch = true;
       }
     });
     if (scriptTypeMatch || apiCallMatch) {
@@ -341,7 +404,7 @@ function detectWebmcp(html: string): AgentDetectorResult {
     return {
       status: 'not_detected',
       message:
-        'No webMCP tool declarations found. WebMCP is an experiment in Chrome and Edge. We look for the older name navigator.modelContext, so a page with the names of today can be missed.',
+        'No webMCP tool declarations found in the scripts inside the page. WebMCP is an experiment in Chrome and Edge. The Chrome guide uses document.modelContext, and the newest draft uses window.toolManager.',
     };
   } catch {
     return { status: 'unknown', message: 'Could not check for webMCP integration.' };

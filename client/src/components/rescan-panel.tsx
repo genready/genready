@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'wouter';
 import { CheckCircle2, XCircle, Loader2, Clock, AlertTriangle, Play } from 'lucide-react';
 import type { RescanPageView, RescanView } from '@shared/rescan';
+import { NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
 import { useRescan, useResumeSiteAnalysis, useStartTargetedAnalysis } from '../hooks/use-domains';
 import { useToast } from '../hooks/use-toast';
 import { describeSiteRunError } from '../lib/site-run-errors';
@@ -244,6 +245,10 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
           </table>
         </div>
       </div>
+
+      {view.status === 'failed' && total > 0 && view.pages.every((p) => p.verdict === 'error') && (
+        <p className="text-sm text-slate-700">{NO_PAGE_SCANNED_MESSAGE}</p>
+      )}
 
       {finished && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4">

@@ -1186,7 +1186,7 @@ The AI rates the tone in words (`suitability`: excellent, good, fair or poor) an
 | `alt_text`           | Image Descriptions     | 3          |
 | `internal_links`     | Internal Links         | 2          |
 
-Gate system: Fatal (site refuses crawlers, or robots.txt blocks every AI search bot) → cap 10, Fatal (90% or more of the text needs JavaScript) → cap 15, Severe (noai/noindex, paywall, no HTTPS) → cap 30, Severe (50-89% needs JavaScript) → cap 35, Major (robots.txt blocks some AI search bots) → cap 50, Major (30-49% needs JavaScript) → cap 55.
+Gate system: Fatal (site refuses crawlers, or robots.txt blocks every AI search bot) → cap 10, Fatal (90% or more of the text needs JavaScript) → cap 15, Severe (noindex, paywall, no HTTPS) → cap 30, Severe (50-89% needs JavaScript) → cap 35, Major (robots.txt blocks some AI search bots) → cap 50, Major (30-49% needs JavaScript) → cap 55.
 
 ### Overall Score
 

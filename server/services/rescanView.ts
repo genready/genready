@@ -3,6 +3,7 @@ import { db } from '../db';
 import { domains, siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
 import {
+  hasNoNewResult,
   rescanVerdict,
   type RescanOf,
   type RescanPageState,
@@ -96,8 +97,13 @@ export async function buildRescanView(run: RunRow): Promise<RescanView> {
       .map((p) => p.url);
   }
 
-  const pageByUrl = new Map(pages.map((p) => [p.url, p]));
   const beforeByUrl = new Map((rescanOf?.pages ?? []).map((p) => [p.url, p.before]));
+  const pageByUrl = new Map(
+    pages.map((p) => [
+      p.url,
+      hasNoNewResult(p.url, p.analysisReportId, rescanOf) ? { ...p, status: 'failed' } : p,
+    ]),
+  );
 
   // Load only finished reports whose state is not cached yet.
   const keyFor = (reportId: string) => `${reportId}|${metric ?? ''}`;

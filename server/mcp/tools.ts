@@ -131,6 +131,7 @@ const fixPlanOutputShape = {
   status: z.string().optional(),
   error: z.string().optional(),
   blockedRun: z.object({ siteAnalysisId: z.string(), error: z.string() }).optional(),
+  failedPages: z.number().optional(),
   actions: z.array(
     z
       .object({

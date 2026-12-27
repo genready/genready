@@ -120,3 +120,22 @@ describe('tone_alignment details', () => {
     expect(text).toMatch(/- AI Access Rules .*not verified/);
   });
 });
+
+describe('ai_meta_directives details', () => {
+  const metaTags = (tags: object, scoringVersion = 9) =>
+    transformReportForApi({
+      ...report({}),
+      deterministicData: { crawlability_analysis: { scoringVersion, aiDirectives: tags } },
+    } as unknown as AnalysisReport).scores.details.ai_meta_directives;
+
+  it('give noai the points and the verdict of noimageai, and still name the tag', () => {
+    expect(metaTags({ noai: true })).toMatchObject({ score: 4, verdict: 'warn', noai: true });
+    expect(metaTags({ noimageai: true })).toMatchObject({ score: 4, verdict: 'warn' });
+    expect(metaTags({ noai: true, noindex: true })).toMatchObject({ score: 0, verdict: 'fail' });
+    expect(metaTags({})).toMatchObject({ score: 8, verdict: 'pass' });
+  });
+
+  it('show an older report with the points it got', () => {
+    expect(metaTags({ noai: true }, 8)).toMatchObject({ score: 0, verdict: 'fail' });
+  });
+});

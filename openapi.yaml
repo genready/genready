@@ -285,8 +285,8 @@ components:
             `accessUnverified`.'
         accessUnverified:
           type: boolean
-          description: '`robots_txt` and `llm_txt` only. `true` when the file could not
-            be read or checked, so `aiCrawlersAllowed` or `isPresent` is not a
+          description: '`robots_txt` and `llm_txt` only. `true` when the file could not be
+            read or checked, so `aiCrawlersAllowed` or `isPresent` is not a
             result. Left out when the file was checked.'
         dominantTone:
           type: string
@@ -2002,6 +2002,11 @@ components:
         generatedAt:
           type: string
           format: date-time
+        failedPages:
+          type: integer
+          description: Pages of the run that could not be scanned. They do not count in
+            the plan or in the score of the site.
+          example: 0
         actions:
           type: array
           items:
@@ -2014,6 +2019,7 @@ components:
         - domainId
         - siteAnalysisId
         - generatedAt
+        - failedPages
         - actions
         - findings
       description: Ranked site-wide fixes from a site analysis, highest impact first,
@@ -2036,9 +2042,10 @@ components:
               required:
                 - siteAnalysisId
                 - error
-              description: Set when the newest site analysis did not run because of the site's
-                robots.txt. `error` gives the reason, and the plan is from an
-                older analysis. Otherwise null.
+              description: "Set when the newest site analysis has no result: the site's
+                robots.txt stopped it, or no page could be scanned. `error`
+                gives the reason, and the plan is from an older analysis.
+                Otherwise null."
           required:
             - blockedRun
       description: Ranked site-wide fixes from a site analysis, highest impact first,
@@ -2063,8 +2070,8 @@ components:
               type:
                 - string
                 - 'null'
-              description: Why the site was not scanned, when its robots.txt is the reason.
-                Otherwise null.
+              description: "Why the run has no result: the site's robots.txt stopped it, or no
+                page could be scanned. Otherwise null."
           required:
             - status
             - error

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { users } from '@shared/schemas/auth';
+import { analysisReports } from '@shared/schemas/reports';
 
 // ── Hoisted mock functions (vi.mock factories are hoisted above imports) ───
 
@@ -171,6 +172,8 @@ function setupDb(opts: {
           // query doesn't blow up.
           return Promise.resolve(pagesSelectCount === 1 ? pages : []);
         }
+        // The report of the page after its scan. A failure here is a rejected job.
+        if (table === analysisReports) return Promise.resolve([{ status: 'complete' }]);
         if (table === domains) return Promise.resolve([]); // no domain row -> site checks skipped
         if (table === users) return Promise.resolve([]); // no user -> completion email skipped
         return Promise.resolve([]);

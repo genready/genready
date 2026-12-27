@@ -12,6 +12,7 @@ import {
 function fakeReport(contentScore: number): any {
   return {
     id: 'r-' + Math.random().toString(36).slice(2, 8),
+    status: 'complete',
     deterministicData: {
       crawlability_analysis: {
         overallScore: 100,
@@ -342,5 +343,23 @@ describe('site-wide robots.txt items', () => {
     const metrics = computeDomainIssues(pages).map((i) => i.metric);
     expect(metrics).not.toContain('AI Usage Preferences');
     expect(metrics).not.toContain('Content Signal Problems');
+  });
+});
+
+describe('a page without a result', () => {
+  // The report of a failed scan is empty, so every check would read as missing.
+  it.each(['failed', 'cancelled'])('gives no issues when its report is %s', (status) => {
+    const page = (id: string, report: any): PageWithReport => ({
+      id,
+      url: `https://a.com/${id}`,
+      pageType: 'blog_post',
+      status: 'complete',
+      report,
+    });
+    const scanned = page('ok', fakeReport(30));
+    const unscanned = page('bad', { id: 'r-bad', status, deterministicData: null });
+
+    expect(computeDomainIssues([unscanned])).toEqual([]);
+    expect(computeDomainIssues([scanned, unscanned])).toEqual(computeDomainIssues([scanned]));
   });
 });

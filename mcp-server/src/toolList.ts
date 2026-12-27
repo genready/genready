@@ -842,6 +842,9 @@ export const STATIC_TOOLS = [
           required: ['siteAnalysisId', 'error'],
           additionalProperties: false,
         },
+        failedPages: {
+          type: 'number',
+        },
         actions: {
           type: 'array',
           items: {

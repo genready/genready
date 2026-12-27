@@ -52,6 +52,18 @@ export interface RescanView {
   siteScore: { before: number | null; after: number | null };
 }
 
+/**
+ * True when a re-scanned page has its report from before the re-scan. The scan
+ * of the page gave no result, and the site report kept the last good one.
+ */
+export function hasNoNewResult(
+  url: string,
+  reportId: string | null | undefined,
+  rescanOf: RescanOf | null,
+): boolean {
+  return !!reportId && reportId === rescanOf?.pages.find((p) => p.url === url)?.before?.reportId;
+}
+
 /** What a re-scanned page's outcome means for the issue it was checked for. */
 export function rescanVerdict(
   pageStatus: string,

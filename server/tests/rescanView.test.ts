@@ -66,8 +66,8 @@ beforeEach(() => {
 describe('buildRescanView', () => {
   it('lists only the re-scanned pages with a verdict each', async () => {
     stub([
-      { id: 'r-b', finalScores: { overall: 91.2 } },
-      { id: 'r-c', finalScores: { overall: 80 } },
+      { id: 'r-b', status: 'complete', finalScores: { overall: 91.2 } },
+      { id: 'r-c', status: 'complete', finalScores: { overall: 80 } },
     ]);
     mockPageIssueItem.mockImplementation((r: { id: string }) =>
       r.id === 'r-c' ? { metric: 'Schema Markup', problem: 'Still no schema' } : null,
@@ -84,10 +84,32 @@ describe('buildRescanView', () => {
     expect(view.siteScore).toEqual({ before: 95.1, after: 95.6 });
   });
 
+  // The site report keeps the last good result of such a page.
+  it('says that a page could not be checked when its old report was kept', async () => {
+    const kept = pages.map((p) => (p.url.endsWith('/c') ? { ...p, analysisReportId: 'old-c' } : p));
+    mockDb.select
+      .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve(kept) }) })
+      .mockReturnValueOnce({
+        from: () => ({
+          where: () =>
+            Promise.resolve([
+              { id: 'r-b', status: 'complete', finalScores: { overall: 91 } },
+              { id: 'old-c', status: 'complete', finalScores: { overall: 80 } },
+            ]),
+        }),
+      });
+    mockPageIssueItem.mockReturnValue(null);
+    const view = await buildRescanView(run());
+    expect(view.pages.map((p) => [p.verdict, p.after?.score])).toEqual([
+      ['fixed', 91],
+      ['error', undefined],
+    ]);
+  });
+
   it('reads each finished report once', async () => {
     stub([
-      { id: 'r-b', finalScores: { overall: 91 } },
-      { id: 'r-c', finalScores: { overall: 80 } },
+      { id: 'r-b', status: 'complete', finalScores: { overall: 91 } },
+      { id: 'r-c', status: 'complete', finalScores: { overall: 80 } },
     ]);
     mockPageIssueItem.mockReturnValue(null);
     await buildRescanView(run());
@@ -128,7 +150,8 @@ describe('buildRescanView', () => {
       })
       .mockReturnValueOnce({
         from: () => ({
-          where: () => Promise.resolve([{ id: 'r-b', finalScores: { overall: 90 } }]),
+          where: () =>
+            Promise.resolve([{ id: 'r-b', status: 'complete', finalScores: { overall: 90 } }]),
         }),
       });
 

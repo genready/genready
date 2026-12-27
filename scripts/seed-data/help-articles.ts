@@ -970,7 +970,7 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Remove noai and noimageai</strong> - if you do not want to ask AI systems to stay away. Our score has a limit of 30 crawlability points with noai</li>
+<li><strong>Remove noai and noimageai</strong> - if you do not want to ask AI systems to stay away. One of them, or both, cost 4 of our 100 crawlability points. Of the tags in this table, only noindex limits the score, to 30</li>
 <li><strong>Check for inherited directives</strong> — SEO plugins and templates sometimes add these by default</li>
 <li><strong>Be strategic with noindex</strong> — Use it only for pages that truly shouldn't be indexed (admin pages, thank-you pages)</li>
 <li><strong>Check X-Robots-Tag headers</strong> — Directives can be set at the server level without any HTML changes</li>
