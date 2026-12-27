@@ -99,6 +99,32 @@ describe('MCP server card', () => {
     expect(mcpServerCard.status).toBe('not_detected');
   });
 
+  it.each([
+    'TODO',
+    'http://mcp.example.com/card.json',
+    'http://169.254.169.254/latest',
+    'https://169.254.169.254/latest',
+    'https://[::1]/card.json',
+    'https://localhost/card.json',
+    'https://mcp.internal/card.json',
+    'https://intranet/card.json',
+  ])('does not pass with a card at %s, which no agent can open', async (url) => {
+    const { mcpServerCard } = await site({
+      [CATALOG]: aiCatalog({ ...MCP_CATALOG_ENTRY, url }),
+    });
+    expect(mcpServerCard.status).toBe('not_detected');
+  });
+
+  it.each(['https://mcp.example.com/card.json', '/mcp/card.json'])(
+    'passes with a card at %s',
+    async (url) => {
+      const { mcpServerCard } = await site({
+        [CATALOG]: aiCatalog({ ...MCP_CATALOG_ENTRY, url }),
+      });
+      expect(mcpServerCard.status).toBe('detected');
+    },
+  );
+
   it('does not pass with the home page at the address of the catalog', async () => {
     const { mcpServerCard } = await site({ [CATALOG]: HTML }, 'text/html');
     expect(mcpServerCard.status).toBe('not_detected');

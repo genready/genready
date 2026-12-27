@@ -10,6 +10,8 @@ import { detectMarkdownForAgents } from './agentChecks/markdownForAgents';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
 import { analyzeAiUsagePreferences, compactForStorage } from './siteChecks/aiUsagePreferences';
 import { GENREADY_BOT_USER_AGENT } from '../utils/crawlerIdentity';
+import { isPrivateIP } from '../utils/ipSafety';
+import { isIP } from 'node:net';
 
 const PROBE_TIMEOUT_MS = 3000;
 // Agent cards and NLWeb answers are small JSON documents.
@@ -165,23 +167,36 @@ function isValidMcpCard(j: any): boolean {
   );
 }
 
+const PRIVATE_NAME = /(^|\.)(localhost|local|internal|lan|home\.arpa)$/;
+
+/** An https address with a public host name, or a path on the site itself. */
+function isPublicCardAddress(url: unknown, base: URL): boolean {
+  if (typeof url !== 'string' || !/^(https:\/\/|\.{0,2}\/)/i.test(url)) return false;
+  if (!URL.canParse(url, base)) return false;
+  const { protocol, hostname } = new URL(url, base);
+  if (protocol !== 'https:') return false;
+  const host = hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host)) return !isPrivateIP(host);
+  return host.includes('.') && !PRIVATE_NAME.test(host);
+}
+
 /** An entry has the card itself in `data`, or its address in `url`. We do not open the link. */
-function isMcpCatalogEntry(entry: any): boolean {
+function isMcpCatalogEntry(entry: any, base: URL): boolean {
   if (!isObject(entry) || entry.type !== MCP_CARD_TYPE) return false;
   if (typeof entry.identifier !== 'string') return false;
   return isObject(entry.data)
     ? typeof entry.data.name === 'string'
-    : typeof entry.url === 'string' && entry.url !== '';
+    : isPublicCardAddress(entry.url, base);
 }
 
-function mcpCatalogEntries(j: any): any[] {
+function mcpCatalogEntries(j: any, base: URL): any[] {
   if (!isObject(j) || typeof j.specVersion !== 'string' || !Array.isArray(j.entries)) return [];
-  return j.entries.filter(isMcpCatalogEntry);
+  return j.entries.filter((entry: any) => isMcpCatalogEntry(entry, base));
 }
 
 async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
   const { outcome, path } = await probeFirstValid(base, MCP_PATHS, (json, probed) =>
-    probed === AI_CATALOG_PATH ? mcpCatalogEntries(json).length > 0 : isValidMcpCard(json),
+    probed === AI_CATALOG_PATH ? mcpCatalogEntries(json, base).length > 0 : isValidMcpCard(json),
   );
   if (outcome.kind === 'valid') {
     // Enrichment: RFC 8414 OAuth discovery — detail flag only, never standalone.
@@ -198,7 +213,7 @@ async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
         : `MCP server card found at ${path}. The standard now uses ${AI_CATALOG_PATH}.`,
       details: {
         path,
-        name: inCatalog ? mcpCatalogEntries(outcome.json)[0].identifier : outcome.json.name,
+        name: inCatalog ? mcpCatalogEntries(outcome.json, base)[0].identifier : outcome.json.name,
         oauthDiscovery: oauth.kind === 'valid',
       },
     };
