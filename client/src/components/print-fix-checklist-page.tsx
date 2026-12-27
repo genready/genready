@@ -69,12 +69,9 @@ export function PrintFixChecklistPage({
           left: 0,
           right: 0,
           height: '4px',
-          // GenReady's gradient on its own reports; the agency's accent on
+          // GenReady's blue on its own reports; the agency's accent on
           // white-label ones, like the cover rule.
-          background:
-            branding.variant === 'whitelabel'
-              ? branding.accent
-              : 'linear-gradient(90deg, #3b82f6, #8b5cf6, #3b82f6)',
+          background: branding.variant === 'whitelabel' ? branding.accent : '#2563eb',
         }}
       />
 

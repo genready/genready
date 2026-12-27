@@ -183,14 +183,14 @@ function scoreTone(score: number): string {
 
 export function ClientWorkSection() {
   return (
-    <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-violet-50/30 to-slate-50 py-20 md:py-28">
+    <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-slate-50 py-20 md:py-28">
       <div className="relative mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-8">
         {/* Visual sits left here, mirroring the section above. */}
         <m.div className="order-2 lg:order-1" {...reveal}>
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg shadow-slate-200/60">
             <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-3">
               <span className="text-sm font-semibold text-slate-900">Site Health Report</span>
-              <span className="rounded-md bg-violet-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-violet-700">
+              <span className="rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-blue-700">
                 Latest run
               </span>
             </div>
@@ -238,7 +238,7 @@ export function ClientWorkSection() {
           {...reveal}
           transition={{ duration: 0.5, delay: 0.1 }}
         >
-          <span className="mb-5 inline-flex items-center gap-2 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-violet-800">
+          <span className="mb-5 inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-800">
             Running sites for clients?
           </span>
           <h2 className="mb-5 text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
@@ -262,7 +262,7 @@ export function ClientWorkSection() {
 
           <Link
             href="/for-agencies"
-            className="mt-8 inline-flex items-center gap-2 font-semibold text-violet-700 transition-colors hover:text-violet-800"
+            className="mt-8 inline-flex items-center gap-2 font-semibold text-blue-700 transition-colors hover:text-blue-800"
           >
             See how agencies use it
             <span aria-hidden="true">&rarr;</span>

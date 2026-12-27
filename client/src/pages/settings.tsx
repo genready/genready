@@ -235,7 +235,7 @@ function SettingsContent() {
                   Back to Admin
                 </Link>
               </Button>
-              <div className="w-8 h-8 bg-gradient-to-br from-primary to-violet-600 rounded-lg flex items-center justify-center">
+              <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
                 <Brain className="text-white w-4 h-4" />
               </div>
               <div>

@@ -199,11 +199,11 @@ export default function ForAgencies() {
 
       <main className="flex-1">
         {/* Hero */}
-        <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-violet-50/40 to-slate-50 py-16 md:py-24">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-violet-100/50 via-transparent to-transparent" />
+        <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-50 py-16 md:py-24">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-blue-100/50 via-transparent to-transparent" />
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <m.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-              <span className="inline-flex items-center gap-2 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-violet-800 mb-5">
+              <span className="inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-800 mb-5">
                 For agencies and studios
               </span>
               <h1 className="text-4xl md:text-5xl lg:text-[3.4rem] font-bold text-slate-900 mb-5 tracking-tight leading-[1.08]">
@@ -254,7 +254,7 @@ export default function ForAgencies() {
                 },
                 { v: 'Weekly', l: 'check of every site' },
               ].map((s) => (
-                <div key={s.l} className="border-l-2 border-violet-300 pl-4">
+                <div key={s.l} className="border-l-2 border-blue-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
                     {s.v}
                   </dt>
@@ -304,9 +304,7 @@ export default function ForAgencies() {
                   key={step.n}
                   className="flex gap-5 rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
                 >
-                  <span className="pt-0.5 font-mono text-sm font-bold text-violet-600">
-                    {step.n}
-                  </span>
+                  <span className="pt-0.5 font-mono text-sm font-bold text-blue-600">{step.n}</span>
                   <div>
                     <h3 className="font-bold text-slate-900 mb-1">{step.t}</h3>
                     <p className="text-[15px] text-slate-500 leading-relaxed">{step.d}</p>
@@ -316,10 +314,7 @@ export default function ForAgencies() {
             </ol>
             <p className="mt-6 text-[15px] text-slate-600">
               Step 3 needs a site that uses the Cloudflare proxy.{' '}
-              <Link
-                href="/ai-bot-visits"
-                className="font-medium text-violet-700 hover:text-violet-800"
-              >
+              <Link href="/ai-bot-visits" className="font-medium text-blue-700 hover:text-blue-800">
                 How AI bot visits works
               </Link>
             </p>
@@ -381,8 +376,8 @@ export default function ForAgencies() {
                 </ul>
               </div>
 
-              <div className="relative rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50/60 to-white p-7 shadow-md">
-                <span className="absolute -top-3 left-7 rounded-full bg-violet-600 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
+              <div className="relative rounded-2xl border-2 border-blue-300 bg-gradient-to-br from-blue-50/60 to-white p-7 shadow-md">
+                <span className="absolute -top-3 left-7 rounded-full bg-blue-600 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
                   For client work
                 </span>
                 <h3 className="text-xl font-bold text-slate-900">
@@ -406,7 +401,7 @@ export default function ForAgencies() {
                 </ul>
                 <Link
                   href="/pricing"
-                  className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-violet-600 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-violet-700"
+                  className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
                 >
                   See {AGENCY.label} sizes and prices
                 </Link>

@@ -15,8 +15,8 @@ const FRAMEWORK_TONE: Record<string, string> = {
   'Vue/Nuxt': 'text-emerald-700',
   Angular: 'text-rose-700',
   SvelteKit: 'text-orange-700',
-  Remix: 'text-violet-700',
-  Astro: 'text-violet-700',
+  Remix: 'text-slate-700',
+  Astro: 'text-slate-700',
 };
 
 export function RenderingGapProofStrip() {

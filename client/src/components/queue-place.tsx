@@ -48,7 +48,7 @@ function ScannerLane({ index, still }: { index: number; still: boolean }) {
   return (
     <div data-lane className="relative h-2.5 rounded-full bg-slate-200/70 overflow-hidden">
       <m.div
-        className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-gradient-to-r from-blue-400 to-violet-500"
+        className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary"
         initial={{ x: still ? '100%' : '-100%' }}
         animate={still ? { x: '100%' } : { x: ['-100%', '300%'] }}
         transition={

@@ -112,7 +112,7 @@ export default function McpDocs() {
           <div className="max-w-3xl">
             <div className="flex items-center gap-3 mb-3 flex-wrap">
               <h1 className="text-3xl sm:text-4xl font-bold text-slate-900">GenReady MCP Server</h1>
-              <Badge className="bg-purple-100 text-purple-800 hover:bg-purple-100">
+              <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100">
                 Model Context Protocol
               </Badge>
             </div>

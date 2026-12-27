@@ -10,7 +10,7 @@
  * metric sections, bare inline links inside content-view-tabs where a pill
  * would break the sentence flow, and an icon-only button for headings that
  * have no room for a label (the Site Health Report hero). The inline tone
- * preserves that file's blue/purple coding, where purple marks Deep-Crawler
+ * keeps the two tones of that file, where the neutral one marks Deep-Crawler
  * material.
  */
 import { HelpCircle } from 'lucide-react';
@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 interface LearnMoreProps {
   metricKey: string;
   variant?: 'pill' | 'inline' | 'icon';
-  tone?: 'blue' | 'purple';
+  tone?: 'blue' | 'neutral';
   className?: string;
   /** Icon variant only: overrides the default title / aria-label. */
   label?: string;
@@ -35,7 +35,7 @@ const ICON_CLASSES =
 
 const INLINE_TONES = {
   blue: 'text-blue-600 hover:text-blue-800',
-  purple: 'text-purple-600 hover:text-purple-800',
+  neutral: 'text-slate-700 hover:text-slate-900',
 } as const;
 
 export function LearnMore({

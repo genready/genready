@@ -63,7 +63,7 @@ const FRAMEWORK_FIXES = [
   },
   {
     name: 'Astro',
-    accent: 'violet',
+    accent: 'blue',
     verdict: 'Safe by default',
     detail:
       'Astro ships HTML and hydrates islands on top. A gap here almost always means one island was given client:only instead of client:load.',
@@ -91,7 +91,7 @@ const ACCENTS: Record<string, { bar: string; chip: string; text: string }> = {
   slate: { bar: 'bg-slate-400', chip: 'bg-slate-100', text: 'text-slate-700' },
   sky: { bar: 'bg-sky-400', chip: 'bg-sky-50', text: 'text-sky-700' },
   emerald: { bar: 'bg-emerald-400', chip: 'bg-emerald-50', text: 'text-emerald-700' },
-  violet: { bar: 'bg-violet-400', chip: 'bg-violet-50', text: 'text-violet-700' },
+  blue: { bar: 'bg-blue-400', chip: 'bg-blue-50', text: 'text-blue-700' },
   orange: { bar: 'bg-orange-400', chip: 'bg-orange-50', text: 'text-orange-700' },
   rose: { bar: 'bg-rose-400', chip: 'bg-rose-50', text: 'text-rose-700' },
 };

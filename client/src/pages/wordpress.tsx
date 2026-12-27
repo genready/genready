@@ -139,11 +139,11 @@ const FAQS = [
 /* ─── Pieces ─── */
 
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2';
 
 const PRIMARY_BUTTON = `inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 ${FOCUS_RING}`;
 const SECONDARY_BUTTON = `inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50 ${FOCUS_RING}`;
-const TEXT_LINK = `font-semibold text-violet-700 underline decoration-violet-300 underline-offset-4 hover:decoration-violet-700 rounded-sm ${FOCUS_RING}`;
+const TEXT_LINK = `font-semibold text-blue-700 underline decoration-blue-300 underline-offset-4 hover:decoration-blue-700 rounded-sm ${FOCUS_RING}`;
 
 function CtaLink({ link, className }: { link: InstallLink; className: string }) {
   if (link.external) {
@@ -230,11 +230,11 @@ export default function WordPressPlugin() {
 
       <main className="flex-1">
         {/* 1. Hero */}
-        <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-violet-50/40 to-slate-50 py-16 md:py-24">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-violet-100/50 via-transparent to-transparent" />
+        <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-50 py-16 md:py-24">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-blue-100/50 via-transparent to-transparent" />
           <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <m.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
-              <span className="inline-flex items-center gap-2 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-violet-800 mb-5">
+              <span className="inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-800 mb-5">
                 WordPress plugin
               </span>
               <h1 className="text-4xl md:text-5xl lg:text-[3.4rem] font-bold text-slate-900 mb-5 tracking-tight leading-[1.08]">
@@ -268,7 +268,7 @@ export default function WordPressPlugin() {
                 { v: '0', l: 'scripts or cookies added to your public pages' },
                 { v: '2', l: 'robots.txt parsers check each change' },
               ].map((s) => (
-                <div key={s.l} className="border-l-2 border-violet-300 pl-4">
+                <div key={s.l} className="border-l-2 border-blue-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
                     {s.v}
                   </dt>
@@ -321,7 +321,7 @@ export default function WordPressPlugin() {
                 >
                   <span
                     aria-hidden="true"
-                    className="pt-0.5 font-mono text-sm font-bold text-violet-700"
+                    className="pt-0.5 font-mono text-sm font-bold text-blue-700"
                   >
                     {String(i + 1).padStart(2, '0')}
                   </span>
@@ -357,7 +357,7 @@ export default function WordPressPlugin() {
                       →
                     </span>
                   )}
-                  <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-violet-800">
+                  <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-blue-800">
                     {s}
                   </span>
                 </li>
@@ -427,7 +427,7 @@ export default function WordPressPlugin() {
               ].map((t) => (
                 <li
                   key={t}
-                  className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 text-[15px] font-medium text-slate-800 leading-relaxed"
+                  className="rounded-2xl border-2 border-blue-200 bg-blue-50/60 p-5 text-[15px] font-medium text-slate-800 leading-relaxed"
                 >
                   {t}
                 </li>
@@ -466,7 +466,7 @@ export default function WordPressPlugin() {
         {/* 7. Agencies */}
         <section aria-labelledby="agencies" className="py-16 md:py-20 bg-slate-50">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="relative rounded-2xl border-2 border-violet-300 bg-gradient-to-br from-violet-50/60 to-white p-7 md:p-10 shadow-md">
+            <div className="relative rounded-2xl border-2 border-blue-300 bg-gradient-to-br from-blue-50/60 to-white p-7 md:p-10 shadow-md">
               <SectionHeading id="agencies">For agencies</SectionHeading>
               <p className="text-slate-700 max-w-2xl leading-relaxed">
                 One GenReady account covers all your client sites. The {PLANS.agency10.label} plan
@@ -476,7 +476,7 @@ export default function WordPressPlugin() {
               </p>
               <Link
                 href="/for-agencies"
-                className={`mt-6 inline-flex items-center justify-center rounded-xl bg-violet-700 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-violet-800 ${FOCUS_RING}`}
+                className={`mt-6 inline-flex items-center justify-center rounded-xl bg-blue-700 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-blue-800 ${FOCUS_RING}`}
               >
                 GenReady for agencies
               </Link>

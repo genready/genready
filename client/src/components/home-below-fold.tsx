@@ -72,7 +72,7 @@ export function HomeBelowFold() {
       <ClientWorkSection />
 
       {/* Key capabilities section */}
-      <section className="py-20 md:py-28 bg-gradient-to-br from-violet-50/30 via-white to-slate-50">
+      <section className="py-20 md:py-28 bg-gradient-to-br from-blue-50/30 via-white to-slate-50">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <m.div
             className="text-center mb-14"
@@ -157,12 +157,12 @@ export function HomeBelowFold() {
 
             {/* Whole-site analysis */}
             <m.div
-              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-indigo-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
               variants={fadeInUp}
             >
               <div className="flex items-center gap-5">
-                <div className="w-12 h-12 bg-indigo-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-indigo-100 transition-colors">
-                  <svg className="w-6 h-6 text-indigo-600" fill="currentColor" viewBox="0 0 20 20">
+                <div className="w-12 h-12 bg-blue-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-blue-100 transition-colors">
+                  <svg className="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
                     <path
                       fillRule="evenodd"
                       d="M10 18a8 8 0 100-16 8 8 0 000 16zM4.332 8.027a6.012 6.012 0 011.912-2.706C6.512 5.73 6.974 6 7.5 6A1.5 1.5 0 019 7.5V8a2 2 0 004 0 2 2 0 011.523-1.943A5.977 5.977 0 0116 10c0 .34-.028.675-.083 1H15a2 2 0 00-2 2v2.197A5.973 5.973 0 0110 16v-2a2 2 0 00-2-2 2 2 0 01-2-2 2 2 0 00-1.668-1.973z"
@@ -241,12 +241,12 @@ export function HomeBelowFold() {
 
             {/* MCP */}
             <m.div
-              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-violet-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
               variants={fadeInUp}
             >
               <div className="flex items-center gap-5">
-                <div className="w-12 h-12 bg-violet-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-violet-100 transition-colors">
-                  <svg className="w-6 h-6 text-violet-600" fill="currentColor" viewBox="0 0 20 20">
+                <div className="w-12 h-12 bg-blue-50 rounded-xl flex-shrink-0 flex items-center justify-center group-hover:bg-blue-100 transition-colors">
+                  <svg className="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
                     <path d="M13 7H7v6h6V7z" />
                     <path
                       fillRule="evenodd"

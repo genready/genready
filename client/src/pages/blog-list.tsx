@@ -60,7 +60,7 @@ function formatDate(dateStr: string) {
 // Map a subcategory color token (stored in admin) to Tailwind chip classes.
 // Literal strings so Tailwind's JIT keeps them in the build.
 const COLOR_CLASSES: Record<string, string> = {
-  violet: 'bg-violet-100 text-violet-700',
+  violet: 'bg-sky-100 text-sky-700',
   cyan: 'bg-cyan-100 text-cyan-700',
   amber: 'bg-amber-100 text-amber-700',
   emerald: 'bg-emerald-100 text-emerald-700',

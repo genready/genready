@@ -115,8 +115,8 @@ export default function Support() {
 
             <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
               <div className="flex items-center gap-3 mb-3">
-                <div className="w-8 h-8 rounded-lg bg-violet-50 flex items-center justify-center flex-shrink-0">
-                  <MessageSquare className="w-4 h-4 text-violet-700" />
+                <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center flex-shrink-0">
+                  <MessageSquare className="w-4 h-4 text-blue-700" />
                 </div>
                 <h3 className="font-semibold text-slate-900 text-sm">Help Center</h3>
               </div>

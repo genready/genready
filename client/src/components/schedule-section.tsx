@@ -125,7 +125,7 @@ export function ScheduleSection({ url }: { url: string }) {
               onClick={() => setCadence(c)}
               className={`px-4 py-2 rounded-lg text-sm font-medium border-2 transition-colors capitalize ${
                 cadence === c
-                  ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                  ? 'border-blue-600 bg-blue-50 text-blue-700'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
               }`}
             >

@@ -70,7 +70,7 @@ export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
       <div className="grid md:grid-cols-2 gap-0">
         <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-violet-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30">
+            <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm">
               <Brain className="w-6 h-6 text-white" />
             </div>
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">AI Readiness Score</h3>
@@ -104,7 +104,7 @@ export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
           </ul>
         </div>
         <div
-          className={`bg-gradient-to-br from-blue-50 to-violet-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+          className={`bg-blue-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
         >
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6 border border-slate-200">
             <div className="text-center mb-6">
@@ -187,7 +187,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
     >
       <div className="grid md:grid-cols-2 gap-0">
         <div
-          className={`bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+          className={`bg-blue-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
         >
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-4">
@@ -223,7 +223,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
         </div>
         <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/30">
+            <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm">
               <FileText className="w-6 h-6 text-white" />
             </div>
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">Content Analysis</h3>
@@ -396,7 +396,7 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
       <div className="grid md:grid-cols-2 gap-0">
         <div className={`p-8 md:p-10 lg:p-12 flex flex-col justify-center ${pane.text}`}>
           <div className="flex items-center gap-4 mb-5">
-            <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30">
+            <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm">
               <Bot className="w-6 h-6 text-white" />
             </div>
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">Agent Readiness</h3>
@@ -430,12 +430,12 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
           </ul>
         </div>
         <div
-          className={`bg-gradient-to-br from-violet-50 to-purple-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
+          className={`bg-blue-50 flex items-center justify-center p-8 md:p-10 min-h-[300px] md:min-h-0 ${pane.media}`}
         >
           <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 border border-slate-200">
             <div className="flex items-center gap-2 mb-1">
-              <div className="w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center">
-                <span className="text-[10px] font-bold text-violet-700">3/8</span>
+              <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center">
+                <span className="text-[10px] font-bold text-blue-700">3/8</span>
               </div>
               <h4 className="text-sm font-semibold text-slate-900">Agent Readiness</h4>
             </div>

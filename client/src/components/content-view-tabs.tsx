@@ -257,8 +257,8 @@ function LinesPane({
     >
       {lines.map((line, i) =>
         markMissing && line.missing ? (
-          <p key={i} className="border-l-4 border-purple-400 bg-purple-50 pl-3 py-1 rounded-r">
-            <span className="mr-2 inline-block rounded bg-purple-200 px-1.5 py-0.5 align-middle text-[11px] font-semibold uppercase tracking-wide text-purple-900">
+          <p key={i} className="border-l-4 border-slate-400 bg-slate-50 pl-3 py-1 rounded-r">
+            <span className="mr-2 inline-block rounded bg-slate-200 px-1.5 py-0.5 align-middle text-[11px] font-semibold uppercase tracking-wide text-slate-900">
               Needs JavaScript
             </span>
             {line.text}
@@ -353,10 +353,10 @@ export function ContentViewTabs({
       </TabsContent>
 
       <TabsContent value="deep" className="mt-0">
-        <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-800">
+        <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800">
           This is what Deep Crawlers see - they render JavaScript with a headless browser.{' '}
           <strong>{renderedWc.toLocaleString()} words</strong> of main content visible.{' '}
-          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="purple" />
+          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="neutral" />
         </div>
         <MarkdownPane
           markdown={readabilityMarkdown}
@@ -386,7 +386,7 @@ function CrawlerTabsList() {
       <TabsTrigger
         value="deep"
         data-testid="tab-deep-crawler"
-        className="flex items-center gap-2 px-4 py-2.5 text-slate-700 has-[:checked]:text-purple-900 has-[:checked]:bg-white has-[:checked]:shadow-sm has-[:checked]:font-semibold"
+        className="flex items-center gap-2 px-4 py-2.5 text-slate-700 has-[:checked]:text-slate-900 has-[:checked]:bg-white has-[:checked]:shadow-sm has-[:checked]:font-semibold"
       >
         <Search className="h-4 w-4" />
         <div className="text-left">
@@ -441,7 +441,7 @@ function VisibleLinesTabs({
       </TabsContent>
 
       <TabsContent value="deep" className="mt-0" data-testid="pane-deep">
-        <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-800">
+        <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800">
           This is what Deep Crawlers see: all the text a visitor sees after JavaScript runs.{' '}
           <strong>{deepWords.toLocaleString()} words</strong>.
           {missingWords > 0 && (
@@ -451,7 +451,7 @@ function VisibleLinesTabs({
               and marked &quot;Needs JavaScript&quot;.
             </>
           )}{' '}
-          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="purple" />
+          <LearnMore metricKey="Fast vs Deep Crawlers" variant="inline" tone="neutral" />
         </div>
         <LinesPane lines={lines} paneId="deep" markMissing />
       </TabsContent>

@@ -220,15 +220,13 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
         {/* Header */}
         <div className="p-5 sm:p-6 pb-4">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-violet-400 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/30 flex-shrink-0">
+            <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm flex-shrink-0">
               <Bot className="w-6 h-6 text-white" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-lg font-semibold text-slate-900">Agent Readiness</h2>
-                <Badge className="bg-violet-100 text-violet-700 text-[10px] font-semibold">
-                  New
-                </Badge>
+                <Badge className="bg-blue-100 text-blue-700 text-[10px] font-semibold">New</Badge>
               </div>
               <p className="text-xs text-slate-500 mt-1">
                 Can AI agents act on your site - not just read it?
@@ -292,7 +290,7 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
                       {/* "~" keeps the link absolute when the report renders inside the /dashboard nest. */}
                       <Link
                         href={`~${row.helpLink.href}`}
-                        className="text-xs font-medium text-violet-700 underline mt-2 inline-block"
+                        className="text-xs font-medium text-blue-700 underline mt-2 inline-block"
                       >
                         {row.helpLink.text}
                       </Link>
