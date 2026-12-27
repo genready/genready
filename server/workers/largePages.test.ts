@@ -8,16 +8,17 @@ describe('a very large page', () => {
   });
 
   it('or very many elements, also with less HTML', () => {
-    expect(isLargePage('<br>'.repeat(LARGE_PAGE_SIZE - 10))).toBe(false);
-    expect(isLargePage('<br>'.repeat(LARGE_PAGE_SIZE + 1))).toBe(true);
-    expect(isLargePage('<p a b>c'.repeat(LARGE_PAGE_SIZE / 4 + 1))).toBe(true);
+    expect(isLargePage('<br>'.repeat(LARGE_PAGE_SIZE / 5 - 10))).toBe(false);
+    expect(isLargePage('<br>'.repeat(LARGE_PAGE_SIZE / 5 + 1))).toBe(true);
+    expect(isLargePage('<p a b>c'.repeat(LARGE_PAGE_SIZE / 8 + 1))).toBe(true);
   });
 
   it('or very long attributes in the parsed page', () => {
     const broken = (paragraphs: number) =>
       `<p><b title="${'x'.repeat(1_000)}"></p>${'<p>x</p>'.repeat(paragraphs)}`;
-    expect(isLargePage(broken(900))).toBe(false);
-    expect(isLargePage(broken(1_100))).toBe(true);
+    const copies = LARGE_PAGE_SIZE / 113;
+    expect(isLargePage(broken(copies * 0.9))).toBe(false);
+    expect(isLargePage(broken(copies * 1.1))).toBe(true);
   });
 
   it('is not a page without text', () => {

@@ -84,11 +84,7 @@ describe('the tree of a page in one scan', () => {
 
   it('has a size', async () => {
     await withPageTree(async () => {
-      const { size } = pageSize('');
-      expect(pageSize('<p title="ab">x</p>'.repeat(100))).toEqual({
-        size: size + 300,
-        attributeText: 700,
-      });
+      expect(pageSize('<p title="ab">x</p>'.repeat(100)) - pageSize('')).toBeCloseTo(770);
     });
   });
 

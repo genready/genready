@@ -303,7 +303,7 @@ describe('scans of very large pages', () => {
     await start('large1');
     await isRunning('large1');
     add('table');
-    const cells = '<td class="a" id="b">1<!-- -->'.repeat(LARGE_PAGE_SIZE / 5);
+    const cells = '<td class="a" id="b">1<!-- -->'.repeat(LARGE_PAGE_SIZE / 9);
     state.pages.table = PAGE.replace('</main>', `<table><tr>${cells}</table></main>`);
     await startAnalysisWorker('table');
     await becomes('table', 'queued');

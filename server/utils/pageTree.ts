@@ -69,10 +69,9 @@ export function pageCut(html: string): BoundedParse['cut'] {
   return treeOf(html).cut;
 }
 
-/** The number of elements, texts, comments and attributes of the page, and the length of its attributes. */
-export function pageSize(html: string): Pick<BoundedParse, 'size' | 'attributeText'> {
-  const { size, attributeText } = treeOf(html);
-  return { size, attributeText };
+/** The size of the page after the parser, as MAX_HTML_SIZE counts it. */
+export function pageSize(html: string): number {
+  return treeOf(html).size;
 }
 
 /** A node without its children. The strings are the ones of the original. */

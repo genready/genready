@@ -28,17 +28,17 @@ export const MAX_HTML_DEPTH = 1000;
  */
 export const MAX_HTML_WORK = 600_000_000;
 /**
- * Most elements the parser may create. Each formatting tag such as <i a=1>
- * can make it reopen every earlier one (n squared elements from n tags). Half
- * of the pages have fewer than 1,000 elements, and 99% fewer than 4,000.
+ * Largest page, counted in what the parser makes and not in the source: each
+ * formatting tag such as <i a=1> can make it reopen every earlier one, with
+ * copies of the attributes. One text, comment or attribute is 1. An element is
+ * ELEMENT_SIZE, and so many characters in attributes are 1 as well: about the
+ * memory that each of them takes in the steps of a scan. One limit for all of
+ * them, because a page can have much of each. Half of the pages have fewer
+ * than 1,000 elements and 99% fewer than 4,000, which is about 40,000 here.
  */
-export const MAX_HTML_ELEMENTS = 80_000;
-/** Most elements, texts and comments together. A page has two to three for each element. */
-export const MAX_HTML_NODES = 250_000;
-/** Most attributes the parser may create. A formatting tag that is reopened copies them again. */
-export const MAX_HTML_ATTRIBUTES = 300_000;
-/** Most characters in the names and values of all attributes, copies included. A page has up to 5 MB. */
-export const MAX_HTML_ATTRIBUTE_TEXT = 6_000_000;
+export const MAX_HTML_SIZE = 600_000;
+const ELEMENT_SIZE = 5;
+const ATTRIBUTE_CHARS = 10;
 const CHUNK = 16384;
 
 const DEPTH = Symbol('depth');
@@ -104,27 +104,22 @@ export interface BoundedParse {
   document: Document;
   /** Why the parser stopped before the end, or null. */
   cut: 'depth' | 'work' | null;
-  /** The elements, texts, comments and attributes that the parser made. */
+  /** What the parser made, as MAX_HTML_SIZE counts it. */
   size: number;
-  /** The characters in the names and values of the attributes. */
-  attributeText: number;
 }
 
 /**
  * Parse a page with parse5 as cheerio.load does, but stop when an element
- * would nest deeper than maxDepth, or the work or the element count gets too
- * large (then the cost stays near that of a big normal page). The parser
- * itself decides the depth, so no page shape can make it count fewer levels.
+ * would nest deeper than maxDepth, or the work or the size gets too large
+ * (then the cost stays near that of a big normal page). The parser itself
+ * decides the depth, so no page shape can make it count fewer levels.
  */
 export function parseBounded(
   html: string,
   {
     maxDepth = MAX_HTML_DEPTH,
     maxWork = MAX_HTML_WORK,
-    maxElements = MAX_HTML_ELEMENTS,
-    maxNodes = MAX_HTML_NODES,
-    maxAttributes = MAX_HTML_ATTRIBUTES,
-    maxAttributeText = MAX_HTML_ATTRIBUTE_TEXT,
+    maxSize = MAX_HTML_SIZE,
     fragment = false,
   } = {},
 ): BoundedParse {
@@ -140,24 +135,24 @@ export function parseBounded(
     node[EPOCH] = epoch;
     return depth;
   };
-  let elements = 0;
-  let nodes = 0;
-  let attributes = 0;
-  let attributeText = 0;
+  let size = 0;
+  const grow = (by: number) => {
+    size += by;
+    if (size > maxSize) throw new Stop('work');
+  };
   const countAttributes = (attrs: { name: string; value: string }[]) => {
-    attributes += attrs.length;
-    for (const { name, value } of attrs) attributeText += name.length + value.length;
-    if (attributes > maxAttributes || attributeText > maxAttributeText) throw new Stop('work');
+    let chars = 0;
+    for (const { name, value } of attrs) chars += name.length + value.length;
+    grow(attrs.length + chars / ATTRIBUTE_CHARS);
   };
   const check = (parent: ParentNode, child: ChildNode & Depth) => {
-    if (child[EPOCH] === undefined && ++nodes > maxNodes) throw new Stop('work');
+    const isNew = child[EPOCH] === undefined;
+    if (isNew) grow(hasChildren(child) ? ELEMENT_SIZE : 1);
     if (child.type !== 'tag') {
       child[EPOCH] = epoch;
       return;
     }
-    if (child[EPOCH] !== undefined)
-      epoch++; // inserted before: a move
-    else if (++elements > maxElements) throw new Stop('work');
+    if (!isNew) epoch++; // inserted before: a move
     const depth = depthOf(parent) + 1;
     if (depth > maxDepth) throw new Stop('depth');
     child[DEPTH] = depth;
@@ -226,7 +221,7 @@ export function parseBounded(
   const result = (cut: BoundedParse['cut']): BoundedParse => {
     const document = fragment ? parser.getFragment() : parser.document;
     joinLongStrings(document);
-    return { document, cut, size: nodes + attributes, attributeText };
+    return { document, cut, size };
   };
   let work = 0;
   try {

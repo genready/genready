@@ -14,20 +14,17 @@
 
 import { pageSize } from '../utils/pageTree';
 
-/** 1 MB of HTML, or of attributes in the parsed page. */
+/** 1 MB of HTML. */
 export const LARGE_PAGE_CHARS = 1_000_000;
 /**
- * Elements, texts, comments and attributes of the parsed page. The work of a
- * scan grows more with them than with the text. 99% of the pages have fewer
- * than 4,000 elements, and that is about 20,000 here.
+ * The size of the parsed page, as MAX_HTML_SIZE counts it: about 10,000
+ * elements. The work of a scan grows more with it than with the text.
  */
-export const LARGE_PAGE_SIZE = 50_000;
+export const LARGE_PAGE_SIZE = 100_000;
 
 /** True when the page is too large to run next to another one of its kind. */
 export function isLargePage(html: string): boolean {
-  if (html.length > LARGE_PAGE_CHARS) return true;
-  const { size, attributeText } = pageSize(html);
-  return size > LARGE_PAGE_SIZE || attributeText > LARGE_PAGE_CHARS;
+  return html.length > LARGE_PAGE_CHARS || pageSize(html) > LARGE_PAGE_SIZE;
 }
 
 /** The scan has to wait until the scan of another large page ends. */

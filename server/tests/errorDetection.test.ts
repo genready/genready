@@ -419,7 +419,12 @@ describe('pages with too much markup', () => {
     );
   });
 
-  it('accepts a page with 20,000 elements', () => {
-    expect(detectPageErrors(200, list(20_000), 480, 3_000).shouldFail).toBe(false);
+  it('accepts a page with 20,000 elements, each with a class, an id and a text', () => {
+    const cards = Array.from(
+      { length: 20_000 },
+      (_, i) => `<div class="card card-wide grid-item" id="item-${i}">Some words</div>`,
+    );
+    const result = detectPageErrors(200, page({ body: cards.join('') }), 480, 3_000);
+    expect(result.shouldFail).toBe(false);
   });
 });
