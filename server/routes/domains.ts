@@ -23,7 +23,11 @@ import {
   submitSectionCuration,
 } from '../services/siteAnalysisService';
 import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWorker';
-import { canStartRescan, canStartSiteAnalysis } from '../services/usageService';
+import {
+  canStartRescan,
+  canStartSiteAnalysis,
+  type CanStartSiteAnalysisResult,
+} from '../services/usageService';
 import { startRescan } from '../services/siteRescan';
 import { withKeyLock } from '../utils/keyedLock';
 import { cloudflareAfterDomainVerified } from '../jobs/cloudflareSync';
@@ -46,7 +50,7 @@ import {
   type IssueCounts,
   type ScoreBundle,
 } from '../services/siteAnalysisDelta';
-import { loadFixPlanForRun } from '../services/siteFixPlanLoader';
+import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { isExtrapolatedRun } from '../services/runRegime';
 import { pageScores, runForCurationPage, runSummary } from '../services/siteAnalysisPayload';
 import type { SiteChecks } from '@shared/siteChecks';
@@ -78,6 +82,10 @@ function publicDomain<
 >(domain: T): Omit<T, 'userId' | 'verificationToken' | 'clientName' | 'client'> {
   const { userId: _u, verificationToken: _t, clientName: _c, client: _cl, ...rest } = domain;
   return rest;
+}
+
+function siteRunRefusal(gate: CanStartSiteAnalysisResult) {
+  return { error: gate.reason, nextAvailable: gate.nextAvailable ?? null };
 }
 
 function viewerRun<T extends { userId?: unknown }>(run: T, isOwner: boolean) {
@@ -184,9 +192,24 @@ router.get(
     const client = isOwner
       ? ((await clientOfDomains(domain.userId, [domain.id])).get(domain.id) ?? null)
       : null;
+    // After a failed run the page shows the last complete one below the reason.
+    // It offers a new run only when the limit lets the owner start one.
+    const failed = latest?.status === 'failed';
+    const lastComplete = failed ? await findLatestCompleteRun(domain.id) : null;
+    const gate =
+      failed && isOwner
+        ? await canStartSiteAnalysis({
+            userId: domain.userId,
+            plan: req.account!.owner.plan ?? 'free',
+            domainId: domain.id,
+          })
+        : null;
     return res.json({
       domain: isOwner ? { ...domain, client } : publicDomain(domain),
       latestSiteAnalysis: latest ? viewerRun(runSummary(latest), isOwner) : null,
+      lastCompleteSiteAnalysis: lastComplete ? viewerRun(runSummary(lastComplete), isOwner) : null,
+      // The same body that POST /site-analyses answers when it refuses.
+      nextRunRefusal: gate && !gate.allowed ? siteRunRefusal(gate) : null,
       isOwner,
     });
   },
@@ -305,9 +328,7 @@ router.post(
       },
     );
     if (!started) {
-      return res
-        .status(429)
-        .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
+      return res.status(429).json(siteRunRefusal(gate));
     }
     return res.status(202).json({ siteAnalysisId: started.siteAnalysisId });
   },

@@ -193,8 +193,8 @@ export async function run(siteAnalysisId: string): Promise<void> {
   );
   if (!agg) {
     // Nothing is compared with a run without a score, so no finding opens,
-    // closes or sends an email. The fix plan and the next comparison use the
-    // last complete run. The page of the site shows only that this run failed.
+    // closes or sends an email. The fix plan, the page of the site and the next
+    // comparison use the last complete run.
     await db
       .update(siteAnalyses)
       .set({ status: 'failed', errorMessage: NO_PAGE_SCANNED_MESSAGE, ...pageCounts })

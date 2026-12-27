@@ -14,21 +14,26 @@ vi.mock('../auth', async () => {
       const id = req.headers['x-test-user'];
       const memberOf = req.headers['x-test-member-of'];
       if (id && memberOf) withMemberAccount(req, { id }, { id: memberOf });
-      else if (id) withOwnerAccount(req, { id });
+      else if (id) withOwnerAccount(req, { id, plan: 'pro' });
       next();
     },
   };
 });
-// The latest-run query: select().from().where().orderBy().limit() -> no runs.
-const { chain } = vi.hoisted(() => {
+// select().from().where().orderBy().limit() gives the next of `answers`, or no rows.
+const { chain, answers } = vi.hoisted(() => {
+  const answers: unknown[][] = [];
   const chain: any = new Proxy(
     {},
     {
       get: (_t, key) =>
-        key === 'then' ? undefined : key === 'limit' ? async () => [] : () => chain,
+        key === 'then'
+          ? undefined
+          : key === 'limit'
+            ? async () => answers.shift() ?? []
+            : () => chain,
     },
   );
-  return { chain };
+  return { chain, answers };
 });
 vi.mock('../db', () => ({ db: chain }));
 vi.mock('../services/domainService', () => ({
@@ -56,7 +61,55 @@ function app() {
 }
 
 describe('GET /api/domains/:id', () => {
-  beforeEach(() => mockReadable.mockReset());
+  beforeEach(() => {
+    mockReadable.mockReset();
+    answers.length = 0;
+  });
+
+  describe('when the newest run failed', () => {
+    const failed = { id: 'run-2', status: 'failed', userId: 'owner-1', createdAt: new Date() };
+    const complete = { id: 'run-1', status: 'complete', userId: 'owner-1', discoveredUrls: ['u'] };
+    const read = async (access: string) => {
+      mockReadable.mockResolvedValue({ domain: DOMAIN, access });
+      return (
+        await request(app()).get(`/api/domains/${DOMAIN.id}`).set('x-test-user', DOMAIN.userId)
+      ).body;
+    };
+
+    it('gives the last complete run, and when the next one is possible', async () => {
+      answers.push([failed], [complete], [{ createdAt: failed.createdAt }]);
+      const body = await read('owner');
+      expect(body.latestSiteAnalysis.id).toBe('run-2');
+      expect(body.lastCompleteSiteAnalysis).toMatchObject({ id: 'run-1' });
+      expect(body.lastCompleteSiteAnalysis).not.toHaveProperty('discoveredUrls');
+      expect(body.nextRunRefusal).toEqual({
+        error: 'weekly_cap_reached',
+        nextAvailable: new Date(failed.createdAt.getTime() + 7 * 24 * 3600 * 1000).toISOString(),
+      });
+    });
+
+    it('refuses nothing when the run does not count', async () => {
+      answers.push([failed], [], []);
+      const body = await read('owner');
+      expect(body.lastCompleteSiteAnalysis).toBeNull();
+      expect(body.nextRunRefusal).toBeNull();
+    });
+
+    it('gives a link viewer the report, and nothing about the limits of the account', async () => {
+      answers.push([failed], [complete]);
+      const body = await read('viewer');
+      expect(body.lastCompleteSiteAnalysis).toMatchObject({ id: 'run-1' });
+      expect(body.lastCompleteSiteAnalysis).not.toHaveProperty('userId');
+      expect(body.nextRunRefusal).toBeNull();
+    });
+  });
+
+  it('adds neither when the newest run is complete', async () => {
+    answers.push([{ id: 'run-1', status: 'complete', userId: 'owner-1' }]);
+    mockReadable.mockResolvedValue({ domain: DOMAIN, access: 'owner' });
+    const { body } = await request(app()).get(`/api/domains/${DOMAIN.id}`);
+    expect(body).toMatchObject({ lastCompleteSiteAnalysis: null, nextRunRefusal: null });
+  });
 
   it('gives a link viewer the report without owner fields', async () => {
     mockReadable.mockResolvedValue({ domain: DOMAIN, access: 'viewer' });

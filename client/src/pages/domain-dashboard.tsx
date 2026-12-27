@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useLocation, Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -36,7 +36,7 @@ import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { useDashboardContext } from '@/contexts/dashboard-context';
 import { useToast } from '@/hooks/use-toast';
-import { describeSiteRunError } from '@/lib/site-run-errors';
+import { dayName, describeRunRefusal, describeSiteRunError } from '@/lib/site-run-errors';
 import { ToastAction } from '@/components/ui/toast';
 import { trackEvent } from '@/lib/analytics';
 import { ApiError } from '@/lib/queryClient';
@@ -68,16 +68,29 @@ export default function DomainDashboardPage() {
   // surface immediately without a manual refresh.
   const latest = latestDetail?.siteAnalysis ?? cachedLatest;
   const latestIsRunning = latest && latest.status !== 'complete' && latest.status !== 'failed';
-  const latestIsTerminal = latest && (latest.status === 'complete' || latest.status === 'failed');
-  const isComplete = !!(latestIsTerminal && latest?.status === 'complete');
+  const latestFailed = latest?.status === 'failed';
 
-  const siteChecks = latest?.siteChecks ?? null;
+  // The server adds the last report and the limit only to a failed run, so ask
+  // again when the run fails while the page is open.
+  const failureLoaded = cachedLatest?.status === 'failed';
+  useEffect(() => {
+    if (latestFailed && !failureLoaded) queryClient.invalidateQueries({ queryKey: ['domain', id] });
+  }, [latestFailed, failureLoaded, queryClient, id]);
+
+  // The report on the page: the newest run, or after a failed one the last complete run.
+  const lastComplete = latestFailed ? (domainData?.lastCompleteSiteAnalysis ?? null) : null;
+  const { data: lastCompleteDetail } = useSiteAnalysis(lastComplete?.id);
+  const report = latest?.status === 'complete' ? latest : lastComplete;
+  const reportPages = (lastComplete ? lastCompleteDetail : latestDetail)?.pages;
+  const runRefusal = latestFailed ? (domainData?.nextRunRefusal ?? null) : null;
+
+  const siteChecks = report?.siteChecks ?? null;
 
   // Same query key and watermark DomainIssuesSection used when it owned this
   // query, so TanStack Query dedupes rather than firing a second request.
   const { data: issuesData, isLoading: issuesLoading } = useSiteAnalysisIssues(
-    latest?.status === 'complete' ? latest.id : undefined,
-    latest?.completedAt ?? latest?.id ?? null,
+    report?.id,
+    report?.completedAt ?? report?.id ?? null,
   );
   const issues = issuesData?.issues;
   const helpReportData = useMemo(() => buildDomainHelpReportData(issues ?? []), [issues]);
@@ -87,7 +100,7 @@ export default function DomainDashboardPage() {
   // for this report id; a curated run that excluded the homepage leaves this
   // null and the panel says so instead of shimmering forever.
   const homepageReportId = useMemo(() => {
-    const pages = latestDetail?.pages ?? [];
+    const pages = reportPages ?? [];
     const homepage =
       pages.find((p) => p.pageType === 'homepage' && p.report?.status === 'complete') ??
       pages.find((p) => {
@@ -99,7 +112,7 @@ export default function DomainDashboardPage() {
         }
       });
     return homepage?.report?.id ?? homepage?.analysisReportId ?? null;
-  }, [latestDetail?.pages]);
+  }, [reportPages]);
 
   // Rendered standalone at /domains/:id and nested under /dashboard, which
   // brings its own chrome - same split the single-URL report makes.
@@ -161,7 +174,7 @@ export default function DomainDashboardPage() {
           <AiBotsSection
             domainId={id}
             hostname={domain.hostname}
-            hasIssues={isComplete && (issues?.length ?? 0) > 0}
+            hasIssues={!!report && (issues?.length ?? 0) > 0}
             onVerify={() => setVerifyOpen(true)}
           />
         </div>
@@ -174,7 +187,7 @@ export default function DomainDashboardPage() {
   // An Agency account first sees the dialog that asks who the report is for;
   // free users get the upgrade toast; everyone else gets the file at once.
   const handlePdfButton = () => {
-    if (!latest?.id) return;
+    if (!report) return;
     if (!canExportPdf) {
       toast({
         title: 'PDF export is a Pro feature',
@@ -192,10 +205,10 @@ export default function DomainDashboardPage() {
   };
 
   const handleDownloadPdf = async () => {
-    if (!latest?.id) return;
+    if (!report) return;
     setIsDownloadingPdf(true);
     try {
-      const res = await fetch(`/api/site-analyses/${latest.id}/pdf`, { credentials: 'include' });
+      const res = await fetch(`/api/site-analyses/${report.id}/pdf`, { credentials: 'include' });
       if (!res.ok) throw new Error(`PDF generation failed (${res.status})`);
       const blob = await res.blob();
       const disposition = res.headers.get('Content-Disposition') ?? '';
@@ -208,7 +221,7 @@ export default function DomainDashboardPage() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(objectUrl);
-      trackEvent('pdf_downloaded', { siteAnalysisId: latest.id });
+      trackEvent('pdf_downloaded', { siteAnalysisId: report.id });
     } catch {
       toast({
         title: 'PDF export failed',
@@ -235,10 +248,10 @@ export default function DomainDashboardPage() {
         <DomainIdentityBar
           hostname={domain.hostname}
           verificationStatus={domain.verificationStatus}
-          completedAt={latest?.status === 'complete' ? (latest.completedAt ?? null) : null}
+          completedAt={report?.completedAt ?? null}
           onVerify={readOnly ? undefined : () => setVerifyOpen(true)}
           onRerun={handleStartAnalysis}
-          rerunLabel={readOnly ? null : runLabel}
+          rerunLabel={readOnly || runRefusal ? null : runLabel}
           rerunDisabled={starting || !!latestIsRunning || paused}
           menu={
             readOnly ? undefined : (
@@ -314,17 +327,43 @@ export default function DomainDashboardPage() {
           <SiteAnalysisRunnerPanel siteAnalysisId={latest.id} hideWhenComplete planCap={planCap} />
         )}
 
-        {/* Latest run is terminal and complete - render the Site Health Report:
-          ReportHeader (score ring cluster + delta badge + rerun action),
-          then agent readiness/discovery cards, the schema consistency card,
-          per-page section grades, the run-over-run delta card, the issues
-          section and trend, and the worst-scoring pages table. */}
+        {/* The Site Health Report of a complete run, or of the last complete one
+          below the reason of a failed run: ReportHeader (score ring cluster +
+          delta badge), then agent readiness/discovery cards, the schema
+          consistency card, per-page section grades, the run-over-run delta card,
+          the issues section and trend, and the worst-scoring pages table. */}
         <HelpPanelProvider reportData={helpReportData}>
-          {isComplete && latest && (
+          {latestFailed && (
+            <div
+              className={`py-6 px-5 border border-red-200 bg-red-50 rounded-2xl ${report ? 'mb-6' : ''}`}
+            >
+              <div className="text-red-700 font-medium">Last analysis failed</div>
+              <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>
+              {report?.completedAt && (
+                <div className="text-slate-700 text-sm mt-2">
+                  The report below is from {dayName(new Date(report.completedAt))}.
+                </div>
+              )}
+              {runRefusal && (
+                <div className="text-slate-700 text-sm mt-2">{describeRunRefusal(runRefusal)}</div>
+              )}
+              {!readOnly && failureLoaded && !runRefusal && (
+                <button
+                  className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
+                  onClick={handleStartAnalysis}
+                  disabled={starting || paused}
+                >
+                  {starting ? 'Retrying…' : 'Retry'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {report && (
             <ReportHeader
               hostname={domain.hostname}
-              scores={latest.aggregateScores ?? {}}
-              failedPages={latest.failedPages}
+              scores={report.aggregateScores ?? {}}
+              failedPages={report.failedPages}
               siteChecks={siteChecks}
               homepageReportId={homepageReportId}
               extraActions={
@@ -349,25 +388,9 @@ export default function DomainDashboardPage() {
             />
           )}
 
-          {latestIsTerminal && latest?.status === 'failed' && (
-            <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-2xl">
-              <div className="text-red-700 font-medium">Last analysis failed</div>
-              <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>
-              {!readOnly && (
-                <button
-                  className="mt-3 px-3 py-1.5 text-sm font-medium bg-white hover:bg-red-100 border border-red-300 rounded-lg"
-                  onClick={handleStartAnalysis}
-                  disabled={starting || paused}
-                >
-                  {starting ? 'Retrying…' : 'Retry'}
-                </button>
-              )}
-            </div>
-          )}
-
           {searchSections}
 
-          {isComplete && latest && (
+          {report && (
             <>
               {id && (
                 <div className="mt-8">
@@ -399,17 +422,17 @@ export default function DomainDashboardPage() {
                 <SchemaConsistencyCard check={siteChecks?.schemaConsistency} />
               </div>
 
-              {latestDetail?.pages && latestDetail.pages.length > 0 && (
+              {reportPages && reportPages.length > 0 && (
                 <div className="mt-8">
                   <h2 className="text-lg font-semibold mb-3">Worst-scoring pages</h2>
-                  <RankedPagesTable pages={latestDetail.pages} />
+                  <RankedPagesTable pages={reportPages} />
                 </div>
               )}
 
-              {latestDetail?.pages && latestDetail.pages.length > 0 && (
+              {reportPages && reportPages.length > 0 && (
                 <div className="mt-8">
                   <SectionGrades
-                    pages={latestDetail.pages.map((p) => {
+                    pages={reportPages.map((p) => {
                       const scores = (p.report?.finalScores ?? null) as { overall?: number } | null;
                       return {
                         url: p.url,
@@ -423,8 +446,8 @@ export default function DomainDashboardPage() {
 
               <div className="mt-8">
                 <SiteAnalysisDeltaCard
-                  siteAnalysisId={latest.id}
-                  watermark={latest.completedAt ?? latest.id}
+                  siteAnalysisId={report.id}
+                  watermark={report.completedAt ?? report.id}
                 />
               </div>
 
@@ -433,17 +456,14 @@ export default function DomainDashboardPage() {
                   <DomainScoreHistoryChart
                     domainId={id}
                     hostname={domain.hostname}
-                    watermark={latest.completedAt ?? latest.id}
+                    watermark={report.completedAt ?? report.id}
                   />
                 </div>
               )}
 
               {id && (
                 <div className="mt-8">
-                  <DomainIssuesTrend
-                    domainId={id}
-                    watermark={latest?.completedAt ?? latest?.id ?? null}
-                  />
+                  <DomainIssuesTrend domainId={id} watermark={report.completedAt ?? report.id} />
                 </div>
               )}
 
