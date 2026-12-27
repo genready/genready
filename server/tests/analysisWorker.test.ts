@@ -30,6 +30,7 @@ vi.mock('drizzle-orm', () => ({
   ),
   and: vi.fn((...args: any[]) => ({ op: 'and', args })),
   lt: vi.fn((...args: any[]) => ({ op: 'lt', args })),
+  inArray: vi.fn((...args: any[]) => ({ op: 'inArray', args })),
   notInArray: vi.fn((...args: any[]) => ({ op: 'notInArray', args })),
   gt: vi.fn((...args: any[]) => ({ op: 'gt', args })),
   asc: vi.fn((col: any) => col),
@@ -230,6 +231,12 @@ vi.mock('cheerio', () => ({
       {},
     ),
   ),
+}));
+
+// The size comes from the parsed page, and cheerio is a stub here.
+vi.mock('../workers/largePages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workers/largePages')>()),
+  isLargePage: () => false,
 }));
 
 vi.mock('fs/promises', () => ({
@@ -1875,6 +1882,35 @@ describe('analysisWorker', () => {
       finish();
       await waitForJob();
     });
+
+    // A process can end in each step. The report page then showed the scan as
+    // running, with no message, and the API credit did not come back.
+    it.each(['processing', 'fetching', 'rendering', 'analyzing', 'analyzing_ai'])(
+      'fails a scan that stopped in the step %s, and gives the credit back',
+      async (status) => {
+        const row = { id: 'old', url: 'https://x.test/', finalScores: { apiUsageLogId: 7 } };
+        mDb.update.mockImplementation(() => {
+          let where: any;
+          const c: any = { set: vi.fn(() => c) };
+          c.where = vi.fn((w: any) => ((where = w), c));
+          c.returning = vi.fn(async () => {
+            const steps = where.args?.find((a: any) => a?.op === 'inArray');
+            return steps?.args[1].includes(status) ? [row] : [];
+          });
+          return c;
+        });
+        vi.mocked(refundApiCredit).mockClear();
+        await cleanupStaleReports();
+
+        expect(refundApiCredit).toHaveBeenCalledExactlyOnceWith(7);
+        expect(notifyReportFailed).toHaveBeenCalledWith(
+          'old',
+          'https://x.test/',
+          row.finalScores,
+          'Analysis timed out or was interrupted',
+        );
+      },
+    );
 
     // With priority in the queue a free scan can wait behind paid scans for
     // as long as they keep coming. Past the limit its owner has left.

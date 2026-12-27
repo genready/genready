@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { capWhitespaceRuns, countWords, TextBudget, textUpTo } from './boundedText';
+import { capWhitespaceRuns, countWords, TextBudget, textUpTo, textWithout } from './boundedText';
 import { loadHtml } from './htmlDepth';
 
 const PAGES = [
@@ -15,6 +15,20 @@ describe('textUpTo', () => {
     for (const el of $('*').toArray())
       for (const max of [0, 3, 1_000]) expect(textUpTo(el, max)).toBe($(el).text().slice(0, max));
     expect(textUpTo($('ul, ol').toArray(), 1_000)).toBe($('ul, ol').text());
+  });
+});
+
+describe('textWithout', () => {
+  it.each(PAGES)('gives text() after remove() on a copy: %s', (html) => {
+    const names = ['nav', 'li', 'script', 'b', 'template'];
+    const $ = loadHtml(html);
+    const before = $.html();
+    for (const selector of ['body', 'ul', 'nav', 'li']) {
+      const copy = $(selector).first().clone();
+      copy.find(names.join(', ')).remove();
+      expect(textWithout($(selector).first().toArray(), names)).toBe(copy.text());
+    }
+    expect($.html()).toBe(before);
   });
 });
 

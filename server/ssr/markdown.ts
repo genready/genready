@@ -13,7 +13,7 @@ import * as cheerio from 'cheerio';
 import TurndownService from 'turndown';
 import { BASE_URL } from '@shared/pageMeta';
 import { matchRoute, enabledRoutes, type PrefetchEntry } from './routes';
-import { cacheGet, cacheSet, MD_KEY_PREFIX } from './htmlCache';
+import { cacheGet, cacheSetter, MD_KEY_PREFIX } from './htmlCache';
 import { CACHE_CONTROL, renderRouteApp } from './middleware';
 
 const MARKDOWN_HEADERS = {
@@ -190,6 +190,7 @@ export function createMarkdownMiddleware(deps: {
     if (cached) return res.status(200).set(MARKDOWN_HEADERS).send(cached);
 
     try {
+      const store = cacheSetter();
       // route.load applies the published-only filter, so drafts never leak.
       const loaded = await matched.route.load(matched.params);
       if (!loaded) return next();
@@ -210,7 +211,7 @@ export function createMarkdownMiddleware(deps: {
 
       if (markdown.replace(/\s/g, '').length < MIN_CONTENT_CHARS) return next();
 
-      cacheSet(key, markdown, matched.route.ttlMs);
+      store(key, markdown, matched.route.ttlMs);
       return res.status(200).set(MARKDOWN_HEADERS).send(markdown);
     } catch (error) {
       console.error(`[ssr] markdown render failed for ${path}:`, error);

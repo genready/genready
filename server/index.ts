@@ -37,13 +37,15 @@ import { registerRoutes } from './routes';
 import helmet from 'helmet';
 import { cspDirectives } from './middleware/csp';
 import { noIndexInSelfHost } from './selfHost/noIndex';
-import rateLimit from 'express-rate-limit';
+import { createGeneralLimiter } from './middleware/generalLimiter';
 import cookieParser from 'cookie-parser';
 import { csrfProtection, csrfMiddleware } from './middleware/csrf';
 import { randomBytes } from 'crypto';
 import { isHttpsApp, secureCookies } from './utils/ownAddress';
 import { trustProxySetting } from './utils/trustProxy';
 import { warnAboutHttps } from './selfHost/httpsWarning';
+import { listenOptions } from './listenOptions';
+import { startJobs } from './startJobs';
 
 const app = express();
 
@@ -114,27 +116,9 @@ app.use(
   }),
 );
 
-// Loopback addresses — never rate-limited (internal traffic, prerender, health checks)
-const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-
-// Security: Rate limiting to prevent brute force attacks
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 1000 : 2000, // Generous for legitimate users behind reverse proxy
-  skip: (req) => {
-    // Don't count lightweight auth/status checks toward the limit
-    const skipPaths = ['/api/auth/user', '/api/logo', '/health', '/api/health'];
-    if (skipPaths.includes(req.path)) return true;
-    // Skip loopback traffic (prerender, internal probes)
-    if (req.ip && LOOPBACK_IPS.has(req.ip)) return true;
-    return false;
-  },
-  message: 'Too many requests from this IP, please try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-  // Validate that we're getting real IPs from the proxy
-  validate: { trustProxy: false },
-});
+// Security: Rate limiting to prevent brute force attacks. Generous for
+// legitimate users behind a reverse proxy.
+const limiter = createGeneralLimiter(process.env.NODE_ENV === 'production' ? 1000 : 2000);
 
 // Apply rate limiting to all requests
 app.use(limiter);
@@ -215,11 +199,14 @@ app.use((req, res, next) => {
   }
 });
 
-// Gzip/deflate compression for all responses
-import compression from 'compression';
+// The files of the build go out here, before the sessions and the routers. Every
+// other response is compressed.
+import { useAssets } from './assets';
 import { bodyParseErrorHandler, jsonBodyParser } from './middleware/bodyParseError';
 import { createRequestLogger } from './middleware/requestLogger';
-app.use(compression());
+useAssets(app, import.meta.dirname);
+// The files do not count in the rate limit. A request for a missing file does.
+app.use('/assets', limiter);
 
 // Skips the Polar webhook (needs the raw body); the robots merge path has a larger limit.
 app.use(jsonBodyParser);
@@ -286,26 +273,13 @@ async function updateSelfHostedDatabase(): Promise<void> {
   }
 }
 
-async function initializeDatabase(): Promise<boolean> {
+/** True when the database answers. The server also starts without it. */
+async function isDatabaseReady(): Promise<boolean> {
   try {
-    // Test database connection first
     const { testDatabaseConnection } = await import('./db');
-    const isConnected = await testDatabaseConnection();
-
-    if (!isConnected) {
-      console.warn('Database connection test failed, skipping database initialization');
-      return false;
-    }
-
-    // Create the default AI prompts that this database does not have yet
-    const { storage } = await import('./storage');
-    const { ensureDefaultPrompts } = await import('./services/ai/defaultPrompts');
-    for (const name of await ensureDefaultPrompts(storage)) {
-      console.log(`Created default ${name} prompt`);
-    }
-    return true;
+    return await testDatabaseConnection();
   } catch (error) {
-    console.warn('Database initialization failed:', (error as Error).message);
+    console.warn('Database connection failed:', (error as Error).message);
     return false;
   }
 }
@@ -379,87 +353,25 @@ process.on('SIGINT', () => {
   // Before the port opens and before any job: nothing may read a table that
   // does not exist yet.
   if (isSelfHosted()) await updateSelfHostedDatabase();
-  const port = parseInt(process.env.PORT || '5000', 10);
+  const options = listenOptions(process.env);
+  const { port } = options;
   const server = createServer(app);
   httpServer = server;
 
   server
-    .listen(
-      {
-        port,
-        // Loopback by default: the app runs behind a reverse proxy (Caddy).
-        // The Docker image sets HOST=0.0.0.0.
-        host: process.env.HOST || '127.0.0.1',
-      },
-      () => {
-        appLogger.info({ port }, `Server listening on port ${port}, initializing...`);
-        log(`Server listening on port ${port}, initializing...`);
-      },
-    )
+    .listen(options, () => {
+      appLogger.info({ port }, `Server listening on port ${port}, initializing...`);
+      log(`Server listening on port ${port}, initializing...`);
+    })
     .on('error', (err: any) => {
       appLogger.error({ err: err.message }, 'Server failed to start');
       console.error('Server failed to start:', err);
       process.exit(1);
     });
 
-  // Initialize database
-  const dbInitialized = await initializeDatabase();
-  if (!dbInitialized) {
-    console.warn('Database initialization incomplete, but continuing...');
-  }
-
-  // Clean up stale reports stuck in 'processing' from a previous crashed instance
-  try {
-    const { cleanupStaleReports, startQueuedAnalyses } = await import('./workers/analysisWorker');
-    await cleanupStaleReports();
-    // Scans queued before a restart used to wait until some other job ended.
-    void startQueuedAnalyses();
-  } catch (err) {
-    console.warn('[startup] Stale report cleanup failed (non-fatal):', err);
-  }
-
-  // Start scheduled cleanup for expired sessions and tokens
-  const { startCleanupScheduler } = await import('./cleanup');
-  startCleanupScheduler();
-
-  // Start verification recheck for registered domains
-  const { startVerificationRecheckSchedule } = await import('./jobs/verificationRecheck');
-  startVerificationRecheckSchedule();
-
-  // Delete plugin-made accounts that nobody claimed in 30 days. Runs whether
-  // or not the WordPress onboarding routes are on: the email promises it.
-  const { startUnclaimedAccountCleanupSchedule } = await import('./jobs/unclaimedAccountCleanup');
-  startUnclaimedAccountCleanupSchedule();
-
-  // Start scheduled page scan polling job
-  const { startScheduledScansJob } = await import('./jobs/scheduledScans');
-  startScheduledScansJob();
-
-  // Daily Search Console history for paid plans (does nothing when Google is not configured)
-  const { startSearchConsoleSyncJob } = await import('./jobs/searchConsoleSync');
-  startSearchConsoleSyncJob();
-
-  // Nightly AI bot visits from Cloudflare (does nothing unless the OAuth client is set and CLOUDFLARE_ANALYTICS_ENABLED=1)
-  const { startCloudflareSyncJob } = await import('./jobs/cloudflareSync');
-  startCloudflareSyncJob();
-
-  // AI visibility tracking (does nothing unless AI_TRACKING_ENABLED=1, CLORO_API_KEY is set and AI_TRACKING_WORKER is inline)
-  const { startAiTrackingJob } = await import('./jobs/aiTracking');
-  startAiTrackingJob();
-
-  // Resume site analyses orphaned by a previous process restart (PM2 fork
-  // mode, single instance, so this runs exactly once per boot).
-  try {
-    const { startResumeInterruptedAnalyses } = await import('./jobs/resumeInterruptedAnalyses');
-    startResumeInterruptedAnalyses();
-  } catch (err) {
-    console.warn('[startup] Resume interrupted analyses failed to start (non-fatal):', err);
-  }
-
-  // Start the webhook retry processor (uses FOR UPDATE SKIP LOCKED —
-  // safe to run on every pm2 cluster instance)
-  const { startRetryProcessor } = await import('./services/webhookService');
-  startRetryProcessor();
+  const hasDatabase = await isDatabaseReady();
+  if (!hasDatabase) console.warn('The database does not answer, but continuing...');
+  await startJobs(hasDatabase);
 
   // Serve uploaded files (screenshots, etc.) from /uploads/
   const uploadsDir = path.join(process.cwd(), 'uploads');

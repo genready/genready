@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { loadHtml } from '../utils/htmlDepth';
+import { readPage } from '../utils/pageTree';
 import { giveTurn } from '../utils/eventLoopTurns';
 import {
   getExpectedSchemaTypesForPageType,
@@ -106,7 +106,7 @@ export async function analyzeSchemaMarkup(
   html: string,
 ): Promise<SchemaAnalysisResult> {
   try {
-    const $ = loadHtml(html);
+    const $ = readPage(html);
     const schemas: SchemaMarkup[] = [];
     const allErrors: string[] = [];
     const allTypes: string[] = [];
@@ -614,7 +614,7 @@ export async function performEnhancedSchemaAnalysis(
   const { calculateSchemaScore, generateRecommendations, generateSummary } =
     await import('./schemaScoring');
 
-  const $ = loadHtml(html);
+  const $ = readPage(html);
 
   let pageTypeResult: PageTypeDetectionResult;
 

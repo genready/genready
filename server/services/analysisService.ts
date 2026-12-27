@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { loadHtml } from '../utils/htmlDepth';
+import { readPage } from '../utils/pageTree';
 import { giveTurn } from '../utils/eventLoopTurns';
 import {
   analyzeSchemaMarkup,
@@ -132,7 +132,7 @@ export async function performDeterministicAnalysis(
       ({ body: html } = await readBoundedBody(response, PAGE_TEXT_MAX_BYTES, Date.now() + 20_000));
     }
 
-    const $ = loadHtml(html);
+    const $ = readPage(html);
 
     // Technical trust signals
     const metaDescContent = $('meta[name="description"]').attr('content') || '';
@@ -228,6 +228,7 @@ export async function performDeterministicAnalysis(
       external_authority_links: countAuthorityLinks($),
     };
 
+    await giveTurn();
     // Helpful content signals
     const contentSignals = {
       word_count: textContent.split(/\s+/).filter((w: string) => w.length > 0).length,

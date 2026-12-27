@@ -79,9 +79,7 @@ describe('parseBounded', () => {
     let cut: string | null = null;
     // A tenth of the real cap keeps the test fast on slow CI runners. Without
     // the cap this page takes minutes, or runs out of memory.
-    expect(timed(() => ({ cut } = parseBounded(html, { maxElements: 25_000 })))).toBeLessThan(
-      5_000,
-    );
+    expect(timed(() => ({ cut } = parseBounded(html, { maxSize: 60_000 })))).toBeLessThan(5_000);
     expect(cut).toBe('work');
   });
 
@@ -163,7 +161,49 @@ describe('wide pages stay fast', () => {
   it('stops when reopened tags copy too many attributes', () => {
     const html = `<p><b ${many(100, (i) => ` a${i}`)}></p>${deep(100, '<p>x</p>')}`;
     expect(parseBounded(html).cut).toBeNull();
-    expect(parseBounded(html, { maxAttributes: 5_000 }).cut).toBe('work');
+    expect(parseBounded(html, { maxSize: 5_000 }).cut).toBe('work');
+  });
+});
+
+describe('the size of a tree', () => {
+  const sizeOf = (html: string) => parseBounded(html).size;
+
+  // About the memory that each part takes in a scan.
+  it.each([
+    ['<p>', 5],
+    ['<p>a&amp;b c', 6.5],
+    ['<p>a<!-- b -->', 7.4],
+    ['<script>a</script>', 6.1],
+    [`<style>${'x'.repeat(100)}</style>`, 16],
+    [`<svg><![CDATA[${'x'.repeat(100)}]]></svg>`, 16],
+    [`<table>${'x'.repeat(100)}`, 16],
+    [`<!--${'x'.repeat(100)}-->`, 11],
+    ['<p abcde=fghij>', 7],
+    [`<p title="${'x'.repeat(95)}">`, 16],
+  ])('counts elements, texts, comments and attributes: %s', (html, size) => {
+    expect(sizeOf(html) - sizeOf('')).toBeCloseTo(size);
+  });
+
+  it('counts what the parser makes, not what the source has', () => {
+    const html = `<p>${many(100, (i) => `<b a=${i}>`)}</p>${deep(100, '<p>x</p>')}`;
+    expect(sizeOf(html)).toBeGreaterThan(20_000);
+  });
+
+  it.each([
+    ['texts and comments', deep(250, 'a<!---->')],
+    ['elements', deep(100, '<p>')],
+    ['attributes', deep(1, `<p ${many(400, (i) => ` a${i}`)}>x</p>`) + '<p>b</p>'],
+    ['attribute text', deep(5, `<p title="${'x'.repeat(1_000)}">`)],
+    ['the length of a text', deep(5, `<p>${'x '.repeat(1_000)}</p>`)],
+    ['the length of a comment', `<p>a${deep(5, `<!--${'x'.repeat(1_000)}-->`)}`],
+    ['a little of each', deep(20, `<p title="${'x'.repeat(100)}">a<!----><i b c>`)],
+  ])('has one limit for all parts: %s', (_, html) => {
+    const { size, cut } = parseBounded(html);
+    expect(cut).toBeNull();
+    expect(parseBounded(html, { maxSize: Math.ceil(size) }).cut).toBeNull();
+    const stopped = parseBounded(html, { maxSize: Math.floor(size * 0.9) });
+    expect(stopped.cut).toBe('work');
+    expect(cheerio.load(stopped.document)('html').contents().length).toBeGreaterThan(0);
   });
 });
 
@@ -229,9 +269,9 @@ describe('scanned HTML parsing', () => {
       (path) =>
         !path.endsWith('htmlDepth.ts') &&
         (/cheerio\.load\(/.test(readFileSync(path, 'utf8')) ||
-          // JSDOM has no limits: the caller must check parseBounded first.
+          // JSDOM has no limits: the caller must check the cut of parseBounded first.
           (/new JSDOM\(/.test(readFileSync(path, 'utf8')) &&
-            !/parseBounded\(/.test(readFileSync(path, 'utf8')))),
+            !/parseBounded\(|pageCut\(/.test(readFileSync(path, 'utf8')))),
     );
     expect(offenders).toEqual([]);
   });

@@ -40,7 +40,7 @@ vi.mock('../auth', () => ({
   requireCmsAccess: (_req: any, _res: any, next: any) => next(),
 }));
 
-vi.mock('../utils/prerender', () => ({ prerenderArticle: vi.fn() }));
+vi.mock('../utils/prerender', () => ({ prerenderPage: vi.fn(), dropPrerenderedPage: vi.fn() }));
 
 import articlesRouter from '../routes/articles';
 import { withOwnerAccount } from './helpers/fakeAccount';

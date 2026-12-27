@@ -60,6 +60,11 @@ module.exports = {
       // so running >1 instance would double-execute those jobs.
       instances: 1,
       exec_mode: 'fork',
+      // Heap limit in MB. Without it node takes a limit from the memory of the
+      // host, about 2 GB, and collects garbage late: PM2 restarts the process
+      // at max_memory_restart first. The 400 MB between the two limits are for
+      // memory outside the heap.
+      node_args: '--max-old-space-size=1000',
       env: {
         ...dotenv,
         NODE_ENV: 'production',
@@ -68,6 +73,10 @@ module.exports = {
         // the tables of its database at start (server/selfHost/migrate.ts).
         // Set here, after the spread, so that a value in .env cannot win.
         SELF_HOSTED: '0',
+        // '1' starts no scheduled scan, no cleanup and no other job
+        // (server/startJobs.ts). Only scripts/prerender.cjs sets it, for its own
+        // server. PM2 keeps a value until another one replaces it.
+        PRERENDER_SERVER: '0',
         // SSR route allowlist (comma separated wouter patterns, or * for all).
         // Empty disables SSR entirely (SPA fallback for everything), which is
         // rollout step 1 and the state this file must stay in when merged: the
@@ -84,6 +93,10 @@ module.exports = {
         // reasoning as SSR_ROUTES above) so the live value is visible here
         // and wins over any stale value in .env.
         SECTION_ANALYSIS: 'on',
+        // glibc keeps freed memory in up to 8 pools for each CPU, so the
+        // process stays large after a burst of scans. Two pools keep less.
+        // Read once at the start of the process, so it must be set here.
+        MALLOC_ARENA_MAX: '2',
       },
       // Restart on crash
       autorestart: true,

@@ -4,7 +4,8 @@ import { CRAWLABILITY_SCORING_VERSION, aiDirectivesScore } from '@shared/crawlab
 import { crawlerName } from '@shared/crawlerName';
 import { crawlabilitySummary } from '@shared/scoreBands';
 import * as cheerio from 'cheerio';
-import { loadHtml } from '../utils/htmlDepth';
+import { readPage } from '../utils/pageTree';
+import { textWithout } from '../utils/boundedText';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { readBoundedBody } from '../utils/boundedBody';
 import { PAGE_TEXT_MAX_BYTES } from './siteAnalysis/fetchPageText';
@@ -191,7 +192,7 @@ export async function analyzeCrawlability(
     const httpsAnalysis = checkHttps(url, new URL(finalUrl || targetUrl));
 
     // Compute HTML-based signals synchronously (cheerio is already loaded)
-    const $ = loadHtml(htmlContent);
+    const $ = readPage(htmlContent);
     const aiDirectives = analyzeAiDirectives($, extraData?.responseHeaders);
     const htmlSizeAnalysis = analyzeHtmlSize(htmlContent, $);
     await giveTurn();
@@ -1303,9 +1304,18 @@ export function detectPaywall($: cheerio.CheerioAPI): PaywallDetection {
   // Withholding copy, read from the main content only. Nav, header, footer
   // and aside carry membership links ("Members Only") on plenty of sites that
   // gate nothing.
-  const $main = $('body').clone();
-  $main.find('nav, header, footer, aside, script, style, template').remove();
-  const mainText = $main.text().toLowerCase().replace(/\s+/g, ' ').trim();
+  const mainText = textWithout($('body').toArray(), [
+    'nav',
+    'header',
+    'footer',
+    'aside',
+    'script',
+    'style',
+    'template',
+  ])
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
   const mainWordCount = mainText ? mainText.split(' ').length : 0;
 
   const truncationHit = TRUNCATION_PATTERNS.find((p) => mainText.includes(p));

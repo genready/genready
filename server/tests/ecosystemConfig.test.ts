@@ -61,16 +61,20 @@ describe('ecosystem.config.cjs', () => {
   });
 
   // A self-hosted copy changes its own tables at start. The production database
-  // must never get that, whatever the .env file on the server says. The test
+  // must never get that, whatever the .env file on the server says. Without the
+  // start jobs no scheduled scan runs, and /health still says ok. The test
   // runs a copy of the file next to its own .env, never the real one.
-  it('turns the self-host mode off, also when .env turns it on', () => {
+  it.each([
+    ['turns the self-host mode off', 'SELF_HOSTED'],
+    ['keeps the start jobs on', 'PRERENDER_SERVER'],
+  ])('%s, also when .env has %s=1', (_, name) => {
     const folder = mkdtempSync(path.join(tmpdir(), 'genready-ecosystem-'));
     try {
       const copy = path.join(folder, 'ecosystem.config.cjs');
       copyFileSync(path.resolve(process.cwd(), 'ecosystem.config.cjs'), copy);
-      writeFileSync(path.join(folder, '.env'), 'SELF_HOSTED=1\nFROM_FILE=yes\n');
+      writeFileSync(path.join(folder, '.env'), `${name}=1\nFROM_FILE=yes\n`);
       const app = require(copy).apps.find((a: { name: string }) => a.name === 'genready');
-      expect(app.env).toMatchObject({ FROM_FILE: 'yes', SELF_HOSTED: '0' });
+      expect(app.env).toMatchObject({ FROM_FILE: 'yes', [name]: '0' });
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
@@ -99,6 +103,21 @@ describe('ecosystem.config.cjs', () => {
   it('signals only the app on stop, so the browser lives until the scans are done', () => {
     const app = config.apps.find((a: { name: string }) => a.name === 'genready');
     expect(app.treekill).toBe(false);
+  });
+
+  // Node must hit its own limit, and collect garbage harder, before PM2
+  // restarts the process for its size. The rest of the size is outside the
+  // heap: buffers, compiled code and the memory that malloc keeps.
+  it('gives node a heap limit well below the size at which PM2 restarts it', () => {
+    const [, heapMb] = /^--max-old-space-size=(\d+)$/.exec(genready.node_args) ?? [];
+    expect(Number(heapMb)).toBe(1000);
+    expect(parseInt(genready.max_memory_restart, 10)).toBeGreaterThanOrEqual(Number(heapMb) + 400);
+  });
+
+  it('limits the memory that malloc keeps, also when .env has another value', () => {
+    expect(genready.env.MALLOC_ARENA_MAX).toBe('2');
+    const source = readFileSync(path.resolve(process.cwd(), 'ecosystem.config.cjs'), 'utf8');
+    expect(source.indexOf('MALLOC_ARENA_MAX:')).toBeGreaterThan(source.indexOf('...dotenv'));
   });
 
   it('only allows documented SECTION_ANALYSIS values', () => {
