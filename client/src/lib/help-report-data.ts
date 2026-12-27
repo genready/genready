@@ -248,7 +248,7 @@ export function buildHelpReportData(report: any): HelpReportData {
       value:
         dirs?.noai || dirs?.noindex ? 'Restrictive directives found' : 'No restrictive directives',
       summary: dirs?.noai
-        ? 'The noai tag asks AI systems not to use this page.'
+        ? 'The noai tag asks AI systems not to use this page. We know of no large AI company that says it follows it.'
         : dirs?.noindex
           ? 'noindex keeps this page out of Google.'
           : 'We found no tag that asks AI systems to stay away.',

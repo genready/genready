@@ -58,9 +58,14 @@ export const HELP_SEARCH_ALIASES: Record<string, readonly string[]> = {
 
   // Agent readiness
   'what-is-agent-readiness': ['Agent Readiness', 'bonus points', 'AI agents'],
-  'mcp-server-cards-explained': ['MCP', 'Model Context Protocol', 'server-card.json'],
+  'mcp-server-cards-explained': [
+    'MCP',
+    'Model Context Protocol',
+    'server-card.json',
+    'ai-catalog.json',
+  ],
   'a2a-agent-cards-explained': ['A2A', 'Agent2Agent', 'agent-card.json', 'agent.json'],
-  'what-is-webmcp': ['webMCP', 'navigator.modelContext', 'browser agents'],
+  'what-is-webmcp': ['webMCP', 'modelContext', 'toolManager', 'browser agents'],
   'what-is-nlweb': ['NLWeb', '/ask endpoint', 'natural language'],
   'ai-usage-preferences-content-signals': [
     'Content-Signal',

@@ -10,6 +10,7 @@ vi.mock('../utils/fetchWithTimeout', () => ({ fetchWithTimeout: vi.fn() }));
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
 import { analyzeAgentReadiness } from '../services/agentReadinessAnalysis';
+import { agentReadinessArticles } from '../../scripts/seed-data/agent-readiness-articles';
 import {
   MCP_CARD,
   MCP_CATALOG_ENTRY,
@@ -198,5 +199,32 @@ describe('webMCP names in an inline script', () => {
     expect(message).toContain('document.modelContext');
     expect(message).toContain('window.toolManager');
     expect(message).not.toContain('navigator.modelContext');
+  });
+});
+
+describe('the examples in the help center', () => {
+  const unescape = (html: string) => html.replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  const examples = (slug: string) => {
+    const { content } = agentReadinessArticles.find((article) => article.slug === slug)!;
+    return [...content.matchAll(/<pre><code>([^]*?)<\/code><\/pre>/g)].map(([, code]) =>
+      unescape(code),
+    );
+  };
+
+  it('pass the check that they explain', async () => {
+    const [card, catalog] = examples('mcp-server-cards-explained').map((code) =>
+      code.startsWith('{') ? JSON.parse(code) : null,
+    );
+    const index = JSON.parse(examples('agent-skills-for-websites').at(-1)!);
+    const [script] = examples('what-is-webmcp');
+
+    const files: Record<string, unknown> = { [CATALOG]: catalog, [SKILLS]: index };
+    expect((await site(files)).mcpServerCard.status).toBe('detected');
+    expect((await site(files)).agentSkillsIndex.status).toBe('detected');
+    expect((await analyzeAgentReadiness('https://example.com/', script)).webmcp.status).toBe(
+      'detected',
+    );
+    hostCache.clear();
+    expect((await site({ [OLD_MCP[0]]: card })).mcpServerCard.status).toBe('detected');
   });
 });
