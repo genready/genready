@@ -1883,6 +1883,35 @@ describe('analysisWorker', () => {
       await waitForJob();
     });
 
+    // A process can end in each step. The report page then showed the scan as
+    // running, with no message, and the API credit did not come back.
+    it.each(['processing', 'fetching', 'rendering', 'analyzing', 'analyzing_ai'])(
+      'fails a scan that stopped in the step %s, and gives the credit back',
+      async (status) => {
+        const row = { id: 'old', url: 'https://x.test/', finalScores: { apiUsageLogId: 7 } };
+        mDb.update.mockImplementation(() => {
+          let where: any;
+          const c: any = { set: vi.fn(() => c) };
+          c.where = vi.fn((w: any) => ((where = w), c));
+          c.returning = vi.fn(async () => {
+            const steps = where.args?.find((a: any) => a?.op === 'inArray');
+            return steps?.args[1].includes(status) ? [row] : [];
+          });
+          return c;
+        });
+        vi.mocked(refundApiCredit).mockClear();
+        await cleanupStaleReports();
+
+        expect(refundApiCredit).toHaveBeenCalledExactlyOnceWith(7);
+        expect(notifyReportFailed).toHaveBeenCalledWith(
+          'old',
+          'https://x.test/',
+          row.finalScores,
+          'Analysis timed out or was interrupted',
+        );
+      },
+    );
+
     // With priority in the queue a free scan can wait behind paid scans for
     // as long as they keep coming. Past the limit its owner has left.
     it('fails queued scans that waited too long in line and notifies their owners', async () => {

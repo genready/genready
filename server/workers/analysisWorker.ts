@@ -165,7 +165,10 @@ function reportFailed(
   );
 }
 
-// ── Startup: clean up reports stuck in 'processing' state ───────────────────
+// ── Clean up reports that a stopped process left behind ─────────────────────
+
+/** The statuses of a scan between the line and its end. */
+const RUNNING_STATUSES = ['processing', 'fetching', 'rendering', 'analyzing', 'analyzing_ai'];
 
 export async function cleanupStaleReports(): Promise<void> {
   try {
@@ -180,7 +183,7 @@ export async function cleanupStaleReports(): Promise<void> {
       .set({ status: 'failed', errorMessage: 'Analysis timed out or was interrupted' })
       .where(
         and(
-          sql`${analysisReports.status} IN ('processing', 'analyzing', 'analyzing_ai')`,
+          inArray(analysisReports.status, RUNNING_STATUSES),
           sql`${analysisReports.createdAt} < NOW() - INTERVAL '10 minutes'`,
           ...(liveIds.length > 0 ? [notInArray(analysisReports.id, liveIds)] : []),
         ),
