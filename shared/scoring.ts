@@ -633,7 +633,8 @@ export const getCriticalCrawlabilityIssues = (report: any): CriticalCrawlability
     issues.push({
       type: 'https',
       label: 'HTTPS Not Enabled',
-      description: 'Site is not using HTTPS, which prevents secure access by AI agents.',
+      description:
+        'Site is not using HTTPS. HTTPS protects your visitors, and Google uses it as a small ranking signal.',
     });
   }
   const blocked = ca.robotsAnalysis?.blockedGenerativeAgents || [];

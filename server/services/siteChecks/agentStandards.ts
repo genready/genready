@@ -25,7 +25,7 @@ export const AGENT_STANDARDS: ReadonlyArray<{ key: string; label: string; fix: s
   {
     key: 'mcpServerCard',
     label: 'MCP server card',
-    fix: 'Publish /.well-known/mcp/server-card.json describing your MCP server so agents can discover programmatic access to your product.',
+    fix: 'If you run an MCP server, publish a server card and list it in /.well-known/ai-catalog.json, the address in the standard. GenReady still looks for the older address, /.well-known/mcp/server-card.json.',
   },
   {
     key: 'a2aAgentCard',
@@ -35,12 +35,12 @@ export const AGENT_STANDARDS: ReadonlyArray<{ key: string; label: string; fix: s
   {
     key: 'webmcp',
     label: 'WebMCP',
-    fix: 'Expose page-level tools to browser agents via a WebMCP script tag so in-browser agents can act on your pages.',
+    fix: 'Register tools for browser agents with WebMCP. It is an experiment in Chrome and Edge and its names still change, so follow the Chrome guide of today.',
   },
   {
     key: 'nlweb',
     label: 'NLWeb',
-    fix: 'Add an NLWeb conversational endpoint so AI assistants can query your content directly.',
+    fix: 'Add an NLWeb conversational endpoint so that software can ask your site a question in plain language.',
   },
   {
     key: 'markdownNegotiation',
@@ -50,12 +50,12 @@ export const AGENT_STANDARDS: ReadonlyArray<{ key: string; label: string; fix: s
   {
     key: 'agentSkillsIndex',
     label: 'Agent skills index',
-    fix: 'Publish an agent skills index so agents can find task-level capabilities on your site.',
+    fix: 'Publish an agent skills index at /.well-known/agent-skills/index.json, the address in the draft. GenReady still looks for the older address, /.well-known/skills/index.json.',
   },
   {
     key: 'ucp',
     label: 'UCP (commerce)',
-    fix: 'Publish a Universal Commerce Protocol discovery document so shopping agents can transact with your store.',
+    fix: 'Publish a Universal Commerce Protocol discovery document so that shopping agents that support UCP, such as Google AI Mode and Gemini, can buy from your store.',
   },
   {
     key: 'x402',

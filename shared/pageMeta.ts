@@ -46,7 +46,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
   '/js-rendering': {
     title: 'Does ChatGPT See Your React Site? | JavaScript Rendering & AI Crawlers',
     description:
-      'GPTBot, ClaudeBot and PerplexityBot do not run JavaScript. Measure exactly how much of your React, Next.js, Vue or Angular site they never receive, and how to fix it.',
+      'In tests, the bots of OpenAI, Anthropic and Perplexity did not run JavaScript. Measure how much of your React, Next.js, Vue or Angular site they can miss, and how to fix it.',
   },
   '/ai-bot-visits': {
     title: 'AI Bot Visits | See Which AI Bots Your Firewall Refuses',
@@ -84,6 +84,11 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
   '/terms': {
     title: 'Terms of Service | GenReady',
     description: 'The terms that govern your use of GenReady.',
+  },
+  '/how-the-score-works': {
+    title: 'How the Score Works | GenReady',
+    description:
+      'The points of each access check, the weight of each content group, what is known about them, and which numbers are our own choice.',
   },
   '/bot': {
     title: 'GenReadyBot | How GenReady visits your site',

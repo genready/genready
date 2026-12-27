@@ -31,7 +31,7 @@ const SEATS_LARGE = AGENCY50.seats;
 const SITE_CHECKS = [
   {
     title: 'AI access map',
-    body: 'One grid showing which of eight AI crawlers your robots.txt actually admits, per bot: GPTBot, ChatGPT-User, OAI-SearchBot, ClaudeBot, anthropic-ai, PerplexityBot, Google-Extended and CCBot. WAF blocks show up here too, which is where most surprises come from.',
+    body: 'One grid that shows which of 11 AI bots your robots.txt lets in: 6 bots of AI search, like OAI-SearchBot and PerplexityBot, and 5 bots for training, like GPTBot. A firewall that blocks our scan shows up here too.',
   },
   {
     title: 'llms.txt coverage',

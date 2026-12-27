@@ -74,6 +74,14 @@ function CloudFooter() {
               </li>
               <li>
                 <Link
+                  href="/how-the-score-works"
+                  className="text-slate-600 hover:text-slate-900 transition-colors"
+                >
+                  How the Score Works
+                </Link>
+              </li>
+              <li>
+                <Link
                   href="/blog"
                   className="text-slate-600 hover:text-slate-900 transition-colors"
                 >

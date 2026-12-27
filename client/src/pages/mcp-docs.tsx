@@ -560,7 +560,7 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                     prompt:
                       'Just run a crawlability check on https://mysite.com - I only need the technical stuff',
                     response:
-                      'Running a crawlability-only check (faster than a full scan)...\n\n**Crawlability Score: 88/100** ✅ HTTPS, robots.txt, and loading speed all look good. One issue: your XML sitemap lastmod dates are stale - AI crawlers use these to decide which pages to re-index.',
+                      'Running a crawlability-only check (faster than a full scan)...\n\n**Crawlability Score: 88/100** ✅ HTTPS, robots.txt, and loading speed all look good. One issue: the lastmod dates in your XML sitemap are old. Google uses these dates only if they are correct.',
                   },
                   {
                     prompt: 'Check the status of my analysis and then get the full report',

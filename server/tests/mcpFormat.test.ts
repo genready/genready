@@ -26,7 +26,7 @@ function makeReport(overrides: Record<string, unknown> = {}) {
           category: 'crawlability',
           metric: 'Firewall',
           problem: 'Your firewall is turning away GPTBot.',
-          fix: 'Whitelist AI crawler user agents in your firewall/WAF configuration.',
+          fix: 'Check that your firewall does not block the AI search bots.',
         },
         {
           severity: 'medium',
@@ -49,7 +49,7 @@ describe('formatReport', () => {
     expect(text).toContain('### Fix checklist (2 items)');
     expect(text).toContain('[critical] crawlability / Firewall');
     expect(text).toContain('Problem: Your firewall is turning away GPTBot.');
-    expect(text).toContain('Fix: Whitelist AI crawler user agents');
+    expect(text).toContain('Fix: Check that your firewall does not block');
     expect(text.indexOf('Firewall')).toBeLessThan(text.indexOf('Topic Focus'));
   });
 

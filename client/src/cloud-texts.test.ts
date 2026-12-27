@@ -16,19 +16,19 @@ import { withoutPlanSentences } from '@shared/planSentences';
 const ROOT = path.resolve(import.meta.dirname);
 
 const PAGES_OF_THE_CLOUD =
-  /^(ee\/|components\/(pricing|billing|ai-bot-visits)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|article|blog-list|bot|for-agencies|help-list|js-rendering|pricing|privacy|refund|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
+  /^(ee\/|components\/(pricing|billing|ai-bot-visits)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
 
 const NOT_FOR_SELFHOST = 'an answer that the plan of a self-hosted copy never gets';
 const PLACEHOLDER = 'an example of an address, not a link';
 
 /** The number of texts in the file, and why a self-hosted copy does not show them. */
 const OTHER_FILES: Record<string, [number, string]> = {
-  'App.tsx': [28, 'the routes: isHiddenPage() stands before all of them'],
+  'App.tsx': [30, 'the routes: isHiddenPage() stands before all of them'],
   'components/ai-bots/ai-bots-section.tsx': [1, 'a key of the code'],
   'components/ai-bots/test-fixtures.ts': [1, PLACEHOLDER],
   'components/domain-pdf-download-dialog.tsx': [1, 'only for a site with a client'],
   'components/fix-files-section.tsx': [1, 'the link of a button inside <CloudOnly>'],
-  'components/footer.tsx': [12, 'the footer of the cloud: Footer() picks the other one'],
+  'components/footer.tsx': [13, 'the footer of the cloud: Footer() picks the other one'],
   'components/header.tsx': [5, 'isHiddenPage() takes the links out of the menu'],
   'components/js-visibility-gap.tsx': [2, 'used through cloudPage()'],
   'components/locked-section.tsx': [1, 'the link of a button inside <CloudOnly>'],

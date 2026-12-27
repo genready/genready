@@ -1,4 +1,5 @@
 import { crawlerName } from './crawlerName';
+import { AI_SEARCH_BOTS } from './siteChecks';
 
 /**
  * How a report words the firewall check (wafAnalysis).
@@ -29,13 +30,21 @@ export interface FirewallCheckView {
   recommendation: string | null;
 }
 
+/**
+ * Every firewall advice ends with this. A rule that lets a bot pass by its user
+ * agent lets every scanner pass that sends the same name.
+ */
+export const VERIFIED_BOTS_ONLY =
+  'Let a bot pass only if your firewall or CDN has verified it, or if its IP address is on the list that its company publishes. Never let a bot pass by its name alone: anybody can send that name.';
+
 /** What to do about refused names. Shared with the fix checklist. */
-export const REFUSED_NAMES_FIX =
-  "Sites often refuse a crawler name that does not come from the crawler's own network, so the real crawler may still get through. Open the AI bot settings of your firewall or CDN and confirm that these crawlers are allowed.";
+export const REFUSED_NAMES_FIX = `Sites often refuse a crawler name that does not come from the crawler's own network, so the real crawler may still get through. Open the AI bot settings of your firewall or CDN and check that they do not block these crawlers. ${VERIFIED_BOTS_ONLY}`;
 
 /** What to do when the site refused our own crawler. Shared with the fix checklist. */
-export const BOT_REFUSAL_FIX =
-  'A crawler that your site does not know gets no page. Allow the AI crawlers you want to reach you in the bot settings of your firewall or CDN.';
+export const BOT_REFUSAL_FIX = `A crawler that your site does not know gets no page. Open the bot settings of your firewall or CDN and choose which AI crawlers can reach you. ${VERIFIED_BOTS_ONLY}`;
+
+/** What to do when an older report says that a firewall blocks AI bots. */
+export const FIREWALL_BLOCK_FIX = `Check that your firewall does not block the AI search bots: ${AI_SEARCH_BOTS.join(', ')}. ${VERIFIED_BOTS_ONLY} Blocking training bots such as GPTBot is your choice.`;
 
 export function firewallCheckView(
   waf: FirewallCheckData | null | undefined,
@@ -86,7 +95,7 @@ export function firewallCheckView(
   if (waf.status === 'Pass') {
     return {
       label: 'No blocks',
-      text: 'No WAF or bot blocking detected - AI crawlers can reach your content.',
+      text: 'No WAF or bot blocking detected.',
       namesLabel: null,
       claimsBlock: false,
       recommendation: null,

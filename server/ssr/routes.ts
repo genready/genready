@@ -116,6 +116,7 @@ export const SSR_ROUTES: SsrRoute[] = [
   staticRoute('/terms', 'src/pages/terms.tsx'),
   staticRoute('/refund', 'src/pages/refund.tsx'),
   staticRoute('/bot', 'src/pages/bot.tsx'),
+  staticRoute('/how-the-score-works', 'src/pages/how-the-score-works.tsx'),
   staticRoute('/docs/api', 'src/pages/api-docs.tsx'),
   staticRoute('/docs/mcp', 'src/pages/mcp-docs.tsx'),
   listRoute('blog'),

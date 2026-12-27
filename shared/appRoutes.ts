@@ -53,6 +53,7 @@ export const APP_ROUTE_PATTERNS: readonly string[] = [
   '/docs/mcp',
   '/refund',
   '/bot',
+  '/how-the-score-works',
   '/domains',
   '/domains/:id/analyze',
   '/domains/:id',

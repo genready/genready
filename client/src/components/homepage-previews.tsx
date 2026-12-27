@@ -83,8 +83,8 @@ export function AIReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">0-100 AI readiness score</strong> - benchmarked
-                against what AI search engines look for
+                <strong className="text-slate-800">0-100 AI readiness score</strong> - a checklist
+                with numbers, to compare your page with itself after a change
               </span>
             </li>
             <li className="flex items-start gap-3">
@@ -229,29 +229,29 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">Content Analysis</h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            We evaluate 13 content signals that determine whether AI search will cite your page -
-            from how fact-rich your writing is to whether your headings make sense.
+            We look at 12 things in your content, from the facts in your text to the order of your
+            headings.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Facts & Details</strong> - are there enough named
-                entities, numbers, and data points for AI to reference?
+                <strong className="text-slate-800">Facts & Details</strong> - are there names,
+                numbers and dates that an answer can quote?
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Unnecessary Words</strong> - filler and fluff
-                that dilute your content's authority
+                <strong className="text-slate-800">Unnecessary Words</strong> - words that make the
+                text longer and add nothing
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Heading Structure</strong> - clean, logical
-                headings that AI trusts to understand your page
+                <strong className="text-slate-800">Heading Structure</strong> - headings in a clear
+                order, for people and for software
               </span>
             </li>
             <li className="flex items-start gap-3">
@@ -260,7 +260,7 @@ export function ContentAnalysisPreview({ mediaSide = 'right' }: PreviewProps) {
                 <strong className="text-slate-800">
                   Links to Sources, Author Info & Freshness
                 </strong>{' '}
-                - trust signals that make AI confident enough to cite you
+                - can a reader check your claims, and see who wrote the page and when?
               </span>
             </li>
           </ul>
@@ -302,8 +302,7 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">Crawlability Analysis</h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            Ensure AI crawlers can access and understand your site with comprehensive technical
-            checks.
+            Can a bot reach your page, and does it get the text?
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
@@ -323,8 +322,8 @@ export function CrawlabilityPreview({ mediaSide = 'right' }: PreviewProps) {
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Loading Speed & Page Size</strong> - slow or
-                bloated pages get skipped by crawlers
+                <strong className="text-slate-800">Loading Speed & Page Size</strong> - a fast,
+                small page is easier for people and bots to load
               </span>
             </li>
           </ul>
@@ -403,15 +402,15 @@ export function AgentReadinessPreview({ mediaSide = 'right' }: PreviewProps) {
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">Agent Readiness</h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            AI search reads your site. AI agents act on it. We check whether agents can discover,
-            query, and transact with your site through eight emerging standards.
+            AI search reads your site. An AI agent can also act on it. We look for eight new
+            standards for this. Very few sites have them today, and you lose no points without them.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
                 <strong className="text-slate-800">Agent discovery</strong> - MCP Server Cards, A2A
-                Agent Cards, and Agent Skills that make your site visible to the agent ecosystem
+                Agent Cards, and Agent Skills: files that say what your site offers
               </span>
             </li>
             <li className="flex items-start gap-3">
@@ -540,29 +539,29 @@ Contact us today to get started...`;
             <h3 className="text-xl md:text-2xl font-bold text-slate-900">How AI Sees Your Site</h3>
           </div>
           <p className="text-slate-600 mb-5 leading-relaxed">
-            Preview your page through the eyes of an AI crawler - stripped HTML, markdown
-            conversion, and a side-by-side comparison of what's visible vs. hidden.
+            See the text of your page without the design: the raw HTML, a markdown version, and what
+            is missing without JavaScript.
           </p>
           <ul className="space-y-3 text-slate-600">
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Content visibility check</strong> - is there
-                hidden text that AI can't see?
+                <strong className="text-slate-800">Content visibility check</strong> - is there text
+                that a bot without JavaScript does not get?
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Markdown conversion</strong> - what AI likes to
-                read
+                <strong className="text-slate-800">Markdown conversion</strong> - the text of your
+                page in a short form
               </span>
             </li>
             <li className="flex items-start gap-3">
               <CheckCircle className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
               <span>
-                <strong className="text-slate-800">Fast vs. Deep crawlers</strong> - compare what
-                different AI bots can see
+                <strong className="text-slate-800">Fast vs. Deep crawlers</strong> - compare a bot
+                that reads raw HTML with a bot that runs JavaScript
               </span>
             </li>
           </ul>

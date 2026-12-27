@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Router } from 'wouter';
 
 /**
  * The Site Health Report hero. vitest runs with environment: 'node', so these
@@ -25,13 +26,17 @@ async function renderHero(overrides: Record<string, unknown> = {}) {
     createElement(
       QueryClientProvider,
       { client },
-      createElement(ReportHeader as any, {
-        hostname: 'example.com',
-        scores,
-        siteChecks,
-        homepageReportId: null,
-        ...overrides,
-      }),
+      createElement(
+        Router as any,
+        { ssrPath: '/' },
+        createElement(ReportHeader as any, {
+          hostname: 'example.com',
+          scores,
+          siteChecks,
+          homepageReportId: null,
+          ...overrides,
+        }),
+      ),
     ),
   );
 }

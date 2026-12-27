@@ -40,8 +40,12 @@ const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const INTERFACE_TEXT =
   /\b(something went wrong|try again|submitting the form|your submission|thank you!|we use cookies|cookie|newsletter|loading|enable javascript|all rights reserved|privacy policy|terms of (use|service))\b/i;
 
+/** The suggestion for a call to action. It is also the mark that finds one again below. */
+export const CALL_TO_ACTION_SUGGESTION =
+  'This is a call to action. Add a sentence with a fact next to it';
+
 /** Calls to action are meant to be uncitable; quoting one as the fix is no help. */
-const isCallToAction = (s: SentenceDensityItem) => s.suggestion?.startsWith('CTAs ') ?? false;
+const isCallToAction = (s: SentenceDensityItem) => s.suggestion === CALL_TO_ACTION_SUGGESTION;
 
 export function pickQuickWinExamples(sentences: SentenceDensityItem[]): QuickWinExamples {
   const seen = new Set<string>();

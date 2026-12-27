@@ -17,9 +17,9 @@ export function scoreBand(score: number): ScoreBand {
 }
 
 const CRAWLABILITY_SUMMARY: Record<ScoreBand, string> = {
-  pass: 'Pass. AI agents can reach and read this page.',
-  fair: 'Fair. AI agents can reach this page, but some issues get in the way. Fix the failed checks below.',
-  fail: 'Fail. AI agents have serious trouble reaching this page. Fix the failed checks below.',
+  pass: 'Pass. We found no serious access problem on this page.',
+  fair: 'Fair. We found some access problems on this page. Fix the failed checks below.',
+  fail: 'Fail. We found serious access problems on this page. Fix the failed checks below.',
 };
 
 /** The sentence under the Crawlability ring, stored on each new report.

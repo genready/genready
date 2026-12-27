@@ -42,6 +42,7 @@ const Privacy = splitRoute(() => import('@/pages/privacy'));
 const Terms = splitRoute(() => import('@/pages/terms'));
 const Refund = splitRoute(() => import('@/pages/refund'));
 const Bot = splitRoute(() => import('@/pages/bot'));
+const HowTheScoreWorks = splitRoute(() => import('@/pages/how-the-score-works'));
 const BlogList = splitRoute(() => import('@/pages/blog-list'));
 const HelpList = splitRoute(() => import('@/pages/help-list'));
 const ArticlePage = splitRoute(() => import('@/pages/article'));
@@ -61,6 +62,7 @@ export const SPLIT_ROUTES: readonly SplitRouteEntry[] = [
   { path: '/terms', route: Terms },
   { path: '/refund', route: Refund },
   { path: '/bot', route: Bot },
+  { path: '/how-the-score-works', route: HowTheScoreWorks },
   { path: '/blog', route: BlogList },
   { path: '/help', route: HelpList },
   { path: '/blog/:slug', route: ArticlePage },
@@ -227,6 +229,7 @@ function Routes() {
       <Route path="/docs/mcp" component={McpDocs} />
       <Route path="/refund" component={Refund} />
       <Route path="/bot" component={Bot} />
+      <Route path="/how-the-score-works" component={HowTheScoreWorks} />
       <Route path="/domains" component={DomainsRoute} />
       <Route path="/domains/:id/analyze" component={SiteAnalysisProgressRoute} />
       <Route path="/domains/:id" component={DomainDashboardRoute} />

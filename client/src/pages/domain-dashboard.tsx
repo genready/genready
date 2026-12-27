@@ -21,7 +21,7 @@ import { SiteAnalysisRunnerPanel } from '../components/site-analysis-runner-pane
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { PausedSiteNotice } from '../components/paused-sites-banner';
 import { DomainIdentityBar } from '../components/domain-identity-bar';
-import { DomainPdfDownloadDialog } from '../components/domain-pdf-download-dialog';
+import { asksForClient, DomainPdfDownloadDialog } from '../components/domain-pdf-download-dialog';
 import { DomainSiteMenu } from '../components/domain-site-menu';
 import { ReportHeader } from '../components/report-header';
 import { DomainScoreHistoryChart } from '../components/domain-score-history-chart';
@@ -171,9 +171,9 @@ export default function DomainDashboardPage() {
   // Mirrors handleDownloadPdf in client/src/pages/report.tsx: fetch with
   // credentials, read the filename off Content-Disposition, hand the blob
   // to the browser via a revoked object URL, and toast on failure.
-  // Pro users first see the dialog that asks who the report is for; free
-  // users get the upgrade toast straight away.
-  const handleOpenPdfDialog = () => {
+  // An Agency account first sees the dialog that asks who the report is for;
+  // free users get the upgrade toast; everyone else gets the file at once.
+  const handlePdfButton = () => {
     if (!latest?.id) return;
     if (!canExportPdf) {
       toast({
@@ -187,7 +187,8 @@ export default function DomainDashboardPage() {
       });
       return;
     }
-    setPdfDialogOpen(true);
+    if (asksForClient(user, domain)) setPdfDialogOpen(true);
+    else void handleDownloadPdf();
   };
 
   const handleDownloadPdf = async () => {
@@ -329,7 +330,7 @@ export default function DomainDashboardPage() {
                 !readOnly && (
                   <button
                     type="button"
-                    onClick={handleOpenPdfDialog}
+                    onClick={handlePdfButton}
                     disabled={isDownloadingPdf}
                     className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-50 transition-colors"
                     title="Download PDF"

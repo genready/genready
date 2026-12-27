@@ -27,7 +27,7 @@ describe('AiBotAccess banner', () => {
   it('keeps the usual banner for an ordinary gap', () => {
     const html = render(gap);
 
-    expect(html).toContain('84%</strong> of your content is invisible to AI crawlers');
+    expect(html).toContain('84%</strong> of your content is missing from the raw HTML');
     expect(html).not.toContain('different content');
   });
 });
