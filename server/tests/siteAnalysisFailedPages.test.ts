@@ -214,6 +214,17 @@ describe('a run in which every page failed', () => {
     );
   });
 
+  // The weekly limit is free only for a run without a tried page. So reading and
+  // deleting the reports during a pause must leave every page in the counts.
+  it('still counts the pages whose reports the user deleted during the scan', async () => {
+    setup({ '/last': 'failed' }, { status: 'paused', totalPages: 20, completedPages: 19 });
+    for (let i = 0; i < 19; i++) {
+      addPage(`/p${i}`, { status: 'complete', analysisReportId: `deleted-${i}` });
+    }
+    await run('sa1');
+    expect(theRun()).toMatchObject({ status: 'failed', completedPages: 0, failedPages: 20 });
+  });
+
   it('sends no email for a re-scan', async () => {
     setup({ '/a': 'failed' }, { kind: 'rescan' });
     await run('sa1');
