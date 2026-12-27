@@ -149,8 +149,8 @@ const STANDARDS: { field: keyof AgentReadinessData; name: string; helpKey: strin
 
 const TIPS_BY_STANDARD: Record<string, string[]> = {
   mcpServerCard: [
-    'Publish a server card at /.well-known/mcp/server-card.json describing your MCP server',
-    'Include the name, endpoint URL, and transport so clients can connect without setup',
+    'Describe your MCP server in a server card and list it in /.well-known/ai-catalog.json, the address in the standard. We still look for the older address, /.well-known/mcp/server-card.json',
+    'Include the name, endpoint URL, and transport',
     'If your server needs auth, add OAuth discovery at /.well-known/oauth-authorization-server',
   ],
   a2aAgentCard: [
@@ -159,9 +159,9 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
     'Declare your authentication requirements in the card so agents can connect securely',
   ],
   webmcp: [
-    'Fastest path: add toolname and tooldescription attributes to your existing HTML forms (declarative WebMCP)',
-    'For dynamic apps, register tools with navigator.modelContext.registerTool() in JavaScript',
-    'WebMCP ships natively in Edge and runs as a Chrome origin trial - register your origin to test today',
+    'One way: add toolname and tooldescription attributes to your existing HTML forms (declarative WebMCP)',
+    'The names in the API still change, so follow the Chrome guide of today',
+    'WebMCP is an experiment in Chrome and Edge. Both run an origin trial',
   ],
   nlweb: [
     'Deploy the open-source NLWeb reference implementation (github.com/nlweb-ai/NLWeb) in front of your content',
@@ -169,7 +169,7 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
     'Expose the /ask endpoint at your site root; every NLWeb instance also doubles as an MCP server',
   ],
   agentSkillsIndex: [
-    "Publish a skills index at /.well-known/skills/index.json listing each skill's name and description",
+    "List each skill's name and description in /.well-known/agent-skills/index.json, the address in the draft. We still look for the older address, /.well-known/skills/index.json",
     'Write each skill as a SKILL.md - step-by-step instructions an agent can follow to use your product',
     'Keep descriptions specific: agents load a skill only when its description matches their task',
   ],
@@ -179,7 +179,7 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
     'Shopify and Google Merchant integrations can generate the manifest for you if you sell through them',
   ],
   x402: [
-    'Publish a manifest at /.well-known/x402.json advertising your paid endpoints and prices',
+    'We look for a list of your paid endpoints and prices at /.well-known/x402.json. The x402 documentation does not name this file',
     "Integrate an x402 facilitator (like Coinbase's) to verify and settle payments on your 402 responses",
     'List your services in x402 directories such as Agent.market so paying agents can find them',
   ],
@@ -251,9 +251,9 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
               </>
             ) : (
               <>
-                No agent interfaces detected - like almost every site on the web today. These
-                standards are how AI agents will find, query, and buy from websites. Adding even one
-                puts you ahead of the curve.
+                No agent interfaces detected. These standards are new, and almost no site has them.
+                We do not know which ones will stay. Add one only if you have a use for it, for
+                example an API or a shop. You lose no points without them.
               </>
             )}
           </p>

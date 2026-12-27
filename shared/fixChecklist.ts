@@ -26,8 +26,8 @@ import { recommendedPropsFor, schemaTypeFor } from './schemaTypes';
 import type { ContentScoreResult } from './scoring';
 import { diversityPct, hasMattr } from './contentRepetition';
 import { EXTRACTABLE_CONTENT_MIN_PERCENT, measuredExtractableContent } from './extractableContent';
-import { AI_SEARCH_BOTS, aiAgentsChecked, isTrainingBot } from './siteChecks';
-import { BOT_REFUSAL_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
+import { aiAgentsChecked, isTrainingBot } from './siteChecks';
+import { BOT_REFUSAL_FIX, FIREWALL_BLOCK_FIX, REFUSED_NAMES_FIX } from './firewallCheck';
 import { aiUsageChecklistEntries } from './aiUsagePreferences';
 
 /** Headings that belong to page chrome, not to the content's sections. */
@@ -250,7 +250,7 @@ export function generateContentItems(
       category: 'content',
       metric: 'Links to Sources',
       problem,
-      fix: 'Add 3–5 citations to authoritative sources. Link to studies, official documentation, or industry reports that support your claims.',
+      fix: 'Add a link to the source where you make a claim or give a number: a study, official documentation or a report.',
     });
   }
 
@@ -307,7 +307,7 @@ export function generateContentItems(
     const duplicateHeadings = det?.structural_signals?.duplicate_headings as string[] | undefined;
     const parts = [];
     if (h1 != null && h1 !== 1)
-      parts.push(`Found ${h1} H1 tag${h1 !== 1 ? 's' : ''} (should be exactly 1)`);
+      parts.push(`Found ${h1} H1 tag${h1 !== 1 ? 's' : ''} (one is the usual form)`);
     if (properHierarchy === false) parts.push('Heading hierarchy is broken');
     if (h2 != null && h2 === 0) parts.push('No H2 subheadings found');
     const skipHeadings = Array.isArray(headingDetails)
@@ -326,7 +326,7 @@ export function generateContentItems(
           .join(', ')}`,
       );
     }
-    const fixParts = ['Use exactly one H1, organize content with H2/H3 subheadings.'];
+    const fixParts = ['Use one main heading (H1) and H2/H3 headings for the parts.'];
     if (skipHeadings.length > 0) {
       fixParts.push(
         `Move ${skipHeadings.map((h) => `"${h.text}"`).join(', ')} under a proper parent heading.`,
@@ -360,7 +360,7 @@ export function generateContentItems(
       category: 'content',
       metric: 'Tables and Lists',
       problem: `Only ${lists} list${lists !== 1 ? 's' : ''} and ${tables} table${tables !== 1 ? 's' : ''}${wordCtx}.`,
-      fix: 'Break up long paragraphs into bullet lists. Add comparison tables where you discuss multiple options or features.',
+      fix: 'Use a list where the text names steps or points. Use a table where you compare options or features.',
     });
   }
 
@@ -434,7 +434,7 @@ export function generateContentItems(
       category: 'content',
       metric: 'Freshness',
       problem,
-      fix: "Update the page content and set dateModified to today's date in your schema markup. Add both datePublished and dateModified to your structured data.",
+      fix: 'Check the facts on the page and correct what is old. Change dateModified only after a real change. Add both datePublished and dateModified to your structured data.',
     });
   }
 
@@ -469,7 +469,7 @@ export function generateContentItems(
         parts.length > 0
           ? capitalize(parts.join(', ')) + '.'
           : `Content repetition score is ${contentRepScore.toFixed(1)}/10.`,
-      fix: 'Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.',
+      fix: 'Delete or merge sentences and paragraphs that repeat the same point, or add a new fact. Do not swap words only for the score.',
     });
   }
 
@@ -498,7 +498,7 @@ export function generateContentItems(
         parts.length > 0
           ? parts.join('. ') + '.'
           : `The text has many patterns common in AI-generated writing (score: ${aiTextScore.toFixed(1)}/10).`,
-      fix: 'Rewrite in your own voice. Replace AI-typical phrases like "delve into" and "leverage" with natural alternatives. Add personal experience, unique insights, and varied sentence structure.',
+      fix: 'Replace AI-typical phrases like "delve into" and "leverage" with your own words. Add your own experience and examples. The check looks at style only. It cannot tell who wrote the text.',
     });
   }
 
@@ -646,7 +646,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
         blocked.length > 0
           ? `Your firewall is turning away ${blocked.join(', ')}.`
           : 'Your firewall is turning AI crawlers away.',
-      fix: `Allow the AI search bots in your firewall: ${AI_SEARCH_BOTS.join(', ')}. Blocking training bots such as GPTBot is your choice.`,
+      fix: FIREWALL_BLOCK_FIX,
     });
   }
 
@@ -736,8 +736,8 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
           ? 'Could not reach your sitemap to check it, so this one is unverified.'
           : 'No valid XML sitemap found.',
         fix: unreachable
-          ? 'Check that your sitemap responds quickly and reliably. Large sitemaps that are slow to generate can time out for crawlers too.'
-          : 'Create and submit an XML sitemap at /sitemap.xml to help crawlers discover your pages.',
+          ? 'Check that your sitemap responds quickly and reliably. A large sitemap can be slow to generate.'
+          : 'Create an XML sitemap at /sitemap.xml and submit it to Google and Bing. It lists your pages and helps them find new ones.',
       });
   }
 
@@ -758,10 +758,10 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       category: 'crawlability',
       metric: 'JavaScript Rendering Gap',
       problem: replaced
-        ? `Your page replaces its content with JavaScript. AI crawlers read ${replaced.hiddenWords.toLocaleString('en-US')} words that visitors never see, and ${missing}% of what visitors see is missing from the raw HTML${framework ? ` (detected: ${framework})` : ''}.`
-        : `${missing}% of content is invisible to AI crawlers due to JavaScript rendering${framework ? ` (detected: ${framework})` : ''}.`,
+        ? `Your page replaces its content with JavaScript. The raw HTML has ${replaced.hiddenWords.toLocaleString('en-US')} words that visitors never see, and ${missing}% of what visitors see is missing from the raw HTML${framework ? ` (detected: ${framework})` : ''}.`
+        : `${missing}% of content is missing from the raw HTML and appears only after JavaScript runs${framework ? ` (detected: ${framework})` : ''}.`,
       fix: replaced
-        ? 'Serve the content visitors see in the raw HTML (server-side rendering or static generation). Until then, check that the text in the raw HTML is current and says what the page says: AI crawlers describe and cite only that text.'
+        ? 'Serve the content visitors see in the raw HTML (server-side rendering or static generation). Until then, check that the text in the raw HTML is current and says what the page says. In tests, most AI crawlers read only that text.'
         : 'Implement server-side rendering (SSR) or static generation so content is available without JavaScript.',
     });
   }
@@ -789,8 +789,8 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       severity: 'medium',
       category: 'crawlability',
       metric: 'Page Size',
-      problem: `Page is ${kb} KB${domEls ? ` with ${domEls.toLocaleString()} DOM elements` : ''}. Aim for under 100 KB${domEls ? ' and 1,500 elements' : ''}.`,
-      fix: 'Reduce page size by removing unused code, optimizing images, and simplifying DOM structure.',
+      problem: `Page is ${kb} KB${domEls ? ` with ${domEls.toLocaleString()} DOM elements` : ''}. Under 150 KB gets full points.`,
+      fix: 'Move inline scripts, styles and images out of the HTML, and remove code that you do not use.',
     });
   }
 
@@ -806,7 +806,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
         category: 'crawlability',
         metric: 'Meta Tag Restrictions',
         problem: `Restrictive meta tags found: ${restrictions.join(', ')}.`,
-        fix: 'Review and remove restrictive meta tags if you want AI systems to index your content.',
+        fix: 'Read what each tag does and remove the ones you do not want. noindex keeps the page out of Google. noai asks AI systems not to use it.',
       });
     }
   }
@@ -817,8 +817,8 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       severity: 'critical',
       category: 'crawlability',
       metric: 'Paywall',
-      problem: 'Paywall detected. AI crawlers cannot access gated content.',
-      fix: 'Provide a meaningful content preview or use structured data to indicate paywalled content.',
+      problem: 'We found signs of a paywall. A bot without a login gets only the free part.',
+      fix: 'Put a clear summary in the free part. Google recommends a free lead-in or some free articles per month. Mark the paid part with structured data (isAccessibleForFree).',
     });
   }
 
@@ -829,7 +829,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
       severity: 'low',
       category: 'crawlability',
       metric: 'Internal Links',
-      problem: `Only ${intLinks} internal link${intLinks !== 1 ? 's' : ''} found. Well-connected pages typically have 10–20+ internal links.`,
+      problem: `Only ${intLinks} internal link${intLinks !== 1 ? 's' : ''} found. People and bots follow these links to find more pages.`,
       fix: 'Add more internal links to related pages on your site. Link to relevant articles, categories, and resource pages.',
     });
   }
@@ -859,7 +859,7 @@ export function generateCrawlabilityItems(report: any, crawl: any): ChecklistIte
         category: 'crawlability',
         metric: 'Image Descriptions',
         problem: imgProblem,
-        fix: 'Add descriptive alt text to all images so AI systems can understand your visual content.',
+        fix: 'Add alt text that says what each image shows. People who cannot see the image need it, and software that reads only text does too. Give a decorative image an empty alt text.',
       });
     }
   }

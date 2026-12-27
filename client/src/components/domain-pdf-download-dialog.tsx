@@ -1,7 +1,8 @@
 /**
  * Asks who a site report is for, then downloads the PDF. The client name
  * prints on the PDF cover as "Prepared by ... for [client]" and is saved on
- * the domain, so the next download starts with it filled in.
+ * the domain, so the next download starts with it filled in. Most accounts
+ * never see it: asksForClient says when the page opens it.
  *
  * The field lives here, not on the dashboard, because only users who export
  * a PDF need it. On the page it cluttered the report for everyone else.
@@ -19,8 +20,28 @@ import {
 } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useUpdateDomainClientName } from '../hooks/use-domains';
+import type { User } from '../hooks/use-auth';
+import type { Domain } from '../lib/api-domains';
+import { hasFeature } from '@shared/plans';
 
 export const CLIENT_NAME_MAX_LENGTH = 120;
+
+/**
+ * Does the download first ask who the report is for? Only on a plan with
+ * white-label reports: a cover for a client is a feature of the Agency plan.
+ * A site that already has a client name or a client always asks, because this
+ * dialog is the only place to change or remove the name.
+ */
+export function asksForClient(
+  user: Pick<User, 'plan' | 'role'> | null | undefined,
+  site: Pick<Domain, 'clientName' | 'client'>,
+): boolean {
+  if (site.clientName || site.client) return true;
+  // An admin has every feature in the cloud. In a self-hosted copy every user
+  // has the plan of that copy, the admin too (server/selfHost/plan.ts).
+  const cloudAdmin = user?.role === 'admin' && user.plan !== 'selfhost';
+  return cloudAdmin || hasFeature(user?.plan, 'report.whiteLabel');
+}
 
 /** The trimmed name to save, or null when it matches the saved one. */
 export function clientNameToSave(saved: string | null, value: string): string | null {

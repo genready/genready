@@ -1,10 +1,12 @@
 import { m } from 'framer-motion';
+import { SOURCES } from '@shared/content/sources';
 
-const RESEARCH_SOURCES = [
-  { name: 'BrightEdge', url: 'https://www.brightedge.com' },
-  { name: 'Semrush', url: 'https://www.semrush.com' },
-  { name: 'Seer Interactive', url: 'https://www.seerinteractive.com' },
-  { name: 'Gartner', url: 'https://www.gartner.com' },
+const CHECK_SOURCES = [
+  { name: 'OpenAI bot documentation', url: SOURCES.openaiBots },
+  { name: 'Anthropic bot documentation', url: SOURCES.anthropicBots },
+  { name: 'Perplexity bot documentation', url: SOURCES.perplexityBots },
+  { name: 'Google Search documentation', url: SOURCES.googleAiFeatures },
+  { name: 'GEO research paper (2023)', url: SOURCES.geoPaper },
 ];
 
 const STATS = [
@@ -33,13 +35,13 @@ export function TrustSection() {
             ))}
           </div>
 
-          {/* Research sources */}
+          {/* The pages behind the checks */}
           <div className="text-center">
             <p className="text-xs text-slate-500 uppercase tracking-wide font-medium mb-4">
-              Our methodology is based on research from
+              Our checks are based on
             </p>
             <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3">
-              {RESEARCH_SOURCES.map((source) => (
+              {CHECK_SOURCES.map((source) => (
                 <a
                   key={source.name}
                   href={source.url}

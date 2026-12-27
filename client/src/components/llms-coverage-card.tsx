@@ -40,8 +40,9 @@ export function LlmsCoverageCard({
         <p className="text-sm text-slate-500 mt-2">Check could not be completed on this run.</p>
       )}
       {check && !isCheckError(check) && !check.present && (
-        <p className="text-sm text-red-700 mt-2">
-          No llms.txt found. AI agents have no curated map of your site.
+        <p className="text-sm text-slate-600 mt-2">
+          No llms.txt found. Some coding agents and tools read this file. Google Search ignores it,
+          so do this last.
         </p>
       )}
       {check && !isCheckError(check) && check.present && (
@@ -84,8 +85,8 @@ export function LlmsCoverageCard({
           )}
           {check.discovery && !check.discovery.describedByLink && (
             <div className="text-slate-500 text-xs">
-              No rel=&quot;describedby&quot; link, so agents have to guess where your llms.txt
-              lives.
+              No rel=&quot;describedby&quot; link, so a tool has to know the address of your
+              llms.txt.
             </div>
           )}
           {check.fullVariantPresent && (

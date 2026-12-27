@@ -114,13 +114,13 @@ function getPageTypeNote(pageType: string, params: BuildContentSummaryParams): s
     return `As a homepage, factual density expectations are lower. Focus on clear value propositions and structured navigation. ${wc} words detected.`;
   }
   if (pt.includes('article') || pt.includes('blog')) {
-    return `Articles should be citation-heavy with strong factual density and external references. ${wc} words detected, which is ${wc >= 800 ? 'solid' : wc >= 500 ? 'adequate' : 'thin'} for an article.`;
+    return `An article needs facts and links to its sources. ${wc} words detected.`;
   }
   if (pt.includes('product')) {
     return `Product pages should emphasize specs, comparisons, and concrete details over narrative. ${wc} words of content detected.`;
   }
   if (pt.includes('landing')) {
-    return `Landing pages balance persuasion with specifics. AI systems value concrete claims over marketing language. ${wc} words detected.`;
+    return `Landing pages balance persuasion with specifics. A concrete claim is easier to quote than a slogan. ${wc} words detected.`;
   }
   if (
     pt.includes('documentation') ||
@@ -131,9 +131,9 @@ function getPageTypeNote(pageType: string, params: BuildContentSummaryParams): s
     return `Documentation pages benefit from structured content with code examples, tables, and step-by-step details. ${wc} words detected.`;
   }
   if (pt.includes('faq') || pt.includes('help')) {
-    return `FAQ pages are easiest for AI to quote when each answer is self-contained with specific details. ${wc} words detected.`;
+    return `An answer in a FAQ is easier to quote when it stands on its own and has specific details. ${wc} words detected.`;
   }
-  return `${pageType} page with ${wc} words of extracted content. Focus on specificity and concrete details for AI readability.`;
+  return `${pageType} page with ${wc} words of extracted content. Add concrete details.`;
 }
 
 /** Build the top issues list from all available signals */
@@ -156,7 +156,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Facts & Details',
       count: densitySignals.entityCount,
-      description: `Only ${densitySignals.entityCount} specific details found (ratio: ${densitySignals.entityRatio.toFixed(1)} per 100 tokens). AI systems prefer content rich with specific facts, numbers, and concrete terms.`,
+      description: `Only ${densitySignals.entityCount} specific details found (ratio: ${densitySignals.entityRatio.toFixed(1)} per 100 tokens). An AI answer needs facts, names or numbers to quote.`,
       impact,
     });
   }
@@ -171,7 +171,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Filler Words',
       count: densitySignals.fluffWords.reduce((sum, f) => sum + f.count, 0),
-      description: `Filler words make up ${densitySignals.fluffPercentage.toFixed(1)}% of content. Top offenders: ${topFluff || 'various vague terms'}. These dilute signal density for AI crawlers.`,
+      description: `Filler words make up ${densitySignals.fluffPercentage.toFixed(1)}% of content. Top offenders: ${topFluff || 'various vague terms'}. They make the text longer and add nothing.`,
       impact,
     });
   }
@@ -184,7 +184,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Thin Content',
       count: extractedWordCount,
-      description: `Only ${extractedWordCount} words of extractable content for a ${pageType || 'general'} page. This page type typically needs at least ${thinThreshold} words for reliable AI citation context.`,
+      description: `Only ${extractedWordCount} words of extractable content for a ${pageType || 'general'} page. That can be right. Check if the page answers the question of the reader. We show this reminder below ${thinThreshold} words, and it does not change the score.`,
       impact: thinImpact,
     });
   }
@@ -207,7 +207,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
       type: 'Heading Structure',
       count:
         structuralSignals.heading_hierarchy_violations + structuralSignals.duplicate_heading_count,
-      description: `Heading issues: ${parts.join(', ')}. Clean headings help AI understand your content structure.`,
+      description: `Heading issues: ${parts.join(', ')}. Clear headings help people, screen readers and tools that cut a page into parts.`,
       impact: impactLevel(hScore),
     });
   }
@@ -218,7 +218,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Tables and Lists',
       count: Math.round(structuralSignals.table_list_density),
-      description: `Only ${structuralSignals.table_list_density.toFixed(0)}% of content uses tables or lists. Tables and lists make key facts easier for AI to extract.`,
+      description: `Only ${structuralSignals.table_list_density.toFixed(0)}% of content uses tables or lists. They make steps and comparisons easy to find.`,
       impact: impactLevel(tlScore),
     });
   }
@@ -230,7 +230,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Vocabulary Diversity',
       count: realUniquePct,
-      description: `The page keeps reusing the same words as it goes (${realUniquePct}% of its ${(uniquenessSignals.totalTokens ?? 0).toLocaleString()} words are distinct). Varied vocabulary helps AI distinguish your content from generic sources.`,
+      description: `The page keeps reusing the same words as it goes (${realUniquePct}% of its ${(uniquenessSignals.totalTokens ?? 0).toLocaleString()} words are distinct). Look for repetition: a repeated paragraph gives a reader nothing new to quote.`,
       impact: impactLevel(ttr),
     });
   }
@@ -241,7 +241,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Freshness Signals',
       count: Math.round(freshnessSignals.temporal_word_density * 10) / 10,
-      description: `Very few temporal references detected (density: ${freshnessSignals.temporal_word_density.toFixed(1)} per 1000 tokens). Adding dates, timeframes, and recent references helps AI assess content currency.`,
+      description: `Very few temporal references detected (density: ${freshnessSignals.temporal_word_density.toFixed(1)} per 1000 tokens). Add dates to statements that can change, so that a reader knows how old they are.`,
       impact: 'medium',
     });
   }
@@ -252,7 +252,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'External Citations',
       count: Math.round(factualitySignals.body_external_link_density * 10) / 10,
-      description: `Low external link density (${factualitySignals.body_external_link_density.toFixed(1)} per 1000 tokens). Citing authoritative sources strengthens credibility for AI systems.`,
+      description: `Low external link density (${factualitySignals.body_external_link_density.toFixed(1)} per 1000 tokens). A link to the source lets a reader check your claim.`,
       impact: 'medium',
     });
   }
@@ -274,7 +274,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'AI-Style Text',
       count: aiText.triggeredFamilies,
-      description: `The text has patterns common in AI-generated writing${parts.length > 0 ? ': ' + parts.join(', and ') : ''}. Plain, specific wording gives AI search engines more to quote.`,
+      description: `The text has patterns common in AI-generated writing${parts.length > 0 ? ': ' + parts.join(', and ') : ''}. The check looks at style only. It cannot tell who wrote the text.`,
       impact: aiText.verdict === 'fail' ? 'high' : 'medium',
     });
   }
@@ -284,7 +284,7 @@ function buildTopIssues(params: BuildContentSummaryParams): ContentPageSummary['
     issues.push({
       type: 'Claim Strength',
       count: Math.round(densitySignals.claimDensity.highClaimPct),
-      description: `Only ${densitySignals.claimDensity.highClaimPct.toFixed(0)}% of sentences score as high-claim. Average claim score is ${densitySignals.claimDensity.avgScore.toFixed(2)}, meaning most sentences lack citable substance.`,
+      description: `Only ${densitySignals.claimDensity.highClaimPct.toFixed(0)}% of sentences score as high-claim. Average claim score is ${densitySignals.claimDensity.avgScore.toFixed(2)}. A high-claim sentence has something specific in it, like a name or a number. This is our own measure, and it does not count in the score.`,
       impact: impactLevel(densitySignals.claimDensity.score),
     });
   }
@@ -341,8 +341,8 @@ function buildQuickWins(
     if (densitySignals.numericCount < 3) {
       wins.push(
         example
-          ? `Add specific numbers or data points, starting with ${quote(example.text)} Quantified claims are more citable than qualitative ones.`
-          : 'Add specific numbers, percentages, or data points. Quantified claims are more citable than qualitative ones.',
+          ? `Add specific numbers or data points, starting with ${quote(example.text)} A reader can check a number, and an AI answer can quote it.`
+          : 'Add specific numbers, percentages, or data points. A reader can check a number, and an AI answer can quote it.',
       );
     } else {
       wins.push(
@@ -356,12 +356,12 @@ function buildQuickWins(
   // Structural advice
   if (structuralSignals.heading_hierarchy_violations > 0) {
     wins.push(
-      `Fix ${structuralSignals.heading_hierarchy_violations} heading hierarchy skip${structuralSignals.heading_hierarchy_violations > 1 ? 's' : ''} (e.g., jumping from H2 to H4). Consistent hierarchy helps AI parse content sections.`,
+      `Fix ${structuralSignals.heading_hierarchy_violations} heading hierarchy skip${structuralSignals.heading_hierarchy_violations > 1 ? 's' : ''} (e.g., jumping from H2 to H4). Clear headings help people and screen readers.`,
     );
   }
   if (structuralSignals.table_list_density < 2 && densitySignals.totalTokens > 200) {
     wins.push(
-      'Add a comparison table or bulleted list of key points. Tables and lists make key facts easier for AI to extract.',
+      'Add a comparison table or bulleted list of key points where the text compares things or lists steps.',
     );
   }
 
@@ -371,7 +371,7 @@ function buildQuickWins(
     wins.push(
       examples?.undatedTimeSentence
         ? `Add dates to time-bound claims like ${quote(examples.undatedTimeSentence)} (for example "as of ${asOf}").`
-        : `Add dates to your most recent claims, for example "as of ${asOf}", to improve freshness signals.`,
+        : `Add dates to your most recent claims, for example "as of ${asOf}".`,
     );
   }
 
@@ -380,7 +380,7 @@ function buildQuickWins(
     wins.push(
       examples?.topClaimSentence
         ? `Link to 2-3 authoritative external sources that back up your key claims, starting with ${quote(examples.topClaimSentence)}`
-        : 'Link to 2-3 authoritative external sources that back up your key claims. This builds credibility with AI systems.',
+        : 'Link to 2-3 authoritative external sources that back up your key claims. A reader can then check them.',
     );
   }
 
@@ -388,7 +388,7 @@ function buildQuickWins(
   const thinThreshold = getThinContentThreshold(params.pageType);
   if (extractedWordCount < thinThreshold) {
     wins.push(
-      `Expand content from ${extractedWordCount} to at least ${thinThreshold} words. Add specific examples, case studies, or data to give AI systems enough context.`,
+      `This page has ${extractedWordCount} words. Check if it answers the question of the reader. If it does not, add examples, case studies, or data.`,
     );
   }
 
@@ -398,13 +398,13 @@ function buildQuickWins(
     if (aiText.topTellPhrases.length > 0) {
       const topPhrase = aiText.topTellPhrases[0];
       wins.push(
-        `Replace AI-typical phrases like "${topPhrase}" with your own natural voice. AI search engines reward authentic human writing.`,
+        `Replace AI-typical phrases like "${topPhrase}" with your own words. The check looks at style only: it cannot tell who wrote the text, and we know of no proof that AI search ranks human text higher.`,
       );
     }
     if (aiText.topTellWords.length > 0 && aiText.topTellWords[0].count >= 2) {
       const topWord = aiText.topTellWords[0];
       wins.push(
-        `The word "${topWord.word}" appears ${topWord.count} times — a hallmark of AI writing. Use more specific, varied language.`,
+        `The word "${topWord.word}" appears ${topWord.count} times. It is common in text that AI wrote. Use a more specific word.`,
       );
     }
   }
@@ -415,7 +415,7 @@ function buildQuickWins(
     wins.push(
       example
         ? `Rewrite this sentence: ${quote(example.text)} ${example.suggestion}.`
-        : 'Rewrite vague sentences to include at least one specific fact, name, or number each. Every sentence should carry citable information.',
+        : 'Rewrite vague sentences to include at least one specific fact, name, or number each.',
     );
   }
 
@@ -505,7 +505,7 @@ function buildVerdict(params: BuildContentSummaryParams): string {
   // Thin Content issue said 60.
   const thinThreshold = getThinContentThreshold(params.pageType);
   if (extractedWordCount < Math.min(200, thinThreshold)) {
-    return `This page has thin content with only ${extractedWordCount} words of extractable text. A page like this needs at least ${thinThreshold} words to give AI systems enough context for citation, so expanding with specific details should be the first priority.`;
+    return `We could extract only ${extractedWordCount} words of text from this page. That can be right. Check first if the page answers the question of the reader.`;
   }
 
   // Collect scored signals for ranking
@@ -520,31 +520,31 @@ function buildVerdict(params: BuildContentSummaryParams): string {
       name: 'fluff',
       score: densitySignals.fluffScore,
       posMsg: `The writing is clean and direct with minimal filler words (${densitySignals.fluffPercentage.toFixed(1)}%)`,
-      negMsg: `Filler words at ${densitySignals.fluffPercentage.toFixed(1)}% dilute the signal for AI crawlers`,
+      negMsg: `Filler words at ${densitySignals.fluffPercentage.toFixed(1)}% make the text longer and add nothing`,
     },
     {
       name: 'headings',
       score: headingScore(structuralSignals),
-      posMsg: 'Clean heading structure that AI can easily follow',
+      posMsg: 'The headings follow a clean order',
       negMsg: `Heading structure needs work, with ${structuralSignals.heading_hierarchy_violations} heading issue${structuralSignals.heading_hierarchy_violations !== 1 ? 's' : ''}${structuralSignals.duplicate_heading_count > 0 ? ` and ${structuralSignals.duplicate_heading_count} duplicate heading${structuralSignals.duplicate_heading_count !== 1 ? 's' : ''}` : ''}`,
     },
     {
       name: 'tablesLists',
       score: tableListScore(structuralSignals.table_list_density),
       posMsg: `Good use of tables and lists (${structuralSignals.table_list_density.toFixed(0)}% of content)`,
-      negMsg: `Low use of tables and lists (${structuralSignals.table_list_density.toFixed(0)}% of content). Structured content is easier for AI to pick up`,
+      negMsg: `Low use of tables and lists (${structuralSignals.table_list_density.toFixed(0)}% of content). Lists and tables make steps and comparisons easy to find`,
     },
     {
       name: 'citations',
       score: externalLinkScore(factualitySignals.body_external_link_density),
       posMsg: 'Good use of external citations to back up claims',
-      negMsg: 'Few external citations to establish credibility with AI systems',
+      negMsg: 'Few links to sources, so a reader cannot check the claims',
     },
     {
       name: 'vocabulary',
       score: ttrScore(uniquenessSignals),
       posMsg: `Diverse vocabulary with ${Math.round(uniqueWordPct(uniquenessSignals) ?? 0)}% unique words`,
-      negMsg: `Low vocabulary diversity (${Math.round(uniqueWordPct(uniquenessSignals) ?? 0)}% unique words) makes content harder for AI to distinguish`,
+      negMsg: `Low vocabulary diversity (${Math.round(uniqueWordPct(uniquenessSignals) ?? 0)}% unique words): the page often uses the same words`,
     },
     {
       name: 'frontLoading',
@@ -559,7 +559,7 @@ function buildVerdict(params: BuildContentSummaryParams): string {
     signals.push({
       name: 'claims',
       score: densitySignals.claimDensity.score,
-      posMsg: `${densitySignals.claimDensity.highClaimPct.toFixed(0)}% of sentences carry strong, citable claims`,
+      posMsg: `${densitySignals.claimDensity.highClaimPct.toFixed(0)}% of sentences state something specific`,
       negMsg: `Only ${densitySignals.claimDensity.highClaimPct.toFixed(0)}% of sentences carry strong claims`,
     });
   }
@@ -602,7 +602,7 @@ function buildVerdict(params: BuildContentSummaryParams): string {
   // Weak overall
   let verdict = `This content needs significant improvement for AI readiness. ${worst.negMsg}, and ${signals[signals.length - 2]?.negMsg ? signals[signals.length - 2].negMsg.charAt(0).toLowerCase() + signals[signals.length - 2].negMsg.slice(1) : 'overall signal strength is low'}.`;
   if (extractedWordCount < getThinContentThreshold(params.pageType)) {
-    verdict += ` With only ${extractedWordCount} words, expanding the content with specific facts should be the top priority.`;
+    verdict += ` It has only ${extractedWordCount} words. Check first if it answers the question of the reader.`;
   }
   return verdict.trim();
 }

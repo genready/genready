@@ -24,6 +24,7 @@ const HIDDEN = [
   '/js-rendering',
   '/ai-bot-visits',
   '/wordpress',
+  '/how-the-score-works',
   '/bot',
   '/blog',
   '/blog/my-article',

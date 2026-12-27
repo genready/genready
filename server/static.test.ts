@@ -58,6 +58,7 @@ describe('isNoIndexPath', () => {
       '/privacy',
       '/terms',
       '/refund',
+      '/how-the-score-works',
       '/bot',
       '/docs/api',
       '/docs/mcp',
