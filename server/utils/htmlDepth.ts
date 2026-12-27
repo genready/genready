@@ -31,14 +31,15 @@ export const MAX_HTML_WORK = 600_000_000;
  * Largest page, counted in what the parser makes and not in the source: each
  * formatting tag such as <i a=1> can make it reopen every earlier one, with
  * copies of the attributes. One text, comment or attribute is 1. An element is
- * ELEMENT_SIZE, and so many characters in attributes are 1 as well: about the
- * memory that each of them takes in the steps of a scan. One limit for all of
- * them, because a page can have much of each. Half of the pages have fewer
- * than 1,000 elements and 99% fewer than 4,000, which is about 40,000 here.
+ * ELEMENT_SIZE, and CHARS_OF_ONE characters in any of them are 1 as well: about
+ * the memory that each takes in the steps of a scan. Text is also the text of
+ * scripts, styles and CDATA. One limit for all, because a page can have much of
+ * each. 99% of the pages have fewer than 4,000 elements, which is about 60,000
+ * here with their text. A book chapter of 1 MB is about 115,000.
  */
 export const MAX_HTML_SIZE = 600_000;
 const ELEMENT_SIZE = 5;
-const ATTRIBUTE_CHARS = 10;
+const CHARS_OF_ONE = 10;
 const CHUNK = 16384;
 
 const DEPTH = Symbol('depth');
@@ -143,11 +144,13 @@ export function parseBounded(
   const countAttributes = (attrs: { name: string; value: string }[]) => {
     let chars = 0;
     for (const { name, value } of attrs) chars += name.length + value.length;
-    grow(attrs.length + chars / ATTRIBUTE_CHARS);
+    grow(attrs.length + chars / CHARS_OF_ONE);
   };
+  const countText = (text: string) => grow(text.length / CHARS_OF_ONE);
   const check = (parent: ParentNode, child: ChildNode & Depth) => {
     const isNew = child[EPOCH] === undefined;
     if (isNew) grow(hasChildren(child) ? ELEMENT_SIZE : 1);
+    if (isNew && isComment(child)) countText(child.data);
     if (child.type !== 'tag') {
       child[EPOCH] = epoch;
       return;
@@ -177,6 +180,7 @@ export function parseBounded(
       adapter.appendChild(parent, child);
     },
     insertText(parent: ParentNode, text: string) {
+      countText(text);
       const last = parent.lastChild;
       if (last && isText(last)) last.data += text;
       else treeAdapter.appendChild(parent, adapter.createTextNode(text));
@@ -195,6 +199,7 @@ export function parseBounded(
       child.parent = parent;
     },
     insertTextBefore(parent: ParentNode, text: string, ref: ChildNode) {
+      countText(text);
       const { prev } = ref;
       if (prev && isText(prev)) prev.data += text;
       else treeAdapter.insertBefore(parent, adapter.createTextNode(text), ref);
