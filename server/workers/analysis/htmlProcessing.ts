@@ -1,7 +1,8 @@
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { capWhitespaceRuns, capWhitespaceRunsIn } from '../../utils/boundedText';
-import { loadHtml, parseBounded } from '../../utils/htmlDepth';
+import { loadHtml } from '../../utils/htmlDepth';
+import { copyPage, pageCut, readPage } from '../../utils/pageTree';
 import { giveTurn } from '../../utils/eventLoopTurns';
 import { markupCost, widestNode } from '../../utils/linearDom';
 import TurndownService from 'turndown';
@@ -53,21 +54,19 @@ sharedTurndownService.addRule('images', {
   },
 });
 
+/** Scripts and styles never contain quotes or stats, and nobody sees a hidden element. */
+const NO_QUOTES_SELECTOR = [
+  'script, style, noscript, iframe, svg, canvas',
+  '[style*="display:none"], [style*="display: none"], [hidden]',
+].join(', ');
+
 /**
  * Sanitize raw HTML for quote/stat extraction.
  * Removes scripts, styles, and navigation but preserves content structure.
  * Returns a CheerioAPI instance for downstream reuse (avoids re-parsing).
  */
 export function sanitizeRawHtmlForExtractionAsCheerio(html: string): CheerioAPI {
-  const $ = loadHtml(html);
-
-  // Remove script and style elements (they never contain quotes/stats)
-  $('script, style, noscript, iframe, svg, canvas').remove();
-
-  // Remove hidden elements
-  $('[style*="display:none"], [style*="display: none"], [hidden]').remove();
-
-  return $;
+  return copyPage(html, NO_QUOTES_SELECTOR);
 }
 
 /**
@@ -90,6 +89,7 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
   }
 
   try {
+    await giveTurn();
     const $ = loadHtml(html);
 
     // Just ensure any remaining non-content elements are removed
@@ -109,6 +109,7 @@ export async function convertHtmlToMarkdown(html: string): Promise<string> {
     $("[role='contentinfo'], [role='navigation'], [role='banner']").remove();
     $('.footer, .site-footer, .page-footer').remove();
 
+    await giveTurn();
     if (markupCost($.root()[0]) > MAX_MARKDOWN_COST)
       throw new Error('page too deep and too large for Markdown');
     capWhitespaceRunsIn($.root()[0]);
@@ -228,6 +229,7 @@ export async function removeCSSFromHTML(input: string | CheerioAPI): Promise<str
   try {
     const $: CheerioAPI = typeof input === 'string' ? loadHtml(input, { xmlMode: false }) : input;
 
+    await giveTurn();
     // Remove style and link elements first (most efficient)
     $('style, link[rel="stylesheet"]').remove();
 
@@ -362,6 +364,7 @@ export async function extractReadableContent(
 
     // trafilatura gives one date and never an update date; the page's own
     // JSON-LD and meta tags fill the gaps (see pageDates.ts).
+    await giveTurn();
     const declared = findPageDates(html);
     return {
       text: cleanTextContent(plainText),
@@ -382,9 +385,9 @@ export async function extractReadableContent(
   try {
     // JSDOM has no limits: a page the bounded parser cuts gets its main text only.
     // So does a very wide one: JSDOM and Readability are quadratic in the width.
-    const { document: parsed, cut } = parseBounded(html);
+    const parsed = readPage(html).root()[0];
     if (
-      cut ||
+      pageCut(html) ||
       widestNode(parsed) > MAX_READABILITY_CHILDREN ||
       markupCost(parsed) > MAX_READABILITY_COST
     )

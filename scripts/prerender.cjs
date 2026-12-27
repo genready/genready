@@ -254,7 +254,13 @@ async function main() {
   log('Starting app on port ' + PRERENDER_PORT + '...');
   const serverProcess = require('child_process').spawn('node', ['dist/index.js'], {
     cwd: path.resolve(__dirname, '..'),
-    env: { ...process.env, PORT: String(PRERENDER_PORT), NODE_ENV: 'production' },
+    // No cleanup, no scans, no other job: the live server on this database runs them.
+    env: {
+      ...process.env,
+      PORT: String(PRERENDER_PORT),
+      NODE_ENV: 'production',
+      PRERENDER_SERVER: '1',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 

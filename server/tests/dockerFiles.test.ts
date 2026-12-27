@@ -138,6 +138,10 @@ describe('docker-compose.yml', () => {
     expect(environment({ TRUST_PROXY: '' }).TRUST_PROXY).toBe('1');
   });
 
+  it('keeps the start jobs on, whatever .env says', () => {
+    expect(environment({ PRERENDER_SERVER: '1' }).PRERENDER_SERVER).toBe('0');
+  });
+
   // A line in .env wins over the image, also an empty one.
   it('repeats the values of the image that a .env file must not change', () => {
     const { PLAYWRIGHT_BROWSERS_PATH, ...fixed } = imageEnvironment;

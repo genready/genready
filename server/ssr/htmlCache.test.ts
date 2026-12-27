@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   cacheGet,
   cacheSet,
-  cachePurge,
+  cachePurgeSection,
+  cacheSetter,
   cacheClear,
   cacheSize,
   applyNonce,
@@ -34,12 +35,20 @@ describe('htmlCache', () => {
     expect(cacheGet('/r/x-abc')).toBe('<html>r</html>');
   });
 
-  it('purges a single key without touching the rest', () => {
-    cacheSet('/a', 'a', 1000);
-    cacheSet('/b', 'b', 1000);
-    cachePurge('/a');
-    expect(cacheGet('/a')).toBeNull();
-    expect(cacheGet('/b')).toBe('b');
+  it('purges a list with its pages, HTML and markdown, without touching the rest', () => {
+    const keys = ['/a', '/a/1', 'md:/a', 'md:/a/1', '/ab', '/b/a', 'md:/b'];
+    for (const key of keys) cacheSet(key, 'x', 1000);
+    cachePurgeSection('/a');
+    expect(keys.filter((key) => cacheGet(key))).toEqual(['/ab', '/b/a', 'md:/b']);
+  });
+
+  it('does not store a page whose data was loaded before a purge', () => {
+    const early = cacheSetter();
+    cachePurgeSection('/a');
+    early('/a/1', 'old', 1000);
+    expect(cacheGet('/a/1')).toBeNull();
+    cacheSetter()('/a/1', 'new', 1000);
+    expect(cacheGet('/a/1')).toBe('new');
   });
 
   it('evicts the least recently used entry past the cap', () => {

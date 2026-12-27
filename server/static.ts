@@ -5,6 +5,8 @@ import { isKnownAppPath } from '@shared/appRoutes';
 import { preloadTags, readManifest } from './ssr/assetManifest';
 import { isSelfHosted } from './selfHost/mode';
 import { shellWithOwnAddress } from './utils/ownAddress';
+import { isSourceMap } from './assets';
+import { loadPrerenderedPages, prerenderedFile } from './prerenderedPages';
 import { apiError, API_ERROR_CODES } from './utils/apiResponse';
 
 /**
@@ -73,24 +75,13 @@ export function serveStatic(
     );
   }
 
-  // Build a Set of prerendered paths at startup (avoid fs.existsSync on every request)
-  const prerenderIndex = new Set<string>();
   // The prerendered pages are the ones of the cloud, with its address.
-  if (!isSelfHosted() && fs.existsSync(prerenderPath)) {
-    (function scan(dir, prefix) {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (entry.isDirectory()) {
-          scan(path.join(dir, entry.name), `${prefix}/${entry.name}`);
-        } else if (entry.name.endsWith('.html')) {
-          const route = `${prefix}/${entry.name.replace(/\.html$/, '')}`;
-          prerenderIndex.add(route);
-        }
-      }
-    })(prerenderPath, '');
-    console.log(`[static] ${prerenderIndex.size} prerendered pages loaded`);
-  } else {
-    console.log(`[static] No prerendered pages found — serving SPA only`);
-  }
+  const prerendered = isSelfHosted() ? 0 : loadPrerenderedPages(prerenderPath);
+  console.log(
+    prerendered > 0
+      ? `[static] ${prerendered} prerendered pages loaded`
+      : `[static] No prerendered pages found — serving SPA only`,
+  );
 
   const spaFallback = path.resolve(distPath, 'index.html');
   // The cloud sends the file as it is.
@@ -123,23 +114,6 @@ export function serveStatic(
     'src/pages/report.tsx',
   );
 
-  // Hashed assets (JS, CSS) — immutable, cache forever (filename changes on content change)
-  // Source maps are built ('hidden' in vite.config.ts) for debugging on this
-  // host but never served: they would publish the full client source.
-  app.use('/assets', (req, res, next) => {
-    if (req.path.endsWith('.map')) return res.status(404).end();
-    next();
-  });
-
-  app.use(
-    '/assets',
-    express.static(path.join(distPath, 'assets'), {
-      maxAge: '1y',
-      immutable: true,
-      index: false,
-    }),
-  );
-
   // The next handler would send the file itself, with the address of the cloud,
   // also for another spelling of its path, such as //index.html or /%69ndex.html.
   if (ownShell) {
@@ -149,7 +123,13 @@ export function serveStatic(
     });
   }
 
-  // Other static files (favicon, images) — cache for 1 hour, revalidate
+  // Other static files (favicon, images): cache for 1 hour, revalidate.
+  // server/assets.ts sends /assets. This handler finds the same files under other
+  // spellings of the path, such as //assets.
+  app.use((req, res, next) => {
+    if (isSourceMap(req.path)) return res.status(404).end();
+    next();
+  });
   app.use(
     express.static(distPath, {
       maxAge: '1h',
@@ -181,11 +161,10 @@ export function serveStatic(
     // missing article must not be served either.
     const notFound = res.locals.ssrNotFound === true || !isKnownAppPath(rawPath);
 
-    if (!notFound && prerenderIndex.size > 0) {
+    if (!notFound && !isSelfHosted()) {
       const cleanPath = (rawPath === '/' ? '/index' : rawPath).replace(/\/$/, '') || '/index';
-
-      if (prerenderIndex.has(cleanPath)) {
-        const prerenderFile = path.join(prerenderPath, cleanPath + '.html');
+      const prerenderFile = prerenderedFile(cleanPath);
+      if (prerenderFile) {
         // Prerendered HTML: cache briefly, allow CDN/proxy caching, revalidate
         res.set('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400');
         return res.sendFile(prerenderFile);

@@ -10,7 +10,7 @@ vi.mock('../storage', () => ({
 }));
 
 import { createSsrMiddleware } from './middleware';
-import { cacheClear, cacheSize } from './htmlCache';
+import { cacheClear, cachePurgeSection, cacheSize } from './htmlCache';
 import { storage } from '../storage';
 
 function fakeRes() {
@@ -70,6 +70,20 @@ describe('ssr middleware', () => {
     await mw(get('/privacy'), res, vi.fn());
     expect(res.body).toContain('href="/assets/privacy.tsx.js"');
     expect(res.body).toContain('src="/assets/index.js"');
+  });
+
+  it('does not keep a page when an article changes while it renders', async () => {
+    const mw = createSsrMiddleware({
+      renderApp: async () => {
+        cachePurgeSection('/blog');
+        return '<h1>Old</h1>';
+      },
+      assetTags: '',
+    });
+    const res = fakeRes();
+    await mw(get('/privacy'), res, vi.fn());
+    expect(res.body).toContain('<h1>Old</h1>');
+    expect(cacheSize()).toBe(0);
   });
 
   it('substitutes the per-request nonce and leaves no placeholder behind', async () => {

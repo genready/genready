@@ -7,7 +7,7 @@
  * when the extractor keeps too little (see shared/extractableContent.ts).
  */
 import type { CheerioAPI } from 'cheerio';
-import { loadHtml } from '../../utils/htmlDepth';
+import { copyPage } from '../../utils/pageTree';
 import { CONSENT_AND_DIALOG_SELECTORS, decodeHtmlEntities } from '../../utils/pageText';
 import { TAG } from './htmlStrip';
 
@@ -46,8 +46,7 @@ const textOf = (html: string) =>
 
 /** The page without the elements of `selector`, and without its headers and footers. */
 function loadWithout(html: string, selector: string): CheerioAPI {
-  const $ = loadHtml(html);
-  $(selector).remove();
+  const $ = copyPage(html, selector);
   // Headers and footers are chrome, except an article's own: its title, byline and notes.
   const ofArticle = new Set($('article').find('header, footer').toArray());
   $('header, footer')
