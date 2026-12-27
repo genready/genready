@@ -18,6 +18,10 @@ export const IP_LIST_URLS: Record<IpListId, string> = {
   ccbot: 'https://index.commoncrawl.org/ccbot.json',
   googlebot: 'https://developers.google.com/static/search/apis/ipranges/googlebot.json',
   bingbot: 'https://www.bing.com/toolbox/bingbot.json',
+  duckassistbot: 'https://duckduckgo.com/duckassistbot.json',
+  'mistralai-user': 'https://mistral.ai/mistralai-user-ips.json',
+  applebot: 'https://search.developer.apple.com/applebot.json',
+  amazonbot: 'https://amzndevresources.com/amazonbot/amazonbot-ip-addresses.json',
 };
 
 const LIST_IDS = Object.keys(IP_LIST_URLS) as IpListId[];
@@ -67,13 +71,17 @@ function splitPrefix(text: string): { address: string; length: number; family: 4
   return { address, length, family };
 }
 
-function compile(prefixes: readonly string[]): BlockList {
-  const list = new BlockList();
+/** The prefixes that pass `splitPrefix`, with the matcher built from exactly these. */
+function compile(prefixes: readonly string[]): { blocks: BlockList; prefixes: string[] } {
+  const blocks = new BlockList();
+  const kept: string[] = [];
   for (const prefix of prefixes) {
     const p = splitPrefix(prefix);
-    if (p) list.addSubnet(p.address, p.length, p.family === 4 ? 'ipv4' : 'ipv6');
+    if (!p) continue;
+    blocks.addSubnet(p.address, p.length, p.family === 4 ? 'ipv4' : 'ipv6');
+    kept.push(`${p.address}/${p.length}`);
   }
-  return list;
+  return { blocks, prefixes: kept };
 }
 
 const MAPPED_V4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
@@ -89,21 +97,20 @@ function matches(list: BlockList, ip: string): boolean {
 
 interface Entry {
   blocks: BlockList;
+  /** The prefixes that `blocks` was built from. */
+  prefixes: string[];
   /** UTC day (YYYY-MM-DD) of the last good download, or null for the snapshot. */
   loadedDay: string | null;
   failedAt: number | null;
 }
 
 let entries = new Map<IpListId, Entry>();
-let running: Promise<IpLists> | null = null;
+let running: Promise<void> | null = null;
 
 function initialEntries(): Map<IpListId, Entry> {
   const snapshot = snapshotFile as Record<string, string[]>;
   return new Map(
-    LIST_IDS.map((id) => [
-      id,
-      { blocks: compile(snapshot[id] ?? []), loadedDay: null, failedAt: null },
-    ]),
+    LIST_IDS.map((id) => [id, { ...compile(snapshot[id] ?? []), loadedDay: null, failedAt: null }]),
   );
 }
 
@@ -121,7 +128,7 @@ function errorLabel(error: unknown): string {
   return error instanceof Error ? error.name : 'unknown';
 }
 
-async function refresh(now: Date): Promise<IpLists> {
+async function refresh(now: Date): Promise<void> {
   const day = now.toISOString().slice(0, 10);
   const due = [...entries].filter(([, e]) => {
     if (e.loadedDay === day) return false;
@@ -130,7 +137,7 @@ async function refresh(now: Date): Promise<IpLists> {
   await Promise.all(
     due.map(async ([id, e]) => {
       try {
-        e.blocks = compile(await download(id));
+        Object.assign(e, compile(await download(id)));
         e.loadedDay = day;
         e.failedAt = null;
       } catch (error) {
@@ -139,6 +146,25 @@ async function refresh(now: Date): Promise<IpLists> {
       }
     }),
   );
+}
+
+/** Starts the daily download once, however many callers wait for it. */
+async function refreshed(now: Date): Promise<void> {
+  if (entries.size === 0) entries = initialEntries();
+  if (!running) {
+    running = refresh(now).finally(() => {
+      running = null;
+    });
+  }
+  return running;
+}
+
+/**
+ * The IP lists. Each list is downloaded once per UTC day. A list that fails keeps its last
+ * good version, or the snapshot in the repo, and is tried again after an hour. Never throws.
+ */
+export async function getIpLists(now: Date = new Date()): Promise<IpLists> {
+  await refreshed(now);
   const blocks = new Map([...entries].map(([id, e]) => [id, e.blocks]));
   return {
     has: (list, ip) => {
@@ -149,17 +175,25 @@ async function refresh(now: Date): Promise<IpLists> {
 }
 
 /**
- * The IP lists. Each list is downloaded once per UTC day. A list that fails keeps its last
- * good version, or the snapshot in the repo, and is tried again after an hour. Never throws.
+ * The prefixes of every list: the same data and the same download rule as `getIpLists`.
+ * Every prefix passed `splitPrefix` and is written as "address/length".
  */
-export async function getIpLists(now: Date = new Date()): Promise<IpLists> {
-  if (entries.size === 0) entries = initialEntries();
-  if (!running) {
-    running = refresh(now).finally(() => {
-      running = null;
-    });
-  }
-  return running;
+export async function getIpPrefixes(now: Date = new Date()): Promise<Record<IpListId, string[]>> {
+  await refreshed(now);
+  return Object.fromEntries([...entries].map(([id, e]) => [id, [...e.prefixes]])) as Record<
+    IpListId,
+    string[]
+  >;
+}
+
+/**
+ * The lists that did not load from a download on the UTC day of `now`: they hold the
+ * snapshot or an older download. A file for a release must not carry them.
+ */
+export async function getStaleLists(now: Date = new Date()): Promise<IpListId[]> {
+  await refreshed(now);
+  const day = now.toISOString().slice(0, 10);
+  return [...entries].filter(([, e]) => e.loadedDay !== day).map(([id]) => id);
 }
 
 export function resetIpLists(): void {

@@ -587,6 +587,10 @@ export const usingGenreadyArticles: SeedArticle[] = [
 <tr><td>Common Crawl</td><td><a href="https://index.commoncrawl.org/ccbot.json">CCBot</a></td></tr>
 <tr><td>Google</td><td><a href="https://developers.google.com/static/search/apis/ipranges/googlebot.json">Googlebot</a></td></tr>
 <tr><td>Bing</td><td><a href="https://www.bing.com/toolbox/bingbot.json">Bingbot</a></td></tr>
+<tr><td>Apple</td><td><a href="https://search.developer.apple.com/applebot.json">Applebot</a></td></tr>
+<tr><td>DuckDuckGo</td><td><a href="https://duckduckgo.com/duckassistbot.json">DuckAssistBot</a></td></tr>
+<tr><td>Mistral</td><td><a href="https://mistral.ai/mistralai-user-ips.json">MistralAI-User</a></td></tr>
+<tr><td>Amazon</td><td><a href="https://amzndevresources.com/amazonbot/amazonbot-ip-addresses.json">Amazonbot</a></td></tr>
 </tbody>
 </table>
 <p>The operators can change these lists. Read them again if a warning comes back.</p>
