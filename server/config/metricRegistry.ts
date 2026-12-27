@@ -245,7 +245,7 @@ const METRICS: MetricDefinition[] = [
     key: 'mcp_server_card',
     displayName: 'MCP Server Card',
     description:
-      'Checks for an MCP server card at /.well-known/mcp/server-card.json (or mcp.json). This is the older address: the standard now uses /.well-known/ai-catalog.json, which links to the card. We do not know of an AI assistant that looks for this file on its own. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Checks for an MCP server card in /.well-known/ai-catalog.json, the address in the standard. A card at an older address also counts. We do not know of an AI assistant that looks for this file on its own. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {
@@ -259,7 +259,7 @@ const METRICS: MetricDefinition[] = [
     key: 'webmcp',
     displayName: 'webMCP',
     description:
-      'Detects webMCP tool declarations in your page: script-level integrations that let AI agents in a browser call functions on your site. WebMCP is an experiment in Chrome and Edge, and we look for the older name navigator.modelContext. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Detects webMCP tool declarations in your page: script-level integrations that let AI agents in a browser call functions on your site. WebMCP is an experiment in Chrome and Edge, and its names still change. We look for the names of today and for the older one. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {
@@ -279,7 +279,7 @@ const METRICS: MetricDefinition[] = [
     key: 'agent_skills_index',
     displayName: 'Agent Skills',
     description:
-      'Checks for an Agent Skills index at /.well-known/skills/index.json: instructions that AI agents can load to work with your site or product. This is the older address: the draft now uses /.well-known/agent-skills/index.json. Bonus-only: adds +1 to your total score when detected, never subtracts.',
+      'Checks for an Agent Skills index at /.well-known/agent-skills/index.json: instructions that AI agents can load to work with your site or product. An index at the older address also counts. Bonus-only: adds +1 to your total score when detected, never subtracts.',
     category: 'agent_readiness',
   },
   {

@@ -123,7 +123,12 @@ export default function SiteReportDocument() {
             reportPath={domain ? `/domains/${domain.id}` : undefined}
             title="Site Health Report"
           />
-          <PrintScoreCard score={score} verdict={verdict} delta={scoreDelta} />
+          <PrintScoreCard
+            score={score}
+            verdict={verdict}
+            delta={scoreDelta}
+            failedPages={analysis.failedPages}
+          />
           <PrintSectionScores sections={sections} />
           <PrintSiteChecks checks={checks} />
           <PrintFixPlan actions={actions} />

@@ -658,13 +658,28 @@ describe('AI Directives Analysis', () => {
     expect(report.aiDirectives.raw).toEqual([]);
   });
 
-  it('should trigger severe gate when noai directive is present', async () => {
-    setupDefaultMocks();
-    const html = '<html><head><meta name="robots" content="noai"></head><body></body></html>';
-    const report = await analyzeCrawlability('https://example.com', html);
-    expect(report.gate.triggered).toBe(true);
-    expect(report.gate.level).toBe('severe');
-    expect(report.gate.cap).toBe(30);
+  describe('what a tag costs', () => {
+    const withTags = (content: string) => {
+      setupDefaultMocks();
+      const html = `<html><head><meta name="robots" content="${content}"></head><body></body></html>`;
+      return analyzeCrawlability('https://example.com', html);
+    };
+
+    it('does not limit the score for noai, and takes the same points as for noimageai', async () => {
+      const open = await withTags('index');
+      const noai = await withTags('noai');
+      expect(noai.gate.triggered).toBe(false);
+      expect(noai.overallScore).toBe(noai.rawScore);
+      expect(open.rawScore - noai.rawScore).toBeCloseTo(4);
+      expect((await withTags('noimageai')).rawScore).toBe(noai.rawScore);
+      expect((await withTags('noai, noimageai')).rawScore).toBe(noai.rawScore);
+    });
+
+    it.each(['noindex', 'noai, noindex'])('still limits the score to 30 for %s', async (tags) => {
+      const { gate } = await withTags(tags);
+      expect(gate).toMatchObject({ triggered: true, level: 'severe', cap: 30 });
+      expect(gate.reason).toBe('AI meta directive: noindex');
+    });
   });
 });
 

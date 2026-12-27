@@ -10,6 +10,7 @@ import { db } from '../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
 import { and, desc, eq, inArray } from 'drizzle-orm';
+import { isPageGone } from '../workers/analysis/errorDetection';
 import { computeDomainIssues } from './domainIssuesAggregator';
 import { buildFixPlan, getCachedFixPlan, setCachedFixPlan, type FixPlan } from './fixPlanService';
 import type { SectionSnapshot } from '@shared/sections';
@@ -70,22 +71,32 @@ export async function loadRunPages(
   });
 }
 
-/** The pages that the site checks of a run looked at. */
+/**
+ * The pages that the robots.txt check of a run looked at: the scanned ones, and
+ * the ones without a result that still exist.
+ */
 export async function loadRunPageUrls(siteAnalysisId: string): Promise<string[]> {
   const rows = await db
-    .select({ url: siteAnalysisPages.url })
+    .select({
+      url: siteAnalysisPages.url,
+      status: siteAnalysisPages.status,
+      errorMessage: analysisReports.errorMessage,
+    })
     .from(siteAnalysisPages)
+    .leftJoin(analysisReports, eq(siteAnalysisPages.analysisReportId, analysisReports.id))
     .where(
       and(
         eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId),
-        eq(siteAnalysisPages.status, 'complete'),
+        inArray(siteAnalysisPages.status, ['complete', 'failed']),
       ),
     );
-  return rows.map((row) => row.url);
+  return rows
+    .filter((row) => row.status === 'complete' || !isPageGone(row.errorMessage))
+    .map((row) => row.url);
 }
 
 /** Pages of a run, each joined to its analysis report where one exists. */
-async function loadEnrichedPages(siteAnalysisId: string) {
+export async function loadEnrichedPages(siteAnalysisId: string) {
   const pages = await db
     .select()
     .from(siteAnalysisPages)
@@ -107,6 +118,8 @@ async function loadEnrichedPages(siteAnalysisId: string) {
     report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
   }));
 }
+
+export type EnrichedPage = Awaited<ReturnType<typeof loadEnrichedPages>>[number];
 
 /**
  * Build (or return the cached) fix plan for one run.

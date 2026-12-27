@@ -3,6 +3,7 @@ import {
   calculateTotalAIReadinessScore,
   type ContentScoreResult,
 } from '@shared/scoring';
+import { aiDirectivesScore, crawlabilityScoringVersionOf } from '@shared/crawlabilityScoring';
 import { robotsAccessUnverified } from '@shared/siteChecks';
 import type { AnalysisReport } from '@shared/schemas/reports';
 import { getMetric } from '../config/metricRegistry';
@@ -289,15 +290,13 @@ function transformCrawlabilityDetails(report: any): Record<string, MetricDetail>
   const noai = aiDir?.noai ?? false;
   const noindex = aiDir?.noindex ?? false;
   const noimageai = aiDir?.noimageai ?? false;
-  let aiDirScore = 8;
-  if (noai || noindex) aiDirScore = 0;
-  else if (noimageai) aiDirScore = 4;
+  const aiDirScore = aiDirectivesScore(aiDir ?? {}, crawlabilityScoringVersionOf(ca));
   details.ai_meta_directives = {
     score: aiDirScore,
     noai,
     noindex,
     noimageai,
-    verdict: noai || noindex ? 'fail' : noimageai ? 'warn' : 'pass',
+    verdict: aiDirScore === 0 ? 'fail' : aiDirScore === 4 ? 'warn' : 'pass',
   };
 
   // Page Size (HTML payload, 7 pts)

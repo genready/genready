@@ -176,13 +176,31 @@ export function sampleUrls(urls: ClassifiedUrl[], cap: number): ClassifiedUrl[] 
   return out;
 }
 
+/** Null when the weights add up to nothing, so that no caller divides by 0. */
+function weightedScores(
+  items: { scores: Pick<PageReportScores, 'overall' | 'content' | 'crawlability'>; w: number }[],
+): Pick<AggregateScores, 'overall' | 'content' | 'crawlability'> | null {
+  const total = items.reduce((sum, { w }) => sum + w, 0);
+  if (total === 0) return null;
+  const mean = (key: 'overall' | 'content' | 'crawlability') =>
+    items.reduce((sum, { scores, w }) => sum + scores[key] * w, 0) / total;
+  return {
+    overall: mean('overall'),
+    content: mean('content'),
+    crawlability: mean('crawlability'),
+  };
+}
+
+/**
+ * The score of a website from the pages that gave a result. The caller leaves
+ * out every page without one. Null without a page: there is no score then,
+ * which is not a score of 0.
+ */
 export function aggregateScores(
   reports: PageReportScores[],
   sections?: SectionSnapshot[] | null,
-): AggregateScores {
-  if (reports.length === 0) {
-    return { overall: 0, content: 0, crawlability: 0, byType: {} };
-  }
+): AggregateScores | null {
+  if (reports.length === 0) return null;
 
   const byType: AggregateScores['byType'] = {};
   for (const r of reports) {
@@ -196,27 +214,14 @@ export function aggregateScores(
     };
   }
 
+  // Weight by page type across scanned reports.
+  const byPageType = weightedScores(
+    reports.map((r) => ({ scores: r, w: PAGE_TYPE_WEIGHTS[r.pageType] ?? 1.0 })),
+  );
+  if (!byPageType) return null;
+
   const usable = (sections ?? []).filter((s) => s.totalPages > 0);
-  if (usable.length === 0) {
-    // Legacy path: weight by page type across scanned reports.
-    let totalW = 0;
-    let overallSum = 0;
-    let contentSum = 0;
-    let crawlSum = 0;
-    for (const r of reports) {
-      const w = PAGE_TYPE_WEIGHTS[r.pageType];
-      totalW += w;
-      overallSum += r.overall * w;
-      contentSum += r.content * w;
-      crawlSum += r.crawlability * w;
-    }
-    return {
-      overall: overallSum / totalW,
-      content: contentSum / totalW,
-      crawlability: crawlSum / totalW,
-      byType,
-    };
-  }
+  if (usable.length === 0) return { ...byPageType, byType };
 
   // A section is homogeneous by construction, so the plain mean of its sampled
   // pages is the right estimator for the section as a whole.
@@ -236,32 +241,17 @@ export function aggregateScores(
     };
   }
 
-  let totalW = 0;
-  let overallSum = 0;
-  let contentSum = 0;
-  let crawlSum = 0;
-  for (const section of usable) {
-    const scored = bySection[section.signature];
-    if (!scored) continue;
-    const typeWeight = PAGE_TYPE_WEIGHTS[section.pageType as PageType] ?? 1.0;
-    const w = typeWeight * section.totalPages;
-    totalW += w;
-    overallSum += scored.overall * w;
-    contentSum += scored.content * w;
-    crawlSum += scored.crawlability * w;
-  }
+  const bySectionSize = weightedScores(
+    usable.flatMap((section) => {
+      const scores = bySection[section.signature];
+      if (!scores) return [];
+      const typeWeight = PAGE_TYPE_WEIGHTS[section.pageType as PageType] ?? 1.0;
+      return [{ scores, w: typeWeight * section.totalPages }];
+    }),
+  );
 
-  if (totalW === 0) {
-    return { overall: 0, content: 0, crawlability: 0, byType, bySection };
-  }
-
-  return {
-    overall: overallSum / totalW,
-    content: contentSum / totalW,
-    crawlability: crawlSum / totalW,
-    byType,
-    bySection,
-  };
+  // Without a result in any section, the pages outside them are all we know.
+  return { ...(bySectionSize ?? byPageType), byType, bySection };
 }
 
 // ---- Discovery orchestration ----
@@ -665,9 +655,8 @@ export async function submitCuration(
   // or a direct API client can still post a flat {selectedUrls} body against
   // an analysis that has real persisted sections. Without this check,
   // `sections` stays populated but every inserted page row gets no
-  // sectionId, so aggregateScores finds sections with zero members, hits
-  // totalW === 0, and reports an overall score of 0 next to a populated
-  // byType breakdown.
+  // sectionId, so aggregateScores finds sections with zero members and
+  // weights the pages by page type only, next to an empty bySection.
   const persistedSections = (row.sections as SectionSnapshot[] | null) ?? [];
   if (persistedSections.length > 0) {
     throw new Error('this site analysis has sections; curate it by section instead');

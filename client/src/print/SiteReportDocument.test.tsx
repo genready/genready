@@ -143,3 +143,13 @@ describe('scores, not grades', () => {
     expect(html).not.toMatch(/grade/i);
   });
 });
+
+describe('pages without a result', () => {
+  it('says how many there are below the score, only when there are some', () => {
+    const card = (failedPages: number) =>
+      wrap('', <PrintScoreCard score={80} verdict="v" delta={null} failedPages={failedPages} />);
+    expect(card(1)).toContain('1 page could not be scanned.');
+    expect(card(3)).toContain('3 pages could not be scanned.');
+    expect(card(0)).not.toContain('could not be scanned');
+  });
+});

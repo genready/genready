@@ -26,9 +26,10 @@ describe('weeklySiteRunConditions', () => {
     expect(params).toEqual(expect.arrayContaining(['user-1', 'domain-1', 'full']));
   });
 
-  it('skips failed runs that scanned no page', () => {
+  // A page that failed was fetched too, and maybe rendered and read by the AI.
+  it('skips only failed runs that tried no page, not runs in which every page failed', () => {
     expect(sql).toMatch(
-      /not \("site_analyses"\."status" = \$\d+ and "site_analyses"\."completed_pages" = \$\d+\)/,
+      /not \("site_analyses"\."status" = \$\d+ and "site_analyses"\."completed_pages" = \$\d+ and "site_analyses"\."failed_pages" = \$\d+\)/,
     );
     expect(params).toEqual(expect.arrayContaining(['failed', 0]));
   });

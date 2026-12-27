@@ -24,7 +24,7 @@ vi.mock('wouter', () => ({
 
 import { SiteAnalysisRunnerPanel } from './site-analysis-runner-panel';
 
-const render = (status: string, hideWhenComplete = false) => {
+const render = (status: string, hideWhenComplete = false, over = {}) => {
   state.data = {
     siteAnalysis: {
       id: 'sa-1',
@@ -36,6 +36,7 @@ const render = (status: string, hideWhenComplete = false) => {
       failedPages: 0,
       createdAt: '2026-12-23T10:00:00Z',
       errorMessage: status === 'failed' ? 'This site does not allow GenReadyBot.' : null,
+      ...over,
     },
     pages: [{ id: 'p1' }],
   };
@@ -57,5 +58,18 @@ describe('SiteAnalysisRunnerPanel', () => {
 
   it('shows no report button while the run is still going', () => {
     expect(render('analyzing')).not.toContain('View site report');
+  });
+
+  it('says how many pages could not be scanned', () => {
+    const html = render('complete', false, { completedPages: 9, failedPages: 1 });
+    expect(html.replace(/<!-- -->/g, '')).toContain('9 / 10 pages analyzed');
+    expect(html).toContain('1 page could not be scanned.');
+    expect(render('complete')).not.toContain('could not be scanned');
+  });
+
+  it('counts a failed page as done in the progress bar', () => {
+    expect(render('analyzing', false, { completedPages: 4, failedPages: 1 })).toContain(
+      'width:50%',
+    );
   });
 });

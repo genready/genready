@@ -4,6 +4,7 @@ import { domains, siteAnalyses, siteAnalysisPages } from '@shared/schemas/domain
 import { analysisReports } from '@shared/schemas/reports';
 import type { RescanIssue, RescanOf, RescanPageState } from '@shared/rescan';
 import { RESCAN_PAGE_CAP } from '@shared/plans';
+import { hasScanResult } from '@shared/scanResult';
 import { belongsToHost, PAGE_TYPE_WEIGHTS, startTargetedAnalysis } from './siteAnalysisService';
 import { findLatestCompleteRun } from './siteFixPlanLoader';
 import { classifyByUrlPattern } from './pageTypeDetector';
@@ -34,7 +35,8 @@ export interface RescanPlan {
  * URLs set back to pending and the rest copied with their existing result.
  * The worker analyzes only pending pages and then aggregates all completed
  * ones, so the run is a complete site report in which only the re-scanned
- * pages changed. A URL the base run did not have is added as a new page.
+ * pages changed. A URL the base run did not have is added as a new page. A page
+ * whose report the user deleted has nothing to copy, so it is left out.
  */
 export function planRescanPages(
   basePages: readonly Pick<
@@ -43,6 +45,7 @@ export function planRescanPages(
   >[],
   urls: readonly string[],
   classify: (url: string) => string,
+  existingReports: Pick<ReadonlySet<string>, 'has'>,
 ): RescanPlan {
   const wanted = new Set(urls);
   const pages: PlannedPage[] = [];
@@ -60,6 +63,8 @@ export function planRescanPages(
         status: 'pending',
         analysisReportId: null,
       });
+    } else if (base.analysisReportId && !existingReports.has(base.analysisReportId)) {
+      continue;
     } else if (base.status === 'complete' || base.status === 'failed') {
       if (base.status === 'complete') completed++;
       else failed++;
@@ -100,12 +105,16 @@ export function planRescanPages(
  * taken here and the "after" state the re-scan view computes.
  */
 export function pageRescanState(
-  report: (Record<string, unknown> & { id: string; finalScores?: unknown }) | null | undefined,
+  report:
+    | (Record<string, unknown> & { id: string; status?: string | null; finalScores?: unknown })
+    | null
+    | undefined,
   metric: string | null,
 ): RescanPageState | null {
   if (!report) return null;
   const overall = (report.finalScores as { overall?: number } | null)?.overall;
-  const item = metric ? pageIssueItem(report, metric) : undefined;
+  // An empty report shows every issue, so without a result the state is unknown.
+  const item = metric && hasScanResult(report) ? pageIssueItem(report, metric) : undefined;
   return {
     reportId: report.id,
     score: typeof overall === 'number' ? Math.round(overall) : null,
@@ -153,8 +162,19 @@ export async function startRescan(
     .select()
     .from(siteAnalysisPages)
     .where(eq(siteAnalysisPages.siteAnalysisId, base.id));
-  const plan = planRescanPages(basePages, chosen, (u) =>
-    classifyByUrlPattern(u, domainRow.hostname),
+  const baseReportIds = basePages.flatMap((p) => (p.analysisReportId ? [p.analysisReportId] : []));
+  const baseReports =
+    baseReportIds.length > 0
+      ? await db
+          .select({ id: analysisReports.id })
+          .from(analysisReports)
+          .where(inArray(analysisReports.id, baseReportIds))
+      : [];
+  const plan = planRescanPages(
+    basePages,
+    chosen,
+    (u) => classifyByUrlPattern(u, domainRow.hostname),
+    new Set(baseReports.map((r) => r.id)),
   );
 
   // Each re-scanned page's state now, before the re-scan replaces its report.

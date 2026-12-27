@@ -120,7 +120,12 @@ async function siteRun({
       url,
       pageType: 'informational',
       status: 'complete',
-      report: { id: `r${i}`, url, deterministicData: { crawlability_analysis: crawl } },
+      report: {
+        id: `r${i}`,
+        status: 'complete',
+        url,
+        deterministicData: { crawlability_analysis: crawl },
+      },
     })),
   );
   const { actions } = buildFixPlan({ issues, checks, sections: null });

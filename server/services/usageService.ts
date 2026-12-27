@@ -336,11 +336,6 @@ export async function canStartSiteAnalysis(
 }
 
 /**
- * The full runs that count toward the weekly limit of a site. Matched by
- * hostname, not domain id: archiving and re-adding a site makes a new domain
- * row. A run that failed before it scanned a page does not count.
- */
-/**
  * Runs of every domain row this user has for the domain's hostname. Archiving
  * then re-adding a site makes a new domain id, so a lookup by id alone starts
  * the limits again from zero.
@@ -350,11 +345,26 @@ function sameSiteRuns(userId: string, domainId: string): SQL {
       and hostname = (select hostname from domains where id = ${domainId}))`;
 }
 
+/**
+ * The full runs that count toward the weekly limit of a site.
+ *
+ * A run is free only when it failed before it tried a page: robots.txt stopped
+ * it, or we did. A page that failed cost requests, a render and maybe AI calls,
+ * and the owner can make a page fail, so a run in which every page failed
+ * counts. `failedPages` holds each page without a report at the end, so
+ * deleting reports during the run makes no run free.
+ */
 export function weeklySiteRunConditions(userId: string, domainId: string): SQL {
   return and(
     sameSiteRuns(userId, domainId),
     eq(siteAnalyses.kind, 'full'),
-    not(and(eq(siteAnalyses.status, 'failed'), eq(siteAnalyses.completedPages, 0))!),
+    not(
+      and(
+        eq(siteAnalyses.status, 'failed'),
+        eq(siteAnalyses.completedPages, 0),
+        eq(siteAnalyses.failedPages, 0),
+      )!,
+    ),
   ) as SQL;
 }
 

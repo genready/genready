@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { LearnMore } from '@/components/ui/learn-more-button';
+import { aiDirectivesScore, crawlabilityScoringVersionOf } from '@shared/crawlabilityScoring';
 import { AI_SEARCH_BOTS, aiAgentsChecked, robotsAccessUnverified } from '@shared/siteChecks';
 import { FIREWALL_BLOCK_FIX, firewallCheckView } from '@shared/firewallCheck';
 import {
@@ -386,13 +387,13 @@ export function CrawlabilityAnalysis({
   const hasDirectives =
     report.aiDirectives &&
     (report.aiDirectives.noai || report.aiDirectives.noimageai || report.aiDirectives.noindex);
-  // noai and noindex cap the score at 30 on the server; noimageai alone does not.
+  // 0 points also means a limit of 30: noindex, and noai on reports from before version 9.
+  const directivesScore = aiDirectivesScore(
+    report.aiDirectives ?? {},
+    crawlabilityScoringVersionOf(report),
+  );
   const directivesStatus: 'pass' | 'average' | 'fail' =
-    report.aiDirectives?.noai || report.aiDirectives?.noindex
-      ? 'fail'
-      : hasDirectives
-        ? 'average'
-        : 'pass';
+    directivesScore === 0 ? 'fail' : directivesScore === 4 ? 'average' : 'pass';
 
   // 7. HTML Size
   const htmlSizeStatus = report.htmlSizeAnalysis ? toBadge(report.htmlSizeAnalysis.status) : 'pass';

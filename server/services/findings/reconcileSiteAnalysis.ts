@@ -13,7 +13,7 @@
  * worker: failing to remember must not fail the analysis the user paid for.
  *
  * Returns the reconcile result, or null when the run had nothing to record
- * against (no owner, no domain).
+ * against (no owner, no domain) or was a re-scan without a new result.
  */
 import { getDomain } from '../domainService';
 import { notifyFindingsRegressed } from '../webhookService';
@@ -24,6 +24,8 @@ import { ownerKeyForDomain, recordScan } from './store';
 import type { SiteChecks } from '@shared/siteChecks';
 import { moveTrainingRow } from './trainingRow';
 import { undecidedSiteFindings, uncheckedSiteRules } from './uncheckedRules';
+import { openRulesOfUnscannedPages } from './unscannedPages';
+import { rulesWithoutNewResult } from './failedRescan';
 import type { ReconcileResult } from './lifecycle';
 
 export async function reconcileSiteAnalysisFindings(
@@ -36,11 +38,13 @@ export async function reconcileSiteAnalysisFindings(
   if (!domain?.hostname) return null;
 
   const origin = `https://${domain.hostname}`;
+  const old = await rulesWithoutNewResult(run, origin);
+  if (old === 'all') return null;
   const plan = await loadFixPlanForRun(run);
-  const observed = projectFixPlan(plan.actions, { origin });
+  const observed = projectFixPlan(plan.actions, { origin }).filter((f) => !old.has(f.ruleId));
 
   // A site run looks at every category, so silence here is real evidence and
-  // an absent finding may close, except where a check gave no answer. Page
+  // an absent finding may close, except where a check or a page gave no answer. Page
   // findings are a different target and are untouched by this.
   const checks = run.siteChecks as SiteChecks | null;
   await moveTrainingRow({ userId: run.userId, domainId: run.domainId, runId: run.id, origin });
@@ -50,7 +54,11 @@ export async function reconcileSiteAnalysisFindings(
     target: siteTarget(origin),
     observed,
     scope: 'site',
-    uncheckedRules: uncheckedSiteRules(checks),
+    uncheckedRules: new Set([
+      ...uncheckedSiteRules(checks),
+      ...(await openRulesOfUnscannedPages(run)),
+      ...old,
+    ]),
     undecided: undecidedSiteFindings(checks, origin),
   });
 

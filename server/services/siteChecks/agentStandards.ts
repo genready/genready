@@ -25,7 +25,7 @@ export const AGENT_STANDARDS: ReadonlyArray<{ key: string; label: string; fix: s
   {
     key: 'mcpServerCard',
     label: 'MCP server card',
-    fix: 'If you run an MCP server, publish a server card and list it in /.well-known/ai-catalog.json, the address in the standard. GenReady still looks for the older address, /.well-known/mcp/server-card.json.',
+    fix: 'If you run an MCP server, publish a server card and list it in /.well-known/ai-catalog.json, the address in the standard.',
   },
   {
     key: 'a2aAgentCard',
@@ -50,7 +50,7 @@ export const AGENT_STANDARDS: ReadonlyArray<{ key: string; label: string; fix: s
   {
     key: 'agentSkillsIndex',
     label: 'Agent skills index',
-    fix: 'Publish an agent skills index at /.well-known/agent-skills/index.json, the address in the draft. GenReady still looks for the older address, /.well-known/skills/index.json.',
+    fix: 'Publish an agent skills index at /.well-known/agent-skills/index.json, the address in the draft of the standard.',
   },
   {
     key: 'ucp',

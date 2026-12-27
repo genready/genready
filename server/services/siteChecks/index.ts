@@ -20,6 +20,8 @@ export interface ComputeSiteChecksInput {
   robotsUnread?: boolean;
   discovered: Array<{ url: string; pageType: string }>;
   pages: SiteCheckPageInput[];
+  /** Pages without a scan result. Only robots.txt has an answer for them. */
+  unscannedUrls?: string[];
   fetchText?: (url: string) => Promise<string | null>;
 }
 
@@ -46,7 +48,7 @@ export async function computeSiteChecks(input: ComputeSiteChecksInput): Promise<
       computeAiAccessMap({
         robotsTxt: input.robotsTxt,
         robotsUnread: input.robotsUnread,
-        pages: input.pages,
+        pages: [...input.pages, ...(input.unscannedUrls ?? []).map((url) => ({ url }))],
       }),
     ),
     guarded(() => computeSchemaConsistency(input.pages)),

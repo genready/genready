@@ -14,6 +14,7 @@ import { Link } from 'wouter';
 import { ArrowRight, Pause, Play } from 'lucide-react';
 import type { SectionSelectionPayloadEntry } from '../lib/section-curation-utils';
 import { getSiteAnalysisPageCap } from '@shared/plans';
+import { unscannedPagesText } from '@shared/scanResult';
 
 interface Props {
   siteAnalysisId: string;
@@ -114,7 +115,8 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
   ) {
     const total = Math.max(1, siteAnalysis.totalPages);
     const done = Math.min(siteAnalysis.completedPages, total);
-    const pct = Math.round((done / total) * 100);
+    const ended = Math.min(done + siteAnalysis.failedPages, total);
+    const pct = Math.round((ended / total) * 100);
     const isPaused = siteAnalysis.status === 'paused';
 
     return (
@@ -168,11 +170,13 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
   if (siteAnalysis.status === 'complete' && !hideWhenComplete) {
     const total = siteAnalysis.totalPages;
     const done = Math.min(siteAnalysis.completedPages, total);
+    const unscanned = unscannedPagesText(siteAnalysis.failedPages);
     return (
       <div>
         <h2 className="text-xl font-semibold mb-1">Analysis complete</h2>
         <div className="text-gray-600 mb-5 text-sm">
           {done} / {total} pages analyzed
+          {unscanned && <div>{unscanned}</div>}
         </div>
         {pages.length > 0 && <RankedPagesTable pages={pages} />}
         <div className="mt-6 flex justify-end">

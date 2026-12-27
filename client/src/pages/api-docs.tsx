@@ -1226,10 +1226,13 @@ export default function ApiDocs() {
                   <p className="text-sm text-slate-500 mt-3">
                     Both answers hold the same plan fields. This one adds{' '}
                     <InlineCode>status</InlineCode>, the state of the run, and{' '}
-                    <InlineCode>error</InlineCode>, which says why the site was not scanned when its
-                    robots.txt is the reason and is <InlineCode>null</InlineCode> otherwise. The
-                    domain answer adds <InlineCode>blockedRun</InlineCode> instead: the ID and the
-                    reason of a newer run that robots.txt stopped, or <InlineCode>null</InlineCode>.
+                    <InlineCode>error</InlineCode>, which says why the run has no result: the
+                    robots.txt of the site stopped it, or no page could be scanned. Otherwise it is{' '}
+                    <InlineCode>null</InlineCode>. The domain answer adds{' '}
+                    <InlineCode>blockedRun</InlineCode> instead: the ID and the reason of a newer
+                    run without a result, or <InlineCode>null</InlineCode>. In both,{' '}
+                    <InlineCode>failedPages</InlineCode> is the number of pages that could not be
+                    scanned.
                   </p>
                   <CodeBlock
                     language="bash"
