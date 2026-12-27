@@ -242,6 +242,13 @@ async function detectA2aAgentCard(base: URL): Promise<AgentDetectorResult> {
   };
 }
 
+/**
+ * Version 0.2.0 of the draft moved the index. The older address comes first, so
+ * only a site without an index there gets a second request.
+ */
+const AGENT_SKILLS_PATH = '/.well-known/agent-skills/index.json';
+const SKILLS_PATHS = ['/.well-known/skills/index.json', AGENT_SKILLS_PATH];
+
 function isValidSkillsIndex(j: any): boolean {
   return (
     isObject(j) &&
@@ -252,16 +259,12 @@ function isValidSkillsIndex(j: any): boolean {
 }
 
 async function detectAgentSkillsIndex(base: URL): Promise<AgentDetectorResult> {
-  const outcome = await probeWellKnownJson(
-    base,
-    '/.well-known/skills/index.json',
-    isValidSkillsIndex,
-  );
+  const { outcome, path } = await probeFirstValid(base, SKILLS_PATHS, isValidSkillsIndex);
   if (outcome.kind === 'valid') {
     return {
       status: 'detected',
       message: `Agent Skills index found with ${outcome.json.skills.length} skill(s). AI agents can load these to work with your site.`,
-      details: { skillCount: outcome.json.skills.length },
+      details: { path, skillCount: outcome.json.skills.length },
     };
   }
   if (outcome.kind === 'error') {
@@ -269,8 +272,7 @@ async function detectAgentSkillsIndex(base: URL): Promise<AgentDetectorResult> {
   }
   return {
     status: 'not_detected',
-    message:
-      'No Agent Skills index found. We look for it at the older address, /.well-known/skills/index.json. The draft of the standard now uses /.well-known/agent-skills/index.json.',
+    message: `No Agent Skills index found. The draft of the standard puts it at ${AGENT_SKILLS_PATH}.`,
   };
 }
 

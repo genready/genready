@@ -10,11 +10,20 @@ vi.mock('../utils/fetchWithTimeout', () => ({ fetchWithTimeout: vi.fn() }));
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { hostCache } from '../utils/hostCache';
 import { analyzeAgentReadiness } from '../services/agentReadinessAnalysis';
-import { MCP_CARD, MCP_CATALOG_ENTRY, OLD_MCP_CARD, aiCatalog } from './fixtures/agentManifests';
+import {
+  MCP_CARD,
+  MCP_CATALOG_ENTRY,
+  OLD_MCP_CARD,
+  OLD_SKILLS_INDEX,
+  SKILLS_INDEX,
+  aiCatalog,
+} from './fixtures/agentManifests';
 
 const mockFetch = vi.mocked(fetchWithTimeout);
 const HTML = '<html><body><h1>Hello</h1></body></html>';
 const CATALOG = '/.well-known/ai-catalog.json';
+const SKILLS = '/.well-known/agent-skills/index.json';
+const OLD_SKILLS = '/.well-known/skills/index.json';
 const OLD_MCP = ['/.well-known/mcp/server-card.json', '/.well-known/mcp.json', '/.well-known/mcp'];
 
 const answer = (body: unknown, type = 'application/json') =>
@@ -111,5 +120,46 @@ describe('MCP server card', () => {
     expect(mcpServerCard.status).toBe('not_detected');
     expect(mcpServerCard.message).toContain(CATALOG);
     expect(mcpServerCard.message).not.toContain('/.well-known/mcp');
+  });
+});
+
+describe('Agent Skills index', () => {
+  it('passes with the index of version 0.2.0 of the draft', async () => {
+    const { agentSkillsIndex } = await site({ [SKILLS]: SKILLS_INDEX });
+    expect(agentSkillsIndex).toMatchObject({
+      status: 'detected',
+      details: { path: SKILLS, skillCount: 1 },
+    });
+  });
+
+  it('still passes with the index at the older address, and does not ask for the new one', async () => {
+    const { agentSkillsIndex } = await site({ [OLD_SKILLS]: OLD_SKILLS_INDEX });
+    expect(agentSkillsIndex).toMatchObject({ status: 'detected', details: { path: OLD_SKILLS } });
+    expect(asked('skills')).toEqual([OLD_SKILLS]);
+  });
+
+  it('does not pass with an index without skills, or with the home page', async () => {
+    const empty = await site({ [SKILLS]: { ...SKILLS_INDEX, skills: [] } });
+    expect(empty.agentSkillsIndex.status).toBe('not_detected');
+    hostCache.clear();
+    const home = await site({ [SKILLS]: HTML }, 'text/html');
+    expect(home.agentSkillsIndex.status).toBe('not_detected');
+  });
+
+  it('knows nothing when the new address answers a server error', async () => {
+    const { agentSkillsIndex } = await site({ [SKILLS]: 503 });
+    expect(agentSkillsIndex.status).toBe('unknown');
+  });
+
+  it('asks a site without an index once for each address', async () => {
+    await site({});
+    await analyzeAgentReadiness('https://example.com/other', HTML);
+    expect(asked('skills')).toEqual([OLD_SKILLS, SKILLS]);
+  });
+
+  it('names only the address of today in the advice', async () => {
+    const { agentSkillsIndex } = await site({});
+    expect(agentSkillsIndex.message).toContain(SKILLS);
+    expect(agentSkillsIndex.message).not.toContain(OLD_SKILLS);
   });
 });
