@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   downloads: [] as string[],
   statuses: [] as string[],
   failNextQueueWrite: false,
+  /** A write of 'queued' waits for this. */
+  queueWrites: Promise.resolve(),
   /** In place of the 10 minutes of the worker. */
   longestWait: 600_000,
 }));
@@ -50,6 +52,7 @@ vi.mock('../db', async () => {
             state.failNextQueueWrite = false;
             throw new Error('No connection');
           }
+          if (patch.status === 'queued') await state.queueWrites;
           const [id, ...statuses] = dialect.sqlToQuery(condition).params as string[];
           const row = (state.rows as Map<string, Row>).get(id);
           if (!row || (statuses.length > 0 && !statuses.includes(row.status))) return [];
@@ -321,6 +324,28 @@ describe('scans of very large pages', () => {
     await isRunning('large2');
     end('large2');
     await becomes('large2', 'complete');
+  });
+
+  it('start from the line also when nothing else runs after a failed queue write', async () => {
+    for (const id of ['large1', 'a', 'b']) {
+      await start(id);
+      await isRunning(id);
+    }
+    // All places are taken and the line cannot be written: the scan runs over the limit.
+    state.failNextQueueWrite = true;
+    let write!: () => void;
+    state.queueWrites = new Promise((resolve) => (write = resolve));
+    await start('largeOver');
+    await vi.waitFor(() => expect(state.downloads).toContain('largeOver'));
+    await later();
+    // The others end before it is back in the line, so none of them starts it.
+    for (const id of ['large1', 'a', 'b']) end(id);
+    for (const id of ['large1', 'a', 'b']) await becomes(id, 'complete');
+    await later();
+    write();
+    await isRunning('largeOver');
+    end('largeOver');
+    await becomes('largeOver', 'complete');
   });
 });
 

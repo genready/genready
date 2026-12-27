@@ -5,6 +5,7 @@ import { isKnownAppPath } from '@shared/appRoutes';
 import { preloadTags, readManifest } from './ssr/assetManifest';
 import { isSelfHosted } from './selfHost/mode';
 import { shellWithOwnAddress } from './utils/ownAddress';
+import { isSourceMap } from './assets';
 import { apiError, API_ERROR_CODES } from './utils/apiResponse';
 
 /**
@@ -133,7 +134,12 @@ export function serveStatic(
   }
 
   // Other static files (favicon, images): cache for 1 hour, revalidate.
-  // server/assets.ts sends /assets.
+  // server/assets.ts sends /assets. This handler finds the same files under other
+  // spellings of the path, such as //assets.
+  app.use((req, res, next) => {
+    if (isSourceMap(req.path)) return res.status(404).end();
+    next();
+  });
   app.use(
     express.static(distPath, {
       maxAge: '1h',

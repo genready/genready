@@ -279,6 +279,8 @@ function runSingle(jobId: string, counted: boolean): void {
       workerLogger.info({ jobId, remaining: activeJobs.size }, 'Job finished');
       largePages.release(jobId);
       if (counted) slots.release('single');
+      // Without a place to give back, nothing else looks for a scan that is in the line again.
+      else void slots.drain();
       if (waitsInMemory) void runAnalysisJobAndWait(jobId);
     });
 }

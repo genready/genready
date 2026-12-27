@@ -1,10 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import request from 'supertest';
+import http from 'http';
+import type { AddressInfo } from 'net';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
+import { useAssets } from './assets';
 import { serveStatic, isNoIndexPath } from './static';
 
 // C1 regression coverage.
@@ -355,5 +358,61 @@ describe('serveStatic report shell placeholder', () => {
     serveStatic(app, root);
     const res = await request(app).get('/report/abc');
     expect(res.text).toContain('<div id="root"></div>');
+  });
+});
+
+// They are built for debugging on the server and hold the source of the client.
+describe('source maps', () => {
+  let root: string;
+  let server: http.Server;
+
+  beforeAll(async () => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'genready-maps-'));
+    fs.mkdirSync(path.join(root, 'public', 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'public', 'index.html'), '<!doctype html><div id="root">');
+    fs.writeFileSync(path.join(root, 'public', 'sitemap.txt'), 'a text');
+    for (const name of ['a.js.map', 'a.js.map.br', 'a.js.map.gz'])
+      fs.writeFileSync(path.join(root, 'public', 'assets', name), '{"sources":[]}');
+    const app = express();
+    useAssets(app, root);
+    serveStatic(app, root);
+    server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+  });
+  afterAll(() => {
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  /** The address as it is: supertest would clean it up. */
+  const get = (address: string) =>
+    new Promise<{ status?: number; body: string }>((resolve, reject) => {
+      const { port } = server.address() as AddressInfo;
+      http
+        .get({ host: '127.0.0.1', port, path: address }, (res) => {
+          let body = '';
+          res.on('data', (part) => (body += part));
+          res.on('end', () => resolve({ status: res.statusCode, body }));
+        })
+        .on('error', reject);
+    });
+
+  it.each([
+    '/assets/a.js.map',
+    '/assets/a.js.map.br',
+    '/assets/a.js.map.gz',
+    '/%61ssets/a.js.map',
+    '//assets/a.js.map',
+    '/x/../assets/a.js.map',
+    '/x/../assets/a.js.%6Dap',
+    '/%61ssets/a.js.map.br',
+  ])('are never sent: %s', async (address) => {
+    const { status, body } = await get(address);
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect(body).not.toContain('sources');
+  });
+
+  it('leave the other files alone', async () => {
+    expect((await get('/sitemap.txt')).body).toBe('a text');
   });
 });
