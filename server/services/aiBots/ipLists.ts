@@ -186,6 +186,16 @@ export async function getIpPrefixes(now: Date = new Date()): Promise<Record<IpLi
   >;
 }
 
+/**
+ * The lists that did not load from a download on the UTC day of `now`: they hold the
+ * snapshot or an older download. A file for a release must not carry them.
+ */
+export async function getStaleLists(now: Date = new Date()): Promise<IpListId[]> {
+  await refreshed(now);
+  const day = now.toISOString().slice(0, 10);
+  return [...entries].filter(([, e]) => e.loadedDay !== day).map(([id]) => id);
+}
+
 export function resetIpLists(): void {
   entries = new Map();
   running = null;

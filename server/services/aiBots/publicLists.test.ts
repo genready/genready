@@ -100,4 +100,9 @@ describe('parseCloudflareLines', () => {
     expect(() => parseCloudflareLines('0.0.0.0/0', 4)).toThrow();
     expect(() => parseCloudflareLines('173.245.48.0/33', 4)).toThrow();
   });
+
+  it('needs a length in each line, so a cut last line is no valid address', () => {
+    expect(() => parseCloudflareLines('173.245.48.0/20\n103.21.244.0', 4)).toThrow();
+    expect(() => parseCloudflareLines('2400:cb00::', 6)).toThrow();
+  });
 });

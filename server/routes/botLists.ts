@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { buildPublicLists } from '../services/aiBots/publicLists';
 
-const router = Router();
+// Exact path only. Express matches without case and with a slash at the end by default, but
+// the session cookie skips the exact path (`isPublicFile`): another spelling would get a
+// cookie and a public cache header together, and a shared cache could give the session of
+// one client to others.
+const router = Router({ caseSensitive: true, strict: true });
 
 /**
  * The published addresses of the AI bots, for the WordPress plugin (one download a week).

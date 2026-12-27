@@ -7,7 +7,7 @@ import cloudflareFile from './cloudflareRanges.json';
 /** The public file of the published bot addresses. The WordPress plugin downloads it. */
 export interface PublicBotLists {
   format: 1;
-  /** UTC day of the lists, YYYY-MM-DD. */
+  /** The UTC day when the file was made, YYYY-MM-DD. It is not the day of the operator lists. */
   date: string;
   bots: { id: string; label: string; group: AiBotGroup; list: IpListId | null }[];
   lists: Record<IpListId, string[]>;
@@ -29,6 +29,8 @@ export function parseCloudflareLines(text: string, family: 4 | 6): string[] {
   for (const line of text.split(/\r?\n/)) {
     const prefix = line.trim();
     if (!prefix) continue;
+    // A cut last line ("173.245.48.0") must not pass as a single address.
+    if (!prefix.includes('/')) throw new Error('no prefix length');
     if (isIP(prefix.split('/')[0]) !== family) throw new Error('wrong address family');
     out.push(...parsePrefixes({ prefixes: [{ ipv4Prefix: prefix }] }));
   }

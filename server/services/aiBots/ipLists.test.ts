@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { getIpLists, getIpPrefixes, parsePrefixes, resetIpLists, IP_LIST_URLS } from './ipLists';
+import {
+  getIpLists,
+  getIpPrefixes,
+  getStaleLists,
+  parsePrefixes,
+  resetIpLists,
+  IP_LIST_URLS,
+} from './ipLists';
 import snapshot from './ipListSnapshot.json';
 import type { IpListId } from '@shared/aiBots';
 
@@ -117,6 +124,22 @@ describe('getIpLists', () => {
     expect(Object.keys(all).sort()).toEqual([...IDS].sort());
     expect(all.gptbot).toEqual(['192.0.2.0/24', '2001:db8::/32']);
     expect(all.bingbot).toEqual((snapshot as Record<string, string[]>).bingbot);
+  });
+
+  it('names the lists that did not load on the day of the call', async () => {
+    mockFetch({ ...gptOnly, ccbot: () => file({ ipv4Prefix: '203.0.113.0/24' }) });
+    const stale = await getStaleLists(day1);
+    expect(stale).toEqual(IDS.filter((id) => id !== 'gptbot' && id !== 'ccbot'));
+    // The next day the two live lists are due again, and the download now fails.
+    mockFetch({});
+    expect(await getStaleLists(day2)).toEqual(IDS);
+  });
+
+  it('names no list when every download worked', async () => {
+    mockFetch(
+      Object.fromEntries(IDS.map((id) => [id, () => file({ ipv4Prefix: '203.0.113.0/24' })])),
+    );
+    expect(await getStaleLists(day1)).toEqual([]);
   });
 
   it('writes a prefix without a length as a single address, in full form', async () => {

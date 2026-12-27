@@ -5,7 +5,6 @@ import { securityConfig } from '../security-config';
 import { randomBytes } from 'crypto';
 import { CSRF_ERROR_CODE, CSRF_ERROR_MESSAGE } from '@shared/csrf';
 import { secureCookies } from '../utils/ownAddress';
-import { isPublicFile } from './publicFile';
 
 // Kept as its own module (no server/index.ts import) so it can be unit and
 // route-tested without booting the whole app - importing server/index.ts
@@ -105,8 +104,6 @@ const CSRF_SKIP_PATHS = [
  * can be unit-tested without spinning up an Express request.
  */
 export function shouldSkipCsrf(path: string): boolean {
-  // A public file has no session cookie, so there is no token to check.
-  if (isPublicFile(path)) return true;
   return CSRF_SKIP_PATHS.some((skipPath) => {
     // Match the mount point itself as well as everything under it. A plain
     // startsWith('/mcp/') misses a bare POST /mcp - which is exactly how

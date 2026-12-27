@@ -13,7 +13,6 @@ describe('shouldSkipCsrf', () => {
     '/api/status',
     '/api/events',
     '/api/email/regression-alerts/unsubscribe',
-    '/api/bot-lists.json',
   ])('exempts %s', (path) => {
     expect(shouldSkipCsrf(path)).toBe(true);
   });
