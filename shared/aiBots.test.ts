@@ -1,16 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { AI_BOT_CATALOG, botById, matchBot, outcomeOf, statusText } from './aiBots';
+// The WordPress plugin reads this file too, so both languages test the same cases.
+import cases from './aiBotCases.json';
 
 describe('ai bot catalog', () => {
-  it('matches a bot by its token, without case', () => {
-    expect(
-      matchBot('Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +searchbot@anthropic.com)')?.id,
-    ).toBe('Claude-SearchBot');
-    expect(matchBot('Claude-User (claude-code/2.1.327; +https://support.anthropic.com/)')?.id).toBe(
-      'Claude-User',
-    );
-    expect(matchBot('mozilla/5.0 (compatible; BINGBOT/2.0)')?.id).toBe('bingbot');
-    expect(matchBot('Mozilla/5.0 (Windows NT 10.0) Chrome/140')).toBeNull();
+  it.each(cases.bots as [string, string | null][])('%s is %s', (userAgent, id) => {
+    expect(matchBot(userAgent)?.id ?? null).toBe(id);
+  });
+
+  it('matches the real user agent of every bot to that bot', () => {
+    expect(Object.keys(cases.userAgents).sort()).toEqual(AI_BOT_CATALOG.map((b) => b.id).sort());
+    for (const [id, userAgent] of Object.entries(cases.userAgents)) {
+      expect(matchBot(userAgent)?.id, id).toBe(id);
+    }
   });
 
   it('no token is a part of another token', () => {
@@ -62,49 +64,12 @@ describe('ai bot catalog', () => {
 });
 
 describe('outcomeOf', () => {
-  it.each([
-    [200, 'html', '/', 'read'],
-    [200, 'css', '/a.css', null],
-    [200, 'json', '/api/send', null],
-    [304, '', '/guide', 'read'],
-    [304, '', '/logo.png', null],
-    [301, 'html', '/old', null],
-    [403, 'html', '/', 'refused'],
-    [403, 'txt', '/guide', 'refused'],
-    [429, '', '/guide', 'refused'],
-    [401, 'html', '/x', 'refused'],
-    [451, 'html', '/x', 'refused'],
-    [403, 'html', '/logo.png', null],
-    [403, 'html', '/robots.txt', 'refused'],
-    [200, 'txt', '/robots.txt', null],
-    [404, 'html', '/robots.txt', null],
-    [304, '', '/robots.txt', null],
-    [500, 'html', '/robots.txt', null],
-    [200, 'html', '/robots.txt', null],
-    [403, 'empty', '/guide', 'refused'],
-    [404, 'html', '/gone', 'not_found'],
-    [410, 'html', '/gone', 'not_found'],
-    [500, 'html', '/x', 'server_error'],
-    [522, '', '/x', 'server_error'],
-    [200, 'html', '/cdn-cgi/rum', null],
-    [204, 'html', '/x', null],
-  ])('%i %s %s is %s', (status, contentType, path, want) => {
-    expect(outcomeOf({ status, contentType, path })).toBe(want);
-  });
-
-  it('ignores the query string and the case of the path', () => {
-    expect(outcomeOf({ status: 403, contentType: 'html', path: '/Logo.PNG?v=2' })).toBeNull();
-    expect(outcomeOf({ status: 403, contentType: 'html', path: '/Robots.txt?x=1' })).toBe(
-      'refused',
-    );
-    expect(outcomeOf({ status: 404, contentType: 'txt', path: '/robots.txt?x=1' })).toBeNull();
-  });
-
-  it('counts the media extensions as no page', () => {
-    for (const ext of ['jpg', 'svg', 'css', 'js', 'woff2', 'mp4', 'mp3', 'map', 'zip']) {
-      expect(outcomeOf({ status: 500, contentType: 'html', path: `/f.${ext}` })).toBeNull();
-    }
-  });
+  it.each(cases.outcomes as [number, string, string, string | null][])(
+    '%i %s %s is %s',
+    (status, contentType, path, want) => {
+      expect(outcomeOf({ status, contentType, path })).toBe(want);
+    },
+  );
 });
 
 describe('statusText', () => {

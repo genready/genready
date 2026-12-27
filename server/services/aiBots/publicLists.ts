@@ -1,0 +1,56 @@
+import { isIP } from 'node:net';
+import { AI_BOT_CATALOG, type AiBotGroup, type IpListId } from '@shared/aiBots';
+import { getIpPrefixes, parsePrefixes } from './ipLists';
+// esbuild inlines this file into the server bundle. `scripts/update-ai-bot-ips.ts` writes it.
+import cloudflareFile from './cloudflareRanges.json';
+
+/** The public file of the published bot addresses. The WordPress plugin downloads it. */
+export interface PublicBotLists {
+  format: 1;
+  /** UTC day of the lists, YYYY-MM-DD. */
+  date: string;
+  bots: { id: string; label: string; group: AiBotGroup; list: IpListId | null }[];
+  lists: Record<IpListId, string[]>;
+  /** The ranges of Cloudflare: a request from one of them is not the address of a visitor. */
+  cloudflare: string[];
+}
+
+/** Lower case, sorted, no double: two exports of the same data are equal. */
+function stable(prefixes: readonly string[]): string[] {
+  return [...new Set(prefixes.map((p) => p.toLowerCase()))].sort();
+}
+
+/**
+ * The prefixes of a text with one prefix on each line (the files of Cloudflare). Throws for
+ * a bad line, a line of the other family, a too wide prefix or an empty answer.
+ */
+export function parseCloudflareLines(text: string, family: 4 | 6): string[] {
+  const out: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const prefix = line.trim();
+    if (!prefix) continue;
+    if (isIP(prefix.split('/')[0]) !== family) throw new Error('wrong address family');
+    out.push(...parsePrefixes({ prefixes: [{ ipv4Prefix: prefix }] }));
+  }
+  if (out.length === 0) throw new Error('no prefix');
+  return out;
+}
+
+export async function buildPublicLists(now: Date = new Date()): Promise<PublicBotLists> {
+  const prefixes = await getIpPrefixes(now);
+  const lists = Object.fromEntries(
+    Object.entries(prefixes).map(([id, list]) => [id, stable(list)]),
+  ) as Record<IpListId, string[]>;
+  return {
+    format: 1,
+    date: now.toISOString().slice(0, 10),
+    bots: AI_BOT_CATALOG.map((b) => ({
+      id: b.id,
+      label: b.label,
+      group: b.group,
+      list: b.ipList,
+    })),
+    lists,
+    cloudflare: stable(cloudflareFile),
+  };
+}

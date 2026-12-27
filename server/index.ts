@@ -41,7 +41,7 @@ import { createGeneralLimiter } from './middleware/generalLimiter';
 import cookieParser from 'cookie-parser';
 import { csrfProtection, csrfMiddleware } from './middleware/csrf';
 import { randomBytes } from 'crypto';
-import { isHttpsApp, secureCookies } from './utils/ownAddress';
+import { isHttpsApp } from './utils/ownAddress';
 import { trustProxySetting } from './utils/trustProxy';
 import { warnAboutHttps } from './selfHost/httpsWarning';
 import { listenOptions } from './listenOptions';
@@ -204,6 +204,7 @@ app.use((req, res, next) => {
 import { useAssets } from './assets';
 import { bodyParseErrorHandler, jsonBodyParser } from './middleware/bodyParseError';
 import { createRequestLogger } from './middleware/requestLogger';
+import { createSessionCookie } from './middleware/sessionCookie';
 useAssets(app, import.meta.dirname);
 // The files do not count in the rate limit. A request for a missing file does.
 app.use('/assets', limiter);
@@ -219,22 +220,7 @@ app.use(bodyParseErrorHandler);
 app.use(cookieParser());
 
 // Session identifier middleware - ensure each client has a unique session ID
-const isProduction = process.env.NODE_ENV === 'production';
-app.use((req: any, res: Response, next: NextFunction) => {
-  if (!req.cookies.sessionId) {
-    // Generate a unique session identifier for new clients
-    const sessionId = randomBytes(32).toString('hex');
-    res.cookie('sessionId', sessionId, {
-      httpOnly: true,
-      secure: secureCookies(),
-      sameSite: isProduction ? ('strict' as const) : ('lax' as const),
-      maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-      path: '/',
-    });
-    req.cookies.sessionId = sessionId; // Set it for immediate use
-  }
-  next();
-});
+app.use(createSessionCookie());
 
 // CSRF token generation endpoint
 app.get('/api/csrf-token', (req: Request, res: Response) => {
