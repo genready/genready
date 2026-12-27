@@ -64,15 +64,23 @@ describe('the place for very large pages', () => {
 
   it('tells all that wait when it is free', async () => {
     const place = createLargePagePlace();
-    await place.whenFree();
+    expect(await place.whenFree(1_000)).toBe(true);
     place.tryTake('a');
     const seen: string[] = [];
-    const waits = ['b', 'c'].map((id) => place.whenFree().then(() => seen.push(id)));
+    const waits = ['b', 'c'].map((id) => place.whenFree(1_000).then(() => seen.push(id)));
     await Promise.resolve();
     expect(seen).toEqual([]);
     place.release('a');
     await Promise.all(waits);
     expect(seen).toEqual(['b', 'c']);
+  });
+
+  it('tells a scan that waited too long', async () => {
+    const place = createLargePagePlace();
+    place.tryTake('a');
+    expect(await place.whenFree(5)).toBe(false);
+    place.release('a');
+    expect(place.isTaken).toBe(false);
   });
 
   it('forgets a scan that never came back', () => {

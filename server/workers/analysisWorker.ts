@@ -94,7 +94,7 @@ import {
   JS_SHELL_CONFIRMED_GAP_PERCENT,
 } from './analysis/config';
 import { createSlotPool } from './analysisSlots';
-import { isLargePage, largePages, LargePageWait } from './largePages';
+import { isLargePage, largePages, LargePageWait, LARGE_PAGE_WAIT_MS } from './largePages';
 import { createScreenshotGate } from './screenshotGate';
 import { analysisErrorMessage } from './analysisErrorMessage';
 import {
@@ -567,11 +567,42 @@ export async function runAnalysisJobAndWait(
   jobId: string,
   opts?: AnalysisJobOptions,
 ): Promise<void> {
+  let deadline: number | undefined;
   while (!(await runSitePage(jobId, opts))) {
     // Another very large page was first: wait without a place, and try again.
+    deadline ??= Date.now() + LARGE_PAGE_WAIT_MS;
+    if (!(await waitForLargePagePlace(jobId, deadline))) return failLongWait(jobId);
   }
   // After the slot is free: the reconcile does not need it.
   await awaitReconcile(jobId);
+}
+
+/** False when the deadline passed first. */
+async function waitForLargePagePlace(jobId: string, deadline: number): Promise<boolean> {
+  const left = deadline - Date.now();
+  if (left <= 0) return false;
+  waitingJobs.add(jobId);
+  try {
+    return await largePages.whenFree(left);
+  } finally {
+    waitingJobs.delete(jobId);
+  }
+}
+
+/** Ends a scan that is not in the line and did not get the place for very large pages. */
+async function failLongWait(jobId: string): Promise<void> {
+  workerLogger.warn({ jobId }, 'Very large page: the scan waited too long for its place');
+  try {
+    const [row] = await db
+      .update(analysisReports)
+      .set({ status: 'failed', errorMessage: QUEUE_TIMEOUT_MESSAGE })
+      .where(and(eq(analysisReports.id, jobId), inArray(analysisReports.status, RUNNING_STATUSES)))
+      .returning({ url: analysisReports.url, finalScores: analysisReports.finalScores });
+    if (row) reportFailed(jobId, row.url, row.finalScores as any, QUEUE_TIMEOUT_MESSAGE);
+  } catch (error) {
+    // The cleanup of stale reports closes it.
+    workerLogger.error({ jobId, err: error }, 'Could not close the scan');
+  }
 }
 
 /** Runs a site page in an analysis place. False when it has to wait for another very large page. */
@@ -579,7 +610,6 @@ async function runSitePage(jobId: string, opts?: AnalysisJobOptions): Promise<bo
   // Site pages share the single-scan limit; they used to run outside it.
   waitingJobs.add(jobId);
   try {
-    if (largePages.isKnown(jobId)) await largePages.whenFree();
     await slots.acquireSite();
   } finally {
     waitingJobs.delete(jobId);

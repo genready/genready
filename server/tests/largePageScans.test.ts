@@ -25,6 +25,8 @@ const state = vi.hoisted(() => ({
   downloads: [] as string[],
   statuses: [] as string[],
   failNextQueueWrite: false,
+  /** In place of the 10 minutes of the worker. */
+  longestWait: 600_000,
 }));
 const rows = state.rows as Map<string, Row>;
 
@@ -64,6 +66,12 @@ vi.mock('../db', async () => {
   });
   return { db: { select, update }, pool: {} };
 });
+vi.mock('../workers/largePages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workers/largePages')>()),
+  get LARGE_PAGE_WAIT_MS() {
+    return state.longestWait;
+  },
+}));
 vi.mock('../storage', () => ({
   storage: {
     getAnalysisReport: async (id: string) => ({ ...(state.rows as Map<string, Row>).get(id)! }),
@@ -175,6 +183,7 @@ beforeEach(async () => {
   await vi.waitFor(() => expect(hasActiveJobs()).toBe(false));
   rows.clear();
   Object.assign(state, { pages: {}, rendered: {}, mostLarge: 0, downloads: [], statuses: [] });
+  state.longestWait = 600_000;
   vi.mocked(notifyReportFailed).mockClear();
 });
 
@@ -336,6 +345,39 @@ describe('very large pages of a site scan', () => {
     await Promise.all(pages);
     expect(status('large2')).toBe('complete');
     expect(state.mostLarge).toBe(1);
+  });
+
+  it('end with a clear message when the other page takes too long', async () => {
+    await start('large1');
+    await isRunning('large1');
+    state.longestWait = 200;
+    add('largeLate');
+    await runAnalysisJobAndWait('largeLate');
+    expect(rows.get('largeLate')).toMatchObject({
+      status: 'failed',
+      errorMessage: 'The scan waited too long in line and did not start. Start it again.',
+    });
+    expect(notifyReportFailed).toHaveBeenCalledOnce();
+    end('large1');
+    await becomes('large1', 'complete');
+    await later();
+    expect(state.running.has('largeLate')).toBe(false);
+  });
+
+  it('stay cancelled when the wait ends', async () => {
+    await start('large1');
+    await isRunning('large1');
+    state.longestWait = 400;
+    add('largeCancelled');
+    const page = runAnalysisJobAndWait('largeCancelled');
+    await vi.waitFor(() => expect(state.downloads).toContain('largeCancelled'));
+    await later();
+    rows.get('largeCancelled')!.status = 'cancelled';
+    await page;
+    expect(status('largeCancelled')).toBe('cancelled');
+    expect(notifyReportFailed).not.toHaveBeenCalled();
+    end('large1');
+    await becomes('large1', 'complete');
   });
 
   it('wait for each other too', async () => {

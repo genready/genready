@@ -38,6 +38,12 @@ export class LargePageWait extends Error {
   }
 }
 
+/**
+ * Most time that a page of a site scan or a scheduled scan waits for the place.
+ * Such a scan is not in the line, and the next scheduled scans wait behind it.
+ */
+export const LARGE_PAGE_WAIT_MS = 10 * 60_000;
+
 /** No scan waits longer than this: the line fails a scan after 30 minutes. */
 const FORGET_MS = 60 * 60_000;
 
@@ -54,8 +60,11 @@ export interface LargePagePlace {
   isKnown(jobId: string): boolean;
   /** True while a scan has the place. */
   readonly isTaken: boolean;
-  /** Resolves when the place is free. It can be taken again before the caller runs. */
-  whenFree(): Promise<void>;
+  /**
+   * True when the place is free, false when it is still taken after `ms`. It
+   * can be taken again before the caller runs.
+   */
+  whenFree(ms: number): Promise<boolean>;
 }
 
 export function createLargePagePlace(): LargePagePlace {
@@ -86,8 +95,16 @@ export function createLargePagePlace(): LargePagePlace {
     get isTaken() {
       return holder !== null;
     },
-    whenFree: () =>
-      holder === null ? Promise.resolve() : new Promise((resolve) => wakeUps.push(resolve)),
+    whenFree: (ms) =>
+      holder === null
+        ? Promise.resolve(true)
+        : new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(false), ms);
+            wakeUps.push(() => {
+              clearTimeout(timer);
+              resolve(true);
+            });
+          }),
   };
 }
 
