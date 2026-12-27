@@ -60,3 +60,34 @@ describe('help drawer context for the JavaScript Rendering Gap', () => {
     expect(data['crawl-ai-content-visibility'].summary).toContain('initial HTML');
   });
 });
+
+describe('help drawer context for the meta tags', () => {
+  const tags = (aiDirectives: Record<string, boolean>) =>
+    buildHelpReportData(
+      report({
+        crawlability_analysis: {
+          robotsAnalysis: { blockedGenerativeAgents: [] },
+          sitemapAnalysis: {},
+          httpsAnalysis: {},
+          aiDirectives,
+        },
+      }),
+    )['crawl-ai-meta-directives'];
+
+  it.each([
+    ['noai', 'not to use this page'],
+    ['noimageai', 'not to use the images of this page'],
+  ])('names %s and says what we know about it', (tag, wish) => {
+    const { value, summary } = tags({ [tag]: true });
+    expect(value).toBe('Restrictive directives found');
+    expect(summary).toContain(`The ${tag} tag asks AI systems ${wish}.`);
+    expect(summary).toContain('We know of no large AI company that says it follows it.');
+  });
+
+  it('says that it found nothing only when no tag is there', () => {
+    expect(tags({})).toEqual({
+      value: 'No restrictive directives',
+      summary: 'We found no tag that asks AI systems to stay away.',
+    });
+  });
+});
