@@ -21,8 +21,10 @@ function parses(text: string): boolean {
 }
 
 /**
- * Most time for one request. Most answers take a few seconds. The clients of
- * OpenAI, Anthropic and Groq try again after it, at most twice.
+ * Most time for one answer, with all the attempts of the client together. Most
+ * answers take a few seconds. The `timeout` of the clients of OpenAI, Anthropic
+ * and Groq stops at the headers, so each request also gets a signal: it ends an
+ * answer that stops in the middle. The one of Gemini covers the whole answer.
  */
 export const AI_TIMEOUT_MS = 90_000;
 
