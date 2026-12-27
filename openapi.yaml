@@ -2042,9 +2042,10 @@ components:
               required:
                 - siteAnalysisId
                 - error
-              description: Set when the newest site analysis did not run because of the site's
-                robots.txt. `error` gives the reason, and the plan is from an
-                older analysis. Otherwise null.
+              description: "Set when the newest site analysis has no result: the site's
+                robots.txt stopped it, or no page could be scanned. `error`
+                gives the reason, and the plan is from an older analysis.
+                Otherwise null."
           required:
             - blockedRun
       description: Ranked site-wide fixes from a site analysis, highest impact first,
@@ -2069,8 +2070,8 @@ components:
               type:
                 - string
                 - 'null'
-              description: Why the site was not scanned, when its robots.txt is the reason.
-                Otherwise null.
+              description: "Why the run has no result: the site's robots.txt stopped it, or no
+                page could be scanned. Otherwise null."
           required:
             - status
             - error

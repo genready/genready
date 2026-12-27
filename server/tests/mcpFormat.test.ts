@@ -204,6 +204,8 @@ describe('formatFixPlan', () => {
     expect(text.indexOf(error)).toBeGreaterThan(-1);
     expect(text.indexOf(error)).toBeLessThan(text.indexOf('id: check-ai-access'));
     expect(text).toContain('older analysis');
+    // The run can also have started, with a failed scan of every page.
+    expect(text).toContain('The newest site analysis has no result.');
     expect(fixPlanStructuredContent({ data }).blockedRun).toEqual({ siteAnalysisId: 'x', error });
   });
 

@@ -61,6 +61,7 @@ import { PgRateLimitStore } from '../middleware/pgRateLimitStore';
 import { liveCheck, safeSitePath, NOT_LIVE } from '../services/liveCheck';
 import { db } from '../db';
 import { ownText } from '@shared/planSentences';
+import { NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
 import { siteAnalyses } from '@shared/schemas/domains';
 import { pricingHint } from '../utils/pricingHint';
 
@@ -486,10 +487,26 @@ router.post(
  * Why a run did not scan the site, when that is for the caller to know. Other
  * stored failure texts can hold internal error detail, so they stay inside.
  */
-function robotsBlock(run?: { status: string; errorMessage: string | null }): string | null {
+function noResultReason(run?: { status: string; errorMessage: string | null }): string | null {
   if (run?.status !== 'failed') return null;
-  const known = [ROBOTS_BLOCKED_MESSAGE, SITEMAP_BLOCKED_MESSAGE, ROBOTS_UNCHECKED_MESSAGE];
+  const known = [
+    ROBOTS_BLOCKED_MESSAGE,
+    SITEMAP_BLOCKED_MESSAGE,
+    ROBOTS_UNCHECKED_MESSAGE,
+    NO_PAGE_SCANNED_MESSAGE,
+  ];
   return known.find((message) => message === run.errorMessage) ?? null;
+}
+
+/** Why a site has no plan. Tells the caller to start a run only when there is none. */
+function noPlanMessage(newest?: { status: string; errorMessage: string | null }): string {
+  if (!newest) {
+    return 'No completed site analysis for this domain. Run one from the dashboard first.';
+  }
+  if (newest.status !== 'failed') {
+    return `The site analysis is not finished (${newest.status}), so there is no plan yet.`;
+  }
+  return noResultReason(newest) ?? 'The newest site analysis failed, so there is no plan.';
 }
 
 // ── GET /domains/:id/fix-plan ─────────────────────────────────────────────
@@ -515,24 +532,19 @@ router.get(
       }
 
       const run = await findLatestCompleteRun(domain.id);
-      // A re-scan reads only chosen pages, so it does not end a block.
+      // A re-scan reads only chosen pages, so it says nothing about the site.
       const [newest] = await db
         .select()
         .from(siteAnalyses)
         .where(and(eq(siteAnalyses.domainId, domain.id), ne(siteAnalyses.kind, 'rescan')))
         .orderBy(desc(siteAnalyses.createdAt))
         .limit(1);
-      const block = robotsBlock(newest);
       if (!run) {
-        return apiError(
-          res,
-          404,
-          'NOT_FOUND',
-          block ?? 'No completed site analysis for this domain. Run one from the dashboard first.',
-        );
+        return apiError(res, 404, 'NOT_FOUND', noPlanMessage(newest));
       }
 
-      // The plan can come from a re-scan that finished after the blocked run.
+      // The plan can come from a re-scan that finished after that run.
+      const block = noResultReason(newest);
       const planIsOlder = block && newest.createdAt > (run.completedAt ?? run.createdAt);
       const plan = await loadFixPlanForRun(run);
       return apiResponse(
@@ -585,7 +597,7 @@ router.get(
           domainId: run.domainId,
           siteAnalysisId: run.id,
           status: run.status,
-          error: robotsBlock(run),
+          error: noResultReason(run),
           failedPages: run.failedPages,
           generatedAt: plan.generatedAt,
           actions: plan.actions,

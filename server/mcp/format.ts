@@ -451,13 +451,13 @@ export function formatFixPlan(apiResponse: unknown): string {
 
   if (plan.blockedRun) {
     lines.push(
-      `The newest site analysis did not run. ${plan.blockedRun.error} This plan is from an older analysis.`,
+      `The newest site analysis has no result. ${plan.blockedRun.error} This plan is from an older analysis.`,
       '',
     );
   }
   const complete = !plan.status || plan.status === 'complete';
   if (plan.error) {
-    lines.push(`The site was not scanned. ${plan.error}`);
+    lines.push(`This site analysis has no result. ${plan.error}`);
   } else if (plan.status === 'failed') {
     lines.push('This site analysis failed, so the plan is not complete.');
   } else if (!complete) {

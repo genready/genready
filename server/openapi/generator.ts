@@ -2045,7 +2045,7 @@ const DomainFixPlanSchema = FixPlanSchema.extend({
     .nullable()
     .openapi({
       description:
-        "Set when the newest site analysis did not run because of the site's robots.txt. `error` gives the reason, and the plan is from an older analysis. Otherwise null.",
+        "Set when the newest site analysis has no result: the site's robots.txt stopped it, or no page could be scanned. `error` gives the reason, and the plan is from an older analysis. Otherwise null.",
     }),
 }).openapi('DomainFixPlan');
 
@@ -2062,7 +2062,8 @@ const RunFixPlanSchema = FixPlanSchema.extend({
     ])
     .openapi({ description: 'The status of the run. The plan is final when it is `complete`.' }),
   error: z.string().nullable().openapi({
-    description: 'Why the site was not scanned, when its robots.txt is the reason. Otherwise null.',
+    description:
+      "Why the run has no result: the site's robots.txt stopped it, or no page could be scanned. Otherwise null.",
   }),
 }).openapi('SiteAnalysisFixPlan');
 
