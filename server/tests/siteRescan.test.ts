@@ -32,6 +32,9 @@ import { canStartRescan, canStartSiteAnalysis } from '../services/usageService';
 const dialect = new PgDialect();
 const paramsOf = (where: unknown) => dialect.sqlToQuery(where as any).params;
 
+/** Every report still exists, except the named ones. */
+const reportsWithout = (...deleted: string[]) => ({ has: (id: string) => !deleted.includes(id) });
+
 const base = (url: string, status: string, reportId: string | null = `r-${url}`) => ({
   url,
   pageType: 'blog_post',
@@ -53,6 +56,7 @@ describe('planRescanPages', () => {
       ],
       ['https://x.com/b'],
       () => 'blog_post',
+      reportsWithout(),
     );
 
     expect(plan.pages).toHaveLength(3);
@@ -73,6 +77,7 @@ describe('planRescanPages', () => {
       [base('https://x.com/a', 'complete')],
       ['https://x.com/new'],
       () => 'product',
+      reportsWithout(),
     );
     expect(plan.pages[1]).toMatchObject({
       url: 'https://x.com/new',
@@ -84,8 +89,28 @@ describe('planRescanPages', () => {
   });
 
   it('drops base pages that never finished', () => {
-    const plan = planRescanPages([base('https://x.com/a', 'running')], [], () => 'blog_post');
+    const plan = planRescanPages(
+      [base('https://x.com/a', 'running')],
+      [],
+      () => 'blog_post',
+      reportsWithout(),
+    );
     expect(plan.pages).toEqual([]);
+  });
+
+  // Such a page counted as "could not be scanned", but nobody tried to scan it.
+  it('drops a page whose report the user deleted, unless the user chose the page', () => {
+    const pages = [base('https://x.com/a', 'complete'), base('https://x.com/b', 'complete')];
+    const deleted = reportsWithout('r-https://x.com/a', 'r-https://x.com/b');
+    const plan = planRescanPages(pages, ['https://x.com/b'], () => 'blog_post', deleted);
+    expect(plan.pages.map((p) => [p.url, p.status])).toEqual([['https://x.com/b', 'pending']]);
+    expect(plan).toMatchObject({ rescanned: 1, completed: 0, failed: 0 });
+  });
+
+  it('copies a failed page that never had a report', () => {
+    const pages = [base('https://x.com/a', 'failed', null)];
+    const plan = planRescanPages(pages, [], () => 'blog_post', reportsWithout());
+    expect(plan).toMatchObject({ rescanned: 0, completed: 0, failed: 1 });
   });
 });
 
@@ -172,6 +197,14 @@ describe('startRescan', () => {
         }),
       })
       .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve(pages) }) })
+      .mockReturnValueOnce({
+        from: () => ({
+          where: () =>
+            Promise.resolve(
+              (pages as { analysisReportId: string }[]).map((p) => ({ id: p.analysisReportId })),
+            ),
+        }),
+      })
       .mockReturnValueOnce({ from: () => ({ where: () => Promise.resolve(beforeReports) }) });
     const inserted: { run?: any; pages?: any[] } = {};
     mockDb.insert
