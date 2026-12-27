@@ -62,6 +62,7 @@ describe('the jobs of a server start', () => {
   it.each([
     ['production', undefined],
     ['production', ''],
+    ['production', '0'],
     ['development', undefined],
   ])('all run in a normal start (NODE_ENV=%s, PRERENDER_SERVER=%s)', async (mode, prerender) => {
     vi.stubEnv('NODE_ENV', mode);

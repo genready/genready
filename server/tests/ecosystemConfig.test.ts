@@ -61,16 +61,20 @@ describe('ecosystem.config.cjs', () => {
   });
 
   // A self-hosted copy changes its own tables at start. The production database
-  // must never get that, whatever the .env file on the server says. The test
+  // must never get that, whatever the .env file on the server says. Without the
+  // start jobs no scheduled scan runs, and /health still says ok. The test
   // runs a copy of the file next to its own .env, never the real one.
-  it('turns the self-host mode off, also when .env turns it on', () => {
+  it.each([
+    ['turns the self-host mode off', 'SELF_HOSTED'],
+    ['keeps the start jobs on', 'PRERENDER_SERVER'],
+  ])('%s, also when .env has %s=1', (_, name) => {
     const folder = mkdtempSync(path.join(tmpdir(), 'genready-ecosystem-'));
     try {
       const copy = path.join(folder, 'ecosystem.config.cjs');
       copyFileSync(path.resolve(process.cwd(), 'ecosystem.config.cjs'), copy);
-      writeFileSync(path.join(folder, '.env'), 'SELF_HOSTED=1\nFROM_FILE=yes\n');
+      writeFileSync(path.join(folder, '.env'), `${name}=1\nFROM_FILE=yes\n`);
       const app = require(copy).apps.find((a: { name: string }) => a.name === 'genready');
-      expect(app.env).toMatchObject({ FROM_FILE: 'yes', SELF_HOSTED: '0' });
+      expect(app.env).toMatchObject({ FROM_FILE: 'yes', [name]: '0' });
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
