@@ -241,11 +241,13 @@ The key is wrong or was deleted. Run `doctor` from the top of this page: it name
 
 ### No AI text: the AI key of this server reached its limit.
 
-Free plans have a limit for each minute and each day. Scan the page again later. For a long scan of a site, use a paid key or another service.
+Free plans have a limit for each minute and each day. With a Gemini key, GenReady waits and tries again after a limit per minute, but not longer than 90 seconds for each request. After a limit per day it does not try again.
+
+Scan the page again after a few minutes. If the message comes back, try again the next day. If you set `GEMINI_MODEL` to a big model, delete the line: [big models have a much smaller free limit](keys.md#gemini). For a long scan of a site, use a paid key or another service.
 
 ### No AI text: the request to the AI provider failed.
 
-The service did not answer, or it does not know the model. Try again. If you set `GEMINI_MODEL`, check the name of the model.
+The service had too much work, did not answer, or does not know the model. When Gemini has too much work, GenReady tries 2 more times before you see this message. Scan the page again after a few minutes. If you set `GEMINI_MODEL`, check the name of the model.
 
 ### resolves to private IP
 
