@@ -10,7 +10,11 @@ export type IpListId =
   | 'anthropic'
   | 'ccbot'
   | 'googlebot'
-  | 'bingbot';
+  | 'bingbot'
+  | 'duckassistbot'
+  | 'mistralai-user'
+  | 'applebot'
+  | 'amazonbot';
 
 export interface AiBot {
   /** The user agent token. */
@@ -33,17 +37,17 @@ export const AI_BOT_CATALOG: readonly AiBot[] = [
   bot('ChatGPT-User', 'ChatGPT', 'answers', 'chatgpt-user'),
   bot('Claude-User', 'Claude', 'answers', 'anthropic'),
   bot('Perplexity-User', 'Perplexity', 'answers', 'perplexity-user'),
-  bot('DuckAssistBot', 'DuckAssist', 'answers', null),
-  bot('MistralAI-User', 'Mistral', 'answers', null),
+  bot('DuckAssistBot', 'DuckAssist', 'answers', 'duckassistbot'),
+  bot('MistralAI-User', 'Mistral', 'answers', 'mistralai-user'),
   bot('OAI-SearchBot', 'OpenAI', 'search', 'oai-searchbot'),
   bot('Claude-SearchBot', 'Claude', 'search', 'anthropic'),
   bot('PerplexityBot', 'Perplexity', 'search', 'perplexitybot'),
-  bot('Applebot', 'Apple', 'search', null),
+  bot('Applebot', 'Apple', 'search', 'applebot'),
   bot('GPTBot', 'GPTBot', 'training', 'gptbot'),
   bot('ClaudeBot', 'ClaudeBot', 'training', 'anthropic'),
   bot('CCBot', 'Common Crawl', 'training', 'ccbot'),
   bot('meta-externalagent', 'Meta', 'training', null),
-  bot('Amazonbot', 'Amazon', 'training', null),
+  bot('Amazonbot', 'Amazon', 'training', 'amazonbot'),
   bot('Bytespider', 'ByteDance', 'training', null),
   bot('Googlebot', 'Googlebot', 'engines', 'googlebot'),
   bot('bingbot', 'Bingbot', 'engines', 'bingbot'),

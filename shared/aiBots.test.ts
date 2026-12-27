@@ -47,7 +47,14 @@ describe('ai bot catalog', () => {
       group: 'training',
       ipList: 'ccbot',
     });
-    expect(botById('DuckAssistBot')?.ipList).toBeNull();
+    expect(botById('DuckAssistBot')?.ipList).toBe('duckassistbot');
+    expect(botById('MistralAI-User')?.ipList).toBe('mistralai-user');
+    expect(botById('Applebot')?.ipList).toBe('applebot');
+    expect(botById('Amazonbot')?.ipList).toBe('amazonbot');
+    expect(AI_BOT_CATALOG.filter((b) => b.ipList === null).map((b) => b.id)).toEqual([
+      'meta-externalagent',
+      'Bytespider',
+    ]);
     expect(botById('Claude-SearchBot')?.group).toBe('search');
     expect(botById('Googlebot')?.group).toBe('engines');
     expect(botById('nope')).toBeUndefined();

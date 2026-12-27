@@ -61,7 +61,7 @@ export const REAL_CASE = {
 /** Three requests with a bot name. Which ones count? */
 export const PROOF_ROWS = [
   { name: 'GPTBot', check: 'The IP address is on the list that OpenAI publishes', counts: true },
-  { name: 'Amazonbot', check: 'Cloudflare marks the bot as verified', counts: true },
+  { name: 'Meta-ExternalAgent', check: 'Cloudflare marks the bot as verified', counts: true },
   { name: 'GPTBot', check: 'The IP address is on no list, and there is no mark', counts: false },
 ] as const;
 
