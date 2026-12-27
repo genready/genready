@@ -176,6 +176,38 @@ describe('the score of a website with pages that gave no result', () => {
     expect(mocks.completedEmail).not.toHaveBeenCalled();
   });
 
+  describe('when the re-scan of a page gives no result', () => {
+    const rescan = (before: Record<string, unknown>) => {
+      const good = Array.from({ length: 9 }, (_, i) => `/p${i}`);
+      const rescanOf = {
+        baseRunId: 'sa0',
+        baseScore: 74,
+        issue: null,
+        pages: [{ url: urlOf('/weak'), before: { reportId: 'r-weak' } }],
+      };
+      setup({ '/weak': 'failed' }, { kind: 'rescan', rescanOf, totalPages: 10, completedPages: 9 });
+      fakeDb.seed(analysisReports, { id: 'r-good', status: 'complete', finalScores: scores(80) });
+      fakeDb.seed(analysisReports, { id: 'r-weak', ...before });
+      for (const path of good) addPage(path, { status: 'complete', analysisReportId: 'r-good' });
+    };
+
+    it('keeps the last good result in the score and in the issues', async () => {
+      rescan({ status: 'complete', finalScores: scores(20) });
+      await run('sa1');
+      expect(theRun()).toMatchObject({ status: 'complete', completedPages: 10, failedPages: 0 });
+      expect(theRun().aggregateScores.overall).toBeCloseTo(74);
+      expect(pageOf('/weak')).toMatchObject({ status: 'complete', analysisReportId: 'r-weak' });
+    });
+
+    it('leaves the page out when it had no good result before', async () => {
+      rescan({ status: 'failed', finalScores: null });
+      await run('sa1');
+      expect(theRun()).toMatchObject({ completedPages: 9, failedPages: 1 });
+      expect(theRun().aggregateScores.overall).toBe(80);
+      expect(pageOf('/weak').status).toBe('failed');
+    });
+  });
+
   it('leaves a section out when none of its pages gave a result', async () => {
     const section = (signature: string, totalPages: number) => ({
       signature,

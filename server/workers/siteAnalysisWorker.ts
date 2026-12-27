@@ -1,5 +1,6 @@
 import { db } from '../db';
 import { pageBlockedByFirewall } from '@shared/firewallCheck';
+import type { RescanOf } from '@shared/rescan';
 import { hasScanResult, NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
@@ -183,7 +184,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
     return;
   }
 
-  const { scanned, unscanned } = await settlePages(siteAnalysisId);
+  const { scanned, unscanned } = await settlePages(siteAnalysisId, sa.rescanOf as RescanOf | null);
   const pageCounts = { completedPages: scanned.length, failedPages: unscanned.length };
 
   const agg = aggregateScores(
@@ -298,21 +299,48 @@ type PageReport = typeof analysisReports.$inferSelect;
  * The state of the report decides. So the stored state of a page is repaired
  * where it says something else: a page copied from a run from before this rule,
  * or a report that the cleanup of old jobs ended.
+ *
+ * A re-scan that gave no result for a page says nothing new about it. So the
+ * page gets the report from before the re-scan back, when that one has a result.
  */
-async function settlePages(siteAnalysisId: string): Promise<{
+async function settlePages(
+  siteAnalysisId: string,
+  rescanOf: RescanOf | null,
+): Promise<{
   scanned: { page: SiteAnalysisPage; report: PageReport }[];
   unscanned: { url: string; gone: boolean }[];
 }> {
-  const pages = await db
+  const rows = await db
     .select()
     .from(siteAnalysisPages)
     .where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
-  const reportIds = pages.map((p) => p.analysisReportId).filter((id): id is string => !!id);
+  const oldReportByUrl = new Map(rescanOf?.pages.map((p) => [p.url, p.before?.reportId]));
+  const reportIds = rows
+    .flatMap((p) => [p.analysisReportId, oldReportByUrl.get(p.url)])
+    .filter((id): id is string => !!id);
   const reports =
     reportIds.length > 0
       ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
       : [];
   const reportById = new Map(reports.map((r) => [r.id, r]));
+  const hasResult = (id: string | null | undefined): id is string => {
+    const report = id ? reportById.get(id) : undefined;
+    return !!report && hasScanResult(report);
+  };
+
+  const pages: SiteAnalysisPage[] = [];
+  for (const row of rows) {
+    const oldReport = oldReportByUrl.get(row.url);
+    if (hasResult(row.analysisReportId) || !hasResult(oldReport)) {
+      pages.push(row);
+      continue;
+    }
+    await db
+      .update(siteAnalysisPages)
+      .set({ analysisReportId: oldReport })
+      .where(eq(siteAnalysisPages.id, row.id));
+    pages.push({ ...row, analysisReportId: oldReport });
+  }
   const reportOf = (page: SiteAnalysisPage) =>
     page.analysisReportId ? reportById.get(page.analysisReportId) : undefined;
 
