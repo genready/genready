@@ -18,6 +18,7 @@ vi.mock('../db', () => ({
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import { cancelReport } from '../services/reportCancel';
+import { scanStopSignal, withScanStop } from '../utils/scanStop';
 
 const OWNER = { id: 'user-a', role: 'user' };
 const OTHER = { id: 'user-b', role: 'user' };
@@ -35,6 +36,18 @@ describe('cancelReport', () => {
     updateRows.mockResolvedValueOnce([{ id: 'r1' }]);
 
     expect(await cancelReport('r1', OWNER)).toEqual({ kind: 'cancelled' });
+  });
+
+  it('stops the waits of the scan, but only when the report was cancelled', async () => {
+    await withScanStop('r1', async () => {
+      selectRows.mockResolvedValue([{ userId: 'user-a', status: 'analyzing_ai' }]);
+      updateRows.mockResolvedValueOnce([]);
+      await cancelReport('r1', OWNER);
+      expect(scanStopSignal()?.aborted).toBe(false);
+      updateRows.mockResolvedValueOnce([{ id: 'r1' }]);
+      await cancelReport('r1', OWNER);
+      expect(scanStopSignal()?.aborted).toBe(true);
+    });
   });
 
   it('treats another user’s report as not found and writes nothing', async () => {

@@ -49,9 +49,9 @@ describe('AIProviderFactory', () => {
     expect(modelOf(factory.getBestAvailableProvider())).toBe('openai/gpt-oss-20b');
   });
 
-  it('uses gemini-3.8-flash, and GEMINI_MODEL overrides it', async () => {
+  it('uses gemini-3.5-flash-lite, and GEMINI_MODEL overrides it', async () => {
     const byDefault = await makeFactory({ GEMINI_API_KEY: PLACEHOLDER });
-    expect(modelOf(byDefault.getBestAvailableProvider())).toBe('gemini-3.8-flash');
+    expect(modelOf(byDefault.getBestAvailableProvider())).toBe('gemini-3.5-flash-lite');
     const chosen = await makeFactory({ GEMINI_API_KEY: PLACEHOLDER, GEMINI_MODEL: 'other-model' });
     expect(modelOf(chosen.getBestAvailableProvider())).toBe('other-model');
   });

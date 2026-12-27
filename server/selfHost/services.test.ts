@@ -153,7 +153,7 @@ describe('the requests', () => {
       ([url, init]) => `${init?.method ?? 'GET'} ${String(url).replaceAll(KEY, 'KEY')}`,
     );
     expect(sent).toEqual([
-      'GET https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash',
+      'GET https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite',
       'GET https://api.groq.com/openai/v1/models',
       'GET https://api.openai.com/v1/models',
       'GET https://api.anthropic.com/v1/models?limit=1',

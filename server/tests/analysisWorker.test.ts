@@ -288,6 +288,7 @@ import {
 } from '../workers/analysisWorker';
 import { storage } from '../storage';
 import { aiService } from '../services/ai';
+import { scanStopSignal } from '../utils/scanStop';
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { db } from '../db';
 import { detectPageErrors } from '../workers/analysis/errorDetection';
@@ -1798,6 +1799,29 @@ describe('analysisWorker', () => {
 
   describe('graceful shutdown helpers', () => {
     it('hasActiveJobs returns false when idle', () => {
+      expect(hasActiveJobs()).toBe(false);
+    });
+
+    // Before the next test: after the first call, the module knows that the server stops.
+    it('waitForJobCompletion stops the waits of a running scan', async () => {
+      mStorage.getAIPrompts.mockResolvedValue([
+        { id: 'p1', name: 'page_description', isActive: true },
+      ]);
+      let waits!: () => void;
+      const isWaiting = new Promise<void>((resolve) => (waits = resolve));
+      // An AI request that waits for its next try, until the scan has to stop.
+      mAiService.performSemanticAnalysis.mockImplementation(async () => {
+        const signal = scanStopSignal();
+        await new Promise((resolve) => {
+          signal?.addEventListener('abort', resolve);
+          waits();
+        });
+        throw new Error('limit');
+      });
+      await startAnalysisWorker('test-job-123');
+      await isWaiting;
+      expect(hasActiveJobs()).toBe(true);
+      await waitForJobCompletion(3000);
       expect(hasActiveJobs()).toBe(false);
     });
 
