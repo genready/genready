@@ -177,7 +177,7 @@ const start = (id: string) => {
 const status = (id: string) => rows.get(id)!.status;
 const isRunning = (id: string) => vi.waitFor(() => expect([...state.running.keys()]).toContain(id));
 const becomes = (id: string, value: string) =>
-  vi.waitFor(() => expect(status(id)).toBe(value), { timeout: 10_000 });
+  vi.waitFor(() => expect(status(id)).toBe(value), { timeout: 30_000 });
 const end = (id: string) => state.running.get(id)!.end();
 /** Time for work that must not happen. */
 const later = () => new Promise((resolve) => setTimeout(resolve, 60));
@@ -299,6 +299,7 @@ describe('scans of very large pages', () => {
     await becomes('app', 'complete');
   });
 
+  // A big page, and the coverage run on a slow computer needs 10 times longer.
   it('count the elements of the page, not only its source', async () => {
     await start('large1');
     await isRunning('large1');
@@ -311,7 +312,7 @@ describe('scans of very large pages', () => {
     await isRunning('table');
     end('table');
     await becomes('table', 'complete');
-  });
+  }, 60_000);
 
   it('wait in memory when the report cannot go back into the line', async () => {
     await start('large1');
