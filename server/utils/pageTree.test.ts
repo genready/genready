@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hasChildren, isTag, type AnyNode, type Document, type ParentNode } from 'domhandler';
 import { loadHtml } from './htmlDepth';
-import { copyPage, pageCut, readPage, withPageTree } from './pageTree';
+import { copyPage, pageCut, pageSize, readPage, withPageTree } from './pageTree';
 
 const PAGES: Record<string, string> = {
   article: `<!DOCTYPE html><html lang="en"><head><title>A &amp; B</title><style>.a{}</style></head>
@@ -80,6 +80,16 @@ describe('the tree of a page in one scan', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     const [first, second, third] = during as unknown[];
     expect(new Set([first, second, third]).size).toBe(3);
+  });
+
+  it('has a size', async () => {
+    await withPageTree(async () => {
+      const { size } = pageSize('');
+      expect(pageSize('<p title="ab">x</p>'.repeat(100))).toEqual({
+        size: size + 300,
+        attributeText: 700,
+      });
+    });
   });
 
   it('says where the parser stopped', async () => {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { detectPageErrors } from '../workers/analysis/errorDetection';
+import { MAX_HTML_ELEMENTS } from '../utils/htmlDepth';
 
 /**
  * `detectPageErrors` is the only check in the pipeline that can refuse to
@@ -391,5 +392,22 @@ describe('deeply nested pages', () => {
     const result = detectPageErrors(200, html, 400, 2_000);
     expect(result.shouldFail).toBe(true);
     expect(result.errorMessage).toMatch(/1,000 levels/);
+  });
+});
+
+// A report built on the first part of a page would miss headings, links and
+// text without a word about it.
+describe('pages with too much markup', () => {
+  const list = (count: number) => page({ body: `<p>${BODY_WORDS}</p>${'<p>a</p>'.repeat(count)}` });
+
+  it('fails a page with more elements than we read, and says so', () => {
+    const result = detectPageErrors(200, list(MAX_HTML_ELEMENTS + 1), 480, 3_000);
+    expect(result.shouldFail).toBe(true);
+    expect(result.errorMessage).toContain('too much markup');
+    expect(result.errorDetails?.join(' ')).toContain(MAX_HTML_ELEMENTS.toLocaleString('en-US'));
+  });
+
+  it('accepts a page with 20,000 elements', () => {
+    expect(detectPageErrors(200, list(20_000), 480, 3_000).shouldFail).toBe(false);
   });
 });

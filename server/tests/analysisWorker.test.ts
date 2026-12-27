@@ -233,6 +233,12 @@ vi.mock('cheerio', () => ({
   ),
 }));
 
+// The size comes from the parsed page, and cheerio is a stub here.
+vi.mock('../workers/largePages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workers/largePages')>()),
+  isLargePage: () => false,
+}));
+
 vi.mock('fs/promises', () => ({
   default: {
     mkdir: vi.fn().mockResolvedValue(undefined),

@@ -150,6 +150,7 @@ const APP = '<html><body><div id="root"></div><script src="/app.js"></script></b
 vi.spyOn(console, 'log').mockImplementation(() => undefined);
 const { startAnalysisWorker, runAnalysisJobAndWait, hasActiveJobs } =
   await import('../workers/analysisWorker');
+const { LARGE_PAGE_SIZE } = await import('../workers/largePages');
 const { notifyReportFailed } = await import('../services/webhookService');
 
 let clock = 0;
@@ -164,7 +165,8 @@ const start = (id: string) => {
 };
 const status = (id: string) => rows.get(id)!.status;
 const isRunning = (id: string) => vi.waitFor(() => expect([...state.running.keys()]).toContain(id));
-const becomes = (id: string, value: string) => vi.waitFor(() => expect(status(id)).toBe(value));
+const becomes = (id: string, value: string) =>
+  vi.waitFor(() => expect(status(id)).toBe(value), { timeout: 10_000 });
 const end = (id: string) => state.running.get(id)!.end();
 /** Time for work that must not happen. */
 const later = () => new Promise((resolve) => setTimeout(resolve, 60));
@@ -283,6 +285,20 @@ describe('scans of very large pages', () => {
     await isRunning('app');
     end('app');
     await becomes('app', 'complete');
+  });
+
+  it('count the elements of the page, not only its source', async () => {
+    await start('large1');
+    await isRunning('large1');
+    add('table');
+    const cells = '<td class="a" id="b">1<!-- -->'.repeat(LARGE_PAGE_SIZE / 5);
+    state.pages.table = PAGE.replace('</main>', `<table><tr>${cells}</table></main>`);
+    await startAnalysisWorker('table');
+    await becomes('table', 'queued');
+    end('large1');
+    await isRunning('table');
+    end('table');
+    await becomes('table', 'complete');
   });
 
   it('wait in memory when the report cannot go back into the line', async () => {

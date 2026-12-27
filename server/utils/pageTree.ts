@@ -23,7 +23,7 @@ import {
 } from 'domhandler';
 import { loadHtml, parseBounded, type BoundedParse } from './htmlDepth';
 
-interface PageTree extends Pick<BoundedParse, 'cut'> {
+interface PageTree extends Omit<BoundedParse, 'document'> {
   html: string;
   $: CheerioAPI;
 }
@@ -41,8 +41,8 @@ const scans = new AsyncLocalStorage<Store>();
 function treeOf(html: string): PageTree {
   const store = scans.getStore();
   if (store?.tree?.html === html) return store.tree;
-  const { document, cut } = parseBounded(html);
-  const tree = { html, cut, $: loadHtml(document) };
+  const { document, ...facts } = parseBounded(html);
+  const tree = { html, ...facts, $: loadHtml(document) };
   if (store && !store.isOver) store.tree = tree;
   return tree;
 }
@@ -67,6 +67,12 @@ export function readPage(html: string): CheerioAPI {
 /** Why the parser stopped before the end of the page, or null. */
 export function pageCut(html: string): BoundedParse['cut'] {
   return treeOf(html).cut;
+}
+
+/** The number of elements, texts, comments and attributes of the page, and the length of its attributes. */
+export function pageSize(html: string): Pick<BoundedParse, 'size' | 'attributeText'> {
+  const { size, attributeText } = treeOf(html);
+  return { size, attributeText };
 }
 
 /** A node without its children. The strings are the ones of the original. */

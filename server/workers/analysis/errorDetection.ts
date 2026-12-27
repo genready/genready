@@ -25,7 +25,7 @@
  */
 import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from './config';
 import { firstElementBody, firstOpenTags, stripBlocks } from './htmlStrip';
-import { MAX_HTML_DEPTH } from '../../utils/htmlDepth';
+import { MAX_HTML_DEPTH, MAX_HTML_ELEMENTS } from '../../utils/htmlDepth';
 import { pageCut } from '../../utils/pageTree';
 
 export interface ErrorDetectionResult {
@@ -66,6 +66,16 @@ const TOO_DEEP: ErrorDetectionResult = {
     'Real pages nest fewer than 100 levels. This depth usually comes from unclosed tags in a template',
     'Browsers and AI crawlers can also slow down or give up on markup this deep',
     'Close the open tags, then scan the page again',
+  ],
+};
+
+const TOO_MUCH_MARKUP: ErrorDetectionResult = {
+  shouldFail: true,
+  errorMessage: 'This page has too much markup, so we cannot analyze it.',
+  errorDetails: [
+    `We read up to ${MAX_HTML_ELEMENTS.toLocaleString('en-US')} HTML elements, and there are limits for comments and attributes too. Most pages have fewer than 4,000 elements`,
+    'A report on only the first part of the page would be wrong, so we did not make one',
+    'Split very long lists and tables into more pages, or close tags that a template leaves open. Then scan the page again',
   ],
 };
 
@@ -333,9 +343,10 @@ export function detectPageErrors(
   // Also server-stated: the site answered this URL by routing it to /404.
   if (redirectedToErrorPage(response)) return NOT_FOUND;
 
-  // The HTML parser costs about depth x tags, so every parse of such a page
-  // stopped at the cut. A clear reason beats a report built on part of it.
-  if (pageCut(pageHtml) === 'depth') return TOO_DEEP;
+  // The parser stops at its limits, and then has only the first part of the
+  // page. A clear reason beats a report built on that part.
+  const cut = pageCut(pageHtml);
+  if (cut) return cut === 'depth' ? TOO_DEEP : TOO_MUCH_MARKUP;
 
   // ── 3. HTML heuristics, for soft errors ───────────────────────────────────
   const htmlLower = stripBlocks(stripBlocks(pageHtml, 'script'), 'style').toLowerCase();

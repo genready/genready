@@ -681,6 +681,7 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
         `${timing.redirectCount} redirect(s)), size: ${staticHtml.length} bytes`,
     );
 
+    await giveTurn();
     takeLargePagePlace(jobId, staticHtml);
 
     // ── Cache deduplication ───────────────────────────────────────────────

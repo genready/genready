@@ -29,15 +29,16 @@ export const MAX_HTML_DEPTH = 1000;
 export const MAX_HTML_WORK = 600_000_000;
 /**
  * Most elements the parser may create. Each formatting tag such as <i a=1>
- * can make it reopen every earlier one (n squared elements from n tags); a
- * normal 5 MB page has well under 100,000.
+ * can make it reopen every earlier one (n squared elements from n tags). Half
+ * of the pages have fewer than 1,000 elements, and 99% fewer than 4,000.
  */
-export const MAX_HTML_ELEMENTS = 250_000;
-/**
- * Most attributes the parser may create. A page of 5 MB has room for fewer
- * of its own, but each formatting tag that is reopened copies them again.
- */
-export const MAX_HTML_ATTRIBUTES = 1_000_000;
+export const MAX_HTML_ELEMENTS = 80_000;
+/** Most elements, texts and comments together. A page has two to three for each element. */
+export const MAX_HTML_NODES = 250_000;
+/** Most attributes the parser may create. A formatting tag that is reopened copies them again. */
+export const MAX_HTML_ATTRIBUTES = 300_000;
+/** Most characters in the names and values of all attributes, copies included. A page has up to 5 MB. */
+export const MAX_HTML_ATTRIBUTE_TEXT = 6_000_000;
 const CHUNK = 16384;
 
 const DEPTH = Symbol('depth');
@@ -103,6 +104,10 @@ export interface BoundedParse {
   document: Document;
   /** Why the parser stopped before the end, or null. */
   cut: 'depth' | 'work' | null;
+  /** The elements, texts, comments and attributes that the parser made. */
+  size: number;
+  /** The characters in the names and values of the attributes. */
+  attributeText: number;
 }
 
 /**
@@ -117,7 +122,9 @@ export function parseBounded(
     maxDepth = MAX_HTML_DEPTH,
     maxWork = MAX_HTML_WORK,
     maxElements = MAX_HTML_ELEMENTS,
+    maxNodes = MAX_HTML_NODES,
     maxAttributes = MAX_HTML_ATTRIBUTES,
+    maxAttributeText = MAX_HTML_ATTRIBUTE_TEXT,
     fragment = false,
   } = {},
 ): BoundedParse {
@@ -134,9 +141,20 @@ export function parseBounded(
     return depth;
   };
   let elements = 0;
+  let nodes = 0;
   let attributes = 0;
+  let attributeText = 0;
+  const countAttributes = (attrs: { name: string; value: string }[]) => {
+    attributes += attrs.length;
+    for (const { name, value } of attrs) attributeText += name.length + value.length;
+    if (attributes > maxAttributes || attributeText > maxAttributeText) throw new Stop('work');
+  };
   const check = (parent: ParentNode, child: ChildNode & Depth) => {
-    if (child.type !== 'tag') return;
+    if (child[EPOCH] === undefined && ++nodes > maxNodes) throw new Stop('work');
+    if (child.type !== 'tag') {
+      child[EPOCH] = epoch;
+      return;
+    }
     if (child[EPOCH] !== undefined)
       epoch++; // inserted before: a move
     else if (++elements > maxElements) throw new Stop('work');
@@ -148,17 +166,25 @@ export function parseBounded(
   const treeAdapter: TreeAdapter<Htmlparser2TreeAdapterMap> = {
     ...adapter,
     createElement(tagName, namespace, attrs) {
-      attributes += attrs.length;
-      if (attributes > maxAttributes) throw new Stop('work');
+      countAttributes(attrs);
       const element = adapter.createElement(tagName, namespace, attrs);
       // A second <html> or <body> tag adds its attributes to the first one.
       if (attrs.length === 0 && tagName !== 'html' && tagName !== 'body')
         element['x-attribsNamespace'] = element['x-attribsPrefix'] = NO_NAMESPACES;
       return element;
     },
+    adoptAttributes(recipient, attrs) {
+      countAttributes(attrs);
+      adapter.adoptAttributes(recipient, attrs);
+    },
     appendChild(parent: ParentNode, child: ChildNode) {
       check(parent, child);
       adapter.appendChild(parent, child);
+    },
+    insertText(parent: ParentNode, text: string) {
+      const last = parent.lastChild;
+      if (last && isText(last)) last.data += text;
+      else treeAdapter.appendChild(parent, adapter.createTextNode(text));
     },
     // The reference is the last child or near it (an open table), so both
     // look from the end: a wide parent is not read again for each child.
@@ -200,7 +226,7 @@ export function parseBounded(
   const result = (cut: BoundedParse['cut']): BoundedParse => {
     const document = fragment ? parser.getFragment() : parser.document;
     joinLongStrings(document);
-    return { document, cut };
+    return { document, cut, size: nodes + attributes, attributeText };
   };
   let work = 0;
   try {

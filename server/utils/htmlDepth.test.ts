@@ -167,6 +167,33 @@ describe('wide pages stay fast', () => {
   });
 });
 
+describe('the size of a tree', () => {
+  const sizeOf = (html: string) => parseBounded(html).size;
+
+  it('counts elements, texts, comments and attributes', () => {
+    const empty = sizeOf('');
+    expect(sizeOf('<p>') - empty).toBe(1);
+    expect(sizeOf('<p>a') - empty).toBe(2);
+    expect(sizeOf('<p>a&amp;b c<!-- d --><i e f=g>') - empty).toBe(6);
+  });
+
+  it('counts what the parser makes, not what the source has', () => {
+    const html = `<p>${many(100, (i) => `<b a=${i}>`)}</p>${deep(100, '<p>x</p>')}`;
+    expect(sizeOf(html)).toBeGreaterThan(20_000);
+  });
+
+  it.each([
+    ['texts and comments', deep(400, 'a<!---->'), { maxNodes: 500 }],
+    ['elements', deep(400, '<p>'), { maxElements: 300 }],
+    ['attribute text', deep(10, `<p title="${'x'.repeat(1_000)}">`), { maxAttributeText: 5_000 }],
+  ])('stops at too many: %s', (_, html, limits) => {
+    expect(parseBounded(html).cut).toBeNull();
+    const { cut, document } = parseBounded(html, limits);
+    expect(cut).toBe('work');
+    expect(cheerio.load(document)('body').contents().length).toBeGreaterThan(0);
+  });
+});
+
 describe('loadHtml', () => {
   it('parses a deeply nested page in bounded time, up to the cut', () => {
     const html = `<p id="first">x</p>${deep(20_000)}<p id="last">y</p>`;
