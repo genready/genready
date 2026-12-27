@@ -38,6 +38,12 @@ const broken = `<html><head><title>Broken <b>page</title><body><h1>Unclosed head
 <a href="https://x.test/">link<a href="/y">second</a><p class="quote" class="b" =x>"${prose(20)}"</p></form><form><p>${prose(40)}</form>
 <script>var a = "</div>";</script><h3>Last part</h3><p>${prose(40)}<!-- open comment <p>gone</p>`;
 
+/** Formatting tags that a template never closes: the parser opens them again in each paragraph. */
+const openTags = `<html lang="en"><head><title>Open tags</title></head><body><main><h1>Open tags</h1>
+<p>${Array.from({ length: 30 }, (_, i) => `<b class="b${i}" title="Part ${i}"><a href="/p-${i}">`).join('word ')}${prose(20)}</p>
+${Array.from({ length: 25 }, (_, i) => `<h2>Part ${i}</h2><p>${prose(30, i)}</p>`).join('\n')}
+<table><tr><td>${prose(20)}</td></tr><i>loose ${prose(5)}</table></main></body></html>`;
+
 const LEVELS = 300;
 const deep = `<html><head><title>Deep page</title></head><body><main><h1>Deep</h1><h2>Part</h2><p>${prose(200)}</p>
 ${'<div><span>'.repeat(LEVELS)}<p>${prose(30)}</p>${'</span></div>'.repeat(LEVELS)}<h2>End</h2><p>${prose(50)}</p></main></body></html>`;
@@ -52,6 +58,7 @@ ${Array.from({ length: 40 }, (_, i) => `<section><h2>Part ${i}</h2><p>${prose(60
 export const SCAN_PAGES: Record<string, string> = {
   article,
   broken,
+  openTags,
   deep,
   app,
   long,

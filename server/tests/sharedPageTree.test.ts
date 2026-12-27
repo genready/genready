@@ -20,6 +20,10 @@ const state = vi.hoisted(() => ({
   steps: 0,
   prompts: [] as string[],
   reports: {} as Record<string, Record<string, unknown>>,
+  /** The site answers 403 to the name of our crawler. */
+  refuses: false,
+  /** An earlier report of the same page, or null. */
+  cached: null as string | null,
   /** The long steps of the scan, and the turns that other work gets, in order. */
   order: null as string[] | null,
 }));
@@ -83,6 +87,15 @@ vi.mock('../db', () => {
   const start = () => query;
   return { db: { update: start, select: start, insert: start }, pool: {} };
 });
+vi.mock('../workers/analysis/contentHashService', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  findCachedAnalysis: async () => state.cached,
+  cloneCachedResult: async (from: string, to: string) => {
+    const { id, url } = state.reports[to];
+    state.reports[to] = { ...structuredClone(state.reports[from]), id, url };
+    return true;
+  },
+}));
 vi.mock('../storage', () => ({
   storage: {
     getAnalysisReport: async (id: string) => state.reports[id],
@@ -124,8 +137,11 @@ vi.mock('../utils/fetchWithTimeout', () => {
   return {
     UnsafeRedirectError: class extends Error {},
     fetchWithTimeout: async (url: string) => answer('Not here', 404, url),
-    fetchWithTiming: async (url: string) => ({
-      response: answer(state.html, 200, url),
+    fetchWithTiming: async (url: string, { headers }: { headers: Record<string, string> }) => ({
+      response:
+        state.refuses && /GenReady/i.test(JSON.stringify(headers))
+          ? answer('No', 403, url)
+          : answer(state.html, 200, url),
       timing: { serverResponseMs: 5, dnsMs: 1, redirectCount: 0, totalMs: 6 },
     }),
   };
@@ -196,6 +212,36 @@ describe.each(Object.entries(SCAN_PAGES))('a scan of the page: %s', (name, html)
         expect(contentOf($ as CheerioAPI)).toBe(contentOf(loadHtml(page)));
     },
   );
+});
+
+// These scans take another way through the worker.
+describe.each(['article', 'openTags', 'app'])('a scan with another way, page: %s', (name) => {
+  const compare = async () => {
+    const separate = await reportOf(false);
+    const shared = await reportOf(true);
+    expect(shared).toEqual(separate);
+    const { loadHtml } = await import('../utils/htmlDepth');
+    for (const [$, page] of state.trees)
+      expect(contentOf($ as CheerioAPI)).toBe(contentOf(loadHtml(page)));
+    return shared.report;
+  };
+
+  it('ends with the report of an earlier scan', async () => {
+    Object.assign(state, { html: SCAN_PAGES[name], extractor: 'full' });
+    await reportOf(false);
+    state.reports.earlier = { ...state.reports.scan, id: 'earlier' };
+    state.cached = 'earlier';
+    const report = await compare().finally(() => (state.cached = null));
+    expect(report).toMatchObject({ status: 'complete', fromCache: true });
+    expect(report.finalScores).toMatchObject({ _crawlabilityRefreshed: true });
+  });
+
+  it('reads the page of a site that refuses the crawler', async () => {
+    Object.assign(state, { html: SCAN_PAGES[name], extractor: 'full', refuses: true });
+    const report = await compare().finally(() => (state.refuses = false));
+    expect(report.status).toBe('complete');
+    expect(JSON.stringify(report.deterministicData)).toContain('403');
+  });
 });
 
 it('covers all the steps: a complete scan reads the page more than 10 times', async () => {
