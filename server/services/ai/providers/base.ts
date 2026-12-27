@@ -21,6 +21,14 @@ function parses(text: string): boolean {
 }
 
 /**
+ * Most time for one answer, with all the attempts of the client together. Most
+ * answers take a few seconds. The `timeout` of the clients of OpenAI, Anthropic
+ * and Groq stops at the headers, so each request also gets a signal: it ends an
+ * answer that stops in the middle. The one of Gemini covers the whole answer.
+ */
+export const AI_TIMEOUT_MS = 90_000;
+
+/**
  * Removes the markdown code fence (```json ... ```) that some models put around
  * an answer, also when the request asked for JSON only. It acts only when the
  * whole answer is one block, with no language or `json`. Any other text comes

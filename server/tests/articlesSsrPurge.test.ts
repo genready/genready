@@ -8,7 +8,7 @@ import request from 'supertest';
 // publish or update - the 15 minute TTL plus `stale-while-revalidate=86400`
 // means an unpublished article stays readable and a newly published one is
 // missing from `/blog` long after `GET /api/articles` reports it live, which
-// is this repo's documented publication check. `cachePurge` existed but
+// is this repo's documented publication check. A purge existed but
 // nothing called it.
 
 const { mockGetArticle, mockCreateArticle, mockUpdateArticle, mockDeleteArticle, mockGetArticles } =
@@ -43,8 +43,8 @@ vi.mock('../auth', () => ({
   requireCmsAccess: (_req: any, _res: any, next: any) => next(),
 }));
 
-// Spawns a detached prerender child process in real life.
-vi.mock('../utils/prerender', () => ({ prerenderArticle: vi.fn() }));
+// Can start another program in real life. articlePages.test.ts has the tests for it.
+vi.mock('../utils/prerender', () => ({ prerenderPage: vi.fn(), dropPrerenderedPage: vi.fn() }));
 
 import articlesRouter from '../routes/articles';
 import { cacheSet, cacheGet, cacheClear, cacheSize, TTL } from '../ssr/htmlCache';
@@ -210,6 +210,22 @@ describe('article writes purge the SSR HTML cache', () => {
     expect(res.status).toBe(200);
     expect(cacheGet('/blog/doomed')).toBeNull();
     expect(cacheGet('/blog')).toBeNull();
+  });
+
+  it('purges the old and the new place when a publish from the Den moves an article', async () => {
+    seed(['/blog/moved', '/blog', '/help']);
+    vi.stubEnv('INTERNAL_API_KEY', DEN_KEY);
+    const article = { id: ID, title: 'Moved', slug: 'moved', status: 'published' };
+    mockGetArticle.mockResolvedValue({ ...article, category: 'blog' });
+    mockUpdateArticle.mockResolvedValue({ ...article, category: 'help' });
+
+    const res = await request(makeApp())
+      .post('/api/cms/articles/publish-from-den')
+      .set('Authorization', `Bearer ${DEN_KEY}`)
+      .send({ title: 'Moved', content: '# hi', genreadyId: ID, category: 'help' });
+
+    expect(res.status).toBe(200);
+    expect(cacheSize()).toBe(0);
   });
 
   it('purges on the Den publish pipeline', async () => {

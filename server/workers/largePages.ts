@@ -12,21 +12,19 @@
  * scans learn the sizes again.
  */
 
+import { pageSize } from '../utils/pageTree';
+
 /** 1 MB of HTML. */
 export const LARGE_PAGE_CHARS = 1_000_000;
 /**
- * Start tags, end tags and comments. A usual page of 1 MB has about 10,000.
- * The work of a scan grows more with the elements than with the text.
+ * The size of the parsed page, as MAX_HTML_SIZE counts it: about 10,000
+ * elements. The work of a scan grows more with it than with the text.
  */
-export const LARGE_PAGE_TAGS = 60_000;
+export const LARGE_PAGE_SIZE = 100_000;
 
 /** True when the page is too large to run next to another one of its kind. */
 export function isLargePage(html: string): boolean {
-  if (html.length > LARGE_PAGE_CHARS) return true;
-  let tags = 0;
-  for (let at = html.indexOf('<'); at !== -1; at = html.indexOf('<', at + 1))
-    if (++tags > LARGE_PAGE_TAGS) return true;
-  return false;
+  return html.length > LARGE_PAGE_CHARS || pageSize(html) > LARGE_PAGE_SIZE;
 }
 
 /** The scan has to wait until the scan of another large page ends. */
@@ -36,6 +34,12 @@ export class LargePageWait extends Error {
     this.name = 'LargePageWait';
   }
 }
+
+/**
+ * Most time that a page of a site scan or a scheduled scan waits for the place.
+ * Such a scan is not in the line, and the next scheduled scans wait behind it.
+ */
+export const LARGE_PAGE_WAIT_MS = 10 * 60_000;
 
 /** No scan waits longer than this: the line fails a scan after 30 minutes. */
 const FORGET_MS = 60 * 60_000;
@@ -53,8 +57,11 @@ export interface LargePagePlace {
   isKnown(jobId: string): boolean;
   /** True while a scan has the place. */
   readonly isTaken: boolean;
-  /** Resolves when the place is free. It can be taken again before the caller runs. */
-  whenFree(): Promise<void>;
+  /**
+   * True when the place is free, false when it is still taken after `ms`. It
+   * can be taken again before the caller runs.
+   */
+  whenFree(ms: number): Promise<boolean>;
 }
 
 export function createLargePagePlace(): LargePagePlace {
@@ -85,8 +92,16 @@ export function createLargePagePlace(): LargePagePlace {
     get isTaken() {
       return holder !== null;
     },
-    whenFree: () =>
-      holder === null ? Promise.resolve() : new Promise((resolve) => wakeUps.push(resolve)),
+    whenFree: (ms) =>
+      holder === null
+        ? Promise.resolve(true)
+        : new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(false), ms);
+            wakeUps.push(() => {
+              clearTimeout(timer);
+              resolve(true);
+            });
+          }),
   };
 }
 

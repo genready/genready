@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLargePagePlace, isLargePage, LARGE_PAGE_CHARS, LARGE_PAGE_TAGS } from './largePages';
+import { createLargePagePlace, isLargePage, LARGE_PAGE_CHARS, LARGE_PAGE_SIZE } from './largePages';
 
 describe('a very large page', () => {
   it('has more than 1 MB of HTML', () => {
@@ -8,8 +8,17 @@ describe('a very large page', () => {
   });
 
   it('or very many elements, also with less HTML', () => {
-    expect(isLargePage('<br>'.repeat(LARGE_PAGE_TAGS))).toBe(false);
-    expect(isLargePage('<br>'.repeat(LARGE_PAGE_TAGS + 1))).toBe(true);
+    expect(isLargePage('<br>'.repeat(LARGE_PAGE_SIZE / 5 - 10))).toBe(false);
+    expect(isLargePage('<br>'.repeat(LARGE_PAGE_SIZE / 5 + 1))).toBe(true);
+    expect(isLargePage('<p a b>c'.repeat(LARGE_PAGE_SIZE / 8 + 1))).toBe(true);
+  });
+
+  it('or very long attributes in the parsed page', () => {
+    const broken = (paragraphs: number) =>
+      `<p><b title="${'x'.repeat(1_000)}"></p>${'<p>x</p>'.repeat(paragraphs)}`;
+    const copies = LARGE_PAGE_SIZE / 113;
+    expect(isLargePage(broken(copies * 0.9))).toBe(false);
+    expect(isLargePage(broken(copies * 1.1))).toBe(true);
   });
 
   it('is not a page without text', () => {
@@ -56,15 +65,23 @@ describe('the place for very large pages', () => {
 
   it('tells all that wait when it is free', async () => {
     const place = createLargePagePlace();
-    await place.whenFree();
+    expect(await place.whenFree(1_000)).toBe(true);
     place.tryTake('a');
     const seen: string[] = [];
-    const waits = ['b', 'c'].map((id) => place.whenFree().then(() => seen.push(id)));
+    const waits = ['b', 'c'].map((id) => place.whenFree(1_000).then(() => seen.push(id)));
     await Promise.resolve();
     expect(seen).toEqual([]);
     place.release('a');
     await Promise.all(waits);
     expect(seen).toEqual(['b', 'c']);
+  });
+
+  it('tells a scan that waited too long', async () => {
+    const place = createLargePagePlace();
+    place.tryTake('a');
+    expect(await place.whenFree(5)).toBe(false);
+    place.release('a');
+    expect(place.isTaken).toBe(false);
   });
 
   it('forgets a scan that never came back', () => {

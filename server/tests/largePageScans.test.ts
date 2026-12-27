@@ -25,6 +25,10 @@ const state = vi.hoisted(() => ({
   downloads: [] as string[],
   statuses: [] as string[],
   failNextQueueWrite: false,
+  /** A write of 'queued' waits for this. */
+  queueWrites: Promise.resolve(),
+  /** In place of the 10 minutes of the worker. */
+  longestWait: 600_000,
 }));
 const rows = state.rows as Map<string, Row>;
 
@@ -48,6 +52,7 @@ vi.mock('../db', async () => {
             state.failNextQueueWrite = false;
             throw new Error('No connection');
           }
+          if (patch.status === 'queued') await state.queueWrites;
           const [id, ...statuses] = dialect.sqlToQuery(condition).params as string[];
           const row = (state.rows as Map<string, Row>).get(id);
           if (!row || (statuses.length > 0 && !statuses.includes(row.status))) return [];
@@ -64,6 +69,12 @@ vi.mock('../db', async () => {
   });
   return { db: { select, update }, pool: {} };
 });
+vi.mock('../workers/largePages', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workers/largePages')>()),
+  get LARGE_PAGE_WAIT_MS() {
+    return state.longestWait;
+  },
+}));
 vi.mock('../storage', () => ({
   storage: {
     getAnalysisReport: async (id: string) => ({ ...(state.rows as Map<string, Row>).get(id)! }),
@@ -150,6 +161,7 @@ const APP = '<html><body><div id="root"></div><script src="/app.js"></script></b
 vi.spyOn(console, 'log').mockImplementation(() => undefined);
 const { startAnalysisWorker, runAnalysisJobAndWait, hasActiveJobs } =
   await import('../workers/analysisWorker');
+const { LARGE_PAGE_SIZE } = await import('../workers/largePages');
 const { notifyReportFailed } = await import('../services/webhookService');
 
 let clock = 0;
@@ -164,7 +176,8 @@ const start = (id: string) => {
 };
 const status = (id: string) => rows.get(id)!.status;
 const isRunning = (id: string) => vi.waitFor(() => expect([...state.running.keys()]).toContain(id));
-const becomes = (id: string, value: string) => vi.waitFor(() => expect(status(id)).toBe(value));
+const becomes = (id: string, value: string) =>
+  vi.waitFor(() => expect(status(id)).toBe(value), { timeout: 10_000 });
 const end = (id: string) => state.running.get(id)!.end();
 /** Time for work that must not happen. */
 const later = () => new Promise((resolve) => setTimeout(resolve, 60));
@@ -173,6 +186,7 @@ beforeEach(async () => {
   await vi.waitFor(() => expect(hasActiveJobs()).toBe(false));
   rows.clear();
   Object.assign(state, { pages: {}, rendered: {}, mostLarge: 0, downloads: [], statuses: [] });
+  state.longestWait = 600_000;
   vi.mocked(notifyReportFailed).mockClear();
 });
 
@@ -285,6 +299,20 @@ describe('scans of very large pages', () => {
     await becomes('app', 'complete');
   });
 
+  it('count the elements of the page, not only its source', async () => {
+    await start('large1');
+    await isRunning('large1');
+    add('table');
+    const cells = '<td class="a" id="b">1<!-- -->'.repeat(LARGE_PAGE_SIZE / 9);
+    state.pages.table = PAGE.replace('</main>', `<table><tr>${cells}</table></main>`);
+    await startAnalysisWorker('table');
+    await becomes('table', 'queued');
+    end('large1');
+    await isRunning('table');
+    end('table');
+    await becomes('table', 'complete');
+  });
+
   it('wait in memory when the report cannot go back into the line', async () => {
     await start('large1');
     await isRunning('large1');
@@ -296,6 +324,28 @@ describe('scans of very large pages', () => {
     await isRunning('large2');
     end('large2');
     await becomes('large2', 'complete');
+  });
+
+  it('start from the line also when nothing else runs after a failed queue write', async () => {
+    for (const id of ['large1', 'a', 'b']) {
+      await start(id);
+      await isRunning(id);
+    }
+    // All places are taken and the line cannot be written: the scan runs over the limit.
+    state.failNextQueueWrite = true;
+    let write!: () => void;
+    state.queueWrites = new Promise((resolve) => (write = resolve));
+    await start('largeOver');
+    await vi.waitFor(() => expect(state.downloads).toContain('largeOver'));
+    await later();
+    // The others end before it is back in the line, so none of them starts it.
+    for (const id of ['large1', 'a', 'b']) end(id);
+    for (const id of ['large1', 'a', 'b']) await becomes(id, 'complete');
+    await later();
+    write();
+    await isRunning('largeOver');
+    end('largeOver');
+    await becomes('largeOver', 'complete');
   });
 });
 
@@ -320,6 +370,39 @@ describe('very large pages of a site scan', () => {
     await Promise.all(pages);
     expect(status('large2')).toBe('complete');
     expect(state.mostLarge).toBe(1);
+  });
+
+  it('end with a clear message when the other page takes too long', async () => {
+    await start('large1');
+    await isRunning('large1');
+    state.longestWait = 200;
+    add('largeLate');
+    await runAnalysisJobAndWait('largeLate');
+    expect(rows.get('largeLate')).toMatchObject({
+      status: 'failed',
+      errorMessage: 'The scan waited too long in line and did not start. Start it again.',
+    });
+    expect(notifyReportFailed).toHaveBeenCalledOnce();
+    end('large1');
+    await becomes('large1', 'complete');
+    await later();
+    expect(state.running.has('largeLate')).toBe(false);
+  });
+
+  it('stay cancelled when the wait ends', async () => {
+    await start('large1');
+    await isRunning('large1');
+    state.longestWait = 400;
+    add('largeCancelled');
+    const page = runAnalysisJobAndWait('largeCancelled');
+    await vi.waitFor(() => expect(state.downloads).toContain('largeCancelled'));
+    await later();
+    rows.get('largeCancelled')!.status = 'cancelled';
+    await page;
+    expect(status('largeCancelled')).toBe('cancelled');
+    expect(notifyReportFailed).not.toHaveBeenCalled();
+    end('large1');
+    await becomes('large1', 'complete');
   });
 
   it('wait for each other too', async () => {

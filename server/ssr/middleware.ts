@@ -3,7 +3,7 @@ import { dehydrate, type QueryClient } from '@tanstack/react-query';
 import { createQueryClient } from '@/lib/queryClient';
 import { matchRoute, enabledRoutes, type SsrRoute } from './routes';
 import { buildDocument } from './document';
-import { cacheGet, cacheSet, applyNonce } from './htmlCache';
+import { cacheGet, cacheSetter, applyNonce } from './htmlCache';
 
 export const CACHE_CONTROL = 'public, max-age=300, s-maxage=600, stale-while-revalidate=86400';
 
@@ -69,6 +69,7 @@ export function createSsrMiddleware(deps: {
     }
 
     try {
+      const store = cacheSetter();
       const loaded = await matched.route.load(matched.params);
       if (!loaded) {
         // The route exists but its resource does not (a missing or unpublished
@@ -87,7 +88,7 @@ export function createSsrMiddleware(deps: {
       });
       queryClient.clear();
 
-      cacheSet(path, doc, matched.route.ttlMs);
+      store(path, doc, matched.route.ttlMs);
       return res.status(200).set(htmlHeaders(path)).send(applyNonce(doc, nonce));
     } catch (error) {
       console.error(`[ssr] render failed for ${path}:`, error);

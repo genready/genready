@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { BaseAIProvider, stripCodeFence } from './base';
+import { AI_TIMEOUT_MS, BaseAIProvider, stripCodeFence } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
 import { noKeyError, toRequestError } from '../unavailable';
 
@@ -25,6 +25,7 @@ export class GeminiProvider extends BaseAIProvider {
 
     this.client = new GoogleGenAI({
       apiKey: this.apiKey,
+      httpOptions: { timeout: AI_TIMEOUT_MS },
     });
   }
 

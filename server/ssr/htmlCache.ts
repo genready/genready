@@ -61,8 +61,30 @@ export function cacheSet(key: string, html: string, ttlMs: number | null): void 
   }
 }
 
-export function cachePurge(key: string): void {
-  store.delete(key);
+let purges = 0;
+
+/**
+ * Drop a list page and every page below it, HTML and markdown: each article
+ * page shows other articles of its list. Without this, a change takes up to
+ * 15 minutes to appear, and an unpublished article stays readable.
+ */
+export function cachePurgeSection(listPath: string): void {
+  purges++;
+  for (const key of Array.from(store.keys())) {
+    const path = key.startsWith(MD_KEY_PREFIX) ? key.slice(MD_KEY_PREFIX.length) : key;
+    if (path === listPath || path.startsWith(`${listPath}/`)) store.delete(key);
+  }
+}
+
+/**
+ * Call it before the data of a page is loaded. The result stores the page, but
+ * not when a purge came in between: the page can have the old data.
+ */
+export function cacheSetter(): typeof cacheSet {
+  const before = purges;
+  return (key, html, ttlMs) => {
+    if (purges === before) cacheSet(key, html, ttlMs);
+  };
 }
 
 export function cacheClear(): void {

@@ -41,9 +41,10 @@ function copiesFor(header: string) {
   );
 }
 
-function isSourceMap(pathname: string): boolean {
+/** Source maps are for debugging on the server ('hidden' in vite.config.ts) and never sent. */
+export function isSourceMap(pathname: string): boolean {
   try {
-    return /\.map$/i.test(decodeURIComponent(pathname));
+    return /\.map(\.(br|gz))?$/i.test(decodeURIComponent(pathname));
   } catch {
     return false; // Not a valid address: express.static refuses it.
   }
@@ -66,8 +67,6 @@ function compressedCopies(folder: string): RequestHandler {
   );
   return (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    // Source maps are built for debugging on the server ('hidden' in
-    // vite.config.ts) and never sent.
     if (isSourceMap(req.path)) return res.status(404).end();
     res.vary('Accept-Encoding');
     // A part of a file is always a part of the plain file.
@@ -95,7 +94,8 @@ function compressedCopies(folder: string): RequestHandler {
 export function useAssets(app: Express, rootDir: string): void {
   const folder = path.resolve(rootDir, 'public', 'assets');
   app.use('/assets', compressedCopies(folder));
-  // Gzip/deflate compression for all other answers, and for a file without a copy.
-  app.use(compression());
+  // Before the compression: a file never costs that work for each request.
   app.use('/assets', express.static(folder, { ...OPTIONS, redirect: false }));
+  // Gzip/deflate compression for all other answers.
+  app.use(compression());
 }
