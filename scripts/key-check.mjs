@@ -91,7 +91,7 @@ const show = (r) =>
 const composeText = readFileSync('docker-compose.yml', 'utf8');
 const copy = new Copy({ name: 'key', port: 3939, version: VERSION, composeText });
 try {
-  copy.write('.env', `GEMINI_API_KEY=${KEY}\n`);
+  copy.write('.env', `GEMINI_API_KEY=${KEY}\nGEMINI_MODEL=${process.env.TEST_MODEL ?? ''}\n`);
   await start(copy, 'the copy with the key starts');
   const visitor = new Visitor(copy.url());
   await createFirstAccount(visitor, newAccount());
@@ -120,6 +120,10 @@ try {
     show(await scanOne(copy, visitor, url, `+${i + 1}`));
 
   const logs = await copy.logs('app');
+  const summary = await copy.sql(
+    "select left(ai_prompt_results->'semantic_summary'->>'result', 300) from analysis_reports where ai_prompt_results->'semantic_summary'->>'result' is not null limit 4",
+  );
+  console.log(`\nexamples of the AI text:\n${summary}`);
   console.log(
     `\nprompts done: ${count(logs, /Completed prompt/g)}, HTTP 429 lines: ${count(logs, /HTTP 429/g)}`,
   );
