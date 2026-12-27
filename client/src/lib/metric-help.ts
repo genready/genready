@@ -491,7 +491,7 @@ export const metricHelpContent: Record<string, MetricHelp> = {
   'x402 Payments': {
     title: 'x402 Payments',
     description: 'HTTP micropayments that let agents pay for your content or API',
-    whatItMeasures: `<p>GenReady fetches <code>/.well-known/x402.json</code> and checks for a valid JSON manifest advertising paid resources and payment schemes. It also opportunistically records a detail flag if any probe on your site returns an HTTP 402 response with x402 payment headers, though the manifest is the primary signal.</p>`,
+    whatItMeasures: `<p>GenReady fetches <code>/.well-known/x402.json</code> and checks for a valid JSON manifest advertising paid resources and payment schemes. It does not look at the 402 answers of your server.</p>`,
     whyItMattersForAI: `<p>x402 revives the old HTTP 402 "Payment Required" status code for machine-to-machine payments: an agent hits your paid resource, gets payment instructions back, pays programmatically, and receives the content - no account, no API key, no human signing up first. Directories like Coinbase's Agent.market index sites that support it. It fits a site that sells data, API access, or paid content. We look for the file <code>x402.json</code>. The x402 documentation does not name this file, so a site can use x402 without it. Detected manifests add +1 to your total score.</p>`,
     howToImprove: `<ol>
 <li><strong>Publish the manifest</strong> - a JSON file at <code>/.well-known/x402.json</code> listing what you offer and at what price</li>
