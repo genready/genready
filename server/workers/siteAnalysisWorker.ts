@@ -17,6 +17,7 @@ import { computeSiteChecks } from '../services/siteChecks';
 import { reconcileSiteAnalysisFindings } from '../services/findings/reconcileSiteAnalysis';
 import { emailSiteRunRegressions } from '../services/regressionAlerts';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
+import { isPageGone } from './analysis/errorDetection';
 import type { ClassifiedUrl } from '../services/siteAnalysisService';
 import type { SiteChecks } from '@shared/siteChecks';
 import type { SectionSnapshot } from '@shared/sections';
@@ -183,7 +184,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
   }
 
   const { scanned, unscanned } = await settlePages(siteAnalysisId);
-  const pageCounts = { completedPages: scanned.length, failedPages: unscanned };
+  const pageCounts = { completedPages: scanned.length, failedPages: unscanned.length };
 
   const agg = aggregateScores(
     scanned.map(({ page, report }) => pageReportScores(page, report)),
@@ -240,6 +241,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
         robotsUnread: robots.status === 'error',
         discovered,
         pages: checkPages,
+        unscannedUrls: unscanned.filter((p) => !p.gone).map((p) => p.url),
       });
     }
   } catch (err) {
@@ -270,7 +272,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
         overall: agg.overall,
         content: agg.content,
         crawlability: agg.crawlability,
-        failedPages: unscanned,
+        failedPages: unscanned.length,
       }),
     );
   }
@@ -290,16 +292,17 @@ type SiteAnalysisPage = typeof siteAnalysisPages.$inferSelect;
 type PageReport = typeof analysisReports.$inferSelect;
 
 /**
- * The pages of a run that gave a result, each with its report, and the number
- * of pages that gave none.
+ * The pages of a run that gave a result, each with its report, and the pages
+ * that gave none.
  *
  * The state of the report decides. So the stored state of a page is repaired
  * where it says something else: a page copied from a run from before this rule,
  * or a report that the cleanup of old jobs ended.
  */
-async function settlePages(
-  siteAnalysisId: string,
-): Promise<{ scanned: { page: SiteAnalysisPage; report: PageReport }[]; unscanned: number }> {
+async function settlePages(siteAnalysisId: string): Promise<{
+  scanned: { page: SiteAnalysisPage; report: PageReport }[];
+  unscanned: { url: string; gone: boolean }[];
+}> {
   const pages = await db
     .select()
     .from(siteAnalysisPages)
@@ -309,11 +312,13 @@ async function settlePages(
     reportIds.length > 0
       ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
       : [];
-  const resultById = new Map(reports.filter(hasScanResult).map((r) => [r.id, r]));
+  const reportById = new Map(reports.map((r) => [r.id, r]));
+  const reportOf = (page: SiteAnalysisPage) =>
+    page.analysisReportId ? reportById.get(page.analysisReportId) : undefined;
 
   const scanned = pages.flatMap((page) => {
-    const report = page.analysisReportId ? resultById.get(page.analysisReportId) : undefined;
-    return report ? [{ page, report }] : [];
+    const report = reportOf(page);
+    return report && hasScanResult(report) ? [{ page, report }] : [];
   });
   const scannedIds = new Set(scanned.map(({ page }) => page.id));
 
@@ -325,7 +330,10 @@ async function settlePages(
     await db.update(siteAnalysisPages).set({ status }).where(inArray(siteAnalysisPages.id, wrong));
   }
 
-  return { scanned, unscanned: pages.length - scanned.length };
+  const unscanned = pages
+    .filter((page) => !scannedIds.has(page.id))
+    .map((page) => ({ url: page.url, gone: isPageGone(reportOf(page)?.errorMessage) }));
+  return { scanned, unscanned };
 }
 
 function pageReportScores(page: SiteAnalysisPage, report: PageReport): PageReportScores {

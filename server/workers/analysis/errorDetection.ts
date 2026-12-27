@@ -453,6 +453,11 @@ export function detectPageErrors(
   return OK;
 }
 
+/** True when the stored message of a failed report says that the page does not exist. */
+export function isPageGone(errorMessage: string | null | undefined): boolean {
+  return [NOT_FOUND, GONE].some((verdict) => errorMessage?.startsWith(verdict.errorMessage));
+}
+
 /**
  * Format error details into a full error message string for storage.
  */

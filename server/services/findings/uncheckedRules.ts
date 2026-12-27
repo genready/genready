@@ -62,6 +62,16 @@ export function uncheckedSiteRules(checks: SiteChecks | null | undefined): Set<s
   return rules;
 }
 
+/** The rules that the site checks of a run did answer, whatever its pages say. */
+export function checkedSiteRules(checks: SiteChecks | null | undefined): Set<string> {
+  const unchecked = uncheckedSiteRules(checks);
+  return new Set(
+    Object.values(RULES_OF_CHECK)
+      .flat()
+      .filter((rule) => !unchecked.has(rule)),
+  );
+}
+
 /**
  * The fingerprints of site findings that a run has no answer for. The fix plan
  * has no action for them, so they stay as they are and none is opened. All

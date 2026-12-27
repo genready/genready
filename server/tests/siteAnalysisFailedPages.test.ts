@@ -44,7 +44,7 @@ import { NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
 import { run } from '../workers/siteAnalysisWorker';
 import { fakeDb } from './helpers/fakeDrizzle';
 
-type Outcome = number | 'failed' | 'cancelled' | 'deleted' | 'throws';
+type Outcome = number | 'gone' | 'failed' | 'cancelled' | 'deleted' | 'throws';
 
 /** What the scan of each page ends with, by its path. A number is its score. */
 let outcomes: Record<string, Outcome> = {};
@@ -101,6 +101,8 @@ beforeEach(() => {
       fakeDb.rows(analysisReports).splice(fakeDb.rows(analysisReports).indexOf(report), 1);
     } else if (typeof outcome === 'number') {
       Object.assign(report, { status: 'complete', finalScores: scores(outcome) });
+    } else if (outcome === 'gone') {
+      Object.assign(report, { status: 'failed', errorMessage: 'This page was not found.' });
     } else {
       Object.assign(report, { status: outcome });
     }
@@ -141,10 +143,12 @@ describe('the score of a website with pages that gave no result', () => {
   });
 
   it('gives the site checks only pages with a result', async () => {
-    setup({ '/a': 80, '/b': 'failed' });
+    setup({ '/a': 80, '/b': 'failed', '/c': 'gone' });
     await run('sa1');
     const [input] = mocks.siteChecks.mock.calls[0] as any;
     expect(input.pages.map((p: any) => p.url)).toEqual([urlOf('/a')]);
+    // robots.txt has an answer for a page that we could not scan. /c does not exist.
+    expect(input.unscannedUrls).toEqual([urlOf('/b')]);
   });
 
   it('tells the owner how many pages failed', async () => {
