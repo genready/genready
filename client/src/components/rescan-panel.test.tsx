@@ -67,6 +67,16 @@ const render = (v: RescanView, hide = false) => {
 };
 
 describe('RescanPanel', () => {
+  it('says that there is no score when no page could be scanned', () => {
+    const pages = [page('https://x.com/a', 'error', null, null)];
+    const html = render(
+      view({ status: 'failed', pages, siteScore: { before: null, after: null } }),
+    );
+    expect(html).toContain('We could not scan any page of this website, so there is no score.');
+    expect(html).not.toContain('Site score');
+    expect(render(view())).not.toContain('there is no score');
+  });
+
   it('names the issue and lists only the re-scanned pages with their result', () => {
     const html = render(view());
     expect(html).toContain('Re-scan: Schema Markup');

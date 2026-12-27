@@ -1,22 +1,24 @@
 import { db } from '../db';
 import { pageBlockedByFirewall } from '@shared/firewallCheck';
+import type { RescanOf } from '@shared/rescan';
+import { hasScanResult, NO_PAGE_SCANNED_MESSAGE } from '@shared/scanResult';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { siteAnalyses, siteAnalysisPages, domains } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
 import { users } from '@shared/schemas/auth';
 import { runAnalysisJobAndWait } from './analysisWorker';
-import {
-  aggregateScores,
-  PAGE_TYPE_WEIGHTS,
-  type PageReportScores,
-} from '../services/siteAnalysisService';
+import { aggregateScores, type PageReportScores } from '../services/siteAnalysisService';
 import type { PageType } from '../services/pageTypeDetector';
 import { emitUpdate } from '../events/siteAnalysisEvents';
-import { sendSiteAnalysisCompletedEmail } from '../services/emailNotifications';
+import {
+  sendSiteAnalysisCompletedEmail,
+  sendSiteNotScannedEmail,
+} from '../services/emailNotifications';
 import { computeSiteChecks } from '../services/siteChecks';
 import { reconcileSiteAnalysisFindings } from '../services/findings/reconcileSiteAnalysis';
 import { emailSiteRunRegressions } from '../services/regressionAlerts';
 import { fetchRobotsTxt } from '../utils/crawlFetchers';
+import { isPageGone } from './analysis/errorDetection';
 import type { ClassifiedUrl } from '../services/siteAnalysisService';
 import type { SiteChecks } from '@shared/siteChecks';
 import type { SectionSnapshot } from '@shared/sections';
@@ -170,20 +172,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
         // per-page failure instead of a run-wide one.
         const url = page?.url ?? 'unknown';
         console.error(`page ${url} failed`, err);
-        if (page?.id) {
-          await db
-            .update(siteAnalysisPages)
-            .set({ status: 'failed' })
-            .where(eq(siteAnalysisPages.id, page.id));
-        }
-        await db.execute(
-          sql`UPDATE site_analyses SET failed_pages = failed_pages + 1 WHERE id = ${siteAnalysisId}`,
-        );
-        emitUpdate({
-          siteAnalysisId,
-          type: 'page_failed',
-          payload: { url },
-        });
+        await markPageFailed(siteAnalysisId, page?.id, url);
       }
     }
   }
@@ -195,48 +184,27 @@ export async function run(siteAnalysisId: string): Promise<void> {
     return;
   }
 
-  // Aggregation — pull all completed pages
-  const completedPages = await db
-    .select()
-    .from(siteAnalysisPages)
-    .where(
-      and(
-        eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId),
-        eq(siteAnalysisPages.status, 'complete'),
-      ),
-    );
+  const { scanned, unscanned } = await settlePages(siteAnalysisId, sa.rescanOf as RescanOf | null);
+  const pageCounts = { completedPages: scanned.length, failedPages: unscanned.length };
 
-  const reportIds = completedPages
-    .map((p) => p.analysisReportId)
-    .filter((id): id is string => !!id);
-
-  const reports =
-    reportIds.length > 0
-      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
-      : [];
-
-  const reportsById = new Map(reports.map((r) => [r.id, r]));
-  const scores: PageReportScores[] = completedPages.flatMap((page) => {
-    if (!page.analysisReportId) return [];
-    const report = reportsById.get(page.analysisReportId);
-    if (!report) return [];
-    const fs = (report.finalScores ?? {}) as {
-      overall?: number;
-      content_score?: number;
-      crawlability_score?: number;
-    };
-    return [
-      {
-        pageType: page.pageType as PageType,
-        overall: Number(fs.overall ?? 0),
-        content: Number(fs.content_score ?? 0),
-        crawlability: Number(fs.crawlability_score ?? 0),
-        sectionId: page.sectionId,
-      },
-    ];
-  });
-
-  const agg = aggregateScores(scores, (sa.sections as SectionSnapshot[] | null) ?? null);
+  const agg = aggregateScores(
+    scanned.map(({ page, report }) => pageReportScores(page, report)),
+    (sa.sections as SectionSnapshot[] | null) ?? null,
+  );
+  if (!agg) {
+    // Nothing is compared with a run without a score, so no finding opens,
+    // closes or sends an email. The fix plan, the page of the site and the next
+    // comparison use the last complete run.
+    await db
+      .update(siteAnalyses)
+      .set({ status: 'failed', errorMessage: NO_PAGE_SCANNED_MESSAGE, ...pageCounts })
+      .where(eq(siteAnalyses.id, siteAnalysisId));
+    emitUpdate({ siteAnalysisId, type: 'failed', payload: { error: NO_PAGE_SCANNED_MESSAGE } });
+    if (sa.kind !== 'rescan') {
+      void sendRunEmail(sa.userId, sa.domainId, (to) => sendSiteNotScannedEmail(to));
+    }
+    return;
+  }
 
   // Site checks: never allowed to fail the run. Errors inside individual
   // checks are captured per-check; a total failure stores null.
@@ -249,9 +217,8 @@ export async function run(siteAnalysisId: string): Promise<void> {
         url: d.url,
         pageType: d.pageType as string,
       }));
-      const checkPages = completedPages.map((p) => {
-        const report = p.analysisReportId ? reportsById.get(p.analysisReportId) : undefined;
-        const det = (report?.deterministicData ?? {}) as {
+      const checkPages = scanned.map(({ page: p, report }) => {
+        const det = (report.deterministicData ?? {}) as {
           schema_analysis?: { schema_types_found?: string[] };
           agent_readiness_analysis?: Record<string, unknown>;
           crawlability_analysis?: {
@@ -276,6 +243,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
         robotsUnread: robots.status === 'error',
         discovered,
         pages: checkPages,
+        unscannedUrls: unscanned.filter((p) => !p.gone).map((p) => p.url),
       });
     }
   } catch (err) {
@@ -287,6 +255,7 @@ export async function run(siteAnalysisId: string): Promise<void> {
     .set({
       status: 'complete',
       completedAt: new Date(),
+      ...pageCounts,
       aggregateScores: agg,
       siteChecks: siteChecksResult,
     })
@@ -298,9 +267,16 @@ export async function run(siteAnalysisId: string): Promise<void> {
   // poison the main site-analysis flow. A re-scan is a few pages the user is
   // watching on screen, up to 10 a day, so it sends none.
   if (sa.kind !== 'rescan') {
-    void sendCompletionEmail(siteAnalysisId, sa.userId, sa.domainId, agg).catch((err) => {
-      console.warn('[site-analysis] completion email failed', err);
-    });
+    void sendRunEmail(sa.userId, sa.domainId, (to) =>
+      sendSiteAnalysisCompletedEmail({
+        ...to,
+        siteAnalysisId,
+        overall: agg.overall,
+        content: agg.content,
+        crawlability: agg.crawlability,
+        failedPages: unscanned.length,
+      }),
+    );
   }
 
   // Same rule for remembering the findings: an agent resuming tomorrow should
@@ -314,25 +290,128 @@ export async function run(siteAnalysisId: string): Promise<void> {
     });
 }
 
-async function sendCompletionEmail(
+type SiteAnalysisPage = typeof siteAnalysisPages.$inferSelect;
+type PageReport = typeof analysisReports.$inferSelect;
+
+/**
+ * The pages of a run that gave a result, each with its report, and the pages
+ * that gave none.
+ *
+ * The state of the report decides. So the stored state of a page is repaired
+ * where it says something else: a page copied from a run from before this rule,
+ * or a report that the cleanup of old jobs ended.
+ *
+ * A re-scan that gave no result for a page says nothing new about it. So the
+ * page gets the report from before the re-scan back, when that one has a result.
+ */
+async function settlePages(
   siteAnalysisId: string,
+  rescanOf: RescanOf | null,
+): Promise<{
+  scanned: { page: SiteAnalysisPage; report: PageReport }[];
+  unscanned: { url: string; gone: boolean }[];
+}> {
+  const rows = await db
+    .select()
+    .from(siteAnalysisPages)
+    .where(eq(siteAnalysisPages.siteAnalysisId, siteAnalysisId));
+  const oldReportByUrl = new Map(rescanOf?.pages.map((p) => [p.url, p.before?.reportId]));
+  const reportIds = rows
+    .flatMap((p) => [p.analysisReportId, oldReportByUrl.get(p.url)])
+    .filter((id): id is string => !!id);
+  const reports =
+    reportIds.length > 0
+      ? await db.select().from(analysisReports).where(inArray(analysisReports.id, reportIds))
+      : [];
+  const reportById = new Map(reports.map((r) => [r.id, r]));
+  const hasResult = (id: string | null | undefined): id is string => {
+    const report = id ? reportById.get(id) : undefined;
+    return !!report && hasScanResult(report);
+  };
+
+  const pages: SiteAnalysisPage[] = [];
+  for (const row of rows) {
+    const oldReport = oldReportByUrl.get(row.url);
+    if (hasResult(row.analysisReportId) || !hasResult(oldReport)) {
+      pages.push(row);
+      continue;
+    }
+    await db
+      .update(siteAnalysisPages)
+      .set({ analysisReportId: oldReport })
+      .where(eq(siteAnalysisPages.id, row.id));
+    pages.push({ ...row, analysisReportId: oldReport });
+  }
+  const reportOf = (page: SiteAnalysisPage) =>
+    page.analysisReportId ? reportById.get(page.analysisReportId) : undefined;
+
+  const scanned = pages.flatMap((page) => {
+    const report = reportOf(page);
+    return report && hasScanResult(report) ? [{ page, report }] : [];
+  });
+  const scannedIds = new Set(scanned.map(({ page }) => page.id));
+
+  for (const status of ['complete', 'failed'] as const) {
+    const wrong = pages
+      .filter((p) => scannedIds.has(p.id) === (status === 'complete') && p.status !== status)
+      .map((p) => p.id);
+    if (wrong.length === 0) continue;
+    await db.update(siteAnalysisPages).set({ status }).where(inArray(siteAnalysisPages.id, wrong));
+  }
+
+  const unscanned = pages
+    .filter((page) => !scannedIds.has(page.id))
+    .map((page) => ({ url: page.url, gone: isPageGone(reportOf(page)?.errorMessage) }));
+  return { scanned, unscanned };
+}
+
+function pageReportScores(page: SiteAnalysisPage, report: PageReport): PageReportScores {
+  const scores = (report.finalScores ?? {}) as {
+    overall?: number;
+    content_score?: number;
+    crawlability_score?: number;
+  };
+  return {
+    pageType: page.pageType as PageType,
+    overall: Number(scores.overall ?? 0),
+    content: Number(scores.content_score ?? 0),
+    crawlability: Number(scores.crawlability_score ?? 0),
+    sectionId: page.sectionId,
+  };
+}
+
+async function markPageFailed(
+  siteAnalysisId: string,
+  pageId: string | undefined,
+  url: string,
+): Promise<void> {
+  if (pageId) {
+    await db
+      .update(siteAnalysisPages)
+      .set({ status: 'failed' })
+      .where(eq(siteAnalysisPages.id, pageId));
+  }
+  await db.execute(
+    sql`UPDATE site_analyses SET failed_pages = failed_pages + 1 WHERE id = ${siteAnalysisId}`,
+  );
+  emitUpdate({ siteAnalysisId, type: 'page_failed', payload: { url } });
+}
+
+/** Sends the email about a finished run to its owner. Never rejects. */
+async function sendRunEmail(
   userId: string,
   domainId: string,
-  agg: ReturnType<typeof aggregateScores>,
+  send: (to: { to: string; hostname: string; domainId: string }) => Promise<void>,
 ): Promise<void> {
-  const [user] = await db.select().from(users).where(eq(users.id, userId));
-  if (!user?.email) return;
-  const [domain] = await db.select().from(domains).where(eq(domains.id, domainId));
-  if (!domain) return;
-  await sendSiteAnalysisCompletedEmail({
-    to: user.email,
-    hostname: domain.hostname,
-    overall: agg.overall,
-    content: agg.content,
-    crawlability: agg.crawlability,
-    domainId,
-    siteAnalysisId,
-  });
+  try {
+    const [user] = await db.select().from(users).where(eq(users.id, userId));
+    if (!user?.email) return;
+    const [domain] = await db.select().from(domains).where(eq(domains.id, domainId));
+    if (!domain) return;
+    await send({ to: user.email, hostname: domain.hostname, domainId });
+  } catch (err) {
+    console.warn('[site-analysis] completion email failed', err);
+  }
 }
 
 async function runOnePage(
@@ -365,6 +444,16 @@ async function runOnePage(
   // `skipScreenshot: true` avoids burning N screenshot credits on a bulk
   // run; the single-page report page triggers capture lazily on first open.
   await runAnalysisJobAndWait(report.id, { skipScreenshot: true });
+
+  // The job also returns when the scan failed or was cancelled.
+  const [ended] = await db
+    .select({ status: analysisReports.status })
+    .from(analysisReports)
+    .where(eq(analysisReports.id, report.id));
+  if (!hasScanResult(ended)) {
+    await markPageFailed(siteAnalysisId, page.id, page.url);
+    return;
+  }
 
   // Mark page complete
   await db

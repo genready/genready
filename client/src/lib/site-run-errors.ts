@@ -8,14 +8,26 @@ import { ApiError } from './queryClient';
  * so a click inside the weekly limit did nothing at all.
  */
 export function describeSiteRunError(error: unknown, now: Date = new Date()): string {
-  const body = error instanceof ApiError ? error.body : {};
+  return describeRunRefusal(error instanceof ApiError ? error.body : {}, now);
+}
+
+/** A day the way the site page writes it, such as "October 13". */
+export function dayName(date: Date): string {
+  return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+}
+
+/** The same message from the server's answer, for a page that knows it before a click. */
+export function describeRunRefusal(
+  body: { error?: unknown; nextAvailable?: unknown },
+  now: Date = new Date(),
+): string {
   const code = typeof body.error === 'string' ? body.error : undefined;
 
   if (code === 'weekly_cap_reached') {
     const next = typeof body.nextAvailable === 'string' ? new Date(body.nextAvailable) : null;
     const when =
       next && !Number.isNaN(next.getTime()) && next > now
-        ? ` You can run the next one on ${next.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.`
+        ? ` You can run the next one on ${dayName(next)}.`
         : '';
     return `Your plan includes one analysis per site each week.${when}`;
   }

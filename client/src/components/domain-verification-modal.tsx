@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { Check, CheckCircle2, Copy } from 'lucide-react';
 import { useVerifyDomain } from '../hooks/use-domains';
 import type { Domain } from '../lib/api-domains';
 import {
@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 
 interface Props {
   domain: Domain;
@@ -39,6 +40,49 @@ const KEEP_IT: Record<VerifiedMethod, string> = {
   search_console: 'Keep your Google account connected and keep Owner access to the property.',
 };
 
+function CopyField({ label, value }: { label: string; value: string }) {
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast({
+        title: "Couldn't copy. Select the text and copy it instead.",
+        variant: 'destructive',
+      });
+    }
+  };
+
+  return (
+    <div className="mt-3 overflow-hidden rounded-lg bg-slate-900">
+      <div className="flex items-center justify-between border-b border-slate-700 py-1 pl-4 pr-1">
+        <span className="text-xs text-slate-300">{label}</span>
+        <button
+          type="button"
+          onClick={copy}
+          aria-label={`Copy ${label}`}
+          className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
+        >
+          {copied ? (
+            <Check className="h-3.5 w-3.5" aria-hidden />
+          ) : (
+            <Copy className="h-3.5 w-3.5" aria-hidden />
+          )}
+          <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      </div>
+      {/* break-all: the token is one long word and ran out of the box. */}
+      <pre className="whitespace-pre-wrap break-all p-4 font-mono text-sm text-slate-100">
+        <code>{value}</code>
+      </pre>
+    </div>
+  );
+}
+
 export function DomainVerificationModal({ domain, open, onClose }: Props) {
   const [method, setMethod] = useState<Method>('meta');
   const { mutate, isPending, data } = useVerifyDomain(domain.id);
@@ -54,24 +98,44 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
       : null;
   const isVerified = verifiedNow || domain.verificationStatus === 'verified';
 
-  const instructions: Record<Method, { title: string; body: string }> = {
+  const instructions: Record<
+    Method,
+    { title: string; body: string; fields: { label: string; value: string }[] }
+  > = {
     meta: {
       title: 'HTML meta tag',
-      body: `Add this inside the <head> of ${domain.hostname}:\n\n<meta name="genready-site-verification" content="${domain.verificationToken}">`,
+      body: `Add this inside the <head> of ${domain.hostname}:`,
+      fields: [
+        {
+          label: 'Meta tag',
+          value: `<meta name="genready-site-verification" content="${domain.verificationToken}">`,
+        },
+      ],
     },
     dns: {
       title: 'DNS TXT record',
-      body: `Add a TXT record on ${domain.hostname}:\n\nName: @\nValue: genready-verification=${domain.verificationToken}`,
+      body: `Add a TXT record on ${domain.hostname}:`,
+      fields: [
+        { label: 'Name', value: '@' },
+        { label: 'Value', value: `genready-verification=${domain.verificationToken}` },
+      ],
     },
     file: {
       title: 'File upload',
-      body: `Upload a file at:\nhttps://${domain.hostname}/.well-known/genready-${domain.verificationToken}.txt\n\nFile contents: ${domain.verificationToken}`,
+      body: 'Upload a file at this URL, with these contents:',
+      fields: [
+        {
+          label: 'File URL',
+          value: `https://${domain.hostname}/.well-known/genready-${domain.verificationToken}.txt`,
+        },
+        { label: 'File contents', value: domain.verificationToken },
+      ],
     },
   };
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         {isVerified ? (
           <>
             <DialogHeader>
@@ -120,10 +184,11 @@ export function DomainVerificationModal({ domain, open, onClose }: Props) {
             </div>
             <div className="bg-gray-50 rounded-lg p-4 min-w-0">
               <h3 className="font-medium mb-2">{instructions[method].title}</h3>
-              {/* break-all: the token is one long word and ran out of the box. */}
-              <pre className="text-sm whitespace-pre-wrap break-all text-gray-700 font-mono">
-                {instructions[method].body}
-              </pre>
+              <p className="text-sm">{instructions[method].body}</p>
+              {/* Keyed by method so "Copied" does not carry over to another tab. */}
+              {instructions[method].fields.map((field) => (
+                <CopyField key={`${method}-${field.label}`} {...field} />
+              ))}
             </div>
             {data?.status === 'failed' && (
               <div className="text-red-600 text-sm" role="alert">

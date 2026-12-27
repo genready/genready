@@ -36,6 +36,18 @@ describe('computeSiteChecks', () => {
     expect(result.agentStandards.status).toBe('pass');
   });
 
+  it('reads robots.txt also for the pages without a scan result', async () => {
+    const result = await computeSiteChecks({
+      hostname: 'x.com',
+      robotsTxt: 'User-agent: OAI-SearchBot\nDisallow: /private',
+      discovered: [],
+      pages: [{ url: 'https://x.com/', pageType: 'homepage', schemaTypesFound: [] }],
+      unscannedUrls: ['https://x.com/private/a'],
+      fetchText: async () => null,
+    });
+    expect(result.aiAccess).toMatchObject({ status: 'fail', totalBlockedPages: 1 });
+  });
+
   it('isolates a throwing check as status error without failing the rest', async () => {
     const result = await computeSiteChecks({
       hostname: 'x.com',

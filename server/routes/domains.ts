@@ -23,7 +23,11 @@ import {
   submitSectionCuration,
 } from '../services/siteAnalysisService';
 import { startSiteAnalysis, resumeSiteAnalysis } from '../workers/siteAnalysisWorker';
-import { canStartRescan, canStartSiteAnalysis } from '../services/usageService';
+import {
+  canStartRescan,
+  canStartSiteAnalysis,
+  type CanStartSiteAnalysisResult,
+} from '../services/usageService';
 import { startRescan } from '../services/siteRescan';
 import { withKeyLock } from '../utils/keyedLock';
 import { cloudflareAfterDomainVerified } from '../jobs/cloudflareSync';
@@ -34,6 +38,7 @@ import { getSiteAnalysisPageCap, hasFeature, RESCAN_PAGE_CAP } from '@shared/pla
 import { db } from '../db';
 import { siteAnalyses, siteAnalysisPages } from '@shared/schemas/domains';
 import { analysisReports } from '@shared/schemas/reports';
+import { hasScanResult } from '@shared/scanResult';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { subscribe } from '../events/siteAnalysisEvents';
 import { computeDomainIssues } from '../services/domainIssuesAggregator';
@@ -45,7 +50,7 @@ import {
   type IssueCounts,
   type ScoreBundle,
 } from '../services/siteAnalysisDelta';
-import { loadFixPlanForRun } from '../services/siteFixPlanLoader';
+import { findLatestCompleteRun, loadFixPlanForRun } from '../services/siteFixPlanLoader';
 import { isExtrapolatedRun } from '../services/runRegime';
 import { pageScores, runForCurationPage, runSummary } from '../services/siteAnalysisPayload';
 import type { SiteChecks } from '@shared/siteChecks';
@@ -77,6 +82,10 @@ function publicDomain<
 >(domain: T): Omit<T, 'userId' | 'verificationToken' | 'clientName' | 'client'> {
   const { userId: _u, verificationToken: _t, clientName: _c, client: _cl, ...rest } = domain;
   return rest;
+}
+
+function siteRunRefusal(gate: CanStartSiteAnalysisResult) {
+  return { error: gate.reason, nextAvailable: gate.nextAvailable ?? null };
 }
 
 function viewerRun<T extends { userId?: unknown }>(run: T, isOwner: boolean) {
@@ -183,9 +192,24 @@ router.get(
     const client = isOwner
       ? ((await clientOfDomains(domain.userId, [domain.id])).get(domain.id) ?? null)
       : null;
+    // After a failed run the page shows the last complete one below the reason.
+    // It offers a new run only when the limit lets the owner start one.
+    const failed = latest?.status === 'failed';
+    const lastComplete = failed ? await findLatestCompleteRun(domain.id) : null;
+    const gate =
+      failed && isOwner
+        ? await canStartSiteAnalysis({
+            userId: domain.userId,
+            plan: req.account!.owner.plan ?? 'free',
+            domainId: domain.id,
+          })
+        : null;
     return res.json({
       domain: isOwner ? { ...domain, client } : publicDomain(domain),
       latestSiteAnalysis: latest ? viewerRun(runSummary(latest), isOwner) : null,
+      lastCompleteSiteAnalysis: lastComplete ? viewerRun(runSummary(lastComplete), isOwner) : null,
+      // The same body that POST /site-analyses answers when it refuses.
+      nextRunRefusal: gate && !gate.allowed ? siteRunRefusal(gate) : null,
       isOwner,
     });
   },
@@ -304,9 +328,7 @@ router.post(
       },
     );
     if (!started) {
-      return res
-        .status(429)
-        .json({ error: gate.reason, nextAvailable: gate.nextAvailable ?? null });
+      return res.status(429).json(siteRunRefusal(gate));
     }
     return res.status(202).json({ siteAnalysisId: started.siteAnalysisId });
   },
@@ -506,19 +528,22 @@ router.get(
 );
 
 // Shared helper: resolve (and cache) per-run issue counts used by both the
-// trend and delta endpoints.
+// trend and delta endpoints. `without` are pages to leave out: the ones that
+// the other run of a comparison could not scan.
 async function issueCountsForRun(
   runId: string,
   runStatus: string,
   sections: SectionSnapshot[] | null,
+  without: readonly string[] = [],
 ): Promise<{ totalIssues: number; byMetric: Record<string, number>; extrapolated: boolean }> {
-  const cached = getCachedIssueCounts(runId);
+  const cacheKey = [runId, ...[...without].sort()].join(' ');
+  const cached = getCachedIssueCounts(cacheKey);
   if (cached) return cached;
 
-  const pages = await db
-    .select()
-    .from(siteAnalysisPages)
-    .where(eq(siteAnalysisPages.siteAnalysisId, runId));
+  const left = new Set(without);
+  const pages = (
+    await db.select().from(siteAnalysisPages).where(eq(siteAnalysisPages.siteAnalysisId, runId))
+  ).filter((p) => !left.has(p.url));
   const reportIds = pages.map((p) => p.analysisReportId).filter((x): x is string => !!x);
   const reports =
     reportIds.length > 0
@@ -542,7 +567,7 @@ async function issueCountsForRun(
     total += issue.affectedPageCount;
   }
   const counts = { totalIssues: total, byMetric, extrapolated: isExtrapolatedRun(sections) };
-  if (runStatus === 'complete') setCachedIssueCounts(runId, counts);
+  if (runStatus === 'complete') setCachedIssueCounts(cacheKey, counts);
   return counts;
 }
 
@@ -555,14 +580,20 @@ async function pageScoresForRun(runId: string): Promise<PageScore[]> {
   const reports =
     reportIds.length > 0
       ? await db
-          .select({ id: analysisReports.id, finalScores: analysisReports.finalScores })
+          .select({
+            id: analysisReports.id,
+            status: analysisReports.status,
+            finalScores: analysisReports.finalScores,
+          })
           .from(analysisReports)
           .where(inArray(analysisReports.id, reportIds))
       : [];
   const reportsById = new Map(reports.map((r) => [r.id, r]));
   return pages.map((p) => {
     const report = p.analysisReportId ? reportsById.get(p.analysisReportId) : null;
-    const scores = (report?.finalScores ?? null) as { overall?: number } | null;
+    const scores = hasScanResult(report)
+      ? (report?.finalScores as { overall?: number } | null)
+      : null;
     return {
       url: p.url,
       reportId: p.analysisReportId ?? undefined,
@@ -592,14 +623,28 @@ router.get(
       return res.json({ delta: null, previousSiteAnalysisId: null });
     }
 
-    const [currentPages, previousPages, currentIssues, previousIssues] = await Promise.all([
+    const [currentPages, previousPages] = await Promise.all([
       pageScoresForRun(sa.id),
       pageScoresForRun(previousRun.id),
-      issueCountsForRun(sa.id, sa.status, (sa.sections as SectionSnapshot[] | null) ?? null),
+    ]);
+    // An issue of a page that one of the runs could not scan is not new and
+    // not fixed, so the page stays out of both counts.
+    const unscanned = (pages: PageScore[], other: PageScore[]) => {
+      const inOther = new Set(other.map((p) => p.url));
+      return pages.filter((p) => p.overall === null && inOther.has(p.url)).map((p) => p.url);
+    };
+    const [currentIssues, previousIssues] = await Promise.all([
+      issueCountsForRun(
+        sa.id,
+        sa.status,
+        (sa.sections as SectionSnapshot[] | null) ?? null,
+        unscanned(previousPages, currentPages),
+      ),
       issueCountsForRun(
         previousRun.id,
         previousRun.status,
         (previousRun.sections as SectionSnapshot[] | null) ?? null,
+        unscanned(currentPages, previousPages),
       ),
     ]);
 

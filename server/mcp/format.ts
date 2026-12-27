@@ -12,6 +12,7 @@
 
 import { ownText } from '@shared/planSentences';
 import { selfHost } from '@shared/selfHost';
+import { unscannedPagesText } from '@shared/scanResult';
 import { ownAddress } from '../utils/ownAddress';
 import { pricingHint } from '../utils/pricingHint';
 
@@ -68,6 +69,8 @@ export interface FixPlanStructured {
   error?: string;
   /** A newer run that robots.txt stopped, so this plan is older. */
   blockedRun?: { siteAnalysisId: string; error: string };
+  /** Pages of the run without a result, when there are some. */
+  failedPages?: number;
   actions: FixPlanActionView[];
 }
 
@@ -418,6 +421,7 @@ export function fixPlanStructuredContent(apiResponse: unknown): FixPlanStructure
           },
         }
       : {}),
+    ...(data.failedPages > 0 ? { failedPages: Number(data.failedPages) } : {}),
     actions: actions.map((a) => ({
       id: String(a.id ?? ''),
       source: String(a.source ?? ''),
@@ -447,18 +451,21 @@ export function formatFixPlan(apiResponse: unknown): string {
 
   if (plan.blockedRun) {
     lines.push(
-      `The newest site analysis did not run. ${plan.blockedRun.error} This plan is from an older analysis.`,
+      `The newest site analysis has no result. ${plan.blockedRun.error} This plan is from an older analysis.`,
       '',
     );
   }
   const complete = !plan.status || plan.status === 'complete';
   if (plan.error) {
-    lines.push(`The site was not scanned. ${plan.error}`);
+    lines.push(`This site analysis has no result. ${plan.error}`);
   } else if (plan.status === 'failed') {
     lines.push('This site analysis failed, so the plan is not complete.');
   } else if (!complete) {
     lines.push(`This site analysis is not finished (${plan.status}). Read the plan again later.`);
   }
+
+  const unscanned = unscannedPagesText(plan.failedPages);
+  if (unscanned) lines.push(unscanned);
 
   if (plan.actions.length === 0) {
     if (complete) lines.push('No actions: the latest site analysis found nothing to fix.');

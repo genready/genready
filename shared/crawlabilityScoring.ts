@@ -35,11 +35,28 @@
  *      extractor could read has no deduction for extractable content.
  *   8  A robots.txt that bot protection refuses gets the 9 points of an
  *      unverified file, not the 18 of an open one.
+ *   9  The noai tag sets no cap of 30 any more and gets 4 of the 8 points for
+ *      the meta tags, like noimageai: we know of no AI search engine that reads
+ *      it. noindex keeps the 0 points and the cap. In the same change the bonus
+ *      for agent standards, which is not a part of this score, counts MCP
+ *      cards, Agent Skills and webMCP at the addresses and names of today.
  */
-export const CRAWLABILITY_SCORING_VERSION = 8;
+export const CRAWLABILITY_SCORING_VERSION = 9;
 
 /** The version a stored report was scored under. Reports without one predate it: version 1. */
 export function crawlabilityScoringVersionOf(report: unknown): number {
   const version = (report as { scoringVersion?: unknown } | null | undefined)?.scoringVersion;
   return typeof version === 'number' && Number.isInteger(version) && version >= 1 ? version : 1;
+}
+
+/**
+ * Points out of 8 for the meta tags. The score, the API and the report page
+ * share it. Before version 9, noai cost as much as noindex.
+ */
+export function aiDirectivesScore(
+  tags: { noai?: boolean; noimageai?: boolean; noindex?: boolean },
+  version: number = CRAWLABILITY_SCORING_VERSION,
+): 0 | 4 | 8 {
+  if (tags.noindex || (tags.noai && version < 9)) return 0;
+  return tags.noai || tags.noimageai ? 4 : 8;
 }

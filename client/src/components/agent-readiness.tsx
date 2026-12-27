@@ -149,7 +149,7 @@ const STANDARDS: { field: keyof AgentReadinessData; name: string; helpKey: strin
 
 const TIPS_BY_STANDARD: Record<string, string[]> = {
   mcpServerCard: [
-    'Describe your MCP server in a server card and list it in /.well-known/ai-catalog.json, the address in the standard. We still look for the older address, /.well-known/mcp/server-card.json',
+    'Describe your MCP server in a server card and list it in /.well-known/ai-catalog.json, the address in the standard',
     'Include the name, endpoint URL, and transport',
     'If your server needs auth, add OAuth discovery at /.well-known/oauth-authorization-server',
   ],
@@ -159,7 +159,6 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
     'Declare your authentication requirements in the card so agents can connect securely',
   ],
   webmcp: [
-    'One way: add toolname and tooldescription attributes to your existing HTML forms (declarative WebMCP)',
     'The names in the API still change, so follow the Chrome guide of today',
     'WebMCP is an experiment in Chrome and Edge. Both run an origin trial',
   ],
@@ -169,7 +168,7 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
     'Expose the /ask endpoint at your site root; every NLWeb instance also doubles as an MCP server',
   ],
   agentSkillsIndex: [
-    "List each skill's name and description in /.well-known/agent-skills/index.json, the address in the draft. We still look for the older address, /.well-known/skills/index.json",
+    "List each skill's name and description in /.well-known/agent-skills/index.json, the address in the draft of the standard",
     'Write each skill as a SKILL.md - step-by-step instructions an agent can follow to use your product',
     'Keep descriptions specific: agents load a skill only when its description matches their task',
   ],

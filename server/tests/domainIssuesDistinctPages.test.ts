@@ -42,7 +42,7 @@ const pages = [0, 1].map((i) => ({
   pageType: 'blog_post',
   status: 'complete',
   sectionId: SECTION.signature,
-  report: { id: `r${i}`, deterministicData: {} },
+  report: { id: `r${i}`, status: 'complete', deterministicData: {} },
 }));
 
 describe('pages affected', () => {

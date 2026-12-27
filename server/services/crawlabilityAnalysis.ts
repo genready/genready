@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { extractableContentDeduction } from '@shared/extractableContent';
-import { CRAWLABILITY_SCORING_VERSION } from '@shared/crawlabilityScoring';
+import { CRAWLABILITY_SCORING_VERSION, aiDirectivesScore } from '@shared/crawlabilityScoring';
 import { crawlerName } from '@shared/crawlerName';
 import { crawlabilitySummary } from '@shared/scoreBands';
 import * as cheerio from 'cheerio';
@@ -1392,16 +1392,7 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
   else if (report.sitemapAnalysis.sitemapUrl) score += 3;
 
   // AI Meta Directives - 8 pts
-  if (!report.aiDirectives.noai && !report.aiDirectives.noimageai && !report.aiDirectives.noindex) {
-    score += 8;
-  } else if (
-    report.aiDirectives.noimageai &&
-    !report.aiDirectives.noai &&
-    !report.aiDirectives.noindex
-  ) {
-    score += 4; // noimageai only → partial
-  }
-  // noai or noindex → 0
+  score += aiDirectivesScore(report.aiDirectives);
 
   // HTML Payload Size - 7 pts (continuous formula)
   const kb = report.htmlSizeAnalysis.bytes / 1024;
@@ -1489,14 +1480,12 @@ function calculateCrawlabilityScore(report: ScoreableReport): {
     }
   }
 
-  // Severe (cap at 30): AI meta noai/noindex, paywall detected, HTTPS missing
-  if (report.aiDirectives.noai || report.aiDirectives.noindex) {
+  // Severe (cap at 30): noindex, paywall detected, HTTPS missing
+  if (report.aiDirectives.noindex) {
     if (lowestCap > 30) {
       lowestCap = 30;
       gateLevel = 'severe';
-      gateReason = report.aiDirectives.noai
-        ? 'AI meta directive: noai'
-        : 'AI meta directive: noindex';
+      gateReason = 'AI meta directive: noindex';
     }
   }
   if (report.paywallDetection.detected) {

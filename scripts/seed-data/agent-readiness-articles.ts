@@ -28,9 +28,9 @@ export const agentReadinessArticles: SeedArticle[] = [
 <thead><tr><th>Standard</th><th>What we fetch</th><th>Who it is for</th></tr></thead>
 <tbody>
 <tr><td>Markdown for agents</td><td>Your page, with <code>Accept: text/markdown</code></td><td>Any site with content worth reading</td></tr>
-<tr><td>MCP Server Card</td><td><code>/.well-known/mcp/server-card.json</code></td><td>Products that run an MCP server</td></tr>
+<tr><td>MCP Server Card</td><td><code>/.well-known/ai-catalog.json</code></td><td>Products that run an MCP server</td></tr>
 <tr><td>A2A Agent Card</td><td><code>/.well-known/agent-card.json</code></td><td>Products that run their own agent</td></tr>
-<tr><td>Agent Skills</td><td><code>/.well-known/skills/index.json</code></td><td>Products with an API or a workflow to teach</td></tr>
+<tr><td>Agent Skills</td><td><code>/.well-known/agent-skills/index.json</code></td><td>Products with an API or a workflow to teach</td></tr>
 <tr><td>webMCP</td><td>Inline scripts in your page</td><td>Sites with forms, search, or checkout</td></tr>
 <tr><td>NLWeb</td><td><code>POST /ask</code></td><td>Large, structured catalogs</td></tr>
 <tr><td>UCP Commerce</td><td><code>/.well-known/ucp</code></td><td>Online stores</td></tr>
@@ -50,7 +50,7 @@ export const agentReadinessArticles: SeedArticle[] = [
 <p>For a SaaS product with an API, publish an Agent Skills index first, then an MCP server card if you already run an MCP server.</p>
 <p>For an online store, look at UCP. Most large commerce platforms can generate the manifest for you. If you sell data or API access per request, look at x402.</p>
 <p>These standards are new, and almost no site has them. We do not know which ones will stay. Add one only if you have a use for it, for example an API or a shop. Publish one at a time and scan again after each.</p>
-<p>The standards still change. We look for MCP server cards, Agent Skills and webMCP at the older addresses and names. The article of each standard names the new one.</p>
+<p>The standards still change. We look for MCP server cards, Agent Skills and webMCP at the addresses and names of today, and the older ones also count.</p>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
@@ -239,17 +239,12 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
     helpOrder: 30,
     metricKey: 'mcp-server-cards-explained',
     excerpt:
-      'A JSON file that says where your MCP server is. The older paths that we check, the new path of the standard, and common mistakes.',
+      'A JSON file that says where your MCP server is, and the catalog that links to it. What we check, two examples, and common mistakes.',
     content: `
 <h2>What we check</h2>
-<p>We look for an MCP server card at three paths, in this order, and the first valid one wins:</p>
-<ol>
-<li><code>/.well-known/mcp/server-card.json</code></li>
-<li><code>/.well-known/mcp.json</code></li>
-<li><code>/.well-known/mcp</code></li>
-</ol>
-<p>A card counts as valid when it is JSON (not HTML), has a <code>name</code> string, and has at least one of <code>transport</code>, <code>endpoint</code>, <code>url</code>, <code>protocolVersion</code> or <code>capabilities</code>. Those are the fields a client needs to connect.</p>
-<p>These are the older addresses. The standard now uses <code>/.well-known/ai-catalog.json</code>, <a href="https://modelcontextprotocol.io/seps/2127-mcp-server-cards">a file that links to the card</a>. We do not look there yet, so a site that has only the new file does not pass our check.</p>
+<p>We look for <code>/.well-known/ai-catalog.json</code>. This is the address in <a href="https://modelcontextprotocol.io/seps/2127-mcp-server-cards">the standard</a>: a catalog that links to the card.</p>
+<p>The catalog passes when it is JSON (not HTML), has a <code>specVersion</code>, and has an entry with an <code>identifier</code>, the type <code>application/mcp-server-card+json</code>, and the <code>url</code> of the card or the card itself in <code>data</code>. We do not open the link, so check yourself that it works.</p>
+<p>A card at one of the older addresses, such as <code>/.well-known/mcp/server-card.json</code>, also passes. It needs a <code>name</code> and a way to connect, for example <code>remotes</code> or <code>endpoint</code>.</p>
 <p>When we find a card, we also check <code>/.well-known/oauth-authorization-server</code> for OAuth discovery metadata (RFC 8414). That shows up as a detail in your report and does not affect the score.</p>
 
 <h2>What an MCP server card is for</h2>
@@ -258,30 +253,43 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
 
 <h2>A minimal card</h2>
 <pre><code>{
-  "name": "Acme Widgets",
-  "description": "Search the Acme catalog and check order status.",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "name": "com.acme/widgets",
   "version": "1.0.0",
-  "protocolVersion": "2025-06-18",
-  "transport": "streamable-http",
-  "endpoint": "https://acme.com/mcp"
+  "description": "Search the Acme catalog and check order status.",
+  "remotes": [{ "type": "streamable-http", "url": "https://acme.com/mcp" }]
 }</code></pre>
-<p>This is the shape our check recognises. The format can still change, so check the current MCP specification for the full field list and add authentication details if your server needs them.</p>
+<p>The card can have any address. The standard recommends the address of your MCP server plus <code>/server-card</code>, here <code>https://acme.com/mcp/server-card</code>.</p>
+
+<h2>The catalog that links to it</h2>
+<p>Publish this file at <code>/.well-known/ai-catalog.json</code>:</p>
+<pre><code>{
+  "specVersion": "1.0",
+  "entries": [
+    {
+      "identifier": "urn:air:acme.com:mcp:widgets",
+      "type": "application/mcp-server-card+json",
+      "url": "https://acme.com/mcp/server-card"
+    }
+  ]
+}</code></pre>
+<p>The format can still change, so check <a href="https://github.com/modelcontextprotocol/experimental-ext-server-card/blob/main/docs/discovery.md">the MCP text of today</a> for the full field list.</p>
 
 <h2>Common reasons it fails</h2>
 <ul>
 <li>The path returns your SPA's HTML shell with a 200 status. We reject any HTML content type.</li>
 <li>The file contains invalid JSON, often a trailing comma.</li>
-<li>The card has a name but no endpoint, URL or transport, so a client would have nothing to connect to.</li>
+<li>The catalog has no entry with the type <code>application/mcp-server-card+json</code>, or the entry has no <code>url</code> and no <code>data</code>.</li>
 <li>The file sits behind a login, a bot challenge, or a firewall rule that blocks unfamiliar user agents.</li>
 </ul>
 
 <h2>Test it</h2>
-<pre><code>curl -s -D - https://yoursite.com/.well-known/mcp/server-card.json
-# expect: a 200, content-type: application/json, and your card</code></pre>
+<pre><code>curl -s -D - https://yoursite.com/.well-known/ai-catalog.json
+# expect: a 200, content-type: application/ai-catalog+json or application/json, and your catalog</code></pre>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>If your MCP server is already running, the card is a static JSON file. Publish it, and link to it from <code>/.well-known/ai-catalog.json</code>, the address in the standard of today. To pass our check, keep it also at <code>/.well-known/mcp/server-card.json</code>.</p>
+<p>If your MCP server is already running, the card and the catalog are two static JSON files. Publish the card, and link to it from <code>/.well-known/ai-catalog.json</code>.</p>
 </div>`,
   },
   {
@@ -342,8 +350,8 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
       'Package how-to instructions for agents as SKILL.md files and list them in a well-known index. What we check and how to write a first skill.',
     content: `
 <h2>What we check</h2>
-<p>We fetch <code>/.well-known/skills/index.json</code>. It passes when it is JSON with a non-empty <code>skills</code> array whose first entry has a <code>name</code> string. Your report shows how many skills we found.</p>
-<p>This is the older address. <a href="https://github.com/cloudflare/agent-skills-discovery-rfc">The draft of today</a> uses <code>/.well-known/agent-skills/index.json</code>. To be safe, publish the index at both.</p>
+<p>We look for <code>/.well-known/agent-skills/index.json</code>, the address in <a href="https://github.com/cloudflare/agent-skills-discovery-rfc">the draft of today</a>. It passes when it is JSON with a non-empty <code>skills</code> array whose first entry has a <code>name</code> string. Your report shows how many skills we found.</p>
+<p>An index at the older address, <code>/.well-known/skills/index.json</code>, also passes.</p>
 
 <h2>What an agent skill is</h2>
 <p>A skill is a folder with a <code>SKILL.md</code> file: step-by-step instructions, and optionally scripts and reference files, that an agent loads when it needs to do one specific job. The format started at Anthropic and is now an open specification at agentskills.io, supported by a range of agent products.</p>
@@ -368,15 +376,18 @@ Amounts are in cents. A 409 response means the invoice was already sent.</code><
 
 <h2>Publish the index</h2>
 <pre><code>{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
   "skills": [
     {
       "name": "create-invoice",
+      "type": "skill-md",
       "description": "Create and send an invoice with the Acme API.",
-      "url": "https://acme.com/skills/create-invoice/SKILL.md"
+      "url": "https://acme.com/skills/create-invoice/SKILL.md",
+      "digest": "sha256:..."
     }
   ]
 }</code></pre>
-<p>The well-known index is a convention that is still settling, and the field that points at each skill's files varies between implementations. We only require <code>name</code> on each entry. Include a description and a link so an agent can do something with it.</p>
+<p>This is version 0.2.0 of the draft. The <code>digest</code> is the SHA-256 of the file at <code>url</code>, and the draft requires it. Our check needs only the <code>name</code>. The draft can still change.</p>
 
 <h2>Keep skills current</h2>
 <p>A skill that names a renamed endpoint is worse than no skill, because the agent trusts it. Publish skills from the same pipeline as your API docs, so they change when the API does.</p>
@@ -399,7 +410,7 @@ Amounts are in cents. A 409 response means the invoice was already sent.</code><
 <p>We read the HTML of the page you scanned and look at its script tags. The check passes when either:</p>
 <ul>
 <li>a script's <code>type</code> attribute contains <code>webmcp</code>, or</li>
-<li>an inline script that the browser would run calls <code>navigator.modelContext.</code></li>
+<li>an inline script that the browser would run calls <code>document.modelContext</code> or <code>window.toolManager</code>. The older name <code>navigator.modelContext</code> also passes</li>
 </ul>
 <p>We ignore scripts that browsers never execute, such as <code>type="text/plain"</code> code samples on documentation pages. A page that only writes about webMCP does not pass.</p>
 
@@ -408,13 +419,13 @@ Amounts are in cents. A 409 response means the invoice was already sent.</code><
 
 <h2>What webMCP is</h2>
 <p>A browser agent normally uses a site the way a person does: it reads the screen, clicks, types, and hopes the button it clicked was the right one. webMCP lets the page hand the agent a list of functions instead, such as "search products" or "add to cart", each with a description and typed inputs. The agent calls the function and gets a structured result back.</p>
-<p>webMCP is an experiment in Chrome and Edge. Both run an origin trial. It is a draft from the W3C Web Machine Learning Community Group. The names in the API still change: we look for the older name <code>navigator.modelContext</code>, and the <a href="https://developer.chrome.com/docs/ai/webmcp/imperative-api">Chrome guide</a> now writes <code>document.modelContext</code>. Follow the Chrome guide of today.</p>
+<p>webMCP is an experiment in Chrome and Edge. Both run an origin trial. It is a draft from the W3C Web Machine Learning Community Group. The names in the API still change: the <a href="https://developer.chrome.com/docs/ai/webmcp/imperative-api">Chrome guide</a> writes <code>document.modelContext</code>, and <a href="https://webmachinelearning.github.io/webmcp/">the newest draft</a> writes <code>window.toolManager</code>. Follow the Chrome guide of today.</p>
 
 <h2>What a registration looks like</h2>
-<p>This example uses the older name, the one that our check finds.</p>
+<p>This example uses the name in the Chrome guide.</p>
 <pre><code>&lt;script&gt;
-  if ('modelContext' in navigator) {
-    navigator.modelContext.registerTool({
+  if ('modelContext' in document) {
+    document.modelContext.registerTool({
       name: 'search_products',
       description: 'Search the catalog by keyword. Returns up to 20 products.',
       inputSchema: {

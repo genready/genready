@@ -63,7 +63,7 @@ describe('aggregateScores', () => {
       { pageType: 'homepage', overall: 100, content: 100, crawlability: 100 },
       { pageType: 'blog_post', overall: 50, content: 50, crawlability: 50 },
     ];
-    const agg = aggregateScores(reports);
+    const agg = aggregateScores(reports)!;
     const expectedOverall =
       (100 * PAGE_TYPE_WEIGHTS.homepage + 50 * PAGE_TYPE_WEIGHTS.blog_post) /
       (PAGE_TYPE_WEIGHTS.homepage + PAGE_TYPE_WEIGHTS.blog_post);
@@ -75,15 +75,24 @@ describe('aggregateScores', () => {
       { pageType: 'blog_post', overall: 60, content: 70, crawlability: 50 },
       { pageType: 'blog_post', overall: 40, content: 30, crawlability: 50 },
     ];
-    const agg = aggregateScores(reports);
+    const agg = aggregateScores(reports)!;
     expect(agg.byType.blog_post.overall).toBe(50);
     expect(agg.byType.blog_post.count).toBe(2);
   });
 
-  it('returns zero scores on empty input', () => {
-    const agg = aggregateScores([]);
-    expect(agg.overall).toBe(0);
-    expect(Object.keys(agg.byType).length).toBe(0);
+  it('gives no score without a page result', () => {
+    expect(aggregateScores([])).toBeNull();
+    expect(aggregateScores([], [{ signature: 's', totalPages: 5 }] as any)).toBeNull();
+  });
+
+  it('never gives 0 when the pages with a result are in no section', () => {
+    const page = { pageType: 'informational', overall: 80, content: 70, crawlability: 90 } as const;
+    const sections = [{ signature: 's', label: 's', pageType: 'blog_post', totalPages: 5 }] as any;
+    expect(aggregateScores([{ ...page, sectionId: null }], sections)).toMatchObject({
+      overall: 80,
+      content: 70,
+      crawlability: 90,
+    });
   });
 });
 
@@ -141,27 +150,27 @@ describe('aggregateScores with sections', () => {
   ];
 
   it('weights the domain score by real section size, not scan count', () => {
-    const out = aggregateScores(reports, sections);
+    const out = aggregateScores(reports, sections)!;
     // 1,240 blog posts at 50 must dominate 11 marketing pages at 90.
     expect(out.overall).toBeLessThan(60);
   });
 
   it('reports a per-section breakdown', () => {
-    const out = aggregateScores(reports, sections);
+    const out = aggregateScores(reports, sections)!;
     expect(out.bySection!['blog_post:/blog/{slug}'].overall).toBe(50);
     expect(out.bySection!['blog_post:/blog/{slug}'].totalPages).toBe(1240);
     expect(out.bySection!['informational:/{slug}'].label).toBe('Top-level pages');
   });
 
   it('still emits byType', () => {
-    const out = aggregateScores(reports, sections);
+    const out = aggregateScores(reports, sections)!;
     expect(out.byType.blog_post.count).toBe(2);
     expect(out.byType.informational.overall).toBe(90);
   });
 
   it('falls back to the legacy path when sections are absent', () => {
-    const legacy = aggregateScores(reports);
-    const nullSections = aggregateScores(reports, null);
+    const legacy = aggregateScores(reports)!;
+    const nullSections = aggregateScores(reports, null)!;
     expect(legacy.overall).toBe(nullSections.overall);
     expect(legacy.bySection).toBeUndefined();
   });
@@ -178,8 +187,8 @@ describe('aggregateScores with sections', () => {
     };
     const sectionsWithUnscanned = [...sections, unscannedSection];
 
-    const outWithUnscanned = aggregateScores(reports, sectionsWithUnscanned);
-    const outWithoutUnscanned = aggregateScores(reports, sections);
+    const outWithUnscanned = aggregateScores(reports, sectionsWithUnscanned)!;
+    const outWithoutUnscanned = aggregateScores(reports, sections)!;
 
     // Omitted entirely, not present with zeros.
     expect(outWithUnscanned.bySection!['product:/shop/{slug}']).toBeUndefined();

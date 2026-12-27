@@ -338,3 +338,100 @@ describe('DomainDashboardPage: the search sections keep their place', () => {
     }
   });
 });
+
+describe('DomainDashboardPage: after a run in which every page failed', () => {
+  const OLD = '77777777-7777-4777-8777-777777777777';
+  const issue = { metric: 'Page Title', affectedPageCount: 1, confidence: 'exact' };
+  const lastComplete = { ...analysis('complete'), id: OLD, completedAt: '2026-12-08T12:00:00Z' };
+  const nextAvailable = new Date(Date.now() + 5 * 24 * 3600 * 1000);
+  const refusal = { error: 'weekly_cap_reached', nextAvailable: nextAvailable.toISOString() };
+
+  const showFailed = async (over: Record<string, unknown>, isOwner = true) => {
+    const { client } = await show(
+      'failed',
+      { [`/api/site-analyses/${OLD}/issues`]: { body: { issues: [issue] } } },
+      isOwner,
+    );
+    await act(async () => {
+      client.setQueryData(['site-analysis', OLD], { siteAnalysis: lastComplete, pages: [] });
+      client.setQueryData(KEY, { ...domainData('failed', isOwner), ...over });
+    });
+    await settle();
+  };
+  const at = (text: string) => pageText().indexOf(text);
+  const day = (date: Date) => date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+
+  it('shows the last complete report below the reason, and names its date', async () => {
+    await showFailed({ lastCompleteSiteAnalysis: lastComplete, nextRunRefusal: refusal });
+    expect(order()).toEqual([
+      'report',
+      'ai-visibility',
+      'google',
+      'ai-bots',
+      'issues',
+      'fix-files',
+      'delta',
+      'history',
+      'trend',
+    ]);
+    expect(at('Last analysis failed')).toBeGreaterThan(-1);
+    expect(at('Last analysis failed')).toBeLessThan(at('Help in the header'));
+    expect(pageText()).toContain(
+      `The report below is from ${day(new Date(lastComplete.completedAt))}.`,
+    );
+    expect(document.querySelector('[data-has-issues]')?.getAttribute('data-has-issues')).toBe(
+      'true',
+    );
+  });
+
+  it('downloads the PDF of the report that it shows', async () => {
+    await showFailed({ lastCompleteSiteAnalysis: lastComplete, nextRunRefusal: refusal });
+    const fetched = vi.fn(globalThis.fetch);
+    vi.stubGlobal('fetch', fetched);
+    await click(buttonByName('Download PDF'));
+    expect(fetched.mock.calls.map(([url]) => String(url))).toContain(
+      `/api/site-analyses/${OLD}/pdf`,
+    );
+  });
+
+  it('names the day of the next run, and offers none before it', async () => {
+    await showFailed({ lastCompleteSiteAnalysis: null, nextRunRefusal: refusal });
+    expect(pageText()).toContain(
+      `Your plan includes one analysis per site each week. You can run the next one on ${day(nextAvailable)}.`,
+    );
+    expect(buttonByName('Retry')).toBeUndefined();
+    expect(document.querySelector('[data-testid="button-rerun-site-analysis"]')).toBeNull();
+    expect(pageText()).not.toContain('The report below');
+  });
+
+  it('offers a new run when the limit allows it', async () => {
+    await showFailed({ lastCompleteSiteAnalysis: null, nextRunRefusal: null });
+    expect(buttonByName('Retry')).toBeDefined();
+    expect(pageText()).not.toContain('Your plan includes');
+  });
+
+  it('shows a link viewer the report, without a word about the plan', async () => {
+    await showFailed({ lastCompleteSiteAnalysis: lastComplete, nextRunRefusal: null }, false);
+    expect(order()).toEqual(['report', 'issues', 'delta', 'history', 'trend']);
+    expect(buttonByName('Retry')).toBeUndefined();
+  });
+
+  it('asks the server for the last report when the run fails while the page is open', async () => {
+    const { client } = await show('analyzing', {
+      [`/api/domains/${DOMAIN}`]: {
+        body: {
+          ...domainData('failed'),
+          lastCompleteSiteAnalysis: lastComplete,
+          nextRunRefusal: refusal,
+        },
+      },
+      [`/api/site-analyses/${OLD}`]: { body: { siteAnalysis: lastComplete, pages: [] } },
+    });
+    await act(async () => {
+      client.setQueryData(['site-analysis', RUN], { siteAnalysis: analysis('failed'), pages: [] });
+    });
+    await settle();
+    expect(order()[0]).toBe('report');
+    expect(buttonByName('Retry')).toBeUndefined();
+  });
+});

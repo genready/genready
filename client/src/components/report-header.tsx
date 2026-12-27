@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { getReadinessDescription } from '@shared/scoring';
 import { isCheckError, type SiteChecks } from '@shared/siteChecks';
+import { unscannedPagesText } from '@shared/scanResult';
 import { ScoreRingCluster } from '@/components/score-ring-cluster';
 import { ReportScreenshotPanel } from '@/components/report-screenshot-panel';
 import { ShareLinkButton } from '@/components/share-link-button';
@@ -10,6 +11,8 @@ import { LearnMore } from '@/components/ui/learn-more-button';
 interface ReportHeaderProps {
   hostname: string;
   scores: { overall?: number; content?: number; crawlability?: number };
+  /** Pages of the run without a result. The scores do not count them. */
+  failedPages?: number;
   siteChecks: SiteChecks | null;
   /**
    * Analysis report id for the crawled homepage, when the run scored one.
@@ -37,6 +40,7 @@ export function ReportHeader(props: ReportHeaderProps) {
   const crawlability = props.scores.crawlability ?? 0;
   const agents = agentDetected(props.siteChecks);
   const readiness = getReadinessDescription(overall);
+  const unscanned = unscannedPagesText(props.failedPages);
 
   const screenshotUrl = useLazyScreenshot({
     reportId: props.homepageReportId,
@@ -73,6 +77,7 @@ export function ReportHeader(props: ReportHeaderProps) {
               ]}
               badge={agents ? { label: 'Agents', count: agents.count, total: agents.total } : null}
             />
+            {unscanned && <p className="mt-6 text-sm text-slate-600">{unscanned}</p>}
           </div>
 
           <ReportScreenshotPanel

@@ -29,4 +29,8 @@ export function clearIssueCountsCache(): void {
 // (e.g. an admin reset) so a reused id can never serve a stale count.
 export function deleteCachedIssueCounts(siteAnalysisId: string): void {
   cache.delete(siteAnalysisId);
+  // The counts of a comparison have the id and then the pages they leave out.
+  for (const key of [...cache.keys()]) {
+    if (key.startsWith(`${siteAnalysisId} `)) cache.delete(key);
+  }
 }

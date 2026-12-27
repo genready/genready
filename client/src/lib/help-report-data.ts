@@ -246,12 +246,16 @@ export function buildHelpReportData(report: any): HelpReportData {
     const dirs = crawl.aiDirectives;
     data['crawl-ai-meta-directives'] = {
       value:
-        dirs?.noai || dirs?.noindex ? 'Restrictive directives found' : 'No restrictive directives',
+        dirs?.noai || dirs?.noindex || dirs?.noimageai
+          ? 'Restrictive directives found'
+          : 'No restrictive directives',
       summary: dirs?.noai
-        ? 'The noai tag asks AI systems not to use this page.'
+        ? 'The noai tag asks AI systems not to use this page. We know of no large AI company that says it follows it.'
         : dirs?.noindex
           ? 'noindex keeps this page out of Google.'
-          : 'We found no tag that asks AI systems to stay away.',
+          : dirs?.noimageai
+            ? 'The noimageai tag asks AI systems not to use the images of this page. We know of no large AI company that says it follows it.'
+            : 'We found no tag that asks AI systems to stay away.',
     };
 
     const kb = crawl.htmlSizeAnalysis ? Math.round(crawl.htmlSizeAnalysis.bytes / 1024) : 0;
