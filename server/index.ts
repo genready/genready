@@ -45,6 +45,7 @@ import { isHttpsApp, secureCookies } from './utils/ownAddress';
 import { trustProxySetting } from './utils/trustProxy';
 import { warnAboutHttps } from './selfHost/httpsWarning';
 import { listenOptions } from './listenOptions';
+import { startJobs } from './startJobs';
 
 const app = express();
 
@@ -272,26 +273,13 @@ async function updateSelfHostedDatabase(): Promise<void> {
   }
 }
 
-async function initializeDatabase(): Promise<boolean> {
+/** True when the database answers. The server also starts without it. */
+async function isDatabaseReady(): Promise<boolean> {
   try {
-    // Test database connection first
     const { testDatabaseConnection } = await import('./db');
-    const isConnected = await testDatabaseConnection();
-
-    if (!isConnected) {
-      console.warn('Database connection test failed, skipping database initialization');
-      return false;
-    }
-
-    // Create the default AI prompts that this database does not have yet
-    const { storage } = await import('./storage');
-    const { ensureDefaultPrompts } = await import('./services/ai/defaultPrompts');
-    for (const name of await ensureDefaultPrompts(storage)) {
-      console.log(`Created default ${name} prompt`);
-    }
-    return true;
+    return await testDatabaseConnection();
   } catch (error) {
-    console.warn('Database initialization failed:', (error as Error).message);
+    console.warn('Database connection failed:', (error as Error).message);
     return false;
   }
 }
@@ -381,64 +369,9 @@ process.on('SIGINT', () => {
       process.exit(1);
     });
 
-  // Initialize database
-  const dbInitialized = await initializeDatabase();
-  if (!dbInitialized) {
-    console.warn('Database initialization incomplete, but continuing...');
-  }
-
-  // Clean up stale reports stuck in 'processing' from a previous crashed instance
-  try {
-    const { cleanupStaleReports, startQueuedAnalyses } = await import('./workers/analysisWorker');
-    await cleanupStaleReports();
-    // Scans queued before a restart used to wait until some other job ended.
-    void startQueuedAnalyses();
-  } catch (err) {
-    console.warn('[startup] Stale report cleanup failed (non-fatal):', err);
-  }
-
-  // Start scheduled cleanup for expired sessions and tokens
-  const { startCleanupScheduler } = await import('./cleanup');
-  startCleanupScheduler();
-
-  // Start verification recheck for registered domains
-  const { startVerificationRecheckSchedule } = await import('./jobs/verificationRecheck');
-  startVerificationRecheckSchedule();
-
-  // Delete plugin-made accounts that nobody claimed in 30 days. Runs whether
-  // or not the WordPress onboarding routes are on: the email promises it.
-  const { startUnclaimedAccountCleanupSchedule } = await import('./jobs/unclaimedAccountCleanup');
-  startUnclaimedAccountCleanupSchedule();
-
-  // Start scheduled page scan polling job
-  const { startScheduledScansJob } = await import('./jobs/scheduledScans');
-  startScheduledScansJob();
-
-  // Daily Search Console history for paid plans (does nothing when Google is not configured)
-  const { startSearchConsoleSyncJob } = await import('./jobs/searchConsoleSync');
-  startSearchConsoleSyncJob();
-
-  // Nightly AI bot visits from Cloudflare (does nothing unless the OAuth client is set and CLOUDFLARE_ANALYTICS_ENABLED=1)
-  const { startCloudflareSyncJob } = await import('./jobs/cloudflareSync');
-  startCloudflareSyncJob();
-
-  // AI visibility tracking (does nothing unless AI_TRACKING_ENABLED=1, CLORO_API_KEY is set and AI_TRACKING_WORKER is inline)
-  const { startAiTrackingJob } = await import('./jobs/aiTracking');
-  startAiTrackingJob();
-
-  // Resume site analyses orphaned by a previous process restart (PM2 fork
-  // mode, single instance, so this runs exactly once per boot).
-  try {
-    const { startResumeInterruptedAnalyses } = await import('./jobs/resumeInterruptedAnalyses');
-    startResumeInterruptedAnalyses();
-  } catch (err) {
-    console.warn('[startup] Resume interrupted analyses failed to start (non-fatal):', err);
-  }
-
-  // Start the webhook retry processor (uses FOR UPDATE SKIP LOCKED —
-  // safe to run on every pm2 cluster instance)
-  const { startRetryProcessor } = await import('./services/webhookService');
-  startRetryProcessor();
+  const hasDatabase = await isDatabaseReady();
+  if (!hasDatabase) console.warn('The database does not answer, but continuing...');
+  await startJobs(hasDatabase);
 
   // Serve uploaded files (screenshots, etc.) from /uploads/
   const uploadsDir = path.join(process.cwd(), 'uploads');
