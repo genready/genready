@@ -37,6 +37,7 @@ describe('DomainVerificationModal', () => {
     expect(html).toContain('Verify example.com');
     expect(html).toContain('Verify now');
     expect(html).toContain('break-all');
+    expect(html).toContain('aria-label="Copy Meta tag"');
   });
 
   // After a successful check the dialog kept an active "Verify now".
