@@ -283,10 +283,10 @@ describe('runUnclaimedAccountCleanup', () => {
 });
 
 describe('start-up', () => {
-  it('starts the schedule in server/index.ts, with no kill switch around it', () => {
-    const source = readFileSync(resolve(__dirname, '../index.ts'), 'utf8');
-    expect(source).toContain('startUnclaimedAccountCleanupSchedule();');
-    expect(source).not.toContain('wpOnboardingEnabled');
+  it('starts the schedule in server/startJobs.ts, with no kill switch around it', () => {
+    const read = (file: string) => readFileSync(resolve(__dirname, '..', file), 'utf8');
+    expect(read('startJobs.ts')).toContain('startUnclaimedAccountCleanupSchedule();');
+    expect(read('startJobs.ts') + read('index.ts')).not.toContain('wpOnboardingEnabled');
   });
 });
 
