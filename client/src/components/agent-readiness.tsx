@@ -159,7 +159,6 @@ const TIPS_BY_STANDARD: Record<string, string[]> = {
     'Declare your authentication requirements in the card so agents can connect securely',
   ],
   webmcp: [
-    'One way: add toolname and tooldescription attributes to your existing HTML forms (declarative WebMCP)',
     'The names in the API still change, so follow the Chrome guide of today',
     'WebMCP is an experiment in Chrome and Edge. Both run an origin trial',
   ],
