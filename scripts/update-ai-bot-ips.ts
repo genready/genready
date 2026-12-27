@@ -32,7 +32,7 @@ async function updateCloudflare(): Promise<boolean> {
       if (!res.ok) throw new Error(`http ${res.status}`);
       ranges.push(...parseCloudflareLines(await res.text(), family));
     }
-    writeFileSync(CLOUDFLARE_FILE, JSON.stringify(ranges, null, 1) + '\n');
+    writeFileSync(CLOUDFLARE_FILE, JSON.stringify(ranges, null, 2) + '\n');
     console.log(`cloudflare: ${ranges.length} prefixes`);
     return true;
   } catch (error) {
@@ -62,7 +62,7 @@ async function main(): Promise<void> {
       );
     }
   }
-  writeFileSync(FILE, JSON.stringify(next, null, 1) + '\n');
+  writeFileSync(FILE, JSON.stringify(next, null, 2) + '\n');
   if (!(await updateCloudflare())) failed++;
   if (failed > 0) process.exit(1);
 }
