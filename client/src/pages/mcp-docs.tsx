@@ -354,8 +354,9 @@ export default function McpDocs() {
 
                         <Step number={4} title="Restart Claude Desktop">
                           <p className="text-sm text-slate-600">
-                            Close and reopen Claude Desktop. The GenReady tools will appear in the
-                            tools menu (hammer icon).
+                            Quit Claude Desktop completely and open it again. To see the GenReady
+                            tools, click the + button at the bottom of the chat box and select{' '}
+                            <strong>Connectors</strong>.
                           </p>
                         </Step>
 
@@ -559,7 +560,7 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                     prompt:
                       'Just run a crawlability check on https://mysite.com - I only need the technical stuff',
                     response:
-                      'Running a crawlability-only check (faster than a full scan)...\n\n**Crawlability Score: 88/100** ✅ HTTPS, robots.txt, and loading speed all look good. One issue: your XML sitemap lastmod dates are stale - AI crawlers use these to decide which pages to re-index.',
+                      'Running a crawlability-only check (faster than a full scan)...\n\n**Crawlability Score: 88/100** ✅ HTTPS, robots.txt, and loading speed all look good. One issue: the lastmod dates in your XML sitemap are old. Google uses these dates only if they are correct.',
                   },
                   {
                     prompt: 'Check the status of my analysis and then get the full report',
@@ -633,8 +634,9 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
                     fix: (
                       <>
                         Make sure you've restarted Claude Desktop after editing the config. Check
-                        that the JSON is valid (no trailing commas, correct brackets). The tools
-                        menu (hammer icon) should then list the GenReady tools.
+                        that the JSON is valid (no trailing commas, correct brackets). Then click
+                        the + button at the bottom of the chat box and select{' '}
+                        <strong>Connectors</strong> to see the GenReady tools.
                       </>
                     ),
                   },

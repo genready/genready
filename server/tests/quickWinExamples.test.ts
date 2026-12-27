@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { pickQuickWinExamples, quote } from '../services/quickWinExamples';
+import {
+  CALL_TO_ACTION_SUGGESTION,
+  pickQuickWinExamples,
+  quote,
+} from '../services/quickWinExamples';
 import type { SentenceDensityItem } from '../services/densityService';
 
 const s = (text: string, over: Partial<SentenceDensityItem> = {}): SentenceDensityItem => ({
@@ -49,7 +53,7 @@ describe('pickQuickWinExamples', () => {
         claimScore: 0,
       }),
       s('Sign up today and see the difference for yourself.', {
-        suggestion: 'CTAs are not cited. Pair with an informational sentence',
+        suggestion: CALL_TO_ACTION_SUGGESTION,
         claimScore: 0,
       }),
       s('Our platform helps teams work better together every day.', {

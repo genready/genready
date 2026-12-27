@@ -38,7 +38,7 @@ export const ROBOTS_UNREADABLE_MESSAGE =
   "We couldn't read your robots.txt just now. Try again in a minute.";
 
 const ROBOTS_OVERSIZE_WARNING =
-  'Your robots.txt is over 500 KiB. Google and most other crawlers and AI agents stop reading at 500 KiB, so rules past that point are ignored.';
+  'Your robots.txt is over 500 KiB. Google stops reading at 500 KiB and ignores the rules after that point. Other crawlers can do the same.';
 const ROBOTS_OVERSIZE_ADVICE =
   'Use this short allow-all robots.txt instead, then add back the rules you still need. Keep it under 500 KiB.';
 

@@ -33,34 +33,34 @@ const contentArticles: SeedArticle[] = [
     helpCategory: 'content-substance',
     helpOrder: 20,
     metricKey: 'Entity-to-Token Ratio',
-    excerpt: 'How named entities (people, places, numbers) affect whether AI cites your content.',
+    excerpt: 'How many names, numbers and dates your text has, and why that helps.',
     content: `
 <h2>What it measures</h2>
-<p>Facts &amp; Details (technically, the entity-to-token ratio) counts how many <strong>named entities</strong> — people, places, brands, organizations, numbers, and dates — appear relative to your total word count. A higher ratio means your content is rich in specific, citable information rather than vague statements.</p>
+<p>Facts &amp; Details (technically, the entity-to-token ratio) counts how many <strong>named entities</strong> - people, places, brands, organizations, numbers, and dates - appear relative to your total word count. A higher ratio means more specific information and fewer vague statements.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems like ChatGPT, Claude, and Perplexity extract named entities to build knowledge graphs and generate answers. When your content is packed with specific facts, AI has concrete data points to quote and cite. Content full of vague generalities gets skipped in favour of pages with real information.</p>
+<p>An AI answer needs something concrete to quote. In <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, adding statistics raised the visibility in AI answers. The exact share that we ask for is our own choice.</p>
 
 <table>
 <thead><tr><th>Entity Ratio</th><th>Score</th><th>What it signals</th></tr></thead>
 <tbody>
 <tr><td>&lt; 5%</td><td>Low</td><td>Too vague — mostly filler with few specific facts</td></tr>
-<tr><td>5–10%</td><td>Average</td><td>Some specific information but could be richer</td></tr>
-<tr><td>≥ 10%</td><td>Good</td><td>Information-dense — AI can extract many data points</td></tr>
+<tr><td>5–10%</td><td>Warn</td><td>Some specific information but could be richer</td></tr>
+<tr><td>≥ 10%</td><td>Good</td><td>Many specific names, numbers and dates</td></tr>
 </tbody>
 </table>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Replace vague phrases with named sources</strong> — Instead of "experts say", write "Dr. Jane Smith, Professor of AI at MIT, says"</li>
-<li><strong>Add specific statistics and percentages</strong> — "87% of marketers" is far more citable than "most marketers"</li>
-<li><strong>Mention real people, companies, and locations</strong> — Named entities give AI concrete reference points</li>
-<li><strong>Include dates and numbers</strong> — "In Q3 2024, revenue grew 23%" is more useful than "revenue grew recently"</li>
+<li><strong>Name your sources</strong> - instead of "experts say", write "[name], [job], [company], says" and link to the place where the person said it</li>
+<li><strong>Add real numbers</strong> - write "[number]% of [group]" with a link to the source, not "most people"</li>
+<li><strong>Name the people, companies and places</strong> that you write about</li>
+<li><strong>Include dates</strong> - "In [month, year], revenue grew [number]%" says more than "revenue grew recently"</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Find your three vaguest paragraphs and add at least one named entity to each — a person, company, statistic, or specific date.</p>
+<p>Find your three vaguest paragraphs and add one real detail to each: a person, a company, a number or a date.</p>
 </div>`,
   },
 
@@ -70,20 +70,20 @@ const contentArticles: SeedArticle[] = [
     helpCategory: 'content-substance',
     helpOrder: 40,
     metricKey: 'Fluff/Bloat Penalty',
-    excerpt: 'How filler words and vague language dilute your key messages for AI systems.',
+    excerpt: 'How many words in your text add nothing, and how to cut them.',
     content: `
 <h2>What it measures</h2>
 <p>This metric measures the percentage of your content made up of <strong>filler words</strong> — excessive stopwords, vague adjectives like "very" and "really", and unnecessary adverbs that dilute your key messages.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems extract meaning from your text, and filler words add noise without adding information. Content with lower bloat gives AI a cleaner signal — it can identify your key claims faster and with more confidence. High-bloat content makes it harder for AI to determine what your page is actually about.</p>
+<p>Shorter sentences are easier to read and to quote. This is a writing rule, not a known ranking factor. Google says that <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">you do not need to write in a specific way</a> for its AI features.</p>
 
 <table>
 <thead><tr><th>Filler words</th><th>Score</th><th>What it signals</th></tr></thead>
 <tbody>
-<tr><td>Up to 10% of words</td><td>7–10 (Good)</td><td>Clean, focused writing</td></tr>
-<tr><td>10–20%</td><td>3–7 (Average)</td><td>Moderate bloat — could be tighter</td></tr>
-<tr><td>Over 20%</td><td>1–3 (Poor)</td><td>Heavy filler diluting key messages</td></tr>
+<tr><td>Up to 10% of words</td><td>7–10</td><td>Clean, focused writing</td></tr>
+<tr><td>10–20%</td><td>3–7</td><td>Moderate bloat - could be tighter</td></tr>
+<tr><td>Over 20%</td><td>1–3</td><td>Many words that add nothing</td></tr>
 </tbody>
 </table>
 
@@ -107,20 +107,20 @@ const contentArticles: SeedArticle[] = [
     helpCategory: 'trust-authority',
     helpOrder: 20,
     metricKey: 'Outbound Citation Density',
-    excerpt: 'Why linking to external sources makes AI more likely to trust and cite your content.',
+    excerpt: 'How many links to sources your text has, and why a reader needs them.',
     content: `
 <h2>What it measures</h2>
 <p>This metric measures how many <strong>external links your main content body</strong> carries for every 1,000 words: links that cite sources, research, or authoritative references. Links in the navigation and footer do not count.</p>
 
 <h2>Why it matters for AI</h2>
-<p>Outbound citations signal to AI that your content is well-researched and connected to the broader knowledge ecosystem. Pages that cite their sources are seen as more trustworthy and authoritative. When GPTBot or ClaudeBot encounters a claim backed by a link to a published study, it has much higher confidence in citing your page as a source.</p>
+<p>A link to the source lets a reader check your claim. In <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, pages with added sources were used more in AI answers. The paper tested added sources, not our number of links. That number is our own choice.</p>
 
 <table>
-<thead><tr><th>Links per 1,000 words (articles)</th><th>Score</th><th>AI perception</th></tr></thead>
+<thead><tr><th>Links per 1,000 words (articles)</th><th>Score</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td>Under 0.5</td><td>1–3 (Poor)</td><td>Claims appear unsupported</td></tr>
-<tr><td>0.5–2</td><td>3–7 (Average)</td><td>Some evidence, but could be stronger</td></tr>
-<tr><td>2 or more</td><td>7–10 (Good)</td><td>Well-researched, trustworthy</td></tr>
+<tr><td>Under 0.5</td><td>1–3</td><td>A reader cannot check most claims</td></tr>
+<tr><td>0.5–2</td><td>3–7</td><td>Some evidence, but could be stronger</td></tr>
+<tr><td>2 or more</td><td>7–10</td><td>A reader can check the claims</td></tr>
 </tbody>
 </table>
 <p>Pages that are not articles, such as product and landing pages, are held to a lower bar: no links scores 3, and about 5 per 1,000 words scores 7.</p>
@@ -150,13 +150,13 @@ const contentArticles: SeedArticle[] = [
 <p>Topic Focus (technically, semantic cohesion) measures the <strong>alignment between your page title/headings and the actual body content</strong>. It uses vector similarity to check whether the content delivers on what the title promises.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI uses this alignment to determine whether it can confidently cite your page for a specific topic. If your title says "10 Tips for Better SEO" but the content wanders into unrelated areas, AI loses confidence. High cohesion means the AI can match your page to user queries with certainty.</p>
+<p>If the title says "10 Tips for Better SEO" and the text is about something else, a reader does not get what the title says. This is our own measure. We know of no AI search engine that publishes one.</p>
 
 <table>
 <thead><tr><th>Score</th><th>Rating</th><th>Meaning</th></tr></thead>
 <tbody>
 <tr><td>&lt; 4/10</td><td>Low</td><td>Content drifts significantly from the title's promise</td></tr>
-<tr><td>4–8/10</td><td>Average</td><td>Mostly on-topic with some tangential sections</td></tr>
+<tr><td>4–7/10</td><td>Warn</td><td>Mostly on-topic with some tangential sections</td></tr>
 <tr><td>≥ 8/10</td><td>Good</td><td>Excellent title-to-content alignment</td></tr>
 </tbody>
 </table>
@@ -175,34 +175,34 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Heading Structure: Organising Headings for AI Parsing',
+    title: 'Heading Structure: Headings in a Clear Order',
     slug: 'dom-heading-cleanliness',
     helpCategory: 'content-structure',
     helpOrder: 20,
     metricKey: 'DOM Heading Cleanliness',
-    excerpt: 'Why proper H1→H2→H3 hierarchy helps AI understand and cite your content.',
+    excerpt: 'Why headings in the order H1, H2, H3 help people and software.',
     content: `
 <h2>What it measures</h2>
 <p>This metric checks whether your HTML heading structure follows a <strong>clean hierarchy</strong> — a single H1 tag, followed by H2 sections, with H3 subsections nested properly, without skips or duplicates.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI crawlers use heading hierarchy to understand your content's outline and determine what each section covers. When GPTBot or ClaudeBot reads your page, it builds a mental model of the content structure from headings. Skipping levels (H1→H3) or having duplicate headings confuses this model and reduces citation confidence.</p>
+<p>Clear headings help people, screen readers and tools that cut a page into parts. Google says that <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide">the order of headings does not matter</a> for its ranking. One main heading (H1) is the usual form.</p>
 
 <table>
 <thead><tr><th>Issue</th><th>Impact</th><th>Example</th></tr></thead>
 <tbody>
-<tr><td>No H1 tag</td><td>Severe</td><td>AI can't determine the page's main topic</td></tr>
-<tr><td>Multiple H1 tags</td><td>Moderate</td><td>AI sees competing "main topics"</td></tr>
+<tr><td>No H1 tag</td><td>Severe</td><td>The page has no main heading</td></tr>
+<tr><td>Multiple H1 tags</td><td>Moderate</td><td>It is not clear which heading is the main one</td></tr>
 <tr><td>Hierarchy skip</td><td>Moderate</td><td>H1→H3 (missing H2) breaks the outline</td></tr>
-<tr><td>Duplicate headings</td><td>Minor</td><td>Repeated headings create ambiguity</td></tr>
+<tr><td>Duplicate headings</td><td>Minor</td><td>Two parts of the page have the same name</td></tr>
 </tbody>
 </table>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Use exactly one H1 tag</strong> — This should be your page's main title</li>
+<li><strong>Use one main heading (H1)</strong> - the title of the page</li>
 <li><strong>Follow H1→H2→H3 order</strong> — Never skip from H1 directly to H3</li>
-<li><strong>Make each heading unique</strong> — Duplicate headings confuse AI parsers</li>
+<li><strong>Make each heading unique</strong> - A reader can then tell the parts from each other</li>
 <li><strong>Use headings for structure, not styling</strong> — Don't use H3 for visual size; use CSS instead</li>
 </ol>
 
@@ -213,25 +213,25 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Tables and Lists: Structured Content AI Can Extract',
+    title: 'Tables and Lists: Steps and Comparisons That Are Easy to Find',
     slug: 'table-list-density',
     helpCategory: 'content-structure',
     helpOrder: 30,
     metricKey: 'Table/List Density',
-    excerpt: 'How tables and lists make your content easier for AI to parse and cite.',
+    excerpt: 'How much of your text is in tables and lists, and when they help.',
     content: `
 <h2>What it measures</h2>
 <p>This metric measures what percentage of your content is organized inside <strong>HTML tables, ordered lists, unordered lists, and definition lists</strong>.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems love structured content because it's easy to parse and extract into direct answers. When a user asks "what are the steps to..." or "compare X vs Y", AI looks for content already organized in lists or tables. Pages with this structure are significantly more likely to be featured in AI-generated responses.</p>
+<p>Lists and tables make steps and comparisons easy to find, for people and for software. We found no proof that a table alone brings more citations. Google says that its AI features <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">need no special format</a>.</p>
 
 <table>
-<thead><tr><th>Density</th><th>Score</th><th>AI impact</th></tr></thead>
+<thead><tr><th>Density</th><th>Score</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td>&lt; 5%</td><td>Low</td><td>AI has to extract structure from prose — harder and less accurate</td></tr>
-<tr><td>5–10%</td><td>Average</td><td>Some structured content but room for more</td></tr>
-<tr><td>≥ 10%</td><td>Good</td><td>Easy for AI to extract data and comparisons</td></tr>
+<tr><td>&lt; 5%</td><td>Low</td><td>Almost all of the text is in paragraphs</td></tr>
+<tr><td>5–10%</td><td>Warn</td><td>Some of the text is in lists or tables</td></tr>
+<tr><td>≥ 10%</td><td>Good</td><td>Steps, points or comparisons are easy to find</td></tr>
 </tbody>
 </table>
 
@@ -239,7 +239,7 @@ const contentArticles: SeedArticle[] = [
 <ol>
 <li><strong>Convert comparisons into HTML tables</strong> — Any "X vs Y" content benefits from a table</li>
 <li><strong>Use ordered lists for processes</strong> — Step-by-step instructions should be &lt;ol&gt; lists</li>
-<li><strong>Add summary tables</strong> — For data-heavy sections, add a comparison or summary table</li>
+<li><strong>Add summary tables</strong> - Where a part has many numbers, add a table</li>
 <li><strong>Use unordered lists for features/benefits</strong> — Key points and feature lists should be &lt;ul&gt; lists</li>
 </ol>
 
@@ -250,26 +250,25 @@ const contentArticles: SeedArticle[] = [
   },
 
   {
-    title: "Schema Markup (JSON-LD): Speaking AI's Language",
+    title: 'Schema Markup (JSON-LD): Facts in a Form for Machines',
     slug: 'json-ld-schema',
     helpCategory: 'machine-readable',
     helpOrder: 20,
     metricKey: 'JSON-LD Schema',
-    excerpt: 'How structured data markup helps AI understand your content with confidence.',
+    excerpt: 'What structured data is good for, and what the studies say about AI citations.',
     content: `
 <h2>What it measures</h2>
-<p>This metric checks whether your page includes <strong>JSON-LD structured data</strong> — machine-readable markup that explicitly tells AI what your content is about, who wrote it, when it was published, and what type of content it is (Article, Product, FAQ, etc.).</p>
+<p>This metric checks whether your page includes <strong>JSON-LD structured data</strong> - a block for machines that says what the page is (Article, Product, etc.), who wrote it and when it was published.</p>
 
 <h2>Why it matters for AI</h2>
-<p>Structured data is like adding name tags to your content. Without it, AI has to <em>guess</em> what "Jane Smith — CEO, Acme Corp" means. With JSON-LD, you're explicitly telling AI: "Jane Smith is the author, she's a CEO, and she works at Acme Corp." This eliminates guesswork and gives AI high-confidence metadata.</p>
+<p>Schema markup states facts such as author and date in a form for machines. Google uses it for rich results. <a href="https://ahrefs.com/blog/schema-ai-citations/">A study by Ahrefs</a> (May 2026) looked at 1,885 pages that added JSON-LD and did not find more AI citations after it. So add it for search results, not as a way to be cited.</p>
 
 <table>
 <thead><tr><th>Without structured data</th><th>With structured data (JSON-LD)</th></tr></thead>
 <tbody>
-<tr><td>AI sees text. Guesses context.</td><td>AI knows exact types, roles, and relationships.</td></tr>
-<tr><td>"Jane Smith" — person? brand? product?</td><td>Person → name: "Jane Smith", jobTitle: "CEO"</td></tr>
+<tr><td>"Jane Smith": a person, a brand or a product?</td><td>Person, name: "Jane Smith", jobTitle: "CEO"</td></tr>
 <tr><td>Date ambiguous: US or EU format?</td><td>ISO 8601: "2024-03-01T10:00:00Z"</td></tr>
-<tr><td>Page type unknown</td><td>@type: "Article" — clear content classification</td></tr>
+<tr><td>Page type unknown</td><td>@type: "Article" - the type of the page is written down</td></tr>
 </tbody>
 </table>
 
@@ -278,37 +277,37 @@ const contentArticles: SeedArticle[] = [
 <li><strong>Add Article or WebPage JSON-LD</strong> — Include author, datePublished, dateModified, and headline</li>
 <li><strong>Use Google's Rich Results Test</strong> — Validate your markup at <code>search.google.com/test/rich-results</code></li>
 <li><strong>Include key properties</strong> — author (Person), publisher (Organization), image, and description</li>
-<li><strong>Add FAQ schema for Q&A content</strong> — If your page answers common questions, add FAQPage schema</li>
+<li><strong>FAQPage schema is optional</strong> - Google does not show FAQ results any more (since May 2026)</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Add a basic Article schema with headline, author, datePublished, and dateModified — this covers the most important signals.</p>
+<p>Add a basic Article schema with headline, author, datePublished, and dateModified - these are the facts that readers and search engines use most.</p>
 </div>`,
   },
 
   {
-    title: 'Metadata Quality: Giving AI Context Before It Reads Your Content',
+    title: 'Metadata Quality: The Short Description of Your Page',
     slug: 'metadata-quality',
     helpCategory: 'machine-readable',
     helpOrder: 30,
     metricKey: 'Metadata Quality',
-    excerpt: 'How meta descriptions, OG tags, and semantic HTML help AI understand your page.',
+    excerpt: 'What meta descriptions, OG tags and a canonical URL are for.',
     content: `
 <h2>What it measures</h2>
 <p>This metric evaluates the completeness of your page's <strong>metadata</strong> — meta description, Open Graph tags (og:title, og:description, og:image), Twitter cards, canonical URL, and semantic HTML5 elements.</p>
 
 <h2>Why it matters for AI</h2>
-<p>Complete metadata helps AI understand your content's purpose and context before reading the body. It's like a cover letter for your page — AI uses it to quickly assess relevance. Missing or incomplete metadata means AI has to guess, reducing its confidence in citing your page.</p>
+<p>Search engines and social networks can show these tags as the title, the summary and the picture of your page. We know of no AI company that says how it uses them.</p>
 
 <table>
 <thead><tr><th>Tag</th><th>Purpose</th><th>Impact if missing</th></tr></thead>
 <tbody>
-<tr><td>Meta description</td><td>Page summary for search/AI</td><td>AI generates its own (often worse) summary</td></tr>
-<tr><td>og:title</td><td>Page title for sharing/AI</td><td>Fallback to &lt;title&gt; tag (usually fine)</td></tr>
+<tr><td>Meta description</td><td>Summary that search results can show</td><td>The search engine takes a piece of the page text</td></tr>
+<tr><td>og:title</td><td>Page title for sharing</td><td>Fallback to &lt;title&gt; tag (usually fine)</td></tr>
 <tr><td>og:description</td><td>Rich preview description</td><td>No social preview context</td></tr>
 <tr><td>og:image</td><td>Visual context for the page</td><td>No visual preview</td></tr>
-<tr><td>Canonical URL</td><td>Avoid duplicate content</td><td>AI may index multiple URLs for same content</td></tr>
+<tr><td>Canonical URL</td><td>Avoid duplicate content</td><td>Two addresses of the same page can compete with each other</td></tr>
 </tbody>
 </table>
 
@@ -322,39 +321,39 @@ const contentArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Add a 150-character meta description that clearly states what this page teaches. AI uses it as a quick relevance check.</p>
+<p>Add a 150-character meta description that clearly says what this page is about.</p>
 </div>`,
   },
 
   {
-    title: "Metadata Freshness: How AI Judges Your Content's Recency",
+    title: 'Metadata Freshness: The Dates on Your Page',
     slug: 'metadata-freshness',
     helpCategory: 'freshness',
     helpOrder: 30,
     metricKey: 'Metadata Freshness',
-    excerpt: 'Why publication and modification dates matter for AI citation preference.',
+    excerpt: 'How we read the date of your page, and when a new date helps.',
     content: `<h2>What it measures</h2>
 <p>This metric evaluates the <strong>publication or last-modified date</strong> found in your page's metadata — including meta tags, JSON-LD structured data, and Open Graph article timestamps.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems use dates to determine content recency and decide whether to cite your page for time-sensitive queries. A page about "best AI tools in 2021" will be deprioritised in favour of a 2024 version. Missing dates are worse than old dates — at least old dates give AI something to work with.</p>
+<p>A <a href="https://ahrefs.com/blog/do-ai-assistants-prefer-to-cite-fresh-content/">study by Ahrefs</a> (July 2025) found that AI assistants cite somewhat newer pages than Google does. The average cited page was still almost 3 years old. The date matters most for topics that change. If we find no date, the check gets 5 of 10, because we cannot tell the age.</p>
 
 <table>
-<thead><tr><th>Last updated</th><th>Score</th><th>AI treatment</th></tr></thead>
+<thead><tr><th>Last updated</th><th>Score</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td>Within 90 days</td><td>7.5–10/10</td><td>Actively preferred for current topics</td></tr>
+<tr><td>Within 90 days</td><td>7.5–10/10</td><td>Recent</td></tr>
 <tr><td>90–365 days</td><td>0–7.5/10</td><td>Score declines linearly over the year</td></tr>
 <tr><td>&gt; 365 days</td><td>0/10</td><td>Score bottoms out for content over a year old</td></tr>
-<tr><td>No date found</td><td>5/10 (neutral)</td><td>AI cannot assess freshness — score defaults to midpoint</td></tr>
+<tr><td>No date found</td><td>5/10 (neutral)</td><td>We cannot tell the age, so the score is in the middle</td></tr>
 </tbody>
 </table>
 
 <h2>How to improve</h2>
 <ol>
 <li><strong>Add article:published_time OG meta tag</strong> — &lt;meta property="article:published_time" content="2024-03-01T10:00:00Z" /&gt;</li>
-<li><strong>Add article:modified_time OG meta tag</strong> — Update this every time you revise the content</li>
-<li><strong>Include datePublished and dateModified in JSON-LD</strong> — The most reliable way for AI to read dates</li>
-<li><strong>Regularly review and update content</strong> — Even minor updates reset the "modified" date</li>
+<li><strong>Add article:modified_time OG meta tag</strong> - change it when you change the content</li>
+<li><strong>Include datePublished and dateModified in JSON-LD</strong> - A form of the date that machines can read</li>
+<li><strong>Check the facts on the page</strong> - correct what is old, and change dateModified only after a real change. <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content">Google names a new date without a real change</a> as a warning sign</li>
 </ol>
 
 <div class="tip">
@@ -369,44 +368,43 @@ const contentArticles: SeedArticle[] = [
     helpCategory: 'freshness',
     helpOrder: 40,
     metricKey: 'Temporal Word Density',
-    excerpt:
-      "How references to dates, years, and time words help AI assess your content's relevance.",
+    excerpt: 'How dates and years in the text tell a reader how old a statement is.',
     content: `
 <h2>What it measures</h2>
 <p>This metric counts <strong>temporal references</strong> in your content — mentions of specific years, months, dates, and time-related words like "recently", "this year", or "2024".</p>
 
 <h2>Why it matters for AI</h2>
-<p>Temporal references help AI assess whether your content discusses current information or outdated topics. Pages with frequent time markers signal active, up-to-date coverage. When someone asks AI "What's the best approach to X in 2024?", it prefers pages that actually mention 2024.</p>
+<p>A date next to a statement tells a reader how old the statement is. We found no source that says how AI search uses such words. They add up to 1 of 10 points to the Freshness score.</p>
 
 <table>
 <thead><tr><th>References</th><th>Score</th><th>Impact</th></tr></thead>
 <tbody>
-<tr><td>0</td><td>Poor</td><td>AI can't tell when this information applies</td></tr>
-<tr><td>1–2</td><td>Average</td><td>Some time context but could be stronger</td></tr>
+<tr><td>0</td><td>Poor</td><td>A reader cannot tell when this information applies</td></tr>
+<tr><td>1–2</td><td>Warn</td><td>Some time context but could be stronger</td></tr>
 <tr><td>≥ 3</td><td>Good</td><td>Good temporal anchoring</td></tr>
 </tbody>
 </table>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Reference specific dates when citing statistics</strong> — "In 2024, 87% of..." rather than "studies show..."</li>
-<li><strong>Mention the current year for trends</strong> — "The 2024 landscape..." signals current coverage</li>
-<li><strong>Use time-anchoring phrases</strong> — "As of March 2024..." or "Updated for Q1 2024"</li>
+<li><strong>Give the date of a number</strong> - "In [year], [number]% of..." says more than "studies show..."</li>
+<li><strong>Write "as of [month, year]"</strong> next to a statement that can change</li>
+<li><strong>Check these statements later</strong> - and correct the ones that are not true any more</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Add "Updated for [current year]" near the top of your article and reference specific dates for your key statistics.</p>
+<p>Find your most important numbers and write the date of each one next to it.</p>
 </div>`,
   },
 
   {
-    title: 'Content Repetition: Vocabulary Variety for AI Trust',
+    title: 'Content Repetition: Say Each Point Once',
     slug: 'lexical-diversity-ttr',
     helpCategory: 'content-substance',
     helpOrder: 50,
     metricKey: 'Lexical Diversity (TTR)',
-    excerpt: 'How varied wording signals original, high-quality content to AI systems.',
+    excerpt: 'How often your page repeats the same words and sentences, and what to do.',
     content: `
 <h2>What it measures</h2>
 <p>This metric measures how much <strong>new wording</strong> your page brings as it goes. It reads the share of distinct words inside every rolling 100-word window and averages the result — a moving-average type-token ratio.</p>
@@ -414,27 +412,27 @@ const contentArticles: SeedArticle[] = [
 <p>On top of that, sentences repeated near-verbatim elsewhere on the page subtract from the score, up to 4 points. Pages under 100 words are too short for a rolling window, so they are compared against the unique-word share pages of that length normally reach; under 40 words the metric stays neutral.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems use vocabulary variety as a quality signal to distinguish human-quality content from thin, repetitive pages. Content that keeps adding new language is perceived as more natural and authoritative. Heavily recycled wording often indicates keyword stuffing, boilerplate templates or auto-generated content, which AI deprioritises.</p>
+<p>A repeated paragraph gives a reader and an AI nothing new to quote. Different words alone do not help: in <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, adding unusual words made almost no difference to the visibility in AI answers.</p>
 
 <table>
 <thead><tr><th>Varied wording</th><th>Score</th><th>What it signals</th></tr></thead>
 <tbody>
-<tr><td>&lt; 55%</td><td>Low</td><td>Heavily recycled wording — reads as templated or auto-generated</td></tr>
-<tr><td>55–70%</td><td>Average</td><td>Typical for directory, category and listing pages</td></tr>
-<tr><td>≥ 70%</td><td>Good</td><td>Varied wording — natural, original writing</td></tr>
+<tr><td>&lt; 55%</td><td>Low</td><td>The page uses the same words many times</td></tr>
+<tr><td>55–70%</td><td>Warn</td><td>Typical for directory, category and listing pages</td></tr>
+<tr><td>≥ 70%</td><td>Good</td><td>Varied wording</td></tr>
 </tbody>
 </table>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Use synonyms</strong> — Avoid repeating the same terms; vary your word choices</li>
-<li><strong>Write naturally</strong> — Focus on communicating ideas rather than optimising for keyword density</li>
-<li><strong>Vary sentence structure</strong> — Mix short punchy sentences with longer explanatory ones</li>
+<li><strong>Delete a paragraph that repeats an earlier one</strong> - or add a new fact to it</li>
+<li><strong>Merge sentences that say the same thing</strong> - the report lists the pairs that we found</li>
+<li><strong>Do not swap words only for the score</strong> - a synonym can move the number, but the reader learns nothing new</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Search your text for your three most-repeated non-common words. Replace at least half of their occurrences with synonyms.</p>
+<p>Compare your introduction with your conclusion. If they say the same, delete one of them.</p>
 </div>`,
   },
 
@@ -444,13 +442,13 @@ const contentArticles: SeedArticle[] = [
     helpCategory: 'content-substance',
     helpOrder: 80,
     metricKey: 'Tone Analysis',
-    excerpt: 'How AI evaluates whether your writing tone matches your target audience.',
+    excerpt: 'An AI model gives its opinion: does the tone fit the type of page?',
     content: `
 <h2>What it measures</h2>
 <p>Tone Analysis evaluates whether your <strong>writing tone and style</strong> match the expectations of your target audience and content type. It assesses formality, clarity, warmth, and professionalism.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI evaluates tone as a quality signal. A B2B whitepaper with casual slang may confuse AI about the content's authority. Conversely, overly academic language on a consumer blog reduces accessibility. Matched tone increases AI's confidence in citing your content for the right audience.</p>
+<p>An AI model reads the text and says if the tone fits the type of page. It is an opinion and moves the content score by 1% at most. We found nothing that says that AI search ranks a page by its tone. Do it for your readers.</p>
 
 <h2>How to improve</h2>
 <ol>
@@ -471,52 +469,52 @@ const contentArticles: SeedArticle[] = [
 
 const categoryArticles: SeedArticle[] = [
   {
-    title: 'Information Density: How Much Useful Information Your Content Packs',
+    title: 'Information Density: How Specific Your Text Is',
     slug: 'information-density-category',
     helpCategory: 'content-substance',
     helpOrder: 10,
     metricKey: 'Density',
-    excerpt: 'Why information density determines whether AI quotes your content or skips it.',
+    excerpt: 'How we measure facts and filler words together.',
     content: `
 <h2>What it measures</h2>
 <p>Information Density measures the ratio of <strong>meaningful content</strong> (named entities, facts, numbers, specific claims) to total word count. It's the category score combining Entity-to-Token Ratio and Fluff/Bloat Penalty.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems prefer content that is packed with concrete, citable information rather than vague generalities. Pages with higher density are more likely to be quoted in AI-generated answers because they provide specific data points AI can reference confidently.</p>
+<p>An AI answer needs something concrete to quote. In <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, adding statistics raised the visibility in AI answers. The share of facts that we ask for is our own choice.</p>
 
 <h2>How to improve</h2>
 <ol>
 <li><strong>Replace filler phrases with concrete facts</strong> — Every sentence should earn its place</li>
-<li><strong>Add statistics with sources</strong> — Numbers are the currency of AI citations</li>
-<li><strong>Name specific people, companies, and products</strong> — Generic references get skipped</li>
-<li><strong>Include dates and numbers wherever relevant</strong> — Temporal anchoring adds density</li>
+<li><strong>Add statistics with sources</strong> - A reader can check a number that has a source</li>
+<li><strong>Name specific people, companies, and products</strong> - A name says more than "a company"</li>
+<li><strong>Include dates and numbers wherever relevant</strong> - They tell a reader when a statement was true</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>For every claim you make, ask: "Could AI quote this sentence with confidence?" If not, add specifics.</p>
+<p>Read your main claims one by one and ask: "Does this sentence say something concrete?" If not, add the detail.</p>
 </div>`,
   },
 
   {
-    title: 'Factuality: Evidence and Citations AI Can Trust',
+    title: 'Factuality: Sources and Focus',
     slug: 'factuality-category',
     helpCategory: 'trust-authority',
     helpOrder: 10,
     metricKey: 'Factuality',
-    excerpt: 'How evidence and citations prove your claims are trustworthy to AI systems.',
+    excerpt: 'How we measure links to sources and the match between title and text.',
     content: `
 <h2>What it measures</h2>
-<p>Factuality measures how well your content <strong>backs up its claims with verifiable evidence</strong>. It combines outbound citation density and semantic cohesion — are your claims supported, and does your content stay on topic?</p>
+<p>Factuality combines two checks: <strong>links to other sites</strong> (Links to Sources) and the match between the title and the text (Topic Focus). We do not check if a statement is true.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI search engines strongly prefer content that cites sources, includes statistics, and links to authoritative references. Pages with outbound citations to credible sources signal that your content is well-researched and trustworthy.</p>
+<p>A link to the source lets a reader check your claim. In <a href="https://arxiv.org/abs/2311.09735">one research paper (GEO, 2023)</a>, pages with added sources were used more in AI answers.</p>
 
 <h2>How to improve</h2>
 <ol>
 <li><strong>Add links to your sources</strong> — Every statistic should link to its origin</li>
-<li><strong>Include specific statistics with attribution</strong> — "According to Gartner (2024)..."</li>
-<li><strong>Use blockquotes for expert quotes</strong> — Attributed quotes carry extra weight</li>
+<li><strong>Include specific statistics with attribution</strong> - "According to [source] ([year])..." with a link</li>
+<li><strong>Use blockquotes for expert quotes</strong> - Say who said it, and link to the place</li>
 <li><strong>Reference published studies or reports</strong> — Primary sources beat secondary coverage</li>
 </ol>
 
@@ -527,23 +525,23 @@ const categoryArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Content Structure: Organising Your Page for AI Parsing',
+    title: 'Content Structure: Headings, Lists, Tables and Schema',
     slug: 'content-structure-category',
     helpCategory: 'content-structure',
     helpOrder: 10,
     metricKey: 'Structure',
-    excerpt: 'How headings, lists, tables, and structured data help AI navigate your content.',
+    excerpt: 'How we measure headings, lists, tables and structured data together.',
     content: `<h2>What it measures</h2>
 <p>Structure measures how well your page is organized using <strong>HTML semantic elements</strong> — headings, lists, tables, and structured data markup. It combines DOM Heading Cleanliness (40%), Table/List Density (35%), and JSON-LD Schema (25%).</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI crawlers rely on proper heading hierarchy (H1→H2→H3) to understand your content's outline, and they extract tables and lists as structured data. Good structure makes your content easier for AI to parse, index, and cite specific sections.</p>
+<p>Clear headings, lists and tables make a fact easy to find, for people, for screen readers and for tools that cut a page into parts. Google says that its AI features <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">need no special format</a>.</p>
 
 <h2>How to improve</h2>
 <ol>
 <li><strong>Ensure a clean heading hierarchy</strong> — H1→H2→H3 without skips</li>
 <li><strong>Add structured data (JSON-LD)</strong> — Article schema with author, dates, and headline</li>
-<li><strong>Use tables for comparative data</strong> — AI extracts tables into structured answers</li>
+<li><strong>Use tables for comparative data</strong> - A reader sees the difference at once</li>
 <li><strong>Include lists for step-by-step content</strong> — Ordered lists for processes, unordered for features</li>
 </ol>
 
@@ -554,29 +552,29 @@ const categoryArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Freshness Score: Why AI Prefers Up-to-Date Pages',
+    title: 'Freshness Score: How Recent Your Page Is',
     slug: 'freshness-category-help',
     helpCategory: 'freshness',
     helpOrder: 10,
     metricKey: 'Freshness',
-    excerpt: 'How content recency affects whether AI trusts and cites your page.',
+    excerpt: 'How we score the date of your page, and when a new date helps.',
     content: `<h2>What it measures</h2>
 <p>Freshness measures how recently your content was <strong>published or last updated</strong>, plus how many temporal references appear in the text. The score is based on the most recent date found in your metadata, with a small bonus (up to +1 point) for temporal references in the text such as specific years and dates.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems increasingly prefer fresh content, especially for topics that change over time. A page about "best AI tools" from 2021 will be skipped in favour of a 2024 update. Clear publication dates and recent updates signal to AI that your information is current and reliable.</p>
+<p>A <a href="https://ahrefs.com/blog/do-ai-assistants-prefer-to-cite-fresh-content/">study by Ahrefs</a> (July 2025) found that AI assistants cite somewhat newer pages than Google does. The average cited page was still almost 3 years old. The date matters most for topics that change.</p>
 
 <p><strong>Note:</strong> The Freshness category is excluded from scoring for page types where recency is not meaningful — including homepages, landing pages, product pages, category pages, FAQ pages, contact pages, checkout pages, and several others. When excluded, its weight is redistributed to the remaining categories.</p>
 
 <table>
-<thead><tr><th>Last updated</th><th>Score</th><th>AI treatment</th></tr></thead>
+<thead><tr><th>Last updated</th><th>Score</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td>Within 30 days</td><td>~9/10</td><td>Actively preferred for current topics</td></tr>
-<tr><td>1–3 months</td><td>7.5–9/10</td><td>Still current for most topics</td></tr>
-<tr><td>3–6 months</td><td>5–7.5/10</td><td>Acceptable for evergreen topics</td></tr>
-<tr><td>6–12 months</td><td>0–5/10</td><td>May be deprioritised</td></tr>
+<tr><td>Within 30 days</td><td>~9/10</td><td>Recent</td></tr>
+<tr><td>1–3 months</td><td>7.5–9/10</td><td>Still recent</td></tr>
+<tr><td>3–6 months</td><td>5–7.5/10</td><td>Fine for topics that do not change</td></tr>
+<tr><td>6–12 months</td><td>0–5/10</td><td>Check if the facts are still right</td></tr>
 <tr><td>&gt; 1 year</td><td>0/10</td><td>Score bottoms out — only temporal word bonus applies</td></tr>
-<tr><td>No date found</td><td>5/10</td><td>Neutral — AI cannot assess freshness at all</td></tr>
+<tr><td>No date found</td><td>5/10</td><td>We cannot tell the age, so the score is in the middle</td></tr>
 </tbody>
 </table>
 
@@ -584,8 +582,8 @@ const categoryArticles: SeedArticle[] = [
 <ol>
 <li><strong>Add date meta tags</strong> — article:published_time and article:modified_time</li>
 <li><strong>Include dates in JSON-LD</strong> — datePublished and dateModified in Article schema</li>
-<li><strong>Reference current dates in content</strong> — "As of 2024..." anchors your content in time</li>
-<li><strong>Review and update regularly</strong> — Even minor updates reset the modified date</li>
+<li><strong>Date the statements that can change</strong> - for example "as of [month, year]"</li>
+<li><strong>Check the facts on the page</strong> - correct what is old, and change the date only after a real change</li>
 </ol>
 
 <div class="tip">
@@ -595,24 +593,24 @@ const categoryArticles: SeedArticle[] = [
   },
 
   {
-    title: 'Content Uniqueness: Standing Out in the AI Knowledge Base',
+    title: 'Content Uniqueness: Does Your Page Repeat Itself?',
     slug: 'content-uniqueness-category',
     helpCategory: 'content-substance',
     helpOrder: 70,
     metricKey: 'Uniqueness',
-    excerpt: 'Why original content gets cited more by AI systems.',
+    excerpt: 'How we check for repeated wording and stock phrases on your page.',
     content: `
 <h2>What it measures</h2>
-<p>Uniqueness measures how <strong>original and distinctive</strong> your content is compared to other sources AI has already indexed. It assesses lexical diversity and writing originality.</p>
+<p>This check compares the page <strong>only with itself</strong>. It counts repeated words and sentences, and patterns that are common in AI-generated writing. It does not compare your page with other websites.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI systems prefer to cite pages that offer novel perspectives, original research, or first-party data rather than content that rehashes what's already widely available. When multiple pages cover the same topic, AI will preferentially cite the one with unique insights.</p>
+<p>A page that says something of its own gives a reader a reason to choose it. Google recommends <a href="https://developers.google.com/search/docs/fundamentals/creating-helpful-content">original information, reporting, research or analysis</a>. We know of no AI company that says how much this counts.</p>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Add original research findings</strong> — Proprietary data is impossible to find elsewhere</li>
+<li><strong>Add original research findings</strong> - Your own numbers exist only on your site</li>
 <li><strong>Include first-party case studies</strong> — Real examples from your work are unique by definition</li>
-<li><strong>Share unique perspectives</strong> — Your expert opinion adds value AI can't find anywhere else</li>
+<li><strong>Share unique perspectives</strong> - Say what you think and why</li>
 <li><strong>Avoid paraphrasing existing content</strong> — Create, don't regurgitate</li>
 </ol>
 
@@ -635,19 +633,19 @@ const crawlabilityArticles: SeedArticle[] = [
     excerpt: 'How JavaScript rendering affects what AI bots can see on your page.',
     content: `
 <h2>What it measures</h2>
-<p>JavaScript Rendering Gap checks whether your content is available in the <strong>raw HTML</strong> that AI crawlers download, or whether it requires JavaScript to render. Most AI bots (GPTBot, ClaudeBot, PerplexityBot) don't execute JavaScript — they only read what the server sends.</p>
+<p>JavaScript Rendering Gap checks whether your content is available in the <strong>raw HTML</strong> that AI crawlers download, or whether it requires JavaScript to render. A bot that does not run JavaScript reads only what the server sends.</p>
 
 <h2>Why it matters for AI</h2>
-<p>About 80% of AI crawl traffic comes from bots that <strong>don't execute JavaScript</strong>. If your site is built with React, Vue, Angular, or another JS framework without server-side rendering, your content may be completely invisible to these crawlers. Only deep crawlers like Googlebot run a headless browser.</p>
+<p>In <a href="https://vercel.com/blog/the-rise-of-the-ai-crawler">a study by Vercel and MERJ</a> (December 2024), the bots of OpenAI, Anthropic, Meta, ByteDance and Perplexity <strong>did not run JavaScript</strong>. Googlebot and Bingbot can run it. The crawler pages of OpenAI, Anthropic and Perplexity do not say this, and it can change. Text in the raw HTML is safe in every case. A site with React, Vue or Angular and no server-side rendering often has little text in the raw HTML.</p>
 
 <table>
 <thead><tr><th>Crawler</th><th>Used by</th><th>Reads JS?</th></tr></thead>
 <tbody>
-<tr><td>GPTBot</td><td>ChatGPT / OpenAI</td><td>❌ No</td></tr>
-<tr><td>ClaudeBot</td><td>Claude / Anthropic</td><td>❌ No</td></tr>
-<tr><td>PerplexityBot</td><td>Perplexity</td><td>❌ No</td></tr>
-<tr><td>Googlebot</td><td>Google AI / Gemini</td><td>✅ Yes</td></tr>
-<tr><td>Bingbot</td><td>Copilot / Bing</td><td>✅ Yes</td></tr>
+<tr><td>GPTBot</td><td>OpenAI</td><td>No, in tests</td></tr>
+<tr><td>ClaudeBot</td><td>Anthropic</td><td>No, in tests</td></tr>
+<tr><td>PerplexityBot</td><td>Perplexity</td><td>No, in tests</td></tr>
+<tr><td>Googlebot</td><td>Google</td><td>Yes</td></tr>
+<tr><td>Bingbot</td><td>Microsoft</td><td>Yes, with limits</td></tr>
 </tbody>
 </table>
 
@@ -655,7 +653,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <ol>
 <li><strong>Enable Server-Side Rendering (SSR)</strong> — Your framework (Next.js, Nuxt, SvelteKit) likely supports this out of the box</li>
 <li><strong>Use pre-rendering services</strong> — Services like Prerender.io generate static HTML snapshots for crawlers</li>
-<li><strong>Test without JavaScript</strong> — Disable JS in your browser to see what AI bots actually get</li>
+<li><strong>Test without JavaScript</strong> - Turn off JavaScript in your browser to see what is in the raw HTML</li>
 <li><strong>Consider static site generation (SSG)</strong> — For content that doesn't change often, SSG is the most crawler-friendly option</li>
 </ol>
 
@@ -672,15 +670,15 @@ const crawlabilityArticles: SeedArticle[] = [
     helpOrder: 50,
     metricKey: 'crawl-extractable-content',
     excerpt:
-      "How much of your page's main text survives the extraction step AI systems use to read the web, and how to fix markup that gets dropped.",
+      'How much of the main text of your page a text extractor keeps, and how to fix markup that it drops.',
     content: `
 <h2>What it measures</h2>
-<p>Before an AI system learns from a page or quotes it, a text extractor strips the page down to what it judges to be the main content. Navigation, footers and ads go. Sometimes the content goes with them.</p>
-<p>This check runs the same kind of extractor on your page. It's trafilatura, the tool large AI training datasets such as FineWeb were built with. It then compares what the extractor keeps with your page's main text: everything on the page except the header, navigation, footer, sidebars, forms and cookie banners. The result is the share of your main text that survives.</p>
+<p>Many tools that read web pages first use a text extractor. It keeps what it thinks is the main content. Navigation, footers and ads go. Sometimes the content goes with them.</p>
+<p>This check runs such an extractor on your page: Trafilatura, the tool behind the <a href="https://huggingface.co/datasets/HuggingFaceFW/fineweb">FineWeb</a> training data. We know of no AI search engine that publishes the details. The check then compares what the extractor keeps with your page's main text: everything on the page except the header, navigation, footer, sidebars, forms and cookie banners. The result is the share of your main text that survives.</p>
 
 <h2>Why it matters for AI</h2>
-<p>Extractors are tuned for articles. They look for paragraphs inside a recognizable content container, and they often skip layouts built from repeated blocks: topic and product cards, listicle entries, image captions. On one top-10 list we tested, the extractor kept the 115-word introduction and dropped all ten reviews, about 1,200 words. Text that doesn't make it through extraction can't be learned from or quoted, however good it is.</p>
-<p>When extractors keep less than 20% of your main text, GenReady flags the page and scores your content on the full main text instead, so the content score reflects what you wrote. It also takes up to 10 points off the crawlability score, because most of what the page says never reaches these systems.</p>
+<p>Extractors are tuned for articles. They look for paragraphs inside a recognizable content container, and they often skip layouts built from repeated blocks: topic and product cards, listicle entries, image captions. On one top-10 list we tested, the extractor kept the 115-word introduction and dropped all ten reviews, about 1,200 words. A system that reads the web in this way never gets the text that the extractor drops.</p>
+<p>When extractors keep less than 20% of your main text, GenReady flags the page and scores your content on the full main text instead, so the content score reflects what you wrote. It also takes up to 10 points off the crawlability score, because a system that uses such an extractor would miss most of the page.</p>
 
 <h2>How to improve</h2>
 <ol>
@@ -697,23 +695,23 @@ const crawlabilityArticles: SeedArticle[] = [
   },
 
   {
-    title: "XML Sitemap: Your Site's Roadmap for AI Crawlers",
+    title: 'XML Sitemap: A List of Your Pages',
     slug: 'xml-sitemap-crawlability',
     helpCategory: 'crawlability',
     helpOrder: 40,
     metricKey: 'crawl-xml-sitemap',
-    excerpt: 'Why a valid XML sitemap helps AI bots discover all your important content.',
+    excerpt: 'What a sitemap is good for, and who reads it.',
     content: `
 <h2>What it measures</h2>
 <p>This check verifies whether your site has a <strong>valid, accessible XML sitemap</strong> — either at the default /sitemap.xml location or declared in your robots.txt file.</p>
 
 <h2>Why it matters for AI</h2>
-<p>An XML sitemap is a roadmap that tells AI crawlers about every important page on your site. Without it, crawlers have to discover pages by following links — which means they may miss pages that aren't well-linked. GPTBot, ClaudeBot, and PerplexityBot all check for sitemaps to ensure comprehensive coverage.</p>
+<p>A sitemap lists your pages. It helps Google and Bing find them. OpenAI, Anthropic and Perplexity do not say if their bots read it. <a href="https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview">Google says</a> that a small site with good links may not need one.</p>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Create an XML sitemap</strong> — List all important pages with their last-modified dates</li>
-<li><strong>Submit to Google Search Console</strong> — This also helps AI crawlers that piggyback on Google's index</li>
+<li><strong>Create an XML sitemap</strong> - list your important pages. Add last-modified dates only if they are correct: Google uses them only then</li>
+<li><strong>Submit it</strong> - to Google Search Console and Bing Webmaster Tools</li>
 <li><strong>Keep it updated</strong> — Add new pages and remove deleted ones automatically</li>
 <li><strong>Declare it in robots.txt</strong> — Add <code>Sitemap: https://yoursite.com/sitemap.xml</code> to your robots.txt</li>
 </ol>
@@ -737,21 +735,21 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>This check reads your <strong>robots.txt</strong> and works out which AI crawlers can reach your content. It evaluates the file the way a crawler does, following RFC 9309: per-agent groups, Allow overrides, longest-prefix matching, and wildcards. It then reports which AI search bots, such as OAI-SearchBot, PerplexityBot and Claude-SearchBot, cannot read the page. It lists blocked training bots, such as GPTBot, as information.</p>
 
 <h2>Why it matters for AI</h2>
-<p>robots.txt is how you tell crawlers what they may fetch. Block an AI agent, whether by naming it or with a blanket "Disallow: /" under "User-agent: *", and it skips your content. Nothing you do to the page itself changes that.</p>
+<p>robots.txt is how you tell crawlers what they may fetch. OpenAI says that a site that blocks OAI-SearchBot <a href="https://developers.openai.com/api/docs/bots">is not shown in ChatGPT search answers</a>, but it can still appear as a link. Bots that open a page because a user asks (ChatGPT-User, Perplexity-User) may not follow robots.txt.</p>
 
 <table>
 <thead><tr><th>Status</th><th>Meaning</th><th>Impact</th></tr></thead>
 <tbody>
-<tr><td>All agents allowed</td><td>No rule in robots.txt blocks a known AI crawler</td><td>AI crawlers can reach your content</td></tr>
+<tr><td>All agents allowed</td><td>No rule in robots.txt blocks a known AI crawler</td><td>robots.txt stops none of them</td></tr>
 <tr><td>Only training bots blocked</td><td>robots.txt keeps bots such as GPTBot or ClaudeBot out</td><td>This is your choice. AI search can still cite you, and the score does not change</td></tr>
-<tr><td>Some search bots blocked (for example, 3 of 6)</td><td>Some of the AI search bots we check are disallowed</td><td>Those bots skip your page. Crawlability is capped at 50</td></tr>
-<tr><td>Every AI search bot blocked (6 of 6)</td><td>Every AI search bot we check is disallowed, even though search engines are still allowed</td><td>AI search cannot read the page. Crawlability is capped at 10</td></tr>
-<tr><td>All crawlers blocked</td><td>A blanket Disallow: / under User-agent: * with no exceptions for AI bots</td><td>No crawler reads the page. Crawlability is capped at 10</td></tr>
+<tr><td>Some search bots blocked (for example, 3 of 6)</td><td>Some of the AI search bots we check are disallowed</td><td>These bots are asked to stay away. Crawlability is capped at 50</td></tr>
+<tr><td>Every AI search bot blocked (6 of 6)</td><td>Every AI search bot we check is disallowed, even though search engines are still allowed</td><td>Every AI search bot is asked to stay away. Crawlability is capped at 10</td></tr>
+<tr><td>All crawlers blocked</td><td>A blanket Disallow: / under User-agent: * with no exceptions for AI bots</td><td>Every crawler is asked to stay away, also Google. Crawlability is capped at 10</td></tr>
 </tbody>
 </table>
 
 <h2>robots.txt and llms.txt do different jobs</h2>
-<p>These two get conflated constantly, so to be plain about it: <strong>llms.txt has no blocking semantics</strong>. It cannot allow or deny a crawler, and no version of the spec has suggested it could. It is a curated index of what is worth reading, used once an agent already has access.</p>
+<p>These two get conflated constantly, so to be plain about it: <strong>llms.txt has no blocking semantics</strong>. It cannot allow or deny a crawler, and no version of the spec has suggested it could. It is a curated index of what is worth reading, for a tool that already has access.</p>
 <p>Access is robots.txt. Curation is llms.txt. We grade llms.txt as its own metric.</p>
 
 <h2>How to improve</h2>
@@ -765,24 +763,24 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Open yoursite.com/robots.txt now and search for "Disallow: /" under "User-agent: *". That single line, if it is there, is why AI assistants never quote you.</p>
+<p>Open yoursite.com/robots.txt now and search for "Disallow: /" under "User-agent: *". That single line asks every crawler to stay away from your site.</p>
 </div>`,
   },
 
   {
-    title: 'llms.txt: The Curated Index AI Agents Read First',
+    title: 'llms.txt: A Short Index of Your Site for AI Agents',
     slug: 'llms-txt-file',
     helpCategory: 'machine-readable',
     helpOrder: 10,
     metricKey: 'llm_txt',
     excerpt:
-      'How we grade your llms.txt against the llmstxt.org spec, and how to write one agents can actually use.',
+      'How we grade your llms.txt against the llmstxt.org spec, who reads it, and how to write one.',
     content: `
 <h2>What it measures</h2>
 <p>This check grades your <strong>llms.txt</strong> against the specification at llmstxt.org. It is not a presence check. We fetch the file, parse it, and score how well an AI agent could actually use it: whether it has the required heading, whether it summarises your site, whether the links use the parseable list format the spec defines, and whether those links lead to content that is cheap for a model to read.</p>
 
 <h2>What llms.txt is, and what it is not</h2>
-<p>llms.txt is a curated index of your site, written for language models. An agent that needs to answer a question about your product reads it, picks the relevant links, and fetches those.</p>
+<p>llms.txt is a curated index of your site, written for language models. Some coding agents and tools read this file. <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">Google Search ignores it</a>, and we know of no large AI search engine that says it uses it. In <a href="https://ahrefs.com/blog/llmstxt-study/">a study by Ahrefs</a> of 137,210 domains (June 2026), 97% of the llms.txt files got no request in one month. The file counts 4 of 100 crawlability points. Do it last.</p>
 <p>It is not an access-control file. It has no blocking directives and never has, in either version of the spec. Controlling which crawlers reach your content is the job of robots.txt. The two answer different questions: robots.txt says what a crawler may fetch, llms.txt says what is worth fetching.</p>
 
 <h2>The structure the spec defines</h2>
@@ -810,11 +808,11 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>That "Optional" heading is a convention for secondary links. In v1 it told context-expansion tools what to drop. v2 removed that machinery, so it now reads as a hint and nothing more.</p>
 
 <h2>Point your links at markdown</h2>
-<p>Version 2 of the spec, published in August 2026, made this the central expectation: links in your llms.txt should lead to content a model can read cheaply, not to HTML pages wrapped in navigation and scripts.</p>
+<p>Version 2 of the spec, published in August 2026, says that links in your llms.txt should lead to content a model can read cheaply, not to HTML pages wrapped in navigation and scripts.</p>
 <p>Serve a markdown version of each page at the same URL, either by appending <code>.md</code> (<code>page.html.md</code>) or by replacing the extension (<code>page.md</code>). v1 allowed only the first form; v2 allows both. For URLs with no filename, use <code>index.md</code> or <code>index.html.md</code>.</p>
 
 <h2>Let agents find the file</h2>
-<p>v2 added link relations so an agent does not have to guess. <code>rel="alternate" type="text/markdown"</code> points at a page's markdown version, and <code>rel="describedby"</code> points at the llms.txt covering that page. Either can be an HTML <code>&lt;link&gt;</code> element or an HTTP <code>Link:</code> response header:</p>
+<p>v2 added link relations that tell a tool where the file is. <code>rel="alternate" type="text/markdown"</code> points at a page's markdown version, and <code>rel="describedby"</code> points at the llms.txt covering that page. Either can be an HTML <code>&lt;link&gt;</code> element or an HTTP <code>Link:</code> response header:</p>
 <pre><code>Link: &lt;/docs/page.html.md&gt;; rel="alternate"; type="text/markdown", &lt;/docs/llms.txt&gt;; rel="describedby"</code></pre>
 <p>The header form also covers non-HTML files and can be set at your CDN without touching a single page. It matters because llms.txt does not have to sit at your root: a file at <code>/docs/llms.txt</code> covers everything under <code>/docs/</code>, and where several apply, agents use the most specific one.</p>
 
@@ -840,18 +838,18 @@ const crawlabilityArticles: SeedArticle[] = [
   },
 
   {
-    title: 'HTTPS Security: The Trust Foundation for AI Crawlers',
+    title: 'HTTPS Security: A Safe Connection for Your Visitors',
     slug: 'https-security',
     helpCategory: 'crawlability',
     helpOrder: 60,
     metricKey: 'crawl-https-security',
-    excerpt: 'Why HTTPS is a baseline trust requirement for AI systems to cite your content.',
+    excerpt: 'Why we check for HTTPS, and what is known about AI bots and HTTP.',
     content: `
 <h2>What it measures</h2>
 <p>This check verifies whether your site uses <strong>HTTPS</strong> (secure HTTP) with a valid SSL/TLS certificate.</p>
 
 <h2>Why it matters for AI</h2>
-<p>HTTPS is a baseline trust signal for both users and AI systems. Sites without HTTPS are flagged as insecure, and AI crawlers may deprioritise or refuse to cite content from insecure sources. It's also a requirement for many modern web features that AI crawlers rely on.</p>
+<p>HTTPS protects your visitors, and browsers warn about a site without it. Google uses it as <a href="https://developers.google.com/search/blog/2014/08/https-as-ranking-signal">a small ranking signal</a>. We know of no AI company that says its bots skip HTTP pages. A page without HTTPS has a limit of 30 crawlability points. This limit is our own choice.</p>
 
 <h2>How to improve</h2>
 <ol>
@@ -863,7 +861,7 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>If you're not on HTTPS yet, most hosting providers offer one-click SSL setup — it takes minutes and removes a major AI trust barrier.</p>
+<p>If you're not on HTTPS yet, most hosting providers offer one-click SSL setup - it takes minutes.</p>
 </div>`,
   },
 
@@ -877,10 +875,10 @@ const crawlabilityArticles: SeedArticle[] = [
       'How Web Application Firewalls can accidentally block AI bots from reading your content.',
     content: `
 <h2>What it measures</h2>
-<p>This check detects whether a <strong>Web Application Firewall (WAF)</strong> — Cloudflare, Sucuri, AWS WAF, Akamai — is blocking AI crawlers from accessing your content. WAFs protect against attacks but can accidentally block legitimate AI bots.</p>
+<p>This check looks for signs that a <strong>Web Application Firewall (WAF)</strong> - Cloudflare, Sucuri, AWS WAF, Akamai - is blocking AI crawlers from accessing your content. WAFs protect against attacks but can accidentally block legitimate AI bots.</p>
 
 <h2>Why it matters for AI</h2>
-<p>When a WAF blocks an AI crawler, it typically serves a CAPTCHA challenge or 403 Forbidden response. AI bots can't solve CAPTCHAs, so your content becomes completely invisible. This is one of the most common reasons otherwise well-optimised content never appears in AI-generated answers.</p>
+<p>When a WAF blocks an AI crawler, it typically serves a CAPTCHA challenge or 403 Forbidden response. A bot does not get the page then, also when robots.txt allows it. We test from our own server. If your site refuses our own bot, we count a block. If it refuses the name of an AI bot, we only warn, because the real bot can still get in.</p>
 
 <table>
 <thead><tr><th>User agent</th><th>Used by</th></tr></thead>
@@ -898,45 +896,44 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Allow the AI search bots</strong> - add an allow rule in your WAF for the bots listed above</li>
+<li><strong>Let verified bots pass</strong> - use the verified bot list of your firewall or CDN, or the IP addresses that the company of the bot publishes. Never let a bot pass by its name alone: anybody can send that name</li>
 <li><strong>Check your CDN settings</strong> — Cloudflare's "Bot Fight Mode" can block legitimate AI bots</li>
-<li><strong>Test with AI user agents</strong> - use curl with a PerplexityBot user-agent string to test access</li>
-<li><strong>Monitor WAF logs</strong> — Look for blocked requests from legitimate AI crawlers</li>
+<li><strong>Read the log of your firewall</strong> - it shows which verified crawlers were refused. A test with a bot name from your own computer proves little, because a good firewall refuses a false name</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>In Cloudflare: go to Security → WAF → Custom Rules. Create an "Allow" rule that matches user agents containing "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User", "Claude-SearchBot" or "Claude-User".</p>
+<p>In Cloudflare, open the rule that refuses the bots and add <code>and not cf.client.bot</code> to its expression. The rule then lets bots pass that <a href="https://developers.cloudflare.com/bots/concepts/bot/verified-bots/">Cloudflare has verified</a>, and it still stops a visitor that only uses the name of a bot. Our guide shows <a href="/help/ai-bot-visits#cloudflare">each step</a>, also for a bot that is not on the list of Cloudflare.</p>
 </div>`,
   },
 
   {
-    title: 'Time to First Byte (TTFB): Speed Matters for AI Crawlers',
+    title: 'Time to First Byte (TTFB): How Fast Your Server Answers',
     slug: 'ttfb-response-time',
     helpCategory: 'crawlability',
     helpOrder: 70,
     metricKey: 'crawl-ttfb',
-    excerpt: 'Why server response time determines whether AI crawlers can fetch your content.',
+    excerpt: 'How long your server needs to answer, and why a fast answer is safer.',
     content: `
 <h2>What it measures</h2>
 <p>Time to First Byte (TTFB) measures how long it takes your server to respond with the <strong>first byte of data</strong> after receiving a request. This is the time AI crawlers wait before they start receiving your content.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI crawlers operate at massive scale and have strict timeout limits. If your server takes too long to respond, the crawler moves on to the next site. GPTBot and PerplexityBot typically have timeouts between 5-10 seconds, but slow TTFB compounds with content transfer time.</p>
+<p>OpenAI, Anthropic and Perplexity do not publish their time limits. A fast answer is safer, because some bots fetch the page while a person waits. Our limits (0.5, 1 and 1.5 seconds) are our own choice.</p>
 
 <table>
-<thead><tr><th>TTFB</th><th>Rating</th><th>AI crawler impact</th></tr></thead>
+<thead><tr><th>TTFB</th><th>Rating</th><th>Points</th></tr></thead>
 <tbody>
-<tr><td>&lt; 500ms</td><td>Fast</td><td>AI crawlers index quickly and reliably</td></tr>
-<tr><td>500–1,000ms</td><td>Acceptable</td><td>Usually fine but leaves less time for content transfer</td></tr>
-<tr><td>1,000–1,500ms</td><td>Slow</td><td>Risk of timeouts, especially for large pages</td></tr>
-<tr><td>&gt; 1,500ms</td><td>Very slow</td><td>Most AI crawlers will likely timeout</td></tr>
+<tr><td>&lt; 500ms</td><td>Fast</td><td>10 of 10</td></tr>
+<tr><td>500–1,000ms</td><td>Acceptable</td><td>7 of 10</td></tr>
+<tr><td>1,000–1,500ms</td><td>Slow</td><td>4 of 10</td></tr>
+<tr><td>&gt; 1,500ms</td><td>Very slow</td><td>0 of 10</td></tr>
 </tbody>
 </table>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Use a CDN</strong> — Serve content from servers close to crawlers (most are in US datacentres)</li>
+<li><strong>Use a CDN</strong> - It answers from a server near the visitor or the bot</li>
 <li><strong>Optimise server-side rendering</strong> — Reduce database queries and computation per request</li>
 <li><strong>Enable HTTP/2 or HTTP/3</strong> — Faster protocol negotiation reduces overhead</li>
 <li><strong>Implement caching</strong> — Cache pages at the CDN or reverse proxy level</li>
@@ -944,7 +941,7 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>If your TTFB is over 1 second, enabling a CDN (Cloudflare's free tier works) can often cut it by 50% or more.</p>
+<p>If your TTFB is over 1 second, enabling a CDN (Cloudflare's free tier works) can make it faster. Measure again after the change.</p>
 </div>`,
   },
 
@@ -954,26 +951,26 @@ const crawlabilityArticles: SeedArticle[] = [
     helpCategory: 'crawlability',
     helpOrder: 30,
     metricKey: 'crawl-ai-meta-directives',
-    excerpt: 'How noai, noimageai, and noindex meta tags affect AI access to your content.',
+    excerpt: 'What the noai, noimageai and noindex tags do, and who follows them.',
     content: `
 <h2>What it measures</h2>
 <p>This check looks for <strong>meta robot directives</strong> that restrict AI usage — including <code>noai</code>, <code>noimageai</code>, and <code>noindex</code> in both meta tags and X-Robots-Tag HTTP headers.</p>
 
 <h2>Why it matters for AI</h2>
-<p>These directives tell AI systems not to use your content. While this is useful for protecting proprietary content, many sites have these set accidentally (often inherited from SEO templates) and don't realise they're blocking AI citation.</p>
+<p><code>noindex</code> keeps a page out of Google, and <code>nosnippet</code> keeps its text out of <a href="https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag">Google's AI answers</a>. <code>noai</code> is a wish that DeviantArt started in 2022. We know of no large AI company that says it follows it. A template or a plugin can add such a tag, so check if you want it.</p>
 
 <table>
-<thead><tr><th>Directive</th><th>Effect</th><th>Impact</th></tr></thead>
+<thead><tr><th>Directive</th><th>What it asks</th><th>What is known</th></tr></thead>
 <tbody>
-<tr><td><code>noai</code></td><td>AI systems should not use this content</td><td>Content won't appear in AI answers</td></tr>
-<tr><td><code>noimageai</code></td><td>AI should not use images for training</td><td>Images excluded from AI training</td></tr>
-<tr><td><code>noindex</code></td><td>Don't index this page at all</td><td>Page invisible to all search including AI</td></tr>
+<tr><td><code>noai</code></td><td>AI systems should not use this content</td><td>We know of no large AI company that says it follows it</td></tr>
+<tr><td><code>noimageai</code></td><td>AI should not use images for training</td><td>We know of no large AI company that says it follows it</td></tr>
+<tr><td><code>noindex</code></td><td>Don't index this page at all</td><td>Google follows it</td></tr>
 </tbody>
 </table>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Remove noai/noimageai</strong> — If you want AI systems to cite your content, these should be removed</li>
+<li><strong>Remove noai and noimageai</strong> - if you do not want to ask AI systems to stay away. Our score has a limit of 30 crawlability points with noai</li>
 <li><strong>Check for inherited directives</strong> — SEO plugins and templates sometimes add these by default</li>
 <li><strong>Be strategic with noindex</strong> — Use it only for pages that truly shouldn't be indexed (admin pages, thank-you pages)</li>
 <li><strong>Check X-Robots-Tag headers</strong> — Directives can be set at the server level without any HTML changes</li>
@@ -981,30 +978,30 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>View your page source and search for "noai" or "noindex" — if found and unintentional, removing them instantly opens your content to AI.</p>
+<p>View your page source and search for "noai" or "noindex" - if you find one that you did not want, remove it.</p>
 </div>`,
   },
 
   {
-    title: 'HTML Payload Size: Keeping Pages Light for AI Crawlers',
+    title: 'HTML Payload Size: How Big Your Page Is',
     slug: 'html-payload-size',
     helpCategory: 'crawlability',
     helpOrder: 80,
     metricKey: 'crawl-html-payload-size',
-    excerpt: 'How large HTML payloads can cause AI crawlers to truncate or skip your content.',
+    excerpt: 'How we score the size of your HTML, and which limits are known.',
     content: `
 <h2>What it measures</h2>
-<p>This check measures the total size of your page's <strong>HTML response</strong> (in KB) and DOM element count. Large pages with bloated HTML take longer to download and are more likely to be truncated by AI crawlers.</p>
+<p>This check measures the total size of your page's <strong>HTML response</strong> (in KB) and DOM element count. A large page takes longer to download.</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI crawlers have limits on how much HTML they'll process per page. Very large payloads (>200 KB) may be truncated, meaning content at the bottom of the page never gets indexed. DOM bloat from deeply nested layouts also slows parsing.</p>
+<p><a href="https://developers.google.com/search/docs/crawling-indexing/googlebot">Googlebot reads the first 2 MB</a> for Search. OpenAI, Anthropic and Perplexity do not publish a limit. A smaller page is faster, and an AI agent pays for every word it reads. Under 150 KB gets full points. This limit is our own choice.</p>
 
 <table>
-<thead><tr><th>HTML Size</th><th>Rating</th><th>Impact</th></tr></thead>
+<thead><tr><th>HTML Size</th><th>Rating</th><th>Points</th></tr></thead>
 <tbody>
-<tr><td>&lt; 100 KB</td><td>Good</td><td>Lightweight — fully processed by all crawlers</td></tr>
-<tr><td>100–200 KB</td><td>Moderate</td><td>Some crawlers may truncate</td></tr>
-<tr><td>&gt; 200 KB</td><td>Large</td><td>High risk of truncation — important content at the end may be lost</td></tr>
+<tr><td>&lt; 150 KB</td><td>Good</td><td>7 of 7</td></tr>
+<tr><td>150–300 KB</td><td>Moderate</td><td>6 to 7 of 7</td></tr>
+<tr><td>&gt; 300 KB</td><td>Large</td><td>Fewer points for each KB, about 4 of 7 at 600 KB</td></tr>
 </tbody>
 </table>
 
@@ -1013,7 +1010,8 @@ const crawlabilityArticles: SeedArticle[] = [
 <li><strong>Remove inline CSS and JS</strong> — Move styles and scripts to external files</li>
 <li><strong>Reduce DOM complexity</strong> — Simplify nested div structures</li>
 <li><strong>Remove HTML comments and whitespace</strong> — Enable HTML minification</li>
-<li><strong>Lazy-load non-critical content</strong> — Below-the-fold content can be deferred</li>
+<li><strong>Move inline images to files</strong> - An image inside the HTML makes it much larger</li>
+<li><strong>Keep your text in the HTML</strong> - Many AI bots miss text that JavaScript loads later</li>
 </ol>
 
 <div class="tip">
@@ -1028,42 +1026,41 @@ const crawlabilityArticles: SeedArticle[] = [
     helpCategory: 'crawlability',
     helpOrder: 90,
     metricKey: 'crawl-paywall-detection',
-    excerpt: 'How paywalls prevent AI crawlers from reading and citing your content.',
+    excerpt: 'What a bot gets from a page with a paywall, and what Google recommends.',
     content: `
 <h2>What it measures</h2>
 <p>This check scans for <strong>paywall indicators</strong> — CSS classes, JavaScript patterns, Schema.org <code>isAccessibleForFree: false</code> markup, and content truncation text like "Subscribe to continue reading".</p>
 
 <h2>Why it matters for AI</h2>
-<p>AI crawlers can't subscribe or log in. If your content is behind a paywall, the crawler only sees the truncated preview. This means your full article never enters the AI's knowledge base, and you'll never be cited in AI-generated answers for that content.</p>
+<p>A bot without a login gets only the free part of the page. It can still quote that part. Google recommends <a href="https://developers.google.com/search/docs/appearance/flexible-sampling">a free lead-in or some free articles per month</a>.</p>
 
 <h2>How to improve</h2>
 <ol>
-<li><strong>Provide a meaningful free excerpt</strong> — At least 300-500 words of real content before any paywall</li>
-<li><strong>Use isAccessibleForFree schema</strong> — Tell AI systems explicitly what's free and what's not</li>
-<li><strong>Consider metered access</strong> — Allow a few free articles per month to get indexed</li>
+<li><strong>Put a clear summary in the free part</strong> - it says what the full text answers</li>
+<li><strong>Use isAccessibleForFree schema</strong> - It tells Google which part is paid</li>
+<li><strong>Consider metered access</strong> - Allow some free articles per month</li>
 <li><strong>Create free companion content</strong> — Publish summaries or previews that AI can cite, linking to the full paywalled version</li>
 </ol>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Move your most important insight or finding above the paywall. AI only needs one good quote to cite you.</p>
+<p>Move your most important finding above the paywall.</p>
 </div>`,
   },
 
   {
-    title: 'Internal Links: Helping AI Discover Your Content',
+    title: 'Internal Links: Helping People and Bots Find Your Pages',
     slug: 'internal-links-crawlability',
     helpCategory: 'crawlability',
     helpOrder: 50,
     metricKey: 'crawl-internal-links',
-    excerpt:
-      'How internal linking helps AI crawlers understand your site structure and discover more content.',
+    excerpt: 'How links between your own pages help people and bots find more of them.',
     content: `
 <h2>What it measures</h2>
 <p>This check evaluates whether your page has <strong>internal links</strong> — links pointing to other pages on your own site within the content body.</p>
 
 <h2>Why it matters for AI</h2>
-<p>Internal links help AI crawlers discover and understand related content. They also signal topical authority — a page that links to 5 other relevant pages on your site demonstrates depth of coverage. AI systems use link structure to understand which topics you cover comprehensively.</p>
+<p>People and bots follow links to find more pages. A page without a link to it is hard to find.</p>
 
 <h2>How to improve</h2>
 <ol>
@@ -1075,7 +1072,7 @@ const crawlabilityArticles: SeedArticle[] = [
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Add 2-3 internal links to related pages within your article body, using descriptive anchor text that tells AI what the linked page is about.</p>
+<p>Add 2-3 internal links to related pages within your article body, with words that say what the linked page is about.</p>
 </div>`,
   },
 ];

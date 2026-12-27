@@ -9,6 +9,7 @@
  * do nothing.
  */
 import { CircularProgress } from '@/components/ui/circular-progress';
+import { CloudPageLink } from '@/components/cloud-only';
 
 export interface RingItem {
   key: string;
@@ -105,6 +106,12 @@ export function ScoreRingCluster({
             </div>
           </div>
         )}
+        <CloudPageLink
+          href="/how-the-score-works"
+          className="text-sm text-slate-600 underline underline-offset-4 decoration-slate-300 transition-colors hover:text-slate-900 hover:decoration-slate-500"
+        >
+          How the score works
+        </CloudPageLink>
       </div>
 
       <div className="mt-8 pt-8 border-t border-slate-100">

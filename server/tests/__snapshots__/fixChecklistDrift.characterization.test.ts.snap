@@ -18,7 +18,7 @@ exports[`fix checklist golden output > fixture: content-failing page > server ou
   },
   {
     "category": "content",
-    "fix": "Add 3–5 citations to authoritative sources. Link to studies, official documentation, or industry reports that support your claims.",
+    "fix": "Add a link to the source where you make a claim or give a number: a study, official documentation or a report.",
     "metric": "Links to Sources",
     "problem": "Only 0 source links in the content (1,200 words).",
     "severity": "high",
@@ -32,7 +32,7 @@ exports[`fix checklist golden output > fixture: content-failing page > server ou
   },
   {
     "category": "content",
-    "fix": "Break up long paragraphs into bullet lists. Add comparison tables where you discuss multiple options or features.",
+    "fix": "Use a list where the text names steps or points. Use a table where you compare options or features.",
     "metric": "Tables and Lists",
     "problem": "Only 0 lists and 0 tables in 1,200 words of content.",
     "severity": "high",
@@ -46,23 +46,23 @@ exports[`fix checklist golden output > fixture: content-failing page > server ou
   },
   {
     "category": "content",
-    "fix": "Update the page content and set dateModified to today's date in your schema markup. Add both datePublished and dateModified to your structured data.",
+    "fix": "Check the facts on the page and correct what is old. Change dateModified only after a real change. Add both datePublished and dateModified to your structured data.",
     "metric": "Freshness",
     "problem": "Published 400 days ago with no update date.",
     "severity": "high",
   },
   {
     "category": "content",
-    "fix": "Rewrite in your own voice. Replace AI-typical phrases like "delve into" and "leverage" with natural alternatives. Add personal experience, unique insights, and varied sentence structure.",
+    "fix": "Replace AI-typical phrases like "delve into" and "leverage" with your own words. Add your own experience and examples. The check looks at style only. It cannot tell who wrote the text.",
     "metric": "AI Text",
     "problem": "AI-typical phrases detected: "delve into", "it is important to note", "in today's digital landscape". overused AI vocabulary: "leverage" (6×), "utilize" (4×).",
     "severity": "high",
   },
   {
     "category": "content",
-    "fix": "Use exactly one H1, organize content with H2/H3 subheadings. Move "Deep Dive" under a proper parent heading. Rename duplicate headings to be unique and descriptive.",
+    "fix": "Use one main heading (H1) and H2/H3 headings for the parts. Move "Deep Dive" under a proper parent heading. Rename duplicate headings to be unique and descriptive.",
     "metric": "Heading Structure",
-    "problem": "Found 2 H1 tags (should be exactly 1). Heading hierarchy is broken. Hierarchy skip: H4 "Deep Dive". Duplicate headings: "Pricing".",
+    "problem": "Found 2 H1 tags (one is the usual form). Heading hierarchy is broken. Hierarchy skip: H4 "Deep Dive". Duplicate headings: "Pricing".",
     "severity": "medium",
   },
   {
@@ -81,7 +81,7 @@ exports[`fix checklist golden output > fixture: content-failing page > server ou
   },
   {
     "category": "content",
-    "fix": "Vary your phrasing, use synonyms, and ensure each sentence adds new information. Remove or merge sentences that repeat the same point.",
+    "fix": "Delete or merge sentences and paragraphs that repeat the same point, or add a new fact. Do not swap words only for the score.",
     "metric": "Content Repetition",
     "problem": "Only 55% of the words are distinct, 35% of sentences repeat another sentence.",
     "severity": "low",
@@ -100,7 +100,7 @@ exports[`fix checklist golden output > fixture: crawlability-failing page > serv
 [
   {
     "category": "crawlability",
-    "fix": "Allow the AI search bots in your firewall: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Blocking training bots such as GPTBot is your choice.",
+    "fix": "Check that your firewall does not block the AI search bots: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Let a bot pass only if your firewall or CDN has verified it, or if its IP address is on the list that its company publishes. Never let a bot pass by its name alone: anybody can send that name. Blocking training bots such as GPTBot is your choice.",
     "metric": "Firewall",
     "problem": "Your firewall is turning away GPTBot, ClaudeBot.",
     "severity": "critical",
@@ -123,21 +123,21 @@ exports[`fix checklist golden output > fixture: crawlability-failing page > serv
     "category": "crawlability",
     "fix": "Implement server-side rendering (SSR) or static generation so content is available without JavaScript.",
     "metric": "JavaScript Rendering Gap",
-    "problem": "65% of content is invisible to AI crawlers due to JavaScript rendering (detected: React).",
+    "problem": "65% of content is missing from the raw HTML and appears only after JavaScript runs (detected: React).",
     "severity": "critical",
   },
   {
     "category": "crawlability",
-    "fix": "Review and remove restrictive meta tags if you want AI systems to index your content.",
+    "fix": "Read what each tag does and remove the ones you do not want. noindex keeps the page out of Google. noai asks AI systems not to use it.",
     "metric": "Meta Tag Restrictions",
     "problem": "Restrictive meta tags found: noai, noindex.",
     "severity": "critical",
   },
   {
     "category": "crawlability",
-    "fix": "Provide a meaningful content preview or use structured data to indicate paywalled content.",
+    "fix": "Put a clear summary in the free part. Google recommends a free lead-in or some free articles per month. Mark the paid part with structured data (isAccessibleForFree).",
     "metric": "Paywall",
-    "problem": "Paywall detected. AI crawlers cannot access gated content.",
+    "problem": "We found signs of a paywall. A bot without a login gets only the free part.",
     "severity": "critical",
   },
   {
@@ -149,14 +149,14 @@ exports[`fix checklist golden output > fixture: crawlability-failing page > serv
   },
   {
     "category": "crawlability",
-    "fix": "Reduce page size by removing unused code, optimizing images, and simplifying DOM structure.",
+    "fix": "Move inline scripts, styles and images out of the HTML, and remove code that you do not use.",
     "metric": "Page Size",
-    "problem": "Page is 342 KB with 4,200 DOM elements. Aim for under 100 KB and 1,500 elements.",
+    "problem": "Page is 342 KB with 4,200 DOM elements. Under 150 KB gets full points.",
     "severity": "medium",
   },
   {
     "category": "crawlability",
-    "fix": "Create and submit an XML sitemap at /sitemap.xml to help crawlers discover your pages.",
+    "fix": "Create an XML sitemap at /sitemap.xml and submit it to Google and Bing. It lists your pages and helps them find new ones.",
     "metric": "Site Map",
     "problem": "No valid XML sitemap found.",
     "severity": "low",
@@ -165,7 +165,7 @@ exports[`fix checklist golden output > fixture: crawlability-failing page > serv
     "category": "crawlability",
     "fix": "Add more internal links to related pages on your site. Link to relevant articles, categories, and resource pages.",
     "metric": "Internal Links",
-    "problem": "Only 1 internal link found. Well-connected pages typically have 10–20+ internal links.",
+    "problem": "Only 1 internal link found. People and bots follow these links to find more pages.",
     "severity": "low",
   },
 ]

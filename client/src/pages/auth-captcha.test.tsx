@@ -124,6 +124,22 @@ describe('the password forms without a CAPTCHA token', () => {
     expect(requestedPaths(fetchMock)).toContain('/api/auth/request-reset');
   });
 
+  it('say why no email comes when this network had its requests', async () => {
+    source.key = null;
+    const { host } = await open('/forgot-password', PAGES[2][2]);
+    const message = 'Too many requests from your network. Try again in 1 hour.';
+    stubFetch({
+      '/api/csrf-token': OK,
+      '/api/auth/request-reset': { status: 429, body: { message } },
+    });
+    type(host, 'input[type="email"]', 'kris@example.com');
+    await submit(host);
+    expect(host.textContent).toContain(message);
+    expect(host.textContent).not.toContain('Check your inbox');
+    // The form stays, for another try later.
+    expect(host.querySelector('form')).not.toBeNull();
+  });
+
   it('in a copy without a key send the new password', async () => {
     source.key = null;
     const { host, fetchMock } = await open('/reset-password?token=t1', PAGES[3][2]);

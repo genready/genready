@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * Sign-up and "Forgot password?" of a self-hosted copy, where nobody solves a
- * CAPTCHA. authLimiter does not count answers with 200, so it is left out here.
+ * CAPTCHA, and "Forgot password?" of the cloud. authLimiter does not count answers with 200, so it is left out here.
  */
 const h = vi.hoisted(() => ({
   storage: {
@@ -151,15 +151,81 @@ describe('the cloud', () => {
     expect(h.storage.createPasswordResetToken).toHaveBeenCalledTimes(1);
   });
 
-  it('has none of these limits and sends no new header', async () => {
+  it('sends 3 emails an hour for one address, then the normal answer and nothing else', async () => {
     const app = await makeApp('0');
-    expect(await statuses(12, () => reset(app, '203.0.113.1', 'a@known.example'))).toEqual(
-      Array(12).fill(200),
-    );
-    expect(h.sendReset).toHaveBeenCalledTimes(12);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (const email of ['a@known.example', 'nobody@example.com']) {
+      for (let i = 1; i <= 5; i++) {
+        // Another letter case is the same address.
+        const { status, body } = await reset(
+          app,
+          `203.0.113.${i}`,
+          i % 2 ? email : email.replace(/^./, (c) => c.toUpperCase()),
+        );
+        expect([status, body]).toEqual([200, { message: DONE }]);
+      }
+      // After the limit the server does not look for the account.
+      expect(h.storage.getUserByEmail).toHaveBeenCalledTimes(3);
+      h.storage.getUserByEmail.mockClear();
+    }
+    expect(h.storage.createPasswordResetToken).toHaveBeenCalledTimes(3);
+    vi.setSystemTime(Date.now() + 3_600_001);
+    await reset(app, '203.0.113.9', 'a@known.example');
+    expect(h.storage.createPasswordResetToken).toHaveBeenCalledTimes(4);
+  });
+
+  it('answers 5 reset requests an hour of one visitor, then says why no email comes', async () => {
+    const app = await makeApp('0');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const answers = [];
+    // Known and unknown addresses get the same answer.
+    for (const name of ['1@known', '2@known', '3@known', '4@known', '5@known', '6@known', '7@new'])
+      answers.push(await reset(app, '203.0.113.1', `${name}.example`));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 429, 429]);
+    for (const { body } of answers.slice(5)) {
+      expect(body).toEqual({
+        message: 'Too many requests from your network. Try again in 1 hour.',
+      });
+    }
+    expect(h.sendReset).toHaveBeenCalledTimes(5);
+    // The refused request did not use the limit of its email address.
+    for (let i = 2; i <= 4; i++) await reset(app, `203.0.113.${i}`, '6@known.example');
+    expect(h.sendReset).toHaveBeenCalledTimes(8);
+    vi.setSystemTime(Date.now() + 3_600_001);
+    expect((await reset(app, '203.0.113.1', '1@known.example')).status).toBe(200);
+    expect(h.sendReset).toHaveBeenCalledTimes(9);
+  });
+
+  it('has no limit of its own for sign-up', async () => {
+    const app = await makeApp('0');
     expect(await statuses(12, () => register(app, '203.0.113.1'))).not.toContain(429);
-    const { headers, body } = await reset(app, '203.0.113.1');
-    expect(Object.keys(headers).filter((name) => /ratelimit|retry/i.test(name))).toEqual([]);
-    expect(body.message).toBe(DONE);
+  });
+});
+
+describe.each([
+  ['the cloud', '0'],
+  ['a self-hosted copy', '1'],
+])('the reset email of %s', (_name, mode) => {
+  it('does not delay the answer, so its time does not show that the account exists', async () => {
+    const app = await makeApp(mode);
+    h.sendReset.mockImplementation(() => new Promise(() => {}));
+    for (const email of ['a@known.example', 'nobody@example.com']) {
+      const { status, body } = await reset(app, '203.0.113.1', email);
+      expect([status, body]).toEqual([200, { message: DONE }]);
+    }
+    expect(h.sendReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts an error of the email service into the log, without the address', async () => {
+    const app = await makeApp(mode);
+    h.sendReset.mockImplementation(
+      async () => new Response('{"message":"cannot send to a@known.example"}', { status: 422 }),
+    );
+    expect((await reset(app, '203.0.113.1', 'a@known.example')).status).toBe(200);
+    const logged = () => vi.mocked(console.error).mock.calls.map((args) => args.map(String).join());
+    await vi.waitFor(() =>
+      expect(logged()).toContainEqual(expect.stringContaining('Resend API error (422)')),
+    );
+    expect(logged().join()).not.toContain('known.example');
   });
 });

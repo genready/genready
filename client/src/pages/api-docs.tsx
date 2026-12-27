@@ -357,8 +357,8 @@ export default function ApiDocs() {
         "severity": "critical",
         "category": "crawlability",
         "metric": "Firewall",
-        "problem": "WAF is blocking AI crawlers.",
-        "fix": "Allow the AI search bots in your firewall: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Blocking training bots such as GPTBot is your choice."
+        "problem": "Your firewall is turning AI crawlers away.",
+        "fix": "Check that your firewall does not block the AI search bots: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Let a bot pass only if your firewall or CDN has verified it, or if its IP address is on the list that its company publishes. Never let a bot pass by its name alone: anybody can send that name. Blocking training bots such as GPTBot is your choice."
       },
       {
         "severity": "high",
@@ -558,19 +558,19 @@ export default function ApiDocs() {
         "entity_ratio": {
           "key": "entity_ratio",
           "name": "Facts & Details",
-          "description": "Measures the density of named entities...",
+          "description": "Counts names, numbers and dates...",
           "score": 5.2,
           "verdict": "warn",
           "maxScore": 10,
           "category": "content",
           "subcategory": "helpful_content",
-          "weight": 1,
+          "weight": 0.55,
           "wordCount": 1850
         },
         "robots_txt": {
           "key": "robots_txt",
           "name": "AI Access Rules",
-          "description": "Checks robots.txt for AI crawler access...",
+          "description": "Checks if robots.txt blocks...",
           "score": 18,
           "verdict": "pass",
           "maxScore": 18,
@@ -583,7 +583,7 @@ export default function ApiDocs() {
         "ttfb": {
           "key": "ttfb",
           "name": "Loading Speed",
-          "description": "Time to first byte measurement...",
+          "description": "Measures how long your server...",
           "score": 7,
           "verdict": "warn",
           "maxScore": 10,
@@ -600,15 +600,15 @@ export default function ApiDocs() {
         "severity": "critical",
         "category": "crawlability",
         "metric": "Firewall",
-        "problem": "WAF is blocking AI crawlers.",
-        "fix": "Allow the AI search bots in your firewall: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Blocking training bots such as GPTBot is your choice."
+        "problem": "Your firewall is turning AI crawlers away.",
+        "fix": "Check that your firewall does not block the AI search bots: OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User. Let a bot pass only if your firewall or CDN has verified it, or if its IP address is on the list that its company publishes. Never let a bot pass by its name alone: anybody can send that name. Blocking training bots such as GPTBot is your choice."
       },
       {
         "severity": "high",
         "category": "content",
         "metric": "Links to Sources",
         "problem": "Only 1 source link in the content (1,850 words).",
-        "fix": "Add 3-5 citations to authoritative sources."
+        "fix": "Add a link to the source where you make a claim or give a number: a study, official documentation or a report."
       }
     ],
     "recommendations": [
@@ -616,7 +616,7 @@ export default function ApiDocs() {
         "priority": "high",
         "category": "content",
         "title": "Add more statistics and data points",
-        "description": "Pages with 3+ cited statistics are more likely to be referenced by AI."
+        "description": "An AI answer needs something concrete to quote. Add real numbers with a link to the source."
       }
     ]
   }
@@ -640,36 +640,36 @@ export default function ApiDocs() {
         "entity_ratio": {
           "key": "entity_ratio",
           "name": "Facts & Details",
-          "description": "Measures the density of named entities...",
+          "description": "Counts names, numbers and dates...",
           "score": 5.2,
           "verdict": "warn",
           "maxScore": 10,
           "category": "content",
           "subcategory": "helpful_content",
-          "weight": 1,
+          "weight": 0.55,
           "wordCount": 1850
         },
         "fluff_penalty": {
           "key": "fluff_penalty",
           "name": "Unnecessary Words",
-          "description": "Detects filler words and bloat...",
+          "description": "Counts words that add nothing...",
           "score": 7.1,
           "verdict": "warn",
           "maxScore": 10,
           "category": "content",
           "subcategory": "helpful_content",
-          "weight": 1
+          "weight": 0.45
         },
         "tone_alignment": {
           "key": "tone_alignment",
           "name": "Writing Style Match",
-          "description": "Analyzes tone consistency...",
+          "description": "An AI model reads the text...",
           "score": 5,
           "verdict": "warn",
           "maxScore": 10,
           "category": "content",
           "subcategory": "uniqueness",
-          "weight": 1,
+          "weight": null,
           "dominantTone": "technical",
           "suitability": "good"
         },
@@ -732,7 +732,7 @@ export default function ApiDocs() {
         "https": {
           "key": "https",
           "name": "HTTPS Security",
-          "description": "Verifies the page is served over HTTPS...",
+          "description": "Checks that the page is served over HTTPS...",
           "score": 18,
           "verdict": "pass",
           "maxScore": 18,
@@ -743,7 +743,7 @@ export default function ApiDocs() {
         "waf_detection": {
           "key": "waf_detection",
           "name": "Firewall",
-          "description": "Detects WAF blocking AI crawlers...",
+          "description": "Checks if a firewall (WAF)...",
           "score": 15,
           "verdict": "pass",
           "maxScore": 15,
@@ -755,7 +755,7 @@ export default function ApiDocs() {
         "ttfb": {
           "key": "ttfb",
           "name": "Loading Speed",
-          "description": "Time to first byte measurement...",
+          "description": "Measures how long your server...",
           "score": 10,
           "verdict": "pass",
           "maxScore": 10,

@@ -41,21 +41,21 @@ export function BuiltWithAiSection() {
             Built it with Lovable, v0 or Cursor?
           </span>
           <h2 className="mb-5 text-3xl md:text-4xl font-bold tracking-tight text-slate-900">
-            Your app looks fine. The crawlers got an empty page.
+            Your app looks fine. A bot can still get an empty page.
           </h2>
           <p className="mb-5 text-lg leading-relaxed text-slate-600">
-            AI coding tools ship React by default, and a React app with no server rendering serves
-            crawlers one empty{' '}
+            Many AI coding tools build a React app. Without server rendering, such an app sends one
+            empty{' '}
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[0.9em] font-mono text-slate-700">
               &lt;div&gt;
             </code>{' '}
-            and a bundle. GPTBot, ClaudeBot and PerplexityBot do not run that bundle, so whatever is
-            on screen for a human is not what reaches them.
+            and a bundle. In tests, the bots of OpenAI, Anthropic and Perplexity did not run that
+            bundle, so they did not get the text that a person sees.
           </p>
           <p className="mb-8 text-lg leading-relaxed text-slate-600">
-            We load your page twice, once as raw HTML and once in a real headless browser, and
-            report the difference as a number. Then we name the framework behind it so the fix is
-            specific rather than general advice.
+            We load your page twice, once as raw HTML and once in a real browser, and report the
+            difference as a number. Then we name the framework behind it so the fix is specific
+            rather than general advice.
           </p>
 
           <div className="mb-8 flex flex-wrap gap-2">
@@ -91,7 +91,7 @@ export function BuiltWithAiSection() {
             <div className="grid grid-cols-2 divide-x divide-slate-100">
               <div className="px-5 py-5">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  What GPTBot got
+                  What the raw HTML has
                 </p>
                 <div className="h-[50px] space-y-1.5" aria-hidden="true">
                   <div className="h-2 w-4/5 rounded bg-slate-200" />
@@ -103,7 +103,7 @@ export function BuiltWithAiSection() {
 
               <div className="bg-slate-50/60 px-5 py-5">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  What a browser got
+                  What a browser shows
                 </p>
                 <div className="h-[50px] space-y-1.5" aria-hidden="true">
                   <div className="h-2 w-full rounded bg-emerald-300" />
@@ -120,7 +120,7 @@ export function BuiltWithAiSection() {
 
             <div className="border-t border-slate-100 px-5 py-4">
               <div className="mb-2 flex items-baseline justify-between">
-                <span className="text-sm text-slate-600">Invisible to AI crawlers</span>
+                <span className="text-sm text-slate-600">Needs JavaScript</span>
                 <span className="font-mono text-lg font-bold tabular-nums text-red-600">97%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">

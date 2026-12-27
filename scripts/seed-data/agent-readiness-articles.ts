@@ -23,7 +23,7 @@ export const agentReadinessArticles: SeedArticle[] = [
     content: `
 <h2>What this section of your report checks</h2>
 <p>Most of your report is about whether AI search engines can read and cite your pages. Agent Readiness asks a different question: can an AI agent do something on your site? Book, buy, query your data, call your API, pay for a resource.</p>
-<p>Agents find out what a site can do by fetching a small number of known files and endpoints. We check eight of them on every scan:</p>
+<p>Eight new standards describe files and addresses where an agent can find out what a site can do. We check them on every scan:</p>
 <table>
 <thead><tr><th>Standard</th><th>What we fetch</th><th>Who it is for</th></tr></thead>
 <tbody>
@@ -49,7 +49,8 @@ export const agentReadinessArticles: SeedArticle[] = [
 <p>For a content site or blog, start with Markdown for agents. It is often a setting in your CDN or docs platform.</p>
 <p>For a SaaS product with an API, publish an Agent Skills index first, then an MCP server card if you already run an MCP server.</p>
 <p>For an online store, look at UCP. Most large commerce platforms can generate the manifest for you. If you sell data or API access per request, look at x402.</p>
-<p>Publish one standard at a time and rescan after each. They live at separate paths and do not depend on each other.</p>
+<p>These standards are new, and almost no site has them. We do not know which ones will stay. Add one only if you have a use for it, for example an API or a shop. Publish one at a time and scan again after each.</p>
+<p>The standards still change. We look for MCP server cards, Agent Skills and webMCP at the older addresses and names. The article of each standard names the new one.</p>
 
 <div class="tip">
 <h3>💡 Quick win</h3>
@@ -232,13 +233,13 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
 <p>llms.txt and markdown negotiation work together. llms.txt is a list of the important pages on your site, and its links can point to markdown versions. Markdown negotiation sends the markdown version at the normal page URL. See <a href="/help/llms-txt-file">the llms.txt article</a>.</p>`,
   },
   {
-    title: 'MCP Server Card: Letting AI Clients Discover Your MCP Server',
+    title: 'MCP Server Card: A File That Describes Your MCP Server',
     slug: 'mcp-server-cards-explained',
     helpCategory: 'agent-readiness',
     helpOrder: 30,
     metricKey: 'mcp-server-cards-explained',
     excerpt:
-      'The well-known JSON file that tells AI clients your MCP server exists and how to connect. Paths, required fields, and common mistakes.',
+      'A JSON file that says where your MCP server is. The older paths that we check, the new path of the standard, and common mistakes.',
     content: `
 <h2>What we check</h2>
 <p>We look for an MCP server card at three paths, in this order, and the first valid one wins:</p>
@@ -248,10 +249,11 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
 <li><code>/.well-known/mcp</code></li>
 </ol>
 <p>A card counts as valid when it is JSON (not HTML), has a <code>name</code> string, and has at least one of <code>transport</code>, <code>endpoint</code>, <code>url</code>, <code>protocolVersion</code> or <code>capabilities</code>. Those are the fields a client needs to connect.</p>
+<p>These are the older addresses. The standard now uses <code>/.well-known/ai-catalog.json</code>, <a href="https://modelcontextprotocol.io/seps/2127-mcp-server-cards">a file that links to the card</a>. We do not look there yet, so a site that has only the new file does not pass our check.</p>
 <p>When we find a card, we also check <code>/.well-known/oauth-authorization-server</code> for OAuth discovery metadata (RFC 8414). That shows up as a detail in your report and does not affect the score.</p>
 
 <h2>What an MCP server card is for</h2>
-<p>MCP, the Model Context Protocol, is how AI clients such as Claude connect to outside tools and data. If your product runs an MCP server, the card lets a client find it from your domain alone. Without one, each user has to find your server URL in your docs and paste it into their client's settings.</p>
+<p>MCP, the Model Context Protocol, is how AI clients such as Claude connect to outside tools and data. If your product runs an MCP server, the card describes it in one file. The idea is that a client finds the server from your domain. We do not know of an AI assistant that looks for the card on its own, so also give the server address in your docs.</p>
 <p>The card only announces the server. It is not the server. If you do not run an MCP server, this check is not for you, and missing it costs you nothing.</p>
 
 <h2>A minimal card</h2>
@@ -263,7 +265,7 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
   "transport": "streamable-http",
   "endpoint": "https://acme.com/mcp"
 }</code></pre>
-<p>This is the shape our check recognises. The server card format is still being standardised in the MCP project, so check the current MCP specification for the full field list and add authentication details if your server needs them.</p>
+<p>This is the shape our check recognises. The format can still change, so check the current MCP specification for the full field list and add authentication details if your server needs them.</p>
 
 <h2>Common reasons it fails</h2>
 <ul>
@@ -279,7 +281,7 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>If your MCP server is already running, the card is a static JSON file. Publish it at the primary path. If you already serve <code>/.well-known/mcp.json</code>, copy it to the primary path as well so newer clients find it first.</p>
+<p>If your MCP server is already running, the card is a static JSON file. Publish it, and link to it from <code>/.well-known/ai-catalog.json</code>, the address in the standard of today. To pass our check, keep it also at <code>/.well-known/mcp/server-card.json</code>.</p>
 </div>`,
   },
   {
@@ -341,10 +343,11 @@ app.get('/docs/:slug', async (req, res, next) =&gt; {
     content: `
 <h2>What we check</h2>
 <p>We fetch <code>/.well-known/skills/index.json</code>. It passes when it is JSON with a non-empty <code>skills</code> array whose first entry has a <code>name</code> string. Your report shows how many skills we found.</p>
+<p>This is the older address. <a href="https://github.com/cloudflare/agent-skills-discovery-rfc">The draft of today</a> uses <code>/.well-known/agent-skills/index.json</code>. To be safe, publish the index at both.</p>
 
 <h2>What an agent skill is</h2>
 <p>A skill is a folder with a <code>SKILL.md</code> file: step-by-step instructions, and optionally scripts and reference files, that an agent loads when it needs to do one specific job. The format started at Anthropic and is now an open specification at agentskills.io, supported by a range of agent products.</p>
-<p>Agents usually fail at a product for the reason a new hire does. They lack the context: which endpoint to call first, which field is required, which error means "retry" and which means "stop". A skill gives them that context in a form they can follow.</p>
+<p>An agent needs to know the same things as a new colleague: which endpoint to call first, which field is required, which error means "retry" and which means "stop". A skill gives them that context in a form they can follow.</p>
 
 <h2>Write a first skill</h2>
 <p>A <code>SKILL.md</code> starts with a short header, then instructions:</p>
@@ -405,9 +408,10 @@ Amounts are in cents. A 409 response means the invoice was already sent.</code><
 
 <h2>What webMCP is</h2>
 <p>A browser agent normally uses a site the way a person does: it reads the screen, clicks, types, and hopes the button it clicked was the right one. webMCP lets the page hand the agent a list of functions instead, such as "search products" or "add to cart", each with a description and typed inputs. The agent calls the function and gets a structured result back.</p>
-<p>The API lives at <code>navigator.modelContext</code>. It is a draft from the W3C Web Machine Learning Community Group, written by engineers at Google and Microsoft, and has been available in Chrome through an origin trial. The shape of the API can still change, so check the current explainer before you build on it.</p>
+<p>webMCP is an experiment in Chrome and Edge. Both run an origin trial. It is a draft from the W3C Web Machine Learning Community Group. The names in the API still change: we look for the older name <code>navigator.modelContext</code>, and the <a href="https://developer.chrome.com/docs/ai/webmcp/imperative-api">Chrome guide</a> now writes <code>document.modelContext</code>. Follow the Chrome guide of today.</p>
 
 <h2>What a registration looks like</h2>
+<p>This example uses the older name, the one that our check finds.</p>
 <pre><code>&lt;script&gt;
   if ('modelContext' in navigator) {
     navigator.modelContext.registerTool({
@@ -454,7 +458,7 @@ Accept: application/json
 <p>The check passes when the response is a 2xx, is not HTML, parses as JSON, contains schema.org <code>"@type"</code> entries, and either has a <code>results</code> or <code>items</code> array or is itself a typed object. A catch-all route that answers 200 with your homepage does not pass.</p>
 
 <h2>What NLWeb is</h2>
-<p>NLWeb is an open project Microsoft introduced in 2025. It gives a site a question-answering endpoint: an agent asks in plain language, and the site answers with structured results drawn from its own schema.org data, instead of the agent scraping pages and guessing. An NLWeb instance can also act as an MCP server, so the same setup serves conversational agents and tool-calling clients.</p>
+<p>NLWeb is an open project Microsoft introduced in 2025. It gives a site a question-answering endpoint: an agent asks in plain language, and the site answers with structured results drawn from its own schema.org data, instead of the agent reading page by page. An NLWeb instance can also act as an MCP server, so the same setup serves conversational agents and tool-calling clients.</p>
 
 <h2>Who it suits</h2>
 <p>NLWeb is more work than the other standards in this section. You need a pipeline that indexes your content and a model to answer questions from it. It makes most sense for large catalogs that change often, such as listings, events, recipes or inventory, where answers have to come from live data. A small marketing site gets little from it.</p>
@@ -475,7 +479,7 @@ Accept: application/json
 
 <div class="tip">
 <h3>💡 Quick win</h3>
-<p>Before deciding on NLWeb, check your schema.org coverage in the Schema Markup part of your report. If your pages have little structured data, fixing that helps AI search today and is the groundwork NLWeb needs anyway.</p>
+<p>Before deciding on NLWeb, check your schema.org coverage in the Schema Markup part of your report. If your pages have little structured data, add it first, because NLWeb answers from it. It is also useful for Google's rich results.</p>
 </div>`,
   },
   {
@@ -491,7 +495,7 @@ Accept: application/json
 <p>We fetch <code>/.well-known/ucp</code>. It passes when the response is JSON with a <code>version</code> string and at least one of <code>services</code>, <code>capabilities</code> or <code>payment</code>.</p>
 
 <h2>What UCP is</h2>
-<p>UCP, the Universal Commerce Protocol, is an open standard for agent-led shopping that Google launched in January 2026 with large retailers and commerce platforms. The manifest tells a shopping agent what your store supports: product discovery, carts, checkout, order status, and how payment works. With it, an agent in an AI shopping surface can find a product in your catalog and complete the order.</p>
+<p>UCP, the Universal Commerce Protocol, is an open standard for agent-led shopping that Google launched in January 2026 with large retailers and commerce platforms. The manifest tells a shopping agent what your store supports: product discovery, carts, checkout, order status, and how payment works. <a href="https://developers.google.com/merchant/ucp">Google uses it</a> for AI Mode and Gemini. ChatGPT has its own way: <a href="https://developers.openai.com/commerce/guides/overview">a product feed</a>. Without UCP, your products can still appear in AI answers.</p>
 <p>If you do not sell products online, this check does not apply to you.</p>
 
 <h2>How to publish a manifest</h2>
@@ -523,7 +527,7 @@ Accept: application/json
       'HTTP 402 payments for agents: how the flow works, the discovery manifest we check for, and what you need to charge per request.',
     content: `
 <h2>What we check</h2>
-<p>We fetch <code>/.well-known/x402.json</code>. It passes when the response is JSON and has any of: an <code>x402Version</code> (or <code>x402_version</code>) field, a non-empty <code>resources</code> array, or an <code>accepts</code> array. The manifest is how an agent learns which of your resources it can pay for, without probing every URL.</p>
+<p>We fetch <code>/.well-known/x402.json</code>. It passes when the response is JSON and has any of: an <code>x402Version</code> (or <code>x402_version</code>) field, a non-empty <code>resources</code> array, or an <code>accepts</code> array. The idea is that an agent sees which of your resources it can pay for. The x402 documentation does not name this file, so it is not a part of the protocol. The 402 answer of your server is.</p>
 
 <h2>How x402 works</h2>
 <p>HTTP has had a status code for "Payment Required", 402, since 1997, but nothing standard said what came next. x402 fills that in:</p>
@@ -543,7 +547,7 @@ Accept: application/json
 <li>A price for each payable route.</li>
 <li>A 402 response on those routes that carries the payment details, instead of a generic paywall page or login redirect.</li>
 <li>Payment verification when the agent retries. A facilitator service can handle the on-chain part for you.</li>
-<li>The discovery manifest at <code>/.well-known/x402.json</code>.</li>
+<li>Optional: a list at <code>/.well-known/x402.json</code>. Our check looks for it.</li>
 </ul>
 <p>A manifest entry describes each resource and what you accept for it:</p>
 <pre><code>{

@@ -13,9 +13,10 @@ function escapeAttr(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
-/** Counts the visits of genready.ai. A self-hosted copy and a development server send nothing to us. */
+/** Counts the visits of genready.ai. A self-hosted copy and a development server send nothing to us.
+ * The same tag is in client/index.html. The page views come from client/src/components/page-views.tsx. */
 const ANALYTICS_TAG =
-  '<script defer src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf"></script>';
+  '<script defer src="https://analytics.hdrobots.com/script.js" data-website-id="0fa48154-1aac-40c4-857d-10adc2e7daaf" data-auto-track="false" data-exclude-search="true" data-exclude-hash="true"></script>';
 
 export function buildDocument(opts: {
   appHtml: string;

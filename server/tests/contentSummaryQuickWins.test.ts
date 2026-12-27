@@ -124,17 +124,33 @@ describe('Quick Wins quote the page', () => {
 // A 28-word contact page was told it "needs at least 500 words" by the verdict
 // and a Quick Win, while its Thin Content issue said 60.
 describe('thin content uses the page-type threshold everywhere', () => {
-  it('asks a contact page for 60 words, not 500', () => {
+  const wins = (extractedWordCount: number, pageType: string) =>
+    buildContentSummary(
+      params({
+        extractedWordCount,
+        rawStaticWordCount: extractedWordCount,
+        pageType,
+        densitySignals: { fluffPercentage: 2, fluffScore: 9, entityScore: 9 },
+        factualitySignals: { body_external_link_density: 5 },
+      }),
+    ).quickWins.join(' ');
+
+  it('reminds of a contact page below 60 words, not below 500', () => {
+    expect(wins(28, 'ContactPage')).toContain('This page has 28 words');
+    expect(wins(70, 'ContactPage')).not.toContain('This page has');
+  });
+
+  it('still reminds of an article below 500', () => {
+    expect(wins(120, 'Article')).toContain('This page has 120 words');
+    expect(wins(600, 'Article')).not.toContain('This page has');
+  });
+
+  it('says that a short page can be right', () => {
     const summary = buildContentSummary(
       params({ extractedWordCount: 28, rawStaticWordCount: 28, pageType: 'ContactPage' }),
     );
-    expect(summary.verdict).toContain('at least 60 words');
-    expect(summary.quickWins.join(' ')).not.toContain('500 words');
-  });
-
-  it('still asks an article for 500', () => {
-    const summary = buildContentSummary(params({ extractedWordCount: 120, pageType: 'Article' }));
-    expect(summary.verdict).toContain('at least 500 words');
+    expect(summary.verdict).toContain('only 28 words');
+    expect(summary.verdict).toContain('That can be right');
   });
 });
 

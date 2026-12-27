@@ -84,6 +84,7 @@ describe('llms.txt', () => {
     expect(res.text).toContain('(https://genready.ai/wordpress)');
     expect(res.text).toContain('(https://genready.ai/js-rendering)');
     expect(res.text).toContain('(https://genready.ai/ai-bot-visits)');
+    expect(res.text).toContain('(https://genready.ai/how-the-score-works)');
   });
 
   it('states the Free daily scan limit instead of unlimited scans', async () => {
@@ -103,6 +104,7 @@ describe('sitemap.xml', () => {
       '/for-agencies',
       '/wordpress',
       '/ai-bot-visits',
+      '/how-the-score-works',
       '/bot',
     ]) {
       expect(res.text).toContain(`<loc>https://genready.ai${p}</loc>`);

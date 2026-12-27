@@ -13,7 +13,13 @@ import {
   resetPasswordSchema,
 } from '@shared/schemas/auth';
 import { authLimiter } from './middleware/authLimiter';
-import { mayEmailReset, registerLimiter, resetLimiter } from './middleware/selfHostLimiters';
+import { mayAddressReset, mayVisitorReset } from './middleware/cloudResetLimit';
+import {
+  VISITOR_LIMIT_MESSAGE,
+  mayEmailReset,
+  registerLimiter,
+  resetLimiter,
+} from './middleware/selfHostLimiters';
 import { isTurnstileOn, verifyTurnstileToken } from './turnstile';
 import {
   LoginLockout,
@@ -23,6 +29,7 @@ import {
 } from './middleware/loginLockout';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
+import { scrubClientErrorText } from '@shared/clientErrors';
 import { postLoginPath } from '@shared/post-login';
 import { getAppBaseUrl } from './utils/appBaseUrl';
 import { isEmailConfigured } from './utils/emailConfigured';
@@ -721,6 +728,14 @@ export function setupAuth(app: Express) {
         return res.status(503).json({ message: NO_EMAIL_MESSAGE });
       }
 
+      // Also before the account. The last link stays valid.
+      if (!(await mayVisitorReset(req))) {
+        return res.status(429).json({ message: VISITOR_LIMIT_MESSAGE });
+      }
+      if (!(await mayAddressReset(resetData.email))) {
+        return res.json({ message: PASSWORD_RESET_SUCCESS_MESSAGE });
+      }
+
       // Find user by email, in any letter case after the exact look-up misses
       const user =
         (await storage.getUserByEmail(resetData.email)) ??
@@ -761,11 +776,14 @@ export function setupAuth(app: Express) {
       const resetUrl = `${getAppBaseUrl(req)}/reset-password?token=${resetToken}`;
 
       // Send reset email when configured, otherwise log URL for local/dev testing
-      const sending = sendPasswordResetEmail(user.email, resetUrl).catch((emailError) => {
-        console.error('Failed to send password reset email:', emailError);
+      // Nobody waits for the email: the time would show that the account exists.
+      void sendPasswordResetEmail(user.email, resetUrl).catch((emailError) => {
+        // The answer of the email service can repeat the address.
+        console.error(
+          'Failed to send password reset email:',
+          scrubClientErrorText(String(emailError)),
+        );
       });
-      // A self-hosted copy does not wait: the time would show that the account exists.
-      if (!isSelfHosted()) await sending;
 
       if (process.env.NODE_ENV !== 'production') {
         console.log(`Password reset URL for ${user.email}: ${resetUrl}`);

@@ -50,21 +50,20 @@ describe('Thin Content row', () => {
     expect(html).toContain('1,500 words');
   });
 
-  it('names the shortfall on a badly short article', () => {
+  it('reminds of a badly short article and names the limit', () => {
     const html = render(120, 'article');
-    expect(html).toContain('Shortfall');
-    // 500-word bar for an article, so 380 short.
-    expect(html).toContain('380 words');
+    expect(html).toContain('This page has few words (120)');
+    expect(html).toContain('500+ words');
   });
 
   it('leaves a long article alone', () => {
-    expect(render(1500, 'article')).not.toContain('Shortfall');
+    expect(render(1500, 'article')).not.toContain('This page has few words');
   });
 
   it('does not call a short homepage thin', () => {
     // The same 200 words that would fail an article clear a homepage's bar.
-    expect(render(200, 'homepage')).not.toContain('Shortfall');
-    expect(render(200, 'article')).toContain('Shortfall');
+    expect(render(200, 'homepage')).not.toContain('This page has few words');
+    expect(render(200, 'article')).toContain('This page has few words');
   });
 
   it('is omitted for locked viewers rather than reported as zero words', () => {

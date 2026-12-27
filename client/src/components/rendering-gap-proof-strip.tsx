@@ -46,7 +46,7 @@ export function RenderingGapProofStrip() {
             <span className="font-mono text-[15px] font-bold tabular-nums text-red-600">
               {f.missingPercent}%
             </span>
-            <span className="text-[13px] text-slate-500">invisible</span>
+            <span className="text-[13px] text-slate-500">needs JavaScript</span>
           </li>
         ))}
       </ul>

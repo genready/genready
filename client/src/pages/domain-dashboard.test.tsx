@@ -34,7 +34,7 @@ vi.mock('recharts', async (importOriginal) => ({
   ResponsiveContainer: ({ children }: { children: ReactElement }) =>
     cloneElement(children, { width: 800, height: 240 } as never),
 }));
-const auth = { user: { plan: 'pro' }, isAdmin: false, isLoading: false };
+const auth = { user: { plan: 'pro', role: 'user' }, isAdmin: false, isLoading: false };
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => auth }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
@@ -47,8 +47,10 @@ const part = (name: string) =>
 vi.mock('@/components/header', () => ({ Header: () => null }));
 vi.mock('@/components/footer', () => ({ Footer: () => null }));
 vi.mock('../components/domain-site-menu', () => ({ DomainSiteMenu: () => null }));
-vi.mock('../components/domain-pdf-download-dialog', () => ({
-  DomainPdfDownloadDialog: () => null,
+vi.mock('../components/domain-pdf-download-dialog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../components/domain-pdf-download-dialog')>()),
+  DomainPdfDownloadDialog: ({ open }: { open: boolean }) =>
+    open ? <div data-testid="pdf-dialog" /> : null,
 }));
 vi.mock('../components/search-console/google-search-section', () => ({
   GoogleSearchSection: part('google'),
@@ -72,12 +74,15 @@ vi.mock('../components/domain-issues-trend', () => ({ DomainIssuesTrend: part('t
 vi.mock('../components/report-header', async () => {
   const { useHelpPanel } = await import('@/components/ui/help-panel');
   return {
-    ReportHeader: () => {
+    ReportHeader: ({ extraActions }: { extraActions?: ReactNode }) => {
       const { openHelp } = useHelpPanel();
       return (
-        <button type="button" data-part="report" onClick={() => openHelp('header-topic')}>
-          Help in the header
-        </button>
+        <>
+          <button type="button" data-part="report" onClick={() => openHelp('header-topic')}>
+            Help in the header
+          </button>
+          {extraActions}
+        </>
       );
     },
   };
@@ -168,7 +173,38 @@ const order = () =>
     (el) => el.getAttribute('data-part') ?? 'ai-visibility',
   );
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  auth.user.plan = 'pro';
+});
+
+describe('DomainDashboardPage: the PDF button', () => {
+  const PDF = `/api/site-analyses/${RUN}/pdf`;
+  /** Press the button. Returns whether the PDF was requested and whether the dialog is open. */
+  const press = async (plan: string) => {
+    auth.user.plan = plan;
+    await show('complete');
+    const fetched = vi.fn(globalThis.fetch);
+    vi.stubGlobal('fetch', fetched);
+    await click(buttonByName('Download PDF'));
+    return {
+      requested: fetched.mock.calls.some(([url]) => String(url) === PDF),
+      asked: document.querySelector('[data-testid="pdf-dialog"]') !== null,
+    };
+  };
+
+  it.each(['pro3', 'selfhost'])('on %s, one click starts the download', async (plan) => {
+    expect(await press(plan)).toEqual({ requested: true, asked: false });
+  });
+
+  it('on an agency plan, it first asks for the client', async () => {
+    expect(await press('agency10')).toEqual({ requested: false, asked: true });
+  });
+
+  it('on a free plan, it does neither', async () => {
+    expect(await press('free')).toEqual({ requested: false, asked: false });
+  });
+});
 
 describe('DomainDashboardPage: the search sections keep their place', () => {
   it('the dialog and its edits stay when the site analysis completes, fails or starts', async () => {
