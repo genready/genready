@@ -76,7 +76,7 @@ const contentArticles: SeedArticle[] = [
 <p>This metric measures the percentage of your content made up of <strong>filler words</strong> — excessive stopwords, vague adjectives like "very" and "really", and unnecessary adverbs that dilute your key messages.</p>
 
 <h2>Why it matters for AI</h2>
-<p>Shorter sentences are easier to read and to quote. This is a writing rule, not a known ranking factor. Google says that <a href="https://developers.google.com/search/docs/appearance/ai-features">you do not need to write in a specific way</a> for its AI features.</p>
+<p>Shorter sentences are easier to read and to quote. This is a writing rule, not a known ranking factor. Google says that <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">you do not need to write in a specific way</a> for its AI features.</p>
 
 <table>
 <thead><tr><th>Filler words</th><th>Score</th><th>What it signals</th></tr></thead>
@@ -224,7 +224,7 @@ const contentArticles: SeedArticle[] = [
 <p>This metric measures what percentage of your content is organized inside <strong>HTML tables, ordered lists, unordered lists, and definition lists</strong>.</p>
 
 <h2>Why it matters for AI</h2>
-<p>Lists and tables make steps and comparisons easy to find, for people and for software. We found no proof that a table alone brings more citations. Google says that its AI features <a href="https://developers.google.com/search/docs/appearance/ai-features">need no special format</a>.</p>
+<p>Lists and tables make steps and comparisons easy to find, for people and for software. We found no proof that a table alone brings more citations. Google says that its AI features <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">need no special format</a>.</p>
 
 <table>
 <thead><tr><th>Density</th><th>Score</th><th>Meaning</th></tr></thead>
@@ -535,7 +535,7 @@ const categoryArticles: SeedArticle[] = [
 <p>Structure measures how well your page is organized using <strong>HTML semantic elements</strong> — headings, lists, tables, and structured data markup. It combines DOM Heading Cleanliness (40%), Table/List Density (35%), and JSON-LD Schema (25%).</p>
 
 <h2>Why it matters for AI</h2>
-<p>Clear headings, lists and tables make a fact easy to find, for people, for screen readers and for tools that cut a page into parts. Google says that its AI features <a href="https://developers.google.com/search/docs/appearance/ai-features">need no special format</a>.</p>
+<p>Clear headings, lists and tables make a fact easy to find, for people, for screen readers and for tools that cut a page into parts. Google says that its AI features <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">need no special format</a>.</p>
 
 <h2>How to improve</h2>
 <ol>
@@ -780,7 +780,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>This check grades your <strong>llms.txt</strong> against the specification at llmstxt.org. It is not a presence check. We fetch the file, parse it, and score how well an AI agent could actually use it: whether it has the required heading, whether it summarises your site, whether the links use the parseable list format the spec defines, and whether those links lead to content that is cheap for a model to read.</p>
 
 <h2>What llms.txt is, and what it is not</h2>
-<p>llms.txt is a curated index of your site, written for language models. Some coding agents and tools read this file. <a href="https://developers.google.com/search/docs/appearance/ai-features">Google Search ignores it</a>, and we know of no large AI search engine that says it uses it. In <a href="https://ahrefs.com/blog/llmstxt-study/">a study by Ahrefs</a> of 137,210 domains (June 2026), 97% of the llms.txt files got no request in one month. The file counts 4 of 100 crawlability points. Do it last.</p>
+<p>llms.txt is a curated index of your site, written for language models. Some coding agents and tools read this file. <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">Google Search ignores it</a>, and we know of no large AI search engine that says it uses it. In <a href="https://ahrefs.com/blog/llmstxt-study/">a study by Ahrefs</a> of 137,210 domains (June 2026), 97% of the llms.txt files got no request in one month. The file counts 4 of 100 crawlability points. Do it last.</p>
 <p>It is not an access-control file. It has no blocking directives and never has, in either version of the spec. Controlling which crawlers reach your content is the job of robots.txt. The two answer different questions: robots.txt says what a crawler may fetch, llms.txt says what is worth fetching.</p>
 
 <h2>The structure the spec defines</h2>

@@ -11,7 +11,7 @@ export const SOURCES = {
   anthropicBots:
     'https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler',
   perplexityBots: 'https://docs.perplexity.ai/docs/resources/perplexity-crawlers',
-  googleAiFeatures: 'https://developers.google.com/search/docs/appearance/ai-features',
+  googleAiFeatures: 'https://developers.google.com/search/docs/fundamentals/ai-optimization-guide',
   googleAiSources:
     'https://developers.google.com/search/docs/fundamentals/gen-ai-attribution-factuality',
   googleUcp: 'https://developers.google.com/merchant/ucp',

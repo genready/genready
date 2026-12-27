@@ -583,7 +583,7 @@ Disallow: /</code></pre>
     metricKey: 'why-word-count-affects-ai-readiness',
     excerpt: 'Why there is no ideal number of words, and what to check on a short page.',
     content: `<h2>There is no ideal length</h2>
-<p>Google says that <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide">there is no magical word count target</a>, and that <a href="https://developers.google.com/search/docs/appearance/ai-features">there is no ideal page length</a> for its AI features. We know of no other AI company that names a number.</p>
+<p>Google says that <a href="https://developers.google.com/search/docs/fundamentals/seo-starter-guide">there is no magical word count target</a>, and that <a href="https://developers.google.com/search/docs/fundamentals/ai-optimization-guide">there is no ideal page length</a> for its AI features. We know of no other AI company that names a number.</p>
 
 <h2>What GenReady does with the number</h2>
 <p>We count the words of the main text. If a page has few words, the report shows a reminder. The reminder does not change your score. Our limit is our own choice.</p>
