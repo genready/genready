@@ -120,11 +120,11 @@ async function probeWellKnownJson(
 async function probeFirstValid(
   base: URL,
   paths: string[],
-  validate: (json: any) => boolean,
+  validate: (json: any, path: string) => boolean,
 ): Promise<{ outcome: ProbeOutcome; path?: string }> {
   let sawError = false;
   for (const path of paths) {
-    const outcome = await probeWellKnownJson(base, path, validate);
+    const outcome = await probeWellKnownJson(base, path, (json) => validate(json, path));
     if (outcome.kind === 'valid') return { outcome, path };
     if (outcome.kind === 'error') sawError = true;
   }
@@ -136,22 +136,53 @@ const isObject = (v: any): v is Record<string, unknown> =>
 
 // ── Detectors: well-known JSON manifests ─────────────────────────────────
 
+/**
+ * The address in the final MCP text (SEP-2127, docs/discovery.md): a catalog
+ * with links to the cards. It comes after the older addresses of the card, so
+ * only a site without a card there gets this request.
+ */
+const AI_CATALOG_PATH = '/.well-known/ai-catalog.json';
 const MCP_PATHS = [
   '/.well-known/mcp/server-card.json',
   '/.well-known/mcp.json',
   '/.well-known/mcp',
+  AI_CATALOG_PATH,
 ];
+const MCP_CARD_TYPE = 'application/mcp-server-card+json';
 
 function isValidMcpCard(j: any): boolean {
   return (
     isObject(j) &&
     typeof j.name === 'string' &&
-    !!(j.transport || j.endpoint || j.url || j.protocolVersion || j.capabilities)
+    !!(
+      j.transport ||
+      j.endpoint ||
+      j.url ||
+      j.protocolVersion ||
+      j.capabilities ||
+      (Array.isArray(j.remotes) && j.remotes.length > 0)
+    )
   );
 }
 
+/** An entry has the card itself in `data`, or its address in `url`. We do not open the link. */
+function isMcpCatalogEntry(entry: any): boolean {
+  if (!isObject(entry) || entry.type !== MCP_CARD_TYPE) return false;
+  if (typeof entry.identifier !== 'string') return false;
+  return isObject(entry.data)
+    ? typeof entry.data.name === 'string'
+    : typeof entry.url === 'string' && entry.url !== '';
+}
+
+function mcpCatalogEntries(j: any): any[] {
+  if (!isObject(j) || typeof j.specVersion !== 'string' || !Array.isArray(j.entries)) return [];
+  return j.entries.filter(isMcpCatalogEntry);
+}
+
 async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
-  const { outcome, path } = await probeFirstValid(base, MCP_PATHS, isValidMcpCard);
+  const { outcome, path } = await probeFirstValid(base, MCP_PATHS, (json, probed) =>
+    probed === AI_CATALOG_PATH ? mcpCatalogEntries(json).length > 0 : isValidMcpCard(json),
+  );
   if (outcome.kind === 'valid') {
     // Enrichment: RFC 8414 OAuth discovery — detail flag only, never standalone.
     const oauth = await probeWellKnownJson(
@@ -159,10 +190,17 @@ async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
       '/.well-known/oauth-authorization-server',
       (j) => isObject(j) && typeof j.issuer === 'string',
     );
+    const inCatalog = path === AI_CATALOG_PATH;
     return {
       status: 'detected',
-      message: `MCP server card found at ${path}. The standard now uses /.well-known/ai-catalog.json, so publish that file too.`,
-      details: { path, name: outcome.json.name, oauthDiscovery: oauth.kind === 'valid' },
+      message: inCatalog
+        ? `MCP server card listed in ${AI_CATALOG_PATH}, the address in the standard.`
+        : `MCP server card found at ${path}. The standard now uses ${AI_CATALOG_PATH}.`,
+      details: {
+        path,
+        name: inCatalog ? mcpCatalogEntries(outcome.json)[0].identifier : outcome.json.name,
+        oauthDiscovery: oauth.kind === 'valid',
+      },
     };
   }
   if (outcome.kind === 'error') {
@@ -170,8 +208,7 @@ async function detectMcpServerCard(base: URL): Promise<AgentDetectorResult> {
   }
   return {
     status: 'not_detected',
-    message:
-      'No MCP server card found. We look for this file at the older address, /.well-known/mcp/server-card.json. The standard now uses /.well-known/ai-catalog.json. We do not know of an AI assistant that looks for it on its own.',
+    message: `No MCP server card found. If you run an MCP server, list its card in ${AI_CATALOG_PATH}, the address in the standard. We do not know of an AI assistant that looks for it on its own.`,
   };
 }
 
