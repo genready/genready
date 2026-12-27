@@ -25,7 +25,7 @@
  */
 import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from './config';
 import { firstElementBody, firstOpenTags, stripBlocks } from './htmlStrip';
-import { MAX_HTML_DEPTH, MAX_HTML_ELEMENTS } from '../../utils/htmlDepth';
+import { MAX_HTML_DEPTH } from '../../utils/htmlDepth';
 import { pageCut } from '../../utils/pageTree';
 
 export interface ErrorDetectionResult {
@@ -73,7 +73,7 @@ const TOO_MUCH_MARKUP: ErrorDetectionResult = {
   shouldFail: true,
   errorMessage: 'This page has too much markup, so we cannot analyze it.',
   errorDetails: [
-    `We read up to ${MAX_HTML_ELEMENTS.toLocaleString('en-US')} HTML elements, and there are limits for comments and attributes too. Most pages have fewer than 4,000 elements`,
+    'We read elements, attributes and comments only up to a limit. Most pages have fewer than 4,000 elements and stay far below it',
     'A report on only the first part of the page would be wrong, so we did not make one',
     'Split very long lists and tables into more pages, or close tags that a template leaves open. Then scan the page again',
   ],

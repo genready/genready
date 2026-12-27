@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { detectPageErrors } from '../workers/analysis/errorDetection';
-import { MAX_HTML_ELEMENTS } from '../utils/htmlDepth';
 
 /**
  * `detectPageErrors` is the only check in the pipeline that can refuse to
@@ -400,11 +399,24 @@ describe('deeply nested pages', () => {
 describe('pages with too much markup', () => {
   const list = (count: number) => page({ body: `<p>${BODY_WORDS}</p>${'<p>a</p>'.repeat(count)}` });
 
-  it('fails a page with more elements than we read, and says so', () => {
-    const result = detectPageErrors(200, list(MAX_HTML_ELEMENTS + 1), 480, 3_000);
-    expect(result.shouldFail).toBe(true);
-    expect(result.errorMessage).toContain('too much markup');
-    expect(result.errorDetails?.join(' ')).toContain(MAX_HTML_ELEMENTS.toLocaleString('en-US'));
+  // More than one limit gives this message, so it must not name one of them as the reason.
+  it.each([
+    ['elements', list(150_000)],
+    [
+      'attributes',
+      page({
+        body: `<div ${Array.from({ length: 700_000 }, (_, i) => `a${i}`).join(' ')}>x</div>`,
+      }),
+    ],
+    ['comments', page({ body: 'a<!---->'.repeat(400_000) })],
+    ['tags that stay open', page({ body: '<span>'.repeat(900) + '</x>'.repeat(1_100_000) })],
+  ])('fails a page with more than we read, and says so: %s', (_, html) => {
+    const { shouldFail, errorMessage, errorDetails } = detectPageErrors(200, html, 480, 3_000);
+    expect(shouldFail).toBe(true);
+    expect(errorMessage).toBe('This page has too much markup, so we cannot analyze it.');
+    expect(errorDetails?.[0]).toBe(
+      'We read elements, attributes and comments only up to a limit. Most pages have fewer than 4,000 elements and stay far below it',
+    );
   });
 
   it('accepts a page with 20,000 elements', () => {
