@@ -99,8 +99,8 @@ describe('a file with compressed copies', () => {
     ['br;q=0, gzip;q=0', undefined],
     ['identity, br;q=0.5', undefined],
     ['identity;q=0.2, gzip;q=0.5', 'gzip'],
-    // No copy for this one: compressed on the way, as before.
-    ['deflate', 'deflate'],
+    // The build writes no copy for this one.
+    ['deflate', undefined],
     ['identity', undefined],
     ['', undefined],
   ])('reads "Accept-Encoding: %s" and sends: %s', async (accept, encoding) => {
@@ -157,11 +157,14 @@ describe('a file without a compressed copy', () => {
     expect(res.headers['content-type']).toBe('application/javascript; charset=utf-8');
   });
 
-  it('compresses the file on the way when no copy exists, as before', async () => {
-    const res = await get('/assets/icon.svg', 'gzip');
+  // These requests do not count in the rate limit, so each one must be cheap.
+  it('goes out as it is when no copy exists: nothing is compressed for a request', async () => {
+    const res = await get('/assets/icon.svg', 'gzip, deflate');
     expect(res.status).toBe(200);
-    expect(res.headers).toMatchObject({ 'content-encoding': 'gzip', 'cache-control': YEAR });
+    expect(res.headers).toMatchObject({ 'cache-control': YEAR, vary: 'Accept-Encoding' });
+    expect(res.headers['content-encoding']).toBeUndefined();
     expect(res.headers['content-type']).toContain('image/svg+xml');
+    expect(res.body.toString()).toBe(ICON);
   });
 
   it('sends a picture as it is', async () => {

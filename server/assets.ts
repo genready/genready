@@ -94,7 +94,8 @@ function compressedCopies(folder: string): RequestHandler {
 export function useAssets(app: Express, rootDir: string): void {
   const folder = path.resolve(rootDir, 'public', 'assets');
   app.use('/assets', compressedCopies(folder));
-  // Gzip/deflate compression for all other answers, and for a file without a copy.
-  app.use(compression());
+  // Before the compression: a file never costs that work for each request.
   app.use('/assets', express.static(folder, { ...OPTIONS, redirect: false }));
+  // Gzip/deflate compression for all other answers.
+  app.use(compression());
 }
