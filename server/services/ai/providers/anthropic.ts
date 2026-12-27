@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { BaseAIProvider, stripCodeFence } from './base';
+import { AI_TIMEOUT_MS, BaseAIProvider, stripCodeFence } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
 import { noKeyError, toRequestError } from '../unavailable';
 
@@ -38,6 +38,7 @@ export class AnthropicProvider extends BaseAIProvider {
     this.apiKey = (apiKey || process.env.ANTHROPIC_API_KEY || '').trim();
     this.client = new Anthropic({
       apiKey: this.apiKey || null,
+      timeout: AI_TIMEOUT_MS,
     });
   }
 

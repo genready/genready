@@ -1,5 +1,5 @@
 import OpenAI from 'openai';
-import { BaseAIProvider, stripCodeFence } from './base';
+import { AI_TIMEOUT_MS, BaseAIProvider, stripCodeFence } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
 import { noKeyError, toRequestError } from '../unavailable';
 
@@ -25,6 +25,7 @@ export class OpenAIProvider extends BaseAIProvider {
     this.apiKey = (apiKey || process.env.OPENAI_API_KEY || '').trim();
     this.client = new OpenAI({
       apiKey: this.apiKey || 'placeholder-key', // Use placeholder to avoid initialization error
+      timeout: AI_TIMEOUT_MS,
     });
   }
 

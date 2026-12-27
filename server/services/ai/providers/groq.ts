@@ -1,5 +1,5 @@
 import Groq from 'groq-sdk';
-import { BaseAIProvider, stripCodeFence } from './base';
+import { AI_TIMEOUT_MS, BaseAIProvider, stripCodeFence } from './base';
 import { AIAnalysisInput, AIAnalysisResult } from '../types';
 import { noKeyError, toRequestError } from '../unavailable';
 
@@ -25,6 +25,7 @@ export class GroqProvider extends BaseAIProvider {
 
     this.client = new Groq({
       apiKey: this.apiKey || 'placeholder-key', // Use placeholder to avoid initialization error
+      timeout: AI_TIMEOUT_MS,
     });
   }
 

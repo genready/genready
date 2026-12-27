@@ -21,6 +21,12 @@ function parses(text: string): boolean {
 }
 
 /**
+ * Most time for one request. Most answers take a few seconds. The clients of
+ * OpenAI, Anthropic and Groq try again after it, at most twice.
+ */
+export const AI_TIMEOUT_MS = 90_000;
+
+/**
  * Removes the markdown code fence (```json ... ```) that some models put around
  * an answer, also when the request asked for JSON only. It acts only when the
  * whole answer is one block, with no language or `json`. Any other text comes
