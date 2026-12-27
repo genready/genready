@@ -37,7 +37,7 @@ import { registerRoutes } from './routes';
 import helmet from 'helmet';
 import { cspDirectives } from './middleware/csp';
 import { noIndexInSelfHost } from './selfHost/noIndex';
-import rateLimit from 'express-rate-limit';
+import { createGeneralLimiter } from './middleware/generalLimiter';
 import cookieParser from 'cookie-parser';
 import { csrfProtection, csrfMiddleware } from './middleware/csrf';
 import { randomBytes } from 'crypto';
@@ -115,27 +115,9 @@ app.use(
   }),
 );
 
-// Loopback addresses — never rate-limited (internal traffic, prerender, health checks)
-const LOOPBACK_IPS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-
-// Security: Rate limiting to prevent brute force attacks
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === 'production' ? 1000 : 2000, // Generous for legitimate users behind reverse proxy
-  skip: (req) => {
-    // Don't count lightweight auth/status checks toward the limit
-    const skipPaths = ['/api/auth/user', '/api/logo', '/health', '/api/health'];
-    if (skipPaths.includes(req.path)) return true;
-    // Skip loopback traffic (prerender, internal probes)
-    if (req.ip && LOOPBACK_IPS.has(req.ip)) return true;
-    return false;
-  },
-  message: 'Too many requests from this IP, please try again later.',
-  standardHeaders: true,
-  legacyHeaders: false,
-  // Validate that we're getting real IPs from the proxy
-  validate: { trustProxy: false },
-});
+// Security: Rate limiting to prevent brute force attacks. Generous for
+// legitimate users behind a reverse proxy.
+const limiter = createGeneralLimiter(process.env.NODE_ENV === 'production' ? 1000 : 2000);
 
 // Apply rate limiting to all requests
 app.use(limiter);
@@ -222,6 +204,8 @@ import { useAssets } from './assets';
 import { bodyParseErrorHandler, jsonBodyParser } from './middleware/bodyParseError';
 import { createRequestLogger } from './middleware/requestLogger';
 useAssets(app, import.meta.dirname);
+// The files do not count in the rate limit. A request for a missing file does.
+app.use('/assets', limiter);
 
 // Skips the Polar webhook (needs the raw body); the robots merge path has a larger limit.
 app.use(jsonBodyParser);
