@@ -163,3 +163,40 @@ describe('Agent Skills index', () => {
     expect(agentSkillsIndex.message).not.toContain(OLD_SKILLS);
   });
 });
+
+describe('webMCP names in an inline script', () => {
+  const withScript = (code: string) => {
+    mockFetch.mockImplementation(async () => new Response('', { status: 404 }));
+    return analyzeAgentReadiness(
+      'https://example.com/page',
+      `<body><script>${code}</script></body>`,
+    );
+  };
+
+  it.each([
+    ['the draft of today', 'await window.toolManager.registerTool({ name: "search" });'],
+    ['the draft of today', 'window.toolManager?.waitForToolsUntil(ready);'],
+    ['the Chrome guide', 'await document.modelContext.registerTool({ name: "search" });'],
+    ['the Chrome guide', 'document.modelContext?.registerTool({ name: "search" });'],
+    ['the older draft', 'navigator.modelContext.registerTool({ name: "search" });'],
+  ])('finds the name of %s: %s', async (_, code) => {
+    expect((await withScript(code)).webmcp.status).toBe('detected');
+  });
+
+  // `toolManager` is also a usual name for an object of the site itself.
+  it.each([
+    'this.toolManager.registerTool(new PenTool());',
+    'const toolManager = new ToolManager(); toolManager.registerTool(pen);',
+    'window.toolManager.select("pen");',
+    'editor.window.toolManagerFactory.registerTool(pen);',
+  ])('does not take an object of the site for webMCP: %s', async (code) => {
+    expect((await withScript(code)).webmcp.status).toBe('not_detected');
+  });
+
+  it('names the names of today in the advice', async () => {
+    const { message } = (await withScript('')).webmcp;
+    expect(message).toContain('document.modelContext');
+    expect(message).toContain('window.toolManager');
+    expect(message).not.toContain('navigator.modelContext');
+  });
+});

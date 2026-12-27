@@ -353,6 +353,15 @@ const EXECUTABLE_SCRIPT_TYPES = new Set([
   'text/jsx',
 ]);
 
+/**
+ * The names that the API had: `window.toolManager` in the draft since December
+ * 2026, `document.modelContext` in the Chrome guide, and before that
+ * `navigator.modelContext`. Sites also call their own objects toolManager, so
+ * that name counts only on `window` and with a method of the draft.
+ */
+const WEBMCP_CALL =
+  /\b(?:(?:navigator|document)\.modelContext\??\.|window\.toolManager\??\.(?:registerTool|waitForToolsUntil)\b)/;
+
 function detectWebmcp(html: string): AgentDetectorResult {
   try {
     if (!html || html.trim().length === 0) {
@@ -366,7 +375,7 @@ function detectWebmcp(html: string): AgentDetectorResult {
       if (type.includes('webmcp')) scriptTypeMatch = true;
       if (!$(el).attr('src') && EXECUTABLE_SCRIPT_TYPES.has(type)) {
         const code = $(el).html() || '';
-        if (code.includes('navigator.modelContext.')) apiCallMatch = true;
+        if (WEBMCP_CALL.test(code)) apiCallMatch = true;
       }
     });
     if (scriptTypeMatch || apiCallMatch) {
@@ -380,7 +389,7 @@ function detectWebmcp(html: string): AgentDetectorResult {
     return {
       status: 'not_detected',
       message:
-        'No webMCP tool declarations found. WebMCP is an experiment in Chrome and Edge. We look for the older name navigator.modelContext, so a page with the names of today can be missed.',
+        'No webMCP tool declarations found in the scripts inside the page. WebMCP is an experiment in Chrome and Edge. The Chrome guide uses document.modelContext, and the newest draft uses window.toolManager.',
     };
   } catch {
     return { status: 'unknown', message: 'Could not check for webMCP integration.' };
