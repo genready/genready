@@ -233,6 +233,25 @@ describe('Meta Tags Restrictions row', () => {
     } as unknown as Props['data'];
     expect(render({ data })).toContain('title="Fail"');
   });
+
+  const noai = (scoringVersion: number) =>
+    render({
+      data: {
+        ...REPORT,
+        scoringVersion,
+        aiDirectives: { noai: true, noimageai: false, noindex: false, raw: [] },
+      } as unknown as Props['data'],
+    });
+
+  it('shows noai and what we know about it, and does not fail the row', () => {
+    const html = noai(9);
+    expect(html).not.toContain('title="Fail"');
+    expect(html).toContain('no large AI company that says it follows this tag');
+  });
+
+  it('keeps the Fail of an older report, where noai limited the score', () => {
+    expect(noai(8)).toContain('title="Fail"');
+  });
 });
 
 // Blocking a training crawler is the owner's choice and does not lower the

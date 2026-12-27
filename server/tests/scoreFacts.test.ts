@@ -51,7 +51,7 @@ const WORST: Record<string, object> = {
   waf_detection: { wafAnalysis: { status: 'Fail' } },
   ttfb: { ttfbMs: 9000 },
   xml_sitemap: { sitemapAnalysis: { status: 'Fail', sitemapUrl: null } },
-  ai_meta_directives: { aiDirectives: { noai: true, noimageai: false, noindex: false } },
+  ai_meta_directives: { aiDirectives: { noai: false, noimageai: false, noindex: true } },
   html_size: { htmlSizeAnalysis: { bytes: 50_000_000 } },
   paywall: { paywallDetection: { detected: true, status: 'Fail' } },
   llm_txt: { llmTxtAnalysis: { isPresent: false } },
@@ -87,14 +87,16 @@ describe('the crawlability numbers of the page', () => {
       score(WORST.https),
       score(WORST.paywall),
       score(WORST.ai_meta_directives),
-      score({ aiDirectives: { noai: false, noimageai: false, noindex: true } }),
       score({}, 50),
       score({ robotsAnalysis: some }),
       score({}, 30),
     ].map((report) => report.gate.cap);
-    expect(limits).toEqual([10, 10, 15, 30, 30, 30, 30, 35, 50, 55]);
+    expect(limits).toEqual([10, 10, 15, 30, 30, 30, 35, 50, 55]);
     expect(CRAWLABILITY_CAPS.map(({ cap }) => cap)).toEqual([...new Set(limits)]);
     expect(score({}, 29).gate.triggered).toBe(false);
+    const noai = score({ aiDirectives: { noai: true, noimageai: false, noindex: false } });
+    expect(noai.gate.triggered).toBe(false);
+    expect(noai.overallScore).toBe(96);
   });
 });
 

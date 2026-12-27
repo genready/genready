@@ -91,7 +91,7 @@ export const CRAWLABILITY_CAPS = [
     problem: 'robots.txt blocks every AI search bot, or the site refuses our own bot',
   },
   { cap: 15, problem: 'At least 90% of the text needs JavaScript' },
-  { cap: 30, problem: 'No HTTPS, a paywall, or a noindex or noai tag' },
+  { cap: 30, problem: 'No HTTPS, a paywall, or a noindex tag' },
   { cap: 35, problem: 'At least 50% of the text needs JavaScript' },
   { cap: 50, problem: 'robots.txt blocks a part of the AI search bots' },
   { cap: 55, problem: 'At least 30% of the text needs JavaScript' },
