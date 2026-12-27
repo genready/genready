@@ -31,6 +31,9 @@ const MARKDOWN_PAGE_RULES = [
   'agent_readiness.markdown.vary_missing',
 ];
 
+/** The site checks that read the page reports, not a file of the site. */
+export const PAGE_MEASURED_RULES = ['content.schema.template_gap', ...MARKDOWN_PAGE_RULES];
+
 /** The rules of the actions that fixPlanService builds from each check. */
 const RULES_OF_CHECK: Record<SiteCheckKey, readonly string[]> = {
   aiAccess: [AI_ACCESS_RULE, AI_TRAINING_RULE],

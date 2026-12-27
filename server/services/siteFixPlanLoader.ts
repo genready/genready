@@ -96,7 +96,7 @@ export async function loadRunPageUrls(siteAnalysisId: string): Promise<string[]>
 }
 
 /** Pages of a run, each joined to its analysis report where one exists. */
-async function loadEnrichedPages(siteAnalysisId: string) {
+export async function loadEnrichedPages(siteAnalysisId: string) {
   const pages = await db
     .select()
     .from(siteAnalysisPages)
@@ -118,6 +118,8 @@ async function loadEnrichedPages(siteAnalysisId: string) {
     report: p.analysisReportId ? (reportsById.get(p.analysisReportId) ?? null) : null,
   }));
 }
+
+export type EnrichedPage = Awaited<ReturnType<typeof loadEnrichedPages>>[number];
 
 /**
  * Build (or return the cached) fix plan for one run.
