@@ -41,5 +41,6 @@ We will not take legal action against research that follows these rules.
 
 ## Supported versions
 
-Only the latest `main` gets security fixes. The hosted service at
+We fix security problems in the newest release. Older releases get no fixes,
+so please [upgrade](./docs/self-host/upgrade.md). The hosted service at
 genready.ai always runs the latest `main`.

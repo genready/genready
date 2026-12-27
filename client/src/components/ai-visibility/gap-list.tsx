@@ -130,7 +130,7 @@ export function GapList({ domainId }: { domainId: string }) {
     .filter((place) => tabOf(place.kind) === selected)
     .sort((a, b) => Number(isListenKind(b.kind)) - Number(isListenKind(a.kind)));
   const writingKey = create.isPending ? create.variables : null;
-  const noneLeft = data !== undefined && data.briefsLeft <= 0;
+  const noneLeft = data?.briefsLeft === 0;
   const blockedBy = create.isPending ? WRITING_ID : noneLeft ? LIMIT_ID : null;
 
   return (
@@ -143,7 +143,7 @@ export function GapList({ domainId }: { domainId: string }) {
             </h3>
             <p className={`mt-1 max-w-prose text-sm ${bodyText}`}>{COPY.gapsIntro}</p>
           </div>
-          {data && (
+          {data && data.briefsLeft !== null && (
             <p className={`text-sm font-medium tabular-nums ${strongText}`}>
               {COPY.briefsLeft(data.briefsLeft, data.monthLabel)}
             </p>

@@ -1,0 +1,123 @@
+name: Docs test
+
+# Runs the commands of the public pages, as a person types them: the quick start
+# of the README, the install, upgrade and backup pages, and the three commands
+# for contributors in docs/development.md. A comment above a code block,
+# `<!-- test: name -->`, chooses the block.
+#
+# stack-test.yml runs the commands of the guide too, on both platforms, for a
+# change of the code and for a release. This file is for a pull request that
+# changes only the pages, so it is short and tests nothing else. The links are
+# in the normal tests (scripts/docs-test.test.ts).
+#
+# The start by hand is for the time after a release: it downloads the released
+# file and images, so each command runs word for word. It is not a required
+# check, because it needs Docker Hub and example.com.
+on:
+  pull_request:
+    paths:
+      - README.md
+      - docs/development.md
+      - docs/self-host/**
+      # What the three commands for contributors use
+      - package.json
+      - server/selfHost/loadEnv.ts
+      - server/selfHost/envFile.ts
+      # The test itself
+      - scripts/docs-test.mjs
+      - .github/workflows/docs-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only an older run of the same pull request is cancelled.
+  group: ${{ github.event_name == 'pull_request' && format('docs-test-{0}', github.ref) || format('docs-test-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  guide:
+    name: Commands of the guide
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '26'
+
+      - name: Setup Docker Buildx
+        if: github.event_name == 'pull_request'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # No page is in the images, so the cache of main has all layers.
+      - name: Build the app
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          tags: ghcr.io/genready/genready:docs-test
+          load: true
+          cache-from: type=gha,scope=genready-amd64
+
+      - name: Build the extractor
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.extractor
+          tags: ghcr.io/genready/extractor:docs-test
+          load: true
+          cache-from: type=gha,scope=extractor-amd64
+
+      - name: The commands with the images of this commit
+        if: github.event_name == 'pull_request'
+        run: node scripts/stack-test.mjs --docs --version docs-test --port 3030
+
+      - name: The commands word for word, with the last release
+        if: github.event_name != 'pull_request'
+        env:
+          # Reads the released file. It cannot write.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/stack-test.mjs --published --port 3030
+
+  contributors:
+    name: Commands for contributors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '26'
+
+      - name: From a clone to a running server
+        run: |
+          node scripts/docs-test.mjs docs/development.md dev > "$RUNNER_TEMP/dev.sh"
+          cat "$RUNNER_TEMP/dev.sh"
+          bash -e "$RUNNER_TEMP/dev.sh" > "$RUNNER_TEMP/dev.log" 2>&1 &
+          # The step ends at the first command that fails. The log then has the reason.
+          trap 'cat "$RUNNER_TEMP/dev.log"' ERR
+          # The last command does not end, so a job that ended is a failure.
+          for _ in $(seq 300); do
+            page=$(curl -fs http://localhost:5000/ || true)
+            if [[ $page == *genready-self-host* ]]; then
+              # Vite sends this page also when the app itself does not load.
+              curl -fsS http://localhost:5000/src/entry-client.tsx > /dev/null
+              curl -fsS http://localhost:5000/api/public-settings | grep '"firstAccount":true'
+              echo "The start page opens."
+              exit 0
+            fi
+            if ! kill -0 $! 2> /dev/null; then break; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/dev.log"
+          echo "::error::The commands of docs/development.md did not start the server."
+          exit 1

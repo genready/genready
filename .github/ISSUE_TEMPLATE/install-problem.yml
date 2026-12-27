@@ -1,0 +1,58 @@
+name: Install problem
+description: Your own copy of GenReady does not start, or does not start again after an upgrade.
+title: 'Install: '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        First look for your error on the page [Fix a problem](https://github.com/genready/genready/blob/main/docs/self-host/problems.md). It has the steps for the usual ones.
+
+        Everyone can read this issue. Is it a security problem? Do not open an issue. Follow [SECURITY.md](https://github.com/genready/genready/blob/main/SECURITY.md).
+
+        Run the commands below in the folder with your `docker-compose.yml`.
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: The name and the version. For a Mac, also say if it has an Apple or an Intel chip.
+      placeholder: macOS 26 on an Apple chip, Windows 11, or Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: docker
+    attributes:
+      label: Docker
+      description: The output of `docker version` and of `docker compose version`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What did you do, and what happened?
+      description: The commands that you ran, and the text of the error. If this was an upgrade, name the old version.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of doctor
+      description: |
+        Run `docker compose exec app node dist/cli.js doctor`. If the app does not run, use `docker compose run --rm app node dist/cli.js doctor`. The output shows no passwords and no keys. If both commands fail, copy their error.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Last messages of the app
+      description: |
+        Run `docker compose logs --tail 50 app`. **Read the text before you post it.** It can have email addresses, names and the addresses of pages that you scanned. Remove them.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: For example a proxy, your own Postgres, or changes in docker-compose.yml. Do not copy your .env file, because it has your keys.

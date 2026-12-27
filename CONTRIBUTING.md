@@ -22,35 +22,30 @@ use your contribution in both. You keep the copyright in your work.
 
 ## Development setup
 
-**Prerequisites:** Node.js 26, PostgreSQL (local, Docker or Neon) with an
-empty database, npm. Python 3 is optional (the content extractor sidecar).
+You need git, Docker and Node.js 26. Python 3 is optional.
 
-1. Fork and clone the repository.
-2. `npm install`
-3. `cp .env.example .env`. In `.env`, set `DATABASE_URL` and
-   `APP_BASE_URL=http://localhost:5000`. No key is needed.
-4. `npm run dev` creates the tables and starts the app on
-   http://localhost:5000. This is a self-hosted copy.
-5. In a second terminal, `npm run doctor` shows what works, what is missing
-   and what to do next. The text extractor and the browser are optional here.
+1. Fork the repository and clone your fork.
+2. Start GenReady with the three commands in
+   [Run it from a clone](./docs/development.md#run-it-from-a-clone). They
+   start a database in Docker, install the packages and start the app on
+   http://localhost:5000. This is a self-hosted copy, and it needs no key.
+3. Turn on the pre-commit hook: `git config core.hooksPath .husky`
 
-`npm run dev` and `npm run doctor` use the file `.env` only when it has the
-line `SELF_HOSTED=1`, as `.env.example` does. So a `.env` with the settings of
-a cloud server never starts a second server on its database.
+[docs/development.md](./docs/development.md) also has the architecture, the
+folders and the optional parts. [.env.example](./.env.example) lists all
+settings.
 
 To work on the cloud version (pricing, billing, the blog), use another empty
-database, and give the settings in the terminal:
+database and a new terminal, and give the settings there:
 
 ```bash
-export DATABASE_URL=postgresql://user:password@localhost:5432/genready_cloud
+docker exec genready-dev-db createdb -U postgres genready_cloud
+export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/genready_cloud
 npm run db:push
 SELF_HOSTED=0 npm run dev
 ```
 
 Do not mix the two versions in one database.
-
-See [README.md](./README.md) for the architecture and the full list of
-environment variables.
 
 ## Checks
 
@@ -63,9 +58,9 @@ npm run lint:ci        # ESLint errors (warnings are known debt)
 npm run test:coverage  # Vitest with coverage thresholds
 ```
 
-The pre-commit hook runs ESLint on staged files and the type check. If
-[gitleaks](https://github.com/gitleaks/gitleaks) is installed, it also
-scans the staged changes for secrets. CI always runs gitleaks.
+After step 3 above, the pre-commit hook runs ESLint on staged files and the
+type check. If [gitleaks](https://github.com/gitleaks/gitleaks) is installed,
+it also scans the staged changes for secrets. CI always runs gitleaks.
 
 Rules for the checks:
 
@@ -102,7 +97,9 @@ WP_DB_TESTS=1 npx vitest run .db.test.ts --no-file-parallelism
 Stop at the first line that prints an error. The lines do the following:
 
 1. The first line sets the address of the test database. The second line
-   makes the empty database. If you have no `psql`, make it in another way.
+   makes the empty database. Without `psql`, use the container from
+   docs/development.md:
+   `docker exec genready-dev-db createdb -U postgres genready_test`
 2. The third line makes the tables as a self-hosted copy gets them.
 3. The fourth line writes the same address, as text, in `~/.genready-e2e-db`.
    This replaces the file. The tests stop when `DATABASE_URL` is not the

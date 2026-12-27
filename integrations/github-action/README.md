@@ -75,9 +75,9 @@ Each scan uses one API credit.
 
 ### `fail-on`
 
-- **`regressed`** (default) — fails only on a confirmed fix that broke again. Safe to add to any repository today.
-- **`high`** — fails on any deterministic high or critical problem, whether or not it was ever fixed. Choose this once your site is clean and you want it kept that way.
-- **`never`** — reports in the comment, never fails. A good way to watch it for a week before letting it block anything.
+- **`regressed`** (default): fails only on a confirmed fix that broke again. Safe to add to any repository today.
+- **`high`**: fails on any deterministic high or critical problem, whether or not it was ever fixed. Choose this once your site is clean and you want it kept that way.
+- **`never`**: reports in the comment, never fails. A good way to watch it for a week before letting it block anything.
 
 ## Outputs
 
