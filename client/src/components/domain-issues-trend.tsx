@@ -109,7 +109,7 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
 
   if (series.length < 2) {
     return (
-      <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white p-5 sm:p-6 text-sm text-slate-500">
+      <div className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white p-5 sm:p-6 text-sm text-slate-500">
         Run site analysis at least twice to see whether issues are going up or down.
       </div>
     );
@@ -149,7 +149,7 @@ export function DomainIssuesTrend({ domainId, watermark }: Props) {
   const strokeColor = headline.tone === 'bad' ? '#dc2626' : '#059669';
 
   return (
-    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white">
+    <div className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white">
       <div className="px-5 sm:px-6 pt-5 sm:pt-6">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

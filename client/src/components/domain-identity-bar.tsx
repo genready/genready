@@ -51,7 +51,7 @@ export function DomainIdentityBar(props: DomainIdentityBarProps) {
   // occupying the top third of the screen above it.
   return (
     <div
-      className="bg-white rounded-2xl border border-slate-100 shadow-sm shadow-slate-100/50 px-5 py-3.5 mb-6"
+      className="bg-white rounded-xl border border-slate-100 shadow-sm shadow-slate-100/50 px-5 py-3.5 mb-6"
       data-testid="domain-identity-bar"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

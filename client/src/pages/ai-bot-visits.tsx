@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { AI_BOT_CATALOG, PAGE_ROWS_KEPT_DAYS, TOTALS_KEPT_MONTHS } from '@shared/aiBots';
 import { staticPageMeta } from '@shared/pageMeta';
+import { Button } from '@/components/ui/button';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { JsonLd } from '@/components/json-ld';
@@ -35,7 +36,7 @@ const FOCUS_RING =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2';
 const TEXT_LINK = `rounded-sm font-medium text-blue-700 underline decoration-blue-300 underline-offset-4 hover:decoration-blue-700 ${FOCUS_RING}`;
 const PRIMARY = `inline-flex items-center justify-center rounded-xl px-6 py-3 font-semibold shadow-sm transition-colors ${FOCUS_RING}`;
-const WRAP = 'mx-auto max-w-5xl px-4 sm:px-6 lg:px-8';
+const WRAP = 'mx-auto max-w-page px-4 sm:px-6 lg:px-8';
 const H2 = '[text-wrap:balance] text-2xl md:text-3xl font-bold tracking-tight text-slate-900';
 const BODY = 'max-w-[65ch] leading-relaxed text-slate-600';
 
@@ -68,7 +69,7 @@ function PageJsonLd() {
 /** A part of the real screen with example numbers. */
 function ExampleCard({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-300/40">
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl shadow-slate-300/40">
       {children}
     </div>
   );
@@ -93,13 +94,9 @@ function Hero() {
           which ones it refused.
         </p>
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-          <Link
-            href="/pricing"
-            data-button
-            className={`${PRIMARY} bg-slate-900 text-white hover:bg-slate-700 hover:text-white`}
-          >
-            {TRIAL_BUTTON}
-          </Link>
+          <Button asChild size="lg" className="text-base">
+            <Link href="/pricing">{TRIAL_BUTTON}</Link>
+          </Button>
           <a href="#scan" className={TEXT_LINK}>
             Scan one page for free
           </a>

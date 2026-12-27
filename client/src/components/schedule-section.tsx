@@ -49,7 +49,7 @@ function ActiveSchedule({ scan }: { scan: ScheduledScan }) {
   }
 
   return (
-    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
       <CardContent className="p-8 md:p-10">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -111,7 +111,7 @@ export function ScheduleSection({ url }: { url: string }) {
   if (existing) return <ActiveSchedule scan={existing} />;
 
   return (
-    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+    <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
       <CardContent className="p-8 md:p-10">
         <h3 className="text-xl font-semibold text-slate-900 mb-1">Schedule recurring scans</h3>
         <p className="text-sm text-slate-500 mb-6">

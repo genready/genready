@@ -294,7 +294,7 @@ export function ClientShell({ header, children }: { header: PortalHeader; childr
 function CenteredMessage({ children }: { children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
         {children}
       </div>
     </main>

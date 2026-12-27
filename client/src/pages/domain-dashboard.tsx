@@ -263,7 +263,7 @@ export default function DomainDashboardPage() {
         {paused && <PausedSiteNotice />}
 
         {isUnverified && (
-          <div className="mb-6 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4 flex flex-wrap items-start gap-x-4 gap-y-3">
+          <div className="mb-6 border border-amber-200 bg-amber-50 rounded-xl px-5 py-4 flex flex-wrap items-start gap-x-4 gap-y-3">
             <ShieldCheck className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
             {/* min-w lets the button drop below the text on a phone instead of
                 squeezing the text into a one-word column. */}
@@ -286,7 +286,7 @@ export default function DomainDashboardPage() {
         {/* No analysis yet - show a single prominent CTA. */}
         {!latest && !readOnly && !siteAnalysisIncluded && (
           <CloudOnly>
-            <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+            <div className="border border-dashed border-slate-300 rounded-xl p-8 text-center bg-white">
               <div className="text-slate-700 font-medium mb-1">
                 Site analysis is included with paid plans
               </div>
@@ -304,7 +304,7 @@ export default function DomainDashboardPage() {
           </CloudOnly>
         )}
         {!latest && !readOnly && siteAnalysisIncluded && (
-          <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+          <div className="border border-dashed border-slate-300 rounded-xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">Start your first site analysis</div>
             <div className="text-sm text-slate-500 mb-4">
               We'll crawl your sitemap (or fall back to a link crawler), then let you choose which
@@ -335,7 +335,7 @@ export default function DomainDashboardPage() {
         <HelpPanelProvider reportData={helpReportData}>
           {latestFailed && (
             <div
-              className={`py-6 px-5 border border-red-200 bg-red-50 rounded-2xl ${report ? 'mb-6' : ''}`}
+              className={`py-6 px-5 border border-red-200 bg-red-50 rounded-xl ${report ? 'mb-6' : ''}`}
             >
               <div className="text-red-700 font-medium">Last analysis failed</div>
               <div className="text-red-600 text-sm mt-1">{latest.errorMessage}</div>

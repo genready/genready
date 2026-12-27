@@ -178,7 +178,7 @@ export function ScoreHistoryChart({
     // the data lands (the PDF renderer waits for network idle).
     if (printMode) return null;
     return (
-      <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden">
+      <Card className="mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden">
         <CardContent className="p-8 md:p-10 flex items-center justify-center h-40">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500" />
         </CardContent>
@@ -229,7 +229,7 @@ export function ScoreHistoryChart({
 
   return (
     <Card
-      className={`mb-10 border-0 rounded-2xl overflow-hidden ${
+      className={`mb-10 border-0 rounded-xl overflow-hidden ${
         printMode ? 'shadow-none border border-slate-200' : 'shadow-lg shadow-slate-200/50'
       }`}
       style={printMode ? { pageBreakBefore: 'always', breakBefore: 'page' } : undefined}

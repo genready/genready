@@ -19,7 +19,7 @@ export function DomainFixFilesView({
     <section
       aria-labelledby="domain-fix-files-heading"
       data-testid="domain-fix-files"
-      className="rounded-2xl bg-white p-6 shadow-sm"
+      className="rounded-xl bg-white p-6 shadow-sm"
     >
       <h2 id="domain-fix-files-heading" className="mb-3 text-lg font-semibold">
         Fix files

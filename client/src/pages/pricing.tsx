@@ -201,7 +201,7 @@ export default function Pricing() {
 
       {/* ── Page header / Hero ── */}
       <div className="bg-gradient-to-b from-white via-slate-50/50 to-slate-50 border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16 text-center">
+        <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 text-center">
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-900 mb-4 tracking-tight">
             Fix your pages before AI search leaves you behind
           </h1>
@@ -226,8 +226,8 @@ export default function Pricing() {
         </div>
 
         {/* ── Pricing Cards ── */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch max-w-5xl mx-auto">
+        <section className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch max-w-page mx-auto">
             <FreeCard signedIn={!!user} />
             {(['pro', 'agency'] as const).map((family) => (
               <PaidCard
@@ -260,23 +260,26 @@ export default function Pricing() {
               See all plan limits
             </a>
           </p>
-          <p className="text-center text-xs text-slate-500 mt-2">
+          <p className="mx-auto mt-2 max-w-2xl text-center text-xs text-slate-500">
             Billed in euro or US dollars depending on your location. The amount is the same either
             way - you are never charged a converted price.
           </p>
         </section>
 
         {/* ── Detailed Comparison Table ── */}
-        <section id="fair-use" className="max-w-6xl mx-auto px-4 sm:px-6 py-12 scroll-mt-20">
+        <section
+          id="fair-use"
+          className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-12 scroll-mt-20"
+        >
           <h2 className="text-2xl font-bold text-slate-900 mb-2 text-center">
             Plan limits and how the plans differ
           </h2>
-          <p className="text-slate-500 text-center mb-8">
+          <p className="mx-auto mb-8 max-w-2xl text-center text-slate-500">
             Every plan runs the same crawlability, content, and agent-readiness checks - free
             included. These are the fair-use limits of each plan.
           </p>
 
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
             <div
               className="overflow-x-auto"
               tabIndex={0}
@@ -332,7 +335,7 @@ export default function Pricing() {
         </section>
 
         {/* ── FAQ ── */}
-        <section className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+        <section className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-12">
           <h2 className="text-2xl font-bold text-slate-900 mb-8 text-center">
             Frequently asked questions
           </h2>
@@ -356,8 +359,8 @@ export default function Pricing() {
         </section>
 
         {/* ── Enterprise CTA ── */}
-        <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
-          <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-2xl px-8 py-12 text-center relative overflow-hidden">
+        <section className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-12">
+          <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-xl px-8 py-12 text-center relative overflow-hidden">
             <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(59,130,246,0.15),_transparent_60%)]" />
             <div className="relative">
               <h2 className="text-2xl font-bold text-white mb-3">

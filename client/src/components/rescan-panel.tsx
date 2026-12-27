@@ -156,7 +156,7 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
         </p>
       </div>
 
-      <div className="rounded-2xl bg-white p-5 shadow-lg shadow-slate-200/50 sm:p-6">
+      <div className="rounded-xl bg-white p-5 shadow-lg shadow-slate-200/50 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
           <p className="text-sm font-medium text-slate-800">
             {issueNamed && done > 0 ? (
@@ -251,7 +251,7 @@ export function RescanPanel({ siteAnalysisId, hideWhenComplete }: Props) {
       )}
 
       {finished && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-5 py-4">
           <p className="text-sm text-slate-700">
             <span className="font-medium text-slate-900">
               Site score {siteScoreChange(view.siteScore.before, view.siteScore.after)}

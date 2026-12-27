@@ -44,7 +44,7 @@ export function ReportScreenshotPanel({
         {!printMode && actions ? <div className="flex items-center gap-1">{actions}</div> : null}
       </div>
       <div
-        className="border border-slate-100 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
+        className="border border-slate-100 rounded-xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
         style={{ height: `${height}px` }}
       >
         {screenshotUrl ? (

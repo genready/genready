@@ -124,7 +124,7 @@ export function DashboardOverview() {
       {/* Plan + usage strip */}
       <CloudOnly>
         {usage && (
-          <section className="border border-slate-200 bg-white rounded-2xl px-5 py-4 flex items-center justify-between shadow-sm">
+          <section className="border border-slate-200 bg-white rounded-xl px-5 py-4 flex items-center justify-between shadow-sm">
             <div className="flex items-center gap-3 flex-wrap">
               <span className="text-xs font-semibold uppercase tracking-wide bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100">
                 {getPlanLabel(usage.plan)} plan
@@ -171,7 +171,7 @@ export function DashboardOverview() {
               <Link
                 key={d.id}
                 href={`/domains/${d.id}`}
-                className="group border border-slate-200 bg-white rounded-2xl p-4 hover:border-blue-300 hover:shadow-md transition-all"
+                className="group border border-slate-200 bg-white rounded-xl p-4 hover:border-blue-300 hover:shadow-md transition-all"
               >
                 <div className="flex items-center justify-between mb-2">
                   <div className="text-sm font-semibold text-slate-900 truncate">
@@ -200,7 +200,7 @@ export function DashboardOverview() {
             ))}
           </div>
         ) : (
-          <div className="border border-dashed border-slate-300 rounded-2xl p-8 text-center bg-white">
+          <div className="border border-dashed border-slate-300 rounded-xl p-8 text-center bg-white">
             <div className="text-slate-700 font-medium mb-1">No domains registered</div>
             <div className="text-sm text-slate-500">
               {selfHost() ? 'Add a site to analyze all its pages.' : 'Add your site to verify it.'}{' '}
@@ -217,7 +217,7 @@ export function DashboardOverview() {
       {recent.length > 0 && (
         <section>
           <h2 className="text-lg font-semibold text-slate-900 mb-3">Recent scans</h2>
-          <div className="border border-slate-200 bg-white rounded-2xl divide-y divide-slate-100 overflow-hidden shadow-sm">
+          <div className="border border-slate-200 bg-white rounded-xl divide-y divide-slate-100 overflow-hidden shadow-sm">
             {recent.map((r) => {
               const score = r.finalScores?.overall;
               const path = displayPath(r.url);

@@ -33,6 +33,7 @@ import {
   normalizeSearchQuery,
 } from '@shared/helpEvents';
 import { Footer } from '@/components/footer';
+import { Button } from '@/components/ui/button';
 import { Header } from '@/components/header';
 
 interface Article {
@@ -158,8 +159,8 @@ export default function HelpList() {
 
       {/* ── Hero + Search ───────────────────────────────────────────────── */}
       <div className="bg-white border-b border-slate-200">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14 text-center">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-blue-100 rounded-2xl mb-5">
+        <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8 py-14 text-center">
+          <div className="inline-flex items-center justify-center w-14 h-14 bg-blue-100 rounded-xl mb-5">
             <HelpCircle className="w-7 h-7 text-blue-600" />
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-3">Help Center</h1>
@@ -183,7 +184,7 @@ export default function HelpList() {
         </div>
       </div>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-14">
+      <main className="max-w-page mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-14">
         {/* ── Search results ─────────────────────────────────────────────── */}
         {isSearching && (
           <section>
@@ -304,7 +305,7 @@ export default function HelpList() {
 
         {/* ── Still need help? ─────────────────────────────────────────────── */}
         {!isLoading && (
-          <section className="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm">
+          <section className="bg-white border border-slate-200 rounded-xl p-8 text-center shadow-sm">
             <div className="inline-flex items-center justify-center w-12 h-12 bg-slate-100 rounded-xl mb-4">
               <Mail className="w-6 h-6 text-slate-500" />
             </div>
@@ -312,12 +313,12 @@ export default function HelpList() {
             <p className="text-slate-500 text-sm mb-5 max-w-sm mx-auto">
               Can't find what you're looking for? Our team is happy to help.
             </p>
-            <Link href="/support">
-              <span className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-700 transition-colors cursor-pointer">
-                <Mail className="w-4 h-4" />
+            <Button asChild size="lg">
+              <Link href="/support">
+                <Mail aria-hidden="true" />
                 Contact support
-              </span>
-            </Link>
+              </Link>
+            </Button>
           </section>
         )}
       </main>

@@ -213,7 +213,7 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
   return (
     <Card
       id="agent-readiness"
-      className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden scroll-mt-20"
+      className="border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden scroll-mt-20"
       data-testid="agent-readiness-section"
     >
       <CardContent className="p-0">

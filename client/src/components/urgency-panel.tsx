@@ -35,7 +35,7 @@ export function UrgencyPanel({ triggers, reportPath, onSignUpClick }: UrgencyPan
   return (
     <CloudOnly>
       <Card
-        className="print-hide mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-2xl overflow-hidden bg-white"
+        className="print-hide mb-10 border-0 shadow-lg shadow-slate-200/50 rounded-xl overflow-hidden bg-white"
         data-testid="urgency-panel"
       >
         <CardContent className="p-5 sm:p-6">

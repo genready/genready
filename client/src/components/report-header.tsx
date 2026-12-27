@@ -51,7 +51,7 @@ export function ReportHeader(props: ReportHeaderProps) {
   return (
     <section
       aria-labelledby="report-heading"
-      className="mb-10 rounded-2xl border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden"
+      className="mb-10 rounded-xl border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden"
       data-testid="site-health-hero"
     >
       <div className="p-8 md:p-10">

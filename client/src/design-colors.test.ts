@@ -11,6 +11,12 @@ describe('the colors in the source', () => {
     expect(linesWith(PURPLE, { allow: ['pages/home.tsx'] })).toEqual([]);
   });
 
+  // The main action is blue. A navy button of its own is a second kind of main button.
+  it('has no navy buttons', () => {
+    const NAVY_BUTTON = /\bbg-(?:slate|gray)-900\b[^'\"`]*\bhover:bg-(?:slate|gray)-\d00\b/;
+    expect(linesWith(NAVY_BUTTON)).toEqual([]);
+  });
+
   it('the pattern catches the forms it must catch', () => {
     expect(PURPLE.test('from-violet-400')).toBe(true);
     expect(PURPLE.test("color: '#6366f1'")).toBe(true);

@@ -11,7 +11,7 @@ export function ReportSignupBanner({ usage }: { usage: Usage }) {
   return (
     <CloudOnly>
       <div className="print-hide mt-10 mb-4">
-        <Card className="border border-blue-100 bg-gradient-to-r from-blue-50/80 to-slate-50 rounded-2xl shadow-sm">
+        <Card className="border border-blue-100 bg-gradient-to-r from-blue-50/80 to-slate-50 rounded-xl shadow-sm">
           <CardContent className="flex flex-col sm:flex-row items-center justify-between gap-4 p-6 sm:p-8">
             <div className="text-center sm:text-left">
               <h3 className="text-lg font-semibold text-slate-900 mb-1">Want to keep going?</h3>

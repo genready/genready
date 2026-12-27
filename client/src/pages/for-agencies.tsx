@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Link } from 'wouter';
+import { Button } from '@/components/ui/button';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { UrlInputForm } from '@/components/url-input-form';
@@ -201,7 +202,7 @@ export default function ForAgencies() {
         {/* Hero */}
         <section className="relative overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/40 to-slate-50 py-16 md:py-24">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-blue-100/50 via-transparent to-transparent" />
-          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="relative max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <m.div initial={false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
               <span className="inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-800 mb-5">
                 For agencies and studios
@@ -223,18 +224,14 @@ export default function ForAgencies() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.15 }}
             >
-              <Link
-                href="/pricing"
-                className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-6 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-slate-800"
-              >
-                See the {AGENCY.label} plan &middot; from ${AGENCY.monthlyPrice}/mo
-              </Link>
-              <Link
-                href="/docs/api"
-                className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-3 font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-400 hover:bg-slate-50"
-              >
-                Read the API docs
-              </Link>
+              <Button asChild size="lg" className="text-base">
+                <Link href="/pricing">
+                  See the {AGENCY.label} plan &middot; from ${AGENCY.monthlyPrice}/mo
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="lg" className="text-base">
+                <Link href="/docs/api">Read the API docs</Link>
+              </Button>
             </m.div>
 
             <m.dl
@@ -267,7 +264,7 @@ export default function ForAgencies() {
 
         {/* Site-level checks */}
         <section className="py-16 md:py-24 bg-white border-y border-slate-200">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
               What a domain run finds that a page scan cannot
             </h2>
@@ -280,12 +277,12 @@ export default function ForAgencies() {
               {SITE_CHECKS.map((c, i) => (
                 <div
                   key={c.title}
-                  className={`rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md ${
+                  className={`rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md ${
                     i === 0 ? 'md:col-span-2 md:bg-slate-50/80' : ''
                   }`}
                 >
                   <h3 className="text-lg font-bold text-slate-900 mb-2">{c.title}</h3>
-                  <p className="text-[15px] text-slate-500 leading-relaxed">{c.body}</p>
+                  <p className="max-w-2xl text-[15px] text-slate-500 leading-relaxed">{c.body}</p>
                 </div>
               ))}
             </div>
@@ -294,7 +291,7 @@ export default function ForAgencies() {
 
         {/* Workflow */}
         <section className="py-16 md:py-24 bg-slate-50">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-10">
               How it fits a retainer
             </h2>
@@ -302,12 +299,12 @@ export default function ForAgencies() {
               {WORKFLOW.map((step) => (
                 <li
                   key={step.n}
-                  className="flex gap-5 rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                  className="flex gap-5 rounded-xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
                 >
                   <span className="pt-0.5 font-mono text-sm font-bold text-blue-600">{step.n}</span>
                   <div>
                     <h3 className="font-bold text-slate-900 mb-1">{step.t}</h3>
-                    <p className="text-[15px] text-slate-500 leading-relaxed">{step.d}</p>
+                    <p className="max-w-2xl text-[15px] text-slate-500 leading-relaxed">{step.d}</p>
                   </div>
                 </li>
               ))}
@@ -323,7 +320,7 @@ export default function ForAgencies() {
 
         {/* Team and clients */}
         <section className="py-16 md:py-24 bg-white border-y border-slate-200">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
               Your team and your clients
             </h2>
@@ -334,10 +331,10 @@ export default function ForAgencies() {
               {TEAM_AND_CLIENTS.map((c) => (
                 <div
                   key={c.title}
-                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+                  className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
                 >
                   <h3 className="text-lg font-bold text-slate-900 mb-2">{c.title}</h3>
-                  <p className="text-[15px] text-slate-500 leading-relaxed">{c.body}</p>
+                  <p className="max-w-2xl text-[15px] text-slate-500 leading-relaxed">{c.body}</p>
                 </div>
               ))}
             </div>
@@ -350,7 +347,7 @@ export default function ForAgencies() {
 
         {/* Pro and Agency */}
         <section className="py-16 md:py-24 bg-white">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
               Pro or {AGENCY.label}
             </h2>
@@ -360,7 +357,7 @@ export default function ForAgencies() {
             </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+              <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm">
                 <h3 className="text-xl font-bold text-slate-900">
                   Pro{' '}
                   <span className="text-slate-500 font-medium">from ${PRO.monthlyPrice}/mo</span>
@@ -376,7 +373,7 @@ export default function ForAgencies() {
                 </ul>
               </div>
 
-              <div className="relative rounded-2xl border-2 border-blue-300 bg-gradient-to-br from-blue-50/60 to-white p-7 shadow-md">
+              <div className="relative rounded-xl border-2 border-blue-300 bg-gradient-to-br from-blue-50/60 to-white p-7 shadow-md">
                 <span className="absolute -top-3 left-7 rounded-full bg-blue-600 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-white">
                   For client work
                 </span>
@@ -399,12 +396,9 @@ export default function ForAgencies() {
                   <li className="font-medium">White-label PDF report with your brand</li>
                   <li className="font-medium">Priority support</li>
                 </ul>
-                <Link
-                  href="/pricing"
-                  className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
-                >
-                  See {AGENCY.label} sizes and prices
-                </Link>
+                <Button asChild size="lg" className="mt-6 w-full text-base">
+                  <Link href="/pricing">See {AGENCY.label} sizes and prices</Link>
+                </Button>
                 <p className="mt-3 text-center text-xs text-slate-500">
                   {TRIAL_DAYS}-day free trial. Card needed. The first charge is on day{' '}
                   {TRIAL_DAYS + 1}. Cancel before and you pay nothing.
@@ -416,7 +410,7 @@ export default function ForAgencies() {
 
         {/* FAQ */}
         <section className="py-16 md:py-24 bg-slate-50">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-10">
               Questions people ask
             </h2>
@@ -424,7 +418,7 @@ export default function ForAgencies() {
               {FAQS.map((f) => (
                 <div
                   key={f.q}
-                  className="rounded-2xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
+                  className="rounded-xl border border-slate-200 bg-white px-6 py-5 shadow-sm"
                 >
                   <dt className="font-bold text-slate-900 mb-2">{f.q}</dt>
                   <dd className="text-[15px] text-slate-600 leading-relaxed">{f.a}</dd>

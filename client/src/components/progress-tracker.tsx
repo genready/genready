@@ -100,7 +100,7 @@ export function ProgressTracker({ report, signedIn = false }: ProgressTrackerPro
 
   return (
     <div className="max-w-2xl w-full mx-auto">
-      <Card className="overflow-hidden border-0 shadow-xl shadow-slate-200/50 bg-white rounded-2xl">
+      <Card className="overflow-hidden border-0 shadow-xl shadow-slate-200/50 bg-white rounded-xl">
         <CardContent className="p-8 md:p-10">
           {/* Header: the place in line while queued, the progress after */}
           {queue ? (

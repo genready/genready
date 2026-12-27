@@ -47,7 +47,7 @@ function SeatPaused() {
     <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
       <section
         aria-labelledby="seat-paused-heading"
-        className="w-full max-w-md rounded-2xl border border-amber-200 bg-white p-6 shadow-lg shadow-slate-200/50 sm:p-8"
+        className="w-full max-w-md rounded-xl border border-amber-200 bg-white p-6 shadow-lg shadow-slate-200/50 sm:p-8"
       >
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-amber-100">
           <PauseCircle className="h-5 w-5 text-amber-700" aria-hidden />

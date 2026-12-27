@@ -40,7 +40,7 @@ export function HomeBelowFold() {
     <>
       {/* How it works Section */}
       <section className="py-20 md:py-28 bg-slate-50">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
           <m.div
             className="text-center mb-16"
             initial={{ y: 20 }}
@@ -73,7 +73,7 @@ export function HomeBelowFold() {
 
       {/* Key capabilities section */}
       <section className="py-20 md:py-28 bg-gradient-to-br from-blue-50/30 via-white to-slate-50">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8">
           <m.div
             className="text-center mb-14"
             initial={{ y: 20 }}
@@ -99,7 +99,7 @@ export function HomeBelowFold() {
           >
             {/* JS rendering detection */}
             <m.div
-              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-amber-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              className="group bg-white rounded-xl border border-slate-200 border-l-[3px] border-l-amber-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
               variants={fadeInUp}
             >
               <div className="flex items-center gap-5">
@@ -128,7 +128,7 @@ export function HomeBelowFold() {
 
             {/* Content & Crawlability */}
             <m.div
-              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              className="group bg-white rounded-xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
               variants={fadeInUp}
             >
               <div className="flex items-center gap-5">
@@ -157,7 +157,7 @@ export function HomeBelowFold() {
 
             {/* Whole-site analysis */}
             <m.div
-              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              className="group bg-white rounded-xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
               variants={fadeInUp}
             >
               <div className="flex items-center gap-5">
@@ -186,7 +186,7 @@ export function HomeBelowFold() {
 
             {/* AI bot visits */}
             <m.div
-              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-rose-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              className="group bg-white rounded-xl border border-slate-200 border-l-[3px] border-l-rose-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
               variants={fadeInUp}
             >
               <div className="flex items-center gap-5">
@@ -214,7 +214,7 @@ export function HomeBelowFold() {
 
             {/* API */}
             <m.div
-              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-emerald-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              className="group bg-white rounded-xl border border-slate-200 border-l-[3px] border-l-emerald-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
               variants={fadeInUp}
             >
               <div className="flex items-center gap-5">
@@ -241,7 +241,7 @@ export function HomeBelowFold() {
 
             {/* MCP */}
             <m.div
-              className="group bg-white rounded-2xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
+              className="group bg-white rounded-xl border border-slate-200 border-l-[3px] border-l-blue-400 px-6 py-5 shadow-sm hover:shadow-md transition-shadow"
               variants={fadeInUp}
             >
               <div className="flex items-center gap-5">
@@ -272,7 +272,7 @@ export function HomeBelowFold() {
 
       {/* FAQ Section */}
       <section className="py-20 md:py-28 bg-white">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-read mx-auto px-4 sm:px-6 lg:px-8">
           <m.div
             className="text-center mb-12"
             initial={{ y: 20 }}
@@ -290,7 +290,7 @@ export function HomeBelowFold() {
           </m.div>
 
           <m.div
-            className="bg-white rounded-2xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
+            className="bg-white rounded-xl shadow-lg shadow-slate-200/50 border border-slate-100 overflow-hidden"
             initial={{ y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
