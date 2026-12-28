@@ -317,7 +317,9 @@ describe('scanned HTML parsing', () => {
         !path.endsWith('htmlDepth.ts') &&
         (/cheerio\.load\(/.test(readFileSync(path, 'utf8')) ||
           // JSDOM has no limits: the caller must check the cut of parseBounded first.
-          (/new JSDOM\(/.test(readFileSync(path, 'utf8')) &&
+          // In pageSteps.ts that is the caller of readArticle.
+          (/new JSDOM\(|readArticle/.test(readFileSync(path, 'utf8')) &&
+            !path.endsWith('pageSteps.ts') &&
             !/parseBounded\(|pageCut\(/.test(readFileSync(path, 'utf8')))),
     );
     expect(offenders).toEqual([]);
