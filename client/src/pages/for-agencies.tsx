@@ -120,11 +120,11 @@ const FAQS = [
   },
   {
     q: 'Can I drive this from my own reporting stack?',
-    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. The agent gets the same weekly site scans as the dashboard, at no extra cost. The limits of each plan are on the pricing page.`,
+    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. The agent can start the one site scan per week of each site, at no extra cost. The limits of each plan are on the pricing page.`,
   },
   {
     q: 'What if I only manage a couple of sites?',
-    a: `Then Pro is the right plan. It covers ${PRO.monitoredDomains} to ${PRO5.monitoredDomains} sites for one person, each with a weekly site scan, full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites, ${SEATS_SMALL} to ${SEATS_LARGE} seats, client logins and your own branding on the output.`,
+    a: `Then Pro is the right plan. It covers ${PRO.monitoredDomains} to ${PRO5.monitoredDomains} sites for one person, each with one site scan per week, full recommendations and PDF export. ${AGENCY.label} is for ${AGENCY.monitoredDomains} to ${AGENCY50.monitoredDomains} client sites, ${SEATS_SMALL} to ${SEATS_LARGE} seats, client logins and your own branding on the output.`,
   },
   {
     q: 'Do my colleagues need their own paid plan?',
@@ -136,7 +136,7 @@ const FAQS = [
   },
   {
     q: 'Do scans count against a quota?',
-    a: `Not on paid plans: scans in the app have no limit. Free has a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day. Each site gets one site scan a week, from the dashboard or from your AI agent, and it costs the same either way. Single-page scans by your agent have a monthly allowance. The plan limits table on the pricing page shows every number. What you pay for is the weekly site scan that shows each fix still holds, and the ready-to-commit fix files.`,
+    a: `Not on paid plans: scans in the app have no limit. Free has a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day. Each site gets one site scan a week, from the dashboard or from your AI agent, and it costs the same either way. Single-page scans by your agent have a monthly allowance. The plan limits table on the pricing page shows every number. What you pay for is the site scan, which shows if each fix still holds, and the ready-to-commit fix files.`,
   },
 ];
 
@@ -180,7 +180,7 @@ export default function ForAgencies() {
     setPageSEO({
       title: 'AI Readiness for Agencies | Multi-Site Reports & White-Label PDFs',
       description:
-        'Check every client site for AI search readiness. Weekly site reports, white-label client PDFs, read-only client logins and team seats.',
+        'Check every client site for AI search readiness. A new site report as often as once a week, white-label client PDFs, read-only client logins and team seats.',
       path: '/for-agencies',
     });
   }, []);
@@ -249,7 +249,7 @@ export default function ForAgencies() {
                   v: AGENCY50.monitoredDomains,
                   l: `client sites on the largest ${AGENCY50.label} plan`,
                 },
-                { v: 'Weekly', l: 'scan of every site' },
+                { v: '1 per week', l: 'site scan for each site' },
               ].map((s) => (
                 <div key={s.l} className="border-l-2 border-blue-300 pl-4">
                   <dt className="text-2xl md:text-3xl font-bold text-slate-900 tabular-nums">
@@ -365,8 +365,8 @@ export default function ForAgencies() {
                 <p className="mt-1 text-sm text-slate-500">{PRO.description}</p>
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-600">
                   <li>
-                    {PRO.monitoredDomains} to {PRO5.monitoredDomains} sites, each with a weekly site
-                    scan
+                    {PRO.monitoredDomains} to {PRO5.monitoredDomains} sites, each with one site scan
+                    per week
                   </li>
                   <li>Ready-to-commit fix files</li>
                   <li>PDF export with score history</li>
@@ -386,7 +386,7 @@ export default function ForAgencies() {
                 <ul className="mt-5 space-y-2.5 text-[15px] text-slate-700">
                   <li className="font-medium">
                     {AGENCY.monitoredDomains} to {AGENCY50.monitoredDomains} client sites, each with
-                    a weekly site scan
+                    one site scan per week
                   </li>
                   <li className="font-medium">
                     {AGENCY.seats} to {AGENCY50.seats} seats for your team
