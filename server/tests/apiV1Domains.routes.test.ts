@@ -257,6 +257,40 @@ describe('GET /api/v1/domains/:id/fix-plan', () => {
     expect(res.body.data.failedPages).toBe(3);
   });
 
+  describe('what the plan is worth', () => {
+    const completedAt = new Date('2026-12-20T00:00:00Z');
+    const get = async () =>
+      (await request(await app()).get(`/api/v1/domains/${DOMAIN_ID}/fix-plan`)).body.data;
+
+    // generatedAt is the moment the plan was built from the stored pages.
+    it('gives the date of the site analysis and its number of pages', async () => {
+      mockFindLatestCompleteRun.mockResolvedValue(run({ completedAt, completedPages: 12 }));
+      expect(await get()).toMatchObject({
+        analyzedAt: completedAt.toISOString(),
+        completedPages: 12,
+      });
+    });
+
+    // A re-scan reads only chosen pages and copies the rest from the older run.
+    it('gives the date of the last full analysis when the plan is from a re-scan', async () => {
+      const rescan = run({ kind: 'rescan', completedAt: new Date('2026-12-27T00:00:00Z') });
+      mockFindLatestCompleteRun.mockImplementation(async (_id: string, only?: { full: boolean }) =>
+        only?.full ? run({ completedAt }) : rescan,
+      );
+      expect((await get()).analyzedAt).toBe(completedAt.toISOString());
+    });
+
+    it('says when the rules for AI crawlers were not checked', async () => {
+      const siteChecks = { aiAccess: { status: 'pass' } };
+      mockFindLatestCompleteRun.mockResolvedValue(run({ siteChecks }));
+      expect(await get()).not.toHaveProperty('accessUnverified');
+      for (const failed of [null, { aiAccess: { status: 'error', message: 'timeout' } }]) {
+        mockFindLatestCompleteRun.mockResolvedValue(run({ siteChecks: failed }));
+        expect((await get()).accessUnverified).toBe(true);
+      }
+    });
+  });
+
   it('refuses a key without the domain:read scope', async () => {
     currentScopes = ['analyze', 'report:read'];
 

@@ -93,6 +93,19 @@ describe('attachState', () => {
     expect(withState.state).toMatchObject({ status: 'ignored', reason: 'Staging only' });
   });
 
+  // A site that is added after its first scans has rows under both owners.
+  it('uses the row that a scan saw last, in whatever order they come', () => {
+    const old = row({ status: 'verified', lastSeenAt: new Date('2026-09-01T00:00:00Z') });
+    const now = row({ status: 'regressed', lastSeenAt: new Date('2026-09-20T00:00:00Z') });
+
+    for (const rows of [
+      [old, now],
+      [now, old],
+    ]) {
+      expect(attachState([finding], rows)[0].state?.status).toBe('regressed');
+    }
+  });
+
   it('leaves a finding we have never stored untouched', () => {
     const [untouched] = attachState([finding], []);
     expect(untouched.state).toBeUndefined();

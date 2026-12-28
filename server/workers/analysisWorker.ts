@@ -877,7 +877,10 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
               _crawlabilityRefreshed: true,
               snapshot: buildScoreSnapshot(reportForScoring),
             };
+            // A cancel that came during the checks wins.
+            await checkCancelled(jobId);
             await storage.updateAnalysisReport(jobId, {
+              status: 'complete',
               currentStage: null,
               deterministicData: patchedDeterministicData,
               fromCache: true,
@@ -888,57 +891,21 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
               `[cache] Updated report ${jobId} with fresh crawlability (score: ${clientCrawlabilityScore}) and recomputed overall: ${clientOverallScore}`,
             );
           }
+          return;
         } catch (err) {
+          if (err instanceof CancelledError) throw err;
+          // The copy still has the old answer of robots.txt and the other
+          // checks, so it cannot stand in for this scan.
           workerLogger.warn(
             { err },
-            'Could not refresh crawlability on cached report, falling back to cloned scores',
+            'Could not refresh crawlability on cached report, scanning the page in full',
           );
-          try {
-            const clonedReport = await storage.getAnalysisReport(jobId);
-            if (clonedReport) {
-              const reportForScoring = {
-                url: clonedReport.url,
-                deterministicData: clonedReport.deterministicData,
-                aiPromptResults: clonedReport.aiPromptResults,
-                contentAuthor: clonedReport.contentAuthor,
-                contentPublishedDate: clonedReport.contentPublishedDate,
-                contentLastUpdatedDate: clonedReport.contentLastUpdatedDate,
-                llmData: clonedReport.llmData,
-              };
-              const clientContentScore =
-                Math.round(calculateDetailedContentScore(reportForScoring).overall * 10 * 10) / 10;
-              const clientOverallScore = calculateTotalAIReadinessScore(reportForScoring);
-              const clientCrawlabilityScore =
-                Math.round(
-                  ((clonedReport.deterministicData as any)?.crawlability_analysis?.overallScore ||
-                    0) * 10,
-                ) / 10;
-              const fallbackScores = {
-                // As above: keep what the route layer put here.
-                ...((report.finalScores as any) ?? {}),
-                overall: clientOverallScore,
-                content_score: clientContentScore,
-                crawlability_score: clientCrawlabilityScore,
-                _fromCache: true,
-                snapshot: buildScoreSnapshot(reportForScoring),
-              };
-              await storage.updateAnalysisReport(jobId, {
-                currentStage: null,
-                fromCache: true,
-                finalScores: fallbackScores,
-              });
-              announceCompletion(jobId, report.url, fallbackScores, opts);
-            }
-          } catch (innerErr) {
-            workerLogger.warn({ err: innerErr }, 'Could not patch scores on cloned report');
-            await storage.updateAnalysisReport(jobId, { currentStage: null });
-          }
         }
-        return;
+      } else {
+        workerLogger.warn(
+          `[cache] Clone failed for ${cachedReportId} → ${jobId}, proceeding with fresh analysis`,
+        );
       }
-      workerLogger.warn(
-        `[cache] Clone failed for ${cachedReportId} → ${jobId}, proceeding with fresh analysis`,
-      );
     }
 
     // The steps below read the whole page, and most of them do not wait for

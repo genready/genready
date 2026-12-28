@@ -42,6 +42,26 @@ describe('cloneCachedResult', () => {
     expect(text).not.toContain('ai_prompt_positions');
   });
 
+  // The clone set 'complete' while robots.txt and the rest were still read
+  // again, so a client could read the old crawlability result as the new one.
+  it('leaves the status to the worker, which still checks the crawlability', async () => {
+    execute.mockResolvedValue({ rowCount: 1 });
+    await cloneCachedResult('source-id', 'target-id');
+    const { sql: text } = dialect.sqlToQuery(execute.mock.calls[0][0]);
+    expect(text).not.toMatch(/ status = /);
+    expect(text).not.toContain("'complete'");
+    expect(text).toContain('updated_at = NOW()');
+  });
+
+  // The scope, the key and the credit of the scan are in final_scores.
+  it('keeps what the request of the target row stored', async () => {
+    execute.mockResolvedValue({ rowCount: 1 });
+    await cloneCachedResult('source-id', 'target-id');
+    const { sql: text } = dialect.sqlToQuery(execute.mock.calls[0][0]);
+    expect(text).not.toContain('final_scores');
+    expect(text).not.toContain('from_cache');
+  });
+
   it('reports a clone that happened', async () => {
     execute.mockResolvedValue({ rowCount: 1 });
     expect(await cloneCachedResult('source-id', 'target-id')).toBe(true);
