@@ -51,12 +51,21 @@ async function tour(browser, size, viewport, reportId, siteId, state) {
       m.type() === 'error' &&
       problems.push(`${size} ${state} console: ${m.text().slice(0, 200)} ${page.url()}`),
   );
+  page.on(
+    'response',
+    (r) =>
+      r.status() >= 400 &&
+      problems.push(
+        `${size} ${state} ${r.status()} ${r.request().method()} ${r.url().replace(copy.url(), '')}`,
+      ),
+  );
   await page.goto('/auth/login');
   if (state === 'empty') await shot(page, size, 'login');
   await page.getByLabel('Email or username').fill(account.email);
   await page.getByLabel('Password').fill(account.password);
   await page.getByTestId('button-login').click();
-  await page.waitForURL(/\/dashboard\/scans$/);
+  await page.waitForURL(/\/dashboard\/(scans|domains)$/);
+  await page.goto('/dashboard/scans');
   await shot(page, size, `${state}-scans`);
   const pages =
     state === 'empty'
