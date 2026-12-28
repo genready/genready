@@ -224,7 +224,7 @@ test.describe('AI visibility section', () => {
     await section.getByRole('button', { name: 'Set up tracking' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText(
-      'GenReady reads the start of 2 main pages from your site analysis of 12 Dec',
+      'GenReady reads the start of 2 main pages from your site scan of 12 Dec',
     );
     await dialog.getByText('Show the 2 pages').click();
     await expect(dialog.getByText(`https://${FIXTURE_DOMAIN}/pricing`)).toBeVisible();

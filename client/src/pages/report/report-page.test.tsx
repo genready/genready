@@ -10,6 +10,10 @@ import {
 } from '@/components/search-console/test-utils';
 import { trackEvent } from '@/lib/analytics';
 import {
+  crawlerRefused,
+  formatErrorMessage,
+} from '../../../../server/workers/analysis/errorDetection';
+import {
   address,
   byTestId,
   changeWidth,
@@ -387,7 +391,7 @@ describe('a scan that runs or failed', () => {
   it('shows the progress without tabs', async () => {
     await openReport({ user: pro, inApp: true, report: { status: 'processing' } });
     expect(tabNames()).toEqual([]);
-    expect(pageText()).toContain('Analyzing Your Website');
+    expect(pageText()).toContain('Scanning your page');
   });
 
   it.each([
@@ -409,12 +413,12 @@ describe('a scan that runs or failed', () => {
       expect(asked()).toBe(1);
       await pass(3000);
       expect(asked()).toBe(2);
-      expect(pageText()).toContain('Analyzing Your Website');
+      expect(pageText()).toContain('Scanning your page');
 
       setRoutes(reportRoutes({ isOwner: true, status }));
       await pass(3000);
       isShown();
-      expect(pageText()).not.toContain('Analyzing Your Website');
+      expect(pageText()).not.toContain('Scanning your page');
       expect(asked()).toBe(3);
       await pass(12_000);
       expect(asked()).toBe(3);
@@ -432,6 +436,22 @@ describe('a scan that runs or failed', () => {
     expect(pageText()).toContain(PAGE_URL);
     await click(byTestId('button-retry'));
     expect(requests()).toContain('/api/analyze');
+  });
+
+  // The list of a refused scan shows that its text was written for users.
+  it('tells a visitor that the site refused our crawler, and what the owner can do', async () => {
+    const { errorMessage, errorDetails } = crawlerRefused({
+      status: 403,
+      requestedUrl: PAGE_URL,
+      finalUrl: PAGE_URL,
+      isSignedIn: false,
+    });
+    const stored = formatErrorMessage(errorMessage, errorDetails);
+    await openReport({ report: { status: 'failed', errorMessage: stored } });
+    const shown = byTestId('text-error-message')?.textContent;
+    expect(shown).toContain('refused our crawler, GenReadyBot, with HTTP 403');
+    expect(shown).toContain('sign in or create a free account');
+    expect(shown).toContain('the name of a desktop browser');
   });
 
   // An unsafe redirect stores the message of the exception, with a private address.

@@ -8,6 +8,7 @@ import {
   SEVERITY_ORDER,
   type ChecklistItem,
 } from '@shared/fixChecklist';
+import { Button } from '@/components/ui/button';
 
 // Re-exported so downstream imports (print-fix-checklist-page.tsx) don't
 // need to change - the generation logic itself now lives in shared/, this
@@ -205,12 +206,9 @@ export function FixChecklist({ report, contentScoreData, crawlabilityReport }: F
       <CardContent className="p-8 md:p-10">
         <div className="flex items-center justify-between mb-2">
           <h3 className="text-xl font-semibold text-slate-900">Fix Checklist</h3>
-          <button
-            onClick={handleCopy}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border-2 border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 transition-colors text-slate-700 hover:text-slate-900 shadow-sm"
-          >
+          <Button variant="outline" onClick={handleCopy}>
             {copied ? <span className="text-emerald-700">Copied!</span> : <span>Copy</span>}
-          </button>
+          </Button>
         </div>
         <p className="text-sm text-slate-500 mb-6">
           Copy this checklist and paste it to your AI coding assistant or vibe coding app to fix the

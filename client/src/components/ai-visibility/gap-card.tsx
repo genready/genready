@@ -76,7 +76,7 @@ function Prompts({ prompts }: { prompts: string[] }) {
           type="button"
           aria-expanded={all}
           onClick={() => setAll(!all)}
-          className="rounded px-1 py-0.5 text-sm font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400"
+          className="rounded px-1 py-0.5 max-md:min-h-11 text-sm font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400"
         >
           {all ? COPY.fewerPrompts : COPY.morePrompts(more)}
         </button>
@@ -138,7 +138,7 @@ function ListenLabel({ answers }: { answers: number }) {
     >
       <span
         aria-hidden
-        className={`h-1.5 w-1.5 rounded-full ${fresh ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-blue-600 dark:bg-blue-400'}`}
+        className={`h-1.5 w-1.5 rounded-full ${fresh ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-primary dark:bg-blue-400'}`}
       />
       {fresh ? COPY.newThisWeek : COPY.aiCitesThread}
     </span>

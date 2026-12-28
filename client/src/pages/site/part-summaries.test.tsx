@@ -113,7 +113,7 @@ describe('the summaries on Overview', () => {
   it('before the first scan, the parts of the scan say what to do', async () => {
     await open({}, null);
     for (const part of ['issues', 'pages', 'agent-readiness']) {
-      expect(sentence(part)).toBe('Run a site scan to see this.');
+      expect(sentence(part)).toBe('Scan the site to see this.');
     }
     expect(sentence('visibility')).toMatch(/^Named in/);
   });
@@ -186,7 +186,7 @@ describe('the summary of Google Search', () => {
     [
       'no property matches',
       { [SUMMARY]: google({ status: 'no_property' }) },
-      'No Search Console property matches this domain.',
+      'No Search Console property matches this site.',
     ],
     [
       'the numbers do not load',

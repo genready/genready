@@ -43,7 +43,7 @@ const MESSAGES: Record<AgencyCode, string> = {
   ALREADY_IN_TEAM: 'This email already belongs to a team.',
   OWNS_A_TEAM: 'This account has a team or clients of its own. A user can be in one team only.',
   HAS_SITES:
-    'This account has sites of its own. Archive them first, or invite a different email address.',
+    'This account has sites of its own. Delete them first, or invite a different email address.',
   HAS_PAID_PLAN:
     'This account has a paid plan or a subscription. Cancel it first, or invite a different email address.',
   TOO_MANY_ACTIVE: 'You picked more members than the plan has seats.',

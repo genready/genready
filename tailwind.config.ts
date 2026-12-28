@@ -40,6 +40,7 @@ export default {
         secondary: {
           DEFAULT: 'var(--secondary)',
           foreground: 'var(--secondary-foreground)',
+          hover: 'var(--secondary-hover)',
         },
         muted: {
           DEFAULT: 'var(--muted)',
@@ -53,6 +54,7 @@ export default {
           DEFAULT: 'var(--destructive)',
           foreground: 'var(--destructive-foreground)',
           bg: 'var(--destructive-bg)',
+          hover: 'var(--destructive-hover)',
         },
         link: {
           DEFAULT: 'var(--link)',

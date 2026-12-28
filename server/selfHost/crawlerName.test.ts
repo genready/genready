@@ -87,8 +87,11 @@ describe('the cloud', () => {
     expect(text).toContain('User-agent: GenReadyBot-SelfHosted Disallow: /');
     // The example has the version of this repository (package.json).
     expect(text).toContain(SELF_HOSTED_UA);
-    // analysisWorker.ts asks again as a browser after a refusal, in a copy too.
-    expect(text).toContain('can ask again with the name of a desktop browser');
+    // analysisWorker.ts asks again as a browser only for a site that the user added, in a copy too.
+    expect(text).toContain(
+      'asks again with the name of a desktop browser only if the person who runs the check has added your site to their sites in GenReady',
+    );
+    expect(text).toContain('For any other site, the refusal ends the check');
     expect(text).toContain('a block by name does not stop every request of a copy');
     // With a key for the screenshot service, that service opens the page (analysisWorker.ts).
     expect(text).toContain('If that person has a key for the screenshot service');

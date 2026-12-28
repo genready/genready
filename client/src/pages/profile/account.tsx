@@ -144,7 +144,7 @@ function RegressionEmailsSwitch({ enabled }: { enabled: boolean }) {
             </Label>
             <p className="text-sm text-slate-500">
               GenReady emails you when a serious problem that was gone comes back on a scheduled
-              scan or a weekly site check.
+              scan or a weekly site scan.
             </p>
           </div>
           <Switch

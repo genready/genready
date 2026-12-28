@@ -51,7 +51,7 @@ export function BrandNamesField({ names, input, error, onInput, onChange }: Bran
           }}
           aria-invalid={message ? true : undefined}
           aria-describedby={message ? 'aiv-brand-error aiv-brand-hint' : 'aiv-brand-hint'}
-          className={`min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:ring-2 focus-visible:ring-blue-500 aria-[invalid]:border-red-500 dark:border-slate-600 dark:bg-slate-800 ${strongText}`}
+          className={`min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 max-md:min-h-11 focus-visible:ring-2 focus-visible:ring-blue-500 aria-[invalid]:border-red-500 dark:border-slate-600 dark:bg-slate-800 ${strongText}`}
         />
         <button type="button" onClick={add} className={secondaryButton}>
           {COPY.addName}
@@ -67,7 +67,7 @@ export function BrandNamesField({ names, input, error, onInput, onChange }: Bran
           {names.map((name) => (
             <li
               key={name}
-              className="inline-flex max-w-full items-center rounded-full bg-slate-200/70 py-0.5 pl-3 pr-1 text-slate-800 dark:bg-slate-700 dark:text-slate-100"
+              className="inline-flex max-w-full items-center rounded-full bg-slate-200/70 py-0.5 max-md:py-0 pl-3 pr-1 text-slate-800 dark:bg-slate-700 dark:text-slate-100"
             >
               <span className="min-w-0 truncate" title={name}>
                 {name}
@@ -79,7 +79,7 @@ export function BrandNamesField({ names, input, error, onInput, onChange }: Bran
                   onChange(names.filter((n) => n !== name));
                   field.current?.focus();
                 }}
-                className="ml-1 rounded-full p-1 transition-colors hover:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-slate-600"
+                className="ml-1 inline-flex shrink-0 items-center justify-center rounded-full p-1 max-md:h-11 max-md:w-11 transition-colors hover:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-slate-600"
               >
                 <X className="h-4 w-4" aria-hidden />
               </button>

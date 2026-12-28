@@ -32,7 +32,7 @@ function PageMark({ you = false }: { you?: boolean }) {
     <span
       className={
         you
-          ? 'relative block w-7 h-9 rounded bg-blue-600 ring-4 ring-blue-600/15'
+          ? 'relative block w-7 h-9 rounded bg-primary ring-4 ring-blue-600/15'
           : 'relative block w-6 h-8 rounded bg-slate-300'
       }
     >

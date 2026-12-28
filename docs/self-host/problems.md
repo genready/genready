@@ -255,6 +255,12 @@ The service had too much work, did not answer, or does not know the model. When 
 
 GenReady does not scan `localhost` or addresses in your private network. The page must be on the public internet.
 
+### refused our crawler
+
+The site answered `GenReadyBot-SelfHosted` with HTTP 401, 402 or 403, so GenReady did not read the page. If it is your site, add it to your sites, then scan the page again. GenReady then asks one more time with the name of a desktop browser, and you get the full report if the site sends the page.
+
+If the message names another site that the page redirects to, add that site and scan the final address.
+
 ### This website has bot protection that prevents automated analysis.
 
 The site blocks automated programs. If it is your site, allow `GenReadyBot-SelfHosted` in your firewall or bot protection. AI bots can have the same problem on this site.

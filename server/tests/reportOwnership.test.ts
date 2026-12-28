@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
-import { reportListOwnerCondition } from '../repositories/reportOwnership';
+import { isReportOfViewer, reportListOwnerCondition } from '../repositories/reportOwnership';
 
 const render = (condition: SQL | undefined) =>
   condition ? new PgDialect().sqlToQuery(condition).sql : '';
@@ -31,5 +31,48 @@ describe('reportListOwnerCondition', () => {
     expect(sql).toBe(
       '("analysis_reports"."session_id" = $1 and "analysis_reports"."user_id" is null)',
     );
+  });
+});
+
+// The same rule for one report: it decides the address, never the access.
+describe('isReportOfViewer', () => {
+  const viewer = { ownerId: 'user-a', sessionId: 'browser-session' };
+
+  it.each([
+    ['the account', { userId: 'user-a', sessionId: null }, viewer, true],
+    [
+      'a scan of this browser from before the sign-in',
+      { userId: null, sessionId: 'browser-session' },
+      viewer,
+      true,
+    ],
+    ['a scan of another browser', { userId: null, sessionId: 'other-session' }, viewer, false],
+    [
+      'a report of another account from this browser',
+      { userId: 'user-b', sessionId: 'browser-session' },
+      viewer,
+      false,
+    ],
+    [
+      'this browser without an account',
+      { userId: null, sessionId: 'browser-session' },
+      { sessionId: 'browser-session' },
+      false,
+    ],
+    [
+      'no session id on both sides',
+      { userId: null, sessionId: null },
+      { ownerId: 'user-a' },
+      false,
+    ],
+    [
+      'an empty session id on both sides',
+      { userId: null, sessionId: '' },
+      { ownerId: 'user-a', sessionId: '' },
+      false,
+    ],
+    ['nobody at all', { userId: null, sessionId: null }, {}, false],
+  ])('%s', (_name, report, who, expected) => {
+    expect(isReportOfViewer(report, who)).toBe(expected);
   });
 });

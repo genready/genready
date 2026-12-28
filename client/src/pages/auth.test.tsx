@@ -6,19 +6,31 @@ import { registerUserSchema } from '@shared/schemas/auth';
 
 vi.mock('@marsidev/react-turnstile', () => ({ Turnstile: () => null }));
 
+/** The cloud, or a self-hosted copy without the keys of Google. */
+const { signUp } = vi.hoisted(() => ({
+  signUp: { known: true, failed: false, open: true, first: false, google: true },
+}));
+vi.mock('@/hooks/use-sign-up', () => ({ useSignUp: () => signUp }));
+
 let html = '';
 
-beforeAll(async () => {
-  vi.stubGlobal('window', { location: { search: '', pathname: '/auth/register' } });
+async function renderAuth(pathname: string, google = true): Promise<string> {
+  signUp.google = google;
+  vi.stubGlobal('window', { location: { search: '', pathname } });
   const { default: AuthPage } = await import('./auth');
-  html = renderToString(
+  const page = renderToString(
     <QueryClientProvider client={new QueryClient()}>
-      <Router ssrPath="/auth/register">
+      <Router ssrPath={pathname}>
         <AuthPage />
       </Router>
     </QueryClientProvider>,
   );
   vi.unstubAllGlobals();
+  return page;
+}
+
+beforeAll(async () => {
+  html = await renderAuth('/auth/register');
 });
 
 // 2026-12-07: the box sat above "Sign up with Google", so a person who
@@ -38,6 +50,23 @@ describe('register page marketing consent box', () => {
 
   it('appears once, so one choice covers both sign-up options', () => {
     expect(html.split('data-testid="checkbox-marketing-consent"').length - 1).toBe(1);
+  });
+});
+
+/** The texts of the blue buttons. */
+const mainButtons = (page: string) =>
+  [...page.matchAll(/<button[^>]*\bbg-primary\b[^>]*>(.*?)<\/button>/gs)].map(([, inside]) =>
+    inside.replace(/<[^>]*>/g, '').trim(),
+  );
+
+describe('the one main button of the page', () => {
+  it.each([
+    ['/auth/login', true, 'Sign in with Google'],
+    ['/auth/login', false, 'Sign In'],
+    ['/auth/register', true, 'Sign up with Google'],
+    ['/auth/register', false, 'Create Account'],
+  ])('%s, with Google sign-in: %s', async (path, google, name) => {
+    expect(mainButtons(await renderAuth(path, google))).toEqual([name]);
   });
 });
 

@@ -30,7 +30,7 @@ test.describe('Site health report', () => {
     // Requires a domain whose latest run predates the site_checks migration.
     test.skip(!process.env.E2E_LEGACY_DOMAIN_URL, 'Set E2E_LEGACY_DOMAIN_URL to run');
     await page.goto(String(process.env.E2E_LEGACY_DOMAIN_URL));
-    await expect(page.locator('text=Run a new analysis to get this check').first()).toBeVisible({
+    await expect(page.locator('text=Scan the site again to get this check').first()).toBeVisible({
       timeout: 10000,
     });
   });

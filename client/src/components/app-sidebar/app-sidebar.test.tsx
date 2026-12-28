@@ -314,14 +314,14 @@ describe('the end of the sidebar', () => {
     ]);
   });
 
-  it('opens the account, and the account menu ends with Log out', async () => {
+  it('opens the account, and the account menu ends with Sign out', async () => {
     await open('/dashboard/scans');
     expect(link('Account')?.getAttribute('href')).toBe('/profile');
-    expect(button('Log out')).toBeUndefined();
+    expect(button('Sign out')).toBeUndefined();
     cleanup();
     await open('/profile');
     const rows = [...document.querySelectorAll('nav li')].map((li) => li.textContent?.trim());
-    expect(rows.slice(-1)).toEqual(['Log out']);
+    expect(rows.slice(-1)).toEqual(['Sign out']);
     expect(rows).toContain('Profile');
   });
 });

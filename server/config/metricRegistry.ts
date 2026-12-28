@@ -171,7 +171,7 @@ const METRICS: MetricDefinition[] = [
     key: 'waf_detection',
     displayName: 'Firewall',
     description:
-      'Checks if a firewall (WAF) or bot protection turns bots away. It can do that when robots.txt allows them. If your site refuses our own bot, we count a block. If it refuses the name of an AI bot that we send from our server, we only warn: the real bot can still get in.',
+      'Checks if a firewall (WAF) or bot protection turns bots away. It can do that when robots.txt allows them. If a site in your account refuses our own bot but sends the page to the name of a browser, we count a block. If it refuses the name of an AI bot that we send from our server, we only warn: the real bot can still get in.',
     category: 'crawlability',
     maxPoints: 15,
   },

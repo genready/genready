@@ -30,6 +30,7 @@ const NOINDEX_PREFIXES = [
   '/profile',
   '/domains',
   '/api-keys',
+  '/connected-apps',
   '/scheduled-scans',
   '/dashboard',
   '/print',

@@ -86,7 +86,7 @@ describe('Overview before the first scan', () => {
     expect(at('Start your first site scan')).toBeGreaterThan(-1);
     expect(parts()).toEqual(['summaries']);
     expect(scanButton()).toBeNull();
-    await click(buttonByName('Run a site scan'));
+    await click(buttonByName('Scan the site'));
     expect(requests()).toContain(`/api/domains/${DOMAIN}/site-analyses`);
   });
 
@@ -95,7 +95,7 @@ describe('Overview before the first scan', () => {
     await openSite({ status: null });
     expect(pageText()).toContain('Site scans are included with paid plans');
     expect(linkByName('See plans')?.getAttribute('href')).toBe('/pricing');
-    expect(buttonByName('Run a site scan')).toBeUndefined();
+    expect(buttonByName('Scan the site')).toBeUndefined();
   });
 
   it('shows no plans on a self-hosted copy', async () => {

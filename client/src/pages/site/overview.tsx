@@ -104,7 +104,7 @@ function FirstScan({ site }: { site: ReadySite }) {
       text="We read your sitemap, or follow the links of your site. Then you choose which sections to score."
       action={
         <Button type="button" disabled={site.starting || site.paused} onClick={site.startScan}>
-          {site.starting ? 'Starting…' : 'Run a site scan'}
+          {site.starting ? 'Starting…' : 'Scan the site'}
         </Button>
       }
     />

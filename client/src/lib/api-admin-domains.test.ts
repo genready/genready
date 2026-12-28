@@ -23,18 +23,18 @@ describe('formatResetConfirmationCopy', () => {
   it('names the domain and states the analysis count', () => {
     const copy = formatResetConfirmationCopy(domain);
     expect(copy).toContain('hdrobots.com');
-    expect(copy).toContain('5 analysis runs');
+    expect(copy).toContain('5 site scans');
   });
 
   it('uses singular phrasing for exactly one analysis', () => {
     const copy = formatResetConfirmationCopy({ ...domain, analysisCount: 1 });
-    expect(copy).toContain('1 analysis run');
-    expect(copy).not.toContain('1 analysis runs');
+    expect(copy).toContain('1 site scan');
+    expect(copy).not.toContain('1 site scans');
   });
 
   it('mentions the frequency-gate side effect and report orphaning', () => {
     const copy = formatResetConfirmationCopy(domain);
-    expect(copy).toContain('frequency limit');
+    expect(copy).toContain('site scan limit');
     expect(copy).toContain('not deleted');
   });
 
@@ -54,19 +54,19 @@ describe('formatResetResultCopy', () => {
       analysesDeleted: 5,
       pagesDeleted: 2015,
     });
-    expect(copy).toContain('5 analysis runs');
+    expect(copy).toContain('5 site scans');
     expect(copy).toContain('2015 page rows');
   });
 
   it('uses singular phrasing for exactly one of each', () => {
     const copy = formatResetResultCopy({ message: 'x', analysesDeleted: 1, pagesDeleted: 1 });
-    expect(copy).toContain('1 analysis run');
+    expect(copy).toContain('1 site scan');
     expect(copy).toContain('1 page row');
   });
 
   it('reports a distinct message when there was nothing to reset', () => {
     const copy = formatResetResultCopy({ message: 'x', analysesDeleted: 0, pagesDeleted: 0 });
-    expect(copy).toBe('No analyses existed for this domain - nothing to reset.');
+    expect(copy).toBe('No site scans existed for this site - nothing to reset.');
   });
 });
 
@@ -95,7 +95,7 @@ describe('classifyResetFailure', () => {
   it('supplies a default message for non-ApiError throws', () => {
     expect(classifyResetFailure(undefined)).toEqual({
       reason: 'unknown',
-      message: 'Failed to reset analyses. Please try again.',
+      message: 'Failed to reset the site scans. Please try again.',
     });
   });
 });

@@ -88,7 +88,8 @@ export const MAX_DEDUCTIONS = { javascript: 15, extractor: 10 } as const;
 export const CRAWLABILITY_CAPS = [
   {
     cap: 10,
-    problem: 'robots.txt blocks every AI search bot, or the site refuses our own bot',
+    problem:
+      'robots.txt blocks every AI search bot, or a site in your account refuses our own bot but sends the page to a browser name',
   },
   { cap: 15, problem: 'At least 90% of the text needs JavaScript' },
   { cap: 30, problem: 'No HTTPS, a paywall, or a noindex tag' },

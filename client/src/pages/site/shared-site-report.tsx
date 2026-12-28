@@ -24,16 +24,17 @@ import { useSite, type ReadySite, type SiteView } from './use-site';
 export default function SharedSiteReport() {
   const { id = '' } = useParams<{ id: string }>();
   const site = useSite(id, { pages: true });
-  const [retried, setRetried] = useState(false);
+  // The site of the retry: the page stays in place when the id in the address changes.
+  const [retriedId, setRetriedId] = useState('');
   // The first load has no public frame: an owner goes on to the app. A retry
   // comes from a page with the frame and keeps it.
-  if (site.state === 'loading' && !retried) return <Loading />;
+  if (site.state === 'loading' && retriedId !== id) return <Loading />;
   if (site.state === 'ready' && site.isOwner) return <RedirectKeepQuery to={sitePath(id)} />;
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <Header />
       <main className="flex-1">
-        <Content id={id} site={site} onRetry={() => setRetried(true)} />
+        <Content id={id} site={site} onRetry={() => setRetriedId(id)} />
       </main>
       <Footer />
     </div>

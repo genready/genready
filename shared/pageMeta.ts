@@ -41,7 +41,7 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
   '/pricing': {
     title: 'Pricing | GenReady',
     description:
-      'Free AI readiness scans, up to 30 a day. Paid plans add scheduled monitoring, score history, whole-site reports, and fix verification for the domains you care about.',
+      'Free AI readiness scans, up to 30 a day. Paid plans add scheduled monitoring, score history, whole-site reports, and fix verification for the sites you care about.',
   },
   '/js-rendering': {
     title: 'Does ChatGPT See Your React Site? | JavaScript Rendering & AI Crawlers',
@@ -54,9 +54,9 @@ const STATIC_META: Record<string, { title: string; description: string }> = {
       'A firewall can refuse the search bots of ChatGPT and Claude while robots.txt allows them. Connect Cloudflare, read-only, and see which AI bots came and which were refused.',
   },
   '/for-agencies': {
-    title: 'AI Readiness for Agencies | Multi-Domain Site Reports & White-Label PDFs',
+    title: 'AI Readiness for Agencies | Multi-Site Reports & White-Label PDFs',
     description:
-      'Check every client domain for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
+      'Check every client site for AI search readiness. Site Health Reports you can rerun every week, run-over-run deltas, white-label PDF exports, and a REST API for your own reporting stack.',
   },
   '/wordpress': {
     title: 'GenReady for WordPress | AI Search & Agent Readiness Plugin',

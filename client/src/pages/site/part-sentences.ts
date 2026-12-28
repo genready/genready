@@ -103,6 +103,6 @@ export function pagesSentence(pages: readonly SiteAnalysisPageRow[]): string {
 
 export function agentSentence({ siteChecks }: SiteAnalysisSummary): string {
   const standards = siteChecks?.agentStandards;
-  if (!standards || isCheckError(standards)) return 'Run a new site scan to get this check.';
+  if (!standards || isCheckError(standards)) return 'Scan the site again to get this check.';
   return `${formatCount(standards.detectedCount)} of ${formatCount(standards.totalCount)} standards found.`;
 }

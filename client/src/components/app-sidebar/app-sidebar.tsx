@@ -92,7 +92,7 @@ function LogOutEntry() {
         data-testid="sidebar-logout"
       >
         <LogOut aria-hidden="true" className={iconClass} />
-        Log out
+        Sign out
       </button>
     </li>
   );

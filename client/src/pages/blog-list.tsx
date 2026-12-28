@@ -299,7 +299,7 @@ export default function BlogList() {
               <button
                 key={tab.slug}
                 onClick={() => setActiveSlug(tab.slug)}
-                className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all border
+                className={`px-4 py-1.5 max-md:min-h-11 rounded-full text-sm font-medium transition-all border
                   ${
                     activeSlug === tab.slug
                       ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
@@ -330,7 +330,7 @@ export default function BlogList() {
             {activeSlug !== ALL && (
               <button
                 onClick={() => setActiveSlug(ALL)}
-                className="mt-2 text-sm text-blue-700 hover:underline"
+                className="mt-2 max-md:min-h-11 text-sm text-blue-700 hover:underline"
               >
                 View all posts
               </button>

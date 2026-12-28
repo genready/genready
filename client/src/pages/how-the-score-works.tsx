@@ -107,7 +107,7 @@ function WeightTable({
                   </span>
                   <span aria-hidden="true" className="hidden h-2 flex-1 sm:block">
                     <span
-                      className="block h-2 rounded-sm bg-blue-600"
+                      className="block h-2 rounded-sm bg-primary"
                       style={{ width: `${(row.value / most) * 100}%` }}
                     />
                   </span>

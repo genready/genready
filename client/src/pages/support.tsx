@@ -174,7 +174,7 @@ export default function Support() {
                       value={form.name}
                       onChange={update('name')}
                       placeholder="Jane Smith"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                      className="w-full px-3 py-2 max-md:min-h-11 rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
                     />
                   </div>
 
@@ -193,7 +193,7 @@ export default function Support() {
                       value={form.email}
                       onChange={update('email')}
                       placeholder="jane@example.com"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                      className="w-full px-3 py-2 max-md:min-h-11 rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
                     />
                   </div>
                 </div>
@@ -211,7 +211,7 @@ export default function Support() {
                     required
                     value={form.subject}
                     onChange={update('subject')}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                    className="w-full px-3 py-2 max-md:min-h-11 rounded-lg border border-slate-300 text-slate-900 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
                   >
                     <option value="" disabled>
                       Select a topic…
@@ -239,7 +239,7 @@ export default function Support() {
                     value={form.message}
                     onChange={update('message')}
                     placeholder="Describe your issue or question in as much detail as possible…"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition resize-y"
+                    className="w-full px-3 py-2 max-md:min-h-11 rounded-lg border border-slate-300 text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition resize-y"
                   />
                   <p className="text-xs text-slate-500 mt-1">
                     {form.message.length} characters (min 20)

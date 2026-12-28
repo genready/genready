@@ -54,7 +54,7 @@ export function ChoiceSwitch<T extends string>({
           aria-pressed={value === choice.value}
           onClick={() => onChange(choice.value)}
           className={cn(
-            'rounded-full font-medium transition-colors',
+            'rounded-full font-medium transition-colors max-md:min-h-11',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1',
             size === 'sm' ? 'flex-1 px-2.5 py-1.5 text-xs' : 'px-4 py-2 text-sm',
             value === choice.value
@@ -94,7 +94,7 @@ function CardShell({
     >
       {popular && (
         <div className="absolute -top-3.5 left-1/2 z-30 -translate-x-1/2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white shadow-md">
+          <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white shadow-md">
             <Sparkles className="h-3 w-3" />
             {popularLabel}
           </span>
@@ -255,10 +255,7 @@ export function PaidCard({
               </p>
             )}
             <Button
-              className={cn(
-                'h-11 w-full text-sm font-medium',
-                popular ? 'bg-blue-600 text-white hover:bg-blue-700' : 'hover:bg-slate-50',
-              )}
+              className={cn('h-11 w-full text-sm font-medium', !popular && 'hover:bg-slate-50')}
               variant={popular ? 'default' : 'outline'}
               asChild
             >
@@ -271,7 +268,7 @@ export function PaidCard({
               className={cn(
                 'h-11 w-full text-sm font-medium transition-all',
                 popular
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-200/50 hover:bg-blue-700 hover:shadow-lg hover:shadow-blue-200/50'
+                  ? 'shadow-md shadow-blue-200/50 hover:shadow-lg hover:shadow-blue-200/50'
                   : 'hover:bg-slate-50',
               )}
               variant={popular ? 'default' : 'outline'}

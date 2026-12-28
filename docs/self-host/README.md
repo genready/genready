@@ -44,7 +44,7 @@ Docker downloads the images from GitHub and Docker Hub when you install or upgra
 The requests come from your own IP address. The name of the crawler is `GenReadyBot-SelfHosted`. A check of a page also does this:
 
 - It sends requests with the names of three AI bots (OAI-SearchBot, ChatGPT-User and PerplexityBot), to see if the firewall of the site lets them in.
-- If the site refuses GenReady, it asks one more time with the name of a desktop browser.
+- If the site refuses GenReady, the check ends without a report. Only for a site that you added to your sites, GenReady asks one more time with the name of a desktop browser.
 
 A scan of a whole site follows the `robots.txt` of the site. A check of one page does not. [About the GenReady crawler](https://genready.ai/bot) has all details, in the part "Copies that other people run".
 

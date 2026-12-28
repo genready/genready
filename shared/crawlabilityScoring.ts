@@ -22,7 +22,10 @@
  *      with the user agent strings their vendors document.
  *   5  A site that refuses GenReadyBot and serves a browser name gets a
  *      report with a cap of 10, read with the browser name. It used to be a
- *      failed scan with no report.
+ *      failed scan with no report. Since 2026-12-28 we ask with the browser
+ *      name only for a site that the user added. For any other site a refusal
+ *      ends the scan without a score again. That is no new version: every page
+ *      that gets a score gets the same score as before.
  *   6  A page without images gets the full 3 alt text points. It used to
  *      count as 0% coverage and get 0. The internal link count no longer
  *      counts protocol-relative links to other hosts (//cdn.example.org).

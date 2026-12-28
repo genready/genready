@@ -1,6 +1,7 @@
 import { Router, type Response } from 'express';
 import { getQueuePlace } from '../workers/analysis/queuePlace';
 import { storage } from '../storage';
+import { isReportOfViewer } from '../repositories/reportOwnership';
 import { clientNameForDomain } from '../ee/clients';
 import { aiPromptPositionsSchema, canEditReport } from '../services/reportPositions';
 import { insertAnalysisReportSchema } from '@shared/schemas/reports';
@@ -264,9 +265,16 @@ router.get('/api/report/:jobId/status', optionalAuthenticateToken as any, async 
       return res.status(404).json({ message: 'Analysis report not found' });
     }
 
-    // Anyone with the link may poll; the owner's id is for server checks only.
-    const { userId: owner, ...rest } = report;
-    const isOwner = Boolean(owner) && owner === authReq.account?.ownerId;
+    // Anyone with the link may poll; the ids of the owner and of the browser
+    // session are for server checks only.
+    const { userId, sessionId, ...rest } = report;
+    const isOwner = isReportOfViewer(
+      { userId, sessionId },
+      {
+        ownerId: authReq.account?.ownerId,
+        sessionId: req.headers['x-session-id'] as string | undefined,
+      },
+    );
     const status = { ...rest, isOwner };
     if (report.status !== 'queued' || !report.createdAt) return res.json(status);
     // The place in line is extra: without it the poll still gets the status.
@@ -360,6 +368,9 @@ router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, a
     if (report.screenshotUrl) {
       return res.json({ screenshotUrl: report.screenshotUrl, cached: true });
     }
+
+    // A failed scan has no page to show, and its site may have refused us.
+    if (report.status !== 'complete') return res.json({ screenshotUrl: null, cached: false });
 
     // Reports of the same unchanged page share one screenshot and one paid
     // capture. A cached clone is a new report id, and each one used to pay

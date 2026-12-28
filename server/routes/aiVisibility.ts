@@ -183,7 +183,7 @@ router.post(
       if (!body.success) return invalidBody(res, body.error);
       const domain = domainOf(res);
       if (domain.verificationStatus !== 'verified') {
-        const message = 'Verify this domain before you set up the tracking.';
+        const message = 'Verify this site before you set up the tracking.';
         return apiError(res, 400, API_ERROR_CODES.DOMAIN_NOT_VERIFIED, message);
       }
       const llm = createTrackingLlm();
@@ -192,7 +192,7 @@ router.post(
         return apiError(res, 503, API_ERROR_CODES.LLM_UNAVAILABLE, message);
       }
       if (setupsRunning.has(domain.id)) {
-        const message = 'The setup of this domain is already running. Wait until it ends.';
+        const message = 'The setup of this site is already running. Wait until it ends.';
         return apiError(res, 409, API_ERROR_CODES.SETUP_IN_PROGRESS, message);
       }
       setupsRunning.add(domain.id);

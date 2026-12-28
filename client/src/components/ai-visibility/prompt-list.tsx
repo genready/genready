@@ -25,9 +25,9 @@ interface PromptListProps {
 
 const SECTIONS: Section[] = ['new', ...PROMPT_GROUPS];
 const iconButton =
-  'rounded-md p-2 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white';
+  'inline-flex shrink-0 items-center justify-center rounded-md p-2 max-md:h-11 max-md:w-11 text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white';
 const input =
-  'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-500 aria-[invalid]:border-red-500 dark:border-slate-600 dark:bg-slate-800 text-slate-900 dark:text-slate-50';
+  'mt-1 block w-full max-md:min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-blue-500 aria-[invalid]:border-red-500 dark:border-slate-600 dark:bg-slate-800 text-slate-900 dark:text-slate-50';
 
 interface OpenPromptProps {
   prompt: PromptField;

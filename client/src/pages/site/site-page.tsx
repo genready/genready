@@ -134,7 +134,7 @@ function NoReport({ site: { domain, running } }: { site: ReadySite }) {
   }
   return (
     <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-6">
-      <p className="text-slate-600">Run a site scan to see this.</p>
+      <p className="text-slate-600">Scan the site to see this.</p>
       <Button asChild variant="outline">
         <Link href={sitePath(domain.id)}>Open Overview</Link>
       </Button>
