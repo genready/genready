@@ -160,22 +160,28 @@ function AppShell() {
 
   return (
     <DashboardContext.Provider value={{ insideDashboard: true }}>
-      <div className="flex h-dvh flex-col overflow-hidden bg-gray-50 md:flex-row">
-        {isMobile ? (
-          <PhoneBar menu={menu} onAddSite={addSite} />
-        ) : (
-          <AppSidebar
-            menu={menu}
-            onAddSite={addSite}
-            className="w-[220px] shrink-0 border-r border-slate-200"
-          />
-        )}
+      {/* Paper does not scroll: print shows the whole page, without the menu. */}
+      <div className="flex h-dvh flex-col overflow-hidden bg-gray-50 md:flex-row print:block print:h-auto print:overflow-visible">
+        <div className="contents print:hidden">
+          {isMobile ? (
+            <PhoneBar menu={menu} onAddSite={addSite} />
+          ) : (
+            <AppSidebar
+              menu={menu}
+              onAddSite={addSite}
+              className="w-[220px] shrink-0 border-r border-slate-200"
+            />
+          )}
+        </div>
         {/* `relative` makes <main> the containing block for absolutely
             positioned descendants (sr-only labels, Radix hidden inputs).
             Without it they resolve against the page, escape this scroll box,
             and stretch the window: a second scrollbar and a blank strip once
             the report is scrolled to the bottom. */}
-        <main ref={main} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <main
+          ref={main}
+          className="relative min-h-0 min-w-0 flex-1 overflow-y-auto print:overflow-visible"
+        >
           <div className="flex min-h-full flex-col">
             {menu.breadcrumb.length > 0 && (
               <div className="mx-auto w-full max-w-page px-4 pt-2 sm:px-6 md:pt-5 lg:px-8">

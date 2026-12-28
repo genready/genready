@@ -1,23 +1,26 @@
 /**
  * The head of a site page: what the page is, which site, its verification
- * state, when it was last scanned, and the actions of the site. It has no card
- * of its own, like the head of the other pages (components/app-page.tsx).
+ * state, when it was last scanned, and the actions of the site. A page report
+ * has the same head without a site. It has no card of its own, like the head of
+ * the other pages (components/app-page.tsx).
  */
 import type { ReactNode } from 'react';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface DomainIdentityBarProps {
-  /** The h1: the host name on Overview, the name of the part on the other pages. */
+  /** The h1: the host name on Overview, the name of the part, or the address of the page. */
   title: string;
-  hostname: string;
+  /** Missing for a page report: the title says it. */
+  hostname?: string;
   /** For the section that this heading names. It can also get the focus. */
   headingId?: string;
-  verificationStatus: 'unverified' | 'verified' | 'failed';
+  /** Missing for a page report: only a site is verified. */
+  verificationStatus?: 'unverified' | 'verified' | 'failed';
   /** ISO timestamp of the latest completed run, when there is one. */
   completedAt: string | null;
   /** A scan runs. The answer of the server then has no older report. */
-  running: boolean;
+  running?: boolean;
   onRerun?: () => void;
   /** Null hides the button, e.g. while the user still picks sections. */
   rerunLabel?: string | null;
@@ -28,7 +31,7 @@ interface DomainIdentityBarProps {
   actions?: ReactNode;
 }
 
-function runStamp(completedAt: string | null, running: boolean): string {
+function runStamp(completedAt: string | null, running = false): string {
   if (running) return 'A site scan is running';
   if (!completedAt) return 'No completed scan yet';
   const d = new Date(completedAt);
@@ -67,10 +70,14 @@ export function DomainIdentityBar(props: DomainIdentityBarProps) {
           {title}
         </h1>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
-          <span className="[overflow-wrap:anywhere]">
-            {title === hostname ? 'Site Health Report' : hostname}
-          </span>
-          <VerifiedState verified={props.verificationStatus === 'verified'} />
+          {hostname && (
+            <span className="[overflow-wrap:anywhere]">
+              {title === hostname ? 'Site Health Report' : hostname}
+            </span>
+          )}
+          {props.verificationStatus && (
+            <VerifiedState verified={props.verificationStatus === 'verified'} />
+          )}
           <span data-testid="domain-run-stamp">{runStamp(props.completedAt, props.running)}</span>
         </div>
       </div>

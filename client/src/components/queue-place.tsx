@@ -83,12 +83,12 @@ export function QueuePlace({
   return (
     <section aria-labelledby="queue-place-heading" className="mb-10">
       <div className="text-center mb-7">
-        <h2
+        <h1
           id="queue-place-heading"
           className="text-2xl font-semibold text-slate-900 tracking-tight text-balance"
         >
           {headline}
-        </h2>
+        </h1>
         <p className="mt-1 text-slate-600" aria-live="polite">
           Your scan starts in {formatWait(estimatedStartSeconds)}.{ahead > 0 && <> {aheadText}</>}
         </p>

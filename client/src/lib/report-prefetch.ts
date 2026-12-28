@@ -10,7 +10,7 @@ import { fetchReportStatus, getAnalysisReport } from './api';
  * both requests run alongside the chunk download and the page mounts onto a
  * warm cache.
  *
- * The query keys and fetchers are the ones pages/report.tsx uses, so its
+ * The query keys and fetchers are the ones pages/report uses, so its
  * useQuery calls join these requests instead of repeating them.
  */
 
