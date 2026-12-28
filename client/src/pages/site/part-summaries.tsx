@@ -6,7 +6,12 @@
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
 import { isCloudflareDisabled, useAiBots } from '@/hooks/use-ai-bots';
-import { hasAiTracking, useAiSnapshot, useAiVisibility } from '@/hooks/use-ai-visibility';
+import {
+  hasAiTracking,
+  isUnavailable,
+  useAiSnapshot,
+  useAiVisibility,
+} from '@/hooks/use-ai-visibility';
 import { useAfterFirstPaint } from '@/hooks/use-after-first-paint';
 import { useAuth } from '@/hooks/use-auth';
 import {
@@ -24,6 +29,7 @@ import {
   agentSentence,
   botsSentence,
   issuesSentence,
+  NOT_CONFIGURED,
   NOT_CONNECTED,
   pagesSentence,
   searchSentence,
@@ -42,7 +48,8 @@ const LOADING = 'Loading...';
 function TrackingSentence({ site: { domain } }: SentenceProps) {
   const { data, error } = useAiVisibility(domain.id, '12w', true);
   if (data) return visibilitySentence(data, domain.verificationStatus === 'verified');
-  return error ? VISIBILITY.loadError : LOADING;
+  if (error) return isUnavailable(error) ? NOT_CONFIGURED : VISIBILITY.loadError;
+  return LOADING;
 }
 
 function SnapshotSentence({ site: { domain } }: SentenceProps) {
@@ -65,14 +72,14 @@ function SearchSentence({ site: { domain } }: SentenceProps) {
   const { data, error } = useSearchConsoleSummary(domain.id, connected);
   if (data) return searchSentence(data);
   const failure = connections.error ?? error;
-  if (failure) return isNotConfigured(failure) ? SEARCH.notConfigured : SEARCH.loadError;
+  if (failure) return isNotConfigured(failure) ? NOT_CONFIGURED : SEARCH.loadError;
   return connections.data && !connected ? NOT_CONNECTED : LOADING;
 }
 
 function VisitsSentence({ site: { domain } }: SentenceProps) {
   const { data, error } = useAiBots(domain.id, true, false);
   if (data) return botsSentence(data);
-  if (error) return isCloudflareDisabled(error) ? 'Not configured' : BOTS.loadError;
+  if (error) return isCloudflareDisabled(error) ? NOT_CONFIGURED : BOTS.loadError;
   return LOADING;
 }
 

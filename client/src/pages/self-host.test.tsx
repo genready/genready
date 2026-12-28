@@ -345,6 +345,22 @@ describe('the signed-in pages of a self-hosted copy', () => {
   );
 });
 
+describe('the page report of a self-hosted copy without a screenshot service', () => {
+  it('has no screenshot box, and never says that a picture loads', async () => {
+    const fetchMock = await open(`/dashboard/report/${REPORT_ID}`, {
+      '/api/auth/user': ADMIN,
+      '/api/public-settings': settings({ screenshotsConfigured: false }),
+      [`/api/report/${REPORT_ID}/status`]: { body: { ...REPORT, isOwner: true } },
+      [`/api/report/${REPORT_ID}`]: { body: REPORT },
+    });
+    await vi.waitFor(() => expect(pageText()).toContain('AI Readiness Score'), { timeout: 20_000 });
+    await settle();
+    expect(document.querySelector('[data-testid="report-screenshot-panel"]')).toBeNull();
+    expect(seen.join(' ')).not.toMatch(/Website Screenshot|Loading screenshot/);
+    expect(requestedPaths(fetchMock)).not.toContain(`/api/report/${REPORT_ID}/screenshot`);
+  }, 60_000);
+});
+
 describe('a shared report of a self-hosted copy', () => {
   const shared = {
     '/api/public-settings': CLOSED,
