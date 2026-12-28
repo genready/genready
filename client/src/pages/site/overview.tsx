@@ -116,7 +116,10 @@ export function FailedScan({ site }: { site: ReadySite }) {
   return (
     <div className={`rounded-xl border border-red-200 bg-red-50 p-5 ${report ? 'mb-6' : ''}`}>
       <h2 className="font-semibold text-red-800">Last site scan failed</h2>
-      <p className="mt-1 text-sm text-red-700">{latest?.errorMessage}</p>
+      {/* The stored text is for the owner: it asks to act, or is a raw exception. */}
+      <p className="mt-1 text-sm text-red-700">
+        {site.isOwner ? latest?.errorMessage : 'The newest site scan did not finish.'}
+      </p>
       {report?.completedAt && (
         <p className="mt-2 text-sm text-slate-700">
           The report below is from {dayName(new Date(report.completedAt))}.

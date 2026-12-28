@@ -32,14 +32,17 @@ import {
   type RunStatus,
 } from './test-utils';
 
-const auth = vi.hoisted(() => ({ user: null as { plan: string; role: string } | null }));
+const auth = vi.hoisted(() => ({
+  user: null as { plan: string; role: string } | null,
+  isLoading: false,
+}));
 vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ ...auth, isAdmin: false, account: null, isLoading: false }),
+  useAuth: () => ({ ...auth, isAdmin: false, account: null }),
 }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }));
 
-// Each part of the report is a marker with its name. With \`view.real\` it is the
+// Each part of the report is a marker with its name. With `view.real` it is the
 // component itself, for the tests of the headings.
 const view = vi.hoisted(() => ({ real: false }));
 const part = vi.hoisted(() => async (load: () => Promise<unknown>, key: string, name: string) => {
@@ -147,7 +150,7 @@ const REPORT = [
 ];
 /** A request to scan, and words about the sites of the reader. */
 const NOT_FOR_A_READER =
-  /Scan the site|Scan again|Run a new analysis|Run the same kind|your sites/i;
+  /Scan the site|Scan again|Run a new analysis|Run the same kind|your sites|start a new analysis|try again/i;
 
 const blocked = { bot: 'GPTBot', purpose: 'training', fullyBlocked: true, blockedSections: [] };
 const CHECKS = {
@@ -239,6 +242,7 @@ const publicFrame = () => !!byId('public-header') && !!byId('public-footer');
 afterEach(() => {
   cleanup();
   auth.user = null;
+  auth.isLoading = false;
   view.real = false;
 });
 
@@ -312,6 +316,24 @@ describe('the shared report of a site', () => {
     expect(buttonByName('Retry')).toBeUndefined();
   });
 
+  // Stored failure texts of the server. They ask the owner to act, or show an exception.
+  it.each([
+    'This analysis was interrupted by a server restart. Please start a new analysis.',
+    'Discovery was interrupted by a server restart before it could finish. Please try again.',
+    'robots.txt does not allow us to read this site. Allow GenReadyBot in robots.txt and scan again.',
+    'Auto-curation matched no pages. Check your include and exclude patterns.',
+    'connect ECONNREFUSED 10.0.0.1:5432',
+  ])('after a failed scan keeps the stored text from a reader: %s', async (errorMessage) => {
+    for (const answer of [{ lastCompleteSiteAnalysis: lastComplete }, {}]) {
+      await open('failed', { answer, scan: { errorMessage } });
+      expect(pageText()).toContain('Last site scan failed');
+      expect(pageText()).toContain('The newest site scan did not finish.');
+      expect(pageText()).not.toContain(errorMessage);
+      expect(pageText()).not.toMatch(NOT_FOR_A_READER);
+      cleanup();
+    }
+  });
+
   it('sends the owner to the site in the app, with the query', async () => {
     await open('complete', { answer: { isOwner: true } });
     expect(window.location.pathname + window.location.search).toBe(
@@ -342,11 +364,16 @@ describe('the shared report of a site', () => {
     expect(linkByName('Sign in')?.getAttribute('href')).toBe(`/auth/login?returnTo=${returnTo}`);
   });
 
-  it('has one h1 while it loads', async () => {
+  it('while it loads shows only that: an owner goes on to the app, not to this frame', async () => {
     await open('complete', { hang: true });
-    expect(h1()).toEqual(['Site report']);
-    expect(pageText()).toContain('Loading...');
-    expect(publicFrame()).toBe(true);
+    expect(pageText()).toBe('Loading...');
+    expect(byId('public-header')).toBeNull();
+  });
+
+  it('waits for the account before it offers a way on from a site that is not there', async () => {
+    auth.isLoading = true;
+    await open(null, { routes: { [`/api/domains/${DOMAIN}`]: notFound } });
+    expect(pageText()).toBe('Loading...');
   });
 
   it.each([
@@ -360,9 +387,9 @@ describe('the shared report of a site', () => {
     expect(document.querySelectorAll('button')).toHaveLength(0);
   });
 
-  it('after a failed first scan shows the reason and no report', async () => {
+  it('after a failed first scan says so and shows no report', async () => {
     await open('failed');
-    expect(pageText()).toContain('The crawl stopped.');
+    expect(pageText()).toContain('The newest site scan did not finish.');
     expect(pageText()).not.toContain('no report yet');
     expect(parts()).toEqual([]);
   });

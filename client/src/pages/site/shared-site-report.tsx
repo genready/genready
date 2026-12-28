@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import { useParams } from 'wouter';
-import { AppPage, PageWidth } from '@/components/app-page';
+import { PageWidth } from '@/components/app-page';
 import { DomainIdentityBar } from '@/components/domain-identity-bar';
 import { Footer } from '@/components/footer';
 import { Header } from '@/components/header';
@@ -25,29 +25,34 @@ import { useSite, type ReadySite, type SiteView } from './use-site';
 export default function SharedSiteReport() {
   const { id = '' } = useParams<{ id: string }>();
   const site = useSite(id, { pages: true });
+  const { user, isLoading: accountLoading } = useAuth();
+  // Without the public frame: an owner goes on to the app. A site that is not
+  // there waits for the account, which decides where the way on leads.
+  if (site.state === 'loading' || (site.state === 'not-found' && accountLoading)) {
+    return <p className="mx-auto max-w-page p-6 text-slate-600">Loading...</p>;
+  }
   if (site.state === 'ready' && site.isOwner) return <RedirectKeepQuery to={sitePath(id)} />;
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <Header />
       <main className="flex-1">
-        <Content id={id} site={site} />
+        <Content id={id} site={site} noAccount={!user} />
       </main>
       <Footer />
     </div>
   );
 }
 
-function Content({ id, site }: { id: string; site: SiteView }) {
-  const { user } = useAuth();
+interface ContentProps {
+  id: string;
+  site: SiteView;
+  noAccount: boolean;
+}
+
+function Content({ id, site, noAccount }: ContentProps) {
   switch (site.state) {
     case 'ready':
       return <Report site={site} />;
-    case 'loading':
-      return (
-        <AppPage title="Site report">
-          <p className="text-sm text-slate-600">Loading...</p>
-        </AppPage>
-      );
     case 'error':
       return <SiteLoadError onRetry={site.retry} />;
     default:
@@ -56,7 +61,7 @@ function Content({ id, site }: { id: string; site: SiteView }) {
         <DomainNotFound
           signedOut={site.state === 'signed-out'}
           returnTo={`/domains/${id}${window.location.search}`}
-          noAccount={!user}
+          noAccount={noAccount}
         />
       );
   }
