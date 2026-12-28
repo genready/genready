@@ -156,7 +156,7 @@ export async function sendScheduledScanCompletedEmail(
     <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827; max-width: 600px;">
       <h2 style="margin-bottom: 8px;">Scheduled scan complete</h2>
       <p style="margin: 0 0 16px 0; color: #4b5563;">
-        GenReady has finished your scheduled scan of <strong>${url}</strong>.
+        GenReady has finished your scheduled scan of <strong>${safe(url)}</strong>.
       </p>
 
       <table role="presentation" style="border-collapse: collapse; margin-bottom: 20px;">

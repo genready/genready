@@ -9,20 +9,27 @@ import {
   sendTestWebhook,
 } from '../services/webhookService';
 import { z } from 'zod';
+import { limitedList } from '@shared/limitedList';
 
 const router = Router();
 
 // All routes require session auth (cookie-based login)
 
+/** More than there are events (WEBHOOK_EVENT_IDS), so a new event needs no change here. */
+const MAX_EVENTS = 20;
+const TOO_MANY_EVENTS = `Pick at most ${MAX_EVENTS} events`;
+
 const webhookCreateSchema = z.object({
   apiKeyId: z.string().uuid('Invalid API key ID'),
   url: z.string().min(1, 'URL is required').max(2048),
-  events: z.array(z.string()).default(['report.completed']),
+  events: limitedList(z.array(z.string()), MAX_EVENTS, TOO_MANY_EVENTS).default([
+    'report.completed',
+  ]),
 });
 
 const webhookUpdateSchema = z.object({
   url: z.string().min(1).max(2048).optional(),
-  events: z.array(z.string()).optional(),
+  events: limitedList(z.array(z.string()), MAX_EVENTS, TOO_MANY_EVENTS).optional(),
   active: z.boolean().optional(),
 });
 

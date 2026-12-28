@@ -27,6 +27,14 @@ export function isLargePage(html: string): boolean {
   return html.length > LARGE_PAGE_CHARS || pageSize(html) > LARGE_PAGE_SIZE;
 }
 
+/** As isLargePage for the HTML of a step, without a parse: a tag is about 3 of the size. */
+export function isLargeMarkup(html: string): boolean {
+  let size = html.length / 10;
+  for (let i = html.indexOf('<'); i !== -1 && size <= LARGE_PAGE_SIZE; i = html.indexOf('<', i + 1))
+    size += 3;
+  return size > LARGE_PAGE_SIZE;
+}
+
 /** The scan has to wait until the scan of another large page ends. */
 export class LargePageWait extends Error {
   constructor() {

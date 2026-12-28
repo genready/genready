@@ -16,6 +16,13 @@ describe('extractReadableContent fallback', () => {
     expect(result.text).toContain('Acme sells red bikes');
   });
 
+  it('uses Readability on a page with halves of character pairs', async () => {
+    const html = `<html><body><article><h1>Bikes</h1><p>${'Acme sells red bikes in Paris. '.repeat(20)}\ude00\ude00</p></article></body></html>`;
+    const result = await extractReadableContent(html, 'https://example.test/');
+    expect(result._extractionMethod).toBe('readability-emergency');
+    expect(result.text).toContain('in Paris. \ufffd\ufffd');
+  });
+
   it('skips Readability (JSDOM has no limits) on a page the bounded parser cut', async () => {
     // Each <i> makes the parser reopen every earlier one: n squared elements.
     const html = `${Array.from({ length: 20_000 }, (_, i) => `<div><i a=${i}></div>`).join('')}x`;

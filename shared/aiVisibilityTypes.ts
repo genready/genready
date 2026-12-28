@@ -13,6 +13,7 @@ import {
   type PromptGroup,
   type PromptSource,
 } from './aiTracking';
+import { limitedList } from './limitedList';
 import type { FixMarker } from './searchConsoleTypes';
 
 /** A prompt that the setup suggests. The user reviews it before it is saved. */
@@ -48,21 +49,23 @@ export const setupBodySchema = z.object({ useSearchConsole: z.boolean() });
 
 /** The server computes `branded` itself, so the body has no such field. */
 export const profileSaveBodySchema = z.object({
-  brandNames: z.array(singleLine(2, MAX_BRAND_NAME_CHARS)).min(1).max(MAX_BRAND_NAMES),
+  brandNames: limitedList(z.array(singleLine(2, MAX_BRAND_NAME_CHARS)).min(1), MAX_BRAND_NAMES),
   country: z.string().regex(/^[A-Z]{2}$/),
   language: singleLine(2, 8).pipe(z.string().regex(LANGUAGE_CODE)).nullable(),
-  prompts: z
-    .array(
-      z.object({
-        id: z.string().uuid().optional(),
-        text: singleLine(1, MAX_PROMPT_CHARS),
-        searchQuery: singleLine(1, MAX_SEARCH_QUERY_CHARS),
-        group: z.enum(PROMPT_GROUPS),
-        source: z.enum(PROMPT_SOURCES),
-      }),
-    )
-    .min(1)
-    .max(MAX_TRACK_PROMPTS),
+  prompts: limitedList(
+    z
+      .array(
+        z.object({
+          id: z.string().uuid().optional(),
+          text: singleLine(1, MAX_PROMPT_CHARS),
+          searchQuery: singleLine(1, MAX_SEARCH_QUERY_CHARS),
+          group: z.enum(PROMPT_GROUPS),
+          source: z.enum(PROMPT_SOURCES),
+        }),
+      )
+      .min(1),
+    MAX_TRACK_PROMPTS,
+  ),
 });
 export type ProfileSaveBody = z.infer<typeof profileSaveBodySchema>;
 

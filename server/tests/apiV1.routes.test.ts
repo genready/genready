@@ -720,6 +720,23 @@ describe('webhooks', () => {
     expect(mockSendTest).not.toHaveBeenCalled();
   });
 
+  it('refuses a very long list of events with one error', async () => {
+    mockGetWebhookById.mockResolvedValue(webhook());
+    const a = await app();
+    const body = { url: 'https://hooks.example.com/x', events: Array(5_000).fill('other') };
+
+    for (const res of [
+      await request(a).post('/api/v1/webhooks').send(body),
+      await request(a).patch(`/api/v1/webhooks/${WEBHOOK_ID}`).send(body),
+    ]) {
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toBe('Pick at most 20 events');
+      expect(res.body.error.details.issues ?? res.body.error.details).toHaveLength(1);
+    }
+    expect(mockCreateWebhook).not.toHaveBeenCalled();
+    expect(mockUpdateWebhook).not.toHaveBeenCalled();
+  });
+
   it('manages its own webhook', async () => {
     mockGetWebhookById.mockResolvedValue(webhook());
     const a = await app();
