@@ -14,7 +14,6 @@ import { DomainIdentityBar } from '@/components/domain-identity-bar';
 import { DomainPdfDownloadDialog } from '@/components/domain-pdf-download-dialog';
 import { PausedSiteNotice } from '@/components/paused-sites-banner';
 import { HEADING_ID as SEARCH_HEADING } from '@/components/search-console/google-search-section';
-import { ShareLinkButton } from '@/components/share-link-button';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
@@ -23,6 +22,7 @@ import type { SiteAnalysisSummary } from '@/lib/api-domains';
 import { sitePartLabel } from '@/lib/app-nav';
 import { sitePath, type SitePart } from '@/lib/app-paths';
 import { siteRunActionLabel } from '@/lib/site-run-action';
+import { ShareSiteButton } from './share-site';
 import { includesSiteScans } from './site-plan';
 import type { ReadySite } from './use-site';
 
@@ -141,7 +141,7 @@ export function SiteFrame({ part, site, onVerify, children }: SiteFrameProps) {
         actions={
           report && (
             <>
-              <ShareLinkButton title="Share site health report" label="Share" />
+              <ShareSiteButton siteId={domain.id} sharing={site.sharing} />
               <Button
                 type="button"
                 variant="outline"

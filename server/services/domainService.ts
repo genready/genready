@@ -390,7 +390,10 @@ export async function getReadableDomain(
     .where(and(eq(domains.id, id), isNull(domains.archivedAt)));
   const row = rows[0];
   if (!row) return null;
-  const access = siteReportAccess(row.domain.userId, row.ownerEmail, viewerId);
+  const access = siteReportAccess(
+    { ownerId: row.domain.userId, ownerEmail: row.ownerEmail, sharedAt: row.domain.sharedAt },
+    viewerId,
+  );
   return access ? { domain: row.domain, access } : null;
 }
 
@@ -401,14 +404,19 @@ export async function getReadableSiteAnalysis(
 ): Promise<{ run: typeof siteAnalyses.$inferSelect; access: ReadAccess } | null> {
   if (!UUID_RE.test(id)) return null;
   const rows = await db
-    .select({ run: siteAnalyses, ownerId: domains.userId, ownerEmail: users.email })
+    .select({
+      run: siteAnalyses,
+      ownerId: domains.userId,
+      ownerEmail: users.email,
+      sharedAt: domains.sharedAt,
+    })
     .from(siteAnalyses)
     .innerJoin(domains, eq(domains.id, siteAnalyses.domainId))
     .innerJoin(users, eq(users.id, domains.userId))
     .where(and(eq(siteAnalyses.id, id), isNull(domains.archivedAt)));
   const row = rows[0];
   if (!row) return null;
-  const access = siteReportAccess(row.ownerId, row.ownerEmail, viewerId);
+  const access = siteReportAccess(row, viewerId);
   return access ? { run: row.run, access } : null;
 }
 
@@ -429,6 +437,21 @@ export async function updateDomainClientName(
     .update(domains)
     .set({ clientName })
     .where(and(eq(domains.id, id), eq(domains.userId, userId)))
+    .returning();
+  return row ?? null;
+}
+
+/** Start or stop the public link of a live site. Null when the user has no such site. */
+export async function setDomainShared(
+  id: string,
+  userId: string,
+  on: boolean,
+): Promise<Domain | null> {
+  if (!UUID_RE.test(id)) return null;
+  const [row] = await db
+    .update(domains)
+    .set({ sharedAt: on ? new Date() : null })
+    .where(and(eq(domains.id, id), eq(domains.userId, userId), isNull(domains.archivedAt)))
     .returning();
   return row ?? null;
 }

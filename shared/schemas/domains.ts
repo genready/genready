@@ -48,6 +48,8 @@ export const domains = pgTable(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     /** Set when the site is over the plan limit. Null means active. */
     pausedAt: timestamp('paused_at', { withTimezone: true }),
+    /** Set while the owner shares the site report: anyone with the link reads it. */
+    sharedAt: timestamp('shared_at', { withTimezone: true }),
   },
   (table) => [
     index('idx_domains_user_id').on(table.userId),

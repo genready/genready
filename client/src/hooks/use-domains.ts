@@ -52,6 +52,15 @@ export function useUpdateDomainClientName(id: string) {
   });
 }
 
+/** Start or stop the public link of the site report. */
+export function useSetSiteSharing(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => domainsApi.setSharing(id, on),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['domain', id] }),
+  });
+}
+
 export function useVerifyDomain(id: string) {
   const qc = useQueryClient();
   return useMutation({

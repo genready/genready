@@ -17,7 +17,10 @@ interface DomainNotFoundProps {
 export function DomainNotFound({ signedOut = false, returnTo = '/domains' }: DomainNotFoundProps) {
   if (signedOut) {
     return (
-      <AppPage title="Sign in to see this site" intro="Site reports are private to your account.">
+      <AppPage
+        title="Sign in to see this site"
+        intro="This report is private. Its owner can share it with a link."
+      >
         <Button asChild>
           <a
             href={`/auth/login?returnTo=${encodeURIComponent(returnTo)}`}
