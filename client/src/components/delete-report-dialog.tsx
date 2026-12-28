@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useFocusReturn } from '@/hooks/use-focus-return';
 import { useToast } from '@/hooks/use-toast';
+import { forgetReport } from '@/lib/my-reports';
 import { apiRequest } from '@/lib/queryClient';
 import type { AnalysisReport } from '@shared/schemas/reports';
 
@@ -29,10 +30,10 @@ export function DeleteReportDialog({ report, onClose, onDeleted }: DeleteReportD
   const focusReturn = useFocusReturn();
   const remove = useMutation({
     mutationFn: (id: string) => apiRequest(`/api/report/${id}`, 'DELETE'),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
       onDeleted();
       toast({ title: 'Page scan deleted' });
-      return queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
+      return forgetReport(queryClient, id);
     },
     onError: () =>
       toast({

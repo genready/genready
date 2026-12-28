@@ -89,7 +89,7 @@ export function SidebarDomainsSection({
         id={`sidebar-domains-heading${testIdSuffix}`}
         className="font-semibold text-sm text-slate-700 mb-2"
       >
-        Site reports
+        Sites
       </h3>
 
       {isLoading ? (

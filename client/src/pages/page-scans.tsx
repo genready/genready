@@ -63,7 +63,7 @@ function FirstSiteCard() {
           <CloudOnly>The scan of a whole site is part of the paid plans.</CloudOnly>
         </p>
       </div>
-      <Button variant="outline" className="h-11 md:h-10" onClick={addSite}>
+      <Button variant="outline" onClick={addSite}>
         Add a site
       </Button>
       {dialogs}

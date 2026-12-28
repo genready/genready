@@ -15,7 +15,6 @@ import { apiRequest } from '@/lib/queryClient';
 import { hasFeature } from '@shared/plans';
 import { Camera, Mail, User, Shield, Key, Loader2, LucideIcon } from 'lucide-react';
 import { SiGoogle as GoogleIcon } from 'react-icons/si';
-import { DeleteAccountSection } from '@/components/delete-account-section';
 import { CloudOnly } from '@/components/cloud-only';
 import { selfHost } from '@/lib/self-host';
 import { CLOUD_CONTACT } from '@shared/selfHost';
@@ -181,8 +180,6 @@ export default function ProfileAccount() {
   const canEmail = useCanEmail();
 
   const isGoogleUser = !!user?.googleId && !user?.hasPassword;
-  // Only the owner can delete an account (the server answers 403 OWNER_ONLY).
-  const inTeamOfOwner = !!user?.account && user.account.role !== 'owner';
   const accountType = user?.googleId ? 'Google Account' : 'Email & Password';
 
   const handleAvatarClick = () => {
@@ -290,21 +287,6 @@ export default function ProfileAccount() {
         <RegressionEmailsSwitch enabled={user.regressionEmails !== false} />
       )}
       {selfHost() && <CloudFeatures />}
-      {user && user.role !== 'admin' && inTeamOfOwner && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Delete account</CardTitle>
-            <CardDescription data-testid="text-leave-team-first">
-              {user.account?.role === 'client'
-                ? 'Leave the client portal first, then you can delete your account.'
-                : 'Leave the team first, then you can delete your account.'}
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      )}
-      {user && user.role !== 'admin' && !inTeamOfOwner && (
-        <DeleteAccountSection email={user.email} hasPassword={!!user.hasPassword} />
-      )}
     </div>
   );
 }

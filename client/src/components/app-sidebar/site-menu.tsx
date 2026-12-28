@@ -35,7 +35,7 @@ export function SiteMenu({ menu, onAddSite }: SiteMenuProps) {
       trigger={
         <Button
           variant="outline"
-          className="mb-2 h-11 w-full shrink-0 justify-start bg-white px-2.5 text-[15px] font-semibold text-slate-900 md:h-10"
+          className="mb-2 w-full shrink-0 justify-start bg-white px-2.5 text-[15px] font-semibold text-slate-900"
           aria-busy={isLoading}
           data-testid="site-picker"
         >

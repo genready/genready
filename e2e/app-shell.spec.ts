@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { blockingViolations } from './axe';
 import { FIXTURE_DOMAIN } from './fixtures';
 
@@ -39,13 +39,29 @@ const AGENCY_PAGES: AppPage[] = [
   { path: '/clients', title: 'Clients', entry: 'Clients' },
   { path: '/settings/team', title: 'Team', entry: 'Team' },
 ];
-const WIDTHS = [390, 800, 1440];
+const PHONE = 390;
+const WIDTHS = [PHONE, 800, 1440];
 
 async function siteId(page: Page): Promise<string> {
   const { domains } = await (await page.request.get('/api/domains')).json();
   const site = domains.find(({ hostname }: { hostname: string }) => hostname === FIXTURE_DOMAIN);
   if (!site) throw new Error(`the account has no site ${FIXTURE_DOMAIN}`);
   return site.id;
+}
+
+const FINGER = 44;
+
+/** The visible buttons and links in this part that are too low for a finger. */
+async function lowTargets(part: Locator): Promise<string[]> {
+  return part.locator('button, a').evaluateAll(
+    (items, finger) =>
+      items
+        .filter((el) => el.checkVisibility())
+        // Half a pixel less is only rounding.
+        .filter((el) => el.getBoundingClientRect().height < finger - 0.5)
+        .map((el) => `${el.textContent?.trim()}: ${el.getBoundingClientRect().height} px`),
+    FINGER,
+  );
 }
 
 /** The account of the browser gets an Agency plan. The server keeps the real one. */
@@ -89,11 +105,19 @@ async function checkPage(page: Page, { path, title, entry }: AppPage, width: num
   expect(wide, 'sideways scroll').toBeLessThanOrEqual(0);
   expect(await blockingViolations(page)).toEqual([]);
 
+  if (width === PHONE) {
+    // The bar with "Menu", and the row of the title with the main button of the page.
+    const bar = page.getByRole('button', { name: 'Menu', exact: true }).locator('..');
+    expect(await lowTargets(bar)).toEqual([]);
+    expect(await lowTargets(page.getByTestId('page-head'))).toEqual([]);
+  }
+
   // On a phone the sidebar is behind the Menu button.
   if (width < 768) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   const marked = page.getByRole('navigation', { name: 'Main' }).locator('[aria-current="page"]');
   await expect(marked).toHaveCount(1);
   await expect(marked).toContainText(entry);
+  if (width === PHONE) expect(await lowTargets(page.getByRole('dialog'))).toEqual([]);
 }
 
 for (const width of WIDTHS) {

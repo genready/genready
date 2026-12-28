@@ -141,11 +141,7 @@ export function AppSidebar({ menu, onAddSite, className }: AppSidebarProps) {
         GenReady
       </Link>
       {sites?.length === 0 && (
-        <Button
-          variant="outline"
-          className="mb-2 h-11 w-full shrink-0 bg-white md:h-10"
-          onClick={onAddSite}
-        >
+        <Button variant="outline" className="mb-2 w-full shrink-0 bg-white" onClick={onAddSite}>
           <Plus aria-hidden="true" />
           Add a site
         </Button>

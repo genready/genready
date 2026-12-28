@@ -306,7 +306,6 @@ function ScheduleRow({ scan, onHistory, onToggle, onCadence, onDelete }: Schedul
         <Button
           variant="ghost"
           size="sm"
-          className="h-11 md:h-9"
           aria-label={`Delete the schedule of ${scan.url}`}
           onClick={onDelete}
         >

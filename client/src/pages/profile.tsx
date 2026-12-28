@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Route, Switch, useParams } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppPage } from '@/components/app-page';
+import { DeleteAccountSection } from '@/components/delete-account-section';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { useUsage } from '@/hooks/use-usage';
@@ -55,6 +56,7 @@ function ProfilePage() {
             <ProfilePassword />
           </ProfilePart>
         )}
+        <DeleteAccountSection />
       </div>
     </AppPage>
   );

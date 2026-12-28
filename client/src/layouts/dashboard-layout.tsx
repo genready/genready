@@ -115,7 +115,7 @@ function PhoneBar({ menu, onAddSite }: PhoneBarProps) {
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-2">
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
-          <Button variant="ghost" className="h-11 px-3 text-base font-semibold text-slate-900">
+          <Button variant="ghost" className="px-3 text-base font-semibold text-slate-900">
             <Menu aria-hidden="true" />
             Menu
           </Button>

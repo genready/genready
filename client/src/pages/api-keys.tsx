@@ -319,7 +319,7 @@ export default function ApiKeysPage() {
               Create API key
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-md">
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
             {createdKey ? (
               <>
                 <DialogHeader>
@@ -336,7 +336,7 @@ export default function ApiKeysPage() {
                     <Input
                       readOnly
                       value={createdKey}
-                      className="pr-10 font-mono text-sm bg-slate-50"
+                      className="h-12 pr-12 font-mono md:h-10 md:pr-10 text-sm bg-slate-50"
                     />
                     <Button
                       size="icon"
@@ -520,7 +520,7 @@ export default function ApiKeysPage() {
           setRotateDialogOpen(open);
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-amber-500" />
@@ -536,7 +536,7 @@ export default function ApiKeysPage() {
                 <Input
                   readOnly
                   value={rotatedKey.newKey.key}
-                  className="pr-10 font-mono text-sm bg-slate-50"
+                  className="h-12 pr-12 font-mono md:h-10 md:pr-10 text-sm bg-slate-50"
                 />
                 <Button
                   size="icon"
@@ -838,7 +838,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                   Add webhook
                 </Button>
               </DialogTrigger>
-              <DialogContent className="sm:max-w-md">
+              <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
                 {createdSecret ? (
                   <>
                     <DialogHeader>
@@ -855,7 +855,7 @@ function WebhooksSection({ apiKeys }: { apiKeys: ApiKeyItem[] }) {
                         <Input
                           readOnly
                           value={createdSecret}
-                          className="pr-10 font-mono text-xs bg-slate-50"
+                          className="h-12 pr-12 font-mono md:h-10 md:pr-10 text-xs bg-slate-50"
                         />
                         <Button
                           size="icon"

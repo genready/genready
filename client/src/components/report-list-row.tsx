@@ -95,7 +95,7 @@ function RowActions({ report, onDelete }: Pick<ReportListRowProps, 'report' | 'o
         <Button
           variant="ghost"
           size="icon"
-          className="mx-1 h-11 w-11 shrink-0 text-slate-600 md:h-9 md:w-9"
+          className="mx-1 h-9 w-9 shrink-0 text-slate-600"
           aria-label={`Actions for ${reportName(report.url)}`}
         >
           <MoreHorizontal aria-hidden="true" />

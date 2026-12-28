@@ -6,21 +6,17 @@ import { LoadError } from '@/components/load-error';
 import { ReportListRow } from '@/components/report-list-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { REPORT_LISTS_KEY, type ReportsPage } from '@/lib/my-reports';
 import { apiRequest } from '@/lib/queryClient';
 import { DATE_GROUP_LABELS, groupReportsByDate } from '@/lib/report-groups';
 import type { AnalysisReport } from '@shared/schemas/reports';
 
 const PAGE_SIZE = 20;
 
-interface ReportsPage {
-  reports: AnalysisReport[];
-  total: number;
-}
-
 function useMyReports(currentId: string | undefined) {
   return useInfiniteQuery({
     // A new report opens with its own key, so the list has it.
-    queryKey: ['/api/my-reports', 'list', currentId],
+    queryKey: [...REPORT_LISTS_KEY, currentId],
     queryFn: async ({ pageParam }) => {
       const res = await apiRequest(`/api/my-reports?limit=${PAGE_SIZE}&offset=${pageParam}`, 'GET');
       return (await res.json()) as ReportsPage;
@@ -50,17 +46,19 @@ export function ReportList({ hrefOf, currentId }: ReportListProps) {
   const [deleting, setDeleting] = useState<AnalysisReport | null>(null);
   const list = useRef<HTMLElement>(null);
   const query = useMyReports(currentId);
-  const { data, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
+  const { data, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
+    query;
 
-  // In the effect: a fast answer can come before a render with isFetchingNextPage.
+  // In the effect: a fast answer can come before a render with isFetching.
   const pageCount = data?.pages.length;
 
   const words = search.trim().toLowerCase();
   // The server cannot search, so a search loads every page. A failed page stops it.
   // shortcut: one request per 20 reports; move the search to /api/my-reports if histories pass ~500.
+  // A new page waits for every other request, because it would stop the refresh after a delete.
   useEffect(() => {
-    if (words && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
-  }, [words, pageCount, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+    if (words && hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
+  }, [words, pageCount, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
 
   if (query.isPending) return <Busy>Loading the page scans</Busy>;
   if (!data) {
@@ -137,8 +135,8 @@ export function ReportList({ hrefOf, currentId }: ReportListProps) {
       {!words && hasNextPage && !isFetchNextPageError && (
         <Button
           variant="outline"
-          className="h-11 bg-white md:h-10"
-          disabled={isFetchingNextPage}
+          className="bg-white"
+          disabled={isFetching}
           onClick={() => void fetchNextPage()}
         >
           {isFetchingNextPage ? 'Loading...' : 'Show more'}

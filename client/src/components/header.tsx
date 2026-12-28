@@ -207,8 +207,9 @@ export function Header({
             {showMobileMenuButton && (
               <Button
                 variant="ghost"
+                size="icon"
                 onClick={onMobileMenuClick}
-                className="-ml-2 h-11 w-11 shrink-0 p-0 md:hidden"
+                className="-ml-2 shrink-0 md:hidden"
                 aria-label="Open the list of reports"
                 data-testid="mobile-menu-button"
               >

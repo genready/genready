@@ -107,10 +107,8 @@ function NoSites({ onAddSite }: { onAddSite: () => void }) {
         <CloudOnly>The scan of a whole site is part of the paid plans.</CloudOnly>
       </p>
       <div className="mt-5 flex flex-wrap justify-center gap-3">
-        <Button className="h-11 md:h-10" onClick={onAddSite}>
-          Add a site
-        </Button>
-        <Button asChild variant="outline" className="h-11 md:h-10">
+        <Button onClick={onAddSite}>Add a site</Button>
+        <Button asChild variant="outline">
           <Link href={SCANS_PATH}>Scan one page</Link>
         </Button>
       </div>
@@ -225,7 +223,7 @@ function SiteRow({ site, withClient, onVerify }: SiteRowProps) {
         <Button
           variant="outline"
           size="sm"
-          className="relative z-10 h-11 bg-white md:h-9"
+          className="relative z-10 bg-white"
           aria-label={`Verify ${hostname}`}
           onClick={onVerify}
         >

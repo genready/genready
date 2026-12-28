@@ -88,6 +88,17 @@ describe('Profile is one page', () => {
     },
   );
 
+  it('ends with the deletion of the account, in the size of the other cards', async () => {
+    await open('/profile');
+    const cardTitles = [...document.querySelectorAll('.tracking-tight:not(h1)')];
+    const last = cardTitles.at(-1)!;
+    expect(last.textContent).toBe('Delete account');
+    expect(last.classList.contains('text-lg')).toBe(true);
+    const passwordField = document.querySelector('[data-testid="input-current-password"]')!;
+    const order = passwordField.compareDocumentPosition(last);
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it.each([
     ['/profile/account', 'Account'],
     ['/profile/password', 'Password'],

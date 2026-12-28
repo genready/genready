@@ -41,6 +41,10 @@ function render(domains: Domain[], currentHostname: string | null = null) {
 }
 
 describe('SidebarDomainsSection', () => {
+  it('has the title that the app uses for the list', () => {
+    expect(render([domain('a', 'a.com')])).toMatch(/<h3[^>]*>Sites<\/h3>/);
+  });
+
   it('shows at most 3 domains, a View all link with the total, and Add a site', () => {
     const html = render(
       ['a', 'b', 'c', 'd'].map((id) => domain(id, `${id}.com`, { latestScore: 60 })),

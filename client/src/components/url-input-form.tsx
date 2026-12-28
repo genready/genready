@@ -217,7 +217,7 @@ export function UrlInputForm({
           }}
           className={`${
             inApp
-              ? 'h-11 flex-1 rounded-lg bg-white md:text-base'
+              ? 'h-11 rounded-lg bg-white sm:flex-1 md:text-base'
               : 'pl-6 pr-36 text-lg h-16 bg-white rounded-full border-2 shadow-sm transition-all duration-200 focus-visible:ring-0 focus:ring-offset-0 focus:shadow-md'
           } ${
             hasInteracted && validation.error
