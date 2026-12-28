@@ -54,7 +54,7 @@ describe('wordpressInstallState', () => {
     it('lists the install steps, ending at the first check', () => {
       expect(state.steps.length).toBeGreaterThanOrEqual(3);
       expect(state.steps.join(' ')).toContain('"GenReady"');
-      expect(state.steps[state.steps.length - 1]).toContain('"Check this page"');
+      expect(state.steps[state.steps.length - 1]).toContain('"Check AI readiness"');
     });
 
     it('does not call the plugin "coming"', () => {
