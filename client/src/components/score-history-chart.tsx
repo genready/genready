@@ -202,6 +202,7 @@ export function ScoreHistoryChart({
     );
   }
 
+  // Only the scans of this reader, and a free plan has no old ones: say nothing about other people.
   if (reports.length < 2) {
     if (printMode) return null;
     return (
@@ -209,7 +210,9 @@ export function ScoreHistoryChart({
         <CardContent className="p-8 md:p-10">
           <p className="font-semibold text-slate-900">No history yet</p>
           <p className="mt-1 text-sm text-slate-600">
-            There is one page scan of this address. The chart starts with the second one.
+            {reports.length === 0
+              ? 'You have no page scans of this address in your history.'
+              : 'You have one page scan of this address. The chart starts with the second one.'}
           </p>
         </CardContent>
       </Card>

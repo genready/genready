@@ -9,8 +9,8 @@ import { toDisplayUrl } from '@/lib/url-display';
 import type { ReportActions } from './use-report-actions';
 
 const NO_REASON = 'The scan stopped before the end. Please try again.';
-const FOR_OTHER_PEOPLE =
-  'The page could not be read. Check that the address is correct and public, then try again.';
+/** For every reason, also when we were the problem. */
+const FOR_OTHER_PEOPLE = 'The scan did not finish. Check the address, then try again.';
 
 /**
  * The stored text of a failed scan: a sentence, and for most errors a list

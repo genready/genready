@@ -12,6 +12,7 @@ import { trackEvent } from '@/lib/analytics';
 import {
   address,
   byTestId,
+  changeWidth,
   DOWN,
   h1,
   jsGap,
@@ -311,6 +312,40 @@ describe('on a phone', () => {
   });
 });
 
+describe('when a phone turns', () => {
+  it.each([
+    ['to the wide view', PHONE, 1024],
+    ['to the narrow view', 1024, PHONE],
+  ])('keeps what the person typed and chose: %s', async (_name, from, to) => {
+    await openReport({ user: pro, inApp: true, width: from, at: '?tab=fixes' });
+    const typed = 'https://example.com/other';
+    await type(scanField(), typed);
+    const daily = () => buttonByName(/^daily$/i)!;
+    const before = daily().className;
+    await click(daily());
+    const chosen = daily().className;
+    expect(chosen).not.toBe(before);
+
+    await changeWidth(to);
+    expect(document.querySelectorAll('details > summary h2')).toHaveLength(to === PHONE ? 7 : 0);
+    expect(tabNames()).toHaveLength(to === PHONE ? 0 : 7);
+    expect(scanField().value).toBe(typed);
+    expect(daily().className).toBe(chosen);
+    expect(address()).toBe(`/dashboard/report/${REPORT}?tab=fixes`);
+  });
+
+  it('counts the sign-up panel once', async () => {
+    const shown = () =>
+      vi.mocked(trackEvent).mock.calls.filter(([name]) => name === 'urgency_panel_shown').length;
+    await openReport({ width: PHONE, report: { ownerPaid: false } });
+    expect(shown()).toBe(1);
+    await changeWidth(1024);
+    await changeWidth(PHONE);
+    expect(byTestId('urgency-panel')).toBeDefined();
+    expect(shown()).toBe(1);
+  });
+});
+
 describe('the head', () => {
   it('is the address of the page, with the date, Share and PDF', async () => {
     await openReport({ user: pro, inApp: true });
@@ -338,6 +373,39 @@ describe('a scan that runs or failed', () => {
     expect(pageText()).toContain('Analyzing Your Website');
   });
 
+  it.each([
+    ['complete', () => expect(tabNames()).toEqual(ALL_TABS)],
+    ['failed', () => expect(h1()).toEqual(['This page scan failed'])],
+  ])('shows the result when the scan becomes %s, and asks no more', async (status, isShown) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { requests, setRoutes } = await openReport({
+        user: pro,
+        inApp: true,
+        report: { status: 'processing' },
+      });
+      const asked = () => requests().filter((p) => p === `/api/report/${REPORT}/status`).length;
+      const pass = async (ms: number) => {
+        await act(async () => vi.advanceTimersByTimeAsync(ms));
+        await wait();
+      };
+      expect(asked()).toBe(1);
+      await pass(3000);
+      expect(asked()).toBe(2);
+      expect(pageText()).toContain('Analyzing Your Website');
+
+      setRoutes(reportRoutes({ isOwner: true, status }));
+      await pass(3000);
+      isShown();
+      expect(pageText()).not.toContain('Analyzing Your Website');
+      expect(asked()).toBe(3);
+      await pass(12_000);
+      expect(asked()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   const failed = { status: 'failed', errorMessage: 'The website took too long to respond.' };
   it('says the reason to the owner, and scans the page again', async () => {
     const { requests } = await openReport({ user: pro, inApp: true, report: failed });
@@ -354,7 +422,9 @@ describe('a scan that runs or failed', () => {
     const errorMessage = "Unsafe location (Hostname 'db' resolves to private IP '10.0.0.7')";
     await openReport({ report: { status: 'failed', errorMessage } });
     expect(document.body.innerHTML).not.toContain('10.0.0.7');
-    expect(byTestId('text-error-message')?.textContent).toMatch(/could not be read/);
+    expect(byTestId('text-error-message')?.textContent).toBe(
+      'The scan did not finish. Check the address, then try again.',
+    );
   });
 });
 

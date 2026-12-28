@@ -119,14 +119,26 @@ export function reportRoutes(options: ReportOptions = {}): Routes {
   };
 }
 
+const widthListeners = new Set<() => void>();
+
+/** A phone that turns, or a window that changes its size. */
+export async function changeWidth(width: number): Promise<void> {
+  await act(async () => {
+    vi.stubGlobal('innerWidth', width);
+    widthListeners.forEach((listener) => listener());
+  });
+  await wait();
+}
+
 /** What a browser has and jsdom does not. */
 export function stubBrowser(width = 1440): void {
+  widthListeners.clear();
   vi.stubGlobal('innerWidth', width);
   vi.stubGlobal('scrollTo', vi.fn());
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener: (_type: string, listener: () => void) => widthListeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => widthListeners.delete(listener),
   }));
   vi.stubGlobal(
     'EventSource',

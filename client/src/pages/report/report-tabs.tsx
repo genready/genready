@@ -5,7 +5,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAfterFirstPaint } from '@/hooks/use-after-first-paint';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { REPORT_TABS, type ReportTab } from '@/lib/report-tabs';
@@ -39,8 +39,23 @@ export function ReportTabs({ state, contents }: ReportTabsProps) {
     };
   });
   const targetHeading = useTargetHeading(state.target);
-  const View = isMobile ? Sections : TabList;
-  return <View state={state} parts={parts} targetHeading={targetHeading} />;
+  // One structure for both widths: when a phone turns, the parts keep what a person typed.
+  return (
+    <Tabs value={state.tab} onValueChange={(value) => state.select(value as ReportTab)}>
+      {!isMobile && <TabRow parts={parts} />}
+      <Accordion type="multiple" className={cn(isMobile && 'border-t border-slate-200')}>
+        {parts.map((part) => (
+          <Part
+            key={part.id}
+            part={part}
+            state={state}
+            isMobile={isMobile}
+            headingRef={part.id === state.target?.tab ? targetHeading : undefined}
+          />
+        ))}
+      </Accordion>
+    </Tabs>
+  );
 }
 
 /** After a link inside the report: brings the opened part into view and gives it the focus. */
@@ -54,83 +69,114 @@ function useTargetHeading(target: ReportTabState['target']): RefObject<HTMLHeadi
   return heading;
 }
 
-/** Print shows every part with content. A History that was never open has none. */
-const printed = (content: ReactNode) => (content ? 'report-part' : 'print:hidden');
-
-interface ViewProps {
-  state: ReportTabState;
-  parts: { id: ReportTab; label: string; isOpen: boolean; content: ReactNode }[];
-  targetHeading: RefObject<HTMLHeadingElement>;
+interface ReportPart {
+  id: ReportTab;
+  label: string;
+  /** On a phone. On a computer only the tab of the address shows. */
+  isOpen: boolean;
+  content: ReactNode;
 }
 
-function TabList({ state, parts, targetHeading }: ViewProps) {
+function TabRow({ parts }: { parts: ReportPart[] }) {
   return (
-    <Tabs value={state.tab} onValueChange={(value) => state.select(value as ReportTab)}>
-      <TabsList
-        role="radiogroup"
-        aria-label="Report"
-        className="flex h-auto w-full flex-wrap justify-start gap-x-1 rounded-none border-b border-slate-200 bg-transparent p-0 print:hidden"
-      >
-        {parts.map(({ id, label }) => (
-          <TabsTrigger
-            key={id}
-            value={id}
-            className="-mb-px h-11 rounded-none rounded-t-lg border-b-2 border-transparent px-3 hover:bg-slate-100 has-[:checked]:border-primary has-[:checked]:bg-transparent has-[:checked]:font-semibold has-[:checked]:text-link has-[:checked]:shadow-none"
-          >
-            {label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      {parts.map(({ id, label, content }) => (
-        <TabsContent key={id} value={id} className={cn(printed(content), 'mt-6')}>
-          <h2
-            ref={id === state.target?.tab ? targetHeading : undefined}
-            tabIndex={-1}
-            className="sr-only scroll-mt-20 print:not-sr-only print:mb-4 print:text-xl print:font-bold"
-          >
-            {label}
-          </h2>
-          {content}
-        </TabsContent>
+    <TabsList
+      role="radiogroup"
+      aria-label="Report"
+      className="flex h-auto w-full flex-wrap justify-start gap-x-1 rounded-none border-b border-slate-200 bg-transparent p-0 print:hidden"
+    >
+      {parts.map(({ id, label }) => (
+        <TabsTrigger
+          key={id}
+          value={id}
+          className="-mb-px h-11 rounded-none rounded-t-lg border-b-2 border-transparent px-3 hover:bg-slate-100 has-[:checked]:border-primary has-[:checked]:bg-transparent has-[:checked]:font-semibold has-[:checked]:text-link has-[:checked]:shadow-none"
+        >
+          {label}
+        </TabsTrigger>
       ))}
-    </Tabs>
+    </TabsList>
   );
 }
 
-function Sections({ state, parts, targetHeading }: ViewProps) {
+interface PartProps {
+  part: ReportPart;
+  state: ReportTabState;
+  isMobile: boolean;
+  headingRef?: RefObject<HTMLHeadingElement>;
+}
+
+/** A section that opens and closes on a phone, and the panel of a tab on a computer. */
+function Part({ part: { id, label, isOpen, content }, state, isMobile, headingRef }: PartProps) {
   return (
-    <Accordion type="multiple" className="border-t border-slate-200">
-      {parts.map(({ id, label, isOpen, content }) => (
-        <AccordionItem
-          key={id}
-          open={isOpen}
-          // The search of the browser can open a section too.
-          onToggle={(event) => {
-            const now = event.currentTarget.open;
-            if (now !== isOpen) state.toggle(id, now);
-          }}
-          className={printed(content)}
-        >
-          <AccordionTrigger
-            className="min-h-14 text-slate-900"
-            onClick={(event) => {
-              // React sets `open`, so a late answer cannot close the section again.
-              event.preventDefault();
-              state.toggle(id, !isOpen);
-            }}
-          >
-            <h2
-              ref={id === state.target?.tab ? targetHeading : undefined}
-              tabIndex={-1}
-              className="scroll-mt-4 text-lg font-semibold focus:outline-none"
-            >
-              {label}
-            </h2>
-          </AccordionTrigger>
-          <AccordionContent className="pb-8 pt-1 text-base">{content}</AccordionContent>
-        </AccordionItem>
-      ))}
-    </Accordion>
+    <AccordionItem
+      open={isMobile ? isOpen : true}
+      // The search of the browser can open a section too.
+      onToggle={(event) => {
+        const now = event.currentTarget.open;
+        if (isMobile && now !== isOpen) state.toggle(id, now);
+      }}
+      className={cn(
+        // Print shows every part with content. A History that was never open has none.
+        content ? 'report-part' : 'print:hidden',
+        !isMobile && 'mt-6 border-b-0',
+        !isMobile && id !== state.tab && 'hidden',
+      )}
+    >
+      {isMobile ? (
+        <SectionHead
+          label={label}
+          headingRef={headingRef}
+          onPress={() => state.toggle(id, !isOpen)}
+        />
+      ) : (
+        <PanelHead label={label} headingRef={headingRef} />
+      )}
+      <AccordionContent className={isMobile ? 'pb-8 pt-1 text-base' : 'p-0 text-base'}>
+        {content}
+      </AccordionContent>
+    </AccordionItem>
+  );
+}
+
+interface HeadProps {
+  label: string;
+  headingRef?: RefObject<HTMLHeadingElement>;
+}
+
+function SectionHead({ label, headingRef, onPress }: HeadProps & { onPress: () => void }) {
+  return (
+    <AccordionTrigger
+      className="min-h-14 text-slate-900"
+      onClick={(event) => {
+        // React sets `open`, so a late answer cannot close the section again.
+        event.preventDefault();
+        onPress();
+      }}
+    >
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="scroll-mt-4 text-lg font-semibold focus:outline-none"
+      >
+        {label}
+      </h2>
+    </AccordionTrigger>
+  );
+}
+
+/** The tab has the name already, so the heading is for screen readers and for print. */
+function PanelHead({ label, headingRef }: HeadProps) {
+  return (
+    <>
+      {/* Without a summary the browser shows its own, with the word "Details". */}
+      <summary className="hidden" />
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="sr-only scroll-mt-20 print:not-sr-only print:mb-4 print:text-xl print:font-bold"
+      >
+        {label}
+      </h2>
+    </>
   );
 }
 
