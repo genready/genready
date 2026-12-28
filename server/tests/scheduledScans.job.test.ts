@@ -12,6 +12,7 @@ const {
   mockGetAnalysisReport,
   mockRunAnalysisJobAndWait,
   mockSendEmail,
+  mockSendFailedEmail,
   mockComputeNextRunAt,
   mockSlotIds,
   mockPausedHosts,
@@ -33,6 +34,7 @@ const {
     mockGetAnalysisReport: vi.fn(),
     mockRunAnalysisJobAndWait: vi.fn(),
     mockSendEmail: vi.fn(),
+    mockSendFailedEmail: vi.fn(),
     mockComputeNextRunAt: vi.fn().mockReturnValue(new Date('2026-07-06T00:00:00Z')),
     // Ids of the user's schedules inside the plan's slot count, oldest first.
     mockSlotIds: vi.fn(() => ['scan-uuid-1']),
@@ -80,6 +82,7 @@ vi.mock('../workers/analysisWorker', () => ({
 
 vi.mock('../services/emailNotifications', () => ({
   sendScheduledScanCompletedEmail: mockSendEmail,
+  sendScheduledScanFailedEmail: mockSendFailedEmail,
 }));
 
 vi.mock('../services/scheduledScanUtils', () => ({
@@ -144,7 +147,10 @@ describe('processScheduledScans', () => {
     mockCreateAnalysisReport.mockResolvedValue({ id: 'report-uuid-1' });
     mockRunAnalysisJobAndWait.mockResolvedValue(undefined);
     mockGetUser.mockResolvedValue({ email: 'user@example.com', plan: 'pro', role: 'user' });
-    mockGetAnalysisReport.mockResolvedValue({ finalScores: { overall: 82 } });
+    mockGetAnalysisReport.mockResolvedValue({
+      status: 'complete',
+      finalScores: { overall: 82 },
+    });
     mockSendEmail.mockResolvedValue(undefined);
     mockComputeNextRunAt.mockReturnValue(new Date('2026-07-06T00:00:00Z'));
     mockSlotIds.mockReturnValue(['scan-uuid-1']);
@@ -287,6 +293,45 @@ describe('processScheduledScans', () => {
       reportId: 'report-uuid-1',
       scheduledScanId: dueRow.id,
     });
+    expect(mockSendFailedEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends the reason, and no "complete" email, when the scan failed', async () => {
+    const errorMessage = 'example.com refused our crawler.\n\n**What you can try:**\n• Something';
+    mockGetAnalysisReport.mockResolvedValue({ status: 'failed', errorMessage, finalScores: null });
+    setupRunWithRow();
+
+    await processScheduledScans();
+
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockSendFailedEmail).toHaveBeenCalledWith({
+      to: 'user@example.com',
+      url: dueRow.url,
+      reason: 'example.com refused our crawler.',
+      reportId: 'report-uuid-1',
+    });
+  });
+
+  it.each([
+    ['was cancelled', { status: 'cancelled' }],
+    ['is deleted', undefined],
+  ])('sends no email when the report %s', async (_, report) => {
+    mockGetAnalysisReport.mockResolvedValue(report);
+    setupRunWithRow();
+
+    await processScheduledScans();
+
+    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockSendFailedEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends no email about a failed scan when emailNotify=false', async () => {
+    mockGetAnalysisReport.mockResolvedValue({ status: 'failed', errorMessage: 'No.' });
+    setupRunWithRow({ ...dueRow, email_notify: false });
+
+    await processScheduledScans();
+
+    expect(mockSendFailedEmail).not.toHaveBeenCalled();
   });
 
   it('does NOT call sendScheduledScanCompletedEmail when emailNotify=false', async () => {
@@ -363,7 +408,10 @@ describe('runWithGuard', () => {
     mockCreateAnalysisReport.mockResolvedValue({ id: 'report-uuid-1' });
     mockRunAnalysisJobAndWait.mockResolvedValue(undefined);
     mockGetUser.mockResolvedValue({ email: 'user@example.com', plan: 'pro', role: 'user' });
-    mockGetAnalysisReport.mockResolvedValue({ finalScores: { overall: 82 } });
+    mockGetAnalysisReport.mockResolvedValue({
+      status: 'complete',
+      finalScores: { overall: 82 },
+    });
     mockSendEmail.mockResolvedValue(undefined);
     mockComputeNextRunAt.mockReturnValue(new Date('2026-07-06T00:00:00Z'));
   });
