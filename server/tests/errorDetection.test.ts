@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { detectPageErrors } from '../workers/analysis/errorDetection';
+import {
+  crawlerRefused,
+  detectPageErrors,
+  formatErrorMessage,
+  isPageGone,
+} from '../workers/analysis/errorDetection';
 
 /**
  * `detectPageErrors` is the only check in the pipeline that can refuse to
@@ -431,5 +436,56 @@ describe('pages with too much markup', () => {
     );
     const result = detectPageErrors(200, page({ body: cards.join('') }), 480, 3_000);
     expect(result.shouldFail).toBe(false);
+  });
+});
+
+describe('a site that refused our crawler and that the user did not add', () => {
+  const textOf = (input: Partial<Parameters<typeof crawlerRefused>[0]> = {}) => {
+    const url = 'https://example.com/page';
+    const all = { status: 403, requestedUrl: url, finalUrl: url, isSignedIn: true, ...input };
+    const { shouldFail, errorMessage, errorDetails } = crawlerRefused(all);
+    expect(shouldFail).toBe(true);
+    return formatErrorMessage(errorMessage, errorDetails);
+  };
+
+  it('says what happened and what the owner can do', () => {
+    expect(textOf()).toBe(
+      'example.com refused our crawler, GenReadyBot, with HTTP 403 (forbidden), so we did not read the page. If this is your site, add it to your sites and scan again: we then ask once more with the name of a desktop browser, and you get the full report if the site sends the page.',
+    );
+  });
+
+  it('tells a visitor to sign in first', () => {
+    expect(textOf({ isSignedIn: false })).toContain(
+      'If this is your site, sign in or create a free account, add the site to your sites and scan again:',
+    );
+  });
+
+  it.each([
+    [401, 'HTTP 401 (sign-in required)'],
+    [402, 'HTTP 402 (payment required)'],
+    [403, 'HTTP 403 (forbidden)'],
+  ])('names the answer %i', (status, name) => {
+    expect(textOf({ status })).toContain(`with ${name}, so we did not read the page.`);
+  });
+
+  it('names the site that a redirect ends on, and where to scan it', () => {
+    expect(textOf({ finalUrl: 'https://shop.test/de' })).toMatch(
+      /^The page redirects to shop\.test, which refused our crawler, GenReadyBot, with HTTP 403 \(forbidden\), so we did not read it\. If shop\.test is your site, add it to your sites and scan the page there:/,
+    );
+    expect(textOf({ finalUrl: 'https://www.example.com/page' })).not.toContain('redirects');
+  });
+
+  it('is one paragraph that fits an answer of the API, and no claim that nobody checked', () => {
+    for (const isSignedIn of [true, false]) {
+      const text = textOf({ isSignedIn });
+      expect(text).not.toContain('\n');
+      expect(text).not.toMatch(/served|allow|firewall|turn off|switch off/i);
+    }
+    // apiClient.ts of the MCP server cuts a longer message.
+    expect(textOf().length).toBeLessThanOrEqual(300);
+  });
+
+  it('does not say that the page is gone, so the open problems of the page stay open', () => {
+    expect(isPageGone(textOf())).toBe(false);
   });
 });

@@ -278,7 +278,7 @@ async function renderInSlot(
   options: { userAgent?: string },
   clock: RenderClock,
 ): Promise<BrowserRenderResult> {
-  // GenReadyBot, unless the site refused that name and the page is read with a browser name.
+  // GenReadyBot, unless a site of the user refused that name and the page is read with a browser name.
   const userAgent = options.userAgent ?? BOT_USER_AGENT;
   if (!isBrowserEnabled()) {
     return {

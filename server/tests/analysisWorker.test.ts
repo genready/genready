@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type * as ScanStopModule from '../utils/scanStop';
+import type * as ErrorDetectionModule from '../workers/analysis/errorDetection';
 
 // ── Mock all external dependencies BEFORE importing the worker ────────────
 // vi.mock factories are hoisted — no external variable references allowed.
@@ -92,6 +93,9 @@ vi.mock('../utils/fetchWithTimeout', () => {
   };
 });
 
+// ownSites.test.ts tests the decision itself.
+vi.mock('../services/ownSites', () => ({ areOnOwnSites: vi.fn() }));
+
 vi.mock('../services/ai', () => ({
   aiService: {
     ensureInitialized: vi.fn().mockResolvedValue(undefined),
@@ -145,7 +149,8 @@ vi.mock('../workers/analysis/statisticsExtractor', () => ({
   extractStatisticsFromHTML: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock('../workers/analysis/errorDetection', () => ({
+vi.mock('../workers/analysis/errorDetection', async (importOriginal) => ({
+  crawlerRefused: (await importOriginal<typeof ErrorDetectionModule>()).crawlerRefused,
   detectPageErrors: vi
     .fn()
     .mockReturnValue({ shouldFail: false, errorMessage: '', errorDetails: [] }),
@@ -322,6 +327,7 @@ import { extractMainText } from '../workers/analysis/mainText';
 import { extractReadableContent } from '../workers/analysis/htmlProcessing';
 import { computeContentSignals } from '../workers/analysis/contentSignals';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
+import { areOnOwnSites } from '../services/ownSites';
 
 // ── Typed mock accessors ──────────────────────────────────────────────────
 
@@ -350,6 +356,7 @@ const mExtractReadableContent = extractReadableContent as ReturnType<typeof vi.f
 const mComputeContentSignals = computeContentSignals as ReturnType<typeof vi.fn>;
 const mFetchRobotsTxt = fetchRobotsTxt as ReturnType<typeof vi.fn>;
 const mFetchSitemap = fetchSitemap as ReturnType<typeof vi.fn>;
+const mAreOnOwnSites = areOnOwnSites as ReturnType<typeof vi.fn>;
 const mAiService = aiService as any;
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -457,6 +464,9 @@ beforeEach(() => {
     c.returning = vi.fn().mockResolvedValue([{ id: 'test-job-123' }]);
     return c;
   });
+
+  // Default: the page is not on a site that the user added
+  mAreOnOwnSites.mockResolvedValue(false);
 
   // Default: no cached analysis
   mFindCachedAnalysis.mockResolvedValue(null);
@@ -826,7 +836,9 @@ describe('analysisWorker', () => {
     });
   });
 
-  describe('a site that refuses our crawler name', () => {
+  describe('a site of the user that refuses our crawler name', () => {
+    beforeEach(() => mAreOnOwnSites.mockResolvedValue(true));
+
     const PAGE = 'https://example.com/article/test';
     const pageFetches = () => mFetch.mock.calls.filter((c: any) => c[0] === PAGE);
     const agentOf = (call: any) => call[1].headers['User-Agent'] as string;
@@ -900,7 +912,96 @@ describe('analysisWorker', () => {
     });
   });
 
+  describe('a site that the user did not add, and that refuses our crawler name', () => {
+    const PAGE = 'https://example.com/article/test';
+    const finalScores = { apiKeyId: 'key-1', apiScope: 'full', apiUsageLogId: 42 };
+    const refuse = (status = 403, url?: string) =>
+      mFetch.mockImplementation(async () => ({ ...makeFetchResponse('No', status), url }));
+    const updates = () => mStorage.updateAnalysisReport.mock.calls.map((c: any) => c[1]);
+    const scan = async (report: object = {}) => {
+      mStorage.getAnalysisReport.mockResolvedValue(makeReport({ userId: 'user-1', ...report }));
+      await startAnalysisWorker('test-job-123');
+      await waitForJob();
+      return updates().find((u: any) => u.status === 'failed');
+    };
+
+    it.each([401, 402, 403])(
+      'takes HTTP %i as the answer and asks no second time',
+      async (status) => {
+        refuse(status);
+        const failed = await scan();
+        expect(mFetch).toHaveBeenCalledTimes(1);
+        expect(mFetch.mock.calls[0][1].headers['User-Agent']).toContain('GenReadyBot/1.0');
+        expect(mRenderWithBrowser).not.toHaveBeenCalled();
+        expect(failed.errorMessage).toContain(
+          `example.com refused our crawler, GenReadyBot, with HTTP ${status}`,
+        );
+      },
+    );
+
+    it('opens no browser for a page that needs JavaScript', async () => {
+      refuse();
+      mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
+      await scan();
+      expect(mRenderWithBrowser).not.toHaveBeenCalled();
+    });
+
+    it('asks about the user of the report, the address and the address after redirects', async () => {
+      refuse(403, 'https://shop.test/');
+      await scan();
+      expect(mAreOnOwnSites).toHaveBeenCalledWith('user-1', [PAGE, 'https://shop.test/']);
+    });
+
+    it('scores nothing, takes no picture and leaves the findings of the page as they are', async () => {
+      refuse();
+      await scan();
+      expect(mPerformDeterministicAnalysis).not.toHaveBeenCalled();
+      expect(mAnalyzeCrawlability).not.toHaveBeenCalled();
+      expect(mFindCachedAnalysis).not.toHaveBeenCalled();
+      expect(mFindScreenshot).not.toHaveBeenCalled();
+      expect(reconcileReportFindings).not.toHaveBeenCalled();
+      expect(notifyReportCompleted).not.toHaveBeenCalled();
+      expect(updates().some((u: any) => u.finalScores || u.deterministicData)).toBe(false);
+    });
+
+    it('gives back the API credit and tells the webhook why', async () => {
+      refuse();
+      const failed = await scan({ finalScores });
+      expect(refundApiCredit).toHaveBeenCalledWith(42);
+      expect(notifyReportFailed).toHaveBeenCalledWith(
+        'test-job-123',
+        PAGE,
+        finalScores,
+        failed.errorMessage,
+      );
+    });
+
+    it('tells a visitor to sign in first', async () => {
+      refuse();
+      expect((await scan({ userId: null })).errorMessage).toContain('create a free account');
+      expect(mAreOnOwnSites).toHaveBeenCalledWith(null, expect.anything());
+    });
+
+    it('does not end a scan that was cancelled as a failed one', async () => {
+      refuse();
+      mAreOnOwnSites.mockImplementation(async () => {
+        mStorage.getAnalysisReport.mockResolvedValue(makeReport({ status: 'cancelled' }));
+        return false;
+      });
+      expect(await scan()).toBeUndefined();
+    });
+
+    it.each([404, 429, 500, 503])('does not ask for HTTP %i: it is no refusal', async (status) => {
+      refuse(status);
+      await scan();
+      expect(mAreOnOwnSites).not.toHaveBeenCalled();
+      expect(mDetectPageErrors.mock.calls.at(-1)?.[0]).toBe(status);
+    });
+  });
+
   describe('bot-protection recovery via headless render', () => {
+    beforeEach(() => mAreOnOwnSites.mockResolvedValue(true));
+
     it('should attempt a browser render on a plain-fetch 403 even without SPA markers', async () => {
       mFetch.mockImplementation(async () => makeFetchResponse(VALID_HTML, 403));
       await startAnalysisWorker('test-job-123');

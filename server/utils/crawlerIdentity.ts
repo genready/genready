@@ -41,8 +41,11 @@ export function crawlerPageHeaders(): Record<string, string> {
 }
 
 /**
- * A browser name, for one case only: the site refused GenReadyBot. Asking
- * again under this name tells a block of crawlers the site does not know
+ * A browser name, for one case only: the site refused GenReadyBot, and the
+ * user of the scan has added it to their sites (server/services/ownSites.ts).
+ * For every other site the refusal is the answer.
+ *
+ * Asking again under this name tells a block of crawlers the site does not know
  * (the browser name gets the page) from a block of everything that comes from
  * our network (it does not). The report says when its content was read this way.
  */

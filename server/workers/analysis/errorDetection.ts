@@ -27,6 +27,7 @@ import { MIN_CONTENT_LENGTH, MIN_WORD_COUNT, SUBSTANTIAL_WORD_COUNT } from './co
 import { firstElementBody, firstOpenTags, stripBlocks } from './htmlStrip';
 import { MAX_HTML_DEPTH } from '../../utils/htmlDepth';
 import { pageCut } from '../../utils/pageTree';
+import { crawlerName } from '@shared/crawlerName';
 
 export interface ErrorDetectionResult {
   shouldFail: boolean;
@@ -463,6 +464,45 @@ export function detectPageErrors(
   }
 
   return OK;
+}
+
+const REFUSAL_NAMES: Record<number, string> = {
+  401: 'sign-in required',
+  402: 'payment required',
+  403: 'forbidden',
+};
+
+const bareHost = (url: string) => new URL(url).hostname.replace(/^www\./, '');
+
+/**
+ * The verdict for a site that refused our crawler and that the user has not
+ * added. Nothing was read and nobody asked a second time, so the text says no
+ * more than that. It is one paragraph, because the API answers with the first one.
+ */
+export function crawlerRefused(input: {
+  status: number;
+  requestedUrl: string;
+  /** The address after redirects: its site gave the refusal. */
+  finalUrl: string;
+  isSignedIn: boolean;
+}): ErrorDetectionResult {
+  const host = bareHost(input.finalUrl);
+  const isRedirected = host !== bareHost(input.requestedUrl);
+  const name = REFUSAL_NAMES[input.status];
+  const refusal = `refused our crawler, ${crawlerName()}, with HTTP ${input.status}${name ? ` (${name})` : ''}`;
+
+  const what = isRedirected
+    ? `The page redirects to ${host}, which ${refusal}, so we did not read it.`
+    : `${host} ${refusal}, so we did not read the page.`;
+  const add = input.isSignedIn
+    ? 'add it to your sites'
+    : 'sign in or create a free account, add the site to your sites';
+  const scan = isRedirected ? 'scan the page there' : 'scan again';
+  return {
+    shouldFail: true,
+    errorMessage: `${what} If ${isRedirected ? host : 'this'} is your site, ${add} and ${scan}: we then ask once more with the name of a desktop browser, and you get the full report if the site sends the page.`,
+    errorDetails: [],
+  };
 }
 
 /** True when the stored message of a failed report says that the page does not exist. */

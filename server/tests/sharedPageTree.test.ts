@@ -124,6 +124,8 @@ vi.mock('../services/webhookService', () => ({
 vi.mock('../services/findings/reconcileReport', () => ({
   reconcileReportFindings: async () => undefined,
 }));
+// A site that the user added, so the scan asks again with the name of a browser.
+vi.mock('../services/ownSites', () => ({ areOnOwnSites: async () => true }));
 vi.mock('../services/embeddingService', () => ({
   calculateVectorConsensus: async (...texts: string[]) => texts,
 }));
