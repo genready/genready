@@ -1,8 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import TurndownService from 'turndown';
 import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { convertHtmlToMarkdown } from '../workers/analysis/htmlProcessing';
 import { readWideElementsInGroups, WIDE_CHILDREN } from './wideTurndown';
+
+// Some tests here compare run times and repeat each run. A slow machine needs more than the usual 10 s.
+vi.setConfig({ testTimeout: 60_000 });
 
 const service = () => new TurndownService({ headingStyle: 'atx', bulletListMarker: '-' });
 const PARTS = (

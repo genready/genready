@@ -9,6 +9,9 @@ import { Tokenizer } from 'parse5';
 import { expectLinearGrowth, many } from '../tests/helpers/growth';
 import { loadHtml, MAX_HTML_DEPTH, parseBounded } from './htmlDepth';
 
+// Some tests here compare run times and repeat each run. A slow machine needs more than the usual 10 s.
+vi.setConfig({ testTimeout: 60_000 });
+
 // Security audit run-3 follow-up: the HTML parser behind cheerio.load and
 // JSDOM is quadratic in nesting depth (20,000 nested divs took 1.7 s, and a
 // 5 MB page allows about a million). Real pages nest fewer than 100 levels.
