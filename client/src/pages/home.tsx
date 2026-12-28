@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useAuth } from '@/hooks/use-auth';
-import { appReportPath, publicReportPath } from '@/lib/app-paths';
+import { reportPathFor } from '@/lib/app-paths';
 import { UrlInputForm } from '@/components/url-input-form';
 import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
@@ -213,7 +213,7 @@ function CloudHome() {
       trackEvent('scan_started', { url, domain });
       const response = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
-      setLocation((isAuthenticated ? appReportPath : publicReportPath)(response.jobId));
+      setLocation(reportPathFor(response.jobId, isAuthenticated));
     } catch (error: unknown) {
       const action = classifyScanError(error);
       if (action.kind === 'signup') {

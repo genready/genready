@@ -62,12 +62,14 @@ export const searchConsoleKeys = {
     ['search-console', domainId, 'fix', findingId] as const,
 };
 
+export const searchConsoleConnectionsQuery = {
+  queryKey: searchConsoleKeys.connections,
+  queryFn: () => getData<ConnectionView[]>('/api/search-console/connections'),
+  staleTime: STALE_MS,
+};
+
 export function useSearchConsoleConnections() {
-  return useQuery({
-    queryKey: searchConsoleKeys.connections,
-    queryFn: () => getData<ConnectionView[]>('/api/search-console/connections'),
-    staleTime: STALE_MS,
-  });
+  return useQuery(searchConsoleConnectionsQuery);
 }
 
 export function useSearchConsoleSummary(domainId: string, enabled: boolean) {

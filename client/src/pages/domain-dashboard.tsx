@@ -243,14 +243,6 @@ export default function DomainDashboardPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {!insideDashboard && <Header />}
       <main className="flex-1 w-full max-w-5xl mx-auto p-6">
-        {!readOnly && (
-          <div className="mb-4">
-            <Link href={SITES_PATH} className="text-sm text-slate-500 hover:text-slate-700">
-              &larr; Sites
-            </Link>
-          </div>
-        )}
-
         <DomainIdentityBar
           hostname={domain.hostname}
           verificationStatus={domain.verificationStatus}

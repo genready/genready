@@ -1,13 +1,9 @@
 import { useId, useState } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link } from 'wouter';
 import { useDomainsList } from '../hooks/use-domains';
-import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
-import { DomainUpgradePrompt } from '../components/domain-upgrade-prompt';
-import { sitePath, siteScanPath } from '@/lib/app-paths';
-import { activeSiteCount, canAddSite } from '@/lib/add-domain-errors';
-import { useAuth } from '@/hooks/use-auth';
-import { useUsage } from '@/hooks/use-usage';
+import { useAddSite } from '@/hooks/use-add-site';
+import { sitePath } from '@/lib/app-paths';
 import { WordPressBadge, WordPressSubtitle } from '../components/wordpress-site-label';
 import { ConnectionsPanel } from '../components/search-console/connections-panel';
 import { CloudflareConnections } from '../components/ai-bots/cloudflare-connections';
@@ -34,36 +30,10 @@ function matchesClient(d: Domain, filter: string): boolean {
 
 export default function DomainsPage() {
   const { data, isLoading } = useDomainsList();
-  const { data: usage } = useUsage();
-  const { user } = useAuth();
-  const [, navigate] = useLocation();
-  const [addOpen, setAddOpen] = useState(false);
-  const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
+  const { addSite, dialogs } = useAddSite();
   const [verifyDomain, setVerifyDomain] = useState<Domain | null>(null);
   const [clientFilter, setClientFilter] = useState(ALL);
   const filterId = useId();
-
-  // A paused site holds no place, and an Agency trial counts at most 10 sites: as on the server.
-  const canAddDomain = canAddSite(usage?.plan, activeSiteCount(data?.domains), {
-    trialEndsAt: user?.trialEndsAt,
-  });
-
-  function handleAddClick() {
-    if (!canAddDomain) {
-      setUpgradePromptOpen(true);
-      return;
-    }
-    setAddOpen(true);
-  }
-
-  function handleAdded(domainId: string, siteAnalysisId: string | null) {
-    setAddOpen(false);
-    if (siteAnalysisId) {
-      navigate(siteScanPath(domainId, siteAnalysisId));
-    } else {
-      navigate(sitePath(domainId));
-    }
-  }
 
   if (isLoading) {
     return <div className="max-w-4xl mx-auto p-6 text-gray-500">Loading...</div>;
@@ -84,7 +54,7 @@ export default function DomainsPage() {
         <h1 className="text-2xl font-semibold">Your sites</h1>
         <button
           className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          onClick={handleAddClick}
+          onClick={addSite}
         >
           Analyze a full site
         </button>
@@ -190,13 +160,7 @@ export default function DomainsPage() {
       <ConnectionsPanel />
       <CloudflareConnections sites={domains} />
 
-      <AddDomainModal open={addOpen} onClose={() => setAddOpen(false)} onAdded={handleAdded} />
-      <DomainUpgradePrompt
-        open={upgradePromptOpen}
-        onOpenChange={setUpgradePromptOpen}
-        plan={usage?.plan}
-        trialEndsAt={user?.trialEndsAt}
-      />
+      {dialogs}
       {verifyDomain && (
         <DomainVerificationModal
           domain={verifyDomain}

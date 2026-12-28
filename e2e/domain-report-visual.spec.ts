@@ -31,6 +31,9 @@ const BREAKPOINTS = [
   { name: 'desktop', width: 1440, height: 1000 },
 ];
 
+/** The page scrolls in a box, and the box cuts a hero that is higher than the window. */
+const HERO_PICTURE_HEIGHT = 1600;
+
 async function openCompletedReport(page: Page) {
   await openFixtureDomain(page);
 
@@ -116,7 +119,7 @@ test.describe('Domain Site Health Report - hero', () => {
     });
 
     test(`hero matches its ${name} baseline`, async ({ page }) => {
-      await page.setViewportSize({ width, height });
+      await page.setViewportSize({ width, height: HERO_PICTURE_HEIGHT });
       // Fonts settle after layout; without this the first paint can diff.
       await page.evaluate(() => document.fonts.ready);
       await expect(page.getByTestId('site-health-hero')).toHaveScreenshot(

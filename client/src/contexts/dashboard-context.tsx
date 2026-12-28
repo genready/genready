@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { appReportPath, publicReportPath } from '@/lib/app-paths';
+import { reportPathFor } from '@/lib/app-paths';
 
 interface DashboardContextValue {
   insideDashboard: boolean;
@@ -19,5 +19,6 @@ export function useDashboardContext(): DashboardContextValue {
  * the link, gets the address that needs no account.
  */
 export function useReportPath(): (id: string) => string {
-  return useDashboardContext().insideDashboard ? appReportPath : publicReportPath;
+  const { insideDashboard } = useDashboardContext();
+  return (id) => reportPathFor(id, insideDashboard);
 }

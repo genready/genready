@@ -32,6 +32,21 @@ export function publicReportPath(id: string): string {
   return `/report/${id}`;
 }
 
+/** The address of a report that this person has just made, or has in their list. */
+export function reportPathFor(id: string, signedIn: boolean): string {
+  return signedIn ? appReportPath(id) : publicReportPath(id);
+}
+
+/** The id of the site in the address of one of its pages. */
+export function siteIdIn(pathname: string): string | undefined {
+  return pathname.match(/^\/dashboard\/domains\/([^/]+)/i)?.[1];
+}
+
+/** The id of the page report that is open in the app. */
+export function reportIdIn(pathname: string): string | undefined {
+  return pathname.match(/^\/dashboard\/report\/([^/]+)/i)?.[1];
+}
+
 const APP_LAYOUT_PREFIXES: readonly string[] = [
   '/dashboard',
   '/profile',

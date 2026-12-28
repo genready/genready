@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation } from 'wouter';
-import { appReportPath, publicReportPath } from '@/lib/app-paths';
+import { reportPathFor } from '@/lib/app-paths';
 import { analyzeUrl } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
 import { classifyScanError } from '@/lib/scan-error';
@@ -48,7 +48,7 @@ export function useScanLauncher(source: string) {
       trackEvent('scan_started', { url, domain, source });
       const response = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
-      setLocation((isAuthenticated ? appReportPath : publicReportPath)(response.jobId));
+      setLocation(reportPathFor(response.jobId, isAuthenticated));
     } catch (error: unknown) {
       const action = classifyScanError(error);
       if (action.kind === 'signup') {

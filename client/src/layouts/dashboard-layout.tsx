@@ -1,12 +1,20 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
-import { Switch, Route } from 'wouter';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link, Route, Switch } from 'wouter';
 import { DashboardContext } from '@/contexts/dashboard-context';
-import { AnalysisSidebar } from '@/components/analysis-sidebar';
+import { AppSidebar } from '@/components/app-sidebar/app-sidebar';
+import { Breadcrumb } from '@/components/breadcrumb';
 import { DashboardOverview } from '@/components/dashboard-overview';
 import { AuthGuard } from '@/components/auth-guard';
 import { RedirectKeepQuery } from '@/components/redirect-keep-query';
+import { SelfHostFooter } from '@/components/self-host-footer';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { useAddSite } from '@/hooks/use-add-site';
+import { useAppMenu, type AppMenu } from '@/hooks/use-app-menu';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { sitePath } from '@/lib/app-paths';
 import { ReportRoute } from '@/lib/report-route';
+import { selfHost } from '@/lib/self-host';
 import DomainsPage from '@/pages/domains';
 import DomainDashboardPage from '@/pages/domain-dashboard';
 import NotFound from '@/pages/not-found';
@@ -20,25 +28,6 @@ const ConnectedApps = lazy(() => import('@/pages/connected-apps'));
 const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
 const Team = lazy(() => import('@/ee/pages/team'));
 const Clients = lazy(() => import('@/ee/pages/clients'));
-
-const MOBILE_BREAKPOINT_PX = 768;
-
-function useIsMobile(): boolean {
-  const [isMobile, setIsMobile] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return window.innerWidth < MOBILE_BREAKPOINT_PX;
-  });
-
-  useEffect(() => {
-    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`);
-    const update = () => setIsMobile(mql.matches);
-    update();
-    mql.addEventListener('change', update);
-    return () => mql.removeEventListener('change', update);
-  }, []);
-
-  return isMobile;
-}
 
 /** Every page of the app, with its full address. usesAppLayout() says which addresses come here. */
 function AppRoutes() {
@@ -78,51 +67,131 @@ export default function DashboardLayout() {
   );
 }
 
-function AppShell() {
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const isMobile = useIsMobile();
+const APP_FOOTER_LINKS = [
+  { href: '/help', label: 'Help' },
+  { href: '/support', label: 'Contact support' },
+  { href: '/privacy', label: 'Privacy' },
+  { href: '/terms', label: 'Terms' },
+];
 
+function AppFooter() {
+  if (selfHost()) return <SelfHostFooter />;
+  return (
+    <footer className="mx-auto w-full max-w-page px-4 pb-4 sm:px-6 lg:px-8">
+      <ul className="flex flex-wrap gap-x-6 border-t border-slate-200 pt-2 text-sm">
+        {APP_FOOTER_LINKS.map(({ href, label }) => (
+          <li key={href}>
+            <Link href={href} className="inline-flex min-h-11 items-center text-slate-600">
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </footer>
+  );
+}
+
+/** The name of the open page beside the Menu button: "example.com, Overview". */
+function placeName({ nav, site }: AppMenu): string {
+  const items = [...nav.top, ...nav.middle.flatMap((group) => group.items)];
+  const page = items.find((item) => item.current)?.label;
+  return [nav.area === 'site' && site?.hostname, page].filter(Boolean).join(', ');
+}
+
+interface PhoneBarProps {
+  menu: AppMenu;
+  onAddSite: () => void;
+}
+
+/** The sidebar of a phone: a drawer behind the Menu button. */
+function PhoneBar({ menu, onAddSite }: PhoneBarProps) {
+  const [open, setOpen] = useState(false);
+  const wantsNewSite = useRef(false);
+  const { location } = menu;
+  useEffect(() => setOpen(false), [location]);
+
+  return (
+    <div className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-2">
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button variant="ghost" className="h-11 px-3 text-base font-semibold text-slate-900">
+            <Menu aria-hidden="true" />
+            Menu
+          </Button>
+        </DialogTrigger>
+        <DialogContent
+          side="left"
+          aria-describedby={undefined}
+          onEscapeKeyDown={(event) => {
+            // The first Escape closes only a menu that is open in the drawer.
+            if (document.querySelector('[role="dialog"] [role="menu"]')) event.preventDefault();
+          }}
+          onCloseAutoFocus={() => {
+            if (!wantsNewSite.current) return;
+            wantsNewSite.current = false;
+            onAddSite();
+          }}
+        >
+          <DialogTitle className="sr-only">Menu</DialogTitle>
+          <AppSidebar
+            menu={menu}
+            onAddSite={() => {
+              // Two dialogs at once would fight for the focus.
+              wantsNewSite.current = true;
+              setOpen(false);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+      <span className="min-w-0 truncate text-sm text-slate-600">{placeName(menu)}</span>
+    </div>
+  );
+}
+
+function AppShell() {
+  const menu = useAppMenu();
+  const { addSite, dialogs } = useAddSite();
+  const isMobile = useIsMobile();
+  const main = useRef<HTMLElement>(null);
+  const { location } = menu;
+
+  // The scroll box stays from page to page. An address with a hash names its own place.
   useEffect(() => {
-    if (!isMobile) setMobileOpen(false);
-  }, [isMobile]);
+    if (main.current && !window.location.hash) main.current.scrollTop = 0;
+  }, [location]);
 
   return (
     <DashboardContext.Provider value={{ insideDashboard: true }}>
-      <div className="flex h-screen overflow-hidden bg-gray-50">
+      <div className="flex h-dvh flex-col overflow-hidden bg-gray-50 md:flex-row">
         {isMobile ? (
-          <AnalysisSidebar
-            isCollapsed={false}
-            onToggle={() => setMobileOpen((v) => !v)}
-            isMobile
-            isOpen={mobileOpen}
-            onClose={() => setMobileOpen(false)}
-          />
+          <PhoneBar menu={menu} onAddSite={addSite} />
         ) : (
-          <AnalysisSidebar isCollapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
+          <AppSidebar
+            menu={menu}
+            onAddSite={addSite}
+            className="w-[220px] shrink-0 border-r border-slate-200"
+          />
         )}
         {/* `relative` makes <main> the containing block for absolutely
             positioned descendants (sr-only labels, Radix hidden inputs).
             Without it they resolve against the page, escape this scroll box,
             and stretch the window: a second scrollbar and a blank strip once
             the report is scrolled to the bottom. */}
-        <main className="relative flex-1 overflow-y-auto">
-          {isMobile && (
-            <div className="sticky top-0 z-30 flex items-center gap-2 bg-white border-b border-gray-200 px-3 py-2">
-              <button
-                type="button"
-                onClick={() => setMobileOpen(true)}
-                className="p-2 rounded-lg hover:bg-gray-100"
-                aria-label="Open navigation"
-              >
-                <Menu className="h-5 w-5 text-gray-700" />
-              </button>
-              <span className="text-sm font-semibold text-gray-800">GenReady</span>
+        <main ref={main} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div className="flex min-h-full flex-col">
+            {menu.breadcrumb.length > 0 && (
+              <div className="mx-auto w-full max-w-page px-4 pt-2 sm:px-6 md:pt-5 lg:px-8">
+                <Breadcrumb items={menu.breadcrumb} />
+              </div>
+            )}
+            <div className="flex-1">
+              <AppRoutes />
             </div>
-          )}
-          <AppRoutes />
+            <AppFooter />
+          </div>
         </main>
       </div>
+      {dialogs}
     </DashboardContext.Provider>
   );
 }

@@ -15,7 +15,7 @@ import {
 } from './components/search-console/test-utils';
 
 // Only the addresses matter here. The pages that decide about an address are real.
-vi.mock('@/components/analysis-sidebar', () => ({ AnalysisSidebar: () => <nav>SIDEBAR</nav> }));
+vi.mock('@/components/app-sidebar/app-sidebar', () => ({ AppSidebar: () => <nav>SIDEBAR</nav> }));
 vi.mock('@/components/dashboard-overview', () => ({ DashboardOverview: () => <p>OVERVIEW</p> }));
 vi.mock('@/pages/domains', () => ({ default: () => <p>SITES</p> }));
 vi.mock('@/pages/site-analysis-progress', () => ({ default: () => <p>SITE SCAN</p> }));
@@ -171,6 +171,7 @@ describe('an address without a page', () => {
       await open(path);
       await shows('Page not found');
       expect(pageText()).toContain('SIDEBAR');
+      expect(document.querySelectorAll('main')).toHaveLength(1);
       expect(address()).toBe(path);
     },
     30_000,
@@ -190,31 +191,42 @@ describe('the layout', () => {
 });
 
 describe('signed out', () => {
-  it('asks for the sign-in and keeps the way back, query included', async () => {
-    const path = '/dashboard/domains/7/issues';
-    const replace = vi.fn();
-    window.history.pushState({}, '', `${path}?x=1`);
-    const { origin, host } = window.location;
-    vi.stubGlobal('location', {
-      pathname: path,
-      search: '?x=1',
-      hash: '',
-      href: `${origin}${path}?x=1`,
-      origin,
-      host,
-      replace,
-    });
-    await open(`${path}?x=1`, NOBODY);
-    await vi.waitFor(
-      async () => {
-        await settle();
-        expect(replace).toHaveBeenCalled();
-      },
-      { timeout: 20_000 },
-    );
-    expect(replace).toHaveBeenLastCalledWith(
-      '/auth/login?returnTo=%2Fdashboard%2Fdomains%2F7%2Fissues%3Fx%3D1',
-    );
-    expect(pageText()).not.toContain('SIDEBAR');
-  }, 30_000);
+  it.each([
+    ['/dashboard/domains/7/issues?x=1', '/dashboard/domains/7/issues?x=1'],
+    ['/domains?gsc=connected&linked=1', '/dashboard/domains?gsc=connected&linked=1'],
+    ['/domains/7/analyze?sa=9', '/dashboard/domains/7/analyze?sa=9'],
+  ])(
+    '%s asks for the sign-in and comes back to %s',
+    async (from, back) => {
+      const replace = vi.fn();
+      // jsdom cannot open another page, so only that one call is a stub.
+      const { location } = window;
+      vi.stubGlobal('location', {
+        get pathname() {
+          return location.pathname;
+        },
+        get search() {
+          return location.search;
+        },
+        get hash() {
+          return location.hash;
+        },
+        href: location.href,
+        origin: location.origin,
+        host: location.host,
+        replace,
+      });
+      await open(from, NOBODY);
+      await vi.waitFor(
+        async () => {
+          await settle();
+          expect(replace).toHaveBeenCalled();
+        },
+        { timeout: 20_000 },
+      );
+      expect(replace).toHaveBeenLastCalledWith(`/auth/login?returnTo=${encodeURIComponent(back)}`);
+      expect(pageText()).not.toContain('SIDEBAR');
+    },
+    30_000,
+  );
 });

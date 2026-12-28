@@ -6,8 +6,8 @@ import { DomainUpgradePrompt } from './domain-upgrade-prompt';
 import { SidebarDomainsSection } from './sidebar-domains-section';
 import { SidebarClientsLink } from './sidebar-clients-link';
 import {
-  appReportPath,
   publicReportPath,
+  reportPathFor,
   SCANS_PATH,
   sitePath,
   siteScanPath,
@@ -259,7 +259,7 @@ export function AnalysisSidebar({
   const { data: domainsData } = useDomainsList(isAuthenticated);
   const [, navigate] = useLocation();
   // The list holds the reports of the reader: of the account, or of a visitor's session.
-  const reportPath = isAuthenticated ? appReportPath : publicReportPath;
+  const reportPath = (id: string) => reportPathFor(id, isAuthenticated);
   const newScanPath = isAuthenticated ? SCANS_PATH : '/';
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [addDomainOpen, setAddDomainOpen] = useState(false);

@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { cloudPage } from '@shared/selfHostPages';
 import { selfHost } from '@/lib/self-host';
@@ -13,14 +13,16 @@ export function CloudOnly({ children }: { children: ReactNode }) {
   return selfHost() ? null : <>{children}</>;
 }
 
-type CloudPageLinkProps = Omit<ComponentProps<'a'>, 'href'> & { href: string };
+type CloudPageLinkProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & { href: string };
 
 /**
  * A link to one of our pages. For a page that only the cloud has, a self-hosted
  * copy opens genready.ai in a new tab.
  */
-export function CloudPageLink({ href, ...props }: CloudPageLinkProps) {
-  const target = cloudPage(href);
-  if (target === href) return <Link href={href} {...props} />;
-  return <a href={target} target="_blank" rel="noopener noreferrer" {...props} />;
-}
+export const CloudPageLink = forwardRef<HTMLAnchorElement, CloudPageLinkProps>(
+  function CloudPageLink({ href, ...props }, ref) {
+    const target = cloudPage(href);
+    if (target === href) return <Link ref={ref} href={href} {...props} />;
+    return <a ref={ref} href={target} target="_blank" rel="noopener noreferrer" {...props} />;
+  },
+);

@@ -49,7 +49,7 @@ import { FixChecklist } from '@/components/fix-checklist';
 import { ReportFixFiles } from '@/components/fix-files-section';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
 import { buildHelpReportData } from '@/lib/help-report-data';
-import { appReportPath, publicReportPath, SITES_PATH } from '@/lib/app-paths';
+import { appReportPath, publicReportPath, reportPathFor, SITES_PATH } from '@/lib/app-paths';
 import { trackEvent } from '@/lib/analytics';
 import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import { useDashboardContext } from '@/contexts/dashboard-context';
@@ -300,7 +300,7 @@ function ReportView({ jobId, statusData }: { jobId: string; statusData: ReportSt
       trackEvent('scan_started', { url: processedUrl, domain });
       const response = await analyzeUrl(processedUrl);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
-      setLocation((isAuthenticated ? appReportPath : publicReportPath)(response.jobId));
+      setLocation(reportPathFor(response.jobId, isAuthenticated));
     } catch (error: unknown) {
       const action = classifyScanError(error);
       if (action.kind === 'signup') {
@@ -439,7 +439,7 @@ function ReportView({ jobId, statusData }: { jobId: string; statusData: ReportSt
             />
           )}
           <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 w-full overflow-x-hidden">
-            {(report as any).domainId && !readOnly && (
+            {(report as any).domainId && !readOnly && !insideDashboard && (
               <div className="text-sm text-gray-500 mb-3">
                 <Link href={SITES_PATH} className="hover:text-gray-700">
                   &larr; Back to domains
