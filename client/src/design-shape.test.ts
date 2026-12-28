@@ -11,6 +11,10 @@ const PUBLIC_PAGES = [
   'components/footer.tsx',
   'components/header.tsx',
   'components/home-below-fold.tsx',
+  'components/public/product-page.tsx',
+  'components/public/questions.tsx',
+  'components/public/section.tsx',
+  'components/public/styles.ts',
   ...[
     'ai-bot-visits',
     'api-docs',

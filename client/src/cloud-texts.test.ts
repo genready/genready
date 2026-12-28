@@ -16,7 +16,7 @@ import { withoutPlanSentences } from '@shared/planSentences';
 const ROOT = path.resolve(import.meta.dirname);
 
 const PAGES_OF_THE_CLOUD =
-  /^(ee\/|components\/(pricing|billing|ai-bot-visits)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
+  /^(ee\/|components\/(pricing|billing|ai-bot-visits|public)\/|components\/(audience-sections|home-below-fold)\.tsx$|pages\/(ai-bot-visits|article|blog-list|bot|for-agencies|help-list|how-the-score-works|js-rendering|pricing|privacy|refund|support|terms|wordpress|profile\/(billing|branding))\.tsx$)/;
 
 const NOT_FOR_SELFHOST = 'an answer that the plan of a self-hosted copy never gets';
 const PLACEHOLDER = 'an example of an address, not a link';
