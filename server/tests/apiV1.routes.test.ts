@@ -115,7 +115,7 @@ const { mockWithFindingState, mockAwaitReconcile } = vi.hoisted(() => ({
 vi.mock('../services/findings/store', () => ({ withFindingState: mockWithFindingState }));
 vi.mock('../workers/pendingReconciles', () => ({ awaitReconcile: mockAwaitReconcile }));
 vi.mock('../utils/apiResponseTransformer', () => ({
-  transformReportForApi: (r: any) => ({ id: r.id, url: r.url }),
+  transformReportForApi: (r: any, scope: string) => ({ id: r.id, url: r.url, scope }),
   transformReportSummary: (r: any) => ({ id: r.id, url: r.url }),
 }));
 vi.mock('../utils/apiResponseGating', () => ({ gateApiReport: (_r: any, t: any) => t }));
@@ -208,7 +208,7 @@ beforeEach(() => {
   mockUpdateReport.mockResolvedValue({});
   mockGetUserReports.mockResolvedValue({ reports: [], total: 0 });
   mockWithFindingState.mockImplementation(async (_user: string, payload: unknown) => payload);
-  mockAwaitReconcile.mockResolvedValue(undefined);
+  mockAwaitReconcile.mockResolvedValue(true);
 });
 
 describe('POST /api/v1/analyze', () => {
@@ -343,6 +343,12 @@ describe('POST /api/v1/analyze', () => {
       expect((await send(body)).status).toBe(status);
     });
 
+    // The report can hold no scope, or that of a cached scan.
+    it('answers with the scope of the request', async () => {
+      const res = await send({ scope: 'content', options: { waitForCompletion: true } });
+      expect(res.body.data.scope).toBe('content');
+    });
+
     it('rejects a wrong type in options', async () => {
       expect((await send({ options: { waitForCompletion: 'yes' } })).status).toBe(400);
     });
@@ -351,7 +357,7 @@ describe('POST /api/v1/analyze', () => {
     // decides with it, and this answer did not have it.
     it('answers with the finding state, after the scan is folded into it', async () => {
       const order: string[] = [];
-      mockAwaitReconcile.mockImplementation(async (id: string) => void order.push(id));
+      mockAwaitReconcile.mockImplementation(async (id: string) => order.push(id) > 0);
       mockWithFindingState.mockImplementation(async (userId: string, payload: object) => {
         order.push(userId);
         return { ...payload, findings: [{ state: { status: 'regressed' } }] };
@@ -362,6 +368,28 @@ describe('POST /api/v1/analyze', () => {
       expect(res.body.data.findings).toEqual([{ state: { status: 'regressed' } }]);
       expect(order).toEqual([REPORT_ID, 'user-1']);
     });
+  });
+
+  // Ten waits at most. A request whose client is gone must not keep its place.
+  it('gives the waiting place back when the request ends before the wait', async () => {
+    const { requestTimeout } = await import('../middleware/requestLimits');
+    const { default: router } = await import('../routes/apiV1');
+    const server = express();
+    server.use(express.json());
+    server.use(requestTimeout(900));
+    server.use('/api/v1', router);
+    mockGetReport.mockResolvedValue(report('https://other.com/'));
+    mockAwaitReconcile.mockReturnValue(new Promise(() => {}));
+    const send = () =>
+      request(server)
+        .post('/api/v1/analyze')
+        .send({ url: 'https://other.com/', options: { waitForCompletion: true } });
+
+    const hanging = await Promise.all(Array.from({ length: 10 }, send));
+    expect(hanging.map((r) => r.status)).toEqual(Array(10).fill(408));
+
+    mockAwaitReconcile.mockResolvedValue(true);
+    expect((await send()).status).toBe(200);
   });
 
   it('writes the final status onto the reserved row, not a second row', async () => {
@@ -496,6 +524,19 @@ describe('GET /api/v1/reports/:id', () => {
   it('leaves an ordinary key unrestricted', async () => {
     mockGetReport.mockResolvedValue(report('https://other.com/'));
     expect((await request(await app()).get(`/api/v1/reports/${REPORT_ID}`)).status).toBe(200);
+  });
+});
+
+describe('the comparison with earlier scans', () => {
+  it('answers without a state when it does not end in 10 seconds', async () => {
+    mockGetReport.mockResolvedValue(report('https://example.com/'));
+    mockAwaitReconcile.mockResolvedValue(false);
+
+    const res = await request(await app()).get(`/api/v1/reports/${REPORT_ID}`);
+
+    expect(res.status).toBe(200);
+    expect(mockAwaitReconcile).toHaveBeenCalledWith(REPORT_ID, 10_000);
+    expect(mockWithFindingState).not.toHaveBeenCalled();
   });
 });
 

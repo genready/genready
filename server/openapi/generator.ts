@@ -2040,6 +2040,18 @@ const FixPlanSchema = z
   });
 
 const DomainFixPlanSchema = FixPlanSchema.extend({
+  analyzedAt: z.string().datetime().nullable().openapi({
+    description:
+      'When the last full analysis of the site ended. A re-scan of chosen pages does not change it. `generatedAt` is when this plan was built from the stored pages.',
+  }),
+  accessUnverified: z.boolean().optional().openapi({
+    description:
+      '`true` when the analysis did not check what robots.txt allows, so a missing finding about it is not a result. Left out when it was checked.',
+  }),
+  completedPages: z.number().int().openapi({
+    description: 'Pages of the run that have a result.',
+    example: 40,
+  }),
   blockedRun: z
     .object({ siteAnalysisId: z.string().uuid(), error: z.string() })
     .nullable()

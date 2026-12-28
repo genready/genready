@@ -211,18 +211,23 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 // ── POST /analyze ─────────────────────────────────────────────────────────
 
 type CompleteReport = NonNullable<Awaited<ReturnType<typeof storage.getAnalysisReport>>>;
+type ReportScope = 'full' | 'content' | 'crawlability';
+
+/** How long an answer waits until a scan is compared with the earlier ones. */
+const COMPARISON_LIMIT_MS = 10_000;
 
 /** A complete report as the API answers it: from POST /analyze and from GET /reports/:id. */
 async function completeReport(
   report: CompleteReport,
   account: NonNullable<ApiKeyAuthenticatedRequest['account']>,
+  scope: ReportScope = (report.finalScores as any)?.apiScope || 'full',
 ) {
-  const scope = (report.finalScores as any)?.apiScope || 'full';
   const gated = gateApiReport(report, transformReportForApi(report, scope), account.plan);
   // A scan is complete a moment before its findings are compared with the
-  // earlier ones. Without this wait, a problem that came back reads as fixed.
-  await awaitReconcile(report.id);
-  const withState = await withFindingState(account.ownerId, gated);
+  // earlier ones, and the stored state is the old one until then. Without a
+  // comparison the findings have no state: the caller must see that it is not known.
+  const isCompared = await awaitReconcile(report.id, COMPARISON_LIMIT_MS);
+  const withState = isCompared ? await withFindingState(account.ownerId, gated) : gated;
   // Free on every plan, so it is added after the plan gate.
   return scope === 'full' ? { ...withState, aiView: buildAiView(report, issuerUrl()) } : withState;
 }
@@ -338,6 +343,13 @@ router.post(
 
       // Synchronous mode: wait for completion (capped concurrency — see syncWaitSlots)
       if (waitForCompletion && syncWaitSlots.tryAcquire()) {
+        // Also when the client is gone or the request timed out while a read hangs.
+        let isWaiting = true;
+        const endWait = () => {
+          if (isWaiting) syncWaitSlots.release();
+          isWaiting = false;
+        };
+        res.once('close', endWait);
         try {
           // The global request timeout is extended for this route to cover the
           // wait (server/config/requestTimeouts.ts); keep the two in step there.
@@ -367,7 +379,7 @@ router.post(
             }
 
             if (currentReport.status === 'complete') {
-              const answer = await completeReport(currentReport, req.account!);
+              const answer = await completeReport(currentReport, req.account!, scope);
               if (res.headersSent) return; // the timeout answered during the wait
               return apiResponse(res, 200, answer);
             }
@@ -397,7 +409,7 @@ router.post(
             reportUrl: `/api/v1/reports/${report.id}`,
           });
         } finally {
-          syncWaitSlots.release();
+          endWait();
         }
       }
 
