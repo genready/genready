@@ -14,8 +14,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 // runtime capability it uses.
 import process from 'node:process';
 import { URL } from 'node:url';
-import { checkDomain, checkUrl } from './api.js';
-import { count, selectBlocking, summarize, COMMENT_MARKER } from './gate.js';
+import { CheckError, checkDomain, checkUrl } from './api.js';
+import { count, limitsOf, selectBlocking, summarize, COMMENT_MARKER } from './gate.js';
 
 const say = (message) => process.stdout.write(`${message}\n`);
 const warn = (message) => process.stderr.write(`${message}\n`);
@@ -32,15 +32,36 @@ function input(name, fallback = '') {
   return value === undefined || value === '' ? fallback : value.trim();
 }
 
+/**
+ * Takes the secrets out of a text. GitHub hides them only in the log, and a
+ * comment on a public pull request is read by everybody. An address of a
+ * preview can hold a password or a token too.
+ */
+function hide(text) {
+  const url = input('url');
+  // As it was typed, and as a server writes it.
+  const forms = [url, URL.canParse(url) ? new URL(url).href : ''];
+  const hidden = [
+    // A real one is long. Hiding a letter would only destroy the text.
+    ...[input('api-key'), input('github-token')].map((s) => [s.length >= 8 && s, '***']),
+    ...forms.map((form) => [form.match(/\/\/([^/?#]*@)/)?.[1], '']),
+    ...forms.map((form) => [form.match(/[?#].+$/)?.[0], '?...']),
+  ];
+  return hidden.reduce(
+    (result, [secret, mask]) => (secret ? result.replaceAll(secret, mask) : result),
+    String(text),
+  );
+}
+
 function output(name, value) {
   if (process.env.GITHUB_OUTPUT) {
-    appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${value}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${hide(value)}\n`);
   }
 }
 
 /** One line for the runner. A line break in a reason must not start another command. */
 function command(name, message) {
-  const text = String(message).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  const text = hide(message).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
   warn(`::${name}::${text}`);
 }
 
@@ -94,18 +115,23 @@ function pullRequestNumber() {
 }
 
 /** The job summary and the comment of the pull request. */
-async function publish(body) {
+async function publish(result) {
+  const body = summarize({ ...result, url: result.url && hide(result.url) });
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${body}\n`);
   }
   const prNumber = pullRequestNumber();
   const token = input('github-token');
   if (input('comment', 'true') === 'true' && prNumber && token && process.env.GITHUB_REPOSITORY) {
-    await upsertComment(token, process.env.GITHUB_REPOSITORY, prNumber, body).catch((err) =>
-      command('warning', `Could not post the comment (${err?.message}). The job summary has it.`),
+    // The text of the error can hold the token.
+    await upsertComment(token, process.env.GITHUB_REPOSITORY, prNumber, body).catch(() =>
+      command('warning', 'Could not post the comment. The job summary has it.'),
     );
   }
 }
+
+/** The text of an unknown error can hold a secret, so only its name is shown. */
+const unexpected = (err) => `The GenReady check stopped on an unexpected error (${err?.name}).`;
 
 /**
  * There is no result. Say so in the comment too: the one from an earlier push
@@ -113,8 +139,8 @@ async function publish(body) {
  * fails only for a setup that somebody has to correct.
  */
 async function notChecked(err, { url, failOn }) {
-  const reason = err?.message ?? String(err);
-  await publish(summarize({ notChecked: reason, url }));
+  const reason = err instanceof CheckError ? err.message : unexpected(err);
+  await publish({ notChecked: reason, url });
   if (failOn === 'never' && !err?.setup) {
     command('warning', `GenReady did not check this change: ${reason}`);
     return;
@@ -143,8 +169,16 @@ async function main() {
 
   let data;
   try {
-    const api = { apiUrl, apiKey, failOn, fetch };
-    data = url ? await checkUrl({ ...api, url, sleep }) : await checkDomain({ ...api, domainId });
+    if (!/^[\x21-\x7e]+$/.test(apiKey)) {
+      throw new CheckError(
+        'The api-key has a space, a line break or another character that a key cannot have. Store the secret again, with the key only.',
+        true,
+      );
+    }
+    const api = { apiUrl, apiKey, fetch, hide };
+    data = url
+      ? await checkUrl({ ...api, url, failOn, sleep })
+      : await checkDomain({ ...api, domainId });
   } catch (err) {
     return notChecked(err, { url, failOn });
   }
@@ -155,24 +189,27 @@ async function main() {
   const reportUrl = data.reportId
     ? `${new URL(apiUrl).origin}/report/${encodeURIComponent(data.reportId)}`
     : '';
-  const note = data.blockedRun
-    ? `This result is from an earlier site analysis. The newest one could not scan the site: ${data.blockedRun.error}`
-    : '';
+  const { gaps, notes } = limitsOf(data, { isSite: !url, failOn });
 
   output('findings-count', findings.length);
   output('blocking-count', blocking.length);
   output('report-url', reportUrl);
-  if (note) command('warning', note);
-  await publish(summarize({ findings, blocking, url: url || data.url, reportUrl, failOn, note }));
+  await publish({ findings, blocking, url, reportUrl, failOn, gaps, notes });
+  for (const note of notes) command('notice', note);
 
   if (blocking.length > 0) {
     fail(
-      `${blocking.length} AI-readiness ${blocking.length === 1 ? 'problem' : 'problems'} would ship with this change. See the job summary.`,
+      `${count(blocking.length, 'AI-readiness problem')} found that ${blocking.length === 1 ? 'fails' : 'fail'} this job (fail-on: ${failOn}). See the job summary.`,
     );
   }
+  if (gaps.length > 0) {
+    const reason = `A part was not checked: ${gaps.join(' ')}`;
+    if (failOn !== 'never') fail(reason);
+    command('warning', reason);
+  }
 
-  const verdict = failOn === 'never' ? 'report only' : 'nothing blocking';
+  const verdict = failOn === 'never' || gaps.length > 0 ? 'report only' : 'nothing blocking';
   say(`GenReady: ${count(findings.length, 'finding')}, ${verdict}.`);
 }
 
-main().catch((err) => fail(`The GenReady check could not run: ${err?.message ?? err}`));
+main().catch((err) => fail(unexpected(err)));

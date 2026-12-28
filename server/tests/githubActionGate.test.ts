@@ -5,6 +5,7 @@ import {
   selectBlocking,
   summarize,
   COMMENT_MARKER,
+  limitsOf,
 } from '../../integrations/github-action/gate.js';
 
 type Finding = Record<string, unknown>;
@@ -99,11 +100,13 @@ describe('summarize', () => {
     expect(body).toContain('confirmed fixed before');
   });
 
-  it('says plainly that merging is fine when nothing blocks', () => {
+  it('says plainly that nothing blocks', () => {
     const body = summarize({ findings: [finding()], blocking: [], url: 'https://example.com/' });
 
     expect(body).toContain('✅');
-    expect(body).toContain('Merging is fine');
+    expect(body).toContain('nothing blocking');
+    // The page can be the live site, which does not have the change yet.
+    expect(body).not.toContain('Merging');
   });
 
   it('names the findings that do not block', () => {
@@ -128,8 +131,36 @@ describe('summarize', () => {
   });
 
   it('says that the newest site analysis did not run, when the result is older', () => {
-    const body = summarize({ findings: [], blocking: [], note: 'robots.txt blocks us' });
+    const body = summarize({ findings: [], blocking: [], notes: ['robots.txt blocks us'] });
     expect(body).toContain('robots.txt blocks us');
+  });
+
+  it.each([[[]], [[finding()]]])('is not green when a part was not checked', (findings) => {
+    const body = summarize({ findings, blocking: [], gaps: ['robots.txt did not answer.'] });
+
+    expect(body).toContain('Not checked: robots.txt did not answer.');
+    expect(body).not.toMatch(/✅|nothing blocking|no findings/);
+  });
+
+  it('gives the missing part next to a blocking problem', () => {
+    const blocking = [finding()];
+    const body = summarize({ findings: blocking, blocking, gaps: ['robots.txt did not answer.'] });
+    expect(body).toContain('❌');
+    expect(body).toContain('Not checked: robots.txt did not answer.');
+  });
+
+  it('writes text of the API as text: no link, no image, no person or issue', () => {
+    const nasty = '@octo-org/team #12 <img src=x> [a](http://b) **bold** `code`';
+    const bodies = [
+      summarize({ notChecked: nasty }),
+      summarize({ findings: [finding({ metric: nasty, ruleId: nasty })], blocking: [] }),
+      summarize({ findings: [], notes: [nasty], gaps: [nasty], url: `https://x.com/${nasty}` }),
+    ];
+    for (const body of bodies) {
+      // Outside of code, where GitHub reads neither mentions nor markdown.
+      const text = body.replace(/`[^`]*`/g, '').replaceAll('&#8203;', '\u200b');
+      expect(text).not.toMatch(/@\w|#\d|(?<!\\)<img|(?<!\\)\[a|(?<!\\)\*\*?bold/);
+    }
   });
 
   it('folds the non-blocking findings away instead of burying the verdict', () => {
@@ -158,5 +189,68 @@ describe('summarize', () => {
 
   it('carries the marker that lets the next run replace this comment', () => {
     expect(COMMENT_MARKER).toContain('genready');
+  });
+});
+
+describe('limitsOf', () => {
+  const now = Date.parse('2026-12-28T12:00:00Z');
+  const page = (over: object = {}) =>
+    limitsOf({ findings: [], ...over }, { isSite: false, failOn: 'regressed', now });
+  const site = (over: object = {}) =>
+    limitsOf(
+      { findings: [], analyzedAt: '2026-12-27T12:00:00Z', failedPages: 0, ...over },
+      { isSite: true, failOn: 'regressed', now },
+    );
+
+  it('has nothing to say about a complete page report', () => {
+    expect(page({ findings: [finding({ state: { status: 'open' } })] })).toEqual({
+      gaps: [],
+      notes: [],
+    });
+  });
+
+  it('names robots.txt when its rules could not be read', () => {
+    const scores = { details: { robots_txt: { accessUnverified: true } } };
+    expect(page({ scores }).gaps).toEqual([expect.stringContaining('robots.txt')]);
+    expect(site({ accessUnverified: true }).gaps).toEqual([expect.stringContaining('robots.txt')]);
+  });
+
+  it.each([
+    ['no state', undefined],
+    ['the state from before the scan', { status: 'verified' }],
+  ])('does not guess what came back: %s', (_name, state) => {
+    const known = finding({ severity: 'low', state: { status: 'open' } });
+    const findings = [known, finding({ state })];
+
+    expect(page({ findings }).gaps).toEqual([expect.stringContaining('fixed before')]);
+    expect(limitsOf({ findings }, { isSite: false, failOn: 'high', now }).gaps).toEqual([]);
+  });
+
+  it('accepts a later check of a site finding, but no answer without any state', () => {
+    expect(site({ findings: [finding({ state: { status: 'verified' } })] }).gaps).toEqual([]);
+    expect(site({ findings: [finding()] }).gaps).toEqual([expect.stringContaining('fixed before')]);
+  });
+
+  it('always gives the date of a site analysis, and the pages without a result', () => {
+    expect(site({ failedPages: 40, completedPages: 60 })).toEqual({
+      gaps: [],
+      notes: [
+        'Site analysis of 2026-12-27.',
+        '40 pages could not be read. They are not in this result.',
+      ],
+    });
+  });
+
+  it.each([
+    ['older than 7 days', { analyzedAt: '2026-12-21T11:59:59Z' }, '2026-12-21'],
+    ['no date', { analyzedAt: null }, 'how old'],
+    ['no page', { failedPages: 40, completedPages: 0 }, 'No page'],
+  ])('is not a result for the site: %s', (_name, over, text) => {
+    expect(site(over).gaps).toEqual([expect.stringContaining(text)]);
+  });
+
+  it('says when the newest site analysis could not scan the site', () => {
+    const blockedRun = { error: 'robots.txt blocks our crawler.' };
+    expect(site({ blockedRun }).notes.join(' ')).toContain('robots.txt blocks our crawler.');
   });
 });

@@ -3,6 +3,7 @@
  * complete, and reads the report. It returns a complete result or it throws.
  * A scan that did not finish must never look like a page without problems.
  */
+import { URL } from 'node:url';
 import { cameBackUnknown } from './gate.js';
 
 const { AbortSignal } = globalThis;
@@ -10,10 +11,15 @@ const { AbortSignal } = globalThis;
 const POLL_MS = 5_000;
 const LIMIT_MS = 5 * 60_000;
 const REQUEST_MS = 30_000;
-// The server holds the first request for up to 90 seconds.
+// The server holds the first request for up to 90 seconds, and then compares
+// the scan with the earlier ones.
 const FIRST_REQUEST_MS = 120_000;
 /** How often to read a report that does not say yet which findings came back. */
 const REPORT_READS = 3;
+
+/** After a 429 no scan started, so the first request can go again. */
+const START_RETRIES = 3;
+const MAX_RETRY_AFTER_S = 60;
 
 const FINISHED = ['completed', 'failed', 'error', 'cancelled'];
 
@@ -63,27 +69,57 @@ function isTemporary({ status, error }) {
   );
 }
 
-async function request({ apiUrl, apiKey, fetch }, path, body, timeoutMs = REQUEST_MS) {
+/**
+ * The text of a fetch error can hold the header, and so the key. Only a code
+ * such as ENOTFOUND goes into the message.
+ */
+function noAnswer(err) {
+  const code = [err?.cause?.code, err?.code].find((c) => /^[A-Z][A-Z0-9_]+$/.test(String(c)));
+  const why = err?.name === 'TimeoutError' ? ' in time' : code ? ` (${code})` : '';
+  return new CheckError(`GenReady did not answer${why}.`);
+}
+
+function redirected(location, apiUrl) {
+  const target = location && URL.canParse(location, apiUrl) ? new URL(location, apiUrl).origin : '';
+  return new CheckError(
+    `The address in api-url redirects${target && ` to ${target}`}. This check does not follow it. Set api-url to the final address.`,
+    true,
+  );
+}
+
+/** `hide` takes the secrets out of an answer before anything reads it. */
+async function request(
+  { apiUrl, apiKey, fetch, hide = (text) => text },
+  path,
+  body,
+  timeoutMs = REQUEST_MS,
+) {
   let status;
   let text;
+  let headers;
   try {
     const response = await fetch(`${apiUrl}${path}`, {
       method: body ? 'POST' : 'GET',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(timeoutMs),
+      // The key and the scan belong to the address in api-url and to no other.
+      redirect: 'manual',
     });
-    status = response.status;
+    ({ status, headers } = response);
     text = await response.text();
   } catch (err) {
-    throw new CheckError(`GenReady did not answer: ${err?.cause?.message ?? err?.message ?? err}`);
+    throw noAnswer(err);
   }
+  if (status >= 300 && status < 400) throw redirected(headers.get('location'), apiUrl);
+
+  const retryAfter = Number(headers.get('retry-after') ?? NaN);
   try {
-    const { data, error } = JSON.parse(text);
-    return { status, data, error };
+    const { data, error } = JSON.parse(hide(text));
+    return { status, retryAfter, data, error };
   } catch {
     // Not JSON: keep the status, never echo the raw text into the log.
-    return { status };
+    return { status, retryAfter };
   }
 }
 
@@ -101,26 +137,31 @@ function withFindings(data) {
   );
 }
 
-const cannotTell = () =>
-  new CheckError(
-    'GenReady found high or critical problems, but did not say whether they were fixed before. So this check cannot rule out a regression. Run it again. With domain-id, start a new site analysis first.',
-  );
+/** Starts the scan. Asks again after a 429, when the server says how long to wait. */
+async function startScan(api, url, sleep) {
+  for (let retries = 0; ; retries += 1) {
+    const answer = await request(
+      api,
+      '/analyze',
+      { url, options: { waitForCompletion: true } },
+      FIRST_REQUEST_MS,
+    );
+    const mayRetry =
+      answer.status === 429 && retries < START_RETRIES && answer.retryAfter <= MAX_RETRY_AFTER_S;
+    if (!mayRetry) return answer;
+    await sleep(Math.max(answer.retryAfter, 1) * 1000);
+  }
+}
 
 /**
  * Scan one page and return its report.
  *
- * @param {{ apiUrl: string, apiKey: string, url: string, failOn: string, fetch: Function, sleep: (ms: number) => Promise<unknown>, now?: () => number }} input
+ * @param {{ apiUrl: string, apiKey: string, url: string, failOn: string, fetch: Function, sleep: (ms: number) => Promise<unknown>, now?: () => number, hide?: (text: string) => string }} input
  * @returns {Promise<Record<string, any>>}
  */
 export async function checkUrl({ url, failOn, sleep, now = Date.now, ...api }) {
+  const started = await startScan(api, url, sleep);
   const deadline = now() + LIMIT_MS;
-
-  const started = await request(
-    api,
-    '/analyze',
-    { url, options: { waitForCompletion: true } },
-    FIRST_REQUEST_MS,
-  );
   if (started.status >= 400) throw errorFor(started);
   const id = started.data?.reportId;
   if (!id) {
@@ -164,9 +205,9 @@ export async function checkUrl({ url, failOn, sleep, now = Date.now, ...api }) {
       const answer = await ask(reportPath);
       if (answer?.status === 200) {
         const report = withFindings(answer.data);
-        if (!cameBackUnknown(report.findings, failOn)) return report;
         reads += 1;
-        if (reads === REPORT_READS) throw cannotTell();
+        const isSettled = failOn === 'high' || !cameBackUnknown(report.findings);
+        if (isSettled || reads === REPORT_READS) return report;
       }
       if (now() + POLL_MS > deadline) break;
       await sleep(POLL_MS);
@@ -181,13 +222,11 @@ export async function checkUrl({ url, failOn, sleep, now = Date.now, ...api }) {
 /**
  * Read the fix plan of the latest site analysis of a monitored site.
  *
- * @param {{ apiUrl: string, apiKey: string, domainId: string, failOn: string, fetch: Function }} input
+ * @param {{ apiUrl: string, apiKey: string, domainId: string, fetch: Function, hide?: (text: string) => string }} input
  * @returns {Promise<Record<string, any>>}
  */
-export async function checkDomain({ domainId, failOn, ...api }) {
+export async function checkDomain({ domainId, ...api }) {
   const answer = await request(api, `/domains/${encodeURIComponent(domainId)}/fix-plan`);
   if (answer.status >= 400) throw errorFor(answer);
-  const plan = withFindings(answer.data);
-  if (cameBackUnknown(plan.findings, failOn)) throw cannotTell();
-  return plan;
+  return withFindings(answer.data);
 }

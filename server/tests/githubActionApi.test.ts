@@ -7,7 +7,7 @@ import { analyzeBodySchema } from '../routes/analyzeBody';
 const API = 'https://genready.ai/api/v1';
 const ID = '22222222-2222-4222-8222-222222222222';
 
-type Answer = { status: number; body: unknown } | Error;
+type Answer = { status: number; body: unknown; headers?: Record<string, string> } | Error;
 const ok = (data: unknown, status = 200): Answer => ({ status, body: { data } });
 const refused = (status: number, code: string, message: string): Answer => ({
   status,
@@ -37,12 +37,16 @@ function fakeApi(answers: {
   plan?: Answer[];
 }) {
   let time = 0;
-  const calls: { method: string; path: string; body?: string; at: number }[] = [];
+  const calls: { method: string; path: string; body?: string; redirect?: string; at: number }[] =
+    [];
   const next = (list?: Answer[]) => (list && list.length > 1 ? list.shift() : list?.[0]);
 
-  const fetch = async (address: string, init: { method: string; body?: string }) => {
+  const fetch = async (
+    address: string,
+    init: { method: string; body?: string; redirect?: string },
+  ) => {
     const path = address.replace(API, '');
-    calls.push({ method: init.method, path, body: init.body, at: time });
+    calls.push({ method: init.method, path, body: init.body, redirect: init.redirect, at: time });
     const kind = path.endsWith('/analyze')
       ? 'analyze'
       : path.endsWith('/status')
@@ -54,7 +58,7 @@ function fakeApi(answers: {
     if (!answer) throw new Error(`no answer for ${path}`);
     if (answer instanceof Error) throw answer;
     const text = typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body);
-    return new Response(text, { status: answer.status });
+    return new Response(text, { status: answer.status, headers: answer.headers });
   };
   const deps = {
     apiUrl: API,
@@ -204,14 +208,27 @@ describe('checkUrl', () => {
       expect((await api.checkUrl()).findings).toEqual([finding]);
     });
 
-    it('does not guess', async () => {
-      const api = fakeApi({ analyze: [report()], report: [report({ findings: [unknown] })] });
-      await expect(api.checkUrl()).rejects.toThrow('whether they were fixed before');
+    // The comparison with the earlier scans failed: a problem that this scan
+    // sees cannot still be "confirmed fixed".
+    it('reads the report again also when the state is the one from before the scan', async () => {
+      const old = { ...finding, state: { status: 'verified' } };
+      const api = fakeApi({
+        analyze: [report()],
+        report: [report({ findings: [old] }), report()],
+      });
+      expect((await api.checkUrl()).findings).toEqual([finding]);
     });
 
-    it.each(['high', 'never'])('does not need it for fail-on: %s', async (failOn) => {
+    it('stops after 3 reads, and gate.js judges what is known', async () => {
       const api = fakeApi({ analyze: [report()], report: [report({ findings: [unknown] })] });
-      expect((await api.checkUrl({ failOn })).findings).toEqual([unknown]);
+      expect((await api.checkUrl()).findings).toEqual([unknown]);
+      expect(api.calls).toHaveLength(4);
+    });
+
+    it('does not need it for fail-on: high', async () => {
+      const api = fakeApi({ analyze: [report()], report: [report({ findings: [unknown] })] });
+      await api.checkUrl({ failOn: 'high' });
+      expect(api.calls).toHaveLength(2);
     });
   });
 
@@ -232,6 +249,70 @@ describe('checkUrl', () => {
     const api = fakeApi({ analyze: [new TypeError('fetch failed')] });
     await expect(api.checkUrl()).rejects.toMatchObject({ setup: false });
     expect(api.calls).toHaveLength(1);
+  });
+
+  // No scan started and no credit was used.
+  describe('after a 429 on the first request', () => {
+    const limited = (after?: string): Answer => ({
+      status: 429,
+      body: { error: { code: 'RATE_LIMITED', message: 'Too many requests.' } },
+      headers: after ? { 'Retry-After': after } : {},
+    });
+
+    it('waits as long as the server says, at most 3 times', async () => {
+      const api = fakeApi({
+        analyze: [limited('60'), limited('10'), limited('1'), report()],
+        report: [report()],
+      });
+      expect((await api.checkUrl()).findings).toEqual([finding]);
+      expect(api.calls.map((c) => c.at)).toEqual([0, 60_000, 70_000, 71_000, 71_000]);
+    });
+
+    it.each([
+      ['a fourth 429', '1', 4],
+      ['a wait of more than 60 seconds', '61', 1],
+      ['a 429 without a time', undefined, 1],
+    ])('gives up after %s', async (_name, after, requests) => {
+      const api = fakeApi({ analyze: [limited(after)] });
+      await expect(api.checkUrl()).rejects.toMatchObject({
+        message: 'Too many requests.',
+        setup: false,
+      });
+      expect(api.calls).toHaveLength(requests);
+    });
+  });
+
+  it('does not follow a redirect, and says where it goes', async () => {
+    const location = 'https://other.example.com/api/v1/analyze?key=1';
+    const api = fakeApi({ analyze: [{ status: 308, body: '', headers: { location } }] });
+
+    await expect(api.checkUrl()).rejects.toMatchObject({
+      message: expect.stringMatching(/redirects to https:\/\/other\.example\.com\. /),
+      setup: true,
+    });
+    expect(api.calls).toHaveLength(1);
+    expect(api.calls[0].redirect).toBe('manual');
+  });
+
+  // The text of a fetch error can hold the header, and so the key.
+  it('never repeats the text of an unknown error', async () => {
+    const error = new TypeError('Headers.append: "Bearer secret" is an invalid header value.');
+    const api = fakeApi({ analyze: [error] });
+    await expect(api.checkUrl()).rejects.toThrow(/^GenReady did not answer\.$/);
+  });
+
+  it.each([
+    [Object.assign(new TypeError('x'), { cause: { code: 'ENOTFOUND' } }), '(ENOTFOUND)'],
+    [Object.assign(new Error('x'), { name: 'TimeoutError' }), 'in time'],
+  ])('gives the known reason of a failed request', async (error, text) => {
+    const api = fakeApi({ analyze: [error] });
+    await expect(api.checkUrl()).rejects.toThrow(text);
+  });
+
+  it('cleans every answer before it uses it', async () => {
+    const api = fakeApi({ analyze: [refused(400, 'X', 'Bad key secret-1')] });
+    const hide = (text: string) => text.replaceAll('secret-1', '***');
+    await expect(api.checkUrl({ hide })).rejects.toThrow('Bad key ***');
   });
 });
 

@@ -62,7 +62,12 @@ jobs:
           fi
 
       - name: Check AI readiness
+        id: check
         if: steps.key.outputs.ready == 'true'
+        # A pull request only reports (fail-on: never), so what fails there is
+        # our setup: a key without a scope or without the findings. That is no
+        # problem of the pull request. After a deploy it is red.
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         uses: ./integrations/github-action
         with:
           api-key: ${{ secrets.GENREADY_API_KEY }}
@@ -71,3 +76,7 @@ jobs:
           # that has shipped is held to the real standard.
           fail-on: ${{ github.event_name == 'pull_request' && 'never' || github.event.inputs.fail-on || 'regressed' }}
           comment: ${{ github.event_name == 'pull_request' }}
+
+      - name: Say that nothing was checked
+        if: github.event_name == 'pull_request' && steps.check.outcome == 'failure'
+        run: echo "::warning::AI readiness was not checked. Look at the reason in the step before, and correct GENREADY_API_KEY."

@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
  */
 
 const key = randomUUID();
+const token = randomUUID();
 const ID = '22222222-2222-4222-8222-222222222222';
 const regressed = {
   ruleId: 'crawl.robots.ai_blocked',
@@ -91,7 +92,7 @@ async function run(inputs: Record<string, string> = {}) {
           GITHUB_OUTPUT: path.join(folder, 'output'),
           GITHUB_STEP_SUMMARY: path.join(folder, 'summary'),
           INPUT_API_KEY: key,
-          INPUT_GITHUB_TOKEN: 'test-token',
+          INPUT_GITHUB_TOKEN: token,
           INPUT_URL: 'https://example.com/',
           INPUT_API_URL: `${origin}/api/v1`,
           ...inputs,
@@ -101,9 +102,12 @@ async function run(inputs: Record<string, string> = {}) {
         resolve({ code: error ? Number(error.code) : 0, log: stdout + stderr }),
     );
   });
-  expect(log).not.toContain(key);
   const read = (file: string) => readFileSync(path.join(folder, file), 'utf8');
-  return { code, log, output: read('output'), summary: read('summary') };
+  const result = { code, log, output: read('output'), summary: read('summary') };
+  // A public pull request shows all of this, and GitHub hides secrets only in the log.
+  const shown = JSON.stringify([result, comments]);
+  for (const secret of [key, token, 'hunter2', 'bypass-1']) expect(shown).not.toContain(secret);
+  return result;
 }
 
 describe('the GitHub Action', () => {
@@ -183,14 +187,98 @@ describe('the GitHub Action', () => {
     expect(log + summary).not.toMatch(/nothing blocking|no findings|✅/);
   });
 
-  it('says that a site result is old when the newest analysis could not scan the site', async () => {
-    const blockedRun = { siteAnalysisId: 's-1', error: 'robots.txt blocks our crawler.' };
-    planAnswer = { status: 200, body: { data: { domainId: 'd-1', findings: [], blockedRun } } };
-    const { code, log, summary } = await run({ INPUT_URL: '', INPUT_DOMAIN_ID: 'd-1' });
+  describe('with domain-id', () => {
+    const site = { INPUT_URL: '', INPUT_DOMAIN_ID: 'd-1' };
+    const plan = (over: object) => ({
+      status: 200,
+      body: { data: { domainId: 'd-1', findings: [], failedPages: 0, ...over } },
+    });
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
-    expect(code).toBe(0);
-    expect(log).toContain('::warning::This result is from an earlier site analysis.');
-    expect(summary).toContain('robots.txt blocks our crawler.');
+    it('passes for a new analysis, with its date and what is missing', async () => {
+      const blockedRun = { siteAnalysisId: 's-1', error: 'robots.txt blocks our crawler.' };
+      const analyzedAt = daysAgo(1);
+      planAnswer = plan({ analyzedAt, blockedRun, failedPages: 3 });
+      const { code, summary } = await run(site);
+
+      expect(code).toBe(0);
+      expect(summary).toContain(analyzedAt.slice(0, 10));
+      expect(summary).toContain('3 pages could not be read.');
+      expect(summary).toContain('robots.txt blocks our crawler.');
+    });
+
+    it('fails for an old analysis, and only warns with fail-on: never', async () => {
+      planAnswer = plan({ analyzedAt: daysAgo(8) });
+      const { code, log, summary } = await run(site);
+      expect(code).toBe(1);
+      expect(log + summary).not.toMatch(/nothing blocking|no findings|✅/);
+
+      comments = [];
+      const reportOnly = await run({ ...site, INPUT_FAIL_ON: 'never' });
+      expect(reportOnly.code).toBe(0);
+      expect(reportOnly.log).toContain('::warning::');
+      expect(reportOnly.log).not.toContain('no findings');
+    });
+  });
+
+  it.each(['regressed', 'high'])('fails when robots.txt was not checked: %s', async (failOn) => {
+    reportAnswer = complete([open].map((f) => ({ ...f, severity: 'low' })));
+    Object.assign((reportAnswer.body as { data: object }).data, {
+      scores: { details: { robots_txt: { accessUnverified: true } } },
+    });
+    const { code, log, output, summary } = await run({ INPUT_FAIL_ON: failOn });
+
+    expect(code).toBe(1);
+    expect(log).toContain('robots.txt');
+    expect(output).toContain('findings-count=1');
+    expect(summary).toContain('Not checked: ');
+  });
+
+  describe('secrets', () => {
+    it.each(['two-lines-1\ntwo-lines-2', 'with a space', 'k\u00e9y'])(
+      'refuses the key %j before the first request, and does not show it',
+      async (bad) => {
+        analyzeAnswer = { status: 500, body: { error: { message: 'there was a request' } } };
+        const { code, log, summary } = await run({ INPUT_API_KEY: bad });
+
+        expect(code).toBe(1);
+        expect(log).toContain('api-key');
+        // An older comment can still say that all is well.
+        expect(comments[0].body).toContain('not checked');
+        expect(log + summary).not.toContain('there was a request');
+        for (const part of bad.split(/\s/)) expect(log + summary).not.toContain(part + '"');
+        expect(log + summary).not.toContain('two-lines');
+      },
+    );
+
+    it('trims a key', async () => {
+      reportAnswer = complete([]);
+      expect((await run({ INPUT_API_KEY: ` ${key}\n` })).code).toBe(0);
+    });
+
+    // The checks for the values are in run().
+    it('hides the key and the secret parts of the address in what the API answers', async () => {
+      const url = 'https://me:hunter2@preview.example.com/a?bypass=bypass-1';
+      const error = { code: 'ANALYSIS_FAILED', message: `No ${url} with ${key} and ${token}` };
+      analyzeAnswer = { status: 500, body: { error } };
+      const { summary } = await run({ INPUT_URL: url });
+      expect(summary).toContain('preview.example.com/a');
+    });
+
+    it('hides them also when the server writes the address in another form', async () => {
+      const url = 'https://me:hunter2 @preview.example.com/a?x=ü&bypass=bypass-1';
+      const error = { code: 'ANALYSIS_FAILED', message: `No ${new URL(url).href}` };
+      analyzeAnswer = { status: 500, body: { error } };
+      expect((await run({ INPUT_URL: url })).summary).toContain('preview.example.com/a');
+    });
+
+    it('does not show a token that a header cannot have', async () => {
+      reportAnswer = complete([]);
+      const { code, log } = await run({ INPUT_GITHUB_TOKEN: 'token-a\ntoken-b' });
+      expect(code).toBe(0);
+      expect(log).toContain('Could not post the comment');
+      expect(log).not.toContain('token-a');
+    });
   });
 
   it('fails with a clear message for an api-url that is no address', async () => {
