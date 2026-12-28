@@ -42,7 +42,7 @@ const CLOUD = { selfHosted: false, signupOpen: true };
 beforeEach(() => {
   mockExecute.mockClear();
   const names = ['SELF_HOSTED', 'SIGNUP_OPEN', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
-  names.push('RESEND_API_KEY', 'MAIL_FROM');
+  names.push('RESEND_API_KEY', 'MAIL_FROM', 'SITESHOT_API_KEY');
   for (const name of names) vi.stubEnv(name, undefined);
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -105,6 +105,7 @@ describe('GET /api/public-settings: the mode and the sign-up form', () => {
       signupOpen: false,
       googleSignIn: false,
       emailConfigured: false,
+      screenshotsConfigured: false,
     });
     expect(mockExecute).toHaveBeenCalledTimes(1);
   });
@@ -117,6 +118,16 @@ describe('GET /api/public-settings: the mode and the sign-up form', () => {
     const answer = await settings({ SELF_HOSTED: '1', ...env });
     expect(answer).toMatchObject({ emailConfigured });
     expect(await settings({ SELF_HOSTED: '0', ...env })).not.toHaveProperty('emailConfigured');
+  });
+
+  it('says if a self-hosted copy has a screenshot service, but not its key', async () => {
+    const key = { SITESHOT_API_KEY: 'shot-key' };
+    const answer = await settings({ SELF_HOSTED: '1', ...key });
+    expect(answer).toMatchObject({ screenshotsConfigured: true });
+    expect(JSON.stringify(answer)).not.toContain('shot-key');
+    expect(await settings({ SELF_HOSTED: '0', ...key })).not.toHaveProperty(
+      'screenshotsConfigured',
+    );
   });
 
   it('in a self-hosted copy without an account sign-up is open', async () => {

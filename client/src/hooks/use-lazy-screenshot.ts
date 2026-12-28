@@ -13,6 +13,11 @@
  */
 import { useEffect, useState } from 'react';
 import { apiRequest } from '@/lib/queryClient';
+import { selfHost } from '@/lib/self-host';
+import { usePublicSettings } from './use-public-settings';
+
+const TRIES = 6;
+const WAIT_MS = 5000;
 
 export interface UseLazyScreenshotOptions {
   /** Analysis report id (job id). Null disables the hook. */
@@ -23,21 +28,40 @@ export interface UseLazyScreenshotOptions {
   enabled: boolean;
 }
 
+export interface LazyScreenshot {
+  url: string | null;
+  /**
+   * `off`: this server makes no pictures, or it has not said yet, so show no box.
+   * `failed`: the last try is over. A late picture can still change it to `ready`.
+   */
+  status: 'ready' | 'loading' | 'failed' | 'off';
+}
+
+/** False in a self-hosted copy without the key, and until its server has answered. */
+function useHasScreenshots(): boolean {
+  const own = selfHost() !== null;
+  const { data, isPending } = usePublicSettings({ enabled: own });
+  return !own || (!isPending && data?.screenshotsConfigured !== false);
+}
+
 export function useLazyScreenshot({
   reportId,
   existingUrl,
   enabled,
-}: UseLazyScreenshotOptions): string | null {
+}: UseLazyScreenshotOptions): LazyScreenshot {
+  const hasService = useHasScreenshots();
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   // Reset when the report changes, so a previous report's shot never leaks
   // into the next one.
   useEffect(() => {
     setResolvedUrl(null);
+    setFailed(false);
   }, [reportId]);
 
   const missing = !existingUrl && !resolvedUrl;
-  const shouldResolve = !!reportId && enabled && missing;
+  const shouldResolve = !!reportId && enabled && missing && hasService;
 
   useEffect(() => {
     if (!shouldResolve) return;
@@ -55,7 +79,7 @@ export function useLazyScreenshot({
     // and the old single-shot version then sat on the placeholder until the
     // user reloaded - which is exactly what they had to do.
     const poll = async () => {
-      for (let attempt = 0; attempt < 6 && !cancelled; attempt++) {
+      for (let attempt = 0; attempt < TRIES && !cancelled; attempt++) {
         try {
           const res = await apiRequest(`/api/report/${reportId}/screenshot`, 'POST', {});
           const data = (await res.json()) as { screenshotUrl: string | null };
@@ -68,8 +92,9 @@ export function useLazyScreenshot({
           // Network hiccup or a capture already running server-side. Fall
           // through to the wait and ask again.
         }
-        await new Promise((r) => setTimeout(r, 5000));
+        await new Promise((r) => setTimeout(r, WAIT_MS));
       }
+      if (!cancelled) setFailed(true);
     };
     void poll();
 
@@ -95,5 +120,8 @@ export function useLazyScreenshot({
     };
   }, [shouldResolve, reportId]);
 
-  return existingUrl || resolvedUrl || null;
+  const url = existingUrl || resolvedUrl || null;
+  if (url) return { url, status: 'ready' };
+  if (!hasService) return { url, status: 'off' };
+  return { url, status: failed ? 'failed' : 'loading' };
 }
