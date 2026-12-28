@@ -33,6 +33,23 @@ const timed = (fn: () => unknown) => {
 };
 
 describe('parseBounded', () => {
+  // A browser can make a page with half of a character pair.
+  it.each([
+    ['a first half', '\ud83d'],
+    ['a second half', '\ude00'],
+    ['two second halves', '\ude00\ude00'],
+  ])('reads %s as the replacement character', (_name, half) => {
+    const html = `<p title="${half}">a${half}</p>`;
+    const good = html.replaceAll(/[\ud83d\ude00]/g, '\ufffd');
+    expect(loadHtml(html).html()).toBe(loadHtml(good).html());
+    expect(loadHtml(html, null, false).html()).toBe(loadHtml(good, null, false).html());
+  });
+
+  it('keeps a whole pair, also between two chunks of the parser', () => {
+    const html = `${'x'.repeat(16_383)}\u{1F600}<p>y</p>`;
+    expect(loadHtml(html)('body').html()).toBe(html);
+  });
+
   it.each([
     [
       'a normal page',

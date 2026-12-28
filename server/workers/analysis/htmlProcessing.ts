@@ -392,7 +392,7 @@ export async function extractReadableContent(
       markupCost(parsed) > MAX_READABILITY_COST
     )
       throw new Error('page too deep, too wide or too large for Readability');
-    const dom = new JSDOM(capWhitespaceRuns(html), { url });
+    const dom = new JSDOM(capWhitespaceRuns(html).toWellFormed(), { url });
     const document = dom.window.document;
     await giveTurn();
 

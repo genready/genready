@@ -114,9 +114,10 @@ export interface BoundedParse {
  * would nest deeper than maxDepth, or the work or the size gets too large
  * (then the cost stays near that of a big normal page). The parser itself
  * decides the depth, so no page shape can make it count fewer levels.
+ * A half of a character pair, which parse5 can refuse, becomes U+FFFD.
  */
 export function parseBounded(
-  html: string,
+  page: string,
   {
     maxDepth = MAX_HTML_DEPTH,
     maxWork = MAX_HTML_WORK,
@@ -124,6 +125,7 @@ export function parseBounded(
     fragment = false,
   } = {},
 ): BoundedParse {
+  const html = page.toWellFormed();
   // Element depth, cached per node. When the parser moves a node (the
   // adoption agency), the cached depths below it go stale, so every cache
   // from before the move is checked again by walking up the tree, once.
