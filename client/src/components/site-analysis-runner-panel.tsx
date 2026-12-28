@@ -46,7 +46,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     return isError ? (
       <LoadError onRetry={() => void refetch()}>Could not load this site scan.</LoadError>
     ) : (
-      <div className="py-8 text-sm text-gray-500">Loading site analysis...</div>
+      <div className="py-8 text-sm text-gray-500">Loading site scan...</div>
     );
   }
 
@@ -69,7 +69,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
   if (siteAnalysis.status === 'failed') {
     return (
       <div className="py-6 px-5 border border-red-200 bg-red-50 rounded-xl">
-        <div className="text-red-700 font-medium">Analysis failed</div>
+        <div className="text-red-700 font-medium">Scan failed</div>
         <div className="text-red-600 text-sm mt-1">{siteAnalysis.errorMessage}</div>
       </div>
     );
@@ -170,7 +170,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     const unscanned = unscannedPagesText(siteAnalysis.failedPages);
     return (
       <div>
-        <h2 className="text-xl font-semibold mb-1">Analysis complete</h2>
+        <h2 className="text-xl font-semibold mb-1">Scan complete</h2>
         <div className="text-gray-600 mb-5 text-sm">
           {done} / {total} pages analyzed
           {unscanned && <div>{unscanned}</div>}

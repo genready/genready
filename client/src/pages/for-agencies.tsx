@@ -48,7 +48,7 @@ const SITE_CHECKS = [
   },
   {
     title: 'Rendering gap across templates',
-    body: 'A JavaScript rendering problem is almost never one page. Site analysis shows you which templates carry it and how many pages sit behind each one.',
+    body: 'A JavaScript rendering problem is almost never one page. A site scan shows you which templates carry it and how many pages sit behind each one.',
   },
   {
     title: 'Run-over-run deltas',
@@ -59,13 +59,13 @@ const SITE_CHECKS = [
 const WORKFLOW = [
   {
     n: '01',
-    t: 'Add the client domain',
+    t: 'Add the client site',
     d: 'Verify it once. We discover the URL set from the sitemap, the feeds, and a bounded crawl, then classify each page by type.',
   },
   {
     n: '02',
     t: 'Rerun it every week',
-    d: `Start a site analysis from the domain dashboard, or trigger it through the API or MCP to fit your own schedule. Each domain can run once a week, up to ${AGENCY.siteAnalysisPageCap.toLocaleString('en-US')} pages per run on Agency.`,
+    d: `Start a site scan on the site page, or trigger it through the API or MCP to fit your own schedule. You can scan each site once a week, up to ${AGENCY.siteAnalysisPageCap.toLocaleString('en-US')} pages per scan on Agency.`,
   },
   {
     n: '03',
@@ -108,7 +108,7 @@ const TEAM_AND_CLIENTS = [
 const FAQS = [
   {
     q: 'How is this different from running scans one page at a time?',
-    a: 'A single-URL scan tells you about that URL. A domain run discovers the site, classifies every page by type, clusters it into sections, and answers questions that only exist at site level: does robots.txt admit each AI crawler, does llms.txt cover the pages worth quoting, which template is missing its schema, which section is dragging the average down.',
+    a: 'A page scan tells you about that URL. A site scan discovers the site, classifies every page by type, clusters it into sections, and answers questions that only exist at site level: does robots.txt admit each AI crawler, does llms.txt cover the pages worth quoting, which template is missing its schema, which section is dragging the average down.',
   },
   {
     q: 'What does white-label actually change?',
@@ -120,7 +120,7 @@ const FAQS = [
   },
   {
     q: 'Can I drive this from my own reporting stack?',
-    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. The agent gets the same weekly site checks as the dashboard, at no extra cost. The limits of each plan are on the pricing page.`,
+    a: `Yes. The REST API returns the same analysis the dashboard shows, and there is an MCP server if you would rather have an agent run it. The agent gets the same weekly site scans as the dashboard, at no extra cost. The limits of each plan are on the pricing page.`,
   },
   {
     q: 'What if I only manage a couple of sites?',
@@ -136,7 +136,7 @@ const FAQS = [
   },
   {
     q: 'Do scans count against a quota?',
-    a: `Not on paid plans: scans in the app have no limit. Free has a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day. Each site gets one full site check a week, from the dashboard or from your AI agent, and it costs the same either way. Single-page scans by your agent have a monthly allowance. The plan limits table on the pricing page shows every number. What you pay for is the weekly site check that shows each fix still holds, and the ready-to-commit fix files.`,
+    a: `Not on paid plans: scans in the app have no limit. Free has a fair-use limit of ${PLANS.free.scansPerDayPerUser} scans a day. Each site gets one site scan a week, from the dashboard or from your AI agent, and it costs the same either way. Single-page scans by your agent have a monthly allowance. The plan limits table on the pricing page shows every number. What you pay for is the weekly site scan that shows each fix still holds, and the ready-to-commit fix files.`,
   },
 ];
 
@@ -178,9 +178,9 @@ export default function ForAgencies() {
       path: window.location.pathname,
     });
     setPageSEO({
-      title: 'AI Readiness for Agencies | Multi-Domain Site Reports & White-Label PDFs',
+      title: 'AI Readiness for Agencies | Multi-Site Reports & White-Label PDFs',
       description:
-        'Check every client domain for AI search readiness. Weekly site reports, white-label client PDFs, read-only client logins and team seats.',
+        'Check every client site for AI search readiness. Weekly site reports, white-label client PDFs, read-only client logins and team seats.',
       path: '/for-agencies',
     });
   }, []);
@@ -212,7 +212,7 @@ export default function ForAgencies() {
               </h1>
               <p className="text-lg md:text-xl text-slate-600 max-w-2xl leading-relaxed">
                 Clients are starting to ask why ChatGPT does not mention them. Answer it with a
-                measured report instead of an opinion, on every domain you run, as often as weekly.
+                measured report instead of an opinion, on every site you run, as often as weekly.
                 Send a PDF with your name on it, or give the client a login to read the results
                 themselves.
               </p>
@@ -266,10 +266,10 @@ export default function ForAgencies() {
         <section className="py-16 md:py-24 bg-white border-y border-slate-200">
           <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">
-              What a domain run finds that a page scan cannot
+              What a site scan finds that a page scan cannot
             </h2>
             <p className="text-slate-600 mb-10 max-w-2xl leading-relaxed">
-              The Site Health Report crawls the domain, classifies every page by type, and runs a
+              The Site Health Report crawls the site, classifies every page by type, and runs a
               second tier of checks that only make sense across a whole site.
             </p>
 

@@ -137,7 +137,7 @@ export function DomainScoreHistoryChart({
         <div className="mb-6">
           <h3 className="text-xl font-semibold text-slate-900">Score History</h3>
           <p className="text-sm text-slate-500 mt-0.5">
-            {hostname} - {series.length} site analyses
+            {hostname} - {series.length} site scans
           </p>
         </div>
 

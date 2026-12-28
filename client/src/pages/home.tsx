@@ -128,7 +128,7 @@ function HomeJsonLd() {
           name: 'Can you analyze my whole site, not just one page?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Yes. The Site Health Report discovers a domain from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A domain run also covers checks a single page cannot answer: which of 11 AI bots robots.txt lets in, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. On paid plans you can rerun it once a week per site, and each run is diffed against the previous one.',
+            text: 'Yes. The Site Health Report discovers a site from its sitemap, feeds and a bounded crawl, classifies each page by type, and grades the site section by section. A site scan also covers checks a single page cannot answer: which of 11 AI bots robots.txt lets in, whether llms.txt lists the pages worth quoting, and which page templates are missing structured data. On paid plans you can rerun it once a week per site, and each run is diffed against the previous one.',
           },
         },
         {

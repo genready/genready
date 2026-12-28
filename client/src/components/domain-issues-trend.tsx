@@ -170,7 +170,7 @@ export function DomainIssuesTrend({ domainId, watermark, readOnly }: Props) {
           </div>
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          Fewer is better. Each point is one site analysis, oldest on the left.
+          Fewer is better. Each point is one site scan, oldest on the left.
         </p>
       </div>
 
@@ -255,7 +255,7 @@ export function DomainIssuesTrend({ domainId, watermark, readOnly }: Props) {
           <p className="text-sm text-slate-500">
             The last two runs measured issues in different ways, one by sampling sections and one by
             counting every page, so a run-to-run comparison would be misleading.
-            {!readOnly && ' Run the same kind of analysis twice to compare them.'}
+            {!readOnly && ' Run the same kind of scan twice to compare them.'}
           </p>
         )}
 

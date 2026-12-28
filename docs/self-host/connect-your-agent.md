@@ -15,7 +15,7 @@ Your agent can then scan pages, read the reports and check its own fixes. It use
 1. Open http://localhost:3030/api-keys. You also find this page in the app: click "Account" in the menu, then "API keys".
 2. Click "Create API key" and enter a name, for example `my agent`.
 3. Leave "Limit to one site" on "All sites". A key for one site does not work with `/mcp`.
-4. Choose the permissions. The ones for pages and reports are on. For a whole site, also turn on "Read site data" and "Start site analyses".
+4. Choose the permissions. The ones for pages and reports are on. For a whole site, also turn on "Read site data" and "Start site scans".
 5. Click "Create Key" and copy the key. GenReady shows it only once.
 
 The key starts with `gr_live_`. Everyone who has it can use your copy as you, so keep it out of files that you share.

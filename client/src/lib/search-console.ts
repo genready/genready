@@ -16,7 +16,7 @@ export const HELP_URL = '/help/connect-google-search-console';
 export const COPY = {
   notConfigured: 'Google Search Console is not configured.',
   connect: 'Connect Google Search Console',
-  noProperty: 'No Search Console property matches this domain.',
+  noProperty: 'No Search Console property matches this site.',
   loadError: 'Could not load Google data. Try again later.',
   noData: 'No data yet.',
   connectFailed: 'Could not connect Google Search Console.',

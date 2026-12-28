@@ -277,7 +277,7 @@ export function SectionCurationTable({ sections, planCap, submitting, onSubmit }
           onClick={handleSubmit}
         >
           {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
-          {submitting ? 'Starting analysis...' : 'Start analysis'}
+          {submitting ? 'Starting the scan...' : 'Scan the site'}
         </button>
       </div>
     </div>

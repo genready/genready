@@ -286,8 +286,8 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
           <span>
             Sample one page per type
             <span className="text-xs text-gray-500 block">
-              Analyze only one representative page per page type (blog post, product, docs...) to
-              get a quick read on each template. Recommended for large sites.
+              Scan only one representative page per page type (blog post, product, docs...) to get a
+              quick read on each template. Recommended for large sites.
             </span>
           </span>
         </label>
@@ -374,7 +374,7 @@ export function PageTypeCurationTable({ discovered, onSubmit, submitting }: Prop
           disabled={submitting || selectedCount + extraUrls.length === 0}
           onClick={handleSubmit}
         >
-          {submitting ? 'Starting...' : 'Start analysis'}
+          {submitting ? 'Starting the scan...' : 'Scan the site'}
         </button>
       </div>
     </div>

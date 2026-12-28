@@ -296,7 +296,7 @@ export function setupSourceText(source: SetupSource | undefined): string {
   switch (source.kind) {
     case 'site_analysis': {
       const pages = plural(source.pages.length, 'main page', 'main pages');
-      return `GenReady reads the start of ${pages} from your site analysis of ${day} ${ASK_LINE}`;
+      return `GenReady reads the start of ${pages} from your site scan of ${day} ${ASK_LINE}`;
     }
     case 'page_report':
       return `GenReady reads the start of your page report of ${day} ${ASK_LINE}`;

@@ -241,7 +241,7 @@ describe('a paused site', () => {
   it('cannot start its first scan', async () => {
     await openSite({ status: null, domain, routes: PARTS_ON });
     expect(pageText()).toContain('This site is paused.');
-    expect(buttonByName('Run a site scan')?.disabled).toBe(true);
+    expect(buttonByName('Scan the site')?.disabled).toBe(true);
   });
 
   it('an active site has no notice', async () => {
@@ -294,14 +294,14 @@ describe('while a scan runs', () => {
 describe('before the first report', () => {
   it.each(['/issues', '/pages', '/agent-readiness'])('%s says what to do', async (at) => {
     await openSite({ at, status: null, routes: PARTS_ON });
-    expect(pageText()).toContain('Run a site scan to see this.');
+    expect(pageText()).toContain('Scan the site to see this.');
     expect(linkByName('Open Overview')?.getAttribute('href')).toBe(SITE);
     expect(parts()).toEqual([]);
   });
 
   it('during the first scan the part does not ask for one', async () => {
     await openSite({ at: '/issues', status: 'analyzing', routes: PARTS_ON });
-    expect(pageText()).not.toContain('Run a site scan to see this.');
+    expect(pageText()).not.toContain('Scan the site to see this.');
     expect(pageText()).toContain('when the site scan is complete');
     // The site can have an older report: the server sends none during a scan.
     expect(pageText()).toContain('A site scan is running');

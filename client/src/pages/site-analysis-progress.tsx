@@ -15,7 +15,7 @@ export default function SiteAnalysisProgressPage() {
       {saId ? (
         <SiteAnalysisRunnerPanel siteAnalysisId={saId} planCap={planCap} />
       ) : (
-        <div className="py-8 text-sm text-gray-500">Missing site analysis id.</div>
+        <div className="py-8 text-sm text-gray-500">Missing site scan id.</div>
       )}
     </div>
   );

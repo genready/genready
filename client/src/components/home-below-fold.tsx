@@ -172,7 +172,7 @@ export function HomeBelowFold() {
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-lg font-bold text-slate-900 mb-1">
-                    Or grade the whole domain, not one page
+                    Or grade the whole site, not one page
                   </h3>
                   <p className="text-slate-500 text-[15px] leading-relaxed">
                     The Site Health Report crawls your site, groups it into sections, and adds
@@ -688,12 +688,12 @@ export function HomeBelowFold() {
                 </AccordionTrigger>
                 <AccordionContent className="text-slate-600 pb-6" data-testid="faq-content-13">
                   <p className="mb-3" data-testid="faq-answer-intro-13">
-                    Yes, that is the Site Health Report. Add a domain and we discover its pages from
+                    Yes, that is the Site Health Report. Add a site and we discover its pages from
                     the sitemap, its feeds, and a bounded crawl, classify each one by type, and
                     grade the site section by section.
                   </p>
                   <p className="mb-3" data-testid="faq-answer-body-13">
-                    A domain run also answers questions a single page cannot: which of 11 AI bots
+                    A site scan also answers questions a single page cannot: which of 11 AI bots
                     your robots.txt lets in, whether llms.txt lists the pages worth quoting, and
                     which page templates are missing their structured data.
                   </p>

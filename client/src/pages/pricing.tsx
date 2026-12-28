@@ -46,7 +46,7 @@ function PricingJsonLd() {
     '@type': 'Product',
     name: 'GenReady AI Readiness Analyzer',
     description:
-      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for weekly site checks, fix files and higher API limits across ChatGPT, Perplexity, and Google AI Overviews.",
+      "Analyze your website's readiness for AI search engines. Scan free, see your full score and every sub-metric, and upgrade for weekly site scans, fix files and higher API limits across ChatGPT, Perplexity, and Google AI Overviews.",
     url: 'https://genready.ai/pricing',
     brand: { '@type': 'Brand', name: 'GenReady' },
     // Polar sells each plan at the same number in both currencies, so both are
@@ -186,7 +186,7 @@ export default function Pricing() {
     trackEvent('pricing_viewed', { path: window.location.pathname });
     setPageSEO({
       title: 'Pricing - GenReady | AI Readiness Analysis for Your Website',
-      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for weekly site checks, fix files and higher API limits.`,
+      description: `Scan any page for free and see your AI-readiness score. Free includes ${PLANS.free.scansPerDayPerUser} scans a day; paid plans have no scan limit. Upgrade for weekly site scans, fix files and higher API limits.`,
       path: '/pricing',
     });
   }, []);

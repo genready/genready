@@ -102,23 +102,23 @@ export function DomainAnalysisReset() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Domain Analysis Reset</CardTitle>
+        <CardTitle>Site scan reset</CardTitle>
         <CardDescription>
-          Wipe a domain's site-analysis history so a fresh section-based run can be started and
-          tested end to end. This also clears the weekly/monthly frequency limit for that domain,
-          since the limit is derived from the analysis rows being deleted. Remove takes a site out
-          of its account, for example when another account cannot connect it. Removed sites stay in
-          the list with a Removed mark.
+          Wipe a site's scan history so a fresh section-based run can be started and tested end to
+          end. This also clears the weekly/monthly frequency limit for that site, since the limit is
+          derived from the analysis rows being deleted. Remove takes a site out of its account, for
+          example when another account cannot connect it. Removed sites stay in the list with a
+          Removed mark.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {isLoading && <div className="text-center py-8 text-slate-500">Loading domains...</div>}
+        {isLoading && <div className="text-center py-8 text-slate-500">Loading sites...</div>}
         {error != null && (
-          <div className="text-center py-8 text-red-600">Failed to load domains.</div>
+          <div className="text-center py-8 text-red-600">Failed to load sites.</div>
         )}
 
         {!isLoading && error == null && domains.length === 0 && (
-          <div className="text-center py-8 text-slate-500">No domains found.</div>
+          <div className="text-center py-8 text-slate-500">No sites found.</div>
         )}
 
         {domains.length > 0 && (

@@ -240,7 +240,7 @@ describe('DomainFixFilesView', () => {
       llms: { available: false, reason: 'no_run', domainId: 'd1' },
     };
     const html = render(<DomainFixFilesView data={data} isLoading={false} isError={false} />);
-    expect(html).toContain('Run a site analysis to build your llms.txt.');
+    expect(html).toContain('Scan the site to build your llms.txt.');
     expect(html).toContain('data-testid="fix-file-content-robots_txt"');
   });
 });

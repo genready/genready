@@ -51,7 +51,7 @@ export function SearchConsolePagesTable({
       <h3 className="font-semibold text-slate-900">{title}</h3>
       {noFindings && (
         <p className="mt-0.5 text-sm text-slate-500">
-          Run a site scan to see the open issues of each page.
+          Scan the site to see the open issues of each page.
         </p>
       )}
       {pages.length === 0 ? (

@@ -14,7 +14,7 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
       <code className="font-mono text-sm font-semibold text-slate-900">llms.txt</code>
       {viewer === 'pro' ? (
         <p className="mt-2 text-sm text-slate-600">
-          Built from your site analysis.{' '}
+          Built from your site scan.{' '}
           <Link
             href={llms.domainId ? sitePath(llms.domainId) : SITES_PATH}
             className="font-medium text-blue-700 underline hover:no-underline"
@@ -25,7 +25,7 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
       ) : (
         <CloudOnly>
           <p className="mt-2 text-sm text-slate-600">
-            llms.txt lists your most important pages, so it&apos;s built from a site analysis, which
+            llms.txt lists your most important pages, so it&apos;s built from a site scan, which
             comes with Pro.
           </p>
         </CloudOnly>
