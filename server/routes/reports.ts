@@ -361,6 +361,9 @@ router.post('/api/report/:jobId/screenshot', optionalAuthenticateToken as any, a
       return res.json({ screenshotUrl: report.screenshotUrl, cached: true });
     }
 
+    // A failed scan has no page to show, and its site may have refused us.
+    if (report.status !== 'complete') return res.json({ screenshotUrl: null, cached: false });
+
     // Reports of the same unchanged page share one screenshot and one paid
     // capture. A cached clone is a new report id, and each one used to pay
     // (security audit run-3). A changed page has a new hash, so it is captured.
