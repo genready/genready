@@ -1,0 +1,133 @@
+/* global document, innerWidth */
+/** Temporary: pictures of a new self-hosted copy, on a computer and on a phone. */
+import { mkdirSync, readFileSync } from 'node:fs';
+import { chromium } from '@playwright/test';
+import { Copy, Visitor } from './stack-copy.mjs';
+import {
+  createFirstAccount,
+  newAccount,
+  start,
+  startScan,
+  VERSION,
+  waitFor,
+} from './stack-steps.mjs';
+
+mkdirSync('look', { recursive: true });
+const copy = new Copy({
+  name: 'look',
+  port: 3939,
+  version: VERSION,
+  composeText: readFileSync('docker-compose.yml', 'utf8'),
+});
+const account = newAccount();
+let n = 0;
+const problems = [];
+
+async function shot(page, size, name, full = false) {
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await page.waitForTimeout(700);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (wide > 0) problems.push(`${size} ${name}: ${wide} px too wide`);
+  await page.screenshot({
+    path: `look/${size}-${String(++n).padStart(2, '0')}-${name}.png`,
+    fullPage: full,
+  });
+}
+
+async function tour(browser, size, viewport, reportId, siteId, state) {
+  const context = await browser.newContext({
+    viewport,
+    baseURL: copy.url(),
+    isMobile: viewport.width < 500,
+    hasTouch: viewport.width < 500,
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) =>
+    problems.push(`${size} ${state} page error: ${e.message.slice(0, 200)}`),
+  );
+  page.on(
+    'console',
+    (m) =>
+      m.type() === 'error' &&
+      problems.push(`${size} ${state} console: ${m.text().slice(0, 200)} ${page.url()}`),
+  );
+  await page.goto('/auth/login');
+  if (state === 'empty') await shot(page, size, 'login');
+  await page.getByLabel('Email or username').fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
+  await page.getByTestId('button-login').click();
+  await page.waitForURL(/\/dashboard\/scans$/);
+  await shot(page, size, `${state}-scans`);
+  const pages =
+    state === 'empty'
+      ? { sites: '/dashboard/domains', schedules: '/scheduled-scans' }
+      : {
+          sites: '/dashboard/domains',
+          site: `/dashboard/domains/${siteId}`,
+          report: `/report/${reportId}`,
+          profile: '/profile',
+          branding: '/profile/branding',
+          keys: '/api-keys',
+          apps: '/connected-apps',
+          admin: '/admin',
+          home: '/',
+          api: '/docs/api',
+          mcp: '/docs/mcp',
+        };
+  for (const [name, path] of Object.entries(pages)) {
+    const answer = await page.goto(path);
+    await shot(page, size, `${state}-${name}`, name === 'report');
+    const text = await page.locator('body').innerText();
+    const found = text.match(
+      /pricing|\bupgrade\b|paid plan|free account|sign up|billing|white-label/gi,
+    );
+    if (found) problems.push(`${size} ${state}-${name}: text ${[...new Set(found)].join(', ')}`);
+    console.log(
+      `${size} ${state}-${name} ${answer?.status()} ${page.url().replace(copy.url(), '')}`,
+    );
+  }
+  await page.goto('/dashboard/scans');
+  if (viewport.width < 500) {
+    const open = page.getByRole('button', { name: /menu/i }).first();
+    await open.click().then(
+      () => shot(page, size, `${state}-menu`),
+      (e) => problems.push(`${size}: no menu button ${e.message.slice(0, 80)}`),
+    );
+  }
+  const help = page.getByRole('button', { name: 'Help and docs' });
+  await help.click({ timeout: 5000 }).then(
+    () => shot(page, size, `${state}-help-menu`),
+    (e) => problems.push(`${size}: help menu ${e.message.slice(0, 80)}`),
+  );
+  await context.close();
+}
+
+const sizes = [
+  ['wide', { width: 1440, height: 900 }],
+  ['phone', { width: 390, height: 844 }],
+];
+let browser;
+try {
+  await start(copy, 'the copy starts');
+  const visitor = new Visitor(copy.url());
+  browser = await chromium.launch();
+  const first = await browser.newPage({ viewport: sizes[0][1], baseURL: copy.url() });
+  await first.goto('/');
+  await shot(first, 'wide', 'first-account');
+  await createFirstAccount(visitor, account);
+  for (const [size, viewport] of sizes) await tour(browser, size, viewport, null, null, 'empty');
+  const { data } = await startScan(visitor, 'https://www.python.org/about/');
+  await waitFor(240, async () =>
+    /^(complete|failed)$/.test(
+      (await visitor.api(`/api/report/${data.jobId}/status`)).data?.status,
+    ),
+  );
+  const site = await visitor.post('/api/domains', { hostname: 'example.com' });
+  console.log('site', site.status, site.text.slice(0, 200));
+  const siteId = site.data?.domain?.id ?? site.data?.id;
+  for (const [size, viewport] of sizes)
+    await tour(browser, size, viewport, data.jobId, siteId, 'used');
+} finally {
+  console.log(`\nPROBLEMS (${problems.length})\n${[...new Set(problems)].join('\n')}`);
+  await browser?.close();
+}
