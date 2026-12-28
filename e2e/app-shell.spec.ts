@@ -207,7 +207,10 @@ for (const width of WIDTHS) {
         const path = `/dashboard/report/${id}?tab=${tab}`;
         await checkPage(page, { path, entry: 'Pages' }, width);
         await expect(page).toHaveURL(new RegExp(`[?&]tab=${tab}$`));
-        await expect(page.locator('.report-part:visible')).not.toHaveCount(0);
+        // A phone shows the closed sections too. A History that was never open is not a report-part.
+        const shown = page.locator('.report-part:visible');
+        if (width < 768) await expect(shown).not.toHaveCount(0);
+        else await expect(shown).toHaveCount(1);
       }
     });
 

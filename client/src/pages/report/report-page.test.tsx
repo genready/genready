@@ -55,6 +55,9 @@ async function type(field: HTMLInputElement, value: string) {
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+/** On a computer: the parts that are not hidden. */
+const shownParts = () =>
+  ALL_TABS.filter((name) => part(name) && !part(name)!.classList.contains('hidden'));
 const scanField = () => byTestId('input-url') as HTMLInputElement;
 
 afterEach(cleanup);
@@ -332,6 +335,20 @@ describe('when a phone turns', () => {
     expect(scanField().value).toBe(typed);
     expect(daily().className).toBe(chosen);
     expect(address()).toBe(`/dashboard/report/${REPORT}?tab=fixes`);
+  });
+
+  it('shows the tab of the address, also when its section was closed', async () => {
+    await openReport({ user: pro, inApp: true, width: PHONE });
+    const history = () => part('History')!.querySelector('summary')!;
+    await click(history());
+    await click(history());
+    expect(address()).toContain('?tab=history');
+    expect((part('History') as HTMLDetailsElement).open).toBe(false);
+
+    await changeWidth(1024);
+    expect(openTab()).toBe('History');
+    expect(shownParts()).toEqual(['History']);
+    await vi.waitFor(() => expect(part('History')?.textContent).toContain('THE CHART'));
   });
 
   it('counts the sign-up panel once', async () => {

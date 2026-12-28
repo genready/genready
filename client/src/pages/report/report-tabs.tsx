@@ -30,7 +30,8 @@ export function ReportTabs({ state, contents }: ReportTabsProps) {
   // The open part paints first. The other ones are long and nobody sees them yet.
   const showsAll = useAfterFirstPaint(true);
   const parts = REPORT_TABS.filter(({ id }) => id in contents).map(({ id, label }) => {
-    const isOpen = state.open.has(id);
+    // A section that was closed on a phone can still be the tab of the address.
+    const isOpen = state.open.has(id) || (!isMobile && id === state.tab);
     return {
       id,
       label,

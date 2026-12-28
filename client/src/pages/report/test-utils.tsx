@@ -237,7 +237,7 @@ export const tabByName = (name: string) =>
   radios().find((input) => input.parentElement?.textContent === name);
 /** A tab on a computer, or a section on a phone. */
 export const part = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('[data-tabs-panel], details')].find(
+  [...document.querySelectorAll<HTMLElement>('details')].find(
     (el) => el.querySelector('h2')?.textContent === name,
   );
 export const byTestId = (id: string, root: ParentNode | undefined = document) =>
