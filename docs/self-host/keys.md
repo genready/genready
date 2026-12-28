@@ -57,7 +57,11 @@ With this key, GenReady sends text from the pages you scan to Google. On the fre
 
 You see the description in the report, in the part "How AI understands your page". Old reports do not change.
 
-A new key can need a minute before it works. GenReady uses the model `gemini-3.8-flash`. For another model, add `GEMINI_MODEL` with its name.
+A new key can need a minute before it works. GenReady uses the model `gemini-3.5-flash-lite`. For another model, add `GEMINI_MODEL` with its name. A Gemini model that you saved in the Admin Panel ("AI Settings", field "Model") wins over the default and over `GEMINI_MODEL`.
+
+**How far a free key goes:** in our test in December 2026, Google allowed 15 requests per minute for this model. A page needs 2 or 3 requests, so that is 5 to 7 pages per minute. When you reach this limit, GenReady waits and tries again, and the scan takes longer. If the wait is too long, the report has no AI text.
+
+Big models have a much smaller free limit. For `gemini-3.8-flash` we saw 20 requests per day. Google can change the limits. [Google AI Studio](https://aistudio.google.com/rate-limit) shows the ones of your account.
 
 ## Groq
 

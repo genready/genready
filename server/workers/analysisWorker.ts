@@ -58,6 +58,7 @@ import { extractStatisticsFromHTML } from './analysis/statisticsExtractor';
 import { detectPageErrors, formatErrorMessage } from './analysis/errorDetection';
 import { giveTurn } from '../utils/eventLoopTurns';
 import { withPageTree } from '../utils/pageTree';
+import { stopAllScanWaits, withScanStop } from '../utils/scanStop';
 import { firstElementBody, markupText } from './analysis/htmlStrip';
 import { computeContentSignals } from './analysis/contentSignals';
 import { startPageC2paScan } from '../services/c2paService';
@@ -136,6 +137,7 @@ export function hasActiveJobs(): boolean {
 }
 
 export async function waitForJobCompletion(timeoutMs: number = 30000): Promise<void> {
+  stopAllScanWaits();
   const start = Date.now();
   while (activeJobs.size > 0 && Date.now() - start < timeoutMs) {
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -640,7 +642,7 @@ function takeLargePagePlace(jobId: string, html: string): void {
 
 /** The steps of a scan share one tree of the page (server/utils/pageTree.ts). */
 function processAnalysisJob(jobId: string, opts: AnalysisJobOptions = {}): Promise<void> {
-  return withPageTree(() => analyzePage(jobId, opts));
+  return withScanStop(jobId, () => withPageTree(() => analyzePage(jobId, opts)));
 }
 
 async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
