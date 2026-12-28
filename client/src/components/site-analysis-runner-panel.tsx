@@ -9,6 +9,7 @@ import { PageTypeCurationTable } from './page-type-curation-table';
 import { SectionCurationTable } from './section-curation-table';
 import { RankedPagesTable } from './ranked-pages-table';
 import { SiteDiscoveryProgress } from './site-discovery-progress';
+import { LoadError } from './load-error';
 import { Button } from './ui/button';
 import { RescanPanel } from './rescan-panel';
 import { Link } from 'wouter';
@@ -31,7 +32,7 @@ interface Props {
 }
 
 export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, planCap }: Props) {
-  const { data, isLoading } = useSiteAnalysis(siteAnalysisId);
+  const { data, isError, refetch } = useSiteAnalysis(siteAnalysisId);
   const { mutate: curate, isPending } = useCurateSiteAnalysis(siteAnalysisId);
   const { mutate: curateSections, isPending: curatingSections } = useCurateSections(siteAnalysisId);
   const { mutate: pauseRun, isPending: pausing } = usePauseSiteAnalysis(siteAnalysisId);
@@ -41,8 +42,12 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
     curateSections({ sections: selections, extraUrls });
   }
 
-  if (isLoading || !data) {
-    return <div className="py-8 text-sm text-gray-500">Loading site analysis...</div>;
+  if (!data) {
+    return isError ? (
+      <LoadError onRetry={() => void refetch()}>Could not load this site scan.</LoadError>
+    ) : (
+      <div className="py-8 text-sm text-gray-500">Loading site analysis...</div>
+    );
   }
 
   const { siteAnalysis, pages } = data;

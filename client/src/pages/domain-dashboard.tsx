@@ -15,7 +15,7 @@ import { AgentReadinessPart } from './site/agent-readiness';
 import { IssuesPart } from './site/issues';
 import { FailedScan, SiteReportHeader, SiteScoreHistory } from './site/overview';
 import { PagesPart } from './site/pages';
-import { DomainNotFound } from './site/site-not-found';
+import { DomainNotFound, SiteLoadError } from './site/site-not-found';
 import { useSite } from './site/use-site';
 
 export default function DomainDashboardPage() {
@@ -25,6 +25,7 @@ export default function DomainDashboardPage() {
   if (site.state === 'loading') {
     return <div className="mx-auto max-w-page p-6 text-slate-600">Loading...</div>;
   }
+  if (site.state === 'error') return <SiteLoadError onRetry={site.retry} />;
   if (site.state !== 'ready') {
     return <DomainNotFound signedOut={site.state === 'signed-out'} returnTo={`/domains/${id}`} />;
   }
@@ -53,7 +54,7 @@ export default function DomainDashboardPage() {
               <div className="mt-8 space-y-8">
                 <IssuesPart siteId={domain.id} report={report} readOnly />
                 <AgentReadinessPart report={report} />
-                <PagesPart pages={site.pages} />
+                <PagesPart site={site} />
               </div>
               <SiteScoreHistory site={site} />
             </>

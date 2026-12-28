@@ -132,6 +132,7 @@ export function IssueCard({ issue, expanded, onToggle, onRescan, rescanPending }
                   <Button
                     type="button"
                     size="sm"
+                    variant="outline"
                     disabled={rescanPending}
                     onClick={(e) => {
                       e.stopPropagation();

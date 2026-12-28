@@ -18,6 +18,8 @@ interface ReportHeaderProps {
    * then explains why it has nothing to show rather than shimmering forever.
    */
   homepageReportId: string | null;
+  /** Why there is no homepage, when it is not that the run left it out. */
+  homepageHint?: string;
   /** Screenshot already stored on that report, if the run captured one. */
   homepageScreenshotUrl?: string | null;
 }
@@ -80,7 +82,11 @@ export function ReportHeader(props: ReportHeaderProps) {
             screenshotUrl={screenshotUrl}
             url={props.hostname}
             heading="Homepage Screenshot"
-            emptyHint={props.homepageReportId ? undefined : 'This run did not include the homepage'}
+            emptyHint={
+              props.homepageReportId
+                ? undefined
+                : (props.homepageHint ?? 'This run did not include the homepage')
+            }
           />
         </div>
       </div>

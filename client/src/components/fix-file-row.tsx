@@ -92,6 +92,7 @@ export function FixFileRowView({ row, viewer }: { row: FixFileRow; viewer: FixFi
             </Button>
             <Button
               size="sm"
+              variant="outline"
               aria-label={`Download ${row.filename}`}
               onClick={() =>
                 downloadFixFile({ filename: row.filename, contentType: row.contentType, content })

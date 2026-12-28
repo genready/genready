@@ -22,7 +22,7 @@ import { Overview } from './overview';
 import { PagesPart } from './pages';
 import { SettingsPart } from './settings';
 import { SiteFrame } from './site-frame';
-import { DomainNotFound } from './site-not-found';
+import { DomainNotFound, SiteLoadError } from './site-not-found';
 import { useSite, type ReadySite } from './use-site';
 
 /**
@@ -59,6 +59,7 @@ function Site({ id, part }: { id: string; part: SitePart }) {
       </AppPage>
     );
   }
+  if (site.state === 'error') return <SiteLoadError onRetry={site.retry} />;
   if (site.state !== 'ready') {
     return <DomainNotFound signedOut={site.state === 'signed-out'} returnTo={sitePath(id, part)} />;
   }
@@ -116,7 +117,7 @@ function PartContent({ part, site, hiddenParts, onVerify }: PartContentProps): R
     case 'issues':
       return report ? <IssuesPart siteId={id} report={report} /> : <NoReport site={site} />;
     case 'pages':
-      return report ? <PagesPart pages={site.pages} /> : <NoReport site={site} />;
+      return report ? <PagesPart site={site} /> : <NoReport site={site} />;
     case 'agent-readiness':
       return report ? <AgentReadinessPart report={report} /> : <NoReport site={site} />;
     case 'settings':

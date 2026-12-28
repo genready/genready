@@ -1,8 +1,9 @@
 /**
  * "Pages with traffic and open issues": the pages Google sent visitors to in
  * the last 28 days, with GenReady's open issues on each. A page links to its
- * latest report, or to the issues of the site when it has no report. When the site has no findings yet, every page with traffic is
- * listed and the issues column is left out.
+ * latest report, or to the issues of the site when it has no report. When the
+ * site has no findings yet, every page with traffic is listed and the issues
+ * column is left out.
  */
 import { Link } from 'wouter';
 import { appReportPath } from '@/lib/app-paths';

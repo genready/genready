@@ -42,3 +42,15 @@ export function DomainNotFound({ signedOut = false, returnTo = '/domains' }: Dom
     </AppPage>
   );
 }
+
+/** The request failed, so nobody knows whether the site is there. */
+export function SiteLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <AppPage
+      title="Could not load this site"
+      intro="The server did not answer, or the connection was lost."
+    >
+      <Button onClick={onRetry}>Try again</Button>
+    </AppPage>
+  );
+}

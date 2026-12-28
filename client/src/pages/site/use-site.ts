@@ -25,6 +25,9 @@ export interface ReadySite {
   report: SiteAnalysisSummary | null;
   /** The pages of the report. Only with the option `pages`. */
   pages?: SiteAnalysisPageRow[];
+  /** The pages did not load, and there are none from before. */
+  pagesFailed: boolean;
+  reloadPages: () => void;
   running: boolean;
   failed: boolean;
   /** Over the site limit of the plan: the site runs no paid work. */
@@ -36,7 +39,11 @@ export interface ReadySite {
   starting: boolean;
 }
 
-export type SiteView = { state: 'loading' | 'not-found' | 'signed-out' } | ReadySite;
+export type SiteView =
+  | { state: 'loading' | 'not-found' | 'signed-out' }
+  /** The server or the connection failed. That says nothing about the site. */
+  | { state: 'error'; retry: () => void }
+  | ReadySite;
 
 const isDone = (status: string | undefined) => status === 'complete' || status === 'failed';
 
@@ -46,14 +53,16 @@ const isDone = (status: string | undefined) => status === 'complete' || status =
  */
 function useSiteRun(id: string, pages: boolean) {
   const queryClient = useQueryClient();
-  const { data, isLoading, isError, error } = useDomain(id);
+  const { data, isLoading, isError, error, refetch } = useDomain(id);
 
   const cachedLatest = data?.latestSiteAnalysis ?? null;
-  const wanted = pages || !isDone(cachedLatest?.status);
-  const { data: latestDetail } = useSiteAnalysis(wanted ? cachedLatest?.id : undefined);
+  const cachedRuns = !isDone(cachedLatest?.status);
+  const latestQuery = useSiteAnalysis(pages || cachedRuns ? cachedLatest?.id : undefined, {
+    keepTrying: cachedRuns,
+  });
   // Prefer the live-polled detail over the cached copy, so that each change of
   // the status shows at once.
-  const latest = latestDetail?.siteAnalysis ?? cachedLatest;
+  const latest = latestQuery.data?.siteAnalysis ?? cachedLatest;
   const failed = latest?.status === 'failed';
 
   // The server adds the last report and the limit only to a failed run, so ask
@@ -64,14 +73,18 @@ function useSiteRun(id: string, pages: boolean) {
   }, [failed, failureLoaded, queryClient, id]);
 
   const lastComplete = failed ? (data?.lastCompleteSiteAnalysis ?? null) : null;
-  const { data: lastCompleteDetail } = useSiteAnalysis(pages ? lastComplete?.id : undefined);
+  const lastCompleteQuery = useSiteAnalysis(pages ? lastComplete?.id : undefined);
+  const reportQuery = lastComplete ? lastCompleteQuery : latestQuery;
   return {
     data,
     isLoading,
     error: isError ? error : null,
+    retry: () => void refetch(),
     latest,
     report: latest?.status === 'complete' ? latest : lastComplete,
-    pages: (lastComplete ? lastCompleteDetail : latestDetail)?.pages,
+    pages: reportQuery.data?.pages,
+    pagesFailed: reportQuery.isError && !reportQuery.data,
+    reloadPages: () => void reportQuery.refetch(),
     failed,
     failureLoaded,
   };
@@ -80,7 +93,10 @@ function useSiteRun(id: string, pages: boolean) {
 export function useSite(id: string, { pages = false }: { pages?: boolean } = {}): SiteView {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { data, isLoading, error, latest, failed, failureLoaded, ...run } = useSiteRun(id, pages);
+  const { data, isLoading, error, retry, latest, failed, failureLoaded, ...run } = useSiteRun(
+    id,
+    pages,
+  );
   const { mutate: startRun, isPending: starting } = useStartSiteAnalysis(id);
 
   function startScan() {
@@ -94,10 +110,10 @@ export function useSite(id: string, { pages = false }: { pages?: boolean } = {})
 
   // A deleted site, or someone else's, answers 404. A refetch that fails for a
   // moment keeps the page, and an open dialog with it.
-  const signedOut = error instanceof ApiError && error.status === 401;
-  const gone = error instanceof ApiError && error.status === 404;
-  if (error && (!data || signedOut || gone))
-    return { state: signedOut ? 'signed-out' : 'not-found' };
+  const status = error instanceof ApiError ? error.status : null;
+  if (status === 401) return { state: 'signed-out' };
+  if (status === 404) return { state: 'not-found' };
+  if (error && !data) return { state: 'error', retry };
   if (isLoading || !data) return { state: 'loading' };
 
   const isOwner = data.isOwner !== false;
@@ -109,6 +125,8 @@ export function useSite(id: string, { pages = false }: { pages?: boolean } = {})
     latest,
     report: run.report,
     pages: run.pages,
+    pagesFailed: run.pagesFailed,
+    reloadPages: run.reloadPages,
     running: !!latest && !isDone(latest.status),
     failed,
     paused: isOwner && !!data.domain.pausedAt,
@@ -121,9 +139,9 @@ export function useSite(id: string, { pages = false }: { pages?: boolean } = {})
 
 /** The open issues of a report. One cache entry for the list, the summary and the help. */
 export function useReportIssues(report: SiteAnalysisSummary | null) {
-  const { data, isLoading } = useSiteAnalysisIssues(
+  const { data, isError, refetch } = useSiteAnalysisIssues(
     report?.id,
     report?.completedAt ?? report?.id ?? null,
   );
-  return { issues: data?.issues, isLoading };
+  return { issues: data?.issues, failed: isError, reload: () => void refetch() };
 }

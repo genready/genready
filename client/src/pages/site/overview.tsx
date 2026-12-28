@@ -38,7 +38,7 @@ function homepageReportId(pages: SiteAnalysisPageRow[]): string | null {
 
 /** The report of a complete scan, or the last complete one after a failed scan. */
 export function SiteReportHeader({ site }: { site: ReadySite }) {
-  const { domain, report, pages } = site;
+  const { domain, report, pages, pagesFailed } = site;
   const homepage = useMemo(() => homepageReportId(pages ?? []), [pages]);
   if (!report) return null;
   return (
@@ -48,6 +48,7 @@ export function SiteReportHeader({ site }: { site: ReadySite }) {
       failedPages={report.failedPages}
       siteChecks={report.siteChecks ?? null}
       homepageReportId={homepage}
+      homepageHint={pagesFailed ? 'Could not load the pages of this scan' : undefined}
     />
   );
 }

@@ -16,14 +16,15 @@ interface IssuesPartProps {
 }
 
 export function IssuesPart({ siteId, report, readOnly = false }: IssuesPartProps) {
-  const { issues, isLoading } = useReportIssues(report);
+  const { issues, failed, reload } = useReportIssues(report);
   const help = useMemo(() => buildDomainHelpReportData(issues ?? []), [issues]);
   return (
     <HelpPanelProvider reportData={help}>
       <div className="space-y-8">
         <DomainIssuesSection
           issues={issues}
-          isLoading={isLoading}
+          failed={failed}
+          onRetry={reload}
           domainId={siteId}
           readOnly={readOnly}
         />

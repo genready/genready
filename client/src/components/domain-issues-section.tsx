@@ -3,21 +3,26 @@ import { useLocation } from 'wouter';
 import { useStartTargetedAnalysis } from '../hooks/use-domains';
 import type { AggregatedIssue } from '../lib/api-domains';
 import { IssueCard } from './issue-card';
+import { LoadError } from './load-error';
 import { useToast } from '../hooks/use-toast';
 import { siteScanPath } from '@/lib/app-paths';
 import { groupIssues } from '@/lib/issue-groups';
 import { describeSiteRunError } from '../lib/site-run-errors';
 
 interface Props {
-  /** Fetched by the page so the help provider can key its "Your Result" cards off the same list. */
+  /**
+   * Fetched by the page so the help provider can key its "Your Result" cards off the same list.
+   * Undefined until there is an answer: only an empty list means "no issues".
+   */
   issues: AggregatedIssue[] | undefined;
-  isLoading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   domainId: string;
   /** A link viewer of a public report: no re-scan buttons. */
   readOnly?: boolean;
 }
 
-export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: Props) {
+export function DomainIssuesSection({ issues, failed, onRetry, domainId, readOnly }: Props) {
   const { mutate: rescan, isPending: rescanPending } = useStartTargetedAnalysis(domainId);
   const [, navigate] = useLocation();
   const { toast } = useToast();
@@ -27,13 +32,15 @@ export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: P
   // simultaneously. Opening a card closes whichever one was open.
   const [openKey, setOpenKey] = useState<string | null>(null);
 
-  if (isLoading) {
-    return <div className="text-sm text-slate-500 py-4">Computing issues...</div>;
+  if (!issues) {
+    return failed ? (
+      <LoadError onRetry={onRetry}>Could not load the issues.</LoadError>
+    ) : (
+      <div className="text-sm text-slate-500 py-4">Computing issues...</div>
+    );
   }
 
-  const list = issues ?? [];
-
-  if (list.length === 0) {
+  if (issues.length === 0) {
     return (
       <div className="border border-green-200 bg-green-50 rounded-xl p-4 flex items-center gap-3">
         <svg
@@ -66,12 +73,12 @@ export function DomainIssuesSection({ issues, isLoading, domainId, readOnly }: P
     );
   }
 
-  const groups = groupIssues(list);
+  const groups = groupIssues(issues);
 
   return (
     <div>
       <h2 id="issues-heading" className="text-lg font-semibold mb-4">
-        Issues found - {list.length}
+        Issues found - {issues.length}
       </h2>
       <div className="space-y-6">
         {groups.map((group) => (

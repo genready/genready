@@ -86,7 +86,7 @@ describe('the summaries on Overview', () => {
     );
     expect(sentence('bots')).toBe('1 bot is refused.');
     expect(sentence('issues')).toBe('2 issues. First: Robots.txt');
-    expect(sentence('pages')).toBe('3 pages scanned. Lowest score: 41');
+    expect(sentence('pages')).toBe('2 pages scanned. Lowest score: 41');
     expect(sentence('agent-readiness')).toBe('5 of 8 standards found.');
     const links = [...document.querySelectorAll('[data-testid^="summary-"] a')];
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([

@@ -1,6 +1,7 @@
 /**
- * "Google Search" of a site (pages/site): the 28-day Google AI totals, then the daily chart (paid) or an upgrade card
- * (free), then the pages with traffic and open issues.
+ * "Google Search" of a site (pages/site): the 28-day Google AI totals, then the
+ * daily chart (paid) or an upgrade card (free), then the pages with traffic and
+ * open issues.
  *
  * The free plan never requests the daily series. Owner-only: the routes
  * answer 404 for a domain that is not the caller's, so the page does not

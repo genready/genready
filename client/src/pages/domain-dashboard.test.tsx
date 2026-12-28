@@ -114,6 +114,30 @@ afterEach(() => {
   auth.user = null;
 });
 
+describe('a request of the public report that fails', () => {
+  it('the site: says so, and "Try again" opens the report', async () => {
+    const down = { status: 500, body: { message: 'Down' } };
+    const routes: Routes = { [`/api/domains/${DOMAIN}`]: down };
+    await open('complete', { routes });
+    expect(pageText()).toContain('Could not load this site');
+    expect(pageText()).not.toContain('Site not found');
+    expect(parts()).toEqual([]);
+    stubFetch({
+      [`/api/domains/${DOMAIN}`]: { body: siteAnswer('complete', { answer: { isOwner: false } }) },
+    });
+    await click(buttonByName('Try again'));
+    expect(parts()).toContain('issues');
+  });
+
+  it('the pages: says so in their place', async () => {
+    await open('complete', {
+      routes: { [`/api/site-analyses/${RUN}`]: { status: 500, body: { message: 'Down' } } },
+    });
+    expect(pageText()).toContain('Could not load the pages.');
+    expect(parts()).not.toContain('pages');
+  });
+});
+
 describe('the report of a site for people who do not own it', () => {
   it.each([null, { plan: 'pro', role: 'user' }])('is there to read for %o', async (user) => {
     auth.user = user;

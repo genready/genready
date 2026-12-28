@@ -1,9 +1,11 @@
 /** Pages: the pages of the scan, lowest score first, and the score of each section. */
+import { LoadError } from '@/components/load-error';
 import { RankedPagesTable } from '@/components/ranked-pages-table';
 import { SectionGrades } from '@/components/section-grades';
-import type { SiteAnalysisPageRow } from '@/lib/api-domains';
+import type { ReadySite } from './use-site';
 
-export function PagesPart({ pages }: { pages: SiteAnalysisPageRow[] | undefined }) {
+export function PagesPart({ site: { pages, pagesFailed, reloadPages } }: { site: ReadySite }) {
+  if (pagesFailed) return <LoadError onRetry={reloadPages}>Could not load the pages.</LoadError>;
   if (!pages) return <p className="text-sm text-slate-600">Loading the pages...</p>;
   if (pages.length === 0) {
     return <p className="text-sm text-slate-600">The last site scan has no pages.</p>;

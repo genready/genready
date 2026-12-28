@@ -1,6 +1,8 @@
 /** The one sentence of each part on Overview. No React here, so each rule is tested on its own. */
+import { WARNING_DAYS } from '@shared/aiBots';
 import type { AiBotView } from '@shared/aiBotTypes';
 import type { AiVisibilityOverview, SnapshotView } from '@shared/aiVisibilityTypes';
+import { hasScanResult } from '@shared/scanResult';
 import type { SearchConsoleSummary } from '@shared/searchConsoleTypes';
 import { isCheckError } from '@shared/siteChecks';
 import { COPY as BOTS, noVisitsText, oldEndOf, waitsInPause } from '@/lib/ai-bots';
@@ -38,9 +40,20 @@ export function searchSentence(summary: SearchConsoleSummary): string {
     default: {
       if (!summary.ai) return SEARCH.noData;
       const { impressions, clicks } = summary.ai;
-      return `${plural(impressions, 'impression', 'impressions')} and ${plural(clicks, 'click', 'clicks')} in Google AI answers in the last 28 days.`;
+      const scope = summary.aiScopeWholeProperty ? ', for the whole Google property' : '';
+      return `${plural(impressions, 'impression', 'impressions')} and ${plural(clicks, 'click', 'clicks')} in Google AI answers in the last 28 days${scope}.`;
     }
   }
+}
+
+function refusedSentence(view: AiBotView): string {
+  const bots = plural(view.warnings.length, 'bot', 'bots');
+  const one = view.warnings.length === 1;
+  const oldEnd = oldEndOf(view);
+  // Old numbers do not say what happens now.
+  return oldEnd
+    ? `${bots} ${one ? 'was' : 'were'} refused in the ${WARNING_DAYS} days up to ${oldEnd}.`
+    : `${bots} ${one ? 'is' : 'are'} refused.`;
 }
 
 export function botsSentence(view: AiBotView): string {
@@ -62,8 +75,7 @@ export function botsSentence(view: AiBotView): string {
     case 'no_traffic':
       return BOTS.noTraffic;
     case 'ok': {
-      const refused = view.warnings.length;
-      if (refused > 0) return refused === 1 ? '1 bot is refused.' : `${refused} bots are refused.`;
+      if (view.warnings.length > 0) return refusedSentence(view);
       const visits = view.groups
         .flatMap((group) => group.bots)
         .reduce((sum, bot) => sum + bot.read + bot.refused + bot.errors, 0);
@@ -82,8 +94,10 @@ export function issuesSentence(issues: readonly AggregatedIssue[]): string {
 }
 
 export function pagesSentence(pages: readonly SiteAnalysisPageRow[]): string {
-  const count = `${plural(pages.length, 'page', 'pages')} scanned.`;
-  const scores = pages.flatMap(({ report }) => report?.finalScores?.overall ?? []);
+  const scanned = pages.filter(({ report }) => hasScanResult(report));
+  if (scanned.length === 0) return 'No page could be scanned.';
+  const count = `${plural(scanned.length, 'page', 'pages')} scanned.`;
+  const scores = scanned.flatMap(({ report }) => report?.finalScores?.overall ?? []);
   return scores.length > 0 ? `${count} Lowest score: ${Math.round(Math.min(...scores))}` : count;
 }
 

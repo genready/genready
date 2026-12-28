@@ -104,13 +104,14 @@ export async function openSite({
   seed,
   ...site
 }: OpenOptions = {}) {
-  const fetch = stubFetch({
+  const table: Routes = {
     ...csrf,
     [`/api/domains/${DOMAIN}`]: { body: siteAnswer(status, site) },
     [`/api/site-analyses/${RUN}`]: { body: { siteAnalysis: run(status, site.scan), pages: [] } },
     [`/api/site-analyses/${RUN}/issues`]: { body: { issues: [] } },
     ...routes,
-  });
+  };
+  const fetch = stubFetch(table);
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
@@ -135,6 +136,8 @@ export async function openSite({
     fetch,
     address,
     requests: () => requestedPaths(fetch),
+    /** Other answers from now on. */
+    setRoutes: (next: Routes) => Object.assign(table, next),
     go: async (next: string) => {
       await act(async () => window.history.pushState({}, '', `${SITE}${next}`));
       await settle();

@@ -54,3 +54,16 @@ it('a re-scan opens its progress, and the site shows the new run after it', asyn
   expect(address()).toBe(`${SITE}/analyze?sa=new`);
   expect(site()).toBe(2);
 });
+
+it('a re-scan opens its progress before the site has answered again', async () => {
+  const { address, fetch } = await open({
+    [`/api/domains/${DOMAIN}/targeted-analyses`]: { body: { siteAnalysisId: 'new' } },
+  });
+  await click(buttonByName(/Titles/));
+  const answer = fetch.getMockImplementation()!;
+  fetch.mockImplementation((input, init) =>
+    String(input).endsWith(`/api/domains/${DOMAIN}`) ? new Promise(() => {}) : answer(input, init),
+  );
+  await click(buttonByName(/^Re-scan/));
+  expect(address()).toBe(`${SITE}/analyze?sa=new`);
+});

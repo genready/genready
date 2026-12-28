@@ -87,15 +87,16 @@ const fromScan = ({ running }: ReadySite) =>
 
 function IssuesSentence({ site }: SentenceProps) {
   const { report } = site;
-  const { issues, isLoading } = useReportIssues(report);
+  const { issues, failed } = useReportIssues(report);
   if (!report) return fromScan(site);
   if (issues) return issuesSentence(issues);
-  return isLoading ? LOADING : 'Could not load the issues.';
+  return failed ? 'Could not load the issues.' : LOADING;
 }
 
 function PagesSentence({ site }: SentenceProps) {
   if (!site.report) return fromScan(site);
-  return site.pages ? pagesSentence(site.pages) : LOADING;
+  if (site.pages) return pagesSentence(site.pages);
+  return site.pagesFailed ? 'Could not load the pages.' : LOADING;
 }
 
 function AgentSentence({ site }: SentenceProps) {
