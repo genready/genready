@@ -28,7 +28,7 @@ interface Control {
 /** What these hold is not on the page that a visitor sees, so it names no link. */
 const NOT_SHOWN = new Set(['script', 'style', 'noscript', 'template']);
 
-const isFilled = (value: string | undefined): value is string => !!value?.trim();
+const isFilled = (value: string | undefined): boolean => !!value?.trim();
 
 function hasRole(el: Element, ...roles: string[]): boolean {
   const own = el.attribs.role?.toLowerCase().split(/\s+/) ?? [];
@@ -43,6 +43,10 @@ function isControl(el: Element): boolean {
 function giveName(control: Control | null): void {
   for (let c = control; c && !c.hasName; c = c.outer) c.hasName = true;
 }
+
+/** An image with an alt attribute, also an empty one, does not use its title. */
+const titleOf = ({ name, attribs }: Element): string | undefined =>
+  name === 'img' && attribs.alt !== undefined ? undefined : attribs.title;
 
 const isAriaHidden = (el: Element): boolean =>
   el.attribs['aria-hidden']?.trim().toLowerCase() === 'true';
@@ -64,9 +68,11 @@ function idsWithName($: CheerioAPI): Set<string> {
     let hasName = isText(node) && isFilled(node.data);
     if (isTag(node)) {
       if (NOT_SHOWN.has(node.name)) continue;
-      const { id, title, alt } = node.attribs;
+      const { id, alt } = node.attribs;
       if (id && !byId.has(id)) byId.set(id, node);
-      hasName = [node.attribs['aria-label'], title, node.name === 'img' ? alt : ''].some(isFilled);
+      hasName = [node.attribs['aria-label'], titleOf(node), node.name === 'img' ? alt : ''].some(
+        isFilled,
+      );
     }
     // The name is also one of the elements around it, up to a hidden one.
     for (let n: AnyNode | null = hasName ? node : null; n && !named.has(n); n = n.parent) {
@@ -91,7 +97,7 @@ export function imageAltCoverage($: CheerioAPI): ImageAltCoverage {
   let ids: Set<string> | null = null;
   const hasLabel = (el: Element): boolean => {
     if (isFilled(el.attribs['aria-label'])) return true;
-    const pointsTo = el.attribs['aria-labelledby'];
+    const pointsTo = el.attribs['aria-labelledby'] ?? '';
     if (!isFilled(pointsTo)) return false;
     const known = (ids ??= idsWithName($));
     return pointsTo.split(/\s+/).some((id) => known.has(id));
@@ -125,7 +131,7 @@ export function imageAltCoverage($: CheerioAPI): ImageAltCoverage {
           control = { hasName: false, emptyAlts: 0, outer };
           controls.push(control);
         }
-        if (isFilled(node.attribs.title) || hasLabel(node)) giveName(control);
+        if (isFilled(titleOf(node)) || hasLabel(node)) giveName(control);
       }
       if (node.name === 'img') {
         if (isHidden) total += 1;

@@ -88,6 +88,11 @@ describe('imageAltCoverage', () => {
       'a script, a style and a fallback are no name',
       '<a href="/"><img alt=""><script>x</script><style>b{}</style><noscript>Turn it on</noscript></a>',
     ],
+    ['a title on an image with an empty alt', '<a href="/"><img alt="" title="Home"></a>'],
+    [
+      'the id of an image with an empty alt and a title',
+      '<a href="/" aria-labelledby="t"><img id="t" alt="" title="Home"></a>',
+    ],
     ['an id that is not on the page', '<img aria-labelledby="t"><p>Post</p>'],
     ['the id of an empty element', '<img aria-labelledby="t"><p id="t"> <b></b></p><p>Post</p>'],
     [
@@ -111,6 +116,10 @@ describe('imageAltCoverage', () => {
     // The name of an inner button is a part of the name of the link around it.
     const nested = '<img alt=""><button aria-label="Home"><img alt=""></button>';
     expect(count(`<a href="/">${nested}</a>`)).toBe('2 of 2');
+  });
+
+  it('takes the title of an image without an alt attribute as the name of the link', () => {
+    expect(count('<a href="/"><img alt=""><img title="Home"></a>')).toBe('1 of 2');
   });
 
   it('counts the images that $("img") finds', () => {
