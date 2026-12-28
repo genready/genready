@@ -52,6 +52,7 @@ import {
   isInside,
   mcpToolError,
   OUTSIDE_DNS,
+  PAGE_PROCESS_SCRIPT,
   pickUpgrade,
   setEnvLine,
   sizeText,
@@ -198,6 +199,16 @@ async function checkBrowserFiles(copy, visitor, reportId) {
   check('the browser of the copy can take a screenshot', 'a picture', text);
 }
 
+async function checkPageProcess(copy) {
+  const args = ['node', '--input-type=module', '-e', PAGE_PROCESS_SCRIPT];
+  const { text } = await copy.compose('exec', '-T', 'app', ...args);
+  check(
+    'the process for very large pages gives a result, and ends first when memory is low',
+    '# GenReady, oom_score_adj 1000',
+    text,
+  );
+}
+
 async function checkMcp(copy, { apiKey, reportId }) {
   const { data, status } = await new Visitor(copy.url()).api('/mcp', {
     method: 'POST',
@@ -335,6 +346,7 @@ async function newCopy(copy) {
   await checkDoctor(copy);
   const data = await addData(copy, visitor);
   await checkBrowserFiles(copy, visitor, data.reportId);
+  await checkPageProcess(copy);
   await checkMcp(copy, data);
   await checkVisitorAddress(copy, visitor);
   await checkNoLockout(copy, visitor, account);

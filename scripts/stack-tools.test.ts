@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
+import { bundleTo } from '../server/tests/helpers/bundle';
 import {
   ATTACKS,
   cleanEnvironment,
@@ -11,6 +13,7 @@ import {
   isInside,
   mcpToolError,
   OUTSIDE_DNS,
+  PAGE_PROCESS_SCRIPT,
   pickUpgrade,
   setEnvLine,
   sizeText,
@@ -200,5 +203,23 @@ describe('ATTACKS', () => {
       query: { q },
     });
     expect(recommendedAction).toBe('block');
+  });
+});
+
+describe('PAGE_PROCESS_SCRIPT', { timeout: 60_000 }, () => {
+  it('shows the answer of the page process of a build, or why there is none', async () => {
+    const entry = { pageProcess: 'server/workers/analysis/pageProcess.entry.ts' };
+    const folder = await bundleTo('genready-stack-page-', entry);
+    const args = ['--input-type=module', '-e', PAGE_PROCESS_SCRIPT];
+    const run = () => spawnSync(process.execPath, args, { cwd: folder, encoding: 'utf8' }).stdout;
+    try {
+      expect(run()).toBe('# GenReady, oom_score_adj 1000\n');
+      writeFileSync(path.join(folder, 'dist/pageProcess.js'), 'process.exit(3)');
+      expect(run()).toMatch(/^no answer, exit code 3/);
+      rmSync(path.join(folder, 'dist/pageProcess.js'));
+      expect(run()).toMatch(/^no answer, exit code 1/);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
