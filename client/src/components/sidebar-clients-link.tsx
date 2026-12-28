@@ -11,12 +11,7 @@ interface SidebarClientsLinkProps {
   onNavigate?: () => void;
 }
 
-/**
- * "Clients" in the sidebar. The `~/` prefix escapes the /dashboard nest base: inside it a
- * plain /clients would open /dashboard/clients, which has no page.
- *
- * Shown for the roles and plans that see Team in the account menu.
- */
+/** "Clients" in the sidebar, for the roles and plans that see Team in the account menu. */
 export function SidebarClientsLink({ account, variant, onNavigate }: SidebarClientsLinkProps) {
   if (!showTeamLink(account)) return null;
 
@@ -24,7 +19,7 @@ export function SidebarClientsLink({ account, variant, onNavigate }: SidebarClie
     return (
       <div className="p-3 border-b border-slate-200">
         <Link
-          href="~/clients"
+          href="/clients"
           onClick={onNavigate}
           className="flex items-center gap-2 h-9 px-2 rounded-md text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
           data-testid="sidebar-clients"
@@ -39,7 +34,7 @@ export function SidebarClientsLink({ account, variant, onNavigate }: SidebarClie
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Link href="~/clients" aria-label="Clients">
+        <Link href="/clients" aria-label="Clients">
           <div
             className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
             data-testid="sidebar-clients-collapsed"

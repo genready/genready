@@ -5,6 +5,14 @@ import { AddDomainModal } from './add-domain-modal';
 import { DomainUpgradePrompt } from './domain-upgrade-prompt';
 import { SidebarDomainsSection } from './sidebar-domains-section';
 import { SidebarClientsLink } from './sidebar-clients-link';
+import {
+  appReportPath,
+  publicReportPath,
+  SCANS_PATH,
+  sitePath,
+  siteScanPath,
+  SITES_PATH,
+} from '@/lib/app-paths';
 import { hostnameOf } from '@/lib/sidebar-domains';
 import { reportRowLabel } from '@/lib/sidebar-report-label';
 import { getScoreColor } from '@/lib/score-color';
@@ -242,13 +250,17 @@ export function AnalysisSidebar({
   isOpen = false,
   onClose,
 }: AnalysisSidebarProps) {
-  const [, routeParams] = useRoute('/report/:jobId');
-  const jobId = routeParams?.jobId;
+  const [, publicParams] = useRoute('/report/:jobId');
+  const [, appParams] = useRoute('/dashboard/report/:jobId');
+  const jobId = (publicParams ?? appParams)?.jobId;
   const { toast } = useToast();
   const { isAuthenticated, user, account } = useAuth();
   const { data: usage } = useUsage();
   const { data: domainsData } = useDomainsList(isAuthenticated);
   const [, navigate] = useLocation();
+  // The list holds the reports of the reader: of the account, or of a visitor's session.
+  const reportPath = isAuthenticated ? appReportPath : publicReportPath;
+  const newScanPath = isAuthenticated ? SCANS_PATH : '/';
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [addDomainOpen, setAddDomainOpen] = useState(false);
   const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
@@ -269,9 +281,9 @@ export function AnalysisSidebar({
   function handleDomainAdded(domainId: string, siteAnalysisId: string | null) {
     setAddDomainOpen(false);
     if (siteAnalysisId) {
-      navigate(`/domains/${domainId}/analyze?sa=${siteAnalysisId}`);
+      navigate(siteScanPath(domainId, siteAnalysisId));
     } else {
-      navigate(`/domains/${domainId}`);
+      navigate(sitePath(domainId));
     }
   }
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -336,7 +348,7 @@ export function AnalysisSidebar({
 
   const handleShare = useCallback(
     async (reportId: string) => {
-      const shareUrl = `${window.location.origin}/report/${reportId}`;
+      const shareUrl = `${window.location.origin}${publicReportPath(reportId)}`;
       try {
         await navigator.clipboard.writeText(shareUrl);
         setCopiedId(reportId);
@@ -430,9 +442,8 @@ export function AnalysisSidebar({
         />
         <div className="fixed left-0 top-0 w-72 bg-white flex flex-col shadow-xl h-screen z-50 animate-in slide-in-from-left duration-300">
           <div className="h-[65px] px-3 border-b border-slate-200 flex items-center justify-between shrink-0">
-            {/* `~` escapes the /dashboard nest base: the logo opens the homepage. */}
             <Link
-              href="~/"
+              href="/"
               className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
               onClick={handleLinkClick}
             >
@@ -461,7 +472,7 @@ export function AnalysisSidebar({
               data-testid="sidebar-new-analysis-mobile"
               asChild
             >
-              <Link href="/" onClick={handleLinkClick}>
+              <Link href={newScanPath} onClick={handleLinkClick}>
                 <Plus className="h-4 w-4" />
                 Analyze a page
               </Link>
@@ -535,7 +546,7 @@ export function AnalysisSidebar({
                             return (
                               <Link
                                 key={report.id}
-                                href={`/report/${report.id}`}
+                                href={reportPath(report.id)}
                                 onClick={handleLinkClick}
                                 className="block"
                               >
@@ -652,7 +663,7 @@ export function AnalysisSidebar({
             <div className="py-2 w-full flex flex-col items-center gap-1">
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Link href="/" className="group relative">
+                  <Link href={newScanPath} className="group relative">
                     <div
                       className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
                       data-testid="sidebar-new-analysis-collapsed"
@@ -668,7 +679,7 @@ export function AnalysisSidebar({
               {isAuthenticated && (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Link href="/domains" aria-label="Site reports">
+                    <Link href={SITES_PATH} aria-label="Site reports">
                       <div
                         className="p-2 rounded-lg cursor-pointer transition-colors hover:bg-slate-100"
                         data-testid="sidebar-domains-collapsed"
@@ -688,9 +699,8 @@ export function AnalysisSidebar({
         ) : (
           <>
             <div className="h-[65px] px-3 border-b border-slate-200 flex items-center justify-between shrink-0">
-              {/* `~` escapes the /dashboard nest base: the logo opens the homepage. */}
               <Link
-                href="~/"
+                href="/"
                 className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
               >
                 <img
@@ -717,7 +727,7 @@ export function AnalysisSidebar({
                 data-testid="sidebar-new-analysis"
                 asChild
               >
-                <Link href="/">
+                <Link href={newScanPath}>
                   <Plus className="h-4 w-4" />
                   Analyze a page
                 </Link>
@@ -794,7 +804,7 @@ export function AnalysisSidebar({
                                     <Tooltip delayDuration={400}>
                                       <TooltipTrigger asChild>
                                         <Link
-                                          href={`/report/${report.id}`}
+                                          href={reportPath(report.id)}
                                           className="flex items-center gap-2 flex-1 min-w-0"
                                         >
                                           <ReportStatusBadge
@@ -918,10 +928,7 @@ export function AnalysisSidebar({
             {!isAuthenticated && (
               <CloudOnly>
                 <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
-                  {/* `~` escapes the /dashboard nest base (see the profile link
-                    below) so this reaches the top-level /auth route rather than
-                    /dashboard/auth, which has no matching nested route. */}
-                  <Link href="~/auth">
+                  <Link href="/auth">
                     <div
                       className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
                       data-testid="sidebar-signup-expanded"
@@ -941,10 +948,7 @@ export function AnalysisSidebar({
 
             {isAuthenticated && user && (
               <div className="p-3 border-t border-slate-200 shrink-0 bg-gradient-to-t from-slate-50 to-white">
-                {/* `~` escapes the /dashboard nest base so this always targets
-                    the top-level /profile route (the standalone Profile page),
-                    not /dashboard/profile which has no matching nested route. */}
-                <Link href="~/profile">
+                <Link href="/profile">
                   <div
                     className="flex items-center gap-3 p-3 bg-gradient-to-r from-primary/5 to-primary/10 hover:from-primary/10 hover:to-primary/15 rounded-xl transition-all duration-200 cursor-pointer border border-primary/10"
                     data-testid="sidebar-user-profile"

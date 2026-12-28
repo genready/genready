@@ -2,8 +2,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import { AlertCircle } from 'lucide-react';
 import { cloudPage } from '@shared/selfHostPages';
 
-// Plain anchors, not wouter Links: this page also renders inside the
-// /dashboard nested router, where "/" would resolve to "/dashboard".
 export default function NotFound() {
   return (
     <main className="min-h-screen w-full flex items-center justify-center bg-gray-50">

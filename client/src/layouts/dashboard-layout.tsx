@@ -1,14 +1,25 @@
-import { useState, useEffect } from 'react';
-import { Switch, Route, useLocation } from 'wouter';
+import { lazy, Suspense, useState, useEffect } from 'react';
+import { Switch, Route } from 'wouter';
 import { DashboardContext } from '@/contexts/dashboard-context';
 import { AnalysisSidebar } from '@/components/analysis-sidebar';
 import { DashboardOverview } from '@/components/dashboard-overview';
-import { useAuth } from '@/hooks/use-auth';
+import { AuthGuard } from '@/components/auth-guard';
+import { RedirectKeepQuery } from '@/components/redirect-keep-query';
+import { sitePath } from '@/lib/app-paths';
 import { ReportRoute } from '@/lib/report-route';
 import DomainsPage from '@/pages/domains';
 import DomainDashboardPage from '@/pages/domain-dashboard';
+import NotFound from '@/pages/not-found';
 import SiteAnalysisProgressPage from '@/pages/site-analysis-progress';
-import { Menu, Loader2 } from 'lucide-react';
+import { isSitePartName } from '@shared/siteParts';
+import { Menu } from 'lucide-react';
+
+const Profile = lazy(() => import('@/pages/profile'));
+const ApiKeys = lazy(() => import('@/pages/api-keys'));
+const ConnectedApps = lazy(() => import('@/pages/connected-apps'));
+const ScheduledScans = lazy(() => import('@/pages/scheduled-scans'));
+const Team = lazy(() => import('@/ee/pages/team'));
+const Clients = lazy(() => import('@/ee/pages/clients'));
 
 const MOBILE_BREAKPOINT_PX = 768;
 
@@ -29,38 +40,52 @@ function useIsMobile(): boolean {
   return isMobile;
 }
 
+/** Every page of the app, with its full address. usesAppLayout() says which addresses come here. */
+function AppRoutes() {
+  return (
+    <Suspense fallback={<div />}>
+      <Switch>
+        <Route path="/dashboard">{() => <DashboardOverview />}</Route>
+        <Route path="/dashboard/scans">{() => <DashboardOverview />}</Route>
+        <Route path="/dashboard/report/:jobId" component={ReportRoute} />
+        <Route path="/dashboard/domains" component={DomainsPage} />
+        <Route path="/dashboard/domains/:id/analyze" component={SiteAnalysisProgressPage} />
+        <Route path="/dashboard/domains/:id/:part">
+          {({ id, part }) =>
+            // The parts have no page of their own yet: Overview shows all of them.
+            isSitePartName(part) ? <RedirectKeepQuery to={sitePath(id)} /> : <NotFound />
+          }
+        </Route>
+        <Route path="/dashboard/domains/:id" component={DomainDashboardPage} />
+        <Route path="/profile" component={Profile} />
+        <Route path="/profile/:section" component={Profile} />
+        <Route path="/settings/team" component={Team} />
+        <Route path="/clients" component={Clients} />
+        <Route path="/scheduled-scans" component={ScheduledScans} />
+        <Route path="/api-keys" component={ApiKeys} />
+        <Route path="/connected-apps" component={ConnectedApps} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
+  );
+}
+
 export default function DashboardLayout() {
+  return (
+    <AuthGuard>
+      <AppShell />
+    </AuthGuard>
+  );
+}
+
+function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const isMobile = useIsMobile();
-  const { isAuthenticated, isLoading: authLoading } = useAuth();
-  const [, navigate] = useLocation();
 
   useEffect(() => {
     if (!isMobile) setMobileOpen(false);
   }, [isMobile]);
-
-  // Guard the dashboard: unauthenticated visitors are sent to the login page.
-  // `~/auth/login` escapes the /dashboard nest base so we land on the top-level
-  // auth route rather than /dashboard/auth/login (which renders nothing here).
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      navigate('~/auth/login', { replace: true });
-    }
-  }, [authLoading, isAuthenticated, navigate]);
-
-  if (authLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-gray-50">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
-      </div>
-    );
-  }
-
-  // Redirect is in flight; render nothing rather than flashing the dashboard.
-  if (!isAuthenticated) {
-    return null;
-  }
 
   return (
     <DashboardContext.Provider value={{ insideDashboard: true }}>
@@ -95,13 +120,7 @@ export default function DashboardLayout() {
               <span className="text-sm font-semibold text-gray-800">GenReady</span>
             </div>
           )}
-          <Switch>
-            <Route path="/report/:jobId" component={ReportRoute} />
-            <Route path="/domains/:id/analyze" component={SiteAnalysisProgressPage} />
-            <Route path="/domains/:id" component={DomainDashboardPage} />
-            <Route path="/domains" component={DomainsPage} />
-            <Route path="/">{() => <DashboardOverview />}</Route>
-          </Switch>
+          <AppRoutes />
         </main>
       </div>
     </DashboardContext.Provider>

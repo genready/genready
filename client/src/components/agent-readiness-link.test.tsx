@@ -34,14 +34,14 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function renderRow(base?: string, path = '/report/r1') {
+function renderRow(path: string) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   const { hook } = memoryLocation({ path });
   act(() =>
     root!.render(
-      <Router hook={hook} base={base}>
+      <Router hook={hook}>
         <AgentReadiness data={data} pageUrl="https://example.com/pricing" />
       </Router>,
     ),
@@ -52,8 +52,8 @@ function renderRow(base?: string, path = '/report/r1') {
 }
 
 describe('Markdown setup guide link', () => {
-  it('keeps the top-level help path inside a nested router', () => {
-    expect(renderRow('/dashboard', '/dashboard/report/r1')?.getAttribute('href')).toBe(
+  it('opens the help page from the dashboard', () => {
+    expect(renderRow('/dashboard/report/r1')?.getAttribute('href')).toBe(
       `${MD_HELP_PATH}#platform-guides`,
     );
   });

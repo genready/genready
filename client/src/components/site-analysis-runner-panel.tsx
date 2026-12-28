@@ -13,6 +13,7 @@ import { RescanPanel } from './rescan-panel';
 import { Link } from 'wouter';
 import { ArrowRight, Pause, Play } from 'lucide-react';
 import type { SectionSelectionPayloadEntry } from '../lib/section-curation-utils';
+import { sitePath } from '@/lib/app-paths';
 import { getSiteAnalysisPageCap } from '@shared/plans';
 import { unscannedPagesText } from '@shared/scanResult';
 
@@ -181,7 +182,7 @@ export function SiteAnalysisRunnerPanel({ siteAnalysisId, hideWhenComplete, plan
         {pages.length > 0 && <RankedPagesTable pages={pages} />}
         <div className="mt-6 flex justify-end">
           <Link
-            href={`/domains/${siteAnalysis.domainId}`}
+            href={sitePath(siteAnalysis.domainId)}
             className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
           >
             View site report

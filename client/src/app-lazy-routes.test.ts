@@ -18,6 +18,7 @@ import path from 'path';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const app = fs.readFileSync(path.join(ROOT, 'client/src/App.tsx'), 'utf8');
+const layout = fs.readFileSync(path.join(ROOT, 'client/src/layouts/dashboard-layout.tsx'), 'utf8');
 const ssr = fs.readFileSync(path.join(ROOT, 'server/ssr/routes.ts'), 'utf8');
 
 function ssrPatterns(): string[] {
@@ -27,18 +28,18 @@ function ssrPatterns(): string[] {
   return patterns;
 }
 
-/** Component names App.tsx creates with lazy(), plus the suspended() wrappers around them. */
-function lazyNames(): Set<string> {
-  const names = new Set([...app.matchAll(/const (\w+) = lazy\(/g)].map((m) => m[1]));
-  for (const m of app.matchAll(/const (\w+) = suspended\((\w+)\)/g)) {
+/** Component names the file creates with lazy(), plus the suspended() wrappers around them. */
+function lazyNames(source = app): Set<string> {
+  const names = new Set([...source.matchAll(/const (\w+) = lazy\(/g)].map((m) => m[1]));
+  for (const m of source.matchAll(/const (\w+) = suspended\((\w+)\)/g)) {
     if (names.has(m[2])) names.add(m[1]);
   }
   return names;
 }
 
-function componentFor(routePath: string): string | undefined {
+function componentFor(routePath: string, source = app): string | undefined {
   const escaped = routePath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return app.match(new RegExp(`<Route path="${escaped}" component=\\{(\\w+)\\}`))?.[1];
+  return source.match(new RegExp(`<Route path="${escaped}" component=\\{(\\w+)\\}`))?.[1];
 }
 
 describe('App.tsx code splitting', () => {
@@ -111,13 +112,29 @@ describe('App.tsx code splitting', () => {
     for (const p of [
       '/report/:jobId',
       '/domains/:id',
-      '/profile',
-      '/settings/team',
       '/invite/:token',
       '/auth/login',
       '/print/report/:jobId',
     ]) {
       expect(lazy.has(componentFor(p) ?? ''), p).toBe(true);
+    }
+    // All other signed-in pages are in the layout, which is a chunk itself.
+    expect(lazy.has('DashboardLayoutRoute')).toBe(true);
+    expect(app).not.toMatch(/import [^(]* from '@\/layouts\//);
+  });
+
+  it('keeps the account pages out of the chunk of the layout', () => {
+    const lazy = lazyNames(layout);
+    for (const p of [
+      '/profile',
+      '/profile/:section',
+      '/settings/team',
+      '/clients',
+      '/scheduled-scans',
+      '/api-keys',
+      '/connected-apps',
+    ]) {
+      expect(lazy.has(componentFor(p, layout) ?? ''), p).toBe(true);
     }
   });
 });

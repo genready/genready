@@ -98,8 +98,6 @@ export function AddDomainModal({ open, onClose, onAdded }: Props) {
             <p className={error.upgrade ? 'text-slate-700' : 'text-red-600'}>{error.text}</p>
             {error.upgrade && (
               <CloudOnly>
-                {/* A plain anchor: this dialog renders inside the /dashboard nested
-              router, where a wouter Link to /pricing would resolve to /dashboard/pricing. */}
                 <a
                   href="/pricing"
                   className="mt-2 inline-block rounded-md bg-blue-600 px-3 py-1.5 text-white font-medium hover:bg-blue-700"

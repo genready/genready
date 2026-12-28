@@ -82,7 +82,9 @@ async function open(path: string, routes: Routes) {
   await vi.waitFor(
     async () => {
       await settle();
-      expect(document.querySelector('h1, h2, form')).not.toBeNull();
+      // The sidebar has a heading too, and it is there before the page.
+      const page = document.querySelector('main') ?? document;
+      expect(page.querySelector('h1, h2, form')).not.toBeNull();
     },
     { timeout: 20_000 },
   );

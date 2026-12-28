@@ -24,7 +24,7 @@ function domain(overrides: Partial<Domain>): Domain {
 describe('buildSidebarDomains', () => {
   it('links each domain to its dashboard and carries its score', () => {
     const { items } = buildSidebarDomains([domain({ id: 'abc', latestScore: 77 })]);
-    expect(items[0]).toMatchObject({ href: '/domains/abc', score: 77 });
+    expect(items[0]).toMatchObject({ href: '/dashboard/domains/abc', score: 77 });
   });
 
   it('labels by display name, falling back to hostname without www', () => {

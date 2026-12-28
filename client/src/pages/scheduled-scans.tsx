@@ -10,6 +10,7 @@ import {
   useDeleteScheduledScan,
   useScheduledScanHistory,
 } from '../hooks/use-scheduled-scans';
+import { appReportPath } from '@/lib/app-paths';
 import { describeScheduleError } from '@/lib/schedule-errors';
 import { useToast } from '../hooks/use-toast';
 import { useCanEmail } from '../hooks/use-can-email';
@@ -68,7 +69,7 @@ function HistoryDrawer({ scan, onClose }: { scan: ScheduledScan; onClose: () => 
           {reports.length === 0 && <p className="text-sm text-gray-500">No reports yet.</p>}
           {reports.map((r) => (
             <div key={r.id} className="flex justify-between items-center text-sm border-b py-2">
-              <Link href={`/report/${r.id}`} className="text-blue-600 hover:underline">
+              <Link href={appReportPath(r.id)} className="text-blue-600 hover:underline">
                 {new Date(r.createdAt).toLocaleDateString()}
               </Link>
               <span className="font-medium">

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'wouter';
 import { ArrowRight, Loader2, Plus } from 'lucide-react';
 import { useDomainsList } from '@/hooks/use-domains';
+import { SITES_PATH } from '@/lib/app-paths';
 import { buildSidebarDomains, type SidebarDomainItem } from '@/lib/sidebar-domains';
 import { getScoreColor } from '@/lib/score-color';
 import { cn } from '@/lib/utils';
@@ -111,7 +112,7 @@ export function SidebarDomainsSection({
 
       {hasMore && (
         <Link
-          href="/domains"
+          href={SITES_PATH}
           onClick={onNavigate}
           className="mt-1 flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
           data-testid={`sidebar-domains-view-all${testIdSuffix}`}

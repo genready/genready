@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/queryClient';
+import { appReportPath, sitePath, siteScanPath, SITES_PATH } from '@/lib/app-paths';
 import { activeSiteCount, canAddSite } from '@/lib/add-domain-errors';
 import { useAuth } from '@/hooks/use-auth';
 import { useUsage } from '@/hooks/use-usage';
@@ -80,9 +81,9 @@ export function DashboardOverview() {
     setAddOpen(false);
     queryClient.invalidateQueries({ queryKey: ['domains'] });
     if (siteAnalysisId) {
-      navigate(`/domains/${domainId}/analyze?sa=${siteAnalysisId}`);
+      navigate(siteScanPath(domainId, siteAnalysisId));
     } else {
-      navigate(`/domains/${domainId}`);
+      navigate(sitePath(domainId));
     }
   }
 
@@ -92,7 +93,7 @@ export function DashboardOverview() {
     try {
       const { jobId } = await analyzeUrl(url);
       queryClient.invalidateQueries({ queryKey: ['/api/my-reports'] });
-      navigate(`/report/${jobId}`);
+      navigate(appReportPath(jobId));
     } catch (err) {
       setScanError((err as Error)?.message ?? 'Failed to start analysis. Please try again.');
       setScanning(false);
@@ -137,7 +138,7 @@ export function DashboardOverview() {
             </div>
             {usage.dailyCap != null && (
               <Link
-                href="~/pricing"
+                href="/pricing"
                 className="text-sm font-medium text-blue-600 hover:text-blue-700"
               >
                 Upgrade →
@@ -153,7 +154,7 @@ export function DashboardOverview() {
           <h2 className="text-lg font-semibold text-slate-900">Your sites</h2>
           <div className="flex items-center gap-4">
             {domains.length > 0 && (
-              <Link href="/domains" className="text-sm text-slate-500 hover:text-slate-700">
+              <Link href={SITES_PATH} className="text-sm text-slate-500 hover:text-slate-700">
                 View all
               </Link>
             )}
@@ -170,7 +171,7 @@ export function DashboardOverview() {
             {domains.map((d) => (
               <Link
                 key={d.id}
-                href={`/domains/${d.id}`}
+                href={sitePath(d.id)}
                 className="group border border-slate-200 bg-white rounded-xl p-4 hover:border-blue-300 hover:shadow-md transition-all"
               >
                 <div className="flex items-center justify-between mb-2">
@@ -225,7 +226,7 @@ export function DashboardOverview() {
               return (
                 <Link
                   key={r.id}
-                  href={`/report/${r.id}`}
+                  href={appReportPath(r.id)}
                   className="flex items-center justify-between px-5 py-3 hover:bg-slate-50 transition-colors"
                 >
                   <div className="min-w-0 flex-1">

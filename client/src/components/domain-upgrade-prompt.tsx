@@ -36,7 +36,7 @@ export function DomainUpgradePrompt({ open, onOpenChange, plan, trialEndsAt }: P
           <div className="flex flex-col gap-3 mt-4">
             {view.upgrade && (
               <Button asChild className="w-full" size="lg">
-                <Link href="~/pricing">See plans</Link>
+                <Link href="/pricing">See plans</Link>
               </Button>
             )}
             <Button variant="ghost" className="w-full" onClick={() => onOpenChange(false)}>

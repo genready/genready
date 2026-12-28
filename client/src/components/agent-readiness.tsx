@@ -287,9 +287,8 @@ export function AgentReadiness({ data, pageUrl }: AgentReadinessProps) {
                           <Tip key={step}>{step}</Tip>
                         ))}
                       </ul>
-                      {/* "~" keeps the link absolute when the report renders inside the /dashboard nest. */}
                       <Link
-                        href={`~${row.helpLink.href}`}
+                        href={row.helpLink.href}
                         className="text-xs font-medium text-blue-700 underline mt-2 inline-block"
                       >
                         {row.helpLink.text}

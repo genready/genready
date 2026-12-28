@@ -12,5 +12,5 @@ export async function openFixtureDomain(page: Page): Promise<void> {
   await page.goto('/domains');
   // The sidebar lists the same sites, so more than one link can match.
   await page.getByRole('link', { name: FIXTURE_DOMAIN, exact: true }).first().click();
-  await expect(page.locator('h1')).toHaveText(FIXTURE_DOMAIN);
+  await expect(page.getByRole('heading', { level: 1, name: FIXTURE_DOMAIN })).toBeVisible();
 }

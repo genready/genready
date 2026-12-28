@@ -25,6 +25,16 @@ function countPageView(): void {
   umami.track((payload) => ({ ...payload, url, referrer }));
 }
 
+/** True when the page on the screen is counted. */
+let pageCounted = false;
+/** True when the next change of the address belongs to the same visit. */
+let sameVisit = false;
+
+/** Call this right before a page replaces its own address: it stays one view. */
+export function continuePageView(): void {
+  sameVisit = true;
+}
+
 /**
  * Counts the page views. The script does not count them itself (data-auto-track
  * in client/index.html): it would send the full address, and an address can
@@ -33,7 +43,14 @@ function countPageView(): void {
 export function PageViews() {
   const [location] = useLocation();
   useEffect(() => {
-    const timer = setTimeout(countPageView, DELAY_MS);
+    const alreadyCounted = sameVisit && pageCounted;
+    sameVisit = false;
+    if (alreadyCounted) return;
+    pageCounted = false;
+    const timer = setTimeout(() => {
+      countPageView();
+      pageCounted = true;
+    }, DELAY_MS);
     return () => clearTimeout(timer);
   }, [location]);
   return null;

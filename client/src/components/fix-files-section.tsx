@@ -3,12 +3,10 @@ import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { FixFileRowView } from '@/components/fix-file-row';
 import { useAuth } from '@/hooks/use-auth';
+import { sitePath, SITES_PATH } from '@/lib/app-paths';
 import { getReportFixFiles, viewerFor, type FixFilesViewer } from '@/lib/api-fix-files';
 import type { FixFilesLlms, FixFilesResponse } from '@shared/fixFiles';
 import { CloudOnly } from '@/components/cloud-only';
-
-// Links use wouter's `~` prefix so they resolve from the root even when the
-// report renders inside the /dashboard nest.
 
 function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer }) {
   return (
@@ -18,7 +16,7 @@ function LlmsRow({ llms, viewer }: { llms: FixFilesLlms; viewer: FixFilesViewer 
         <p className="mt-2 text-sm text-slate-600">
           Built from your site analysis.{' '}
           <Link
-            href={llms.domainId ? `~/domains/${llms.domainId}` : '~/domains'}
+            href={llms.domainId ? sitePath(llms.domainId) : SITES_PATH}
             className="font-medium text-blue-700 underline hover:no-underline"
           >
             {llms.domainId ? 'Open your site report' : 'Add this site'}
@@ -42,7 +40,7 @@ function CallToAction({ viewer }: { viewer: FixFilesViewer }) {
     typeof window !== 'undefined'
       ? encodeURIComponent(window.location.pathname + window.location.search)
       : '';
-  const href = viewer === 'anonymous' ? `~/auth/register?returnTo=${returnTo}` : '~/pricing';
+  const href = viewer === 'anonymous' ? `/auth/register?returnTo=${returnTo}` : '/pricing';
   return (
     <CloudOnly>
       <div className="mt-6 flex justify-center">

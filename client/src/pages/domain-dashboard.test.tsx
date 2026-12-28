@@ -101,6 +101,7 @@ vi.mock('../components/domain-issues-section', async () => {
   };
 });
 
+const { DashboardContext } = await import('@/contexts/dashboard-context');
 const { default: DomainDashboardPage } = await import('./domain-dashboard');
 
 type Status = 'analyzing' | 'complete' | 'failed' | null;
@@ -153,7 +154,10 @@ async function show(
   const page: ReactNode = (
     <QueryClientProvider client={client}>
       <Router hook={hook}>
-        <Route path="/domains/:id" component={DomainDashboardPage} />
+        {/* The owner reads the site in the app, a link viewer at the public address. */}
+        <DashboardContext.Provider value={{ insideDashboard: isOwner }}>
+          <Route path="/domains/:id" component={DomainDashboardPage} />
+        </DashboardContext.Provider>
       </Router>
     </QueryClientProvider>
   );

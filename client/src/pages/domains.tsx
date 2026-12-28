@@ -4,6 +4,7 @@ import { useDomainsList } from '../hooks/use-domains';
 import { AddDomainModal } from '../components/add-domain-modal';
 import { DomainVerificationModal } from '../components/domain-verification-modal';
 import { DomainUpgradePrompt } from '../components/domain-upgrade-prompt';
+import { sitePath, siteScanPath } from '@/lib/app-paths';
 import { activeSiteCount, canAddSite } from '@/lib/add-domain-errors';
 import { useAuth } from '@/hooks/use-auth';
 import { useUsage } from '@/hooks/use-usage';
@@ -58,9 +59,9 @@ export default function DomainsPage() {
   function handleAdded(domainId: string, siteAnalysisId: string | null) {
     setAddOpen(false);
     if (siteAnalysisId) {
-      navigate(`/domains/${domainId}/analyze?sa=${siteAnalysisId}`);
+      navigate(siteScanPath(domainId, siteAnalysisId));
     } else {
-      navigate(`/domains/${domainId}`);
+      navigate(sitePath(domainId));
     }
   }
 
@@ -130,7 +131,7 @@ export default function DomainsPage() {
             className="border border-gray-200 rounded-xl p-4 flex justify-between items-center hover:border-gray-300 transition-colors"
           >
             <div>
-              <Link href={`/domains/${d.id}`} className="font-medium text-blue-700 hover:underline">
+              <Link href={sitePath(d.id)} className="font-medium text-blue-700 hover:underline">
                 {d.hostname}
               </Link>
               <WordPressBadge connectedVia={d.connectedVia} />
@@ -163,8 +164,7 @@ export default function DomainsPage() {
                 >
                   {d.client ? (
                     <Link
-                      // `~/` escapes the /dashboard nest base: Clients is a top-level page.
-                      href={`~/clients#client-${d.client.id}`}
+                      href={`/clients#client-${d.client.id}`}
                       className="hover:underline focus-visible:underline focus-visible:outline-none underline-offset-2"
                     >
                       {d.client.name}

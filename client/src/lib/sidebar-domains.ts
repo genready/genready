@@ -1,4 +1,5 @@
 import type { Domain } from './api-domains';
+import { sitePath } from './app-paths';
 
 export const SIDEBAR_DOMAIN_LIMIT = 3;
 
@@ -43,7 +44,7 @@ function toItem(d: Domain, currentHostname: string | null): SidebarDomainItem {
     id: d.id,
     label: displayName ?? hostname,
     sublabel: showHostname ? hostname : null,
-    href: `/domains/${d.id}`,
+    href: sitePath(d.id),
     score: d.latestScore ?? null,
     isCurrent: currentHostname !== null && hostname === currentHostname,
   };

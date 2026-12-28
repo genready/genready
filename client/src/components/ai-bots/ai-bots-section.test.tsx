@@ -596,7 +596,7 @@ describe('AiBotsSection: Fix these first', () => {
   it('opens the report of the page, or the issues of the site', async () => {
     await show(botView());
     const open = (path: string) => rowOf(path)?.querySelector('a');
-    expect(open('/submit-ai-tool')?.getAttribute('href')).toBe('/report/r1');
+    expect(open('/submit-ai-tool')?.getAttribute('href')).toBe('/dashboard/report/r1');
     expect(open('/submit-ai-tool')?.getAttribute('aria-label')).toBe('Open /submit-ai-tool');
     expect(open('/pricing')?.getAttribute('href')).toBe('#issues-heading');
   });

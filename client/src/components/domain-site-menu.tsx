@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
+import { SITES_PATH } from '@/lib/app-paths';
 import { useDeleteDomain } from '../hooks/use-domains';
 import { ownText } from '@shared/planSentences';
 
@@ -59,7 +60,7 @@ export function DomainSiteMenu({ domainId, hostname }: DomainSiteMenuProps) {
     del.mutate(undefined, {
       onSuccess: () => {
         toast({ title: 'Site deleted', description: `${hostname} was removed from your sites.` });
-        navigate('/domains');
+        navigate(SITES_PATH);
       },
       onError: () =>
         toast({

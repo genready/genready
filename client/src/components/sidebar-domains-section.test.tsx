@@ -46,7 +46,7 @@ describe('SidebarDomainsSection', () => {
       ['a', 'b', 'c', 'd'].map((id) => domain(id, `${id}.com`, { latestScore: 60 })),
     );
     expect(html.match(/data-testid="sidebar-domain-link-/g)).toHaveLength(3);
-    expect(html).toContain('href="/domains"');
+    expect(html).toContain('href="/dashboard/domains"');
     expect(html).toMatch(/View all \(<!-- -->4<!-- -->\)/);
     expect(html).toContain('Analyze a full site');
   });
@@ -58,7 +58,7 @@ describe('SidebarDomainsSection', () => {
 
   it('links to the domain dashboard and shows its score', () => {
     const html = render([domain('abc', 'acme.io', { latestScore: 91 })]);
-    expect(html).toContain('href="/domains/abc"');
+    expect(html).toContain('href="/dashboard/domains/abc"');
     expect(html).toContain('Site score 91');
   });
 
