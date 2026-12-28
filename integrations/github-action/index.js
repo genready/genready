@@ -4,7 +4,7 @@
  * Scans a URL (a deploy preview, usually), reports what it found on the pull
  * request, and fails the job only for problems a machine can prove. The
  * decision about what blocks lives in gate.js and is tested; this file is the
- * plumbing around it.
+ * plumbing around it, and api.js talks to GenReady.
  *
  * No dependencies on purpose: Node 20+ has fetch, and a published Action with
  * no node_modules has nothing to install and nothing to audit.
@@ -13,7 +13,9 @@ import { appendFileSync, readFileSync } from 'node:fs';
 // Imported rather than taken from the global scope, so this file states every
 // runtime capability it uses.
 import process from 'node:process';
-import { selectBlocking, summarize, COMMENT_MARKER } from './gate.js';
+import { URL } from 'node:url';
+import { checkDomain, checkUrl } from './api.js';
+import { count, selectBlocking, summarize, COMMENT_MARKER } from './gate.js';
 
 const say = (message) => process.stdout.write(`${message}\n`);
 const warn = (message) => process.stderr.write(`${message}\n`);
@@ -21,6 +23,7 @@ const warn = (message) => process.stderr.write(`${message}\n`);
 // Global since Node 18, but there is no module to import it from, so name it
 // once here rather than reaching for an undeclared global three times.
 const { fetch } = globalThis;
+const sleep = (ms) => new Promise((resolve) => globalThis.setTimeout(resolve, ms));
 
 const DEFAULT_API_URL = 'https://genready.ai/api/v1';
 
@@ -35,50 +38,21 @@ function output(name, value) {
   }
 }
 
-function fail(message) {
-  warn(`::error::${message}`);
-  process.exit(1);
+/** One line for the runner. A line break in a reason must not start another command. */
+function command(name, message) {
+  const text = String(message).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  warn(`::${name}::${text}`);
 }
 
-/**
- * Errors are explained in terms the person reading the log can act on. A 401
- * is a secret problem and a 402 is a billing problem; neither is a problem
- * with their pull request.
- */
-async function callApi(apiUrl, apiKey, path, body) {
-  const response = await fetch(`${apiUrl}${path}`, {
-    method: body ? 'POST' : 'GET',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    let message = `GenReady API returned ${response.status}`;
-    try {
-      message = JSON.parse(text)?.error?.message || message;
-    } catch {
-      // Non-JSON body: keep the status, never echo the raw text into the log.
-    }
-
-    if (response.status === 401) {
-      fail(`GenReady rejected the API key. Check the secret passed as api-key: ${message}`);
-    }
-    if (response.status === 402) {
-      fail(`Out of API credits, so this pull request was not checked: ${message}`);
-    }
-    if (response.status === 403) {
-      fail(`This API key is missing a scope the check needs: ${message}`);
-    }
-    fail(message);
-  }
-
-  return response.json();
+function fail(message) {
+  command('error', message);
+  process.exit(1);
 }
 
 /** Replace our previous comment rather than adding another one on every push. */
 async function upsertComment(token, repo, prNumber, body) {
-  const base = `https://api.github.com/repos/${repo}/issues/${prNumber}`;
+  const issues = `${process.env.GITHUB_API_URL || 'https://api.github.com'}/repos/${repo}/issues`;
+  const base = `${issues}/${prNumber}`;
   const headers = {
     Authorization: `Bearer ${token}`,
     Accept: 'application/vnd.github+json',
@@ -94,9 +68,7 @@ async function upsertComment(token, repo, prNumber, body) {
     ? existing.find((c) => typeof c.body === 'string' && c.body.includes(COMMENT_MARKER))
     : null;
 
-  const target = mine
-    ? `https://api.github.com/repos/${repo}/issues/comments/${mine.id}`
-    : `${base}/comments`;
+  const target = mine ? `${issues}/comments/${mine.id}` : `${base}/comments`;
 
   const res = await fetch(target, {
     method: mine ? 'PATCH' : 'POST',
@@ -107,7 +79,7 @@ async function upsertComment(token, repo, prNumber, body) {
   if (!res.ok) {
     // A missing comment is not worth failing a build over: the job summary
     // carries the same content, and comment permissions vary by trigger.
-    warn(`::warning::Could not post the comment (${res.status}). The job summary has it.`);
+    command('warning', `Could not post the comment (${res.status}). The job summary has it.`);
   }
 }
 
@@ -121,6 +93,35 @@ function pullRequestNumber() {
   }
 }
 
+/** The job summary and the comment of the pull request. */
+async function publish(body) {
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${body}\n`);
+  }
+  const prNumber = pullRequestNumber();
+  const token = input('github-token');
+  if (input('comment', 'true') === 'true' && prNumber && token && process.env.GITHUB_REPOSITORY) {
+    await upsertComment(token, process.env.GITHUB_REPOSITORY, prNumber, body).catch((err) =>
+      command('warning', `Could not post the comment (${err?.message}). The job summary has it.`),
+    );
+  }
+}
+
+/**
+ * There is no result. Say so in the comment too: the one from an earlier push
+ * can still say that all is well. `never` promises not to fail the job, so it
+ * fails only for a setup that somebody has to correct.
+ */
+async function notChecked(err, { url, failOn }) {
+  const reason = err?.message ?? String(err);
+  await publish(summarize({ notChecked: reason, url }));
+  if (failOn === 'never' && !err?.setup) {
+    command('warning', `GenReady did not check this change: ${reason}`);
+    return;
+  }
+  fail(reason);
+}
+
 async function main() {
   const apiKey = input('api-key');
   if (!apiKey) fail('api-key is required. Pass a GenReady API key, usually from a secret.');
@@ -132,35 +133,37 @@ async function main() {
   }
 
   const apiUrl = input('api-url', DEFAULT_API_URL).replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(apiUrl) || !URL.canParse(apiUrl)) {
+    fail('api-url must be a full address, for example https://genready.example.com/api/v1');
+  }
   const failOn = input('fail-on', 'regressed');
   if (!['regressed', 'high', 'never'].includes(failOn)) {
     fail(`fail-on must be regressed, high or never. Got: ${failOn}`);
   }
 
-  const payload = url
-    ? await callApi(apiUrl, apiKey, '/analyze', { url, waitForCompletion: true })
-    : await callApi(apiUrl, apiKey, `/domains/${encodeURIComponent(domainId)}/fix-plan`);
-
-  const data = payload?.data ?? {};
-  const findings = Array.isArray(data.findings) ? data.findings : [];
-  const blocking = selectBlocking(findings, failOn);
-
-  const reportUrl = data.reportId ? `https://genready.ai/report/${data.reportId}` : '';
-  const body = summarize({ findings, blocking, url: url || data.url, reportUrl, failOn });
-
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${body}\n`);
+  let data;
+  try {
+    const api = { apiUrl, apiKey, failOn, fetch };
+    data = url ? await checkUrl({ ...api, url, sleep }) : await checkDomain({ ...api, domainId });
+  } catch (err) {
+    return notChecked(err, { url, failOn });
   }
+
+  const { findings } = data;
+  const blocking = selectBlocking(findings, failOn);
+  // The report is on the server that made it: genready.ai or a self-hosted copy.
+  const reportUrl = data.reportId
+    ? `${new URL(apiUrl).origin}/report/${encodeURIComponent(data.reportId)}`
+    : '';
+  const note = data.blockedRun
+    ? `This result is from an earlier site analysis. The newest one could not scan the site: ${data.blockedRun.error}`
+    : '';
 
   output('findings-count', findings.length);
   output('blocking-count', blocking.length);
   output('report-url', reportUrl);
-
-  const prNumber = pullRequestNumber();
-  const token = input('github-token');
-  if (input('comment', 'true') === 'true' && prNumber && token && process.env.GITHUB_REPOSITORY) {
-    await upsertComment(token, process.env.GITHUB_REPOSITORY, prNumber, body);
-  }
+  if (note) command('warning', note);
+  await publish(summarize({ findings, blocking, url: url || data.url, reportUrl, failOn, note }));
 
   if (blocking.length > 0) {
     fail(
@@ -168,7 +171,8 @@ async function main() {
     );
   }
 
-  say(`GenReady: ${findings.length} findings, nothing blocking.`);
+  const verdict = failOn === 'never' ? 'report only' : 'nothing blocking';
+  say(`GenReady: ${count(findings.length, 'finding')}, ${verdict}.`);
 }
 
 main().catch((err) => fail(`The GenReady check could not run: ${err?.message ?? err}`));

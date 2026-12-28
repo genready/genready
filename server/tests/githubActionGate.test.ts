@@ -106,6 +106,32 @@ describe('summarize', () => {
     expect(body).toContain('Merging is fine');
   });
 
+  it('names the findings that do not block', () => {
+    const body = summarize({ findings: [finding()], blocking: [] });
+    expect(body).toContain('1 not blocking');
+    expect(body).toContain('crawl.robots.ai_blocked');
+  });
+
+  it.each([[undefined], [null]])('does not call a missing list (%s) a clean page', (findings) => {
+    const body = summarize({ findings: findings as never, blocking: [] });
+
+    expect(body).toContain('not checked');
+    expect(body).not.toContain('✅');
+  });
+
+  it('gives the reason when the check did not run', () => {
+    const body = summarize({ notChecked: 'The site is down.', url: 'https://example.com/' });
+
+    expect(body).toContain('not checked');
+    expect(body).toContain('The site is down.');
+    expect(body).not.toContain('✅');
+  });
+
+  it('says that the newest site analysis did not run, when the result is older', () => {
+    const body = summarize({ findings: [], blocking: [], note: 'robots.txt blocks us' });
+    expect(body).toContain('robots.txt blocks us');
+  });
+
   it('folds the non-blocking findings away instead of burying the verdict', () => {
     const blocking = [finding({ state: { status: 'regressed' } })];
     const advisory = finding({ ruleId: 'content.cohesion.low', metric: 'Topic Focus' });
