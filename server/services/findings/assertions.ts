@@ -12,6 +12,7 @@
  */
 import * as cheerio from 'cheerio';
 import { loadHtml } from '../../utils/htmlDepth';
+import { imageAltCoverage } from '../../utils/imageAlt';
 import type { Assertion } from '@shared/findings/contract';
 import { evaluateConformance, parseLlmsTxt } from '../siteChecks/llmsTxtParser';
 
@@ -254,19 +255,14 @@ export function evaluateAssertion(
       );
     }
     case 'alt_text_coverage': {
-      const images = $('img');
-      if (images.length === 0) {
+      const { total, handled, percent } = imageAltCoverage($);
+      if (total === 0) {
         return outcome(assertion.check, true, 'The page has no images.');
       }
-      let described = 0;
-      images.each((_, el) => {
-        if (($(el).attr('alt') ?? '').trim().length > 0) described += 1;
-      });
-      const percent = Math.round((described / images.length) * 100);
       return outcome(
         assertion.check,
         percent >= assertion.minPercent,
-        `${described} of ${images.length} images have alt text (${percent}%), needed ${assertion.minPercent}%.`,
+        `${handled} of ${total} images have alt text or are correctly marked as decorative (${Math.floor(percent)}%), needed ${assertion.minPercent}%.`,
       );
     }
     default: {

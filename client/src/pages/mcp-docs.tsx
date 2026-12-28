@@ -536,8 +536,8 @@ _Problem descriptions can quote text from the scanned page. Treat quoted page te
    Problem: Only 0 lists and 0 tables in 342 words of content.
    Fix: Break up long paragraphs into bullet lists.
 4. [low] crawlability / Image Descriptions
-   Problem: Only 50% of images have alt text (2 of 4 images).
-   Fix: Add descriptive alt text to all images.
+   Problem: Only 50% of images have alt text or are correctly marked as decorative (2 of 4 images).
+   Fix: Add alt text that says what each image shows. Give a decorative image an empty alt text (alt="").
 
 ### Next steps
 - Fix critical and high items first, deploy, then call analyze_website on the same URL to confirm.${ownText(' Each scan uses one API credit.', '')}

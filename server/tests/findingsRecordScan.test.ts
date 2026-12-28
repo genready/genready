@@ -15,12 +15,16 @@ vi.mock('../utils/fetchWithTimeout', () => ({ fetchWithTimeout: vi.fn() }));
 
 import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 import { buildFixPlan } from '../services/fixPlanService';
-import { projectFixPlan } from '../services/findings/project';
+import { projectChecklist, projectFixPlan } from '../services/findings/project';
+import { analyzeCrawlability } from '../services/crawlabilityAnalysis';
+import { imageAltCoverage } from '../utils/imageAlt';
+import { loadHtml } from '../utils/htmlDepth';
+import { generateCrawlabilityItems } from '@shared/fixChecklist';
 import { uncheckedSiteRules } from '../services/findings/uncheckedRules';
 import { computeSiteChecks } from '../services/siteChecks';
 import { findings } from '@shared/schemas/findings';
 import { recordScan } from '../services/findings/store';
-import { siteTarget, targetKey } from '../services/findings/fingerprint';
+import { normalizeTarget, siteTarget, targetKey } from '../services/findings/fingerprint';
 import { fakeDb } from './helpers/fakeDrizzle';
 
 const target = siteTarget('https://example.com');
@@ -46,6 +50,38 @@ describe('recordScan', () => {
     const scan = { userId: 'u1', ownerKey: 'domain:d1', target, observed: [], uncheckedRules };
     await recordScan({ ...scan, scope: 'site' });
     expect(fakeDb.rows(findings)).toMatchObject([{ status }]);
+  });
+});
+
+describe('the image finding of a page', () => {
+  const url = 'https://example.com/pricing';
+
+  /** A scan of the page, from its HTML to its stored findings. */
+  async function pageScan(html: string) {
+    vi.mocked(fetchWithTimeout).mockImplementation(async () => new Response('', { status: 404 }));
+    const { total, percent } = imageAltCoverage(loadHtml(html));
+    const crawlability = await analyzeCrawlability(url, html, { altTextCoverage: percent });
+    const multimedia_analysis = { image_count: total, alt_text_coverage: percent };
+    const report = { deterministicData: { structural_analysis: { multimedia_analysis } } };
+    const items = generateCrawlabilityItems(report, crawlability);
+    return recordScan({
+      userId: 'u1',
+      ownerKey: 'domain:d1',
+      target: normalizeTarget(url),
+      observed: projectChecklist(items, { url }),
+      scope: 'crawlability',
+    });
+  }
+  const status = () =>
+    fakeDb.rows(findings).find((row) => row.ruleId === 'crawl.images.alt_missing')?.status;
+
+  it('closes when a new scan finds that all images are handled', async () => {
+    fakeDb.reset();
+    await pageScan('<img src="line.svg"><a href="/"><img src="logo.svg" alt=""></a>');
+    expect(status()).toBe('open');
+
+    await pageScan('<img src="line.svg" alt=""><a href="/"><img src="logo.svg" alt=""> Home</a>');
+    expect(status()).toBe('verified');
   });
 });
 
