@@ -12,11 +12,11 @@ export function ReportSkeletonHeader() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 relative">
           <a href="/" className="md:hidden absolute left-1/2 -translate-x-1/2 flex items-center">
-            <img src={logoImage} alt="Gen Ready AI" className="h-10 w-10 object-contain" />
+            <img src={logoImage} alt="GenReady" className="h-10 w-10 object-contain" />
           </a>
           <a href="/" className="hidden md:flex items-center space-x-3">
-            <img src={logoImage} alt="Gen Ready AI" className="h-10 w-10 object-contain" />
-            <span className="text-xl font-bold text-slate-900">Gen Ready</span>
+            <img src={logoImage} alt="GenReady" className="h-10 w-10 object-contain" />
+            <span className="text-xl font-bold text-slate-900">GenReady</span>
           </a>
         </div>
       </div>

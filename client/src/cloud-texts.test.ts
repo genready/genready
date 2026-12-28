@@ -48,6 +48,7 @@ const OTHER_FILES: Record<string, [number, string]> = {
   ],
   'lib/fix-checklist-lock.ts': [1, 'used in <LockedSection>'],
   'lib/pricing-links.ts': [1, 'used in <LockedSection> and on the pricing page'],
+  'lib/public-nav.ts': [10, 'shownLinks() and docsLink() take the links out for a copy'],
   'lib/scan-error.ts': [1, 'a key of the code'],
   'lib/schedule-errors.ts': [4, NOT_FOR_SELFHOST],
   'lib/search-console.ts': [1, 'used through cloudPage()'],

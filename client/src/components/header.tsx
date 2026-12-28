@@ -6,10 +6,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { PublicNavLink, PublicNavLinks } from '@/components/public-nav-links';
 import { LoginButtons } from '@/components/login-buttons';
 import { SignupPromptDialog } from '@/components/signup-prompt-dialog';
 import {
@@ -27,15 +29,17 @@ import {
   Briefcase,
   type LucideIcon,
 } from 'lucide-react';
-import { useUsage } from '@/hooks/use-usage';
-import { getScanCounterState } from '@/lib/scan-counter-text';
-import { useState } from 'react';
+import { useUsage, type UsageData } from '@/hooks/use-usage';
+import { getScanCounterState, type ScanCounterState } from '@/lib/scan-counter-text';
+import { docsLink, MAIN_LINKS, PRODUCT_LINKS, shownLinks } from '@/lib/public-nav';
+import { Fragment, useState } from 'react';
 import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 import { getPlanLabel } from '@shared/plans';
 import type { AccountView } from '@shared/ee/agency';
 import { showBillingLink, showTeamLink } from '@/ee/lib/account-nav';
 import logoImage from '@assets/genready-ai-logo-150px_1764620632963.png';
+import { cn } from '@/lib/utils';
 import { CloudOnly } from '@/components/cloud-only';
 import { isHiddenPage } from '@shared/selfHostPages';
 
@@ -48,7 +52,7 @@ interface AccountLink {
 
 /** Account menu destinations, shared by the desktop avatar menu and the mobile menu. */
 const ACCOUNT_LINKS: AccountLink[] = [
-  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, testId: 'dropdown-dashboard' },
+  { href: '/dashboard', label: 'Open app', icon: LayoutDashboard, testId: 'dropdown-dashboard' },
   { href: '/profile/account', label: 'Account', icon: User, testId: 'dropdown-profile' },
   { href: '/profile/billing', label: 'Billing', icon: CreditCard, testId: 'dropdown-billing' },
   { href: '/scheduled-scans', label: 'Scheduled scans', icon: Clock },
@@ -82,6 +86,84 @@ interface HeaderProps {
   onMobileMenuClick?: () => void;
 }
 
+interface ScanCounter extends ScanCounterState {
+  /** A visitor without an account gets the sign-up prompt, not the prices. */
+  isAnonymous: boolean;
+}
+
+/** The scans that are left today. Only a report page shows it. */
+function scanCounterFor(usage: UsageData | undefined, location: string): ScanCounter | null {
+  if (!usage || !location.startsWith('/report/')) return null;
+  const isAnonymous = usage.plan === 'anonymous';
+  if (isAnonymous ? usage.used === 0 : usage.isUnlimited) return null;
+  return { ...getScanCounterState(usage), isAnonymous };
+}
+
+type HeaderUser = ReturnType<typeof useAuth>['user'];
+
+interface AccountMenuItemsProps {
+  user: HeaderUser;
+  plan?: string;
+  links: AccountLink[];
+  onLogout: () => void;
+  isLoggingOut: boolean;
+  itemClassName?: string;
+}
+
+/** Who is signed in, the account pages and Sign out: the avatar menu and the end of the phone menu. */
+function AccountMenuItems({
+  user,
+  plan,
+  links,
+  onLogout,
+  isLoggingOut,
+  itemClassName,
+}: AccountMenuItemsProps) {
+  return (
+    <>
+      <div className="flex flex-col space-y-1 p-2 leading-none">
+        <p className="font-medium">{user?.name}</p>
+        <p className="w-[200px] truncate text-sm text-muted-foreground">{user?.email}</p>
+        <CloudOnly>
+          {plan && (
+            <Badge variant="outline" className="w-fit" data-testid="account-menu-plan">
+              {getPlanLabel(plan)}
+            </Badge>
+          )}
+        </CloudOnly>
+      </div>
+      <DropdownMenuSeparator />
+      {links.map(({ href, label, icon: Icon, testId }) => (
+        <DropdownMenuItem key={href} asChild className={cn('cursor-pointer', itemClassName)}>
+          <Link href={href} data-testid={testId} className="text-slate-700">
+            <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
+            <span>{label}</span>
+          </Link>
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        onClick={onLogout}
+        disabled={isLoggingOut}
+        className={itemClassName}
+        data-testid="dropdown-logout"
+      >
+        <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
+        <span>Sign out</span>
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/** From which width the row of links shows. Beside the sidebar of a report it fits later. */
+const ROW = {
+  page: { shown: 'hidden lg:flex', menu: 'flex lg:hidden' },
+  besideSidebar: { shown: 'hidden xl:flex', menu: 'flex xl:hidden' },
+};
+
+/** A row of the phone menu: 44 px high, so a finger hits it. */
+const PHONE_ITEM = 'min-h-11 cursor-pointer text-base text-slate-700';
+
 export function Header({
   hideLogo = false,
   showMobileMenuButton = false,
@@ -89,9 +171,15 @@ export function Header({
 }: HeaderProps) {
   const [location] = useLocation();
   const { user, isLoading, isAuthenticated, isAdmin, hasCmsAccess, account } = useAuth();
-  const accountLinks = accountLinksFor(account ?? null);
   const isClient = account?.role === 'client';
-  /** The first link: the dashboard, or the portal for a client user. */
+  const adminLink: AccountLink = {
+    href: '/admin',
+    label: isAdmin ? 'Admin' : 'Content',
+    icon: Shield,
+    testId: 'dropdown-admin',
+  };
+  const accountLinks = [...accountLinksFor(account ?? null), ...(hasCmsAccess ? [adminLink] : [])];
+  /** The first link: the app, or the portal for a client user. */
   const home = isClient ? PORTAL_LINK : ACCOUNT_LINKS[0];
   const logout = useLogout();
   // A client user has no plan and no scans of their own: no counter, plan or upgrade,
@@ -99,6 +187,7 @@ export function Header({
   // account probe, so a client user's first render sends none either.
   const { data: usageData } = useUsage({ enabled: !isLoading && !isClient });
   const usage = isClient ? undefined : usageData;
+  const counter = scanCounterFor(usage, location);
   const upgradeNudgeEnabled = useUpgradeNudgeEnabled();
   const showUpgrade = shouldShowUpgradeNudge({
     upgradeNudgeEnabled,
@@ -106,183 +195,107 @@ export function Header({
     plan: usage?.plan,
   });
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
-
-  const handleLogout = () => {
-    logout.mutate();
+  const accountItems = {
+    user,
+    plan: usage?.plan,
+    onLogout: () => logout.mutate(),
+    isLoggingOut: logout.isPending,
   };
+  const productLinks = shownLinks(PRODUCT_LINKS);
+  const row = hideLogo ? ROW.besideSidebar : ROW.page;
 
   return (
     <header>
-      <div className="max-w-page mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 relative">
-          {/* Mobile: sidebar toggle on the left */}
-          <div className="flex md:hidden items-center">
-            {showMobileMenuButton ? (
+      <div className="mx-auto max-w-page px-4 sm:px-6 lg:px-8">
+        <div className="flex h-16 items-center justify-between gap-4">
+          <div className="flex items-center gap-3 lg:gap-6">
+            {showMobileMenuButton && (
               <Button
                 variant="ghost"
                 onClick={onMobileMenuClick}
-                className="shrink-0 p-1 h-auto w-auto"
-                aria-label="Open navigation menu"
+                className="-ml-2 h-11 w-11 shrink-0 p-0 md:hidden"
+                aria-label="Open the list of reports"
                 data-testid="mobile-menu-button"
               >
-                <PanelLeftOpen className="!h-8 !w-8" aria-hidden="true" />
+                <PanelLeftOpen className="!h-6 !w-6" aria-hidden="true" />
               </Button>
-            ) : (
-              <div className="w-10" />
             )}
-          </div>
-
-          {/* Mobile: centered logo */}
-          {!hideLogo && (
-            <Link
-              href="/"
-              className="md:hidden absolute left-1/2 -translate-x-1/2 flex items-center hover:opacity-80 transition-opacity"
-            >
-              <img
-                src={logoImage}
-                alt="Gen Ready AI"
-                className="h-10 w-10 object-contain"
-                data-testid="img-logo-mobile"
-              />
-            </Link>
-          )}
-
-          {/* Desktop: Logo + Navigation grouped on the left */}
-          <div className="hidden md:flex items-center space-x-6">
             {!hideLogo && (
               <Link
                 href="/"
-                className="flex items-center space-x-3 hover:opacity-80 transition-opacity"
+                data-button=""
+                className="flex items-center gap-3 transition-opacity hover:opacity-80"
               >
                 <img
                   src={logoImage}
-                  alt="Gen Ready AI"
+                  alt=""
+                  width={40}
+                  height={40}
                   className="h-10 w-10 object-contain"
                   data-testid="img-logo"
                 />
-                <span className="text-xl font-bold text-slate-900">Gen Ready</span>
+                <span className="text-xl font-bold text-slate-900">GenReady</span>
               </Link>
             )}
-
-            {/* Main Navigation */}
-            <nav className="hidden md:flex items-center space-x-6">
-              <CloudOnly>
-                <Link
-                  href="/blog"
-                  className={`font-medium transition-colors ${
-                    location === '/blog' || location.startsWith('/blog/')
-                      ? 'text-blue-600'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Blog
-                </Link>
-                <Link
-                  href="/pricing"
-                  className={`font-medium transition-colors ${
-                    location === '/pricing'
-                      ? 'text-blue-600'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Pricing
-                </Link>
-              </CloudOnly>
-              <Link
-                href="/docs/api"
-                className={`font-medium transition-colors ${
-                  location.startsWith('/docs/')
-                    ? 'text-blue-600'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Docs
-              </Link>
-              {hasCmsAccess && (
-                <Link
-                  href="/admin"
-                  className={`font-medium transition-colors ${
-                    location === '/admin' ? 'text-blue-600' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {isAdmin ? 'Admin' : 'Content'}
-                </Link>
-              )}
+            <nav aria-label="Main" className={cn('items-center gap-6', row.shown)}>
+              <PublicNavLinks location={location} />
             </nav>
           </div>
 
-          {/* Desktop: Usage Indicator + User Authentication */}
-          <div className="hidden md:flex items-center space-x-6">
+          {/* A wide screen: the counter, Upgrade and the account */}
+          <div className={cn('items-center gap-3', row.shown)}>
             <CloudOnly>
-              {usage &&
-                usage.plan !== 'anonymous' &&
-                !usage.isUnlimited &&
-                location.startsWith('/report/') &&
-                (() => {
-                  const state = getScanCounterState(usage);
-                  return (
-                    <Link
-                      href="/pricing"
-                      className={`text-sm font-medium transition-colors ${
-                        state.warning
-                          ? 'text-red-600 hover:text-red-700'
-                          : 'text-slate-500 hover:text-slate-700'
-                      }`}
-                      data-testid="scans-left-indicator"
-                    >
-                      {state.label}
-                    </Link>
-                  );
-                })()}
-              {usage &&
-                usage.plan === 'anonymous' &&
-                usage.used > 0 &&
-                location.startsWith('/report/') &&
-                (() => {
-                  const state = getScanCounterState(usage);
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => setShowSignupPrompt(true)}
-                      className={`text-sm font-medium transition-colors ${
-                        state.warning
-                          ? 'text-red-600 hover:text-red-700'
-                          : 'text-blue-600 hover:text-blue-700'
-                      }`}
-                      data-testid="scans-left-indicator-anon"
-                    >
-                      {state.label}
-                    </button>
-                  );
-                })()}
+              {counter &&
+                (counter.isAnonymous ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowSignupPrompt(true)}
+                    className={`whitespace-nowrap text-sm font-medium transition-colors ${
+                      counter.warning
+                        ? 'text-red-600 hover:text-red-700'
+                        : 'text-blue-600 hover:text-blue-700'
+                    }`}
+                    data-testid="scans-left-indicator-anon"
+                  >
+                    {counter.label}
+                  </button>
+                ) : (
+                  <Link
+                    href="/pricing"
+                    className={`whitespace-nowrap text-sm font-medium transition-colors ${
+                      counter.warning
+                        ? 'text-red-600 hover:text-red-700'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                    data-testid="scans-left-indicator"
+                  >
+                    {counter.label}
+                  </Link>
+                ))}
               {showUpgrade && (
-                <Link
-                  href="/pricing"
-                  className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
-                  data-testid="header-upgrade-pill"
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                  Upgrade
-                </Link>
+                <Button asChild size="sm" data-testid="header-upgrade-pill">
+                  <Link href="/pricing">
+                    <ArrowUp aria-hidden="true" />
+                    Upgrade
+                  </Link>
+                </Button>
               )}
             </CloudOnly>
             {isAuthenticated ? (
-              <div className="flex items-center gap-3">
+              <>
                 <Button
                   asChild
+                  variant="outline"
                   size="sm"
                   data-testid={isClient ? 'header-portal-button' : 'header-dashboard-button'}
                 >
-                  <Link href={home.href}>
-                    <LayoutDashboard className="mr-2 h-4 w-4" aria-hidden="true" />
-                    {home.label}
-                  </Link>
+                  <Link href={home.href}>{home.label}</Link>
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost"
-                      className="relative h-8 w-8 rounded-full"
+                      className="relative h-10 w-10 rounded-full p-0"
                       aria-label="Open account menu"
                       data-testid="account-menu-button"
                     >
@@ -295,197 +308,102 @@ export function Header({
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="w-56" align="end" forceMount>
-                    <div className="flex items-center justify-start gap-2 p-2">
-                      <div className="flex flex-col space-y-1 leading-none">
-                        <p className="font-medium">{user?.name}</p>
-                        <p className="w-[200px] truncate text-sm text-muted-foreground">
-                          {user?.email}
-                        </p>
-                        <CloudOnly>
-                          {usage?.plan && (
-                            <Badge
-                              variant="outline"
-                              className="w-fit"
-                              data-testid="account-menu-plan"
-                            >
-                              {getPlanLabel(usage.plan)}
-                            </Badge>
-                          )}
-                        </CloudOnly>
-                      </div>
-                    </div>
-                    <DropdownMenuSeparator />
-                    {accountLinks.map(({ href, label, icon: Icon, testId }) => (
-                      <DropdownMenuItem key={href} asChild className="cursor-pointer">
-                        <Link href={href} data-testid={testId}>
-                          <Icon className="mr-2 h-4 w-4" aria-hidden="true" />
-                          <span>{label}</span>
-                        </Link>
-                      </DropdownMenuItem>
-                    ))}
-                    {hasCmsAccess && (
-                      <DropdownMenuItem asChild className="cursor-pointer">
-                        <Link href="/admin" data-testid="dropdown-admin">
-                          <Shield className="mr-2 h-4 w-4" aria-hidden="true" />
-                          <span>{isAdmin ? 'Admin Panel' : 'Content Management'}</span>
-                        </Link>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={handleLogout}
-                      disabled={logout.isPending}
-                      data-testid="dropdown-logout"
-                    >
-                      <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
-                      <span>Sign out</span>
-                    </DropdownMenuItem>
+                    <AccountMenuItems {...accountItems} links={accountLinks} />
                   </DropdownMenuContent>
                 </DropdownMenu>
-              </div>
+              </>
             ) : (
-              <LoginButtons />
+              <>
+                <LoginButtons />
+                <CloudOnly>
+                  <Button asChild variant="outline" size="sm" data-testid="header-scan-button">
+                    <a href="/#scan">Scan a page</a>
+                  </Button>
+                </CloudOnly>
+              </>
             )}
           </div>
 
-          {/* Mobile: Hamburger menu */}
-          <div className="flex md:hidden">
+          {/* A phone or a tablet: the same links behind one button */}
+          <div className={row.menu}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="p-1 h-auto w-auto" aria-label="Open menu">
-                  <Menu className="!h-8 !w-8" />
+                <Button
+                  variant="outline"
+                  className="h-11 text-base"
+                  data-testid="public-menu-button"
+                >
+                  <Menu aria-hidden="true" />
+                  Menu
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-56" align="end" forceMount>
+              <DropdownMenuContent
+                className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 overflow-y-auto"
+                align="end"
+                forceMount
+              >
                 {isAuthenticated && (
-                  <>
-                    <DropdownMenuItem
-                      asChild
-                      className="cursor-pointer text-blue-600 font-semibold focus:text-blue-600"
-                    >
-                      <Link href={home.href}>{home.label}</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
+                  <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
+                    <Link href={home.href}>{home.label}</Link>
+                  </DropdownMenuItem>
                 )}
                 <CloudOnly>
                   {showUpgrade && (
-                    <>
-                      <DropdownMenuItem asChild className="cursor-pointer">
-                        <Link
-                          href="/pricing"
-                          className="flex items-center gap-1 text-sm font-semibold text-blue-600"
-                        >
-                          <ArrowUp className="h-4 w-4" />
-                          Upgrade
+                    <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
+                      <Link href="/pricing">Upgrade</Link>
+                    </DropdownMenuItem>
+                  )}
+                  {counter &&
+                    (counter.isAnonymous ? (
+                      <DropdownMenuItem
+                        className={cn(PHONE_ITEM, counter.warning ? 'text-red-600' : 'text-link')}
+                        onClick={() => setShowSignupPrompt(true)}
+                      >
+                        {counter.label}
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem asChild className={PHONE_ITEM}>
+                        <Link href="/pricing" className={counter.warning ? 'text-red-600' : ''}>
+                          {counter.label}
                         </Link>
                       </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                    </>
-                  )}
-                  {/* Scan counter */}
-                  {usage &&
-                    usage.plan !== 'anonymous' &&
-                    !usage.isUnlimited &&
-                    location.startsWith('/report/') &&
-                    (() => {
-                      const state = getScanCounterState(usage);
-                      return (
-                        <>
-                          <DropdownMenuItem asChild className="cursor-pointer">
-                            <Link
-                              href="/pricing"
-                              className={`text-sm font-medium ${
-                                state.warning ? 'text-red-600' : 'text-slate-600'
-                              }`}
-                            >
-                              {state.label}
-                            </Link>
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
-                      );
-                    })()}
-                  {usage &&
-                    usage.plan === 'anonymous' &&
-                    usage.used > 0 &&
-                    location.startsWith('/report/') &&
-                    (() => {
-                      const state = getScanCounterState(usage);
-                      return (
-                        <>
-                          <DropdownMenuItem onClick={() => setShowSignupPrompt(true)}>
-                            <span
-                              className={`text-sm font-medium ${
-                                state.warning ? 'text-red-600' : 'text-blue-600'
-                              }`}
-                            >
-                              {state.label}
-                            </span>
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
-                      );
-                    })()}
+                    ))}
                 </CloudOnly>
+                {(isAuthenticated || counter) && <DropdownMenuSeparator />}
 
-                {/* Nav links */}
-                <CloudOnly>
-                  <DropdownMenuItem asChild className="cursor-pointer">
-                    <Link href="/blog">Blog</Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild className="cursor-pointer">
-                    <Link href="/pricing">Pricing</Link>
-                  </DropdownMenuItem>
-                </CloudOnly>
-                <DropdownMenuItem asChild className="cursor-pointer">
-                  <Link href="/docs/api">Docs</Link>
-                </DropdownMenuItem>
-                {hasCmsAccess && (
-                  <DropdownMenuItem asChild className="cursor-pointer">
-                    <Link href="/admin">{isAdmin ? 'Admin' : 'Content'}</Link>
-                  </DropdownMenuItem>
+                {productLinks.length > 0 && (
+                  <DropdownMenuLabel className="text-slate-500">Product</DropdownMenuLabel>
                 )}
-
+                {[...productLinks, ...shownLinks(MAIN_LINKS), docsLink()].map((link, i) => (
+                  <Fragment key={link.href}>
+                    {i > 0 && i === productLinks.length && <DropdownMenuSeparator />}
+                    <DropdownMenuItem asChild className={PHONE_ITEM}>
+                      <PublicNavLink link={link} location={location} />
+                    </DropdownMenuItem>
+                  </Fragment>
+                ))}
                 <DropdownMenuSeparator />
 
-                {/* Auth section */}
                 {isAuthenticated ? (
-                  <>
-                    <div className="flex items-center gap-2 p-2">
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={user?.avatar || undefined} alt={user?.name} />
-                        <AvatarFallback>
-                          {user?.name?.charAt(0)?.toUpperCase() || 'U'}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex flex-col leading-none">
-                        <p className="text-sm font-medium">{user?.name}</p>
-                        <p className="text-xs text-muted-foreground truncate max-w-[180px]">
-                          {user?.email}
-                        </p>
-                      </div>
-                    </div>
-                    <DropdownMenuSeparator />
-                    {/* The dashboard (or the portal) already leads the menu. */}
-                    {accountLinks
-                      .filter(({ href }) => href !== home.href)
-                      .map(({ href, label }) => (
-                        <DropdownMenuItem key={href} asChild className="cursor-pointer">
-                          <Link href={href}>{label}</Link>
-                        </DropdownMenuItem>
-                      ))}
-                    <DropdownMenuItem onClick={handleLogout} disabled={logout.isPending}>
-                      Sign out
-                    </DropdownMenuItem>
-                  </>
+                  <AccountMenuItems
+                    {...accountItems}
+                    // The app (or the portal) already leads the menu.
+                    links={accountLinks.filter(({ href }) => href !== home.href)}
+                    itemClassName={PHONE_ITEM}
+                  />
                 ) : (
-                  <DropdownMenuItem
-                    asChild
-                    className="cursor-pointer text-blue-600 font-semibold focus:text-blue-600"
-                  >
-                    <Link href="/auth/login">Sign in</Link>
-                  </DropdownMenuItem>
+                  <>
+                    <DropdownMenuItem asChild className={PHONE_ITEM}>
+                      <Link href="/auth/login" className="text-slate-700">
+                        Sign in
+                      </Link>
+                    </DropdownMenuItem>
+                    <CloudOnly>
+                      <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
+                        <a href="/#scan">Scan a page</a>
+                      </DropdownMenuItem>
+                    </CloudOnly>
+                  </>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>

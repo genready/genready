@@ -303,11 +303,11 @@ export default function AuthPage() {
         <div className="text-center mb-8">
           <img
             src="/attached_assets/uploads/Genready-ai-logo2_1765299151603_12b00670e51c76b7.png"
-            alt="Gen Ready AI"
+            alt="GenReady"
             className="w-16 h-16 object-contain mx-auto mb-4"
             data-testid="img-auth-logo"
           />
-          <h1 className="text-2xl font-bold text-slate-900">Gen Ready</h1>
+          <h1 className="text-2xl font-bold text-slate-900">GenReady</h1>
           <p className="text-slate-600 mt-2">Access your AI website analysis dashboard</p>
         </div>
 

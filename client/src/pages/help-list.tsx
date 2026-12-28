@@ -181,6 +181,10 @@ export default function HelpList() {
               className="w-full pl-12 pr-4 py-3.5 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-base"
             />
           </div>
+          <p className="mt-5 text-slate-600">
+            Guides for developers: <Link href="/docs/api">API</Link> and{' '}
+            <Link href="/docs/mcp">MCP for AI agents</Link>
+          </p>
         </div>
       </div>
 

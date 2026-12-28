@@ -271,7 +271,8 @@ function CloudHome() {
             </m.div>
 
             <m.div
-              id="hero-scan-form"
+              id="scan"
+              className="scroll-mt-24"
               initial={false}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.2 }}
