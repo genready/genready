@@ -837,7 +837,9 @@ describe('analysisWorker', () => {
   });
 
   describe('a site of the user that refuses our crawler name', () => {
-    beforeEach(() => mAreOnOwnSites.mockResolvedValue(true));
+    beforeEach(() => {
+      mAreOnOwnSites.mockResolvedValue(true);
+    });
 
     const PAGE = 'https://example.com/article/test';
     const pageFetches = () => mFetch.mock.calls.filter((c: any) => c[0] === PAGE);
@@ -891,6 +893,7 @@ describe('analysisWorker', () => {
       await waitForJob();
       expect(mRenderWithBrowser).toHaveBeenCalledWith(PAGE, {
         userAgent: expect.stringMatching(/Chrome\/\d+/),
+        allowNavigation: expect.any(Function),
       });
     });
 
@@ -902,6 +905,53 @@ describe('analysisWorker', () => {
       // so the page goes to the error check as a 403, as before.
       expect(mDetectPageErrors.mock.calls.at(-1)?.[0]).toBe(403);
       expect(mRecalculateCrawlabilityWithBotRefusal).not.toHaveBeenCalled();
+    });
+
+    describe('that sends a browser on to another site', () => {
+      const OTHER = 'https://other.test/start';
+      const isOwn = (url: string) => !url.includes('other.test');
+      const TEXT =
+        'example.com refused our crawler, GenReadyBot, with HTTP 403 (forbidden), and sends a browser on to other.test, so we made no report.';
+      beforeEach(() => {
+        mAreOnOwnSites.mockImplementation(async (_: string, urls: string[]) => urls.every(isOwn));
+      });
+      const scan = async () => {
+        await startAnalysisWorker('test-job-123');
+        await waitForJob();
+      };
+      const expectRefused = () => {
+        expect(failedUpdates()).toHaveLength(1);
+        expect(failedUpdates()[0][1].errorMessage).toContain(TEXT);
+        expect(mPerformDeterministicAnalysis).not.toHaveBeenCalled();
+        expect(reconcileReportFindings).not.toHaveBeenCalled();
+      };
+
+      it('ends the scan when the redirect is in the answer', async () => {
+        mFetch.mockImplementation(async (_url, init, _timeout, _max, allowRedirect) => {
+          if (init.headers['User-Agent'].includes('GenReadyBot')) {
+            // Our own name may go everywhere, so this request has no check.
+            expect(allowRedirect).toBeUndefined();
+            return makeFetchResponse('Forbidden', 403);
+          }
+          expect(await allowRedirect('https://www.example.com/')).toBe(true);
+          expect(await allowRedirect(OTHER)).toBe(false);
+          throw new Error('Redirect not followed');
+        });
+        await scan();
+        expect(mRenderWithBrowser).not.toHaveBeenCalled();
+        expectRefused();
+      });
+
+      it('ends the scan when a script moves the page there', async () => {
+        refuseOurName();
+        mDetectFramework.mockReturnValue({ hasSPAMarkers: true, detectedFramework: 'React' });
+        mRenderWithBrowser.mockImplementation(async (_url, { allowNavigation }) => {
+          expect(await allowNavigation(OTHER)).toBe(false);
+          return { html: '', visibleText: '', error: 'blocked' };
+        });
+        await scan();
+        expectRefused();
+      });
     });
 
     it('asks one time only when our name gets the page', async () => {
@@ -952,6 +1002,14 @@ describe('analysisWorker', () => {
       expect(mAreOnOwnSites).toHaveBeenCalledWith('user-1', [PAGE, 'https://shop.test/']);
     });
 
+    it('does not say "add it" when a redirect ends on a site that is added', async () => {
+      refuse(403, 'https://shop.test/');
+      mAreOnOwnSites.mockImplementation(async (_: string, urls: string[]) => !urls.includes(PAGE));
+      const { errorMessage } = await scan();
+      expect(errorMessage).toContain('shop.test is in your sites, so scan the final address.');
+      expect(errorMessage).not.toContain('add it');
+    });
+
     it('scores nothing, takes no picture and leaves the findings of the page as they are', async () => {
       refuse();
       await scan();
@@ -1000,7 +1058,9 @@ describe('analysisWorker', () => {
   });
 
   describe('bot-protection recovery via headless render', () => {
-    beforeEach(() => mAreOnOwnSites.mockResolvedValue(true));
+    beforeEach(() => {
+      mAreOnOwnSites.mockResolvedValue(true);
+    });
 
     it('should attempt a browser render on a plain-fetch 403 even without SPA markers', async () => {
       mFetch.mockImplementation(async () => makeFetchResponse(VALID_HTML, 403));

@@ -703,6 +703,28 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     );
     let { response, timing } = ownNameFetch;
 
+    const scanned = report;
+    const { url: requestedUrl, userId } = report;
+    // A request with a browser name goes only to sites of the user, also after a
+    // redirect or a script. What it did not follow is kept here.
+    const otherSites: string[] = [];
+    const allowOwnSite = async (url: string) => {
+      const isOwn = await areOnOwnSites(userId, [url]);
+      if (!isOwn) otherSites.push(url);
+      return isOwn;
+    };
+    const endAsRefused = async (more: { isFinalAdded?: boolean; browserSentTo?: string }) => {
+      await checkCancelled(jobId);
+      const refused = crawlerRefused({
+        status: ownNameFetch.response.status,
+        requestedUrl,
+        finalUrl: ownNameFetch.response.url || requestedUrl,
+        isSignedIn: Boolean(userId),
+        ...more,
+      });
+      await endWithoutResult(scanned, refused);
+    };
+
     // The site refused GenReadyBot. For a site that the user did not add, that
     // is the answer: no second request, no render, no score. The scan ends.
     // For a site of the user, ask once more under a browser name. If that gets
@@ -712,23 +734,22 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     // scan goes on as before.
     let botRefusal: BotRefusal | null = null;
     if (REFUSAL_STATUSES.has(response.status)) {
-      const finalUrl = response.url || report.url;
-      if (!(await areOnOwnSites(report.userId, [report.url, finalUrl]))) {
+      const finalUrl = response.url || requestedUrl;
+      if (!(await areOnOwnSites(userId, [requestedUrl, finalUrl]))) {
         void response.body?.cancel().catch(() => undefined);
-        await checkCancelled(jobId);
-        const refused = crawlerRefused({
-          status: response.status,
-          requestedUrl: report.url,
-          finalUrl,
-          isSignedIn: Boolean(report.userId),
-        });
-        return await endWithoutResult(report, refused);
+        return await endAsRefused({ isFinalAdded: await areOnOwnSites(userId, [finalUrl]) });
       }
       const browserNameFetch = await fetchWithTiming(
         report.url,
         { headers: browserPageHeaders() },
         15000,
+        undefined,
+        allowOwnSite,
       ).catch(() => null);
+      if (otherSites.length > 0) {
+        void response.body?.cancel().catch(() => undefined);
+        return await endAsRefused({ browserSentTo: otherSites[0] });
+      }
       if (browserNameFetch?.response.status === 200) {
         botRefusal = { status: response.status };
         void response.body?.cancel().catch(() => undefined);
@@ -971,8 +992,12 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
 
       // The same name as the fetch, so the render is of the same page.
       const renderResult = botRefusal
-        ? await renderWithBrowser(report.url, { userAgent: BROWSER_USER_AGENT })
+        ? await renderWithBrowser(report.url, {
+            userAgent: BROWSER_USER_AGENT,
+            allowNavigation: allowOwnSite,
+          })
         : await renderWithBrowser(report.url);
+      if (otherSites.length > 0) return await endAsRefused({ browserSentTo: otherSites[0] });
       // Every render, also one that failed: a long slot wait is the sign of too few page slots.
       stages['Render Slot Wait'] = renderResult.waitMs ?? 0;
       stages['Browser Render'] = renderResult.renderMs ?? 0;

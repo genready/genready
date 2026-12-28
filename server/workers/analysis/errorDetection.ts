@@ -475,9 +475,12 @@ const REFUSAL_NAMES: Record<number, string> = {
 const bareHost = (url: string) => new URL(url).hostname.replace(/^www\./, '');
 
 /**
- * The verdict for a site that refused our crawler and that the user has not
- * added. Nothing was read and nobody asked a second time, so the text says no
- * more than that. It is one paragraph, because the API answers with the first one.
+ * The verdict for a site that refused our crawler, when no second request with
+ * the name of a browser is allowed: the user has not added the site, or the site
+ * sends a browser on to a site that the user has not added. The text says no more
+ * than what we saw. The API and the email of a scheduled scan show only
+ * `errorMessage`, so it holds what the owner can do. The page of the report shows
+ * a text to other people only when it has details.
  */
 export function crawlerRefused(input: {
   status: number;
@@ -485,23 +488,33 @@ export function crawlerRefused(input: {
   /** The address after redirects: its site gave the refusal. */
   finalUrl: string;
   isSignedIn: boolean;
+  /** The site of `finalUrl` is in the sites of the user, only the requested one is not. */
+  isFinalAdded?: boolean;
+  /** The address that a browser is sent to. We did not go there. */
+  browserSentTo?: string;
 }): ErrorDetectionResult {
   const host = bareHost(input.finalUrl);
   const isRedirected = host !== bareHost(input.requestedUrl);
+  const otherHost = input.browserSentTo ? bareHost(input.browserSentTo) : host;
   const name = REFUSAL_NAMES[input.status];
   const refusal = `refused our crawler, ${crawlerName()}, with HTTP ${input.status}${name ? ` (${name})` : ''}`;
+  const add = `${input.isSignedIn ? '' : 'sign in or create a free account, '}add it to your sites`;
 
-  const what = isRedirected
-    ? `The page redirects to ${host}, which ${refusal}, so we did not read it.`
-    : `${host} ${refusal}, so we did not read the page.`;
-  const add = input.isSignedIn
-    ? 'add it to your sites'
-    : 'sign in or create a free account, add the site to your sites';
-  const scan = isRedirected ? 'scan the page there' : 'scan again';
+  let message = `${host} ${refusal}, so we did not read the page. If this is your site, ${add}, then scan again.`;
+  if (otherHost !== host) {
+    message = `${host} ${refusal}, and sends a browser on to ${otherHost}, so we made no report. If ${otherHost} is your site too, make sure that it is in your sites, then scan again.`;
+  } else if (isRedirected) {
+    const next = input.isFinalAdded
+      ? `${host} is in your sites, so scan the final address.`
+      : `If ${host} is your site, ${add}, then scan the final address.`;
+    message = `The page redirects to ${host}, which ${refusal}, so we did not read it. ${next}`;
+  }
   return {
     shouldFail: true,
-    errorMessage: `${what} If ${isRedirected ? host : 'this'} is your site, ${add} and ${scan}: we then ask once more with the name of a desktop browser, and you get the full report if the site sends the page.`,
-    errorDetails: [],
+    errorMessage: message,
+    errorDetails: [
+      'For a site in your sites, a scan asks once more with the name of a desktop browser. You get the full report if the site sends the page.',
+    ],
   };
 }
 
