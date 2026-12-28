@@ -41,7 +41,13 @@ import { findUserByEmailAnyCase, setPasswordAndClaim } from './repositories/user
 import { resolveGoogleSignIn } from './services/googleSignIn';
 import { recordSignup, signupRequest } from './services/signupAttribution';
 import { marketingConsentColumns, withMarketingConsentFlag } from '@shared/marketingConsent';
-import { accountView, attachAccount, startMembershipRead, type Account } from './ee/account';
+import {
+  accountView,
+  attachAccount,
+  readsSharedReport,
+  startMembershipRead,
+  type Account,
+} from './ee/account';
 import { brandFields } from './utils/pdfBranding';
 import { refusedGoogle, refusedSignup, refuseSignup, SignupClosedError } from './selfHost/signup';
 
@@ -981,7 +987,8 @@ export async function optionalAuthenticateToken(
     // Attach user to request
     req.user = user;
     // A refusal is answered there. A failed read throws to the catch below.
-    if (!(await attachAccount(req as Request, res, 'json', membership))) return;
+    const orVisitor = readsSharedReport(req.method, req.originalUrl);
+    if (!(await attachAccount(req as Request, res, 'json', membership, { orVisitor }))) return;
     next();
   } catch (error) {
     // On any error, just continue without user (anonymous access). A user

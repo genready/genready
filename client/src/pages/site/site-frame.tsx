@@ -139,9 +139,12 @@ export function SiteFrame({ part, site, onVerify, children }: SiteFrameProps) {
         rerunDisabled={site.starting || running || paused}
         rerunVariant={isOverview ? 'default' : 'outline'}
         actions={
-          report && (
-            <>
+          <>
+            {/* While a scan runs there is no report, but the owner can still stop the link. */}
+            {(report || site.sharing.on) && (
               <ShareSiteButton siteId={domain.id} sharing={site.sharing} />
+            )}
+            {report && (
               <Button
                 type="button"
                 variant="outline"
@@ -157,8 +160,8 @@ export function SiteFrame({ part, site, onVerify, children }: SiteFrameProps) {
                 )}
                 PDF
               </Button>
-            </>
-          )
+            )}
+          </>
         }
       />
 

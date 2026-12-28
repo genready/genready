@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buttonByName, cleanup, click, pageText } from '@/components/search-console/test-utils';
 import { DOMAIN } from '@/components/ai-visibility/test-fixtures';
-import { openSite, siteAnswer } from './test-utils';
+import { openSite, siteAnswer, type RunStatus } from './test-utils';
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/use-auth', () => ({
@@ -17,8 +17,17 @@ const linkField = () => document.querySelector<HTMLInputElement>('input[readonly
 const on = { on: true, canStop: true };
 const off = { on: false, canStop: false };
 
-async function openShare(sharing: object | undefined, put: { status?: number; body: unknown }) {
-  const site = await openSite({ at: '/settings', answer: { sharing }, routes: { [SHARING]: put } });
+async function openShare(
+  sharing: object | undefined,
+  put: { status?: number; body: unknown },
+  status: RunStatus = 'complete',
+) {
+  const site = await openSite({
+    at: '/settings',
+    status,
+    answer: { sharing },
+    routes: { [SHARING]: put },
+  });
   await click(buttonByName('Share site health report'));
   return {
     ...site,
@@ -73,6 +82,22 @@ describe('Share on a site', () => {
     expect(sent()).toEqual([['PUT', { on: false }]]);
     expect(linkField()).toBeNull();
     expect(buttonByName('Create link')).toBeDefined();
+  });
+
+  it('can stop the sharing while a scan runs, when there is no finished report', async () => {
+    const { sent } = await openShare(on, { body: { sharing: off } }, 'analyzing');
+    await click(buttonByName('Stop sharing'));
+    expect(sent()).toEqual([['PUT', { on: false }]]);
+  });
+
+  it('is not there before the first report of a private site', async () => {
+    await openSite({ at: '/settings', status: 'analyzing', answer: { sharing: off } });
+    expect(buttonByName('Share site health report')).toBeUndefined();
+  });
+
+  it('says that the links of single pages stay open', async () => {
+    await openShare(on, { body: {} });
+    expect(pageText()).toContain('Links to the reports of single pages stay open.');
   });
 
   it('has no stop for an account that shares every site', async () => {

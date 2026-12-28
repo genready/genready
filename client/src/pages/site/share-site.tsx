@@ -84,7 +84,8 @@ function ShareSiteLink({ siteId, sharing }: ShareSiteProps) {
       {sharing.canStop && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
           <p className="min-w-0 flex-1 basis-48 text-sm text-slate-600">
-            When you stop, the link opens only for you.
+            When you stop, the link opens only for you. Links to the reports of single pages stay
+            open.
           </p>
           <Button
             type="button"
