@@ -257,7 +257,7 @@ function LinesPane({
     >
       {lines.map((line, i) =>
         markMissing && line.missing ? (
-          <p key={i} className="border-l-4 border-slate-400 bg-slate-50 pl-3 py-1 rounded-r">
+          <p key={i} className="border-l-4 border-slate-400 bg-white pl-3 py-1 rounded-r">
             <span className="mr-2 inline-block rounded bg-slate-200 px-1.5 py-0.5 align-middle text-[11px] font-semibold uppercase tracking-wide text-slate-900">
               Needs JavaScript
             </span>

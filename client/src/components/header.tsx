@@ -32,7 +32,7 @@ import {
 import { useUsage, type UsageData } from '@/hooks/use-usage';
 import { getScanCounterState, type ScanCounterState } from '@/lib/scan-counter-text';
 import { docsLink, MAIN_LINKS, PRODUCT_LINKS, shownLinks } from '@/lib/public-nav';
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { useUpgradeNudgeEnabled } from '@/hooks/use-upgrade-nudge';
 import { shouldShowUpgradeNudge } from '@/lib/upgrade-nudge';
 import { getPlanLabel } from '@shared/plans';
@@ -161,8 +161,8 @@ const ROW = {
   besideSidebar: { shown: 'hidden xl:flex', menu: 'flex xl:hidden' },
 };
 
-/** A row of the phone menu: 44 px high, so a finger hits it. */
-const PHONE_ITEM = 'min-h-11 cursor-pointer text-base text-slate-700';
+/** A row of the phone menu: 44 px high, so a finger hits it. The row sets its own color. */
+const PHONE_ITEM = 'min-h-11 cursor-pointer text-base aria-[current=page]:font-semibold';
 
 export function Header({
   hideLogo = false,
@@ -195,6 +195,9 @@ export function Header({
     plan: usage?.plan,
   });
   const [showSignupPrompt, setShowSignupPrompt] = useState(false);
+  // An open menu locks the page. A prompt that opens before the menu is gone
+  // keeps that lock for ever, so the menu opens it after it has closed.
+  const promptAfterMenu = useRef(false);
   const accountItems = {
     user,
     plan: usage?.plan,
@@ -242,15 +245,15 @@ export function Header({
             </nav>
           </div>
 
-          {/* A wide screen: the counter, Upgrade and the account */}
-          <div className={cn('items-center gap-3', row.shown)}>
+          <div className="flex items-center gap-3">
+            {/* From a tablet up, the counter has room beside the Menu button too. */}
             <CloudOnly>
               {counter &&
                 (counter.isAnonymous ? (
                   <button
                     type="button"
                     onClick={() => setShowSignupPrompt(true)}
-                    className={`whitespace-nowrap text-sm font-medium transition-colors ${
+                    className={`hidden whitespace-nowrap text-sm font-medium transition-colors md:block ${
                       counter.warning
                         ? 'text-red-600 hover:text-red-700'
                         : 'text-blue-600 hover:text-blue-700'
@@ -262,7 +265,7 @@ export function Header({
                 ) : (
                   <Link
                     href="/pricing"
-                    className={`whitespace-nowrap text-sm font-medium transition-colors ${
+                    className={`hidden whitespace-nowrap text-sm font-medium transition-colors md:block ${
                       counter.warning
                         ? 'text-red-600 hover:text-red-700'
                         : 'text-slate-500 hover:text-slate-700'
@@ -272,141 +275,160 @@ export function Header({
                     {counter.label}
                   </Link>
                 ))}
-              {showUpgrade && (
-                <Button asChild size="sm" data-testid="header-upgrade-pill">
-                  <Link href="/pricing">
-                    <ArrowUp aria-hidden="true" />
-                    Upgrade
-                  </Link>
-                </Button>
-              )}
             </CloudOnly>
-            {isAuthenticated ? (
-              <>
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  data-testid={isClient ? 'header-portal-button' : 'header-dashboard-button'}
-                >
-                  <Link href={home.href}>{home.label}</Link>
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      className="relative h-10 w-10 rounded-full p-0"
-                      aria-label="Open account menu"
-                      data-testid="account-menu-button"
-                    >
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={user?.avatar || undefined} alt={user?.name} />
-                        <AvatarFallback>
-                          {user?.name?.charAt(0)?.toUpperCase() || 'U'}
-                        </AvatarFallback>
-                      </Avatar>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="w-56" align="end" forceMount>
-                    <AccountMenuItems {...accountItems} links={accountLinks} />
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            ) : (
-              <>
-                <LoginButtons />
-                <CloudOnly>
-                  <Button asChild variant="outline" size="sm" data-testid="header-scan-button">
-                    <a href="/#scan">Scan a page</a>
-                  </Button>
-                </CloudOnly>
-              </>
-            )}
-          </div>
 
-          {/* A phone or a tablet: the same links behind one button */}
-          <div className={row.menu}>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="h-11 text-base"
-                  data-testid="public-menu-button"
-                >
-                  <Menu aria-hidden="true" />
-                  Menu
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 overflow-y-auto"
-                align="end"
-                forceMount
-              >
-                {isAuthenticated && (
-                  <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
-                    <Link href={home.href}>{home.label}</Link>
-                  </DropdownMenuItem>
+            {/* A wide screen: Upgrade and the account */}
+            <div className={cn('items-center gap-3', row.shown)}>
+              <CloudOnly>
+                {showUpgrade && (
+                  <Button asChild size="sm" data-testid="header-upgrade-pill">
+                    <Link href="/pricing">
+                      <ArrowUp aria-hidden="true" />
+                      Upgrade
+                    </Link>
+                  </Button>
                 )}
-                <CloudOnly>
-                  {showUpgrade && (
+              </CloudOnly>
+              {isAuthenticated ? (
+                <>
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    data-testid={isClient ? 'header-portal-button' : 'header-dashboard-button'}
+                  >
+                    <Link href={home.href}>{home.label}</Link>
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        className="relative h-10 w-10 rounded-full p-0"
+                        aria-label="Open account menu"
+                        data-testid="account-menu-button"
+                      >
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={user?.avatar || undefined} alt={user?.name} />
+                          <AvatarFallback>
+                            {user?.name?.charAt(0)?.toUpperCase() || 'U'}
+                          </AvatarFallback>
+                        </Avatar>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="w-56" align="end" forceMount>
+                      <AccountMenuItems {...accountItems} links={accountLinks} />
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              ) : (
+                <>
+                  <LoginButtons />
+                  <CloudOnly>
+                    <Button asChild variant="outline" size="sm" data-testid="header-scan-button">
+                      <a href="/#scan">Scan a page</a>
+                    </Button>
+                  </CloudOnly>
+                </>
+              )}
+            </div>
+
+            {/* A phone or a tablet: the same links behind one button */}
+            <div className={row.menu}>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className="h-11 text-base"
+                    data-testid="public-menu-button"
+                  >
+                    <Menu aria-hidden="true" />
+                    Menu
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-72 overflow-y-auto"
+                  align="end"
+                  forceMount
+                  onCloseAutoFocus={() => {
+                    if (!promptAfterMenu.current) return;
+                    promptAfterMenu.current = false;
+                    setShowSignupPrompt(true);
+                  }}
+                >
+                  {isAuthenticated && (
                     <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
-                      <Link href="/pricing">Upgrade</Link>
+                      <Link href={home.href}>{home.label}</Link>
                     </DropdownMenuItem>
                   )}
-                  {counter &&
-                    (counter.isAnonymous ? (
-                      <DropdownMenuItem
-                        className={cn(PHONE_ITEM, counter.warning ? 'text-red-600' : 'text-link')}
-                        onClick={() => setShowSignupPrompt(true)}
-                      >
-                        {counter.label}
+                  <CloudOnly>
+                    {showUpgrade && (
+                      <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
+                        <Link href="/pricing">Upgrade</Link>
                       </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem asChild className={PHONE_ITEM}>
-                        <Link href="/pricing" className={counter.warning ? 'text-red-600' : ''}>
+                    )}
+                    {counter &&
+                      (counter.isAnonymous ? (
+                        <DropdownMenuItem
+                          className={cn(
+                            PHONE_ITEM,
+                            'md:hidden',
+                            counter.warning ? 'text-red-600' : 'text-link',
+                          )}
+                          onClick={() => {
+                            promptAfterMenu.current = true;
+                          }}
+                        >
                           {counter.label}
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'md:hidden')}>
+                          <Link href="/pricing" className={counter.warning ? 'text-red-600' : ''}>
+                            {counter.label}
+                          </Link>
+                        </DropdownMenuItem>
+                      ))}
+                  </CloudOnly>
+                  {(isAuthenticated || counter) && (
+                    <DropdownMenuSeparator className={isAuthenticated ? undefined : 'md:hidden'} />
+                  )}
+
+                  {productLinks.length > 0 && (
+                    <DropdownMenuLabel className="text-slate-500">Product</DropdownMenuLabel>
+                  )}
+                  {[...productLinks, ...shownLinks(MAIN_LINKS), docsLink()].map((link, i) => (
+                    <Fragment key={link.href}>
+                      {i > 0 && i === productLinks.length && <DropdownMenuSeparator />}
+                      <DropdownMenuItem asChild className={PHONE_ITEM}>
+                        <PublicNavLink link={link} location={location} />
+                      </DropdownMenuItem>
+                    </Fragment>
+                  ))}
+                  <DropdownMenuSeparator />
+
+                  {isAuthenticated ? (
+                    <AccountMenuItems
+                      {...accountItems}
+                      // The app (or the portal) already leads the menu.
+                      links={accountLinks.filter(({ href }) => href !== home.href)}
+                      itemClassName={PHONE_ITEM}
+                    />
+                  ) : (
+                    <>
+                      <DropdownMenuItem asChild className={PHONE_ITEM}>
+                        <Link href="/auth/login" className="text-slate-700">
+                          Sign in
                         </Link>
                       </DropdownMenuItem>
-                    ))}
-                </CloudOnly>
-                {(isAuthenticated || counter) && <DropdownMenuSeparator />}
-
-                {productLinks.length > 0 && (
-                  <DropdownMenuLabel className="text-slate-500">Product</DropdownMenuLabel>
-                )}
-                {[...productLinks, ...shownLinks(MAIN_LINKS), docsLink()].map((link, i) => (
-                  <Fragment key={link.href}>
-                    {i > 0 && i === productLinks.length && <DropdownMenuSeparator />}
-                    <DropdownMenuItem asChild className={PHONE_ITEM}>
-                      <PublicNavLink link={link} location={location} />
-                    </DropdownMenuItem>
-                  </Fragment>
-                ))}
-                <DropdownMenuSeparator />
-
-                {isAuthenticated ? (
-                  <AccountMenuItems
-                    {...accountItems}
-                    // The app (or the portal) already leads the menu.
-                    links={accountLinks.filter(({ href }) => href !== home.href)}
-                    itemClassName={PHONE_ITEM}
-                  />
-                ) : (
-                  <>
-                    <DropdownMenuItem asChild className={PHONE_ITEM}>
-                      <Link href="/auth/login" className="text-slate-700">
-                        Sign in
-                      </Link>
-                    </DropdownMenuItem>
-                    <CloudOnly>
-                      <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
-                        <a href="/#scan">Scan a page</a>
-                      </DropdownMenuItem>
-                    </CloudOnly>
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                      <CloudOnly>
+                        <DropdownMenuItem asChild className={cn(PHONE_ITEM, 'font-semibold')}>
+                          <a href="/#scan">Scan a page</a>
+                        </DropdownMenuItem>
+                      </CloudOnly>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </div>
       </div>
