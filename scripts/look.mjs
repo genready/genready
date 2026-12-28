@@ -34,6 +34,7 @@ async function shot(page, size, name, full = false) {
   });
 }
 
+let refusedId;
 async function tour(browser, size, viewport, reportId, siteId, state) {
   const context = await browser.newContext({
     viewport,
@@ -73,7 +74,21 @@ async function tour(browser, size, viewport, reportId, siteId, state) {
       : {
           sites: '/dashboard/domains',
           site: `/dashboard/domains/${siteId}`,
-          report: `/report/${reportId}`,
+          'site-visibility': `/dashboard/domains/${siteId}/visibility`,
+          'site-search': `/dashboard/domains/${siteId}/search`,
+          'site-bots': `/dashboard/domains/${siteId}/bots`,
+          'site-issues': `/dashboard/domains/${siteId}/issues`,
+          'site-pages': `/dashboard/domains/${siteId}/pages`,
+          'site-agent-readiness': `/dashboard/domains/${siteId}/agent-readiness`,
+          'site-settings': `/dashboard/domains/${siteId}/settings`,
+          'report-summary': `/report/${reportId}?tab=summary`,
+          'report-fixes': `/report/${reportId}?tab=fixes`,
+          'report-content': `/report/${reportId}?tab=content`,
+          'report-crawlability': `/report/${reportId}?tab=crawlability`,
+          'report-agent-readiness': `/report/${reportId}?tab=agent-readiness`,
+          'report-ai-view': `/report/${reportId}?tab=ai-view`,
+          'report-history': `/report/${reportId}?tab=history`,
+          'report-refused': `/report/${refusedId}`,
           profile: '/profile',
           branding: '/profile/branding',
           keys: '/api-keys',
@@ -85,7 +100,7 @@ async function tour(browser, size, viewport, reportId, siteId, state) {
         };
   for (const [name, path] of Object.entries(pages)) {
     const answer = await page.goto(path);
-    await shot(page, size, `${state}-${name}`, name === 'report');
+    await shot(page, size, `${state}-${name}`, name.startsWith('report'));
     const text = await page.locator('body').innerText();
     const found = text.match(
       /pricing|\bupgrade\b|paid plan|free account|sign up|billing|white-label/gi,
@@ -130,6 +145,11 @@ try {
     /^(complete|failed)$/.test(
       (await visitor.api(`/api/report/${data.jobId}/status`)).data?.status,
     ),
+  );
+  const refused = await startScan(visitor, 'https://httpbin.org/status/403');
+  refusedId = refused.data.jobId;
+  await waitFor(120, async () =>
+    /^(complete|failed)$/.test((await visitor.api(`/api/report/${refusedId}/status`)).data?.status),
   );
   const site = await visitor.post('/api/domains', { hostname: 'example.com' });
   console.log('site', site.status, site.text.slice(0, 200));
