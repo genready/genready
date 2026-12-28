@@ -15,6 +15,7 @@ const app = express();
 app.use(analyticsRequestMiddleware as never);
 app.post('/api/ee/invites/:token/accept', (_req, res) => res.status(200).json({ role: 'member' }));
 app.get('/api/other', (_req, res) => res.json({}));
+app.get('/api/bot-lists.json', (_req, res) => res.json({}));
 
 beforeEach(() => {
   h.trackEvent.mockReset().mockResolvedValue(undefined);
@@ -35,6 +36,15 @@ describe('analytics middleware', () => {
     expect(h.trackEvent.mock.calls[0][0].eventData.referer).toBe(
       'https://genready.ai/invite/:token',
     );
+  });
+});
+
+describe('a public file', () => {
+  it('is no API request: nothing is stored, and so no address of the caller', async () => {
+    await request(app).get('/api/bot-lists.json');
+    await request(app).get('/api/other');
+    await vi.waitFor(() => expect(h.trackEvent).toHaveBeenCalledTimes(1));
+    expect(h.trackEvent.mock.calls[0][0].eventData.path).toBe('/api/other');
   });
 });
 
