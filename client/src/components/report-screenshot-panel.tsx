@@ -1,13 +1,10 @@
 /**
- * The screenshot half of a report hero card: a heading row with optional
- * actions, then the shot itself (or a shimmer placeholder while the lazy
- * capture is in flight).
+ * The screenshot half of a report hero card: a heading, then the shot itself
+ * (or a shimmer placeholder while the lazy capture is in flight).
  *
  * Shared by the single-URL report and the domain Site Health Report so both
  * heroes present the captured page identically.
  */
-import type { ReactNode } from 'react';
-
 export const SCREENSHOT_HEIGHT = 400;
 
 interface ReportScreenshotPanelProps {
@@ -16,9 +13,7 @@ interface ReportScreenshotPanelProps {
   /** Page the shot belongs to - used for the alt text. */
   url: string;
   heading?: string;
-  /** Share / export buttons rendered at the right of the heading row. */
-  actions?: ReactNode;
-  /** Print rendering drops the actions and the shimmer animation. */
+  /** Print rendering drops the shimmer animation. */
   printMode?: boolean;
   /**
    * Shown instead of "Capturing website preview" when the caller knows no
@@ -32,17 +27,13 @@ export function ReportScreenshotPanel({
   screenshotUrl,
   url,
   heading = 'Website Screenshot',
-  actions,
   printMode = false,
   emptyHint,
   height = SCREENSHOT_HEIGHT,
 }: ReportScreenshotPanelProps) {
   return (
     <div className="flex flex-col" data-testid="report-screenshot-panel">
-      <div className="flex items-center justify-between mb-6">
-        <h3 className="text-xl font-semibold text-slate-900">{heading}</h3>
-        {!printMode && actions ? <div className="flex items-center gap-1">{actions}</div> : null}
-      </div>
+      <h3 className="mb-6 text-xl font-semibold text-slate-900">{heading}</h3>
       <div
         className="border border-slate-100 rounded-xl overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100"
         style={{ height: `${height}px` }}

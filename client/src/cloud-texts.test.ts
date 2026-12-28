@@ -39,7 +39,7 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'components/section-curation-table.tsx': [1, PLACEHOLDER],
   'components/self-host-footer.tsx': [1, 'shown through <CloudPageLink>'],
   'hooks/use-hidden-site-parts.ts': [1, 'a key of the code'],
-  'hooks/use-site-pdf.ts': [4, NOT_FOR_SELFHOST],
+  'hooks/use-pdf-download.ts': [4, NOT_FOR_SELFHOST],
   'hooks/use-scan-launcher.ts': [1, 'a key of the code'],
   'lib/add-domain-errors.ts': [5, NOT_FOR_SELFHOST],
   'lib/ai-bots.ts': [3, 'used through cloudPage() and in the upgrade card'],
@@ -69,7 +69,6 @@ const OTHER_FILES: Record<string, [number, string]> = {
   'pages/mcp-docs.tsx': [1, 'an example of a report'],
   'pages/domains.tsx': [1, 'only for a site with a client'],
   'pages/profile.tsx': [3, 'after a payment, and routes behind isHiddenPage() in App.tsx'],
-  'pages/report.tsx': [5, NOT_FOR_SELFHOST],
 };
 
 const UPGRADE_TEXT =

@@ -219,15 +219,26 @@
   display: none;
 }
 /* Global print rules: applied on any browser print (Ctrl+P), including the
-   normal report view. The ?print=true PDF view additionally applies its own
-   .print-mode styles in report.tsx. */
+   normal report view. The print routes (client/src/print) have their
+   own styles. */
 @media print {
   header,
   .print-hide,
   [data-testid^='locked-section'],
-  [data-testid='banner-full-report-grant'],
-  [data-testid='sidebar-backdrop'] {
+  [data-testid='banner-full-report-grant'] {
     display: none !important;
+  }
+
+  /* A page report prints whole: every tab, and every section of a phone
+     (client/src/pages/report/report-tabs.tsx). */
+  .report-part {
+    display: block !important;
+  }
+
+  .report-part::details-content {
+    display: block;
+    height: auto;
+    content-visibility: visible;
   }
 
   body {

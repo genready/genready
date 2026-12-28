@@ -362,6 +362,7 @@ describe('a shared report of a self-hosted copy', () => {
     expect(document.querySelector('[data-testid="input-url"]')).toBeNull();
     expect(document.querySelector('[data-testid="button-download-pdf"]')).toBeNull();
     expect(document.querySelector('[data-testid="fix-files-section"]')).toBeNull();
+    expect(pageText()).not.toContain('Recent scans');
     expect(pageText()).not.toMatch(CLOUD_WORDS);
   }, 60_000);
 
