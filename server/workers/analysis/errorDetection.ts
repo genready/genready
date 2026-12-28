@@ -490,28 +490,37 @@ export function crawlerRefused(input: {
   isSignedIn: boolean;
   /** The site of `finalUrl` is in the sites of the user, only the requested one is not. */
   isFinalAdded?: boolean;
-  /** The address that a browser is sent to. We did not go there. */
+  /** The sites of the user could not be read. */
+  areSitesUnknown?: boolean;
+  /** The address on another site that a browser is sent to. We did not go there. */
   browserSentTo?: string;
 }): ErrorDetectionResult {
   const host = bareHost(input.finalUrl);
   const isRedirected = host !== bareHost(input.requestedUrl);
-  const otherHost = input.browserSentTo ? bareHost(input.browserSentTo) : host;
   const name = REFUSAL_NAMES[input.status];
   const refusal = `refused our crawler, ${crawlerName()}, with HTTP ${input.status}${name ? ` (${name})` : ''}`;
-  const add = `${input.isSignedIn ? '' : 'sign in or create a free account, '}add it to your sites`;
 
-  let message = `${host} ${refusal}, so we did not read the page. If this is your site, ${add}, then scan again.`;
-  if (otherHost !== host) {
-    message = `${host} ${refusal}, and sends a browser on to ${otherHost}, so we made no report. If ${otherHost} is your site too, make sure that it is in your sites, then scan again.`;
-  } else if (isRedirected) {
-    const next = input.isFinalAdded
-      ? `${host} is in your sites, so scan the final address.`
-      : `If ${host} is your site, ${add}, then scan the final address.`;
-    message = `The page redirects to ${host}, which ${refusal}, so we did not read it. ${next}`;
+  let what = isRedirected
+    ? `The page redirects to ${host}, which ${refusal}, so we did not read it.`
+    : `${host} ${refusal}, so we did not read the page.`;
+  const add = `${input.isSignedIn ? '' : 'sign in or create a free account, '}add it to your sites`;
+  let next = isRedirected
+    ? `If ${host} is your site, ${add}, then scan the final address.`
+    : `If this is your site, ${add}, then scan again.`;
+
+  if (input.browserSentTo) {
+    const otherHost = bareHost(input.browserSentTo);
+    what = `${host} ${refusal}, and sends a browser on to ${otherHost}, so we made no report.`;
+    next = `If ${otherHost} is your site too, make sure that it is in your sites, then scan again.`;
+  } else if (input.areSitesUnknown) {
+    next = 'We could not check your sites, so scan again in a few minutes.';
+  } else if (isRedirected && input.isFinalAdded) {
+    // Everybody with the link reads this, so it does not say whose site it is.
+    next = `If ${host} is in your sites, scan the final address.`;
   }
   return {
     shouldFail: true,
-    errorMessage: message,
+    errorMessage: `${what} ${next}`,
     errorDetails: [
       'For a site in your sites, a scan asks once more with the name of a desktop browser. You get the full report if the site sends the page.',
     ],

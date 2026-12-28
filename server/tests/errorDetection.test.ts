@@ -481,7 +481,7 @@ describe('a site that refused our crawler', () => {
 
   it('does not say "add it" for a final site that is added already', () => {
     expect(sentence({ finalUrl: 'https://shop.test/de', isFinalAdded: true })).toBe(
-      `The page redirects to shop.test, which ${REFUSED}, so we did not read it. shop.test is in your sites, so scan the final address.`,
+      `The page redirects to shop.test, which ${REFUSED}, so we did not read it. If shop.test is in your sites, scan the final address.`,
     );
   });
 
@@ -489,8 +489,16 @@ describe('a site that refused our crawler', () => {
     expect(sentence({ browserSentTo: 'https://other.test/x' })).toBe(
       `example.com ${REFUSED}, and sends a browser on to other.test, so we made no report. If other.test is your site too, make sure that it is in your sites, then scan again.`,
     );
-    // The check of the same site failed: there is no other site to name.
-    expect(sentence({ browserSentTo: 'https://www.example.com/' })).toBe(sentence());
+  });
+
+  it('does not say "add it" when we could not read the sites of the user', () => {
+    const next = 'We could not check your sites, so scan again in a few minutes.';
+    expect(sentence({ areSitesUnknown: true })).toBe(
+      `example.com ${REFUSED}, so we did not read the page. ${next}`,
+    );
+    expect(sentence({ areSitesUnknown: true, finalUrl: 'https://shop.test/de' })).toBe(
+      `The page redirects to shop.test, which ${REFUSED}, so we did not read it. ${next}`,
+    );
   });
 
   it('keeps the advice in the first paragraph, and MCP does not cut it', () => {

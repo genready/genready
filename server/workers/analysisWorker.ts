@@ -86,7 +86,7 @@ import {
   renderShowedThePage,
 } from './analysis/renderCompleteness';
 import { buildContentSummary } from '../services/contentSummaryService';
-import { areOnOwnSites } from '../services/ownSites';
+import { readOwnSites, type OwnSiteCheck } from '../services/ownSites';
 import {
   sanitizeRawHtmlForExtraction,
   sanitizeRawHtmlForExtractionAsCheerio,
@@ -706,14 +706,21 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     const scanned = report;
     const { url: requestedUrl, userId } = report;
     // A request with a browser name goes only to sites of the user, also after a
-    // redirect or a script. What it did not follow is kept here.
+    // redirect or a script. What it did not follow is kept in `otherSites`. The
+    // sites are read once, so that every check of the scan has the same answer.
+    let isOwnSite: OwnSiteCheck | null = null;
     const otherSites: string[] = [];
     const allowOwnSite = async (url: string) => {
-      const isOwn = await areOnOwnSites(userId, [url]);
+      const isOwn = isOwnSite?.(url) ?? false;
       if (!isOwn) otherSites.push(url);
       return isOwn;
     };
-    const endAsRefused = async (more: { isFinalAdded?: boolean; browserSentTo?: string }) => {
+    const endAsRefused = async (
+      more: Pick<
+        Parameters<typeof crawlerRefused>[0],
+        'isFinalAdded' | 'areSitesUnknown' | 'browserSentTo'
+      >,
+    ) => {
       await checkCancelled(jobId);
       const refused = crawlerRefused({
         status: ownNameFetch.response.status,
@@ -735,9 +742,11 @@ async function analyzePage(jobId: string, opts: AnalysisJobOptions) {
     let botRefusal: BotRefusal | null = null;
     if (REFUSAL_STATUSES.has(response.status)) {
       const finalUrl = response.url || requestedUrl;
-      if (!(await areOnOwnSites(userId, [requestedUrl, finalUrl]))) {
+      isOwnSite = await readOwnSites(userId);
+      const isFinalAdded = isOwnSite?.(finalUrl) ?? false;
+      if (!isFinalAdded || !isOwnSite?.(requestedUrl)) {
         void response.body?.cancel().catch(() => undefined);
-        return await endAsRefused({ isFinalAdded: await areOnOwnSites(userId, [finalUrl]) });
+        return await endAsRefused({ isFinalAdded, areSitesUnknown: isOwnSite === null });
       }
       const browserNameFetch = await fetchWithTiming(
         report.url,

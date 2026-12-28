@@ -94,7 +94,7 @@ vi.mock('../utils/fetchWithTimeout', () => {
 });
 
 // ownSites.test.ts tests the decision itself.
-vi.mock('../services/ownSites', () => ({ areOnOwnSites: vi.fn() }));
+vi.mock('../services/ownSites', () => ({ readOwnSites: vi.fn() }));
 
 vi.mock('../services/ai', () => ({
   aiService: {
@@ -327,7 +327,7 @@ import { extractMainText } from '../workers/analysis/mainText';
 import { extractReadableContent } from '../workers/analysis/htmlProcessing';
 import { computeContentSignals } from '../workers/analysis/contentSignals';
 import { fetchRobotsTxt, fetchSitemap } from '../utils/crawlFetchers';
-import { areOnOwnSites } from '../services/ownSites';
+import { readOwnSites } from '../services/ownSites';
 
 // ── Typed mock accessors ──────────────────────────────────────────────────
 
@@ -356,7 +356,7 @@ const mExtractReadableContent = extractReadableContent as ReturnType<typeof vi.f
 const mComputeContentSignals = computeContentSignals as ReturnType<typeof vi.fn>;
 const mFetchRobotsTxt = fetchRobotsTxt as ReturnType<typeof vi.fn>;
 const mFetchSitemap = fetchSitemap as ReturnType<typeof vi.fn>;
-const mAreOnOwnSites = areOnOwnSites as ReturnType<typeof vi.fn>;
+const mReadOwnSites = readOwnSites as ReturnType<typeof vi.fn>;
 const mAiService = aiService as any;
 
 // ── Helpers ───────────────────────────────────────────────────────────────
@@ -466,7 +466,7 @@ beforeEach(() => {
   });
 
   // Default: the page is not on a site that the user added
-  mAreOnOwnSites.mockResolvedValue(false);
+  mReadOwnSites.mockResolvedValue(() => false);
 
   // Default: no cached analysis
   mFindCachedAnalysis.mockResolvedValue(null);
@@ -838,7 +838,7 @@ describe('analysisWorker', () => {
 
   describe('a site of the user that refuses our crawler name', () => {
     beforeEach(() => {
-      mAreOnOwnSites.mockResolvedValue(true);
+      mReadOwnSites.mockResolvedValue(() => true);
     });
 
     const PAGE = 'https://example.com/article/test';
@@ -913,7 +913,7 @@ describe('analysisWorker', () => {
       const TEXT =
         'example.com refused our crawler, GenReadyBot, with HTTP 403 (forbidden), and sends a browser on to other.test, so we made no report.';
       beforeEach(() => {
-        mAreOnOwnSites.mockImplementation(async (_: string, urls: string[]) => urls.every(isOwn));
+        mReadOwnSites.mockResolvedValue(isOwn);
       });
       const scan = async () => {
         await startAnalysisWorker('test-job-123');
@@ -922,6 +922,8 @@ describe('analysisWorker', () => {
       const expectRefused = () => {
         expect(failedUpdates()).toHaveLength(1);
         expect(failedUpdates()[0][1].errorMessage).toContain(TEXT);
+        // One read for the whole scan: a later read could fail and change the answer.
+        expect(mReadOwnSites).toHaveBeenCalledTimes(1);
         expect(mPerformDeterministicAnalysis).not.toHaveBeenCalled();
         expect(reconcileReportFindings).not.toHaveBeenCalled();
       };
@@ -996,17 +998,29 @@ describe('analysisWorker', () => {
       expect(mRenderWithBrowser).not.toHaveBeenCalled();
     });
 
-    it('asks about the user of the report, the address and the address after redirects', async () => {
+    it('needs the address after redirects in the sites of the user too', async () => {
       refuse(403, 'https://shop.test/');
-      await scan();
-      expect(mAreOnOwnSites).toHaveBeenCalledWith('user-1', [PAGE, 'https://shop.test/']);
+      mReadOwnSites.mockResolvedValue((url: string) => url === PAGE);
+      expect((await scan()).errorMessage).toContain('If shop.test is your site, add it');
+      expect(mReadOwnSites).toHaveBeenCalledWith('user-1');
+      expect(mFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks no second time, and does not say "add it", when we cannot read the sites', async () => {
+      refuse();
+      mReadOwnSites.mockResolvedValue(null);
+      const { errorMessage } = await scan();
+      expect(mFetch).toHaveBeenCalledTimes(1);
+      expect(mRenderWithBrowser).not.toHaveBeenCalled();
+      expect(errorMessage).toContain('We could not check your sites, so scan again');
+      expect(errorMessage).not.toContain('add it');
     });
 
     it('does not say "add it" when a redirect ends on a site that is added', async () => {
       refuse(403, 'https://shop.test/');
-      mAreOnOwnSites.mockImplementation(async (_: string, urls: string[]) => !urls.includes(PAGE));
+      mReadOwnSites.mockResolvedValue((url: string) => url !== PAGE);
       const { errorMessage } = await scan();
-      expect(errorMessage).toContain('shop.test is in your sites, so scan the final address.');
+      expect(errorMessage).toContain('If shop.test is in your sites, scan the final address.');
       expect(errorMessage).not.toContain('add it');
     });
 
@@ -1037,14 +1051,14 @@ describe('analysisWorker', () => {
     it('tells a visitor to sign in first', async () => {
       refuse();
       expect((await scan({ userId: null })).errorMessage).toContain('create a free account');
-      expect(mAreOnOwnSites).toHaveBeenCalledWith(null, expect.anything());
+      expect(mReadOwnSites).toHaveBeenCalledWith(null);
     });
 
     it('does not end a scan that was cancelled as a failed one', async () => {
       refuse();
-      mAreOnOwnSites.mockImplementation(async () => {
+      mReadOwnSites.mockImplementation(async () => {
         mStorage.getAnalysisReport.mockResolvedValue(makeReport({ status: 'cancelled' }));
-        return false;
+        return () => false;
       });
       expect(await scan()).toBeUndefined();
     });
@@ -1052,14 +1066,14 @@ describe('analysisWorker', () => {
     it.each([404, 429, 500, 503])('does not ask for HTTP %i: it is no refusal', async (status) => {
       refuse(status);
       await scan();
-      expect(mAreOnOwnSites).not.toHaveBeenCalled();
+      expect(mReadOwnSites).not.toHaveBeenCalled();
       expect(mDetectPageErrors.mock.calls.at(-1)?.[0]).toBe(status);
     });
   });
 
   describe('bot-protection recovery via headless render', () => {
     beforeEach(() => {
-      mAreOnOwnSites.mockResolvedValue(true);
+      mReadOwnSites.mockResolvedValue(() => true);
     });
 
     it('should attempt a browser render on a plain-fetch 403 even without SPA markers', async () => {
