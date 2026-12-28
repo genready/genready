@@ -2,7 +2,7 @@
 # a PUBLIC repository, so it is mirrored to one rather than published from here.
 # See README.md in this folder.
 name: 'GenReady AI Readiness Check'
-description: 'Checks every pull request for changes that stop AI search engines and agents reading your site.'
+description: 'Checks your site on every pull request for problems that stop AI search engines and agents reading it.'
 author: 'GenReady'
 
 branding:
@@ -17,13 +17,14 @@ inputs:
     description: 'The URL to check, usually a deploy preview. Pass this or domain-id, not both. Uses one API credit.'
     required: false
   domain-id:
-    description: "Check a monitored domain's latest site analysis instead of scanning a URL. Free. Pass this or url, not both."
+    description: "Check a monitored domain's latest site analysis instead of scanning a URL. Uses no credit. The key needs the scope domain:read. Pass this or url, not both."
     required: false
   fail-on:
     description: >-
-      When to fail the job. "regressed" (default) fails only on machine-checkable
+      Which findings fail the job. "regressed" (default) fails only on machine-checkable
       problems that were confirmed fixed and came back. "high" fails on any
-      machine-checkable high or critical problem. "never" only reports.
+      machine-checkable high or critical problem. "never" only reports. A scan that
+      did not finish fails the job too, except with "never".
     required: false
     default: 'regressed'
   comment:
@@ -35,16 +36,16 @@ inputs:
     required: false
     default: ${{ github.token }}
   api-url:
-    description: 'Override the API base URL. For testing against a staging deployment.'
+    description: 'The API base URL. For a self-hosted copy, for example https://genready.example.com/api/v1'
     required: false
     default: 'https://genready.ai/api/v1'
 
 outputs:
   findings-count:
-    description: 'How many findings the check returned.'
+    description: 'How many findings the check returned. Empty when there is no result.'
     value: ${{ steps.genready.outputs.findings-count }}
   blocking-count:
-    description: 'How many of them blocked the job.'
+    description: 'How many of them blocked the job. Empty when there is no result.'
     value: ${{ steps.genready.outputs.blocking-count }}
   report-url:
     description: 'Link to the full report, when a URL was scanned.'
