@@ -3,7 +3,7 @@
  * read, with or without an account. The owner goes to the site in the app
  * (site-page.tsx).
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams } from 'wouter';
 import { PageWidth } from '@/components/app-page';
 import { DomainIdentityBar } from '@/components/domain-identity-bar';
@@ -12,7 +12,6 @@ import { Header } from '@/components/header';
 import { RedirectKeepQuery } from '@/components/redirect-keep-query';
 import { ShareLinkButton } from '@/components/share-link-button';
 import { HelpPanelProvider } from '@/components/ui/help-panel';
-import { useAuth } from '@/hooks/use-auth';
 import { sitePartLabel } from '@/lib/app-nav';
 import { sitePath, type SitePart } from '@/lib/app-paths';
 import { AgentReadinessPart } from './agent-readiness';
@@ -25,43 +24,54 @@ import { useSite, type ReadySite, type SiteView } from './use-site';
 export default function SharedSiteReport() {
   const { id = '' } = useParams<{ id: string }>();
   const site = useSite(id, { pages: true });
-  const { user, isLoading: accountLoading } = useAuth();
-  // Without the public frame: an owner goes on to the app. A site that is not
-  // there waits for the account, which decides where the way on leads.
-  if (site.state === 'loading' || (site.state === 'not-found' && accountLoading)) {
-    return <p className="mx-auto max-w-page p-6 text-slate-600">Loading...</p>;
-  }
+  const [retried, setRetried] = useState(false);
+  // The first load has no public frame: an owner goes on to the app. A retry
+  // comes from a page with the frame and keeps it.
+  if (site.state === 'loading' && !retried) return <Loading />;
   if (site.state === 'ready' && site.isOwner) return <RedirectKeepQuery to={sitePath(id)} />;
   return (
     <div className="flex min-h-screen flex-col bg-slate-50">
       <Header />
       <main className="flex-1">
-        <Content id={id} site={site} noAccount={!user} />
+        <Content id={id} site={site} onRetry={() => setRetried(true)} />
       </main>
       <Footer />
     </div>
   );
 }
 
+function Loading() {
+  return <p className="mx-auto max-w-page p-6 text-slate-600">Loading...</p>;
+}
+
 interface ContentProps {
   id: string;
   site: SiteView;
-  noAccount: boolean;
+  /** Before the request is sent again. */
+  onRetry: () => void;
 }
 
-function Content({ id, site, noAccount }: ContentProps) {
+function Content({ id, site, onRetry }: ContentProps) {
   switch (site.state) {
     case 'ready':
       return <Report site={site} />;
+    case 'loading':
+      return <Loading />;
     case 'error':
-      return <SiteLoadError onRetry={site.retry} />;
+      return (
+        <SiteLoadError
+          onRetry={() => {
+            onRetry();
+            site.retry();
+          }}
+        />
+      );
     default:
       // Not useSearch(): it decodes the query, and an encoded value would change.
       return (
         <DomainNotFound
           signedOut={site.state === 'signed-out'}
           returnTo={`/domains/${id}${window.location.search}`}
-          noAccount={noAccount}
         />
       );
   }

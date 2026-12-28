@@ -10,6 +10,7 @@ import {
   pageText,
   render,
   requestedPaths,
+  settle,
   stubFetch,
   type Routes,
 } from '@/components/search-console/test-utils';
@@ -32,10 +33,7 @@ import {
   type RunStatus,
 } from './test-utils';
 
-const auth = vi.hoisted(() => ({
-  user: null as { plan: string; role: string } | null,
-  isLoading: false,
-}));
+const auth = vi.hoisted(() => ({ user: null as { plan: string; role: string } | null }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ ...auth, isAdmin: false, account: null }),
 }));
@@ -242,7 +240,6 @@ const publicFrame = () => !!byId('public-header') && !!byId('public-footer');
 afterEach(() => {
   cleanup();
   auth.user = null;
-  auth.isLoading = false;
   view.real = false;
 });
 
@@ -255,10 +252,22 @@ describe('a request of the public report that fails', () => {
     expect(pageText()).not.toContain('Site not found');
     expect(parts()).toEqual([]);
     expect(publicFrame()).toBe(true);
-    stubFetch({
+    const fetch = stubFetch({
       [`/api/domains/${DOMAIN}`]: { body: siteAnswer('complete', { answer: { isOwner: false } }) },
     });
+    const answer = fetch.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    fetch.mockImplementation(async (...args) => {
+      await held;
+      return answer(...args);
+    });
     await click(buttonByName('Try again'));
+    // The frame stays while the request runs again.
+    expect(pageText()).toContain('Loading...');
+    expect(publicFrame()).toBe(true);
+    release();
+    await settle();
     expect(parts()).toContain('issues');
   });
 
@@ -341,17 +350,11 @@ describe('the shared report of a site', () => {
     );
   });
 
-  it('says when the site is not there, and sends a person without an account home', async () => {
+  // The server answers 401 to every person without a session, so this reader is signed in.
+  it('says when the site is not there, and offers the sites of the reader', async () => {
     await open(null, { routes: { [`/api/domains/${DOMAIN}`]: notFound } });
     expect(h1()).toEqual(['Site not found']);
     expect(publicFrame()).toBe(true);
-    expect(linkByName('Go to the home page')?.getAttribute('href')).toBe('/');
-    expect(pageText()).not.toMatch(NOT_FOR_A_READER);
-  });
-
-  it('on a site that is not there, offers a signed-in person their sites', async () => {
-    auth.user = { plan: 'pro', role: 'user' };
-    await open(null, { routes: { [`/api/domains/${DOMAIN}`]: notFound } });
     expect(linkByName('Back to your sites')?.getAttribute('href')).toBe('/dashboard/domains');
   });
 
@@ -368,12 +371,6 @@ describe('the shared report of a site', () => {
     await open('complete', { hang: true });
     expect(pageText()).toBe('Loading...');
     expect(byId('public-header')).toBeNull();
-  });
-
-  it('waits for the account before it offers a way on from a site that is not there', async () => {
-    auth.isLoading = true;
-    await open(null, { routes: { [`/api/domains/${DOMAIN}`]: notFound } });
-    expect(pageText()).toBe('Loading...');
   });
 
   it.each([
