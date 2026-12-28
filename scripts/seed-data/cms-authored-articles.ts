@@ -33,7 +33,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <p>GenReady couldn't fetch your page. Common causes:</p>
 <ul>
 <li><strong>404 Not Found</strong> — The URL doesn't exist. Double-check for typos.</li>
-<li><strong>403 Forbidden</strong> — The server is blocking the request. Your server may be blocking bot-like user agents.</li>
+<li><strong>403 Forbidden</strong> - The server refused our bot. The same is true for 401 and 402. We take that as the answer and do not read the page. If it is your site, add it to your sites and scan the page again. We then ask once more with the name of a desktop browser. You get a report if the site sends the page.</li>
 <li><strong>500/502/503 Server Error</strong> — Your server had an error. Try again in a few minutes.</li>
 <li><strong>SSL/TLS error</strong> — Your site's SSL certificate may be expired or misconfigured.</li>
 </ul>
@@ -62,7 +62,7 @@ export const cmsAuthoredArticles: SeedArticle[] = [
 <thead><tr><th>Error</th><th>Most common cause</th><th>Quick fix</th></tr></thead>
 <tbody>
 <tr><td>HTTP 404</td><td>Typo in URL</td><td>Check the URL and re-analyse</td></tr>
-<tr><td>HTTP 403</td><td>Bot blocking</td><td>Read your firewall log and change the rule that refused the request</td></tr>
+<tr><td>HTTP 403</td><td>Bot blocking</td><td>If it is your site, add it to your sites and scan again</td></tr>
 <tr><td>Timeout</td><td>Slow server</td><td>Optimise server response time</td></tr>
 <tr><td>No content</td><td>CSR / JavaScript</td><td>Implement SSR or pre-rendering</td></tr>
 <tr><td>Robots blocked</td><td>Restrictive robots.txt</td><td>Update robots.txt rules</td></tr>

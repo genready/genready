@@ -878,7 +878,7 @@ const crawlabilityArticles: SeedArticle[] = [
 <p>This check looks for signs that a <strong>Web Application Firewall (WAF)</strong> - Cloudflare, Sucuri, AWS WAF, Akamai - is blocking AI crawlers from accessing your content. WAFs protect against attacks but can accidentally block legitimate AI bots.</p>
 
 <h2>Why it matters for AI</h2>
-<p>When a WAF blocks an AI crawler, it typically serves a CAPTCHA challenge or 403 Forbidden response. A bot does not get the page then, also when robots.txt allows it. We test from our own server. If your site refuses our own bot, we count a block. If it refuses the name of an AI bot, we only warn, because the real bot can still get in.</p>
+<p>When a WAF blocks an AI crawler, it typically serves a CAPTCHA challenge or 403 Forbidden response. A bot does not get the page then, also when robots.txt allows it. We test from our own server. If your site refuses our own bot, we ask once more with the name of a desktop browser, but only if you added the site to your sites. If that name gets the page, we count a block. For any other site, a refusal ends the scan without a report. If a site refuses the name of an AI bot, we only warn, because the real bot can still get in.</p>
 
 <table>
 <thead><tr><th>User agent</th><th>Used by</th></tr></thead>
