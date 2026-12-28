@@ -294,8 +294,6 @@ export default function Report() {
     }
   }, [(report as any)?.status]);
 
-  // Show loading while we don't have even status data, or while waiting for full report after completion
-  const currentStatus = (report as any)?.status || statusData?.status;
   const showBelowScores = useAfterFirstPaint((report as any)?.status === 'complete');
 
   const reportMeta = (report as any)?.meta as
@@ -332,7 +330,9 @@ export default function Report() {
 
   // Same placeholder the server already painted from the report shell
   // (server/static.ts), so mounting before the data arrives changes nothing.
-  if (!currentStatus || (isTerminal && !report)) {
+  // The report can arrive before its status (lib/report-prefetch.ts asks for both
+  // at once), so wait for the status: the progress view below needs it.
+  if (!statusData || (isTerminal && !report)) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col">
         {!insideDashboard && <Header />}
