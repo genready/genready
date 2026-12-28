@@ -51,7 +51,8 @@ describe('Privacy policy: WordPress plugin', () => {
       html.indexOf('3. How we use your data'),
     );
     expect(html).toContain('2.7 WordPress plugin');
-    expect(section).toContain('only when a site administrator uses it');
+    expect(section).not.toContain('only when a site administrator uses it');
+    expect(section).toContain('sends data to GenReady when a site administrator uses it');
     expect(section).toContain(
       'To check a page without an account, it sends the site address, the page address',
     );
@@ -61,6 +62,26 @@ describe('Privacy policy: WordPress plugin', () => {
     );
     expect(section).toContain('the titles, addresses and types of published pages and posts');
     expect(section).toContain('sets no cookies');
+  });
+
+  // Lists::refresh() of the plugin, isPublicFile() and the access log of the web server.
+  it('describes the download of the "AI bots" check: when, what we get, what we keep', () => {
+    const text = html
+      .slice(html.indexOf('2.7 WordPress plugin'), html.indexOf('2.8 Marketing email'))
+      .replace(/<[^>]+>/g, '')
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ');
+    for (const part of [
+      'It is off until an administrator turns it on.',
+      'does not store the address',
+      'soon after "Turn on", after an activation or an update of the plugin, and then once a week',
+      'we receive the IP address of the web server of the site and the plugin version',
+      'We do not receive the site address, the counts or any data about site visitors.',
+      'We leave these downloads out of our product analytics (section 2.5).',
+      'Our web server writes them to its normal access log',
+    ]) {
+      expect(text).toContain(part);
+    }
   });
 
   it('promises the 30-day deletion in Data retention', () => {
@@ -92,7 +113,7 @@ describe('Privacy policy: marketing email', () => {
   });
 
   it('shows the new date', () => {
-    expect(html).toContain('Last updated: December 24, 2026');
+    expect(html).toContain('Last updated: December 28, 2026');
   });
 });
 

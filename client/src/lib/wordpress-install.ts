@@ -38,7 +38,7 @@ const INSTALL_STEPS: readonly string[] = [
   'In WordPress, open Plugins → Add New.',
   'Search for "GenReady".',
   'Click Install, then Activate.',
-  'Open Settings → GenReady and click "Check this page".',
+  'Open Settings → GenReady and click "Check AI readiness".',
 ];
 
 export function wordpressInstallState({
