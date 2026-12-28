@@ -154,6 +154,7 @@ jobs:
         run: npm ci
 
       - name: Install the browsers
+        timeout-minutes: 10
         run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Stack test
