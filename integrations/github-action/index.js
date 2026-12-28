@@ -15,7 +15,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import process from 'node:process';
 import { URL } from 'node:url';
 import { CheckError, checkDomain, checkUrl } from './api.js';
-import { count, limitsOf, selectBlocking, summarize, COMMENT_MARKER } from './gate.js';
+import { count, limitsOf, selectBlocking, summarize, COMMENT_MARKER, OLD_SERVER } from './gate.js';
 
 const say = (message) => process.stdout.write(`${message}\n`);
 const warn = (message) => process.stderr.write(`${message}\n`);
@@ -175,6 +175,13 @@ async function main() {
         true,
       );
     }
+    const { username, password } = new URL(apiUrl);
+    if (username || password) {
+      throw new CheckError(
+        'api-url must not have a user name or a password. Pass the address without them.',
+        true,
+      );
+    }
     const api = { apiUrl, apiKey, fetch, hide };
     data = url
       ? await checkUrl({ ...api, url, failOn, sleep })
@@ -194,7 +201,16 @@ async function main() {
   output('findings-count', findings.length);
   output('blocking-count', blocking.length);
   output('report-url', reportUrl);
-  await publish({ findings, blocking, url, reportUrl, failOn, gaps, notes });
+  await publish({
+    findings,
+    blocking,
+    url,
+    reportUrl,
+    failOn,
+    gaps,
+    notes: data.isOldServer ? [...notes, OLD_SERVER] : notes,
+  });
+  if (data.isOldServer) command('warning', OLD_SERVER);
   for (const note of notes) command('notice', note);
 
   if (blocking.length > 0) {

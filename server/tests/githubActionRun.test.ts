@@ -187,6 +187,16 @@ describe('the GitHub Action', () => {
     expect(log + summary).not.toMatch(/nothing blocking|no findings|✅/);
   });
 
+  it('warns when a self-hosted copy is too old', async () => {
+    reportAnswer = complete([]);
+    analyzeAnswer = reportAnswer;
+    const { code, log, summary } = await run();
+
+    expect(code).toBe(0);
+    expect(log).toMatch(/::warning::.*0\.1\.3/);
+    expect(summary).toContain('0.1.3');
+  });
+
   describe('with domain-id', () => {
     const site = { INPUT_URL: '', INPUT_DOMAIN_ID: 'd-1' };
     const plan = (over: object) => ({
@@ -208,7 +218,7 @@ describe('the GitHub Action', () => {
     });
 
     it('fails for an old analysis, and only warns with fail-on: never', async () => {
-      planAnswer = plan({ analyzedAt: daysAgo(8) });
+      planAnswer = plan({ analyzedAt: daysAgo(9) });
       const { code, log, summary } = await run(site);
       expect(code).toBe(1);
       expect(log + summary).not.toMatch(/nothing blocking|no findings|✅/);
@@ -250,6 +260,18 @@ describe('the GitHub Action', () => {
         expect(log + summary).not.toContain('two-lines');
       },
     );
+
+    it('refuses an api-url with a user name or a password', async () => {
+      for (const user of ['me:hunter2', 'hunter2', ':hunter2']) {
+        comments = [];
+        const { code, log, summary } = await run({
+          INPUT_API_URL: `https://${user}@copy.example.com/api/v1`,
+        });
+        expect(code).toBe(1);
+        expect(log).toContain('api-url must not have a user name or a password');
+        expect(summary).toContain('not checked');
+      }
+    });
 
     it('trims a key', async () => {
       reportAnswer = complete([]);

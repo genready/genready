@@ -8,6 +8,8 @@ This runs on your pull requests and tells you.
 
 **You need a paid GenReady plan or a self-hosted copy of GenReady.** With a free account, a scan of a `url` returns the scores but not the findings. The check then has nothing to judge, so the job fails and says why.
 
+A self-hosted copy needs version 0.1.3 or later. An older one can show the result of the scan before. The check warns you when it can see that the copy is older, and with `domain-id` the job then fails.
+
 ## What it does
 
 1. Scans the URL you give it and waits for the result.
@@ -103,7 +105,7 @@ Sometimes there is a result, but a part of it is missing. The job then shows the
 
 - GenReady could not check `robots.txt`, so nobody knows if AI crawlers may read the site.
 - GenReady could not compare the scan with the earlier ones, so it does not know what came back.
-- With `domain-id`: the site analysis is older than 7 days, or no page could be read. The result always shows the date of the analysis and the number of pages that could not be read. The check does not start an analysis itself, so run a new one in GenReady when the last one is too old.
+- With `domain-id`: the site analysis is older than 8 days, or no page could be read. The result always shows the date of the analysis and the number of pages that could not be read. The check does not start an analysis itself, so run a new one in GenReady when the last one is too old.
 
 When GenReady answers that there are too many requests, the check waits up to 60 seconds and tries again, at most 3 times.
 

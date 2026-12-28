@@ -173,6 +173,8 @@ export async function checkUrl({ url, failOn, sleep, now = Date.now, ...api }) {
 
   const reportPath = `/reports/${encodeURIComponent(id)}`;
   let finished = started.status === 200;
+  // The first answer has aiView since 0.1.3. A 202 does not tell the version.
+  const isOldServer = finished && !('aiView' in started.data);
   let reads = 0;
   let lastProblem = '';
 
@@ -207,7 +209,7 @@ export async function checkUrl({ url, failOn, sleep, now = Date.now, ...api }) {
         const report = withFindings(answer.data);
         reads += 1;
         const isSettled = failOn === 'high' || !cameBackUnknown(report.findings);
-        if (isSettled || reads === REPORT_READS) return report;
+        if (isSettled || reads === REPORT_READS) return { ...report, isOldServer };
       }
       if (now() + POLL_MS > deadline) break;
       await sleep(POLL_MS);

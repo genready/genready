@@ -63,7 +63,11 @@ export function cameBackUnknown(findings, isSite = false) {
 
 export const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
-const MAX_AGE_DAYS = 7;
+/** The first version of a self-hosted copy that this check can rely on. */
+const MIN_VERSION = '0.1.3';
+
+/** One day more than a week, so that a weekly analysis has time to end. */
+const MAX_AGE_DAYS = 8;
 
 function siteLimits({ analyzedAt, failedPages, completedPages, blockedRun }, now) {
   const gaps = [];
@@ -72,7 +76,7 @@ function siteLimits({ analyzedAt, failedPages, completedPages, blockedRun }, now
   const time = Date.parse(analyzedAt ?? '');
   if (Number.isNaN(time)) {
     gaps.push(
-      'GenReady did not say how old the site analysis is. An older self-hosted copy needs an update.',
+      `GenReady did not say how old the site analysis is. A self-hosted copy needs version ${MIN_VERSION} or later.`,
     );
   } else {
     const analysis = `Site analysis of ${new Date(time).toISOString().slice(0, 10)}`;
@@ -117,6 +121,8 @@ export function limitsOf(data, { isSite, failOn, now = Date.now() }) {
   }
   return { gaps, notes };
 }
+
+export const OLD_SERVER = `This self-hosted copy of GenReady is older than ${MIN_VERSION} and can show the result of the scan before. Update the copy.`;
 
 const NO_BREAK = '&#8203;';
 

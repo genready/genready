@@ -282,6 +282,17 @@ describe('checkUrl', () => {
     });
   });
 
+  // Before 0.1.3 the first answer had no aiView, and it could be the one of the
+  // scan before.
+  it.each([
+    ['an older server', ok({ reportId: ID, findings: [] }), true],
+    ['this version', ok({ reportId: ID, findings: [], aiView: {} }), false],
+    ['a server that does not say it', accepted, false],
+  ])('knows an older copy by its first answer: %s', async (_name, first, isOldServer) => {
+    const api = fakeApi({ analyze: [first], status: [completed], report: [report()] });
+    expect((await api.checkUrl()).isOldServer).toBe(isOldServer);
+  });
+
   it('does not follow a redirect, and says where it goes', async () => {
     const location = 'https://other.example.com/api/v1/analyze?key=1';
     const api = fakeApi({ analyze: [{ status: 308, body: '', headers: { location } }] });

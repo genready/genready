@@ -242,11 +242,17 @@ describe('limitsOf', () => {
   });
 
   it.each([
-    ['older than 7 days', { analyzedAt: '2026-12-21T11:59:59Z' }, '2026-12-21'],
+    ['older than 8 days', { analyzedAt: '2026-12-20T11:59:59Z' }, '2026-12-20'],
     ['no date', { analyzedAt: null }, 'how old'],
+    ['a copy before 0.1.3', { analyzedAt: undefined }, '0.1.3'],
     ['no page', { failedPages: 40, completedPages: 0 }, 'No page'],
   ])('is not a result for the site: %s', (_name, over, text) => {
     expect(site(over).gaps).toEqual([expect.stringContaining(text)]);
+  });
+
+  // A weekly analysis is a little older than 7 days until the next one ends.
+  it('accepts a weekly analysis', () => {
+    expect(site({ analyzedAt: '2026-12-20T12:00:01Z' }).gaps).toEqual([]);
   });
 
   it('says when the newest site analysis could not scan the site', () => {
